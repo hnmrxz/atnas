@@ -13,6 +13,24 @@ import { catalogs, type Catalog, type Locale } from './catalogs';
 
 const STORAGE_KEY = 'atnas:locale';
 
+function readStoredLocale(): string | null {
+	try {
+		return typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
+	} catch {
+		// Storage can throw in private mode / blocked-cookie contexts; a UI must
+		// still render, so treat it as "no preference".
+		return null;
+	}
+}
+
+function writeStoredLocale(value: string): void {
+	try {
+		if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, value);
+	} catch {
+		/* non-fatal: the choice just will not survive a reload */
+	}
+}
+
 export const LOCALES: { id: Locale; native: string; english: string }[] = [
 	{ id: 'en', native: 'English', english: 'English' },
 	{ id: 'zh-CN', native: '简体中文', english: 'Chinese (Simplified)' }
@@ -23,12 +41,13 @@ class I18n {
 
 	/** Called once from the root layout; safe on the server (no-op there). */
 	init(): void {
-		if (typeof window === 'undefined') return;
-		const stored = window.localStorage.getItem(STORAGE_KEY);
+		// Guard on the exact globals used, not on `window`: the test environment
+		// stubs localStorage and document without providing window.
+		const stored = readStoredLocale();
 		if (stored === 'en' || stored === 'zh-CN') {
 			this.locale = stored;
 		} else {
-			const nav = (window.navigator.language || '').toLowerCase();
+			const nav = (typeof navigator !== 'undefined' ? navigator.language : '').toLowerCase();
 			this.locale = nav.startsWith('zh') ? 'zh-CN' : 'en';
 		}
 		this.applyDocumentLang();
@@ -37,10 +56,8 @@ class I18n {
 	set(next: Locale): void {
 		if (next !== 'en' && next !== 'zh-CN') return;
 		this.locale = next;
-		if (typeof window !== 'undefined') {
-			window.localStorage.setItem(STORAGE_KEY, next);
-			this.applyDocumentLang();
-		}
+		writeStoredLocale(next);
+		this.applyDocumentLang();
 	}
 
 	/**
@@ -64,6 +81,13 @@ class I18n {
 }
 
 export const i18n = new I18n();
+
+// Resolve the locale as soon as this module is first imported in a browser, so
+// the first render already uses the operator's language. Doing this at module
+// load rather than in a component hook removes an ordering dependency: every
+// entry point that imports i18n gets the right language, including the login
+// screen, which renders before any authenticated layout runs.
+if (typeof localStorage !== 'undefined') i18n.init();
 
 /** Convenience for non-component modules (navigation, helpers). */
 export function t(key: string, params?: Record<string, string | number>): string {

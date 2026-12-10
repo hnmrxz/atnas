@@ -1,4 +1,12 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
+
+// Navigation labels are now locale-dependent, so a test that asserts English
+// labels must pin the locale rather than inherit whatever another test file left
+// in the singleton. Keep this the first hook so the whole file is English.
+beforeEach(() => {
+	i18n.set('en');
+});
 import {
 	activeNavigationGroup,
 	commonNavigation,

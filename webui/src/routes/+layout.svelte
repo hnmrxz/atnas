@@ -333,11 +333,7 @@
 
 	function startBcachefsSwitchPolling() {
 		bcachefsSwitching = true;
-		// Resolve the locale before first paint so no English label flashes when the
-	// operator has selected Chinese.
-	i18n.init();
-
-	const client = getClient();
+		const client = getClient();
 		client.setAggressiveReconnect(true);
 		if (bcachefsSwitchPoll) return;
 		bcachefsSwitchPoll = setInterval(async () => {
@@ -719,11 +715,7 @@
 		// Probe the cookie before opening a WS — saves us from the WS auth
 		// timeout when the user isn't logged in yet.
 		try {
-			// Resolve the locale before first paint so no English label flashes when the
-	// operator has selected Chinese.
-	i18n.init();
-
-	const client = getClient();
+			const client = getClient();
 			bindClientLifecycle(client);
 			authInfo = await client.connect();
 			const destination = redirectForRole(authInfo.role, page.url.pathname);
