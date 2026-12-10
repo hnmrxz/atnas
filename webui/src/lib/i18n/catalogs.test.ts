@@ -91,9 +91,12 @@ describe('i18n coverage ratchet', () => {
 
 		// Baseline captured when the i18n framework landed. Lower it as pages are
 		// translated; never raise it.
+		// The number is printed on every run so the next author can tighten the
+		// ceiling in the same commit that lowers it.
+		console.log(`i18n coverage: ${candidates} hardcoded English sentence candidates`);
 		expect(
 			candidates,
-			`hardcoded English sentence candidates: ${candidates} (ceiling 900)`
-		).toBeLessThanOrEqual(900);
+			`hardcoded English sentence candidates: ${candidates} (ceiling 162)`
+		).toBeLessThanOrEqual(162);
 	});
 });
