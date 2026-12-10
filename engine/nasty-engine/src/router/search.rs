@@ -2,8 +2,9 @@
 //!
 //! The command palette already answers "which page is X on?" from the nav tree
 //! in the WebUI. This arm answers the other half of the question — "where is X?"
-//! — with the three kinds of thing an operator actually looks for: files, apps
-//! and app templates. Pages are deliberately absent (see below).
+//! — with the four kinds of thing an operator actually looks for: files by name,
+//! file *content*, apps and app templates. Pages are deliberately absent (see
+//! below).
 //!
 //! ## Why `pages` is not searched here
 //!
@@ -17,9 +18,9 @@
 //! produced there, at zero cost and with no possibility of surfacing a page the
 //! viewer cannot open.
 //!
-//! ## What the file group reuses
+//! ## What the file groups reuse
 //!
-//! Nothing is re-implemented: the bounded name walk is
+//! Nothing is re-implemented: the bounded walk is
 //! [`crate::file_search::search_directory`] — the same function behind
 //! `GET /api/files/search`. Its vocabulary for a stopped walk (`"results"`,
 //! `"scanned"`, `"depth"`, `"time"`) is reused verbatim, its scan/depth/duration
@@ -29,25 +30,42 @@
 //! per accessible filesystem, under one shared deadline and one shared scan
 //! budget, stopping as soon as the file group is full.
 //!
+//! The `content` group is the same walk with content inspection enabled
+//! (`SearchLimits::content`), so it adds **no** entries, levels or wall clock of
+//! its own: it shares the 50 000-entry scan cap, the 32-level depth cap and the
+//! same 5-second deadline. Its one extra budget is bytes read
+//! (`file_search::MAX_CONTENT_BYTES`, 256 MiB per call, shared across every
+//! filesystem), and each file is read only up to 64 KiB, only if it is at most
+//! 512 KiB, and only if its first 8 KiB look like text. A file we did not read
+//! is never reported as "no match": the pass reports `content_bytes_read`,
+//! `content_stopped` and its skip counters (`content_unreadable`,
+//! `content_skipped`). Matching is a case-insensitive substring test, never a
+//! regex (see `file_search`'s module docs for why).
+//!
 //! ## Bounds
 //!
 //! | bound | value | what it protects |
 //! |---|---|---|
 //! | total results | `limit` (default [`DEFAULT_LIMIT`], max [`MAX_LIMIT`]) | the answer stays a hint, not a listing |
 //! | file hits | [`MAX_FILES`] | the only expensive group |
+//! | content hits | [`MAX_CONTENT`] | one row per file, excerpt-sized |
 //! | app hits | [`MAX_APPS`] | the palette's readability |
 //! | template hits | [`MAX_TEMPLATES`] | the palette's readability |
 //! | wall clock | [`MAX_DURATION_MS`] for the whole call | a slow Docker daemon or a 10 TB tree cannot hang the request |
 //! | scan budget | `file_search::MAX_SCANNED` entries, shared by every filesystem | a search never walks the whole disk |
 //! | depth | `file_search::MAX_DEPTH` levels below each mount | same |
+//! | bytes read | `file_search::MAX_CONTENT_BYTES` (256 MiB), shared by the content pass | content search cannot become a bulk copy |
+//! | per file | `file_search::MAX_CONTENT_FILE_BYTES` (512 KiB) and `CONTENT_PREFIX_BYTES` (64 KiB read) | one huge file cannot starve the answer |
 //!
 //! `limit` is split so every kind gets a look-in instead of one group filling the
-//! answer: each cheap group reserves `limit / 5` slots (at least one) and files
-//! take what is left, up to [`MAX_FILES`]. A caller that asks for 1 therefore
-//! gets 1 result, and the default of 30 spends 18 on files, 6 on apps and 6 on
-//! templates. The applied caps are echoed back in `bounds` so a caller can say
-//! "first N of M" instead of pretending the answer is complete; the groups that
-//! hit a bound are listed in `truncated_groups`.
+//! answer: each of the three auxiliary groups reserves `limit / 5` slots (at
+//! least one) and files take what is left, up to [`MAX_FILES`]. A caller that
+//! asks for 1 therefore gets 1 result, and the default of 30 spends 12 on file
+//! names, 6 on content matches, 6 on apps and 6 on templates. The applied caps
+//! are echoed back in `bounds` so a caller can say "first N of M" instead of
+//! pretending the answer is complete; the groups that hit a bound are listed in
+//! `truncated_groups`, and `files_stopped` / `content_stopped` say which walk
+//! bound stopped each file pass.
 //!
 //! ## Scope
 //!
@@ -93,6 +111,9 @@ pub(crate) const MAX_LIMIT: usize = 60;
 /// for a focused search below one directory; a system-wide answer stays smaller
 /// because it is a "where is it?" hint rather than a listing.
 pub(crate) const MAX_FILES: usize = 30;
+/// Most content hits in one answer. One row per file (not per matching line):
+/// a hit is "this file mentions it", and the row's job is to show where.
+pub(crate) const MAX_CONTENT: usize = 20;
 /// Most app hits in one answer.
 pub(crate) const MAX_APPS: usize = 10;
 /// Most template hits in one answer.
@@ -112,7 +133,8 @@ const FILES_ROOT: &str = "/fs";
 #[serde(deny_unknown_fields)]
 pub(crate) struct UniversalSearchParams {
     /// Text to look for. Trimmed, matched case-insensitively as a substring
-    /// against file names, app names/images and template names/descriptions.
+    /// against file names, file *content*, app names/images and template
+    /// names/descriptions. Never compiled as a regular expression.
     pub query: String,
     /// Total result budget. Defaults to [`DEFAULT_LIMIT`], clamped to
     /// 1..=[`MAX_LIMIT`].
@@ -147,6 +169,28 @@ pub(crate) struct UniversalAppHit {
     pub kind: String,
 }
 
+/// One file whose *content* matches, with just enough context to recognise it.
+///
+/// The excerpt is plain text: the engine never returns HTML (that is how an
+/// engine hands an XSS to a UI). Highlighting the match is the WebUI's job, on
+/// text it renders as text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub(crate) struct UniversalContentHit {
+    /// Filesystem name the hit lives on (`tank`, …).
+    pub filesystem: String,
+    /// `/fs`-relative path, exactly like [`UniversalFileHit::path`].
+    pub path: String,
+    pub name: String,
+    /// 1-based line number of the first match inside the read prefix.
+    pub line: usize,
+    /// The matching line, trimmed and bounded to
+    /// `file_search::MAX_EXCERPT_CHARS` (200) characters, containing the match.
+    pub excerpt: String,
+    /// True when the file is longer than the bytes that were read: the match is
+    /// real, and more matches (or none) may exist beyond the 64 KiB prefix.
+    pub prefix_only: bool,
+}
+
 /// A string the WebUI can render in either language, with no locale guessing in
 /// the engine. Same pair `apps.template.list` publishes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -170,21 +214,29 @@ pub(crate) struct UniversalTemplateHit {
 }
 
 /// The bounds this answer ran under, echoed back so a client can label it
-/// honestly ("first 18 file matches").
+/// honestly ("first 12 file matches").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 pub(crate) struct UniversalSearchBounds {
     /// Total result budget that was applied.
     pub limit: usize,
     /// Per-group caps that were applied.
     pub files: usize,
+    pub content: usize,
     pub apps: usize,
     pub templates: usize,
     /// Wall-clock budget for the whole call.
     pub max_duration_ms: u64,
-    /// Directory entries one call may inspect, shared across filesystems.
+    /// Directory entries one call may inspect, shared across filesystems and by
+    /// both file passes.
     pub max_scanned: usize,
     /// Directory levels walked below each mount.
     pub max_depth: usize,
+    /// Bytes the content pass may read in total.
+    pub max_content_bytes: u64,
+    /// Largest file the content pass may inspect.
+    pub max_content_file_bytes: u64,
+    /// How much of each file the content pass reads.
+    pub content_prefix_bytes: usize,
 }
 
 /// The grouped answer.
@@ -193,32 +245,44 @@ pub(crate) struct UniversalSearchResult {
     /// The query as it was interpreted (trimmed).
     pub query: String,
     pub files: Vec<UniversalFileHit>,
+    pub content: Vec<UniversalContentHit>,
     pub apps: Vec<UniversalAppHit>,
     pub templates: Vec<UniversalTemplateHit>,
     /// True when at least one group is incomplete. See `truncated_groups`.
     pub truncated: bool,
-    /// Which groups hit a bound, in group order: `"files"`, `"apps"`,
-    /// `"templates"`.
+    /// Which groups hit a bound, in group order: `"files"`, `"content"`,
+    /// `"apps"`, `"templates"`.
     pub truncated_groups: Vec<String>,
-    /// Why the file walk stopped early, in `file_search`'s vocabulary
+    /// Why the name walk stopped early, in `file_search`'s vocabulary
     /// (`"results"`, `"scanned"`, `"depth"`, `"time"`), or `""` when every
     /// accessible filesystem was searched to the end.
     pub files_stopped: String,
-    /// Directory entries inspected by the file walk(s).
+    /// Why content inspection stopped early: `"results"` (its own cap),
+    /// `"bytes"` (the read budget), `"time"` (the shared deadline), or `""`.
+    pub content_stopped: String,
+    /// Directory entries inspected by the file walk(s), both passes together.
     pub scanned: usize,
+    /// Bytes the content pass actually read.
+    pub content_bytes_read: u64,
+    /// Files that could not be read (permission, vanished) and were skipped.
+    pub content_unreadable: usize,
+    /// Files not inspected as text: larger than the per-file cap, a NUL in the
+    /// sniffed head, not valid UTF-8, or not a regular file at all.
+    pub content_skipped: usize,
     pub elapsed_ms: u64,
     pub bounds: UniversalSearchBounds,
 }
 
 // ── Bounds arithmetic ──────────────────────────────────────────────
 
-/// The caps one call runs under. Invariant: `files + apps + templates <= limit`,
-/// each cap is at most its `MAX_*` constant, and a non-empty query gets at least
-/// one slot when `limit` allows.
+/// The caps one call runs under. Invariant: `files + content + apps + templates
+/// <= limit`, each cap is at most its `MAX_*` constant, and a non-empty query
+/// gets at least one slot when `limit` allows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GroupCaps {
     pub limit: usize,
     pub files: usize,
+    pub content: usize,
     pub apps: usize,
     pub templates: usize,
 }
@@ -230,19 +294,20 @@ pub(crate) fn clamp_limit(limit: Option<usize>) -> usize {
 
 /// Split the total budget across the groups.
 ///
-/// The two cheap groups (matching an in-memory app list and a template library)
-/// reserve `limit / 5` slots each — at least one, so a small budget still shows
-/// every kind — and files take the remainder, capped at [`MAX_FILES`]. Files
-/// dominate on purpose: "where is X?" is usually a file question, and the file
-/// group is the only one whose cost grows with the size of the box. Below three
-/// slots there is no room for every kind, so the budget goes to files: a one-slot
-/// answer is the file the operator is looking for.
+/// The three auxiliary groups (content matching, the in-memory app list and the
+/// template library) reserve `limit / 5` slots each — at least one, so a small
+/// budget still shows every kind — and files take the remainder, capped at
+/// [`MAX_FILES`]. Files keep the largest single share on purpose: "where is X?"
+/// is usually a file question, and the name walk is the cheapest way to answer
+/// it. Below three slots there is no room for every kind, so the budget goes to
+/// files: a one-slot answer is the file the operator is looking for.
 pub(crate) fn group_caps(limit: usize) -> GroupCaps {
     let limit = limit.clamp(1, MAX_LIMIT);
     if limit < 3 {
         return GroupCaps {
             limit,
             files: limit,
+            content: 0,
             apps: 0,
             templates: 0,
         };
@@ -250,10 +315,12 @@ pub(crate) fn group_caps(limit: usize) -> GroupCaps {
     let reserve = (limit / 5).max(1);
     let apps = MAX_APPS.min(reserve).min(limit - 2);
     let templates = MAX_TEMPLATES.min(reserve).min(limit - 1 - apps);
-    let files = MAX_FILES.min(limit - apps - templates);
+    let content = MAX_CONTENT.min(reserve).min(limit - 1 - apps - templates);
+    let files = MAX_FILES.min(limit - apps - templates - content);
     GroupCaps {
         limit,
         files,
+        content,
         apps,
         templates,
     }
@@ -418,7 +485,7 @@ pub(crate) fn matching_templates(
 
 // ── Matching: files ────────────────────────────────────────────────
 
-/// What the file fan-out found.
+/// What the file fan-out found: names, content, and why either pass stopped.
 #[derive(Debug, Default)]
 pub(crate) struct FileWalkOutcome {
     pub hits: Vec<UniversalFileHit>,
@@ -426,31 +493,60 @@ pub(crate) struct FileWalkOutcome {
     /// `file_search`'s stop vocabulary, `""` when every root was walked to the
     /// end. The first bound that stopped a walk is the one reported.
     pub stopped: &'static str,
+    pub content: Vec<UniversalContentHit>,
+    /// Bytes the content pass read, across every root.
+    pub content_bytes_read: u64,
+    /// `""` when every eligible file on every root was inspected, otherwise the
+    /// content pass's stop vocabulary (`"results"`, `"bytes"`, `"time"`).
+    pub content_stopped: &'static str,
+    pub content_unreadable: usize,
+    /// Files not inspected as text (per-file cap, NUL sniff, invalid UTF-8).
+    pub content_skipped: usize,
 }
 
-/// Walk every root for names containing `query`, under one deadline and one
-/// shared scan budget.
+/// Walk every root for names containing `query`, and — while the same walk is
+/// already visiting each file — for content containing it.
 ///
-/// `cap` bounds the *total* file hits; the walk stops as soon as it is reached
-/// (there is no point walking for rows the caller will never see). A root that
-/// cannot be read is skipped, never fatal — the same rule
-/// `file_search::search_directory` applies to an unreadable subdirectory.
+/// `cap` bounds the *total* file hits and `content_cap` the *total* content
+/// hits; each pass stops collecting as soon as its cap is reached (there is no
+/// point walking for rows the caller will never see). Both passes share one
+/// deadline, one scan budget and one byte budget, which is what keeps this a
+/// single bounded search rather than two: the content pass gets the bytes that
+/// are left, never extra time. A root that cannot be read is skipped, never
+/// fatal — the same rule `file_search::search_directory` applies to an
+/// unreadable subdirectory.
 pub(crate) fn walk_files(
     roots: &[SearchRoot],
     query: &str,
     cap: usize,
+    content_cap: usize,
     deadline: Instant,
 ) -> FileWalkOutcome {
     let mut outcome = FileWalkOutcome::default();
-    if cap == 0 || file_search::normalise_query(query).is_empty() {
+    if file_search::normalise_query(query).is_empty() {
         return outcome;
     }
+    // The byte budget is shared by every root, like the scan budget.
+    let mut content_bytes_left = file_search::MAX_CONTENT_BYTES;
     for root in roots {
-        let slots = cap.saturating_sub(outcome.hits.len());
-        if slots == 0 {
-            // The answer is full: say so, even though no single walk stopped.
-            outcome.stopped = "results";
+        // Both groups can be full independently, and each may outlive the other:
+        // a root for which only the name group is full is still walked (for
+        // content), and vice versa. The walk is only abandoned once neither
+        // group can gain anything.
+        let names_done = cap == 0 || outcome.hits.len() >= cap;
+        let content_done = content_cap == 0
+            || outcome.content.len() >= content_cap
+            || content_bytes_left == 0
+            || !outcome.content_stopped.is_empty();
+        if names_done && content_done {
             break;
+        }
+        let slots = cap.saturating_sub(outcome.hits.len());
+        let content_slots = content_cap.saturating_sub(outcome.content.len());
+        if content_cap > 0 && content_slots == 0 && outcome.content_stopped.is_empty() {
+            // The content group is full: say so, even if no single walk stopped
+            // on it (a later root would otherwise look complete).
+            outcome.content_stopped = "results";
         }
         let remaining_scan = file_search::MAX_SCANNED.saturating_sub(outcome.scanned);
         if remaining_scan == 0 {
@@ -461,11 +557,24 @@ pub(crate) fn walk_files(
             .saturating_duration_since(Instant::now())
             .as_millis()
             .max(1) as u64;
+        // Content is offered to the walk only while it still has both slots and
+        // bytes; once either is gone the walk keeps going for names alone.
+        let content =
+            (content_slots > 0 && content_bytes_left > 0 && outcome.content_stopped.is_empty())
+                .then(|| file_search::ContentLimits {
+                    max_hits: content_slots,
+                    max_total_bytes: content_bytes_left,
+                    ..file_search::ContentLimits::default()
+                });
         let limits = file_search::SearchLimits {
-            limit: slots,
+            // The walker has no "names off" mode, so a root visited only for its
+            // content still asks for one name hit; `assemble` drops it and
+            // reports the file group as truncated.
+            limit: slots.max(1),
             max_depth: file_search::MAX_DEPTH,
             max_scanned: remaining_scan,
             max_duration_ms: remaining_ms,
+            content,
         };
         match file_search::search_directory(&root.path, &root.display, query, limits) {
             Ok(walk) => {
@@ -480,11 +589,34 @@ pub(crate) fn walk_files(
                         size: hit.size,
                         modified: hit.modified,
                     }));
+                outcome.content_bytes_read += walk.content.bytes_read;
+                content_bytes_left = content_bytes_left.saturating_sub(walk.content.bytes_read);
+                outcome.content_unreadable += walk.content.unreadable;
+                outcome.content_skipped += walk.content.skipped_non_text
+                    + walk.content.skipped_large
+                    + walk.content.skipped_not_regular;
+                outcome
+                    .content
+                    .extend(
+                        walk.content_hits
+                            .into_iter()
+                            .map(|hit| UniversalContentHit {
+                                filesystem: root.filesystem.clone(),
+                                path: hit.path,
+                                name: hit.name,
+                                line: hit.line,
+                                excerpt: hit.excerpt,
+                                prefix_only: hit.prefix_only,
+                            }),
+                    );
+                if !walk.content_stopped.is_empty() && outcome.content_stopped.is_empty() {
+                    outcome.content_stopped = walk.content_stopped;
+                }
                 if !walk.stopped.is_empty() {
+                    // The first bound that stopped a name walk is the one
+                    // reported, and it does not end the fan-out by itself: the
+                    // content group may still have room on another root.
                     outcome.stopped = walk.stopped;
-                    if walk.stopped == "results" {
-                        break;
-                    }
                 }
             }
             Err(error) => {
@@ -505,20 +637,28 @@ pub(crate) fn walk_files(
 #[derive(Debug, Default)]
 pub(crate) struct GroupParts {
     pub files: Vec<UniversalFileHit>,
+    pub content: Vec<UniversalContentHit>,
     pub apps: Vec<UniversalAppHit>,
     pub templates: Vec<UniversalTemplateHit>,
-    /// True when the file walk stopped on a bound of its own (scan, depth or
+    /// True when the name walk stopped on a bound of its own (scan, depth or
     /// time), which is incomplete even if the per-group cap was not reached.
     pub files_walk_truncated: bool,
     pub files_stopped: String,
+    /// True when the content pass stopped on a bound of its own.
+    pub content_walk_truncated: bool,
+    pub content_stopped: String,
+    pub content_bytes_read: u64,
+    pub content_unreadable: usize,
+    pub content_skipped: usize,
     pub scanned: usize,
 }
 
 /// Apply the caps, in group order, and report which groups lost rows.
 ///
 /// The one place that truncates, so `truncated` and the returned rows cannot
-/// disagree. Groups fill files → apps → templates; the total budget is enforced
-/// last as a safety net (the caps are already sized so it is not needed).
+/// disagree. Groups fill files → content → apps → templates, which is the order
+/// the palette renders them in; the total budget is enforced last as a safety
+/// net (the caps are already sized so it is not needed).
 pub(crate) fn assemble(
     query: &str,
     caps: GroupCaps,
@@ -527,10 +667,16 @@ pub(crate) fn assemble(
 ) -> UniversalSearchResult {
     let GroupParts {
         files,
+        content,
         apps,
         templates,
         files_walk_truncated,
         files_stopped,
+        content_walk_truncated,
+        content_stopped,
+        content_bytes_read,
+        content_unreadable,
+        content_skipped,
         scanned,
     } = parts;
 
@@ -551,6 +697,14 @@ pub(crate) fn assemble(
     }
     remaining -= files.len();
 
+    let content_slots = caps.content.min(remaining);
+    let content_count = content.len();
+    let content: Vec<UniversalContentHit> = content.into_iter().take(content_slots).collect();
+    if content_walk_truncated || content_count > content_slots {
+        note(&mut truncated_groups, "content");
+    }
+    remaining -= content.len();
+
     let app_slots = caps.apps.min(remaining);
     let app_count = apps.len();
     let apps: Vec<UniversalAppHit> = apps.into_iter().take(app_slots).collect();
@@ -569,21 +723,30 @@ pub(crate) fn assemble(
     UniversalSearchResult {
         query: query.to_string(),
         files,
+        content,
         apps,
         templates,
         truncated: !truncated_groups.is_empty(),
         truncated_groups,
         files_stopped,
+        content_stopped,
         scanned,
+        content_bytes_read,
+        content_unreadable,
+        content_skipped,
         elapsed_ms,
         bounds: UniversalSearchBounds {
             limit: caps.limit,
             files: caps.files,
+            content: caps.content,
             apps: caps.apps,
             templates: caps.templates,
             max_duration_ms: MAX_DURATION_MS,
             max_scanned: file_search::MAX_SCANNED,
             max_depth: file_search::MAX_DEPTH,
+            max_content_bytes: file_search::MAX_CONTENT_BYTES,
+            max_content_file_bytes: file_search::MAX_CONTENT_FILE_BYTES,
+            content_prefix_bytes: file_search::CONTENT_PREFIX_BYTES,
         },
     }
 }
@@ -660,9 +823,10 @@ async fn universal_search(
         let walk_deadline = Instant::now() + remaining;
         let walk_query = query.clone();
         // Blocking I/O off the async runtime: the walk stats thousands of
-        // entries and must not stall every other request on this worker.
+        // entries, and now reads a bounded prefix of each text file, and must
+        // not stall every other request on this worker.
         tokio::task::spawn_blocking(move || {
-            walk_files(&roots, &walk_query, caps.files, walk_deadline)
+            walk_files(&roots, &walk_query, caps.files, caps.content, walk_deadline)
         })
         .await
         .map_err(|error| err(req, format!("search worker failed: {error}")))?
@@ -673,10 +837,16 @@ async fn universal_search(
         caps,
         GroupParts {
             files: walk.hits,
+            content: walk.content,
             apps,
             templates,
             files_walk_truncated: !walk.stopped.is_empty(),
             files_stopped: walk.stopped.to_string(),
+            content_walk_truncated: !walk.content_stopped.is_empty(),
+            content_stopped: walk.content_stopped.to_string(),
+            content_bytes_read: walk.content_bytes_read,
+            content_unreadable: walk.content_unreadable,
+            content_skipped: walk.content_skipped,
             scanned: walk.scanned,
         },
         started.elapsed().as_millis() as u64,
@@ -796,34 +966,38 @@ mod tests {
             let caps = group_caps(limit);
             assert_eq!(caps.limit, limit);
             assert!(
-                caps.files + caps.apps + caps.templates <= limit,
+                caps.files + caps.content + caps.apps + caps.templates <= limit,
                 "limit {limit} over-allocated: {caps:?}"
             );
             assert!(caps.files <= MAX_FILES);
+            assert!(caps.content <= MAX_CONTENT);
             assert!(caps.apps <= MAX_APPS);
             assert!(caps.templates <= MAX_TEMPLATES);
             // Files are the group the answer is usually about, so they never get
-            // a smaller share than a cheap group, and strictly more from the
+            // a smaller share than an auxiliary group, and strictly more from the
             // point where the split has room to say so.
+            assert!(caps.files >= caps.content, "limit {limit}: {caps:?}");
             assert!(caps.files >= caps.apps, "limit {limit}: {caps:?}");
             if limit >= 5 {
+                assert!(caps.files > caps.content, "limit {limit}: {caps:?}");
                 assert!(caps.files > caps.apps, "limit {limit}: {caps:?}");
             }
         }
-        // The default budget spends most of itself on files.
+        // The default budget keeps the largest single share for file names.
         let caps = group_caps(DEFAULT_LIMIT);
         assert_eq!(
             caps,
             GroupCaps {
                 limit: 30,
-                files: 18,
+                files: 12,
+                content: 6,
                 apps: 6,
                 templates: 6
             }
         );
         // A one-slot budget is honoured exactly.
         let tiny = group_caps(1);
-        assert_eq!(tiny.files + tiny.apps + tiny.templates, 1);
+        assert_eq!(tiny.files + tiny.content + tiny.apps + tiny.templates, 1);
     }
 
     #[test]
@@ -846,6 +1020,16 @@ mod tests {
                     is_dir: false,
                     size: 1,
                     modified: 0,
+                })
+                .collect(),
+            content: (0..40)
+                .map(|index| UniversalContentHit {
+                    filesystem: "tank".into(),
+                    path: format!("tank/config-{index}.conf"),
+                    name: format!("config-{index}.conf"),
+                    line: 3,
+                    excerpt: "hostname = atnas".into(),
+                    prefix_only: false,
                 })
                 .collect(),
             apps: (0..15)
@@ -873,29 +1057,56 @@ mod tests {
                 .collect(),
             files_walk_truncated: true,
             files_stopped: "results".into(),
+            content_walk_truncated: true,
+            content_stopped: "bytes".into(),
+            content_bytes_read: 4_096,
+            content_unreadable: 2,
+            content_skipped: 5,
             scanned: 123,
         };
 
         let result = assemble("file", caps, parts, 7);
 
         assert_eq!(result.files.len(), caps.files);
+        assert_eq!(result.content.len(), caps.content);
         assert_eq!(result.apps.len(), caps.apps);
         assert_eq!(result.templates.len(), caps.templates);
-        assert!(result.files.len() + result.apps.len() + result.templates.len() <= 30);
+        assert!(
+            result.files.len() + result.content.len() + result.apps.len() + result.templates.len()
+                <= 30
+        );
         assert!(result.truncated);
         assert_eq!(
             result.truncated_groups,
             vec![
                 "files".to_string(),
+                "content".to_string(),
                 "apps".to_string(),
                 "templates".to_string()
             ]
         );
         assert_eq!(result.files_stopped, "results");
+        assert_eq!(result.content_stopped, "bytes");
+        assert_eq!(result.content_bytes_read, 4_096);
+        assert_eq!(result.content_unreadable, 2);
+        assert_eq!(result.content_skipped, 5);
         assert_eq!(result.scanned, 123);
         assert_eq!(result.elapsed_ms, 7);
         assert_eq!(result.bounds.limit, 30);
         assert_eq!(result.bounds.files, caps.files);
+        assert_eq!(result.bounds.content, caps.content);
+        assert_eq!(
+            result.bounds.max_content_bytes,
+            file_search::MAX_CONTENT_BYTES
+        );
+        assert_eq!(
+            result.bounds.max_content_file_bytes,
+            file_search::MAX_CONTENT_FILE_BYTES
+        );
+        assert_eq!(
+            result.bounds.content_prefix_bytes,
+            file_search::CONTENT_PREFIX_BYTES
+        );
         assert_eq!(result.query, "file");
     }
 
@@ -911,16 +1122,32 @@ mod tests {
                 size: 1,
                 modified: 0,
             }],
+            content: vec![UniversalContentHit {
+                filesystem: "tank".into(),
+                path: "tank/a.txt".into(),
+                name: "a.txt".into(),
+                line: 1,
+                excerpt: "hostname = atnas".into(),
+                prefix_only: false,
+            }],
             apps: Vec::new(),
             templates: Vec::new(),
             files_walk_truncated: false,
             files_stopped: String::new(),
+            content_walk_truncated: false,
+            content_stopped: String::new(),
+            content_bytes_read: 12,
+            content_unreadable: 0,
+            content_skipped: 0,
             scanned: 3,
         };
         let result = assemble("a", caps, parts, 1);
         assert!(!result.truncated);
         assert!(result.truncated_groups.is_empty());
         assert_eq!(result.files_stopped, "");
+        assert_eq!(result.content_stopped, "");
+        assert_eq!(result.content.len(), 1);
+        assert_eq!(result.content_bytes_read, 12);
     }
 
     #[test]
@@ -928,12 +1155,14 @@ mod tests {
         let caps = group_caps(DEFAULT_LIMIT);
         let result = assemble("zzzz", caps, GroupParts::default(), 0);
         assert!(result.files.is_empty());
+        assert!(result.content.is_empty());
         assert!(result.apps.is_empty());
         assert!(result.templates.is_empty());
         assert!(!result.truncated);
         assert!(result.truncated_groups.is_empty());
         assert_eq!(result.query, "zzzz");
         assert_eq!(result.scanned, 0);
+        assert_eq!(result.content_bytes_read, 0);
     }
 
     // ── Files ──
@@ -950,7 +1179,7 @@ mod tests {
             display: "tank".into(),
         }];
 
-        let outcome = walk_files(&roots, "report", 10, far_deadline());
+        let outcome = walk_files(&roots, "report", 10, 0, far_deadline());
 
         let mut paths: Vec<&str> = outcome.hits.iter().map(|hit| hit.path.as_str()).collect();
         paths.sort_unstable();
@@ -979,7 +1208,7 @@ mod tests {
             path: root.path().to_path_buf(),
             display: "tank".into(),
         }];
-        let outcome = walk_files(&roots, "needle", 3, far_deadline());
+        let outcome = walk_files(&roots, "needle", 3, 0, far_deadline());
         assert_eq!(outcome.hits.len(), 3);
         assert_eq!(outcome.stopped, "results");
 
@@ -1008,9 +1237,55 @@ mod tests {
             path: root.path().to_path_buf(),
             display: "tank".into(),
         }];
-        let outcome = walk_files(&roots, "   ", 10, far_deadline());
+        let outcome = walk_files(&roots, "   ", 10, 0, far_deadline());
         assert!(outcome.hits.is_empty());
         assert_eq!(outcome.scanned, 0);
+    }
+
+    #[test]
+    fn a_full_file_group_does_not_stop_the_content_group_on_another_filesystem() {
+        // Two "filesystems". The first fills the name group with files whose
+        // *names* match; the second has no name match at all but contains the
+        // term inside its files. The two groups are capped independently, so
+        // filling one must not silence the other — that is what "one walk,
+        // shared budget" has to mean in practice.
+        let names = tempfile::tempdir().unwrap();
+        for index in 0..5 {
+            write(
+                &names.path().join(format!("atnas-home-{index}.conf")),
+                b"nothing interesting\n",
+            );
+        }
+        let content = tempfile::tempdir().unwrap();
+        for index in 0..5 {
+            write(
+                &content.path().join(format!("config-{index}.conf")),
+                b"hostname = atnas-home\n",
+            );
+        }
+        let roots = vec![
+            SearchRoot {
+                filesystem: "tank".into(),
+                path: names.path().to_path_buf(),
+                display: "tank".into(),
+            },
+            SearchRoot {
+                filesystem: "backup".into(),
+                path: content.path().to_path_buf(),
+                display: "backup".into(),
+            },
+        ];
+
+        let outcome = walk_files(&roots, "atnas-home", 2, 3, far_deadline());
+
+        assert_eq!(outcome.hits.len(), 2, "the name group is full");
+        assert_eq!(outcome.stopped, "results");
+        assert_eq!(outcome.content.len(), 3, "the content group keeps going");
+        assert_eq!(outcome.content_stopped, "results");
+        assert!(
+            outcome.content.iter().all(|hit| hit.filesystem == "backup"),
+            "the content hits come from the second root"
+        );
     }
 
     #[test]
@@ -1029,9 +1304,167 @@ mod tests {
                 display: "tank".into(),
             },
         ];
-        let outcome = walk_files(&roots, "needle", 10, far_deadline());
+        let outcome = walk_files(&roots, "needle", 10, 0, far_deadline());
         assert_eq!(outcome.hits.len(), 1);
         assert_eq!(outcome.hits[0].path, "tank/needle.txt");
+    }
+
+    // ── Content ──
+
+    #[test]
+    fn the_content_group_comes_from_the_same_walk_and_carries_line_and_excerpt() {
+        let root = tempfile::tempdir().unwrap();
+        write(
+            &root.path().join("etc/hosts.conf"),
+            b"# managed by atnas\n127.0.0.1 localhost\n10.0.0.5 atnas-home\n",
+        );
+        write(&root.path().join("readme.txt"), b"nothing to see\n");
+        // The name of the matching file does not contain the query: this is a
+        // content hit, not a name hit.
+        let roots = vec![SearchRoot {
+            filesystem: "tank".into(),
+            path: root.path().to_path_buf(),
+            display: "tank".into(),
+        }];
+
+        let outcome = walk_files(&roots, "ATNAS-HOME", 10, 10, far_deadline());
+
+        assert!(outcome.hits.is_empty(), "the query matches no file name");
+        assert_eq!(outcome.content.len(), 1);
+        let hit = &outcome.content[0];
+        assert_eq!(hit.filesystem, "tank");
+        assert_eq!(hit.path, "tank/etc/hosts.conf");
+        assert_eq!(hit.name, "hosts.conf");
+        assert_eq!(hit.line, 3);
+        assert!(hit.excerpt.contains("atnas-home"), "{}", hit.excerpt);
+        assert!(!hit.prefix_only);
+        assert_eq!(outcome.content_stopped, "");
+        assert!(outcome.content_bytes_read > 0);
+        assert_eq!(outcome.content_unreadable, 0);
+    }
+
+    #[test]
+    fn content_is_off_unless_the_caller_asks_for_it() {
+        // `GET /api/files/search` passes `content_cap == 0`: the same walk must
+        // read no file content at all, which is what keeps that endpoint cheap.
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("hosts.conf"), b"atnas-home\n");
+        let roots = vec![SearchRoot {
+            filesystem: "tank".into(),
+            path: root.path().to_path_buf(),
+            display: "tank".into(),
+        }];
+        let outcome = walk_files(&roots, "atnas-home", 10, 0, far_deadline());
+        assert!(outcome.content.is_empty());
+        assert_eq!(outcome.content_bytes_read, 0);
+        assert_eq!(outcome.content_stopped, "");
+    }
+
+    #[test]
+    fn the_content_group_stops_at_its_cap_and_says_results() {
+        let root = tempfile::tempdir().unwrap();
+        for index in 0..5 {
+            write(
+                &root.path().join(format!("hosts-{index}.conf")),
+                b"hostname = atnas-home\n",
+            );
+        }
+        let roots = vec![SearchRoot {
+            filesystem: "tank".into(),
+            path: root.path().to_path_buf(),
+            display: "tank".into(),
+        }];
+
+        let outcome = walk_files(&roots, "atnas-home", 10, 2, far_deadline());
+
+        assert_eq!(outcome.content.len(), 2);
+        assert_eq!(outcome.content_stopped, "results");
+        // The name walk keeps going after the content group is full.
+        assert!(outcome.scanned >= 5);
+
+        let result = assemble(
+            "atnas-home",
+            group_caps(DEFAULT_LIMIT),
+            GroupParts {
+                content: outcome.content,
+                content_walk_truncated: !outcome.content_stopped.is_empty(),
+                content_stopped: outcome.content_stopped.to_string(),
+                scanned: outcome.scanned,
+                ..GroupParts::default()
+            },
+            0,
+        );
+        assert!(result.truncated);
+        assert_eq!(result.truncated_groups, vec!["content".to_string()]);
+        assert_eq!(result.content_stopped, "results");
+    }
+
+    #[test]
+    fn a_query_with_regex_metacharacters_is_matched_literally() {
+        // No regex, ever: `.*` is the two characters `.` `*`, so it matches a
+        // file that literally contains `.*` and no other file.
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("regex.txt"), b"pattern = .*\n");
+        write(&root.path().join("plain.txt"), b"hello world\n");
+        let roots = vec![SearchRoot {
+            filesystem: "tank".into(),
+            path: root.path().to_path_buf(),
+            display: "tank".into(),
+        }];
+
+        let outcome = walk_files(&roots, ".*", 10, 10, far_deadline());
+        assert_eq!(outcome.content.len(), 1, "{:?}", outcome.content);
+        assert_eq!(outcome.content[0].path, "tank/regex.txt");
+
+        // A regex that would match "hello" if it were compiled is literal too.
+        let caret = walk_files(&roots, "^hello", 10, 10, far_deadline());
+        assert!(caret.content.is_empty());
+        let dot_star_hello = walk_files(&roots, "hello.*", 10, 10, far_deadline());
+        assert!(dot_star_hello.content.is_empty());
+    }
+
+    #[test]
+    fn content_search_is_confined_by_the_same_scope_as_the_name_walk() {
+        // The owner-scoped refusal is the same verdict, before any file is read.
+        assert!(scope_refusal(&session(None, Some("alice"))).is_some());
+        assert!(scope_refusal(&session(Some("tank"), None)).is_none());
+
+        // A filesystem-scoped session resolves to its own mount only, so the
+        // content pass on those roots cannot see the sibling filesystem even
+        // though its file contains the same term.
+        let mounts = vec![
+            mount("tank", true, Some("/fs/tank")),
+            mount("backup", true, Some("/fs/backup")),
+        ];
+        assert_eq!(
+            roots_for(&mounts, Some("tank"))
+                .iter()
+                .map(|root| root.filesystem.as_str())
+                .collect::<Vec<_>>(),
+            vec!["tank"]
+        );
+
+        let tank = tempfile::tempdir().unwrap();
+        let backup = tempfile::tempdir().unwrap();
+        write(&tank.path().join("hosts.conf"), b"hostname = atnas-home\n");
+        write(
+            &backup.path().join("hosts.conf"),
+            b"hostname = atnas-home\n",
+        );
+        let scoped_roots = vec![SearchRoot {
+            filesystem: "tank".into(),
+            path: tank.path().to_path_buf(),
+            display: "tank".into(),
+        }];
+
+        let outcome = walk_files(&scoped_roots, "atnas-home", 10, 10, far_deadline());
+        assert_eq!(outcome.content.len(), 1);
+        assert_eq!(outcome.content[0].filesystem, "tank");
+        assert_eq!(outcome.content[0].path, "tank/hosts.conf");
+        assert!(
+            backup.path().join("hosts.conf").exists(),
+            "the sibling filesystem's file exists and is simply not in scope"
+        );
     }
 
     // ── Apps and templates ──

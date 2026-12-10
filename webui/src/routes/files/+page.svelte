@@ -256,8 +256,7 @@
 		return cut < 0 ? '/' : `/${path.slice(0, cut)}`;
 	}
 
-	function isPreviewable(entry: ListEntry): boolean {
-		return !entry.is_dir && fileCategory(entry.name) !== 'other';
+	function isPreviewable(entry: ListEntry): boolean {		return !entry.is_dir && fileCategory(entry.name) !== 'other';
 	}
 
 	function contentUrl(entry: ListEntry): string {
@@ -273,6 +272,29 @@
 		} else {
 			// Non-previewable files — trigger download
 			downloadEntry(entry);
+		}
+	}
+
+	/**
+	 * Open the entry a `?file=` deep link names, once the listing that contains it has
+	 * loaded. Universal search's content hits carry the full path of the file whose text
+	 * matched, so landing in the folder alone is not enough.
+	 *
+	 * The listing is fetched asynchronously, so this waits for the entry to appear rather
+	 * than assuming it is already there - a bounded wait, and a silent no-op on timeout
+	 * (the operator is still in the right folder, which is the honest degradation).
+	 */
+	async function openDeepLinkedEntry(fullPath: string, listingReady: Promise<void> | undefined) {
+		const name = fullPath.split('/').filter(Boolean).pop();
+		if (!name) return;
+		await Promise.resolve(listingReady).catch(() => undefined);
+		for (let attempt = 0; attempt < 40; attempt++) {
+			const entry = entries.find((candidate) => candidate.name === name);
+			if (entry) {
+				if (isPreviewable(entry)) openPreview(entry);
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 100));
 		}
 	}
 
@@ -1352,11 +1374,17 @@
 	}
 
 	// Optional `?path=` deep-link (used by the Subvolumes page's
-	// "Restore files…" to drop the operator straight into a snapshot).
+	// "Restore files…" to drop the operator straight into a snapshot) and an optional
+	// `?file=` naming one entry inside it, which universal search's CONTENT hits use: a
+	// content hit means "this file, line N", so landing in the folder and stopping would
+	// leave the operator to find it themselves.
 	onMount(() => {
-		const initial = new URLSearchParams(window.location.search).get('path');
-		browse(initial ? initial.replace(/^\/fs\/?/, '') : '');
+		const params = new URLSearchParams(window.location.search);
+		const initial = params.get('path');
+		const deepLinkedFile = params.get('file');
+		const ready = browse(initial ? initial.replace(/^\/fs\/?/, '') : '');
 		loadFileJobs();
+		if (deepLinkedFile) void openDeepLinkedEntry(deepLinkedFile, ready);
 		getClient().call<{ role: string; scoped: boolean }>('auth.me')
 			.then((session) => {
 				canCreateGuestShares = !session.scoped && (session.role === 'admin' || session.role === 'operator');

@@ -35,7 +35,8 @@
 	 * ## One navigable order with grouped results
 	 *
 	 * When the query is non-empty the list also carries engine results — files,
-	 * apps and app templates — grouped under section headings. A listbox that
+	 * file *content*, apps and app templates — grouped under section headings. A
+	 * listbox that
 	 * contains "headings you cannot select" is exactly where such lists usually
 	 * break: the hidden assumption is that option *n* is child *n*. Here the
 	 * flattening happens once, in `$lib/universal-search.ts#buildPaletteView`:
@@ -52,9 +53,11 @@
 	 * Pages are filtered locally and instantly (`filterPaletteItems`), exactly as
 	 * before: the palette already holds the viewer's *permission-filtered*
 	 * navigation, so it can never offer a page the viewer cannot open. Files,
-	 * apps and templates come from one debounced `search.universal` RPC — see
-	 * `$lib/universal-search.ts` for the sequence rule that discards a stale
-	 * answer and for the query that builds every destination.
+	 * content matches, apps and templates come from one debounced
+	 * `search.universal` RPC — see `$lib/universal-search.ts` for the sequence
+	 * rule that discards a stale answer, for the query that builds every
+	 * destination, and for the pure splitter that turns a content excerpt into
+	 * plain/matching runs (the engine sends text, never HTML).
 	 *
 	 * An engine without `search.universal` (an older appliance) answers with
 	 * JSON-RPC `MethodNotFound`. That is recognised, and the palette behaves
@@ -523,10 +526,22 @@
 								}}
 							>
 								<span class="min-w-0 flex-1 truncate">{row.title}</span>
-								{#if row.detail}
+								{#if row.segments}
+									<!--
+										A content hit's excerpt, split into plain/matching runs by
+										`highlightSegments` (pure, unit-tested). Every run is rendered
+										as TEXT: Svelte escapes `segment.text`, so file content can
+										never become markup, and the engine never had to send HTML.
+										The `{#each}` is on one line on purpose: whitespace between
+										the branches would land inside the excerpt.
+									-->
+									<span class="min-w-0 max-w-[55%] truncate text-xs text-muted-foreground/80">{#each row.segments as segment, segmentIndex (segmentIndex)}{#if segment.match}<mark class="rounded-sm bg-primary/15 px-0.5 font-medium text-foreground">{segment.text}</mark>{:else}{segment.text}{/if}{/each}</span>
+								{:else if row.detail}
 									<span class="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground/80">{row.detail}</span>
 								{/if}
-								{#if row.hint}
+								{#if row.lineText}
+									<span class="shrink-0 text-xs text-muted-foreground">{row.lineText}</span>
+								{:else if row.hint}
 									<span class="shrink-0 text-xs text-muted-foreground">{row.hint}</span>
 								{/if}
 							</li>

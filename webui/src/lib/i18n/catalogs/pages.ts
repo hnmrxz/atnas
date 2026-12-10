@@ -869,12 +869,15 @@ export const en: Catalog = {
 	'photos.lightbox.next': 'Next photo',
 	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
 	'photos.thumbnailNote':
-		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC and AVIF are not decoded: an AVIF tile shows the original image instead, and HEIC files are not listed on this wall at all. Their capture date and stored size are still read from the file, so their date is the camera’s rather than the file time.',
-	// Video copy. The three sentences that matter: what a video tile shows instead
-	// of a picture (name and size), why (the engine has no video decoder, and
-	// fetching a frame would mean downloading part of every file), and which
-	// containers are listed (the ones browsers decode).
+		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC and AVIF are not decoded: an AVIF tile shows the original image instead, and HEIC files are not listed on this wall at all. Their capture date and stored size are still read from the file, so their date is the camera’s rather than the file time. Video tiles get a real poster frame the engine extracts with ffmpeg, cropped and cached the same way.',
+	// Video copy. The three sentences that matter: a video tile now shows a real
+	// poster frame (one frame extracted by the engine's ffmpeg, at 1 s or the
+	// first frame of a shorter clip) with a play badge over it; what the tile
+	// falls back to when this build has no ffmpeg or the file cannot be decoded
+	// (name and size, as before); and which containers are listed (the ones
+	// browsers decode).
 	'photos.video.tileAria': 'Play video {name}',
+	'photos.video.posterAlt': 'Still frame from {name}',
 	'photos.video.playerAria': 'Video player: {name}',
 	'photos.video.play': 'Play',
 	'photos.video.pause': 'Pause',
@@ -884,7 +887,7 @@ export const en: Catalog = {
 	'photos.video.hint':
 		'Space or K plays and pauses. Click the video for the browser’s own controls, including seeking.',
 	'photos.videoNote':
-		'Video tiles show the file name and size instead of a still frame: the engine has no video decoder, and pulling a frame would mean downloading part of every video. Only containers browsers decode are listed (MP4, M4V, WebM, MOV), and videos are counted with the photos.',
+		'Video tiles show a real poster frame: the engine extracts one still with ffmpeg (at 1 s, or the first frame of a shorter clip), crops it square and caches it like a photo thumbnail, with a play badge over it. If this build has no ffmpeg, or the file cannot be decoded, the tile falls back to the file name and size. Only containers browsers decode are listed (MP4, M4V, WebM, MOV), and videos are counted with the photos.',
 	// The grouping rule, stated where the operator can read it: the month comes
 	// from the camera when the camera recorded one, and the file time is the
 	// fallback — never presented as if the camera had said it. A video never has
@@ -1713,11 +1716,13 @@ export const zhCN: Catalog = {
 	'photos.lightbox.next': '下一张照片',
 	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
 	'photos.thumbnailNote':
-		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC 与 AVIF 都不做解码：AVIF 方块改为显示原图，HEIC 文件则不会出现在这面墙上。两者的拍摄时间与尺寸仍会从文件里读取，因此显示的是相机记录的时间，而不是文件时间。',
-	// 视频文案。三句关键信息：视频方块用什么代替画面（文件名和大小）、为什么（引擎
-	// 没有视频解码器，取一帧就得下载每个视频的一部分）、以及列出哪些封装格式
-	// （浏览器能解码的那些）。
+		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC 与 AVIF 都不做解码：AVIF 方块改为显示原图，HEIC 文件则不会出现在这面墙上。两者的拍摄时间与尺寸仍会从文件里读取，因此显示的是相机记录的时间，而不是文件时间。视频方块会由引擎用 ffmpeg 截取真实封面帧，同样裁成方形并缓存。',
+	// 视频文案。三句关键信息：视频方块现在显示真实封面帧（引擎的 ffmpeg 截取一帧，
+	// 时长超过 1 秒取第 1 秒，更短的取第一帧），并叠加播放标记；这个构建没有
+	// ffmpeg 或文件无法解码时退回文件名和大小（与旧行为一致）；以及列出哪些封装
+	// 格式（浏览器能解码的那些）。
 	'photos.video.tileAria': '播放视频 {name}',
+	'photos.video.posterAlt': '{name} 的封面帧',
 	'photos.video.playerAria': '视频播放器：{name}',
 	'photos.video.play': '播放',
 	'photos.video.pause': '暂停',
@@ -1726,7 +1731,7 @@ export const zhCN: Catalog = {
 		'这个浏览器无法播放该文件，可能是它不支持这种封装格式或编码；可以到“文件”页面下载后播放。',
 	'photos.video.hint': '按空格或 K 播放/暂停。点击视频本身可以使用浏览器的原生控件，包括拖动进度。',
 	'photos.videoNote':
-		'视频方块显示文件名和大小，而不显示封面帧：引擎没有视频解码器，取一帧就得下载每个视频的一部分。只有浏览器能解码的封装格式会被列出（MP4、M4V、WebM、MOV），并且视频和照片一起计数。',
+		'视频方块显示真实的封面帧：引擎用 ffmpeg 截取一帧（时长超过 1 秒取第 1 秒，更短的取第一帧），裁成方形并按缩略图缓存，再叠加播放标记。如果这个构建没有 ffmpeg，或文件无法解码，就退回显示文件名和大小。只有浏览器能解码的封装格式会被列出（MP4、M4V、WebM、MOV），并且视频和照片一起计数。',
 	// 分组规则对用户可见：有 EXIF 就用相机记录的时间，没有才退回文件时间，
 	// 并且从不把文件时间说成相机记录的时间。视频没有 EXIF，因此总是走这条退路。
 	'photos.captureNote':

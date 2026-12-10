@@ -6,6 +6,7 @@ import {
 	isMediaEntry,
 	isPlayableVideoName,
 	lightboxKeyAction,
+	nextTileImageStage,
 	photoMediaKind,
 	photoTilePlan,
 	videoMetadataFrom,
@@ -13,21 +14,25 @@ import {
 	type PhotoMediaKind
 } from './photo-media';
 import { buildPhotoTimeline, type PhotoCapture } from './photo-timeline';
-import { photoPath, type PhotoImage } from './photos';
+import { photoContentUrl, photoPath, type PhotoImage } from './photos';
+import { THUMBNAIL_SIZE, thumbnailUrl, tileImageSource } from './thumbnails';
 
 // The video half of the photos wall, proven without a browser.
 //
 // What this CAN prove: which filenames the wall offers as video (and which it
 // refuses, including a name with no extension and a name whose extension lies
-// about the contents), what a tile of each kind draws — in particular that a
-// video tile never gets an image source and never mounts a `<video>` of its own —
-// that videos group by their file-time month exactly like an image without EXIF,
-// how a player time is formatted, and the whole lightbox keyboard map.
+// about the contents), what a tile of each kind asks for — in particular that a
+// video tile requests a POSTER through the thumbnail route and that no stage of
+// its fallback chain can ever point an `<img>` at the video itself — that videos
+// group by their file-time month exactly like an image without EXIF, how a
+// player time is formatted, and the whole lightbox keyboard map.
 //
 // What it CANNOT prove, and a browser with real video files is still needed for:
-// that a given MP4/MOV actually decodes in a given browser, that Range seeking
-// works against the engine, and that `loadedmetadata` really fires with the
-// values `videoMetadataFrom` expects.
+// that a given MP4/MOV actually decodes in a given browser, that the engine's
+// ffmpeg really produced a frame (its argv and failure modes are asserted in
+// `engine/nasty-engine/src/thumbnail.rs`), that Range seeking works against the
+// engine, and that `loadedmetadata` really fires with the values
+// `videoMetadataFrom` expects.
 
 beforeEach(() => {
 	i18n.set('en');
@@ -94,19 +99,24 @@ describe('photo media: which files the wall offers as video', () => {
 });
 
 describe('photo media: what one tile draws', () => {
-	it('gives a video a neutral tile: no thumbnail, a play badge, name and size', () => {
+	it('asks for a poster for a video, and never falls back to the video bytes', () => {
 		const plan = photoTilePlan('video');
-		// The fake-poster guard: the tile may not build an <img> source at all.
-		expect(plan.usesThumbnail).toBe(false);
+		// The engine's thumbnail route answers a video path with a real frame, so
+		// the tile requests one exactly like an image does.
+		expect(plan.usesThumbnail).toBe(true);
 		expect(plan.showsPlayAffordance).toBe(true);
 		expect(plan.showsFileLine).toBe(true);
+		// The fake-poster guard: on error, the chain may not retry the ORIGINAL,
+		// which for a video is the video itself.
+		expect(plan.fallsBackToOriginal).toBe(false);
 	});
 
-	it('keeps an image on the thumbnail chain it already had', () => {
+	it('keeps an image on the thumbnail chain it already had, original included', () => {
 		const plan = photoTilePlan('image');
 		expect(plan.usesThumbnail).toBe(true);
 		expect(plan.showsPlayAffordance).toBe(false);
 		expect(plan.showsFileLine).toBe(false);
+		expect(plan.fallsBackToOriginal).toBe(true);
 	});
 
 	it('answers "other" with an icon tile that requests nothing', () => {
@@ -114,6 +124,7 @@ describe('photo media: what one tile draws', () => {
 		expect(plan.usesThumbnail).toBe(false);
 		expect(plan.showsPlayAffordance).toBe(false);
 		expect(plan.showsFileLine).toBe(true);
+		expect(plan.fallsBackToOriginal).toBe(false);
 	});
 
 	it('never mounts a <video> per tile, for any kind', () => {
@@ -123,6 +134,43 @@ describe('photo media: what one tile draws', () => {
 		for (const kind of ['image', 'video', 'other'] as PhotoMediaKind[]) {
 			expect(photoTilePlan(kind).usesInlineVideoElement, kind).toBe(false);
 		}
+	});
+});
+
+describe('photo media: the tile fallback chain never fakes a video poster', () => {
+	// The original-bytes URL a sloppy tile would use as a "poster".
+	const clip = image('tank', 'beach clip.mp4', 1700000000);
+	const videoUrl = photoContentUrl(clip);
+	const posterUrl = thumbnailUrl(photoPath(clip), THUMBNAIL_SIZE, clip.modified);
+
+	it('walks thumbnail -> icon for a video, skipping the original', () => {
+		const plan = photoTilePlan('video');
+		const first = nextTileImageStage(plan, 'thumbnail');
+		expect(first).toBe('failed');
+		// Whatever stage the tile is in, it never asks for the video's bytes.
+		for (const stage of ['thumbnail', 'original', 'failed'] as const) {
+			const next = nextTileImageStage(plan, stage);
+			expect(tileImageSource(next, posterUrl, videoUrl), `${stage}->${next}`).not.toBe(
+				videoUrl
+			);
+		}
+	});
+
+	it('walks the image chain thumbnail -> original -> failed, unchanged', () => {
+		const plan = photoTilePlan('image');
+		expect(nextTileImageStage(plan, 'thumbnail')).toBe('original');
+		expect(nextTileImageStage(plan, 'original')).toBe('failed');
+		expect(nextTileImageStage(plan, 'failed')).toBe('failed');
+	});
+
+	it('renders the poster from the thumbnail url, never the content url', () => {
+		const plan = photoTilePlan('video');
+		// The first paint is the poster, through the thumbnail route.
+		expect(tileImageSource('thumbnail', posterUrl, videoUrl)).toBe(posterUrl);
+		// Once the poster failed, there is no image at all (the badge is the tile).
+		expect(
+			tileImageSource(nextTileImageStage(plan, 'thumbnail'), posterUrl, videoUrl)
+		).toBe(null);
 	});
 });
 

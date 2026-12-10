@@ -4,18 +4,18 @@
  *
  * What the engine answers
  * -----------------------
- * `search.universal {query, limit?}` returns the same three groups this module
- * knows about — `files`, `apps`, `templates` — plus the bounds it ran under
- * (`bounds`), the groups that hit a bound (`truncated_groups`) and the reason the
- * file walk stopped (`files_stopped`). Pages are NOT in that answer: the engine
- * has no page table, and route visibility lives in `permissions.ts` +
- * `resolveNavigation()`. The palette already has the viewer's filtered page
- * list, so it adds page results locally (instantly, and unable to surface a page
- * the viewer cannot open).
+ * `search.universal {query, limit?}` returns the same four groups this module
+ * knows about — `files`, `content`, `apps`, `templates` — plus the bounds it ran
+ * under (`bounds`), the groups that hit a bound (`truncated_groups`) and the
+ * reason each file pass stopped (`files_stopped` for names, `content_stopped`
+ * for content). Pages are NOT in that answer: the engine has no page table, and
+ * route visibility lives in `permissions.ts` + `resolveNavigation()`. The palette
+ * already has the viewer's filtered page list, so it adds page results locally
+ * (instantly, and unable to surface a page the viewer cannot open).
  *
  * Why the logic lives here rather than in `CommandPalette.svelte`
  * ------------------------------
- * Three decisions are worth testing for real, and a `.svelte` file cannot be
+ * Four decisions are worth testing for real, and a `.svelte` file cannot be
  * tested in this node environment beyond its SSR output:
  *
  *  1. **One navigable order.** The dialog keeps the ARIA combobox contract from
@@ -31,9 +31,14 @@
  *     the newest request — "type fast" must never show the answer to an older
  *     query.
  *  3. **Destinations.** Every hit carries a real route: a file opens the Files
- *     page at its directory, an app and a template open the Apps page. Those
- *     URLs are built here, so a wrong one is a test failure rather than a dead
- *     click.
+ *     page at its directory, a content hit opens the Files page for the file that
+ *     contains the match, an app and a template open the Apps page. Those URLs
+ *     are built here, so a wrong one is a test failure rather than a dead click.
+ *  4. **Highlighting.** A content hit carries a plain-text excerpt and the match
+ *     is highlighted by splitting that text into segments here. The engine never
+ *     returns HTML (an engine that renders markup into a page is how an XSS
+ *     reaches a browser), so the only thing that decides "this part is a match"
+ *     is this pure function, and the component renders every segment as text.
  *
  * Degrading
  * ---------
@@ -49,10 +54,10 @@ import type { PaletteItem } from './command-palette';
 // ── Wire types ─────────────────────────────────────────────────────
 
 /** The kinds the engine groups results into. Order is the render order. */
-export type UniversalGroup = 'files' | 'apps' | 'templates';
+export type UniversalGroup = 'files' | 'content' | 'apps' | 'templates';
 
 /** Fixed group order; the palette renders sections in exactly this sequence. */
-export const UNIVERSAL_GROUPS: readonly UniversalGroup[] = ['files', 'apps', 'templates'];
+export const UNIVERSAL_GROUPS: readonly UniversalGroup[] = ['files', 'content', 'apps', 'templates'];
 
 /** Total budget asked of the engine; matches `search.universal`'s default. */
 export const UNIVERSAL_SEARCH_LIMIT = 30;
@@ -87,6 +92,26 @@ export interface UniversalAppHit {
 	kind: string;
 }
 
+/**
+ * One file whose *content* matches. The excerpt is plain text: the engine never
+ * sends markup, so it is rendered (and highlighted) as text here.
+ */
+export interface UniversalContentHit {
+	filesystem: string;
+	/** `/fs`-relative path, e.g. `tank/etc/hosts.conf`. */
+	path: string;
+	name: string;
+	/** 1-based line number of the first match inside the read prefix. */
+	line: number;
+	/** The matching line, trimmed and bounded (200 characters by default). */
+	excerpt: string;
+	/**
+	 * True when the file continues past the bytes the engine read: the match is
+	 * real, and more matches may exist beyond the 64 KiB prefix.
+	 */
+	prefix_only: boolean;
+}
+
 export interface UniversalTemplateHit {
 	id: string;
 	slug: string;
@@ -98,23 +123,38 @@ export interface UniversalTemplateHit {
 export interface UniversalSearchBounds {
 	limit: number;
 	files: number;
+	content: number;
 	apps: number;
 	templates: number;
 	max_duration_ms: number;
 	max_scanned: number;
 	max_depth: number;
+	/** Bytes the content pass may read in total. */
+	max_content_bytes: number;
+	/** Largest file the content pass may inspect. */
+	max_content_file_bytes: number;
+	/** How much of each file the content pass reads. */
+	content_prefix_bytes: number;
 }
 
 /** The `search.universal` result, after `normaliseUniversalResponse`. */
 export interface UniversalSearchResponse {
 	query: string;
 	files: UniversalFileHit[];
+	content: UniversalContentHit[];
 	apps: UniversalAppHit[];
 	templates: UniversalTemplateHit[];
 	truncated: boolean;
 	truncated_groups: UniversalGroup[];
 	files_stopped: string;
+	/** Why content inspection stopped (`results`, `bytes`, `time`, or empty). */
+	content_stopped: string;
 	scanned: number;
+	content_bytes_read: number;
+	/** Files that could not be read and were skipped. */
+	content_unreadable: number;
+	/** Files not inspected as text (too large, binary sniff, invalid UTF-8). */
+	content_skipped: number;
 	elapsed_ms: number;
 	bounds: UniversalSearchBounds;
 }
@@ -139,7 +179,19 @@ function localizedText(value: unknown): UniversalLocalizedText {
 }
 
 function emptyBounds(): UniversalSearchBounds {
-	return { limit: 0, files: 0, apps: 0, templates: 0, max_duration_ms: 0, max_scanned: 0, max_depth: 0 };
+	return {
+		limit: 0,
+		files: 0,
+		content: 0,
+		apps: 0,
+		templates: 0,
+		max_duration_ms: 0,
+		max_scanned: 0,
+		max_depth: 0,
+		max_content_bytes: 0,
+		max_content_file_bytes: 0,
+		content_prefix_bytes: 0
+	};
 }
 
 /**
@@ -149,7 +201,8 @@ function emptyBounds(): UniversalSearchBounds {
  * degrade path. A malformed or truncated payload must not take the *page*
  * results down with it; the palette falls back to what it can render and the
  * caller is told there is nothing to add. Unknown group names in
- * `truncated_groups` are dropped rather than rendered.
+ * `truncated_groups` are dropped rather than rendered. An engine that predates
+ * the content group simply has no `content` array, which normalises to `[]`.
  */
 export function normaliseUniversalResponse(value: unknown): UniversalSearchResponse | null {
 	if (!isRecord(value)) return null;
@@ -167,6 +220,16 @@ export function normaliseUniversalResponse(value: unknown): UniversalSearchRespo
 			size: count(hit.size),
 			modified: count(hit.modified)
 		})),
+		content: Array.isArray(value.content)
+			? value.content.filter(isRecord).map((hit) => ({
+					filesystem: text(hit.filesystem),
+					path: text(hit.path),
+					name: text(hit.name),
+					line: count(hit.line),
+					excerpt: text(hit.excerpt),
+					prefix_only: hit.prefix_only === true
+				}))
+			: [],
 		apps: value.apps.filter(isRecord).map((hit) => ({
 			name: text(hit.name),
 			image: text(hit.image),
@@ -185,7 +248,11 @@ export function normaliseUniversalResponse(value: unknown): UniversalSearchRespo
 			? value.truncated_groups.filter((group): group is UniversalGroup => typeof group === 'string' && known.has(group))
 			: [],
 		files_stopped: text(value.files_stopped),
+		content_stopped: text(value.content_stopped),
 		scanned: count(value.scanned),
+		content_bytes_read: count(value.content_bytes_read),
+		content_unreadable: count(value.content_unreadable),
+		content_skipped: count(value.content_skipped),
 		elapsed_ms: count(value.elapsed_ms),
 		bounds: isRecord(value.bounds) ? { ...emptyBounds(), ...readBounds(value.bounds) } : emptyBounds()
 	};
@@ -195,11 +262,15 @@ function readBounds(bounds: Record<string, unknown>): UniversalSearchBounds {
 	return {
 		limit: count(bounds.limit),
 		files: count(bounds.files),
+		content: count(bounds.content),
 		apps: count(bounds.apps),
 		templates: count(bounds.templates),
 		max_duration_ms: count(bounds.max_duration_ms),
 		max_scanned: count(bounds.max_scanned),
-		max_depth: count(bounds.max_depth)
+		max_depth: count(bounds.max_depth),
+		max_content_bytes: count(bounds.max_content_bytes),
+		max_content_file_bytes: count(bounds.max_content_file_bytes),
+		content_prefix_bytes: count(bounds.content_prefix_bytes)
 	};
 }
 
@@ -229,6 +300,27 @@ export function fileHref(hit: Pick<UniversalFileHit, 'path' | 'is_dir'>): string
 	return directory === '' ? '/files' : `/files?path=${encodeURIComponent(directory)}`;
 }
 
+/**
+ * The destination for a *content* hit: the Files page, at the file that
+ * contains the match.
+ *
+ * Two parameters, on purpose:
+ *
+ * - `path` is the directory the Files page reads today (`browse()`), so the
+ *   click always lands somewhere real — the folder holding the file — even on a
+ *   client that does not know about the second parameter.
+ * - `file` is the full `/fs`-relative path of the matching file. A Files page
+ *   that wants to open the preview on arrival reads it; until then it is an
+ *   ignored parameter, never a broken link. (`routes/files/+page.svelte` is
+ *   owned elsewhere in this change; the palette emits the complete destination
+ *   and the page needs one line to consume it.)
+ */
+export function contentFileHref(hit: Pick<UniversalContentHit, 'path'>): string {
+	const directory = fileDirectory(hit.path, false);
+	const file = encodeURIComponent(hit.path);
+	return directory === '' ? `/files?file=${file}` : `/files?path=${encodeURIComponent(directory)}&file=${file}`;
+}
+
 /** `/apps?app=<name>` — the Apps page, naming the app the operator picked. */
 export function appHref(name: string): string {
 	return `/apps?app=${encodeURIComponent(name)}`;
@@ -244,6 +336,55 @@ export function pickLocalized(value: UniversalLocalizedText, locale: string): st
 	return locale === 'zh-CN' ? value.zh || value.en : value.en || value.zh;
 }
 
+// ── Highlighting ───────────────────────────────────────────────────
+
+/**
+ * One run of an excerpt: plain text, or a run that matched the query.
+ *
+ * Highlighting is data, not markup. The engine sends the excerpt as text; this
+ * type is what the component's `{#each}` turns into `<mark>` / plain spans, and
+ * Svelte escapes every segment's `text` on the way out. There is therefore no
+ * path from a file's bytes to the DOM's HTML parser — a file containing
+ * `<img src=x onerror=alert(1)>` is highlighted as exactly that string.
+ */
+export interface HighlightSegment {
+	text: string;
+	match: boolean;
+}
+
+/**
+ * Split `text` into plain/matching segments for `query`, case-insensitively and
+ * at *every* occurrence (a line that mentions the term twice shows two marks).
+ *
+ * - An empty excerpt yields no segments and an empty query yields one plain
+ *   segment, so "nothing to highlight" never renders as an empty match.
+ * - Locale-aware lower-casing can change string length in a few scripts (for
+ *   example `İ` becomes two code points). Indices taken from the lower-cased
+ *   copy would then slice the original text at the wrong place, so those inputs
+ *   are returned unhighlighted rather than highlighted incorrectly.
+ */
+export function highlightSegments(text: string, query: string): HighlightSegment[] {
+	if (text === '') return [];
+	const needle = query.trim();
+	if (needle === '') return [{ text, match: false }];
+	const lowered = text.toLowerCase();
+	const loweredNeedle = needle.toLowerCase();
+	if (lowered.length !== text.length || loweredNeedle.length !== needle.length) {
+		return [{ text, match: false }];
+	}
+	const segments: HighlightSegment[] = [];
+	let from = 0;
+	let at = lowered.indexOf(loweredNeedle);
+	while (at !== -1) {
+		if (at > from) segments.push({ text: text.slice(from, at), match: false });
+		segments.push({ text: text.slice(at, at + needle.length), match: true });
+		from = at + needle.length;
+		at = lowered.indexOf(loweredNeedle, from);
+	}
+	if (from < text.length) segments.push({ text: text.slice(from), match: false });
+	return segments;
+}
+
 // ── Flattened hits ─────────────────────────────────────────────────
 
 /** One addressable result: what the row shows and where Enter goes. */
@@ -252,13 +393,33 @@ export interface UniversalHit {
 	id: string;
 	group: UniversalGroup;
 	title: string;
-	/** Secondary text (directory, image, description). */
+	/** Secondary text (directory, image, description, excerpt). */
 	detail: string;
 	href: string;
+	/** Content rows only: the line number of the match. */
+	line?: number;
+	/** Content rows only: true when the file continues past the read prefix. */
+	prefixOnly?: boolean;
+	/**
+	 * Content rows only: the excerpt split into plain/matching runs, so the
+	 * component can mark the match without any HTML coming from the engine.
+	 */
+	segments?: HighlightSegment[];
 }
 
-/** Flatten a response into rows in group order (files, apps, templates). */
-export function universalHits(response: UniversalSearchResponse | null, locale: string): UniversalHit[] {
+/**
+ * Flatten a response into rows in group order (files, content, apps,
+ * templates).
+ *
+ * `query` is what the operator typed; it is used only to split a content
+ * excerpt into highlight segments. It defaults to the response's own query so a
+ * caller that renders a stored answer still highlights something sensible.
+ */
+export function universalHits(
+	response: UniversalSearchResponse | null,
+	locale: string,
+	query: string = response?.query ?? ''
+): UniversalHit[] {
 	if (!response) return [];
 	const hits: UniversalHit[] = [];
 	response.files.forEach((file, index) => {
@@ -269,6 +430,18 @@ export function universalHits(response: UniversalSearchResponse | null, locale: 
 			title: file.name,
 			detail: directory === '' ? file.filesystem : directory,
 			href: fileHref(file)
+		});
+	});
+	response.content.forEach((hit, index) => {
+		hits.push({
+			id: `content-${index}`,
+			group: 'content',
+			title: hit.name,
+			detail: hit.excerpt,
+			href: contentFileHref(hit),
+			line: hit.line,
+			prefixOnly: hit.prefix_only,
+			segments: highlightSegments(hit.excerpt, query)
 		});
 	});
 	response.apps.forEach((app, index) => {
@@ -386,6 +559,13 @@ export interface PaletteEntryRow {
 	 * construction.
 	 */
 	optionIndex: number;
+	/**
+	 * Content rows: the excerpt split into plain/matching runs. Rendered as
+	 * `<mark>`s around text, never as HTML from the engine.
+	 */
+	segments?: HighlightSegment[];
+	/** Content rows: line number of the match, already formatted with the i18n key. */
+	lineText?: string;
 }
 
 /** A loading / empty / truncated / unavailable line. Not selectable. */
@@ -442,7 +622,8 @@ function sectionLabel(group: 'pages' | UniversalGroup, translate: PaletteViewInp
  */
 export function buildPaletteView(input: PaletteViewInput): PaletteView {
 	const { pages, state, query, locale, translate } = input;
-	const hits = universalHits(state.response, locale);
+	const trimmedQuery = query.trim();
+	const hits = universalHits(state.response, locale, trimmedQuery);
 	const byGroup = new Map<UniversalGroup, UniversalHit[]>();
 	for (const group of UNIVERSAL_GROUPS) byGroup.set(group, []);
 	for (const hit of hits) byGroup.get(hit.group)?.push(hit);
@@ -480,8 +661,8 @@ export function buildPaletteView(input: PaletteViewInput): PaletteView {
 				rows.push({ kind: 'note', key: `note-${group}-empty`, group, text: translate('palette.universal.groupEmpty') });
 			} else {
 				rows.push(
-					...groupHits.map(
-						(hit): PaletteEntryRow => ({
+					...groupHits.map((hit): PaletteEntryRow => {
+						const entry: PaletteEntryRow = {
 							kind: 'entry',
 							key: `hit-${group}-${hit.id}`,
 							id: `hit-${hit.id}`,
@@ -491,8 +672,18 @@ export function buildPaletteView(input: PaletteViewInput): PaletteView {
 							href: hit.href,
 							// Overwritten by the flattening pass below.
 							optionIndex: 0
-						})
-					)
+						};
+						if (hit.segments) entry.segments = hit.segments;
+						if (hit.line !== undefined) {
+							// The line number and the prefix caveat are copy, so they go
+							// through the injected translator like every other row string.
+							const line = translate('palette.universal.contentLine', { line: hit.line });
+							entry.lineText = hit.prefixOnly
+								? `${line} ${translate('palette.universal.contentPrefixOnly')}`
+								: line;
+						}
+						return entry;
+					})
 				);
 			}
 		}

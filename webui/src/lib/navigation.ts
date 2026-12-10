@@ -4,6 +4,7 @@ import {
 	Bell,
 	Box,
 	CalendarClock,
+	ChartPie,
 	CircuitBoard,
 	Cpu,
 	Database,
@@ -107,6 +108,11 @@ const NAVIGATION: NavEntry[] = [
 			item('subvolumes', '/subvolumes', 'Subvolumes', Layers, ['subvolume', 'snapshot', 'quota', 'block device', 'dataset', 'clone', 'send', 'receive', 'replication', 'volume', 'zvol', 'lun', 'namespace'], { commonRank: 2 }),
 			item('disks', '/disks', 'Disks', HardDrive, ['disk', 'drive', 'smart', 'health', 'temperature', 'ssd', 'hdd', 'sas', 'nvme', 'topology', 'device', 'wipe', 'format', 'partition', 'serial', 'model', 'firmware', 'pcie', 'endurance', 'wear', 'scan', 'scheduler', 'elevator'], { commonRank: 3 }),
 			item('operations', '/operations', 'Operations', Activity, ['operation', 'scrub', 'reconcile', 'balance', 'copygc', 'evacuate', 'progress', 'activity', 'job']),
+			// Storage Analyzer sits beside Operations: both are job-driven views of
+			// the same pool, but this one answers "where did the space go?" — the
+			// question a nearly-full filesystem raises. No `commonRank`: the Common
+			// sidebar stays the short list of pages an operator opens first.
+			item('storage', '/storage', 'Storage Analyzer', ChartPie, ['storage', 'analyzer', 'space', 'usage', 'size', 'largest', 'biggest', 'folder size', 'disk usage', 'capacity', 'full', 'what is using', 'cleanup', 'clean up', 'treemap', 'breakdown', 'ncdu', 'drill down', 'quota']),
 			item('files', '/files', 'Files', FolderOpen, ['file', 'browser', 'folder', 'directory', 'upload', 'download', 'rename', 'move', 'copy', 'permissions'], { commonRank: 4 }),
 			// Photos sits in Storage, next to Files, rather than in a group of its
 			// own: it is a read-only view of the same filesystem content (same

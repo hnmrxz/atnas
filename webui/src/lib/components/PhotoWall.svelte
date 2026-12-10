@@ -3,16 +3,15 @@
 	import { formatSize } from '$lib/files-view';
 	import { Image as ImageIcon, Play } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import { photoMediaKind, photoTilePlan } from '$lib/photo-media';
+	import {
+		nextTileImageStage,
+		photoMediaKind,
+		photoTilePlan,
+		type PhotoTilePlan
+	} from '$lib/photo-media';
 	import { photoContentUrl, photoMonthLabel, photoPath, type PhotoImage } from '$lib/photos';
 	import { timelineRail, type PhotoTimeline } from '$lib/photo-timeline';
-	import {
-		nextImageStage,
-		thumbnailUrl,
-		tileImageSource,
-		THUMBNAIL_SIZE,
-		type TileImageStage
-	} from '$lib/thumbnails';
+	import { thumbnailUrl, tileImageSource, THUMBNAIL_SIZE, type TileImageStage } from '$lib/thumbnails';
 
 	// The photo wall grid, grouped by capture month.
 	//
@@ -40,15 +39,16 @@
 	// camera dates and file dates would look factual while being two-thirds
 	// guesswork.
 	//
-	// VIDEO: a month can hold videos as well as images. A video tile draws no
-	// picture at all — there is no server-side frame decoder, and the two ways to
-	// fake one (an `<img>` pointed at the video, or a `<video preload="metadata">`
-	// per tile) are respectively broken and expensive; `$lib/photo-media.ts`
-	// decides that and the tests assert a video tile carries no `<img>`. What it
-	// shows instead: a centred play affordance whose accessible name is
-	// "Play video <name>", and the file name and size on a strip over the neutral
-	// tile. A video's month comes from its file time, because a video has no EXIF;
-	// that is the same fallback an image without EXIF already uses.
+	// VIDEO: a month can hold videos as well as images. A video tile asks the same
+	// thumbnail route for a real poster frame — the engine extracts one frame with
+	// ffmpeg, cover-crops it and caches it — and draws it with a play badge over
+	// it. The `<img>` is ALWAYS the thumbnail url: the plan sets
+	// `fallsBackToOriginal: false` for a video, so an error goes thumbnail → icon
+	// and never retries the video bytes, which no browser decodes into an image
+	// (`nextTileImageStage` enforces that, and the tests assert it). When this
+	// build has no ffmpeg, or the file cannot be decoded, the badge alone is the
+	// tile, exactly as before. A video's month comes from its file time, because a
+	// video has no EXIF; that is the same fallback an image without EXIF uses.
 
 	interface Props {
 		/** What `buildPhotoTimeline` produced: order, month groups, rail, tally. */
@@ -76,8 +76,14 @@
 		return stages[key] ?? 'thumbnail';
 	}
 
-	function advance(key: string) {
-		stages = { ...stages, [key]: nextImageStage(stageFor(key)) };
+	/**
+	 * One failed `src` moves the tile down its chain. The chain itself is the
+	 * tested pure function: a video may never reach `original`, because its
+	 * original bytes are the video and an `<img>` pointed at it is a broken
+	 * picture, not a poster.
+	 */
+	function advance(key: string, plan: PhotoTilePlan) {
+		stages = { ...stages, [key]: nextTileImageStage(plan, stageFor(key)) };
 	}
 
 	/**
@@ -98,7 +104,8 @@
 	{@const stage = stageFor(key)}
 	<!-- `src` exists ONLY for a kind that may be an image. A video path must never
 	     reach an `<img>`: that is the fake-poster mistake, and it would download
-	     part of the video to render a broken image. -->
+	     part of the video to render a broken image. A video's src is the
+	     THUMBNAIL url, and an error walks to `failed` (never `original`). -->
 	{@const src = plan.usesThumbnail
 		? tileImageSource(stage, thumbnail, photoContentUrl(image))
 		: null}
@@ -112,29 +119,35 @@
 		onclick={() => onOpen(at)}>
 		<span
 			class="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
-			{#if plan.showsPlayAffordance}
-				<!-- No poster frame exists; the badge is the whole affordance and the
-				     button's accessible name already says "Play video …", so the icon
-				     itself is decoration. -->
-				<span
-					class="flex size-11 items-center justify-center rounded-full border border-border bg-background/80">
-					<Play class="size-5 text-foreground" fill="currentColor" aria-hidden="true" />
-				</span>
-			{:else if src === null}
-				<ImageIcon class="size-8 text-muted-foreground" />
-			{:else}
+			{#if src !== null}
 				<img
 					{src}
-					alt={i18n.t('photos.imageAlt', { name: image.name })}
+					alt={plan.showsPlayAffordance
+						? i18n.t('photos.video.posterAlt', { name: image.name })
+						: i18n.t('photos.imageAlt', { name: image.name })}
 					loading="lazy"
 					decoding="async"
 					class="h-full w-full object-cover"
-					onerror={() => advance(key)} />
+					onerror={() => advance(key, plan)} />
+			{/if}
+			{#if plan.showsPlayAffordance}
+				<!-- The poster is a real frame the engine decoded; the badge over it
+				     says "this plays" without pretending the still is the whole item.
+				     When no poster is available (no ffmpeg, corrupt file) the same
+				     badge is the whole tile, exactly as before. -->
+				<span class="absolute inset-0 flex items-center justify-center">
+					<span
+						class="flex size-11 items-center justify-center rounded-full border border-border bg-background/80">
+						<Play class="size-5 text-foreground" fill="currentColor" aria-hidden="true" />
+					</span>
+				</span>
+			{:else if src === null}
+				<ImageIcon class="size-8 text-muted-foreground" />
 			{/if}
 			{#if plan.showsFileLine}
-				<!-- Nothing to look at in the picture, so the tile states what the file
-				     is: its name and its size. The strip is an overlay, so a video tile
-				     keeps the same square as every image tile. -->
+				<!-- The tile also states what the file is — its name and its size. The
+				     strip is an overlay, so a video tile keeps the same square as every
+				     image tile whether or not a poster frame arrived. -->
 				<span class="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-background/85 px-2 py-1">
 					<span class="truncate text-xs font-medium">{image.name}</span>
 					<span class="text-xs tabular-nums text-muted-foreground">

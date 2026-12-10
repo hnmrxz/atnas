@@ -129,6 +129,16 @@ const SEARCH_RESULT: UniversalSearchResponse = {
 			modified: 1_700_000_000
 		}
 	],
+	content: [
+		{
+			filesystem: 'tank',
+			path: 'tank/etc/hosts.conf',
+			name: 'hosts.conf',
+			line: 3,
+			excerpt: '10.0.0.5 immich-server',
+			prefix_only: false
+		}
+	],
 	apps: [{ name: 'immich', image: 'ghcr.io/immich-app/immich-server', status: 'running', kind: 'simple' }],
 	templates: [
 		{
@@ -142,16 +152,24 @@ const SEARCH_RESULT: UniversalSearchResponse = {
 	truncated: true,
 	truncated_groups: ['files'],
 	files_stopped: 'results',
+	content_stopped: '',
 	scanned: 1234,
+	content_bytes_read: 4096,
+	content_unreadable: 0,
+	content_skipped: 2,
 	elapsed_ms: 12,
 	bounds: {
 		limit: 30,
-		files: 18,
+		files: 12,
+		content: 6,
 		apps: 6,
 		templates: 6,
 		max_duration_ms: 5_000,
 		max_scanned: 50_000,
-		max_depth: 32
+		max_depth: 32,
+		max_content_bytes: 268_435_456,
+		max_content_file_bytes: 524_288,
+		content_prefix_bytes: 65_536
 	}
 };
 
@@ -166,11 +184,12 @@ function optionIds(body: string): string[] {
 }
 
 describe('CommandPalette SSR — grouped universal search', () => {
-	it('renders the file, app and template sections below the page matches', () => {
+	it('renders the file, content, app and template sections below the page matches', () => {
 		const body = grouped('immich', SEARCH_RESULT);
 
 		// Section headings, translated.
 		expect(body).toContain('Files');
+		expect(body).toContain('Content');
 		expect(body).toContain('Apps');
 		expect(body).toContain('Templates');
 		// The listbox announces itself as search results, not merely "Pages".
@@ -178,6 +197,10 @@ describe('CommandPalette SSR — grouped universal search', () => {
 		// One row per hit, with the hit's own text.
 		expect(body).toContain('immich-backup.zip');
 		expect(body).toContain('tank/photos');
+		expect(body).toContain('hosts.conf');
+		expect(body).toContain('10.0.0.5 ');
+		// The content row names the line the match is on.
+		expect(body).toContain('line 3');
 		expect(body).toContain('ghcr.io/immich-app/immich-server');
 		expect(body).toContain('Immich Photos');
 		expect(body).toContain('Photo backup');
@@ -185,16 +208,50 @@ describe('CommandPalette SSR — grouped universal search', () => {
 		expect(body).toContain('Showing the first matches for Files');
 	});
 
+	it('highlights the match as text: <mark> around escaped content, never HTML from the engine', () => {
+		const body = grouped('immich', SEARCH_RESULT);
+		// The excerpt is split into text runs, and the matching run is marked.
+		expect(body).toContain('<mark');
+		expect(body).toContain('>immich<');
+		// The rest of the excerpt is still there as text.
+		expect(body).toContain('10.0.0.5 ');
+		expect(body).toContain('-server');
+
+		// File content that looks like markup is escaped by Svelte: the page
+		// contains the text `&lt;img`, not a real img element, so a file cannot
+		// inject HTML through the search excerpt.
+		const evil = grouped('onerror', {
+			...SEARCH_RESULT,
+			query: 'onerror',
+			content: [
+				{
+					filesystem: 'tank',
+					path: 'tank/evil.txt',
+					name: 'evil.txt',
+					line: 1,
+					excerpt: '<img src=x onerror="alert(1)">',
+					prefix_only: false
+				}
+			]
+		});
+		expect(evil).toContain('&lt;img');
+		// The literal text is present, highlighted…
+		expect(evil).toContain('<mark');
+		// …and no element from the file reached the DOM.
+		expect(evil).not.toContain('<img src=x');
+	});
+
 	it('keeps ONE navigable order: section headings are not options', () => {
 		const body = grouped('immich', SEARCH_RESULT);
-		// "immich" matches no page, so the options are exactly the three hits —
-		// the three section headings and the truncation note are not among them.
+		// "immich" matches no page, so the options are exactly the four hits —
+		// the four section headings and the truncation note are not among them.
 		expect(optionIds(body)).toEqual([
 			'hit-file-0',
+			'hit-content-0',
 			'hit-app-0',
 			'hit-template-0'
 		]);
-		expect((body.match(/role="option"/g) ?? []).length).toBe(3);
+		expect((body.match(/role="option"/g) ?? []).length).toBe(4);
 		// The active row is the first option, and the input names it.
 		expect(body).toContain('aria-activedescendant="command-palette-option-hit-file-0"');
 		expect(body).toMatch(/id="command-palette-option-hit-file-0"[^>]*aria-selected="true"/);
@@ -210,7 +267,8 @@ describe('CommandPalette SSR — grouped universal search', () => {
 		// Page matches first (they are local and instant), engine hits after.
 		expect(ids).toContain('files');
 		expect(ids.indexOf('hit-file-0')).toBeGreaterThan(ids.indexOf('files'));
-		expect(ids.indexOf('hit-app-0')).toBeGreaterThan(ids.indexOf('hit-file-0'));
+		expect(ids.indexOf('hit-content-0')).toBeGreaterThan(ids.indexOf('hit-file-0'));
+		expect(ids.indexOf('hit-app-0')).toBeGreaterThan(ids.indexOf('hit-content-0'));
 		// The active row is the first selectable row, whatever it is.
 		expect(body).toContain(`aria-activedescendant="command-palette-option-${ids[0]}"`);
 		// Options are a single contiguous sequence: no heading ever becomes one.
@@ -223,8 +281,10 @@ describe('CommandPalette SSR — grouped universal search', () => {
 
 		expect(body).toContain('搜索结果');
 		expect(body).toContain('文件');
+		expect(body).toContain('内容');
 		expect(body).toContain('应用');
 		expect(body).toContain('模板');
+		expect(body).toContain('第 3 行');
 		expect(body).toContain('Immich 相册');
 		expect(body).toContain('照片备份');
 		expect(body).toContain('仅显示文件的前若干条匹配');

@@ -120,8 +120,21 @@
       # pkg-config (it runs at build time on the host); `openssl`
       # itself goes in `buildInputs` so its dev headers land in the
       # CFLAGS / LD path the build script reads.
-      nativeBuildInputs = [ pkgs.pkg-config ];
+      nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
       buildInputs = [ pkgs.openssl ];
+      # Runtime: `thumbnail.rs` gets a video's poster frame by running `ffmpeg`
+      # by bare name on PATH — the same lookup the engine already uses for
+      # dmidecode/lsusb/smartctl, whose binaries come from the NixOS unit's
+      # `path`. Wrapping this package with a headless ffmpeg on PATH makes the
+      # decoder part of the engine's own closure (`nix why-depends .#engine`
+      # proves the edge, and a custom engine build still works by finding
+      # ffmpeg on the unit PATH or via ATNAS_FFMPEG). `ffmpeg-headless` is
+      # chosen deliberately: no X11/SDL, ~300 MiB of closure on a 3.8 GB
+      # appliance instead of ~1.0 GiB for the full ffmpeg.
+      postFixup = ''
+        wrapProgram $out/bin/nasty-engine \
+          --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg-headless ]}
+      '';
       # `rustPlatform.buildRustPackage` defaults to `doCheck = true`,
       # which runs `cargo test` in the test profile after the build
       # phase has already compiled everything in the release profile.

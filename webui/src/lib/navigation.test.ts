@@ -27,10 +27,10 @@ describe('navigation model', () => {
 		]);
 		const storage = entries.find((entry) => entry.id === 'storage');
 		expect(storage && isNavGroup(storage) ? storage.children.map((item) => item.label) : [])
-			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Files', 'Photos', 'Downloads']);
+			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Storage Analyzer', 'Files', 'Photos', 'Downloads']);
 		expect(flattenNavigation(entries).map((entry) => entry.href)).toEqual([
 			'/',
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/files', '/photos', '/downloads',
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads',
 			'/sharing',
 			'/backups', '/snapshots', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
 			'/vms', '/apps',
@@ -73,7 +73,7 @@ describe('navigation model', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(searchNavigation(entries, 'copygc')).toEqual(new Set(['/operations']));
 		expect(searchNavigation(entries, 'storage')).toEqual(new Set([
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/files', '/photos', '/downloads'
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads'
 		]));
 	});
 

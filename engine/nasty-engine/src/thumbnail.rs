@@ -9,6 +9,14 @@
 //! subset of formats on the engine, resizes once, encodes one small JPEG and
 //! caches it on disk, so a tile is a few kilobytes instead of a few megabytes.
 //!
+//! Videos get the same treatment through `ffmpeg`: a `.mp4`/`.m4v`/`.webm`/`.mov`
+//! path returns a **poster frame** — one frame extracted at (or just after) 1 s,
+//! cover-cropped to the same square, cached in the same entry as an image
+//! thumbnail. Before this the wall had to draw a neutral tile with a play badge,
+//! because the engine had no way to produce a still from a video; an `<img>`
+//! pointed at the video itself is the fake-poster mistake (it downloads bytes
+//! and renders nothing).
+//!
 //! ## The contract
 //!
 //! * `path` is resolved by the same [`crate::safe_read_path_for_request`] the
@@ -20,6 +28,14 @@
 //!   response is always a **square cover crop** (centred) encoded as JPEG at
 //!   [`JPEG_QUALITY`] — a thumbnail wall wants uniform tiles, and a fixed set of
 //!   sizes keeps the cache key space small.
+//! * A path whose last extension is one of [`VIDEO_EXTENSIONS`] is a video: it
+//!   takes the poster path described under *Video poster frames* below and is
+//!   never offered to the image decoder. Classification is by extension because
+//!   the decision has to be made before either tool runs; it is the same set the
+//!   photos wall admits, and a name that lies about its bytes is refused by the
+//!   tool that was chosen (a `.mp4` that is really a JPEG gets a one-frame
+//!   poster from ffmpeg, which is honest; a `.jpg` that is really an MP4 gets
+//!   the image decoder's 415).
 //! * Supported inputs are JPEG, PNG, GIF (first frame) and WebP (first frame),
 //!   detected by content, not by extension. Anything else — SVG, BMP, TIFF — is
 //!   refused with 415. HEIC and AVIF are refused with 415 **by name**, because
@@ -44,11 +60,12 @@
 //!
 //! | bound | value | constant | why |
 //! |---|---|---|---|
-//! | source file size | 100 MiB | [`MAX_SOURCE_BYTES`] | a thumbnail never needs more; also bounds the read |
-//! | declared pixels | 50 MP | [`MAX_PIXELS`] | a 100 KB PNG can declare 30000×30000; the pixel count is checked from the header *before* decoding |
+//! | source file size | 100 MiB | [`MAX_SOURCE_BYTES`] | a thumbnail never needs more; also bounds the read. For a video it is a `stat` before ffmpeg starts; a file that grows afterwards is still bounded by the clock and the output cap |
+//! | declared pixels | 50 MP | [`MAX_PIXELS`] | a 100 KB PNG can declare 30000×30000; the pixel count is checked from the header *before* decoding. For a video the same number is passed to ffmpeg as `-max_pixels`, so libavcodec refuses the frame before allocating it |
 //! | declared dimension | 20000 px each side | [`MAX_DIMENSION`] | a second gate inside the decoder (`image::Limits`), so a bomb is refused before the pixel buffer is allocated |
-//! | decode time | 10 s | [`DECODE_TIMEOUT`] | the request is abandoned (504); the blocking decode itself cannot be interrupted, but the pixel cap bounds how long it can run |
-//! | concurrent decodes | 2 | [`MAX_CONCURRENT_DECODES`] | caps peak memory at ~2×(100 MiB source + 50 MP RGBA + one tile) |
+//! | decode time | 10 s | [`DECODE_TIMEOUT`] | the request is abandoned (504); the blocking image decode itself cannot be interrupted, but the pixel cap bounds how long it can run. For a video the whole ffmpeg run is killed on expiry, and the 1 s and 0 s attempts share one deadline |
+//! | ffmpeg stdout | 4 MiB | [`MAX_POSTER_BYTES`] | a 512 px JPEG is tens of KiB; a child that emits more is killed and refused (422), never buffered |
+//! | concurrent decodes | 2 | [`MAX_CONCURRENT_DECODES`] | caps peak memory at ~2×(100 MiB source + 50 MP RGBA + one tile), and lets at most two ffmpeg processes run at once |
 //! | disk cache | 1 GiB | [`CACHE_CAP_BYTES`] | evicted to 90% by LRU when exceeded |
 //!
 //! The pixel check happens on the header alone:
@@ -58,10 +75,75 @@
 //! decoder then receives `image::Limits` with the same per-side cap, so a
 //! decoder that allocates from its header is itself constrained.
 //!
+//! ## Video poster frames
+//!
+//! ffmpeg is resolved by **bare name on `PATH`** (`ffmpeg`), the pattern the
+//! engine already uses for `dmidecode`, `lsusb`, `smartctl`, `tpm2_getcap`,
+//! `getent` and `sbctl`: `Command::new(program)`, never a shell, and no absolute
+//! store path hard-coded in Rust. `ATNAS_FFMPEG` overrides the name or path for a
+//! build or host where the binary lives elsewhere. The flake's `mkEngine` wraps
+//! the engine binary with `--prefix PATH` pointing at `pkgs.ffmpeg-headless`, so
+//! `nix build .#engine` carries the decoder (`nix why-depends` shows the edge)
+//! and the systemd unit needs no extra `path` entry; an engine built without the
+//! wrapper still works when `ffmpeg` is on the unit's `PATH`, and degrades (see
+//! below) when it is not.
+//!
+//! The invocation comes from one pure function, [`poster_args`], so the argument
+//! vector is asserted in tests instead of living inside a `Command` chain:
+//! `-frames:v 1`, `-ss 1` as an *input* option (the demuxer seeks instead of
+//! decoding from the start), then `scale=…:force_original_aspect_ratio=increase,
+//! crop=…` for the same centred square cover crop an image gets, encoded as one
+//! MJPEG frame on stdout. `-strict unofficial` is required: ffmpeg 8's MJPEG
+//! encoder otherwise refuses restricted-range YUV — which is what phone H.264
+//! and VP9 carry — and every WebM poster would fail.
+//!
+//! ### Every video bound
+//!
+//! * **wall clock** — read and wait share the 10 s [`DECODE_TIMEOUT`] deadline;
+//!   on expiry the child is killed (`kill_on_drop` plus an explicit `kill`) and
+//!   the request is a 504. The 1 s attempt and the 0 s fallback share the one
+//!   deadline, so a slow file cannot take 20 s.
+//! * **decode** — `-frames:v 1` stops at the first frame; `-ss 1` seeks rather
+//!   than decoding the file from byte 0.
+//! * **pixels** — `-max_pixels` with the same 50 MP as images, before `-i` so it
+//!   constrains the *decoder*: a 100-byte container declaring 30000×30000 is
+//!   refused by libavcodec before a frame buffer exists (exit non-zero → 422).
+//! * **CPU** — `-threads 1`, and the same semaphore as image decoding
+//!   ([`MAX_CONCURRENT_DECODES`]), so a wall of 200 videos runs two ffmpeg
+//!   processes, not 200.
+//! * **output** — stdout is read with `take(MAX_POSTER_BYTES + 1)`; a child that
+//!   emits more is killed and the request is a 422.
+//! * **input** — the 100 MiB [`MAX_SOURCE_BYTES`] stat check runs before the
+//!   child starts.
+//!
+//! Nothing user-controlled reaches a shell: the path is passed as an `OsStr`
+//! argument, and the handler has already canonicalised it under `/fs` (or the
+//! external root), run the final [`ensure_inside_mount`] check and refused a
+//! block subvolume before ffmpeg is considered.
+//!
+//! ### Failure modes
+//!
+//! * ffmpeg missing (`ENOENT` at spawn — a custom engine build, or a host with no
+//!   ffmpeg) → **415** with a message naming ffmpeg. That is the documented
+//!   degradation, deliberately the same status an undecodable image gets, so a
+//!   tile falls back to its type icon instead of a 500. A poster already in the
+//!   cache is still served.
+//! * corrupt file or undecodable codec → ffmpeg exits non-zero with no frame →
+//!   **422** (`VideoFailed`), after the 0 s retry. No panic and no partial
+//!   output: the child wrote nothing, so there is nothing to cache.
+//! * an infinite or far-too-slow stream → the wall clock fires → **504**.
+//! * a zip-bomb-like container (tiny file, enormous declared frame) →
+//!   `-max_pixels` refuses inside the decoder → **422**.
+//! * a frame that decodes to more than [`MAX_POSTER_BYTES`] → the reader stops,
+//!   the child is killed → **422**.
+//!
 //! ## Cache
 //!
 //! Layout: `<cache_dir>/<size>/<key[0..2]>/<key>.jpg`, where
-//! `key = sha256(canonical path, mtime_ns, file size, requested thumbnail size)`. Entries are
+//! `key = sha256(canonical path, mtime_ns, file size, requested thumbnail size)`.
+//! A video uses exactly the same key, so replacing a clip (a new mtime and
+//! usually a new size) yields a new poster rather than the old frame; the same
+//! file therefore never has two entries for one size. Entries are
 //! written to a unique temp file and `rename`d into place, so a concurrent
 //! writer can never expose a partial file; at worst two requests decode the same
 //! image and rename identical bytes. A hit is served only if the file starts
@@ -80,8 +162,10 @@
 //! [`ThumbnailService::with_bounds`] instead of the process environment).
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -95,11 +179,28 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
 use tokio::sync::Semaphore;
 use tracing::warn;
 
 /// Environment variable that overrides where thumbnails are cached.
 pub const CACHE_DIR_ENV: &str = "ATNAS_THUMBNAIL_DIR";
+/// Environment variable that overrides the ffmpeg program (a name on `PATH` or
+/// an absolute path). The default is [`DEFAULT_FFMPEG`], resolved on `PATH`.
+pub const FFMPEG_ENV: &str = "ATNAS_FFMPEG";
+/// The program tried when [`FFMPEG_ENV`] is unset, looked up on `PATH` the same
+/// way the engine runs `dmidecode`, `smartctl`, `getent` and `sbctl`.
+pub const DEFAULT_FFMPEG: &str = "ffmpeg";
+/// Video extensions that get a poster frame, lower-cased, last extension only.
+/// The same four containers the photos wall offers to play.
+pub const VIDEO_EXTENSIONS: [&str; 4] = ["mp4", "m4v", "webm", "mov"];
+/// Where ffmpeg seeks before grabbing the poster frame: 1 s, or 0 s when the
+/// clip is shorter than that (the first attempt yields no frame and the 0 s
+/// fallback runs).
+pub const POSTER_SEEK_SECONDS: u32 = 1;
+/// Hard cap on the bytes ffmpeg may put on stdout. A 512 px MJPEG frame is tens
+/// of KiB; this only exists so a hostile file cannot stream forever.
+pub const MAX_POSTER_BYTES: u64 = 4 * 1024 * 1024;
 /// Default cache directory, beside the engine's other `/var/lib/nasty` state.
 pub const DEFAULT_CACHE_DIR: &str = "/var/lib/nasty/thumbnails";
 /// The fixed sizes a caller may ask for; anything else is a 400.
@@ -117,7 +218,8 @@ pub const MAX_DIMENSION: u32 = 20_000;
 pub const MAX_DECODE_ALLOC: u64 = 512 * 1024 * 1024;
 /// How many decodes may run at once.
 pub const MAX_CONCURRENT_DECODES: usize = 2;
-/// How long a single decode may take before the request is abandoned.
+/// How long a single decode (image, or one video poster run) may take before
+/// the request is abandoned.
 pub const DECODE_TIMEOUT: Duration = Duration::from_secs(10);
 /// JPEG quality of the generated thumbnail.
 pub const JPEG_QUALITY: u8 = 82;
@@ -139,6 +241,7 @@ pub(crate) struct Bounds {
     pub cache_bytes: u64,
     pub decode_timeout: Duration,
     pub concurrent_decodes: usize,
+    pub poster_bytes: u64,
 }
 
 impl Default for Bounds {
@@ -149,6 +252,7 @@ impl Default for Bounds {
             cache_bytes: CACHE_CAP_BYTES,
             decode_timeout: DECODE_TIMEOUT,
             concurrent_decodes: MAX_CONCURRENT_DECODES,
+            poster_bytes: MAX_POSTER_BYTES,
         }
     }
 }
@@ -179,6 +283,17 @@ pub(crate) enum ThumbnailError {
     UnsupportedContainer {
         format: &'static str,
     },
+    /// A video that this host cannot thumbnail because `ffmpeg` was not found.
+    /// Deliberately a 415 (the same status as an undecodable image) so the wall
+    /// degrades to its type icon instead of showing a 500 for every tile.
+    FfmpegUnavailable,
+    /// ffmpeg ran but produced no usable frame: a corrupt container, a codec
+    /// this build does not decode, or a file that ended before the seek.
+    VideoFailed(String),
+    /// ffmpeg would have written more than the poster buffer holds.
+    PosterTooLarge {
+        limit: u64,
+    },
     DecodeTimedOut,
     DecodeFailed(String),
     Internal(String),
@@ -191,11 +306,14 @@ impl ThumbnailError {
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotAFile => StatusCode::BAD_REQUEST,
             Self::SourceTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::TooManyPixels { .. } | Self::DimensionTooLarge { .. } | Self::DecodeFailed(_) => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
-            Self::UnsupportedFormat => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::UnsupportedContainer { .. } => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::TooManyPixels { .. }
+            | Self::DimensionTooLarge { .. }
+            | Self::DecodeFailed(_)
+            | Self::VideoFailed(_)
+            | Self::PosterTooLarge { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::UnsupportedFormat
+            | Self::UnsupportedContainer { .. }
+            | Self::FfmpegUnavailable => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::DecodeTimedOut => StatusCode::GATEWAY_TIMEOUT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -207,7 +325,7 @@ impl ThumbnailError {
             Self::Forbidden => "Path is outside this session's storage scope".to_string(),
             Self::NotAFile => "Cannot thumbnail a directory".to_string(),
             Self::SourceTooLarge { bytes, limit } => {
-                format!("Image is too large to thumbnail ({bytes} bytes, limit {limit} bytes)")
+                format!("File is too large to thumbnail ({bytes} bytes, limit {limit} bytes)")
             }
             Self::TooManyPixels {
                 width,
@@ -227,6 +345,18 @@ impl ThumbnailError {
                  (JPEG, PNG, GIF and WebP are). Its capture date and stored size are still read \
                  from the file, so the photos wall can group it by when it was taken."
             ),
+            Self::FfmpegUnavailable => format!(
+                "Video poster frames need {DEFAULT_FFMPEG}, which was not found on this host \
+                 ({FFMPEG_ENV} names the program). This build cannot decode video; the photos \
+                 wall shows the file instead of a still."
+            ),
+            Self::VideoFailed(reason) => format!(
+                "The video could not be decoded for a poster frame: {reason}. The file may be \
+                 corrupt or use a codec this build does not decode."
+            ),
+            Self::PosterTooLarge { limit } => {
+                format!("The video decoder produced more than {limit} bytes for one poster frame")
+            }
             Self::DecodeTimedOut => "Thumbnail generation took too long".to_string(),
             Self::DecodeFailed(reason) => format!("The image could not be decoded: {reason}"),
             Self::Internal(reason) => reason.clone(),
@@ -259,12 +389,19 @@ pub struct ThumbnailService {
     cache_dir: PathBuf,
     bounds: Bounds,
     permits: Arc<Semaphore>,
+    /// The ffmpeg program (a name to find on `PATH`, or an absolute path).
+    /// Resolved once so every tile in one engine process agrees.
+    ffmpeg: PathBuf,
     /// Serialises size scans/evictions so two inserts cannot delete each
     /// other's fresh entry.
     eviction: tokio::sync::Mutex<()>,
     /// Decodes actually performed (cache misses). Exposed for tests and for a
     /// future "thumbnails are working" diagnostic.
     decodes: AtomicU64,
+    /// Poster frames produced by ffmpeg (cache misses for a video path).
+    /// Separate from `decodes` so "the cache spared the decoder" stays provable
+    /// per kind.
+    posters: AtomicU64,
     cache_hits: AtomicU64,
     /// Best-effort running total of cached bytes; corrected by each eviction.
     cache_bytes: AtomicU64,
@@ -278,25 +415,34 @@ impl Default for ThumbnailService {
 }
 
 impl ThumbnailService {
-    /// Production constructor: reads `ATNAS_THUMBNAIL_DIR`, falls back to
-    /// [`DEFAULT_CACHE_DIR`].
+    /// Production constructor: reads `ATNAS_THUMBNAIL_DIR` and `ATNAS_FFMPEG`,
+    /// falling back to [`DEFAULT_CACHE_DIR`] and [`DEFAULT_FFMPEG`].
     pub fn new() -> Self {
         let cache_dir = std::env::var_os(CACHE_DIR_ENV)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(DEFAULT_CACHE_DIR));
-        Self::with_bounds(cache_dir, Bounds::default())
+        let ffmpeg = ffmpeg_program(std::env::var_os(FFMPEG_ENV));
+        Self::with_program(cache_dir, Bounds::default(), ffmpeg)
     }
 
     /// Test seam: the same code against a temp directory and smaller bounds.
+    #[cfg(test)]
     pub(crate) fn with_bounds(cache_dir: PathBuf, bounds: Bounds) -> Self {
+        Self::with_program(cache_dir, bounds, ffmpeg_program(None))
+    }
+
+    /// The widest test seam: also chooses which program is run for a video.
+    pub(crate) fn with_program(cache_dir: PathBuf, bounds: Bounds, ffmpeg: PathBuf) -> Self {
         let permits = Arc::new(Semaphore::new(bounds.concurrent_decodes.max(1)));
         Self {
             cache_dir,
             bounds,
             permits,
+            ffmpeg,
             eviction: tokio::sync::Mutex::new(()),
             decodes: AtomicU64::new(0),
+            posters: AtomicU64::new(0),
             cache_hits: AtomicU64::new(0),
             cache_bytes: AtomicU64::new(0),
             temp_counter: AtomicU64::new(0),
@@ -309,6 +455,12 @@ impl ThumbnailService {
     #[cfg(test)]
     pub(crate) fn decodes(&self) -> u64 {
         self.decodes.load(Ordering::Relaxed)
+    }
+
+    /// Poster frames produced since start. Test-only, see [`Self::decodes`].
+    #[cfg(test)]
+    pub(crate) fn posters(&self) -> u64 {
+        self.posters.load(Ordering::Relaxed)
     }
 
     /// Cache hits since start. Test-only, see [`Self::decodes`].
@@ -355,33 +507,43 @@ impl ThumbnailService {
             });
         }
 
-        // Bound the expensive part: only this many images are read + decoded at
-        // once, so a folder of huge photos queues instead of exhausting memory.
+        // Bound the expensive part: only this many files are decoded at once, so
+        // a folder of huge photos (or a wall of videos) queues instead of
+        // exhausting memory or spawning one ffmpeg per tile.
         let _permit =
             self.permits.acquire().await.map_err(|_| {
                 ThumbnailError::Internal("Thumbnail decoder is shutting down".into())
             })?;
 
-        let source_bytes = read_bounded(source, self.bounds.source_bytes).await?;
-        let pixels = self.bounds.pixels;
-        let decoded = tokio::time::timeout(
-            self.bounds.decode_timeout,
-            tokio::task::spawn_blocking(move || render(&source_bytes, size, pixels)),
-        )
-        .await;
-        let jpeg = match decoded {
-            Err(_) => return Err(ThumbnailError::DecodeTimedOut),
-            Ok(Err(join)) => {
-                return Err(ThumbnailError::Internal(format!(
-                    "Thumbnail worker failed: {join}"
-                )));
-            }
-            Ok(Ok(Err(error))) => return Err(error),
-            Ok(Ok(Ok(jpeg))) => jpeg,
+        // A video never reaches the image decoder: its bytes are not decoded
+        // here at all, ffmpeg reads the canonical path under the bounds above.
+        let jpeg = if video_extension(source).is_some() {
+            let poster = self.poster(source, size).await?;
+            self.posters.fetch_add(1, Ordering::Relaxed);
+            poster
+        } else {
+            let source_bytes = read_bounded(source, self.bounds.source_bytes).await?;
+            let pixels = self.bounds.pixels;
+            let decoded = tokio::time::timeout(
+                self.bounds.decode_timeout,
+                tokio::task::spawn_blocking(move || render(&source_bytes, size, pixels)),
+            )
+            .await;
+            let jpeg = match decoded {
+                Err(_) => return Err(ThumbnailError::DecodeTimedOut),
+                Ok(Err(join)) => {
+                    return Err(ThumbnailError::Internal(format!(
+                        "Thumbnail worker failed: {join}"
+                    )));
+                }
+                Ok(Ok(Err(error))) => return Err(error),
+                Ok(Ok(Ok(jpeg))) => jpeg,
+            };
+            // Count decoded images, not rejected headers: a pixel bomb never gets
+            // this far, which is exactly what the tests assert.
+            self.decodes.fetch_add(1, Ordering::Relaxed);
+            jpeg
         };
-        // Count decoded images, not rejected headers: a pixel bomb never gets
-        // this far, which is exactly what the tests assert.
-        self.decodes.fetch_add(1, Ordering::Relaxed);
 
         self.store(&entry, &jpeg).await;
         Ok(Thumbnail {
@@ -389,6 +551,44 @@ impl ThumbnailService {
             etag,
             from_cache: false,
         })
+    }
+
+    /// One poster frame for a video path, bounded by the same deadline, output
+    /// cap and pixel cap as everything else. The 1 s attempt and the 0 s
+    /// fallback share one deadline, so a slow file cannot spend 2× the budget.
+    async fn poster(&self, source: &Path, size: u32) -> Result<Vec<u8>, ThumbnailError> {
+        let deadline = tokio::time::Instant::now() + self.bounds.decode_timeout;
+        let limit = self.bounds.poster_bytes;
+        let mut reason = String::from("ffmpeg produced no frame");
+        for seek in [POSTER_SEEK_SECONDS, 0] {
+            match run_poster(&self.ffmpeg, source, size, seek, limit, deadline).await {
+                Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
+                Ok(_) => {
+                    // The clip is shorter than the seek offset (or the seek
+                    // landed past its last frame): retry from the first frame.
+                    reason = format!("no frame could be decoded at {seek}s");
+                }
+                Err(PosterRunError::Missing) => return Err(ThumbnailError::FfmpegUnavailable),
+                Err(PosterRunError::TimedOut) => return Err(ThumbnailError::DecodeTimedOut),
+                Err(PosterRunError::TooLarge) => {
+                    return Err(ThumbnailError::PosterTooLarge { limit });
+                }
+                Err(PosterRunError::Spawn(error)) => {
+                    return Err(ThumbnailError::Internal(format!(
+                        "Cannot run the video decoder: {error}"
+                    )));
+                }
+                Err(PosterRunError::Failed(status)) => {
+                    reason = format!("ffmpeg exited with {status} and wrote no frame");
+                }
+                Err(PosterRunError::NotJpeg) => {
+                    return Err(ThumbnailError::VideoFailed(
+                        "ffmpeg wrote bytes that are not a JPEG frame".to_string(),
+                    ));
+                }
+            }
+        }
+        Err(ThumbnailError::VideoFailed(reason))
     }
 
     /// Cache path for a key at a requested size.
@@ -669,7 +869,6 @@ fn touch(entry: &Path) {
 /// Read at most `limit + 1` bytes so a file that grew after `stat` is still
 /// refused before it is fully buffered.
 async fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, ThumbnailError> {
-    use tokio::io::AsyncReadExt;
     let file = tokio::fs::File::open(path)
         .await
         .map_err(|error| match error.kind() {
@@ -737,6 +936,154 @@ fn collect_entries(root: &Path, out: &mut Vec<(PathBuf, u64, SystemTime)>) {
             }
         }
     }
+}
+
+// ── Video poster frames ─────────────────────────────────────────────────────
+
+/// The ffmpeg program to run: the override when it is set and non-empty,
+/// otherwise the bare name [`DEFAULT_FFMPEG`] — a `PATH` lookup, the same way
+/// the engine runs `dmidecode`, `smartctl`, `getent` and `sbctl`.
+pub(crate) fn ffmpeg_program(override_path: Option<OsString>) -> PathBuf {
+    override_path
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_FFMPEG))
+}
+
+/// The video extension of `path` (last extension, lower-cased) when it is one
+/// the photos wall offers; `None` means the image decoder owns this path.
+pub(crate) fn video_extension(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    VIDEO_EXTENSIONS
+        .into_iter()
+        .find(|candidate| *candidate == extension.as_str())
+}
+
+/// The complete ffmpeg argument vector for one poster frame.
+///
+/// Pure so the tests assert the exact argv: the input is one `OsString`
+/// (spaces, quotes and `?` stay inside it) and no element this function produces
+/// starts a shell. The caller pairs it with `Command::new(program).args(…)`.
+pub(crate) fn poster_args(input: &Path, size: u32, seek_seconds: u32) -> Vec<OsString> {
+    let side = size.max(1);
+    let filter =
+        format!("scale={side}:{side}:force_original_aspect_ratio=increase,crop={side}:{side}");
+    let mut args: Vec<OsString> = Vec::with_capacity(24);
+    args.extend(["-nostdin", "-hide_banner", "-loglevel", "error"].map(OsString::from));
+    // Decoder bounds. `-max_pixels` has to precede `-i` to reach the decoder:
+    // libavcodec then refuses an over-large frame before it allocates one.
+    args.push(OsString::from("-max_pixels"));
+    args.push(OsString::from(MAX_PIXELS.to_string()));
+    args.push(OsString::from("-threads"));
+    args.push(OsString::from("1"));
+    // Input seek: demux to the offset instead of decoding from byte 0.
+    args.push(OsString::from("-ss"));
+    args.push(OsString::from(seek_seconds.to_string()));
+    args.push(OsString::from("-i"));
+    args.push(input.as_os_str().to_os_string());
+    // One frame, no audio/subtitles/data, cover-cropped to the requested square
+    // exactly like an image thumbnail, emitted as one MJPEG frame on stdout.
+    args.extend(["-frames:v", "1", "-an", "-sn", "-dn"].map(OsString::from));
+    args.push(OsString::from("-vf"));
+    args.push(OsString::from(filter));
+    args.extend(["-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3"].map(OsString::from));
+    // ffmpeg 8's MJPEG encoder refuses restricted-range YUV (what phone H.264
+    // and VP9 carry) unless non-standard compliance is allowed explicitly.
+    args.extend(["-strict", "unofficial", "pipe:1"].map(OsString::from));
+    args
+}
+
+/// Why one ffmpeg poster attempt failed, before it is mapped to a
+/// [`ThumbnailError`]. Kept apart so "no frame at 1 s" can retry at 0 s while a
+/// timeout or a missing binary stops immediately.
+#[derive(Debug)]
+enum PosterRunError {
+    /// The program does not exist (`ENOENT` at spawn).
+    Missing,
+    /// The wall clock ran out; the child was killed.
+    TimedOut,
+    /// The child would write more than the poster buffer allows (it was killed).
+    TooLarge,
+    /// Spawning or reading the child failed for a reason other than "missing".
+    Spawn(std::io::Error),
+    /// The child exited non-zero and wrote no usable frame.
+    Failed(std::process::ExitStatus),
+    /// The child exited zero but what it wrote is not a JPEG.
+    NotJpeg,
+}
+
+/// Run ffmpeg once and return what it wrote, bounded by `limit` bytes of stdout
+/// and by `deadline`. `kill_on_drop` makes every early return kill the child.
+async fn run_poster(
+    program: &Path,
+    input: &Path,
+    size: u32,
+    seek_seconds: u32,
+    limit: u64,
+    deadline: tokio::time::Instant,
+) -> Result<Vec<u8>, PosterRunError> {
+    let mut command = tokio::process::Command::new(program);
+    command
+        .args(poster_args(input, size, seek_seconds))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = command.spawn().map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => PosterRunError::Missing,
+        _ => PosterRunError::Spawn(error),
+    })?;
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill().await;
+        return Err(PosterRunError::Spawn(std::io::Error::other(
+            "the video decoder's stdout was not piped",
+        )));
+    };
+    // Read one byte past the cap so "exactly at the cap" is still accepted and
+    // "over the cap" is detected without buffering the overrun.
+    let read = async move {
+        let mut bytes = Vec::new();
+        stdout
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .await
+            .map(|_| bytes)
+    };
+    let bytes = match tokio::time::timeout_at(deadline, read).await {
+        Err(_) => {
+            let _ = child.kill().await;
+            return Err(PosterRunError::TimedOut);
+        }
+        Ok(Err(error)) => {
+            let _ = child.kill().await;
+            return Err(PosterRunError::Spawn(error));
+        }
+        Ok(Ok(bytes)) => bytes,
+    };
+    if bytes.len() as u64 > limit {
+        let _ = child.kill().await;
+        return Err(PosterRunError::TooLarge);
+    }
+    let status = match tokio::time::timeout_at(deadline, child.wait()).await {
+        Err(_) => {
+            let _ = child.kill().await;
+            return Err(PosterRunError::TimedOut);
+        }
+        Ok(Err(error)) => return Err(PosterRunError::Spawn(error)),
+        Ok(Ok(status)) => status,
+    };
+    if !status.success() {
+        return Err(PosterRunError::Failed(status));
+    }
+    if bytes.is_empty() {
+        // A seek past the end of a short clip is not an error: the caller
+        // retries at 0 s and only then reports a failure.
+        return Ok(bytes);
+    }
+    if !bytes.starts_with(&JPEG_MAGIC) {
+        return Err(PosterRunError::NotJpeg);
+    }
+    Ok(bytes)
 }
 
 // ── Decoding ────────────────────────────────────────────────────────────────
@@ -1597,7 +1944,454 @@ mod tests {
         assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     }
 
+    // ── video poster frames ─────────────────────────────────────────────
+    //
+    // The poster path is proved without a real ffmpeg: the tests point the
+    // configured program at a shell script that records its argv, emits a JPEG,
+    // sleeps, writes too much or fails, which is exactly the contract the engine
+    // has with ffmpeg (`Command` + argv, stdout, exit status). A real ffmpeg is
+    // only needed for the manual appliance check, and the argument vector those
+    // runs use is the one asserted here.
+
+    /// Write an executable fake program into `dir` and return its path.
+    #[cfg(unix)]
+    fn fake_program(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write fake program");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod fake program");
+        path
+    }
+
+    #[cfg(unix)]
+    fn jpeg(colour: [u8; 3], side: u32) -> Vec<u8> {
+        let image = image::RgbImage::from_pixel(side, side, image::Rgb(colour));
+        let mut out = Vec::new();
+        DynamicImage::ImageRgb8(image)
+            .write_to(&mut IoCursor::new(&mut out), ImageFormat::Jpeg)
+            .expect("JPEG encode");
+        out
+    }
+
+    /// A fake ffmpeg that emits `poster.jpg` from `dir` and records its argv
+    /// (one argument per line) so the invocation itself can be asserted.
+    #[cfg(unix)]
+    fn fake_ffmpeg(dir: &Path, poster: &[u8]) -> PathBuf {
+        let poster_path = dir.join("poster.jpg");
+        std::fs::write(&poster_path, poster).expect("write fake poster");
+        let record = dir.join("argv.txt");
+        fake_program(
+            dir,
+            "ffmpeg",
+            &format!(
+                "printf '%s\\n' \"$@\" > '{}'\ncat '{}'",
+                record.display(),
+                poster_path.display()
+            ),
+        )
+    }
+
+    #[cfg(unix)]
+    fn video_service(cache: &Path, program: PathBuf, bounds: Bounds) -> ThumbnailService {
+        ThumbnailService::with_program(cache.to_path_buf(), bounds, program)
+    }
+
+    #[cfg(unix)]
+    fn video_file(dir: &Path, name: &str) -> PathBuf {
+        // Contents are irrelevant: ffmpeg is faked. The metadata (size, mtime)
+        // is what the cache key and the source cap are built from.
+        write(dir, name, b"\x00\x00\x00\x18ftypmp42 not really a video")
+    }
+
+    #[test]
+    fn poster_args_are_a_fixed_argv_with_the_path_as_the_input() {
+        let input = Path::new("/fs/tank/clip.mp4");
+        let args: Vec<String> = poster_args(input, 256, POSTER_SEEK_SECONDS)
+            .into_iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-max_pixels",
+                "50000000",
+                "-threads",
+                "1",
+                "-ss",
+                "1",
+                "-i",
+                "/fs/tank/clip.mp4",
+                "-frames:v",
+                "1",
+                "-an",
+                "-sn",
+                "-dn",
+                "-vf",
+                "scale=256:256:force_original_aspect_ratio=increase,crop=256:256",
+                "-f",
+                "image2pipe",
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "3",
+                "-strict",
+                "unofficial",
+                "pipe:1",
+            ]
+        );
+        // One frame, one thread, one 1 s seek: `1` appears exactly three times
+        // and nowhere else (`-max_pixels` is the only large number).
+        assert_eq!(args.iter().filter(|arg| *arg == "1").count(), 3);
+        let max_pixels = args.iter().position(|arg| arg == "-max_pixels").unwrap();
+        let input_flag = args.iter().position(|arg| arg == "-i").unwrap();
+        assert!(
+            max_pixels < input_flag,
+            "-max_pixels must reach the decoder"
+        );
+        // The filter is the image path's cover crop, not a letterbox.
+        assert!(
+            args.iter()
+                .any(|arg| arg.contains("force_original_aspect_ratio=increase")
+                    && arg.contains("crop=256:256"))
+        );
+        // No shell: nothing that a shell would need, and the argv is a list, not
+        // a command line.
+        for shell in ["-c", "sh", "/bin/sh", "bash", "eval"] {
+            assert!(
+                !args.iter().any(|arg| arg == shell),
+                "{shell} must not appear"
+            );
+        }
+        // The size follows the request, so the poster is the tile's exact square.
+        let small: Vec<String> = poster_args(input, 128, 0)
+            .into_iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(small.iter().any(|arg| arg == "scale=128:128:force_original_aspect_ratio=increase,crop=128:128"));
+        assert!(
+            small.iter().any(|arg| arg == "0"),
+            "0 s seek for the fallback"
+        );
+    }
+
+    #[test]
+    fn poster_args_keep_a_hostile_filename_in_one_argument() {
+        // A space, a double quote, a `?` and a `:` — the characters a shell
+        // would split, quote or parse as a URL. They must survive unchanged in a
+        // single argv element, which is what proves no shell is involved.
+        let name = "a \"quoted\" ? b:c.mp4";
+        let input = Path::new("/fs/tank").join(name);
+        let args = poster_args(&input, 256, 1);
+        let strings: Vec<String> = args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            strings.iter().filter(|arg| arg.ends_with(".mp4")).count(),
+            1,
+            "the path must be one argument, not split: {strings:?}"
+        );
+        let input_flag = strings.iter().position(|arg| arg == "-i").unwrap();
+        assert_eq!(strings[input_flag + 1], format!("/fs/tank/{name}"));
+        // The path element is the raw name: no quoting, escaping or prefixing.
+        assert_eq!(args[input_flag + 1], OsString::from(input.as_os_str()));
+    }
+
+    #[test]
+    fn the_video_extension_is_the_last_one_and_lower_cased() {
+        for (name, expected) in [
+            ("clip.mp4", "mp4"),
+            ("BEACH.MOV", "mov"),
+            ("a.m4v", "m4v"),
+            ("b.webm", "webm"),
+        ] {
+            assert_eq!(video_extension(Path::new(name)), Some(expected), "{name}");
+        }
+        // `holiday.jpg.mp4` is a video (last extension wins) and `clip.mp4.jpg`
+        // an image, exactly like the wall's classifier.
+        assert_eq!(video_extension(Path::new("holiday.jpg.mp4")), Some("mp4"));
+        assert_eq!(video_extension(Path::new("clip.mp4.jpg")), None);
+        assert_eq!(video_extension(Path::new("clip.mkv")), None);
+        assert_eq!(video_extension(Path::new("movie")), None);
+        assert_eq!(video_extension(Path::new("trailing.")), None);
+    }
+
+    #[test]
+    fn the_ffmpeg_program_is_a_path_lookup_unless_overridden() {
+        assert_eq!(ffmpeg_program(None), PathBuf::from(DEFAULT_FFMPEG));
+        assert_eq!(
+            ffmpeg_program(Some(OsString::new())),
+            PathBuf::from(DEFAULT_FFMPEG)
+        );
+        assert_eq!(
+            ffmpeg_program(Some(OsString::from("/opt/bin/ffmpeg"))),
+            PathBuf::from("/opt/bin/ffmpeg")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_ffmpeg_degrades_to_415_not_500() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "clip.mp4");
+        let service = video_service(
+            &dir.path().join("cache"),
+            PathBuf::from("/definitely/not/here/ffmpeg"),
+            Bounds::default(),
+        );
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let error = runtime.block_on(service.get(&video, 256)).unwrap_err();
+        assert_eq!(
+            error.status(),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "a missing ffmpeg must be the documented 415, not a 500: {error:?}"
+        );
+        assert!(matches!(error, ThumbnailError::FfmpegUnavailable));
+        let message = error.message();
+        assert!(
+            message.contains("ffmpeg"),
+            "the message must name ffmpeg: {message:?}"
+        );
+        assert_eq!(service.posters(), 0);
+        assert!(
+            walk(&dir.path().join("cache")).is_empty(),
+            "nothing may be cached"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_corrupt_video_is_refused_with_422_and_never_panics() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "corrupt.mp4");
+        // ffmpeg on a corrupt container: non-zero exit, no stdout at all.
+        let program = fake_program(dir.path(), "ffmpeg", "exit 183");
+        let service = video_service(&dir.path().join("cache"), program, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let error = runtime.block_on(service.get(&video, 256)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            matches!(error, ThumbnailError::VideoFailed(_)),
+            "got {error:?}"
+        );
+        let message = error.message();
+        assert!(message.contains("could not be decoded"), "{message:?}");
+        assert_eq!(service.posters(), 0);
+        assert!(walk(&dir.path().join("cache")).is_empty());
+
+        // Empty output with a zero exit is the same honest refusal after the
+        // 0 s retry (a file that yields no frame at all).
+        let program = fake_program(dir.path(), "ffmpeg-empty", "exit 0");
+        let service = video_service(&dir.path().join("cache"), program, Bounds::default());
+        let error = runtime.block_on(service.get(&video, 256)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(service.posters(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_short_clip_falls_back_to_the_first_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "short.mp4");
+        let poster = jpeg([10, 200, 30], 64);
+        let record = dir.path().join("attempts.txt");
+        let poster_path = dir.path().join("poster.jpg");
+        std::fs::write(&poster_path, &poster).unwrap();
+        let program = fake_program(
+            dir.path(),
+            "ffmpeg",
+            &format!(
+                "seek=''\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = '-ss' ]; then seek=\"$2\"; fi\n  shift\ndone\n\
+                 printf '%s\\n' \"$seek\" >> '{}'\nif [ \"$seek\" = '0' ]; then cat '{}'; fi\n",
+                record.display(),
+                poster_path.display()
+            ),
+        );
+        let service = video_service(&dir.path().join("cache"), program, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let thumbnail = runtime.block_on(service.get(&video, 128)).unwrap();
+        assert_eq!(thumbnail.bytes, poster, "the 0 s frame is served");
+        assert_eq!(service.posters(), 1);
+        let attempts = std::fs::read_to_string(&record).unwrap();
+        assert_eq!(
+            attempts.lines().collect::<Vec<_>>(),
+            ["1", "0"],
+            "the 1 s attempt runs first, then the 0 s fallback"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_ffmpeg_that_never_finishes_is_killed_at_the_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "slow.mp4");
+        // `exec` makes the shell replace itself, so killing the child kills the
+        // sleeper too rather than leaving an orphan holding the pipe.
+        let program = fake_program(dir.path(), "ffmpeg", "exec sleep 30");
+        let service = video_service(
+            &dir.path().join("cache"),
+            program,
+            Bounds {
+                decode_timeout: Duration::from_millis(150),
+                ..Bounds::default()
+            },
+        );
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let started = std::time::Instant::now();
+        let error = runtime.block_on(service.get(&video, 256)).unwrap_err();
+        let elapsed = started.elapsed();
+        assert_eq!(error.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert!(matches!(error, ThumbnailError::DecodeTimedOut));
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "the child must be killed at the deadline, took {elapsed:?}"
+        );
+        assert_eq!(service.posters(), 0);
+        assert!(walk(&dir.path().join("cache")).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_over_long_poster_stream_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "bomb.mp4");
+        // Claims success but streams far more than a poster may be.
+        let program = fake_program(dir.path(), "ffmpeg", "head -c 4096 /dev/zero");
+        let service = video_service(
+            &dir.path().join("cache"),
+            program,
+            Bounds {
+                poster_bytes: 1024,
+                ..Bounds::default()
+            },
+        );
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let error = runtime.block_on(service.get(&video, 256)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(matches!(
+            error,
+            ThumbnailError::PosterTooLarge { limit: 1024 }
+        ));
+        assert_eq!(service.posters(), 0);
+        assert!(walk(&dir.path().join("cache")).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_poster_is_cached_and_a_replaced_video_gets_a_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "clip.mp4");
+        let first_frame = jpeg([255, 0, 0], 64);
+        let cache = dir.path().join("cache");
+        let program = fake_ffmpeg(dir.path(), &first_frame);
+        let service = video_service(&cache, program, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        // Known mtimes so "replaced" is unambiguous and the key is deterministic.
+        set_modified(&video, 1_700_000_000);
+        std::fs::write(dir.path().join("poster.jpg"), &first_frame).unwrap();
+
+        let first = runtime.block_on(service.get(&video, 128)).unwrap();
+        let second = runtime.block_on(service.get(&video, 128)).unwrap();
+        assert_eq!(first.bytes, first_frame);
+        assert_eq!(second.bytes, first.bytes);
+        assert_eq!(second.etag, first.etag);
+        assert!(second.from_cache);
+        assert_eq!(service.posters(), 1, "the cache must spare ffmpeg");
+        assert_eq!(service.cache_hits(), 1);
+        assert_eq!(service.decodes(), 0, "no image decoder may run for a video");
+        assert_eq!(
+            only_cache_file(&cache)
+                .extension()
+                .and_then(|ext| ext.to_str()),
+            Some("jpg")
+        );
+
+        // Replace the clip: a new mtime and a different frame.
+        let replaced_frame = jpeg([0, 0, 255], 64);
+        std::fs::write(dir.path().join("poster.jpg"), &replaced_frame).unwrap();
+        set_modified(&video, 1_700_000_001);
+        let replaced = runtime.block_on(service.get(&video, 128)).unwrap();
+        assert_eq!(
+            replaced.bytes, replaced_frame,
+            "a replaced video needs a new poster"
+        );
+        assert_ne!(replaced.etag, first.etag, "and a new validator");
+        assert_eq!(service.posters(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cached_poster_survives_a_later_missing_ffmpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = video_file(dir.path(), "clip.mp4");
+        let cache = dir.path().join("cache");
+        let poster = jpeg([1, 2, 3], 64);
+        let program = fake_ffmpeg(dir.path(), &poster);
+        let first_service = video_service(&cache, program, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(first_service.get(&video, 128)).unwrap();
+
+        // A later build/host lost ffmpeg: the already-cached frame is still a
+        // thumbnail, so no tile regresses to an icon for a poster it has.
+        let without = video_service(
+            &cache,
+            PathBuf::from("/definitely/not/here/ffmpeg"),
+            Bounds::default(),
+        );
+        let hit = runtime.block_on(without.get(&video, 128)).unwrap();
+        assert!(hit.from_cache);
+        assert_eq!(hit.bytes, poster);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_configured_ffmpeg_receives_the_hostile_path_verbatim() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = "a \"quoted\" ? b:c.mp4";
+        let video = video_file(dir.path(), name);
+        let program = fake_ffmpeg(dir.path(), &jpeg([9, 9, 9], 64));
+        let service = video_service(&dir.path().join("cache"), program, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(service.get(&video, 256)).unwrap();
+
+        let recorded = std::fs::read_to_string(dir.path().join("argv.txt")).unwrap();
+        let seen: Vec<&str> = recorded.lines().collect();
+        let expected: Vec<String> = poster_args(&video, 256, POSTER_SEEK_SECONDS)
+            .into_iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            seen, expected,
+            "the child must see exactly the argv poster_args built"
+        );
+        let video_arg = video.to_string_lossy().into_owned();
+        assert!(
+            seen.iter().any(|arg| *arg == video_arg),
+            "the whole path (spaces, quotes, ? and :) is one argument"
+        );
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────
+
+    fn set_modified(path: &Path, seconds: u64) {
+        let when = UNIX_EPOCH + Duration::from_secs(seconds);
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("open for mtime")
+            .set_modified(when)
+            .expect("set mtime");
+    }
 
     fn lets_get(
         runtime: &tokio::runtime::Runtime,

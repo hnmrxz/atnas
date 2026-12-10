@@ -5,10 +5,11 @@
  * library's videos were invisible: DSM Photos and fnOS both show them, and a
  * wall that silently drops half a holiday is wrong about the folder it claims to
  * show. This module is the whole decision surface that adds them. Nothing here
- * needs a browser, and nothing here needs an engine change: `/api/files/content`
- * already serves `video/mp4`, `video/webm` and `video/quicktime` inline with
- * `Accept-Ranges: bytes`, 206 and `Content-Range`, so a native `<video>` element
- * can seek.
+ * needs a browser: `/api/files/content` already serves `video/mp4`, `video/webm`
+ * and `video/quicktime` inline with `Accept-Ranges: bytes`, 206 and
+ * `Content-Range`, so a native `<video>` element can seek, and
+ * `/api/files/thumbnail` now answers a video path with a real poster frame
+ * (`engine/nasty-engine/src/thumbnail.rs`).
  *
  * Five decisions live here:
  *
@@ -24,24 +25,31 @@
  *     classified by its name, which is stated in the comment on
  *     `isPlayableVideoName` rather than papered over.
  *
- *  2. **What a video tile draws.** The appliance has no video decoder (no
- *     ffmpeg), so a real poster frame is impossible. The two tempting options are
- *     excluded on purpose:
- *       - an `<img>` pointed at the video file. Browsers do not decode video into
- *         an image, so it fails — and the tile's fallback chain would walk
- *         thumbnail → original → icon, downloading part of every video to show
- *         nothing. `photoTilePlan()` returns `usesThumbnail: false` for a video,
- *         so no image request can even be built for one, and a page test asserts
- *         a rendered video tile carries no `<img>`.
- *       - `<video preload="metadata">` per tile. A metadata preload is not free:
- *         it opens a Range request and pulls the container index of every file.
- *         At the wall's 200-tile budget that is 200 extra requests and 200
- *         partial downloads on a phone connection, to fill cells whose neighbours
- *         are 256 px thumbnails. The one video the user actually opens is worth
- *         reading, and that is what the lightbox does — on demand, with
- *         `preload="metadata"`.
- *     So a video tile is a neutral surface: a play affordance with an accessible
- *     name, plus the file name and its size.
+ *  2. **What a video tile draws.** A real poster frame, because the engine can
+ *     now make one: `GET /api/files/thumbnail` answers a video path (mp4/m4v/
+ *     webm/mov) with one frame extracted by ffmpeg, cover-cropped to the same
+ *     square and cached like a photo thumbnail. So a video's tile requests the
+ *     poster through the same thumbnail chain images use, and draws it with a
+ *     play badge over it.
+ *
+ *     What that `<img>` must never get is the video itself. Two things enforce
+ *     it: the plan sets `fallsBackToOriginal: false` for a video, so the
+ *     thumbnail → original → icon chain goes straight from thumbnail to icon
+ *     (`nextTileImageStage`), and the tile's `src` is built from `thumbnailUrl`
+ *     only. An `<img>` pointed at the video is the fake-poster mistake: it
+ *     downloads bytes and renders a broken image. The tests assert both.
+ *
+ *     A poster the engine cannot make — no ffmpeg in this build, or a corrupt /
+ *     undecodable file — is the documented 415/422, and the tile falls back to
+ *     the neutral surface it had before: a play badge plus the file name and
+ *     size. A poster already in the engine's cache is still served.
+ *
+ *     A per-tile `<video preload="metadata">` stays excluded: it opens a Range
+ *     request and pulls the container index of every file. At the wall's
+ *     200-tile budget that is 200 extra requests and 200 partial downloads on a
+ *     phone connection, to fill cells whose neighbours are 256 px thumbnails.
+ *     The one video the user actually opens is worth reading, and that is what
+ *     the lightbox does — on demand, with `preload="metadata"`.
  *
  *  3. **What can only be known after playback starts.** Duration and pixel size
  *     come from the browser's `loadedmetadata` event on the ONE video in the
@@ -63,6 +71,7 @@
 import { fileCategory, fileExt, type FileEntry } from './files-view';
 import { i18n } from './i18n/i18n.svelte';
 import { formatDimensions } from './photo-timeline';
+import type { TileImageStage } from './thumbnails';
 
 // ── Which video files the wall admits ───────────────────────────────────────
 
@@ -129,15 +138,24 @@ export function isMediaEntry(entry: FileEntry): boolean {
 export interface PhotoTilePlan {
 	kind: PhotoMediaKind;
 	/**
-	 * May the tile build an `<img>` `src` at all? Never for a video: there is no
-	 * server-side poster, and pointing an image at a video path is the fake-poster
-	 * mistake (it downloads bytes and renders a broken image).
+	 * May the tile build an `<img>` `src` at all? Yes for an image and for a
+	 * video poster: the engine's thumbnail route answers a video path with a real
+	 * frame. The src is always the THUMBNAIL url — never the video path, which no
+	 * browser decodes into an image.
 	 */
 	usesThumbnail: boolean;
 	/** Draw the play affordance, which carries its own accessible name. */
 	showsPlayAffordance: boolean;
-	/** Print the file name and size, because there is no picture to read. */
+	/** Print the file name and size under the picture (or instead of it). */
 	showsFileLine: boolean;
+	/**
+	 * On a thumbnail error, may the tile retry the ORIGINAL bytes?
+	 *
+	 * Images: yes (the pre-thumbnail behaviour). Videos: never — "original" is
+	 * the video itself, and pointing `<img>` at it is exactly the fake poster this
+	 * module refuses. `nextTileImageStage` reads this field.
+	 */
+	fallsBackToOriginal: boolean;
 	/**
 	 * Would the tile mount a `<video>` of its own? Never, for any kind: per-tile
 	 * metadata preload costs one request and one partial download per tile (see the
@@ -161,9 +179,10 @@ export function photoTilePlan(kind: PhotoMediaKind): PhotoTilePlan {
 		case 'video':
 			return {
 				kind,
-				usesThumbnail: false,
+				usesThumbnail: true,
 				showsPlayAffordance: true,
 				showsFileLine: true,
+				fallsBackToOriginal: false,
 				usesInlineVideoElement: false
 			};
 		case 'image':
@@ -172,6 +191,7 @@ export function photoTilePlan(kind: PhotoMediaKind): PhotoTilePlan {
 				usesThumbnail: true,
 				showsPlayAffordance: false,
 				showsFileLine: false,
+				fallsBackToOriginal: true,
 				usesInlineVideoElement: false
 			};
 		default:
@@ -180,9 +200,27 @@ export function photoTilePlan(kind: PhotoMediaKind): PhotoTilePlan {
 				usesThumbnail: false,
 				showsPlayAffordance: false,
 				showsFileLine: true,
+				fallsBackToOriginal: false,
 				usesInlineVideoElement: false
 			};
 	}
+}
+
+/**
+ * The next `<img>` stage after an error — the one place the fake-poster rule is
+ * enforced in the fallback chain.
+ *
+ * An image walks thumbnail → original → failed, as it did before thumbnails
+ * existed. A video walks thumbnail → failed: its "original" is the video, and a
+ * second `<img>` request aimed at it would download part of the file to render
+ * a broken picture. The tile then shows its play badge with no picture at all.
+ */
+export function nextTileImageStage(
+	plan: PhotoTilePlan,
+	stage: TileImageStage
+): TileImageStage {
+	if (stage !== 'thumbnail') return 'failed';
+	return plan.fallsBackToOriginal ? 'original' : 'failed';
 }
 
 // ── Duration and the metadata the player reports ────────────────────────────

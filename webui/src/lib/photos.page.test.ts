@@ -102,8 +102,9 @@ describe('photos page: first paint, both locales', () => {
 		expect(body).toContain('/fs');
 		// What is still not thumbnailed is on the page, not only in a report.
 		expect(body).toContain('Tiles are 256 px thumbnails the engine decodes');
-		// ...and why a video tile has no still frame, and which containers it offers.
-		expect(body).toContain('Video tiles show the file name and size instead of a still frame');
+		// ...and that a video tile shows a real poster frame, and which containers
+		// it offers.
+		expect(body).toContain('Video tiles show a real poster frame');
 		expect(body).toContain('MP4, M4V, WebM, MOV');
 	});
 
@@ -115,7 +116,7 @@ describe('photos page: first paint, both locales', () => {
 		expect(body).toContain('选择文件夹');
 		expect(body).toContain('正在扫描照片和视频…');
 		expect(body).toContain('缩略图由引擎生成');
-		expect(body).toContain('视频方块显示文件名和大小');
+		expect(body).toContain('视频方块显示真实的封面帧');
 		expect(body).not.toContain('Choose folder');
 		expect(body).not.toContain('Scanning for ');
 	});
@@ -300,10 +301,11 @@ describe('photos wall: capture-date grouping and the timeline', () => {
 // ── Video ───────────────────────────────────────────────────────────────────
 //
 // A phone library is half video, and the wall used to drop that half. What is
-// asserted here: a video reaches the wall as a tile with a named play affordance
-// and no picture at all, it groups under its file-time month beside the photos,
-// and the lightbox mounts ONE native player on demand — no autoplay, no fake
-// poster, no second player implementation.
+// asserted here: a video reaches the wall as a tile with a real poster frame from
+// the engine's thumbnail route, a named play affordance over it, and never an
+// `<img>` pointed at the video itself; it groups under its file-time month beside
+// the photos; and the lightbox mounts ONE native player on demand — no autoplay,
+// no fake poster, no second player implementation.
 
 describe('photos wall: videos', () => {
 	const marchLate = Math.floor(new Date(2024, 2, 20, 12).getTime() / 1000);
@@ -314,46 +316,60 @@ describe('photos wall: videos', () => {
 	const clip = image('tank', 'beach clip.mp4', marchEarly, 2 * 1024 * 1024);
 	const olderClip = image('tank', 'snow.mov', february, 1024);
 
-	it('shows a video tile with a named play affordance and no picture', () => {
+	it('shows a video poster with a named play affordance over it', () => {
 		const body = render(PhotoWall, {
 			props: { wall: buildPhotoTimeline([clip], null), onOpen: () => {} }
 		}).body;
 
 		// The affordance is named for a screen reader and for the pointer.
 		expect(buttonLabelled(elements(body), 'Play video beach clip.mp4')).toBeTruthy();
-		// There is no poster frame, so there is no <img> at all.
-		expect(imgTags(body)).toEqual([]);
+		// The picture is the engine's poster frame, requested through the thumbnail
+		// route: one <img>, pointed at the thumbnail URL.
+		const images = imgTags(body);
+		expect(images.length).toBe(1);
+		expect(images[0]).toContain('/api/files/thumbnail?path=');
+		expect(images[0]).toContain(encodeURIComponent(photoPath(clip)));
+		expect(images[0]).toContain('size=256');
+		// ...named as a video still, not as a photo.
+		expect(images[0]).toContain('alt="Still frame from beach clip.mp4"');
 		// ...and no per-tile player either: metadata preloading stays out of the wall.
 		expect(videoTag(body)).toBeUndefined();
-		// What the tile says instead: the file name and its size.
+		// The tile still says what the file is: its name and its size.
 		expect(body).toContain('beach clip.mp4');
 		expect(body).toContain('2.0 MiB');
 	});
 
 	it('never sets an image src to a video path', () => {
-		// The fake-poster mistake, asserted three ways: no <img> at all in a
-		// video-only wall, no thumbnail request for the video path, and — in a
-		// mixed wall — every rendered <img> pointing at the image, never the video.
+		// The fake-poster mistake, asserted on the rendered src: every <img> in a
+		// video-only wall is the THUMBNAIL url, and none is the content url. (The
+		// video path legitimately appears as the thumbnail query, so the negative
+		// assertion is about the src endpoint, not about the encoded path.)
 		const videoOnly = elements(
 			render(PhotoWall, {
 				props: { wall: buildPhotoTimeline([clip, olderClip], null), onOpen: () => {} }
 			}).body
 		);
-		expect(videoOnly).not.toContain('<img');
-		expect(videoOnly).not.toContain('/api/files/thumbnail');
-		expect(videoOnly).not.toContain(encodeURIComponent(photoPath(clip)));
+		const posters = imgTags(videoOnly);
+		expect(posters.length).toBe(2);
+		for (const [index, poster] of posters.entries()) {
+			expect(poster).toContain('/api/files/thumbnail?path=');
+			expect(poster).not.toContain('/api/files/content');
+			const expected = [photoPath(clip), photoPath(olderClip)][index];
+			expect(poster).toContain(encodeURIComponent(expected));
+		}
+		expect(videoOnly).not.toContain('src="/api/files/content');
 
 		const mixed = imgTags(
 			render(PhotoWall, {
 				props: { wall: buildPhotoTimeline([photo, clip], null), onOpen: () => {} }
 			}).body
 		);
-		expect(mixed.length).toBe(1);
-		expect(mixed[0]).toContain('/api/files/thumbnail');
-		expect(mixed[0]).toContain(encodeURIComponent(photoPath(photo)));
-		for (const path of [photoPath(clip), photoPath(olderClip)]) {
-			expect(mixed[0], path).not.toContain(encodeURIComponent(path));
+		expect(mixed.length).toBe(2);
+		for (const tag of mixed) {
+			expect(tag).toContain('/api/files/thumbnail');
+			expect(tag).not.toContain('/api/files/content');
 		}
+		expect(mixed.some((tag) => tag.includes(encodeURIComponent(photoPath(photo))))).toBe(true);
 	});
 
 	it('groups a video under its file-time month, with the photos', () => {
@@ -370,12 +386,13 @@ describe('photos wall: videos', () => {
 		expect(body).toContain('2 of 2 files here use the file time, not EXIF.');
 	});
 
-	it('labels the play affordance in Chinese', () => {
+	it('labels the play affordance and the poster alt in Chinese', () => {
 		i18n.set('zh-CN');
 		const body = render(PhotoWall, {
 			props: { wall: buildPhotoTimeline([clip], null), onOpen: () => {} }
 		}).body;
 		expect(buttonLabelled(elements(body), '播放视频 beach clip.mp4')).toBeTruthy();
+		expect(imgTags(body)[0]).toContain('alt="beach clip.mp4 的封面帧"');
 		expect(body).toContain('2.0 MiB');
 	});
 
@@ -624,8 +641,9 @@ describe('photos source guards (not behaviour proof)', () => {
 		expect(LIGHTBOX).toContain('aria-label={i18n.t(\'common.close\')}');
 	});
 
-	it('gives every image descriptive alt text', () => {
-		expect(WALL).toContain("alt={i18n.t('photos.imageAlt'");
+	it('gives every image descriptive alt text, and a video still its own', () => {
+		expect(WALL).toContain("i18n.t('photos.imageAlt'");
+		expect(WALL).toContain("i18n.t('photos.video.posterAlt'");
 		expect(LIGHTBOX).toContain("alt={i18n.t('photos.imageAlt'");
 	});
 
@@ -658,6 +676,17 @@ describe('photos source guards (not behaviour proof)', () => {
 		// predicate stays where it was for the Files page and its own tests.
 		expect(MEDIA).toContain("new Set(['mp4', 'm4v', 'webm', 'mov'])");
 		expect(LOGIC).toContain('export function isImageEntry');
+	});
+
+	it('asks for a video poster through the tested chain, never the video bytes', () => {
+		// The policy lives in the tested media module, not in the template...
+		expect(WALL).toContain('nextTileImageStage(');
+		expect(WALL).not.toContain('nextImageStage(');
+		expect(MEDIA).toContain('export function nextTileImageStage');
+		expect(MEDIA).toContain('fallsBackToOriginal');
+		// ...and the wall builds its src from the thumbnail module only.
+		expect(WALL).toContain('thumbnailUrl(');
+		expect(WALL).toContain('tileImageSource(');
 	});
 
 	it('never mounts a player per tile — metadata preload is the lightbox\'s job', () => {

@@ -31,6 +31,10 @@ mod snapshot;
 // the same structs the arm deserializes (as `downloads` already does).
 pub(crate) mod snapshot_files;
 pub(crate) mod snapshot_policy;
+// Storage usage analysis (`storage_report.*`): a bounded, job-backed walk that
+// answers "where did the space go?". `pub(crate)` so `registry::methods` can
+// derive the params/result schemas from the same structs the arm uses.
+pub(crate) mod storage_report;
 mod subvolume;
 mod system;
 mod vm;
@@ -449,6 +453,17 @@ fn is_read_only(method: &str) -> bool {
                 // only Admin could search — while the registry declares it
                 // `Any`, and the arm implements the scope rules itself.
                 | "search.universal"
+                // Storage usage analysis. `storage_report.start` and
+                // `.largest` end in neither `.list`/`.get`/`.status` nor a
+                // mutation verb, so without these entries only Admin could scan
+                // — while the registry declares all three `Any`. They are reads:
+                // a scan inspects names and sizes and writes nothing. The cost is
+                // real but bounded (depth / entry / duration caps, two concurrent
+                // scans), and "why is my pool full?" is a question every
+                // management role asks — ReadOnly can already browse the same
+                // names through `/files`.
+                | "storage_report.start"
+                | "storage_report.largest"
                 // `snapshot_policy.preview` computes a plan and deletes nothing,
                 // but its name does not match the read suffixes. It must be a
                 // read: it is the method an operator is meant to call freely
@@ -896,6 +911,11 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         // owner-scoped sessions and confines a filesystem-scoped one to its own
         // filesystem — see `router/search.rs`.
         "search" => search::try_route(req, state, session).await,
+        // Storage usage analysis (`storage_report.*`): a job-backed scan of one
+        // mounted filesystem. It reads file names and sizes, so it is scoped
+        // exactly like `files.search` — owner-scoped refused, filesystem-scoped
+        // confined — see `router/storage_report.rs`.
+        "storage_report" => storage_report::try_route(req, state, session).await,
         _ => None,
     };
     resp.unwrap_or_else(|| {

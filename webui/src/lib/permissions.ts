@@ -57,6 +57,7 @@ export type PageId =
 	| 'shares'
 	| 'sharing'
 	| 'snapshots'
+	| 'storage'
 	| 'subvolumes'
 	| 'terminal'
 	| 'tls'
@@ -137,6 +138,13 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	// /shares only redirects to /sharing#guest.
 	shares: { minRole: 'readonly', mutateRole: 'readonly' },
 	sharing: { minRole: 'readonly', mutateRole: 'operator' },
+	// Storage Analyzer only reads: `storage_report.start|status|largest` are
+	// declared `MethodRole::Any` and write nothing, so every management role may
+	// start a scan and read its report, and there is no write action to gate — the
+	// same shape as /photos and /ingress. No `unscopedMutation`: a
+	// filesystem-scoped session is allowed and the engine confines it to its own
+	// filesystem, while an owner-scoped one is refused by the engine outright.
+	storage: { minRole: 'readonly', mutateRole: 'readonly' },
 	// Snapshot browsing is a read (`snapshot_files.list` is MethodRole::Any) while
 	// a restore writes into the live filesystem as a background job. On the
 	// engine `snapshot_files.restore` is MethodRole::Operator — the same class of

@@ -176,15 +176,20 @@ export const en: Catalog = {
 	// Heading above the page matches, shown only once universal-search sections
 	// are on screen (otherwise the palette is today's page list, unchanged).
 	'palette.pagesSection': 'Pages',
-	// ── command palette › universal search (files, apps, templates) ──
-	// The engine groups results into these three kinds; pages stay local.
+	// ── command palette › universal search (files, their content, apps, templates) ──
+	// The engine groups results into these four kinds; pages stay local.
 	'palette.universal.listLabel': 'Search results',
 	'palette.universal.group.files': 'Files',
+	'palette.universal.group.content': 'Content',
 	'palette.universal.group.apps': 'Apps',
 	'palette.universal.group.templates': 'Templates',
 	'palette.universal.loading': 'Searching…',
 	'palette.universal.groupEmpty': 'Nothing matched',
-	'palette.universal.noResults': 'Nothing matches “{query}” in pages, files, apps or templates',
+	'palette.universal.noResults': 'Nothing matches “{query}” in pages, files, content, apps or templates',
+	// A content hit shows the matching line; `{line}` is its 1-based number.
+	'palette.universal.contentLine': 'line {line}',
+	// Appended to the line number when only the first 64 KiB of the file was read.
+	'palette.universal.contentPrefixOnly': '· prefix only',
 	'palette.universal.truncated': 'Showing the first matches for {groups}',
 	'palette.universal.unavailable': 'File, app and template search is unavailable right now',
 	'palette.universal.groupSeparator': ', ',
@@ -358,14 +363,17 @@ export const zhCN: Catalog = {
 	'palette.noResults': '没有与“{query}”匹配的页面',
 	'palette.listLabel': '页面列表',
 	'palette.pagesSection': '页面',
-	// ── 命令面板 › 全站搜索（文件、应用、模板）──
+	// ── 命令面板 › 全站搜索（文件、文件内容、应用、模板）──
 	'palette.universal.listLabel': '搜索结果',
 	'palette.universal.group.files': '文件',
+	'palette.universal.group.content': '内容',
 	'palette.universal.group.apps': '应用',
 	'palette.universal.group.templates': '模板',
 	'palette.universal.loading': '正在搜索…',
 	'palette.universal.groupEmpty': '没有匹配项',
-	'palette.universal.noResults': '没有与“{query}”匹配的页面、文件、应用或模板',
+	'palette.universal.noResults': '没有与“{query}”匹配的页面、文件、内容、应用或模板',
+	'palette.universal.contentLine': '第 {line} 行',
+	'palette.universal.contentPrefixOnly': '· 仅前 64 KiB',
 	'palette.universal.truncated': '仅显示{groups}的前若干条匹配',
 	'palette.universal.unavailable': '文件、应用与模板搜索暂时不可用',
 	'palette.universal.groupSeparator': '、',

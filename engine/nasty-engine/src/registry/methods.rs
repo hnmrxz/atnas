@@ -23,6 +23,9 @@ use crate::router::snapshot_policy::{
     ApplyParams, ApplyReport, GetPolicyParams, PolicyKeyParams, RetentionPlan, SetPolicyParams,
     SnapshotPolicy,
 };
+use crate::router::storage_report::{
+    LargestFiles, LargestParams, ScanJobParams, ScanStatus, StartScanParams,
+};
 use crate::router::{CreateVmDiskRequest, VmDiskCandidate};
 use crate::subvolume_dependents::SubvolumeDependents;
 use nasty_apps::{
@@ -3737,11 +3740,38 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             "Search",
             vec![Method {
                 name: "search.universal",
-                desc: "Search files, installed apps and official app templates with one case-insensitive substring query, returning the matches grouped by kind (`files`, `apps`, `templates`). Files are found by NAME only (never by content) with the same bounded walk `files.search` uses: at most 18 file hits by default, 32 directory levels below each mounted filesystem, 50 000 directory entries per call, and one 5-second wall clock shared by the whole answer — a request therefore cannot walk a 10 TB tree. Symlinks are not followed, nested mounts are not crossed, the recycle bin is skipped, and hits are named `/fs`-relative (`tank/docs/report.pdf`) exactly like `files.search`, so the UI can link straight to the Files page. Apps match on name or image; templates match on their localized name and description in English AND Simplified Chinese. `limit` (default 30, max 60) is the total result budget, split so every kind gets a look-in (files take the remainder after apps and templates reserve a share); the applied per-group caps are echoed in `bounds`. `truncated`/`truncated_groups` say which group hit a bound, `files_stopped` says which walk bound stopped the file group (`results`, `scanned`, `depth`, `time`, or empty for a complete walk), so a partial answer is never presented as complete. A query matching nothing returns empty groups, not an error. Authorization follows the file content it exposes rather than the metadata: a filesystem-scoped session only ever sees matches inside its own filesystem, and an owner-scoped session is refused. An unreadable mount, or an unavailable app list, degrades that group instead of failing the call.",
+                desc: "Search files by name, by their content, installed apps and official app templates with one case-insensitive substring query, returning the matches grouped by kind (`files`, `content`, `apps`, `templates`). Names and content come from the same bounded walk `files.search` uses, inside one budget: at most 12 file-name hits and 6 content hits by default, 32 directory levels below each mounted filesystem, 50 000 directory entries per call, and ONE 5-second wall clock shared by the whole answer — a request therefore cannot walk a 10 TB tree. Content matching reads at most 64 KiB of each file and refuses any file larger than 512 KiB and any file whose first 8 KiB contain a NUL byte (or are not valid UTF-8) — a cheap heuristic, not a content-type check — and may read at most 256 MiB in total; it reports `content_bytes_read`, `content_stopped`, `content_unreadable` and `content_skipped`, so a file that was skipped is never presented as `no match`. A hit in a file that continues past the 64 KiB read prefix carries `prefix_only: true`; each content hit carries the 1-based `line` and a plain-text `excerpt` bounded to 200 characters (no HTML is ever returned — highlighting is the client's job). Matching is a case-insensitive substring test and never a regular expression, so a query of `.*` matches those two literal characters. Symlinks are not followed, nested mounts are not crossed, the recycle bin is skipped, and hits are named `/fs`-relative (`tank/docs/report.pdf`) exactly like `files.search`. Apps match on name or image; templates match on their localized name and description in English AND Simplified Chinese. `limit` (default 30, max 60) is the total result budget, split so every kind gets a look-in; the applied per-group caps are echoed in `bounds`. `truncated`/`truncated_groups` say which group hit a bound, and `files_stopped` / `content_stopped` say which walk bound stopped each file pass (`results`, `scanned`, `depth`, `time`, `bytes`, or empty for a complete walk), so a partial answer is never presented as complete. A query matching nothing returns empty groups, not an error. Authorization follows the file content it exposes: a filesystem-scoped session only ever sees matches inside its own filesystem, and an owner-scoped session is refused. An unreadable mount, an unreadable file, or an unavailable app list degrades that part of the answer instead of failing the call.",
                 role: MethodRole::Any,
                 params: MethodParams::Schema(gen_schema::<UniversalSearchParams>(generator)),
                 result: Some(gen_schema::<UniversalSearchResult>(generator)),
             }],
+        ),
+        // ── Storage Analyzer (where the space went) ──────────────────────
+        (
+            "Storage Analyzer",
+            vec![
+                Method {
+                    name: "storage_report.start",
+                    desc: "Start a bounded scan of one mounted filesystem (or one folder inside it) and return a job handle at once; the walk runs on a bulk worker and `storage_report.status` polls it. The report says where the bytes are: a tree of directories, each carrying the sum of `st_size` over the regular files below it, plus the largest files. Sizes are apparent sizes (`du --apparent-size`), not occupied blocks — compression, reflinks, block rounding and sparse holes are invisible here, and `fs.usage` remains the authority on occupied space. A multi-named inode (`st_nlink > 1`) is counted once, at the first name the walk reaches, so totals are exact rather than double counted; the payload carries `duplicate_hardlink_bytes` and `duplicate_hardlink_names`, and `hardlink_dedup` goes false only if more than 200 000 such inodes were met (that is the single case where the totals are an upper bound). Bounds, all echoed in `report.bounds`: depth 4 by default (max 8; deeper directories are flagged `truncated`, never silently dropped), 1 000 000 directory entries, 120 seconds, 5 000 report nodes, 100 largest files, and 2 scans running at once. `stopped` names the first bound that fired (`depth`, `entries`, `time`, `report`) so a partial answer is never presented as complete; `complete` is false whenever a bound fired or a directory could not be read, and `bytes` is then a lower bound. Symlinks are neither followed nor counted, nested mounts are not crossed, and the recycle bin and the engine's thumbnail cache are skipped. Reports are held in memory for the 8 most recent scans. A filesystem-scoped session may scan only its own filesystem and an owner-scoped session is refused.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<StartScanParams>(generator)),
+                    result: Some(gen_schema::<ScanStatus>(generator)),
+                },
+                Method {
+                    name: "storage_report.status",
+                    desc: "Progress and, once it has finished, the report of a scan started by `storage_report.start`. While running, the payload carries the job state, the directory entries inspected so far, the bytes counted so far, the elapsed milliseconds and the folder being walked; `report` is null until the walk ends. When the walk stops on a bound, `state` is still `succeeded` — a bounded, truncated answer is a successful answer, and the report's own `stopped`/`complete` fields say how complete it is. Per-directory read failures are returned in `errors` (bounded by the job registry, 100 entries) and counted in the report's `unreadable`. A job id the engine no longer retains (only the 8 most recent scans are kept) is an error naming the retention rule.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<ScanJobParams>(generator)),
+                    result: Some(gen_schema::<ScanStatus>(generator)),
+                },
+                Method {
+                    name: "storage_report.largest",
+                    desc: "The largest files of a filesystem's most recent scan, biggest first, capped at `limit` (default 20, max 100). Not a separate pass: the scan already stats every entry, so the top-N is maintained incrementally while walking and this method re-slices that list — asking for 5 files never re-reads the tree. Returns the scan it came from (`job_id`), whether that scan is still running (then `files` is empty and `note` says why), how many entries it inspected, and whether it was complete. With no scan at all it returns an empty list and a `note` asking for one, never an error.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<LargestParams>(generator)),
+                    result: Some(gen_schema::<LargestFiles>(generator)),
+                },
+            ],
         ),
     ]
 }
