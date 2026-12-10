@@ -681,3 +681,42 @@ Public Share            /share/[token]        匿名
 
 - `readonly` 并非"完全不能改"：`dashboard`/`help`/`licenses`/`shares` 的 `mutateRole` 就是 `readonly`（这些页面没有写操作）。测试据此改为按策略断言，而不是按直觉断言。
 - `PAGE_POLICY` 会成为继 `types.ts`/`access.ts`/`navigation.ts` 之后的**第四份手维护映射**（R12）。必须尽快改为从 `/api/openapi.json` 的 `x-nasty-access` 生成，否则是复制一份 R12。
+---
+
+## 附录二：真机实测复核（2026-12-10）
+
+部署到真实设备后（见 [DEPLOYMENT.md](DEPLOYMENT.md)），用 CDP 驱动 headless Edge 对**运行中的系统**做了视口与主题实测。以下把本文原先的**推断**升级为**实测**。
+
+### 响应式：结论成立，数字更准
+
+原推断：「壳层完全没有移动端方案……375px 视口下内容区约 127px」。
+
+实测（`document.querySelector('main').getBoundingClientRect().width`）：
+
+| 视口宽 | `main` 宽度 | 侧栏宽度 | `scrollWidth` |
+|---:|---:|---:|---:|
+| 1440 | 1414 | 0（内联态） | 1414 |
+| 400 | **200** | **200** | 400 |
+| 375 | **175** | 200 | 375 |
+
+**侧栏固定 200px，在 400px 视口下直接吃掉一半**，内容区只剩 200px；截图里「Configure SSH」「Create Recovery Backup」按钮均被裁切。原推断的方向完全正确（我算的 127px 与实测 175px 有 48px 差异，因为 `main` 的 `p-6` 内边距算在宽度内）。
+
+**P0/P1 结论不变**：壳层缺抽屉/遮罩，移动端不可用。
+
+### 暗色模式：能渲染，但结论仍是"靠硬编码恰好能看"
+
+- 暗色主题可正常切换并持久化（`localStorage['nasty-theme']`）
+- 落地页的告警横幅在暗色下是琥珀色底 + 亮字，可读
+- 本文 §1.3 的担忧仍成立：`dark:` 变体只有 10 处、硬编码调色板 983 处，所以"两套主题都能看"是靠颜色巧合而非 token 驱动。**Toasts 固定深绿/深红底**这一条未在本次截图中命中（没有触发 toast），仍属未验证。
+
+### 真机渲染暴露的新事实（读源码看不出来的）
+
+1. **侧栏有 `Common / Full` 两档切换**，且默认落在 `Common`——呈现为**大图标磁贴网格**（Filesystems / Subvolumes / Disks / Operations / Files），而不是本文 §2.1 描述的紧凑列表。这让"层级过平"的判断需要修正：Common 模式下导航本身就是一层平铺。
+2. **侧栏 footer 常驻显示** `ATNAS 0.1.2 update` + `kernel 6.18.57` + `bcachefs 1.39.7`——信息密度在这里是合适的，不需要按 §1.2 收紧。
+3. 文件系统页在真实数据下（`first · Mounted · 8.4 MiB / 91.2 GiB`）布局正常，没有出现凭空想象的拥挤。
+
+### 未验证
+
+- 未在真机触发 toast，故 Toast 配色的浅色可读性未验证
+- 未测触屏手势、未在真实移动浏览器上测（只有视口模拟）
+- 未测 2560px 超宽屏
