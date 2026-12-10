@@ -71,7 +71,9 @@ const ROUTES = [
 	['/terminal', 'terminal'],
 	['/help', 'help'],
 	['/shares', 'shares'],
-	['/portal', 'portal']
+	['/portal', 'portal'],
+	['/photos', 'photos'],
+	['/downloads', 'downloads']
 ];
 
 const failures = [];
