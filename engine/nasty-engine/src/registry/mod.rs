@@ -125,3 +125,69 @@ pub(crate) fn ad_hoc_two(
         "required": [f1, f2],
     })
 }
+
+/// Methods whose arm narrows access to `EndpointAccess::RootEquivalent`:
+/// admin AND an unscoped session, enforced per arm by `require_root_equivalent`.
+///
+/// This list exists so the OpenAPI document can publish a machine-readable
+/// `x-nasty-access`. It is curated by hand, which is normally how such tables
+/// rot — so `router::authorization_guard_tests` asserts it is *exactly* the set
+/// of arms that call `require_root_equivalent*` plus the `router/fs.rs` matcher
+/// table. Adding a gate without adding the name here fails the build, and so
+/// does listing a name with no gate.
+pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
+    "apps.appdata.relocate",
+    "apps.compose.get",
+    "apps.container.logs",
+    "apps.disable",
+    "apps.enable",
+    "auth.create_user",
+    "auth.delete_user",
+    "auth.oidc.test",
+    "auth.oidc.update_config",
+    "auth.token.create",
+    "auth.token.delete",
+    "auth.token.list",
+    "auth.webauthn.reset_for_user",
+    "device.external.mount",
+    "device.external.unmount",
+    "device.prepare.inspect",
+    "device.set_io_scheduler",
+    "device.set_type",
+    "device.wipe",
+    "firmware.check",
+    "firmware.update",
+    "fs.create",
+    "fs.device.evacuate.cancel",
+    "notifications.config.update",
+    "service.rest_server.configure",
+    "share.iscsi.add_lun",
+    "share.iscsi.create",
+    "share.nvmeof.add_namespace",
+    "share.nvmeof.create",
+    "share.smb.create",
+    "share.smb.update",
+    "snapshot.rollback",
+    "system.firewall.custom.add",
+    "system.logs",
+    "system.maintenance.enter",
+    "system.ssh.add_key",
+    "system.ssh.remove_key",
+    "system.ssh.set_password_auth",
+    "system.ssh.status",
+    "system.watchdog.config.update",
+];
+
+/// The `EndpointAccess` label published as `x-nasty-access`.
+///
+/// Only the two-level split a consumer can act on is published: `root_equivalent`
+/// (role plus an unscoped session) versus `role_based`. Publishing all six
+/// `EndpointAccess` variants would imply the UI can honour them, when only this
+/// distinction is enforced consistently across every router arm today.
+pub(crate) fn endpoint_access_for(method: &str) -> &'static str {
+    if ROOT_EQUIVALENT_METHODS.contains(&method) {
+        "root_equivalent"
+    } else {
+        "role_based"
+    }
+}

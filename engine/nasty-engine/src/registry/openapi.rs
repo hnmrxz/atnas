@@ -79,6 +79,18 @@ fn build_operation(group: &str, m: &Method, schemas: &mut BTreeMap<String, Value
         "x-nasty-role".into(),
         Value::String(m.role.as_str().to_string()),
     );
+    // The role alone cannot tell a plain admin mutation from one that also
+    // demands an unscoped session (EndpointAccess::RootEquivalent). Without this
+    // field every OpenAPI consumer — including our own WebUI — has to keep a
+    // hand-maintained table of which operations those are (RISK-REGISTER R2).
+    //
+    // `ROOT_EQUIVALENT_METHODS` is a curated list, but a test asserts it equals
+    // the set of arms that actually call require_root_equivalent*, plus the
+    // fs.rs matcher table, so it cannot silently drift from the dispatcher.
+    op.insert(
+        "x-nasty-access".into(),
+        Value::String(super::endpoint_access_for(m.name).to_string()),
+    );
     // Cheap, human-readable role tag in the description so Swagger UI renders it
     // visibly under the summary even when the viewer ignores `x-*` extensions.
     op.insert(
@@ -247,6 +259,78 @@ fn json_rpc_error_schema() -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Build a minimal registry to render, so the assertion is about the
+    /// serialisation, not about the full 353-method build.
+    fn method(name: &'static str, role: MethodRole) -> Method {
+        Method {
+            name,
+            desc: "test",
+            role,
+            params: MethodParams::None,
+            result: None,
+        }
+    }
+
+    #[test]
+    fn root_equivalent_methods_publish_x_nasty_access() {
+        // R2: a consumer must be able to tell an unscoped-session operation from a
+        // plain admin one without reading English prose. Before this, the only
+        // machine-readable signal was the three-valued role.
+        let groups = vec![(
+            "system",
+            vec![
+                method("system.ssh.add_key", MethodRole::Admin),
+                method("fs.usage", MethodRole::Any),
+            ],
+        )];
+        let doc = render_openapi("test", &groups);
+        let paths = doc.get("paths").expect("paths");
+
+        let ssh = &paths["/api/v1/system/ssh/add_key"]["post"];
+        assert_eq!(
+            ssh.get("x-nasty-access").and_then(|v| v.as_str()),
+            Some("root_equivalent"),
+            "system.ssh.add_key must advertise root-equivalent access"
+        );
+        assert_eq!(
+            ssh.get("x-nasty-role").and_then(|v| v.as_str()),
+            Some("admin")
+        );
+
+        let usage = &paths["/api/v1/fs/usage"]["get"];
+        assert_eq!(
+            usage.get("x-nasty-access").and_then(|v| v.as_str()),
+            Some("role_based")
+        );
+    }
+
+    #[test]
+    fn every_operation_carries_both_extension_fields() {
+        // Guards against a future refactor dropping the field for some verbs.
+        let groups = vec![(
+            "fs",
+            vec![
+                method("fs.usage", MethodRole::Any),
+                method("fs.create", MethodRole::Admin),
+            ],
+        )];
+        let doc = render_openapi("test", &groups);
+        let mut seen = 0;
+        for (_, item) in doc["paths"].as_object().expect("paths object") {
+            for verb in ["get", "post", "put", "delete"] {
+                if let Some(op) = item.get(verb) {
+                    seen += 1;
+                    assert!(op.get("x-nasty-role").is_some(), "{verb} missing role");
+                    assert!(
+                        op.get("x-nasty-access").is_some(),
+                        "{verb} missing x-nasty-access"
+                    );
+                }
+            }
+        }
+        assert_eq!(seen, 2, "expected two operations");
+    }
 
     #[test]
     fn rewrites_refs_to_components_schemas() {

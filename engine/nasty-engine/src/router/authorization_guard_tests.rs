@@ -151,6 +151,64 @@ const KNOWN_ROLE_MISMATCHES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The registry's curated `ROOT_EQUIVALENT_METHODS` must be exactly the set of
+/// methods the dispatcher actually narrows — no more, no less. This is what turns
+/// the curated list into a trustworthy source for `x-nasty-access`.
+#[test]
+fn the_declared_root_equivalent_list_matches_the_dispatch_sites() {
+    let mut actual: BTreeSet<String> = BTreeSet::new();
+    for methods in guarded_arms().into_values() {
+        actual.extend(methods);
+    }
+    // `router/fs.rs` gates these through its matcher table rather than per-arm
+    // calls, so add them from the same place the dispatcher reads them.
+    let fs_source = fs::read_to_string(src_dir().join("router/fs.rs")).expect("read router/fs.rs");
+    let start = fs_source
+        .find("fn requires_root_equivalent")
+        .expect("requires_root_equivalent matcher not found");
+    let body = &fs_source[start..];
+    let end = body.find("\n}").unwrap_or(body.len());
+    for piece in body[..end].split('"').skip(1).step_by(2) {
+        let name = piece.trim();
+        if name.contains('.') {
+            actual.insert(name.to_string());
+        }
+    }
+
+    let declared: BTreeSet<String> = crate::registry::ROOT_EQUIVALENT_METHODS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+
+    let missing: Vec<&String> = actual.difference(&declared).collect();
+    let stale: Vec<&String> = declared.difference(&actual).collect();
+    assert!(
+        missing.is_empty(),
+        "these methods are gated by the dispatcher but absent from \
+         registry::ROOT_EQUIVALENT_METHODS, so x-nasty-access would understate them: {missing:?}"
+    );
+    assert!(
+        stale.is_empty(),
+        "these methods are listed in registry::ROOT_EQUIVALENT_METHODS but no arm gates them, \
+         so x-nasty-access would overstate them: {stale:?}"
+    );
+}
+
+#[test]
+fn endpoint_access_is_root_equivalent_exactly_for_the_declared_set() {
+    for name in crate::registry::ROOT_EQUIVALENT_METHODS {
+        assert_eq!(
+            crate::registry::endpoint_access_for(name),
+            "root_equivalent",
+            "{name}"
+        );
+    }
+    assert_eq!(
+        crate::registry::endpoint_access_for("fs.usage"),
+        "role_based"
+    );
+}
+
 #[test]
 fn every_root_equivalent_guard_is_declared_admin_in_the_registry() {
     let registry = registry_entries();
