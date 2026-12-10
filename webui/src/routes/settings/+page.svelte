@@ -12,6 +12,7 @@
 	import { tempUnit } from '$lib/temperature.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { hasRootEquivalentAccess } from '$lib/access';
+	import { i18n, LOCALES } from '$lib/i18n/i18n.svelte';
 	import {
 		promoteOrphanedMembers,
 		validateDnsServer,
@@ -1098,7 +1099,24 @@
 
 			<!-- Appearance -->
 			<section class="rounded-lg border border-border p-5">
-				<h2 class="mb-2 text-base font-semibold">Appearance</h2>
+				<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.appearance')}</h2>
+
+				<div class="mb-5">
+					<span class="block text-sm font-medium">{i18n.t('settings.language')}</span>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.languageHelp')}</p>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#each LOCALES as l (l.id)}
+							<Button
+								size="sm"
+								variant={i18n.locale === l.id ? 'default' : 'secondary'}
+								aria-pressed={i18n.locale === l.id}
+								onclick={() => i18n.set(l.id)}
+							>
+								{l.native}
+							</Button>
+						{/each}
+					</div>
+				</div>
 				<label class="flex items-center gap-2 text-sm">
 					<input
 						type="checkbox"

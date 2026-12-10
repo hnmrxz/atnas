@@ -29,6 +29,28 @@ import {
 } from '@lucide/svelte';
 import { isStandardUser } from './access';
 import { canSeePageWithCapabilities, pageIdForPath } from './permissions';
+import { t } from './i18n/i18n.svelte';
+
+/**
+ * Localised label for a nav entry.
+ *
+ * `label` stays as the English source string so tests and non-component callers
+ * keep a stable value; rendering paths use this helper so the UI follows the
+ * selected locale. Falls back to the English `label` when a translation is
+ * missing, which `catalogs.test.ts` also guards against.
+ */
+export function navLabel(entry: { id: string; label: string }): string {
+	const key = `nav.${entry.id}`;
+	const translated = t(key);
+	return translated === key ? entry.label : translated;
+}
+
+/** Localised label for a nav group (its id is the group id). */
+export function navGroupLabel(entry: { id: string; label: string }): string {
+	const key = `navGroup.${entry.id}`;
+	const translated = t(key);
+	return translated === key ? entry.label : translated;
+}
 
 export type NavIcon = typeof LayoutDashboard;
 export type NavMode = 'full' | 'common';
@@ -153,10 +175,24 @@ function isVisible(item: NavItem, context: NavigationContext): boolean {
 }
 
 export function resolveNavigation(context: NavigationContext): NavEntry[] {
-	if (isStandardUser(context.role)) return [PORTAL_NAV_ITEM];
+	if (isStandardUser(context.role)) {
+		return [{ ...PORTAL_NAV_ITEM, label: navLabel(PORTAL_NAV_ITEM) }];
+	}
+	// Localisation happens here rather than in the renderers: callers derive the
+	// navigation inside a `$derived`, so reading the locale through navLabel
+	// subscribes that derivation to locale changes and every sidebar variant
+	// re-renders without touching the three renderer components.
 	return NAVIGATION.map((entry) => {
-		if (!isNavGroup(entry)) return entry;
-		return { ...entry, children: entry.children.filter((child) => isVisible(child, context)) };
+		if (!isNavGroup(entry)) {
+			return { ...entry, label: navLabel(entry) };
+		}
+		return {
+			...entry,
+			label: navGroupLabel(entry),
+			children: entry.children
+				.filter((child) => isVisible(child, context))
+				.map((child) => ({ ...child, label: navLabel(child) }))
+		};
 	}).filter((entry) => isNavGroup(entry) ? entry.children.length > 0 : isVisible(entry, context));
 }
 

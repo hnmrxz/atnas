@@ -38,6 +38,7 @@
 		PAGE_POLICY,
 		pageIdForPath
 	} from '$lib/permissions';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import '../app.css';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -332,7 +333,11 @@
 
 	function startBcachefsSwitchPolling() {
 		bcachefsSwitching = true;
-		const client = getClient();
+		// Resolve the locale before first paint so no English label flashes when the
+	// operator has selected Chinese.
+	i18n.init();
+
+	const client = getClient();
 		client.setAggressiveReconnect(true);
 		if (bcachefsSwitchPoll) return;
 		bcachefsSwitchPoll = setInterval(async () => {
@@ -714,7 +719,11 @@
 		// Probe the cookie before opening a WS — saves us from the WS auth
 		// timeout when the user isn't logged in yet.
 		try {
-			const client = getClient();
+			// Resolve the locale before first paint so no English label flashes when the
+	// operator has selected Chinese.
+	i18n.init();
+
+	const client = getClient();
 			bindClientLifecycle(client);
 			authInfo = await client.connect();
 			const destination = redirectForRole(authInfo.role, page.url.pathname);
@@ -1034,7 +1043,7 @@
 		<div class="w-full max-w-[380px] rounded-xl border border-border bg-card p-8" aria-busy={loginDisabled}>
 			<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="mb-4 h-40 mx-auto" />
 			{#if engineStarting}
-				<h1 class="text-center text-lg font-semibold">ATNAS is starting up…</h1>
+				<h1 class="text-center text-lg font-semibold">{i18n.t('login.startingUp')}</h1>
 				<p class="mt-1 text-center text-sm text-muted-foreground" aria-live="polite">
 					{bootStatus?.phases.length
 						? 'Restoring system state. Sign-in will unlock automatically when the engine is ready.'
@@ -1064,18 +1073,18 @@
 					</p>
 				</div>
 			{:else}
-				<p class="mb-6 text-sm text-muted-foreground">Sign in to manage your storage</p>
+				<p class="mb-6 text-sm text-muted-foreground">{i18n.t('login.subtitle')}</p>
 			{/if}
 			{#if loginError && !engineStarting}
 				<p class="mb-4 text-sm text-destructive">{loginError}</p>
 			{/if}
 			<form aria-busy={loginPending} onsubmit={(e) => { e.preventDefault(); handleLogin(); }}>
 				<div class="mb-4">
-					<Label for="username">Username</Label>
+					<Label for="username">{i18n.t('login.username')}</Label>
 					<Input id="username" bind:value={loginUser} autocomplete="username" class="mt-1" disabled={loginDisabled} />
 				</div>
 				<div class="mb-4">
-					<Label for="password">Password</Label>
+					<Label for="password">{i18n.t('login.password')}</Label>
 					<Input id="password" type="password" bind:value={loginPass} autocomplete="current-password" class="mt-1" disabled={loginDisabled} />
 				</div>
 				<Button type="submit" class="w-full" disabled={loginDisabled}>
@@ -1102,7 +1111,7 @@
 			{/if}
 			{#if showSsoLogin}
 				<Button type="button" variant="outline" class="w-full" disabled={loginDisabled || !ssoEnabled} onclick={startSso}>
-					Sign in with SSO
+					{i18n.t('login.signInSso')}
 				</Button>
 			{/if}
 			{#if engineStarting && bootStatus?.phases.length}
@@ -1649,10 +1658,10 @@
 					<p class="text-muted-foreground">Connecting to engine...</p>
 				{:else if pageDenial}
 					<div class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6 text-center">
-						<h1 class="text-lg font-semibold">Access denied</h1>
+						<h1 class="text-lg font-semibold">{i18n.t('denied.title')}</h1>
 						<p class="mt-2 text-sm text-muted-foreground">{pageDenial.title}</p>
 						<p class="mt-1 text-xs text-muted-foreground">{pageDenial.detail}</p>
-						<Button class="mt-4" onclick={() => goto('/')}>Back to dashboard</Button>
+						<Button class="mt-4" onclick={() => goto('/')}>{i18n.t('denied.backToDashboard')}</Button>
 					</div>
 				{:else}
 					{@render children()}
