@@ -44,8 +44,15 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 </p>
 <p align="center"><em>中文界面 · 文件系统页（含顶部告警横幅）</em></p>
 
+<p align="center">
+  <img src="images/atnas-dashboard-zh.png" width="820" alt="中文界面的总览页" />
+</p>
+<p align="center"><em>中文界面 · 总览：概览面板、服务状态、CPU/内存/存储小组件</em></p>
+
 | | |
 |---|---|
+| ![中文共享](images/atnas-sharing-zh.png) | ![中文文件](images/atnas-files-zh.png) |
+| ![中文启动器](images/atnas-menu-zh.png) | ![中文运维](images/atnas-operations-zh.png) |
 | ![中文登录](images/atnas-login-zh.png) | ![中文设置](images/atnas-settings-zh.png) |
 | ![中文磁盘](images/atnas-disks-zh.png) | ![中文访问控制](images/atnas-users-zh.png) |
 

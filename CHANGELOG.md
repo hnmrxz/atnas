@@ -45,6 +45,12 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **中英双语第二轮：共享面板、库模块、总览/文件，真机全中文** ✅
+  - `/sharing` 现在整页中文（五个面板 + 8 个向导步骤，169 键）
+  - 三个"往已翻译页面里输出英文"的库模块已修：`operationDetail()`、`scrubScheduleSummary()`、81 条 SMART 属性（**签名未变**，调用方零改动）
+  - 总览（15 个小组件）、文件、启动器、常用/全部切换（459 键）；两处模块级常量改成 getter，否则语言切换不会重渲染
+  - **修掉一个只在中文机器上出现的测试 bug**：Node 从系统读 `navigator.language`，本机是 `zh-CN`，导致 `i18n.init()` 在测试里选中文、15 个断言英文标签的用例失败。已在 `vitest.setup.ts` 把 `navigator.language` 钉成 `en-US`
+  - 覆盖率棘轮 106 → **97**；WebUI 54 文件 / 461 用例
 - **中英双语：10 个页面 + 壳层横幅已汉化，真机实拍验证** ✅
   - 3 个子代理并行翻译互不冲突的页面（目录按域拆分，`merge()` 遇重复键直接抛错）
   - 约 **1,480** 个键/语言；`catalogs.test.ts` 断言两套键集一致、无空值、占位符一致
