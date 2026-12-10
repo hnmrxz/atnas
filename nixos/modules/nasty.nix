@@ -123,6 +123,73 @@ let
     then "tls ${cfg.tls.certFile} ${cfg.tls.keyFile}"
     else "tls internal";
 
+  # ── Caddy with DNS-01 plugins: why this module owns a nixpkgs pin ──
+  #
+  # `pkgs.caddy.withPlugins` does not only compile plugins in: it runs
+  # `xcaddy build` + `go mod vendor` inside a *fixed-output* derivation
+  # whose `hash` we have to supply. That vendoring step stamps the
+  # running Go toolchain's exact patch version into the generated
+  # `go.mod` (`go 1.26.10`), and that one line is the only difference in
+  # the whole 78 MB output. The hash is therefore a function of
+  # `pkgs.go.version`, NOT of `caddy.version` (both nixpkgs pins we build
+  # against ship caddy 2.11.7 and xcaddy 0.4.7):
+  #
+  #   nixpkgs f1e5c356 (repo pin,  go 1.26.10) -> sha256-iq1F8...
+  #   nixpkgs 718f670e (appliance, go 1.26.8 ) -> sha256-QOFmy...
+  #
+  # So one literal hash can never serve two nixpkgs pins, and any
+  # unrelated nixpkgs bump that moves Go breaks the build with a bare
+  # "specified: … got: …" that names no root cause.
+  #
+  # Fix: pin the nixpkgs revision caddy-with-plugins is built from, so
+  # the Go toolchain, the caddy version, xcaddy and the plugin
+  # resolution are frozen together with the hash. `builtins.fetchTarball`
+  # with a sha256 works under pure flake evaluation and is a no-op when
+  # the store already has that tree (the deployed appliance's own
+  # nixpkgs pin *is* this revision, so its nixpkgs source is already
+  # there). The revision below is also the one the published appliance
+  # artifacts were built with, so caddy substitutes from nasty.cachix
+  # instead of being recompiled on every pin.
+  #
+  # OPERATOR NOTES (measured on a 2-core / 3.8 GB box):
+  #  * Forgetting to update `hash` after moving the pin fails in the *src*
+  #    fixed-output derivation, with a message that names only the two hashes and
+  #    never mentions Go -- it looks exactly like the bug this replaced, and it
+  #    arrives after the FOD has already fetched ten plugin modules and run
+  #    xcaddy + go mod vendor. It surfaces far downstream (caddy -> etc ->
+  #    nixos-system -> nixos-vm -> vm-test-run), so it reads as a red VM check.
+  #    Fastest diagnosis: build `services.caddy.package` directly.
+  #    Converse: if the new pin ships the same pkgs.go.version, the hash does not
+  #    change and the bump is free.
+  #  * Extra eval cost is real but small: the import is lazy and only caddy's
+  #    slice is forced (measured 3.9 s on the repo pin, 1.3 s on the appliance
+  #    pin; expect +1-3 s on 2 cores, once per evaluation, not per activation).
+  #    No nixpkgs download when the system pin already is this revision --
+  #    `builtins.fetchTarball` with a sha256 computes the store path first and
+  #    only fetches when it is absent.
+  #  * ACCEPTANCE TEST before ever letting caddy follow the system nixpkgs again:
+  #    build the same caddy from two nixpkgs pins whose `pkgs.go.version`
+  #    differ and confirm they produce the same hash and the same store path.
+  #    While that fails, keep this module pin. The dependency disappears only if
+  #    the vendoring toolchain stops being ambient (nixpkgs pins its own Go), or
+  #    if upstream stops recording the toolchain patch in the generated go.mod.
+  #
+  # Trade-off: caddy no longer follows the system nixpkgs, so a caddy /
+  # Go / plugin bump is a deliberate edit here rather than a free ride on
+  # `nix flake update`. When bumping, set `hash` from the "got: sha256-…"
+  # line of the failed build — one hash, valid for every system pin,
+  # because the vendoring toolchain is pinned too.
+  caddyPinnedNixpkgs = builtins.fetchTarball {
+    url = "https://github.com/NixOS/nixpkgs/archive/718f670e845328e9c2cecdd832835712b2cbd065.tar.gz";
+    sha256 = "sha256-Ee5BWo8sh3pGt70QUdRajnaginqFmWvrtdBc4gJzhks=";
+  };
+  # Only `system` is threaded through: caddy needs nothing else from the
+  # outer configuration, and importing with a bare `system` keeps this a
+  # plain sibling nixpkgs instance instead of a second configured one.
+  caddyPkgs = import caddyPinnedNixpkgs {
+    system = pkgs.stdenv.hostPlatform.system;
+  };
+
   # targetcli-fb 3.0.2 passes `exclusive=` to rtslib-fb, but nixpkgs ships
   # rtslib-fb 2.2.3 which lacks that parameter.  Bump rtslib to 2.2.4+.
   rtslib-fb-latest = pkgs.python3Packages.rtslib-fb.overrideAttrs (old: rec {
@@ -2450,7 +2517,12 @@ in {
       # fresh `go build`). To add a provider, append to `plugins`, run
       # `nix build .#nixosConfigurations.nasty-vm.config.services.caddy.package`,
       # and update `hash` from the resulting "got: sha256-…" message.
-      package = pkgs.caddy.withPlugins {
+      #
+      # Built from `caddyPkgs`, the module's own nixpkgs pin, not from
+      # `pkgs`: `hash` is the hash of a `go mod vendor` output that
+      # embeds the Go patch version, so it is only stable while the
+      # Go toolchain is (see the long comment on `caddyPinnedNixpkgs`).
+      package = caddyPkgs.caddy.withPlugins {
         plugins = [
           # Public-DNS heavyweights — Cloudflare alone covers the
           # majority of selfhost users.
