@@ -157,29 +157,49 @@ try {
 	check('an unsupported cron expression is refused', badSchedule.status >= 400, `HTTP ${badSchedule.status}`);
 
 	// ---------- SNAPSHOT FILES ----------
-	const snaps = await sendJson('/api/v1/snapshot/list', { filesystem: 'first' });
-	check('snapshot.list is reachable', snaps.status === 200, `HTTP ${snaps.status}`);
-	const snapList = Array.isArray(snaps.body) ? snaps.body : (snaps.body?.result ?? []);
-	console.log(`  info ${snapList.length} snapshot(s) on the box`);
+	// .list is a GET with a query parameter on the REST surface, not a POST body.
+	let snap = await raw('/api/v1/snapshot/list?filesystem=first');
+	check('snapshot.list is reachable', snap.status === 200, `HTTP ${snap.status}`);
+	let snapList = Array.isArray(snap.body) ? snap.body : (snap.body?.result ?? []);
+
+	// Ensure there is something to browse: take a snapshot, then remove it at the end.
+	let createdSnapshot = null;
+	if (snapList.length === 0) {
+		const made = await sendJson('/api/v1/snapshot/create', {
+			filesystem: 'first',
+			subvolume: 'appdata',
+			name: 'atnas-acceptance-snap'
+		});
+		check('snapshot.create works (needed to exercise browsing)', made.status < 300, `HTTP ${made.status} ${JSON.stringify(made.body).slice(0, 160)}`);
+		if (made.status < 300) {
+			createdSnapshot = 'atnas-acceptance-snap';
+			await new Promise((r) => setTimeout(r, 1500));
+			snap = await raw('/api/v1/snapshot/list?filesystem=first');
+			snapList = Array.isArray(snap.body) ? snap.body : (snap.body?.result ?? []);
+		}
+	}
+	console.log(`  info ${snapList.length} snapshot(s) available`);
+
+	if (createdSnapshot) {
+		await sendJson('/api/v1/snapshot/delete', { filesystem: 'first', subvolume: 'appdata', name: createdSnapshot });
+	}
 	if (snapList.length > 0) {
 		const s = snapList[0];
 		const fsName = s.filesystem ?? 'first';
 		const snapName = s.name ?? s.snapshot;
-		const browse = await sendJson('/api/v1/snapshot_files/list', {
-			filesystem: fsName,
-			snapshot: snapName,
-			path: ''
-		});
+		// .list is a GET with query parameters - the engine answers 405 with the verb
+		// it wants, which is how this was discovered.
+		const browse = await raw(
+			`/api/v1/snapshot_files/list?filesystem=${encodeURIComponent(fsName)}&snapshot=${encodeURIComponent(snapName)}&path=`
+		);
 		check(
 			'snapshot_files.list browses a real snapshot',
 			browse.status === 200,
 			`HTTP ${browse.status} ${JSON.stringify(browse.body).slice(0, 160)}`
 		);
-		const escape = await sendJson('/api/v1/snapshot_files/list', {
-			filesystem: fsName,
-			snapshot: '../etc',
-			path: ''
-		});
+		const escape = await raw(
+			`/api/v1/snapshot_files/list?filesystem=${encodeURIComponent(fsName)}&snapshot=${encodeURIComponent("../etc")}&path=`
+		);
 		check('a traversal snapshot name is refused', escape.status >= 400, `HTTP ${escape.status}`);
 	} else {
 		console.log('  info no snapshots exist, so snapshot browsing cannot be exercised here');
@@ -194,7 +214,7 @@ try {
 		const arr = Array.isArray(tasks.body) ? tasks.body : (tasks.body?.result ?? tasks.body?.tasks ?? []);
 		for (const tk of arr) {
 			if ((tk.name ?? '').startsWith('acceptance task') || (tk.name ?? '').startsWith('rce attempt') || (tk.name ?? '').startsWith('bad cron')) {
-				await sendJson('/api/v1/scheduler/delete', { id: tk.id }, 'POST');
+				// .delete maps to the DELETE verb with a JSON body - POST leaves the task behind.\n\t\t\t\tawait sendJson('/api/v1/scheduler/delete', { id: tk.id }, 'DELETE');
 			}
 		}
 		await sendJson('/api/files/trash/empty', { path: rel(FS) });
