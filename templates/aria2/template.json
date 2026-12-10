@@ -1,0 +1,99 @@
+{
+  "id": "aria2",
+  "version": 1,
+  "name": {
+    "en": "aria2 + AriaNg",
+    "zh": "aria2 + AriaNg 下载器"
+  },
+  "description": {
+    "en": "aria2 download daemon with AriaNg, its web front end, in one container.",
+    "zh": "aria2 下载守护进程与它的网页前端 AriaNg，同一个容器。"
+  },
+  "category": "downloads",
+  "icon": "aria2",
+  "upstream": "https://aria2.github.io",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Downloads folder",
+        "zh": "下载目录"
+      },
+      "hint": {
+        "en": "Where downloads land, mounted at /aria2/data.",
+        "zh": "下载落盘位置，挂载到 /aria2/data。"
+      },
+      "default": "{{appdata}}/aria2/data"
+    },
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "default": "{{appdata}}/aria2/conf"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 6800,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      },
+      "hint": {
+        "en": "AriaNg runs inside on 8080; this is the published port, and AriaNg is told about it so its RPC calls follow.",
+        "zh": "AriaNg 在容器内监听 8080，这里是发布端口，同时会告知 AriaNg，使其 RPC 调用跟随该端口。"
+      }
+    },
+    {
+      "id": "puid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "User ID",
+        "zh": "用户 UID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "pgid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Group ID",
+        "zh": "用户组 GID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 8080,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/aria2/data"
+    },
+    {
+      "param": "config_dir",
+      "container": "/aria2/conf"
+    }
+  ],
+  "notes": {
+    "en": "aria2 upstream publishes no container image, so this is the widely used community bundle hurlenko/aria2-ariang:latest, which ships the upstream aria2 daemon plus AriaNg (aria2's own web front end). No RPC secret is set, matching that image's documented default: aria2's RPC port 6800 is not published, so it is only reachable from inside the container network, but set RPC_SECRET in the app's compose if other containers share the network. AriaNg reaches aria2 over the same origin, so the published web port is passed as ARIA2RPCPORT; if you put this behind a reverse proxy on 443, change ARIA2RPCPORT to 443 or AriaNg cannot reach the daemon. AriaNg on the /apps/<name>/ path prefix may not load — use a subdomain (apps.ingress.set).",
+    "zh": "aria2 上游不发布容器镜像，因此这里使用广泛使用的社区打包 hurlenko/aria2-ariang:latest，内含上游 aria2 守护进程与 AriaNg（aria2 的官方网页前端）。按该镜像的默认行为未设置 RPC 密钥：aria2 的 RPC 端口 6800 未发布，只在容器网络内可达；若同一网络还有其他容器，请在应用的 compose 中设置 RPC_SECRET。AriaNg 通过同源地址访问 aria2，因此发布端口会作为 ARIA2RPCPORT 传入；若把它放到 443 的反向代理之后，请把 ARIA2RPCPORT 改为 443，否则 AriaNg 无法连接守护进程。在 /apps/<名称>/ 路径前缀下 AriaNg 可能无法加载，建议使用子域（apps.ingress.set）。"
+  }
+}

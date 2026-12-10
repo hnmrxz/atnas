@@ -426,6 +426,18 @@ const MACHINE_READS: &[MachineRead] = &[
         decision: "#18 option 1 or 3. DMI, memory DIMMs (serial-bearing) and USB devices.",
     },
     MachineRead {
+        method: "system.sensors",
+        router: "system.rs",
+        verdict: Verdict::Allowed,
+        scope: Scope::WholeMachine,
+        enforcing: "system.rs `\"system.sensors\"` arm: `sensors::report()`, no session check. \
+                    Reads `/sys/class/hwmon` and is cached for 5 s.",
+        decision: "#18 option 1 or 3. Chip names, labels and live temperatures/fan speeds/rail \
+                  voltages for the whole machine. Follows `system.hardware.summary` deliberately: \
+                  both are host hardware state rather than filesystem data, and the dashboard \
+                  sensor card is rendered for every role that can see the dashboard.",
+    },
+    MachineRead {
         method: "system.rdma.status",
         router: "system.rs",
         verdict: Verdict::Allowed,
@@ -1039,6 +1051,25 @@ fn system_hardware_summary_is_readable_by_a_filesystem_scoped_session_today() {
         "system.hardware.summary no longer reads system_summary: {arm}"
     );
     assert!(registry_description("system.hardware.summary").contains("DMI"));
+}
+
+/// CURRENT behaviour, not an endorsement: a scoped session receives every
+/// hwmon chip's temperature, fan speed and rail voltage for the whole machine.
+///
+/// Classified like `system.hardware.summary` on purpose — see that row's
+/// `decision`: both report physical hardware, not filesystem contents. The
+/// description states the scope so a consumer of the catalog can tell.
+#[test]
+fn system_sensors_is_readable_by_a_filesystem_scoped_session_today() {
+    let arm = assert_scoped_session_reaches_the_arm("system.rs", "system.sensors");
+    assert!(
+        arm.contains("sensors::report()"),
+        "system.sensors no longer reads the hwmon inventory through sensors::report(): {arm}"
+    );
+    assert!(
+        registry_description("system.sensors").contains("filesystem-scoped sessions"),
+        "the registry description must keep saying who can see this host-wide read"
+    );
 }
 
 /// CURRENT behaviour, not an endorsement: a scoped session receives RDMA device

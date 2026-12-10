@@ -2,10 +2,32 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, success, errorMessage } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import {
+		PARAM_ERROR_KEYS,
+		hardwareAccelKey,
+		loadTemplateLibrary,
+		localized,
+		normalizeTemplateDetail,
+		renderComposePreview,
+		seedParamValues,
+		serializeTemplateParams,
+		suggestInstanceName,
+		summarizeTemplatePorts,
+		summarizeTemplateVolumes,
+		unresolvedComposePlaceholders,
+		validateTemplateParams,
+		type AppTemplate,
+		type AppTemplateDetail,
+		type ParamValue,
+		type ParamValues,
+		type TemplateLibraryState,
+		type TemplateLibraryUnavailableReason,
+	} from '$lib/app-templates';
+	import TemplateGallery from './TemplateGallery.svelte';
 	import type { AppsStatus, App, AppIngress, AppConfig, ImageInspectResult, AppContainer, AppStats, MappedPort, PruneResult, SubPathRecipe, NetworkSummary, ManagedNetwork, NetworkState, ComposeStartupEntry, RegistryCredential } from '$lib/types';
 	import { formatBytes, formatFixed } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
@@ -2029,6 +2051,190 @@
 			return sortDir === 'asc' ? cmp : -cmp;
 		});
 	});
+
+	// ── Official templates — the first step of the app store ────────────────
+	//
+	// One-click Docker apps, deliberately without a full store UI. The engine
+	// owns the template library and the compose rendering; this page owns the
+	// gallery, the per-parameter form and the "what will be exposed / where data
+	// lives" summary an operator needs before trusting a one-click install.
+	//
+	// Older appliance: `apps.template.*` may not exist. The library is loaded
+	// lazily — only when the gallery is opened — and `loadTemplateLibrary`
+	// turns a missing method into the `unavailable` state instead of an error
+	// toast on every page load.
+	let showTemplates = $state(false);
+	let templateState = $state<TemplateLibraryState>('loading');
+	let templateUnavailableReason = $state<TemplateLibraryUnavailableReason | undefined>(undefined);
+	let templateList = $state<AppTemplate[]>([]);
+
+	async function loadTemplates() {
+		// Ready is final for this visit: the library is versioned on the box and
+		// does not change under a page that just listed it. Unavailable is
+		// retried on every open, because the operator may have just installed
+		// the library (or reconnected to a different engine).
+		if (templateState === 'ready') return;
+		templateState = 'loading';
+		const result = await loadTemplateLibrary((method) => client.call(method));
+		templateList = result.templates;
+		templateUnavailableReason = result.reason;
+		templateState = result.state;
+	}
+
+	async function toggleTemplates() {
+		if (showTemplates) {
+			showTemplates = false;
+			return;
+		}
+		showTemplates = true;
+		await loadTemplates();
+	}
+
+	/** The template being configured (list entry). Non-null = dialog open. */
+	let templateDraft = $state<AppTemplate | null>(null);
+	/** Full detail (raw compose + authoritative defaults); null until `get`. */
+	let templateDetail = $state<AppTemplateDetail | null>(null);
+	let templateDetailLoading = $state(false);
+	let templateDetailError = $state('');
+	/** Guards against an answer for a template the operator already left. */
+	let templateDetailSeq = 0;
+	let templateName = $state('');
+	let templateValues = $state<ParamValues>({});
+	/** Gates the per-field error text so a fresh dialog opens clean. */
+	let templateTried = $state(false);
+	let templateInstalling = $state(false);
+	let templateInstallError = $state('');
+	/** Param id whose path picker is open; null when closed. */
+	let templatePickerParam = $state<string | null>(null);
+	let showComposePreview = $state(false);
+
+	/** Detail wins once loaded; before that the list entry is enough to render
+	 *  the form (the contract gives every entry the full `params` array). */
+	const templateParams = $derived(templateDetail?.params ?? templateDraft?.params ?? []);
+	const templateParamErrors = $derived(validateTemplateParams({ params: templateParams }, templateValues));
+	const templateNameInvalid = $derived(!!templateName && !isValidAppName(templateName));
+	const templateFormValid = $derived(
+		!!templateName
+			&& isValidAppName(templateName)
+			&& Object.keys(templateParamErrors).length === 0,
+	);
+	const templatePortSummaries = $derived(
+		summarizeTemplatePorts({ ports: templateDraft?.ports ?? [] }, templateValues),
+	);
+	const templateVolumeSummaries = $derived(
+		summarizeTemplateVolumes({ volumes: templateDraft?.volumes ?? [] }, templateValues),
+	);
+	/** Display-only compose preview (engine re-renders the real file). */
+	const templatePreview = $derived(
+		templateDetail?.compose
+			? renderComposePreview(templateDetail.compose, { params: templateParams }, templateValues)
+			: '',
+	);
+	const templatePreviewUnresolved = $derived(
+		templatePreview ? unresolvedComposePlaceholders(templatePreview) : [],
+	);
+
+	function paramError(paramId: string) {
+		return templateParamErrors[paramId];
+	}
+
+	/** Show a field's error once the operator has typed in it, or after a
+	 *  submit attempt — never as a wall of red on a freshly opened form. */
+	function showParamError(paramId: string): boolean {
+		const error = templateParamErrors[paramId];
+		if (!error) return false;
+		const value = templateValues[paramId];
+		return templateTried || value === true || String(value ?? '').trim() !== '';
+	}
+
+	function setTemplateValue(paramId: string, value: ParamValue) {
+		templateValues = { ...templateValues, [paramId]: value };
+	}
+
+	async function openTemplateCreate(template: AppTemplate) {
+		templateDraft = template;
+		templateDetail = null;
+		templateDetailError = '';
+		templateDetailLoading = true;
+		templateName = suggestInstanceName(template.id);
+		templateValues = seedParamValues(template);
+		templateTried = false;
+		templateInstallError = '';
+		showComposePreview = false;
+		const seq = ++templateDetailSeq;
+		try {
+			const raw = await client.call<unknown>('apps.template.get', { id: template.id });
+			if (seq !== templateDetailSeq || templateDraft?.id !== template.id) return;
+			const detail = normalizeTemplateDetail(raw);
+			if (!detail) {
+				templateDetailError = i18n.t('apps.templates.unavailableBody');
+				return;
+			}
+			templateDetail = detail;
+			// `defaults` from the detail is the authoritative seeding; re-seed so a
+			// template whose list entry omitted defaults opens with the engine's
+			// values rather than with empty fields.
+			templateValues = seedParamValues(detail);
+		} catch (error) {
+			if (seq !== templateDetailSeq) return;
+			// Not a toast: the dialog can still be submitted with the values the
+			// operator can see, and the engine is the final judge. Keep the
+			// message next to the form and offer a retry for the metadata.
+			templateDetailError = errorMessage(error);
+		} finally {
+			if (seq === templateDetailSeq) templateDetailLoading = false;
+		}
+	}
+
+	function closeTemplateCreate() {
+		templateDetailSeq++;
+		templateDraft = null;
+		templateDetail = null;
+		templateDetailLoading = false;
+		templateDetailError = '';
+		templateInstalling = false;
+		templateInstallError = '';
+		templateTried = false;
+		templateValues = {};
+		templatePickerParam = null;
+		showComposePreview = false;
+	}
+
+	function pickTemplatePath(path: string) {
+		if (templatePickerParam) setTemplateValue(templatePickerParam, path);
+		templatePickerParam = null;
+	}
+
+	async function installTemplate() {
+		if (!templateDraft) return;
+		templateTried = true;
+		if (!templateFormValid) return;
+		templateInstalling = true;
+		templateInstallError = '';
+		try {
+			const result = await client.call<{ name: string; compose: string }>(
+				'apps.template.install',
+				{
+					id: templateDraft.id,
+					name: templateName.trim(),
+					params: serializeTemplateParams({ params: templateParams }, templateValues),
+				},
+			);
+			const created = result?.name || templateName.trim();
+			closeTemplateCreate();
+			// The new app belongs in the list the page already shows; a store that
+			// leaves the operator staring at an unchanged list after Create reads
+			// as a failed install.
+			await refresh();
+			success(i18n.t('apps.templates.toastInstalled', { name: created }));
+		} catch (error) {
+			// Refusals name the offending placeholder or parameter — keep that text
+			// on screen next to the form instead of collapsing a fixable dialog.
+			templateInstallError = errorMessage(error);
+		} finally {
+			templateInstalling = false;
+		}
+	}
 </script>
 
 {#if loading}
@@ -2169,7 +2375,7 @@
 	{/if}
 
 	<!-- Action bar -->
-	<div class="mb-4 flex items-center gap-3">
+	<div class="mb-4 flex flex-wrap items-center gap-3">
 		<Button size="sm" onclick={() => {
 			if (showInstall || showCompose) { cancelEdit(); cancelCompose(); }
 			else if (showEnablePrompt) { showEnablePrompt = false; }
@@ -2178,10 +2384,28 @@
 		}}>
 			{showInstall || showCompose || showEnablePrompt ? i18n.t('common.cancel') : i18n.t('apps.installApp')}
 		</Button>
+		<!-- Second entry point: one-click apps from the official template library.
+		     Deliberately next to "Install App" — the store's first step, not a
+		     separate destination. -->
+		<Button size="sm" variant="outline" aria-expanded={showTemplates} onclick={toggleTemplates}>
+			{showTemplates ? i18n.t('apps.templates.hide') : i18n.t('apps.templates.entry')}
+		</Button>
 		{#if apps.length > 3}
 			<Input bind:value={search} placeholder={i18n.t('apps.filterPlaceholder')} class="h-9 w-40" />
 		{/if}
 	</div>
+
+	{#if showTemplates}
+		<div class="mb-6">
+			<TemplateGallery
+				templates={templateList}
+				library={templateState}
+				reason={templateUnavailableReason}
+				onPick={openTemplateCreate}
+				disabled={!status?.running}
+			/>
+		</div>
+	{/if}
 
 	{#if showEnablePrompt}
 		<Card class="mb-4 max-w-xl">
@@ -3152,6 +3376,242 @@
 		</div>
 	</div>
 {/if}
+
+<!-- Create from an official template (the app-store step) -->
+<Dialog.Root open={templateDraft !== null} onOpenChange={(open) => { if (!open && !templateInstalling) closeTemplateCreate(); }}>
+	<Dialog.Content class="max-h-[90dvh] max-w-2xl overflow-y-auto" showCloseButton={!templateInstalling}>
+		<Dialog.Header>
+			<Dialog.Title>{i18n.t('apps.templates.dialogTitle')}</Dialog.Title>
+			<Dialog.Description>
+				{#if templateDraft}
+					{i18n.t('apps.templates.dialogSubtitle', {
+						name: localized(templateDraft.name, i18n.locale) || templateDraft.id,
+						version: templateDraft.version,
+					})}
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+
+		{#if templateDraft}
+			<div class="space-y-4">
+				{#if localized(templateDraft.notes, i18n.locale)}
+					<p class="rounded-md border border-border p-2 text-xs text-muted-foreground">
+						{localized(templateDraft.notes, i18n.locale)}
+					</p>
+				{/if}
+
+				<div class="flex flex-wrap items-center gap-1.5">
+					{#each templateDraft.hardware_accel ?? [] as accel (accel)}
+						{#if hardwareAccelKey(accel)}
+							<Badge variant="outline">{i18n.t(hardwareAccelKey(accel) ?? '')}</Badge>
+						{/if}
+					{/each}
+					{#if templateDraft.upstream}
+						<span class="text-xs text-muted-foreground">
+							{i18n.t('apps.templates.upstream', { upstream: templateDraft.upstream })}
+						</span>
+					{/if}
+				</div>
+
+				{#if templateDetailLoading}
+					<p class="text-xs text-muted-foreground" aria-busy="true">{i18n.t('apps.templates.loadingCompose')}</p>
+				{:else if templateDetailError}
+					<div class="rounded-md border border-destructive/40 p-2">
+						<p class="text-xs text-destructive">{i18n.t('apps.templates.loadError', { error: templateDetailError })}</p>
+						<Button size="xs" variant="outline" class="mt-1" onclick={() => openTemplateCreate(templateDraft!)}>
+							{i18n.t('apps.templates.retry')}
+						</Button>
+					</div>
+				{/if}
+
+				<div>
+					<Label for="template-instance-name">{i18n.t('apps.templates.instanceName')}</Label>
+					<Input
+						id="template-instance-name"
+						value={templateName}
+						oninput={(e) => { templateName = (e.currentTarget as HTMLInputElement).value.toLowerCase(); }}
+						placeholder="my-app"
+						class="mt-1 font-mono {requiredFieldCls(templateNameInvalid)}"
+					/>
+					{#if templateNameInvalid}
+						<p class="mt-1 text-xs text-destructive">{i18n.t('apps.nameInvalid')}</p>
+					{:else}
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.templates.instanceNameHint')}</p>
+					{/if}
+				</div>
+
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						{i18n.t('apps.templates.params')}
+					</p>
+					{#if templateParams.length === 0}
+						<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.noParams')}</p>
+					{/if}
+					<div class="mt-2 space-y-3">
+						{#each templateParams as param (param.id)}
+							<div>
+								<Label for={'template-param-' + param.id}>
+									{localized(param.label, i18n.locale)}
+									{#if param.required}
+										<span class="text-muted-foreground"> · {i18n.t('apps.required')}</span>
+									{/if}
+								</Label>
+								{#if param.kind === 'bool'}
+									<!-- No Switch primitive exists and the design-system ratchet
+									     forbids adding a native checkbox, so the boolean is the
+									     Button primitive carrying the switch role. -->
+									<div class="mt-1">
+										<Button
+											size="sm"
+											role="switch"
+											aria-checked={templateValues[param.id] === true}
+											variant={templateValues[param.id] === true ? 'default' : 'outline'}
+											onclick={() => setTemplateValue(param.id, !(templateValues[param.id] === true))}
+										>
+											{templateValues[param.id] === true ? i18n.t('apps.templates.on') : i18n.t('apps.templates.off')}
+										</Button>
+									</div>
+								{:else if param.kind === 'enum'}
+									<div class="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={localized(param.label, i18n.locale)}>
+										{#each param.values ?? [] as choice (choice)}
+											<Button
+												size="xs"
+												variant={templateValues[param.id] === choice ? 'default' : 'outline'}
+												aria-pressed={templateValues[param.id] === choice}
+												onclick={() => setTemplateValue(param.id, choice)}
+											>{choice}</Button>
+										{/each}
+									</div>
+								{:else if param.kind === 'filesystem_path'}
+									<div class="mt-1 flex gap-2">
+										<Input
+											id={'template-param-' + param.id}
+											value={String(templateValues[param.id] ?? '')}
+											oninput={(e) => setTemplateValue(param.id, (e.currentTarget as HTMLInputElement).value)}
+											placeholder={i18n.t('apps.templates.pathPlaceholder')}
+											class="font-mono {requiredFieldCls(showParamError(param.id))}"
+										/>
+										<Button variant="outline" size="sm" onclick={() => { templatePickerParam = param.id; }}>
+											{i18n.t('apps.templates.browse')}
+										</Button>
+									</div>
+								{:else if param.kind === 'port'}
+									<Input
+										id={'template-param-' + param.id}
+										type="number"
+										min="1"
+										max="65535"
+										value={String(templateValues[param.id] ?? '')}
+										oninput={(e) => setTemplateValue(param.id, (e.currentTarget as HTMLInputElement).value)}
+										placeholder={i18n.t('apps.templates.portPlaceholder')}
+										class="mt-1 w-40 {requiredFieldCls(showParamError(param.id))}"
+									/>
+								{:else}
+									<Input
+										id={'template-param-' + param.id}
+										value={String(templateValues[param.id] ?? '')}
+										oninput={(e) => setTemplateValue(param.id, (e.currentTarget as HTMLInputElement).value)}
+										class="mt-1 {requiredFieldCls(showParamError(param.id))}"
+									/>
+								{/if}
+								{#if localized(param.hint, i18n.locale)}
+									<p class="mt-1 text-xs text-muted-foreground">{localized(param.hint, i18n.locale)}</p>
+								{/if}
+								{#if showParamError(param.id)}
+									<p class="mt-1 text-xs text-destructive">
+										{i18n.t(PARAM_ERROR_KEYS[paramError(param.id).code], { pattern: paramError(param.id).pattern ?? '' })}
+									</p>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</div>
+
+				<!-- Trust before create: what is exposed, and where data lives. -->
+				<div class="rounded-md border border-border p-3">
+					<p class="text-sm font-medium">{i18n.t('apps.templates.summaryTitle')}</p>
+					<p class="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						{i18n.t('apps.templates.summaryPorts')}
+					</p>
+					{#if templatePortSummaries.length === 0}
+						<p class="text-xs text-muted-foreground">{i18n.t('apps.templates.summaryNoPorts')}</p>
+					{:else}
+						<ul class="mt-1 space-y-0.5 text-xs">
+							{#each templatePortSummaries as port, index (index)}
+								<li>
+									<span class="font-mono">{port.host || '—'} → {port.container}/{port.protocol}</span>
+									<span class="text-muted-foreground">{localized(port.label, i18n.locale)}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<p class="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						{i18n.t('apps.templates.summaryVolumes')}
+					</p>
+					{#if templateVolumeSummaries.length === 0}
+						<p class="text-xs text-muted-foreground">{i18n.t('apps.templates.summaryNoVolumes')}</p>
+					{:else}
+						<ul class="mt-1 space-y-0.5 text-xs font-mono">
+							{#each templateVolumeSummaries as volume, index (index)}
+								<li>{volume.host || '—'} → {volume.container}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+
+				<!-- Display-only compose disclosure. The engine renders the real file;
+				     this preview exists so the operator can read what will be created. -->
+				<div>
+					<Button
+						size="xs"
+						variant="outline"
+						aria-expanded={showComposePreview}
+						onclick={() => (showComposePreview = !showComposePreview)}
+					>
+						{showComposePreview ? i18n.t('apps.templates.previewHide') : i18n.t('apps.templates.previewToggle')}
+					</Button>
+					{#if showComposePreview}
+						<p class="mt-2 text-xs text-muted-foreground">{i18n.t('apps.templates.previewNote')}</p>
+						{#if templatePreviewUnresolved.length > 0}
+							<p class="mt-1 text-xs text-destructive">
+								{i18n.t('apps.templates.previewUnresolved', {
+									placeholders: templatePreviewUnresolved.map((id) => '{{' + id + '}}').join(', '),
+								})}
+							</p>
+						{/if}
+						{#if templatePreview}
+							<pre class="mt-2 max-h-64 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap">{templatePreview}</pre>
+						{:else}
+							<p class="mt-2 text-xs text-muted-foreground">{i18n.t('apps.templates.previewUnavailable')}</p>
+						{/if}
+					{/if}
+				</div>
+
+				{#if templateInstallError}
+					<p class="text-xs text-destructive">{templateInstallError}</p>
+				{/if}
+			</div>
+
+			<Dialog.Footer class="mt-5">
+				<Button variant="secondary" onclick={closeTemplateCreate} disabled={templateInstalling}>
+					{i18n.t('common.cancel')}
+				</Button>
+				<Button onclick={installTemplate} disabled={templateInstalling || !templateFormValid}>
+					{templateInstalling ? i18n.t('apps.templates.creating') : i18n.t('apps.templates.createButton')}
+				</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Template parameter path picker -->
+<PathPicker
+	open={templatePickerParam !== null}
+	initialPath={templatePickerParam ? String(templateValues[templatePickerParam] ?? '') : ''}
+	title={i18n.t('apps.templates.pathPickerTitle')}
+	onPick={pickTemplatePath}
+	onClose={() => { templatePickerParam = null; }}
+/>
 
 <!-- Volume host-path picker (simple installer Volume rows) -->
 <PathPicker

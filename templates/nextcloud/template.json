@@ -1,0 +1,86 @@
+{
+  "id": "nextcloud",
+  "version": 1,
+  "name": {
+    "en": "Nextcloud",
+    "zh": "Nextcloud 私有云盘"
+  },
+  "description": {
+    "en": "Self-hosted file sync and share: web, desktop and mobile clients, calendar and contacts included.",
+    "zh": "自托管的文件同步与共享：网页、桌面与手机客户端，附带日历与通讯录。"
+  },
+  "category": "files",
+  "icon": "nextcloud",
+  "upstream": "https://nextcloud.com",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "Nextcloud's whole install: config, apps and user files. Needs real file locking, so keep it on local storage.",
+        "zh": "Nextcloud 的全部内容：配置、应用与用户文件，依赖真正的文件锁，必须放在本地存储。"
+      },
+      "default": "{{appdata}}/nextcloud"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8081,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "trusted_domain",
+      "kind": "text",
+      "default": "nextcloud.local",
+      "label": {
+        "en": "Trusted domain",
+        "zh": "受信任域名"
+      },
+      "hint": {
+        "en": "The hostname or IP you will open it on. Anything else is rejected with 'access through untrusted domain'.",
+        "zh": "你访问时使用的域名或 IP。其他地址会被拒绝并提示“access through untrusted domain”。"
+      },
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 80,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/var/www/html"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official nextcloud image (:latest, Apache variant) as a single container with SQLite — fine for a handful of users, but switch to MariaDB/PostgreSQL in the app's compose before relying on it for real data. Set trusted_domain to the address you actually browse to, or every request is refused as an untrusted domain. Nextcloud emits absolute URLs, so it must be served from a subdomain (apps.ingress.set) — the /apps/<name>/ path prefix breaks it. Upload size limits come from PHP; raise PHP_UPLOAD_LIMIT/APACHE_BODY_LIMIT in the compose if you need large files. No TLS termination is done here: put Caddy's subdomain ingress in front for HTTPS.",
+    "zh": "使用官方 nextcloud 镜像（:latest，Apache 变体）单容器运行，数据库为 SQLite——少量用户足够，但要承载真实数据前请在应用的 compose 中换成 MariaDB/PostgreSQL。trusted_domain 必须填你实际访问的地址，否则所有请求都会因“非受信任域名”被拒绝。Nextcloud 输出绝对 URL，因此必须通过子域访问（apps.ingress.set），/apps/<名称>/ 路径前缀会导致功能异常。上传大小受 PHP 限制，需要大文件时在 compose 中调高 PHP_UPLOAD_LIMIT/APACHE_BODY_LIMIT。本模板不做 TLS 终止：需要 HTTPS 请在前面挂 Caddy 的子域入口。"
+  }
+}

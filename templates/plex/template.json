@@ -1,0 +1,140 @@
+{
+  "id": "plex",
+  "version": 1,
+  "name": {
+    "en": "Plex Media Server",
+    "zh": "Plex 媒体服务器"
+  },
+  "description": {
+    "en": "Plex's own media server image: stream to Plex apps, with optional Intel Quick Sync transcoding.",
+    "zh": "Plex 官方媒体服务器镜像：串流到 Plex 客户端，可选 Intel Quick Sync 转码。"
+  },
+  "category": "media",
+  "icon": "plex",
+  "upstream": "https://www.plex.tv",
+  "hardware_accel": ["intel"],
+  "params": [
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "Plex's database. It needs real file locking, so keep it on local storage — never on SMB or NFS.",
+        "zh": "Plex 数据库，依赖真正的文件锁，必须放在本地存储，切勿放在 SMB/NFS 上。"
+      },
+      "default": "{{appdata}}/plex"
+    },
+    {
+      "id": "media_dir",
+      "kind": "filesystem_path",
+      "label": {
+        "en": "Media folder",
+        "zh": "媒体目录"
+      },
+      "hint": {
+        "en": "Your existing library, mounted at /data.",
+        "zh": "已有的媒体库，挂载到 /data。"
+      },
+      "default": "{{appdata}}/plex/media"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 32400,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    },
+    {
+      "id": "plex_claim",
+      "kind": "text",
+      "default": "",
+      "label": {
+        "en": "Claim token",
+        "zh": "认领令牌"
+      },
+      "hint": {
+        "en": "Optional. From https://www.plex.tv/claim (valid about four minutes) — it signs the server into your Plex account on first start. Leave empty to sign in later through the setup page.",
+        "zh": "可选。来自 https://www.plex.tv/claim（约四分钟内有效），用于首次启动时把服务器登录到你的 Plex 账号。留空则之后在设置页登录。"
+      },
+      "pattern": "^[A-Za-z0-9_-]*$"
+    },
+    {
+      "id": "puid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Plex UID",
+        "zh": "Plex 用户 UID"
+      },
+      "hint": {
+        "en": "The in-container plex user's uid; set it to the owner of your media so files stay readable.",
+        "zh": "容器内 plex 用户的 uid，设成媒体文件的属主以便读取。"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "pgid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Plex GID",
+        "zh": "Plex 用户组 GID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "gpu",
+      "kind": "bool",
+      "default": false,
+      "label": {
+        "en": "Pass through /dev/dri",
+        "zh": "直通 /dev/dri"
+      },
+      "hint": {
+        "en": "Adds the render device for Quick Sync hardware transcoding (a Plex Pass feature). Off when the host has no GPU device.",
+        "zh": "挂载 Quick Sync 硬件转码所需的渲染设备（Plex Pass 功能）。主机没有该设备时保持关闭。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 32400,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "config_dir",
+      "container": "/config"
+    },
+    {
+      "param": "media_dir",
+      "container": "/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses Plex's own plexinc/pms-docker image (:latest). This template runs it with bridged networking and only the primary 32400 port published; Plex's discovery and DLNA ports (1900/udp, 8324, 32410-32414/udp, 32469) are not mapped, so remote access and LAN discovery go through Plex's relay instead of direct connections. On a headless host the first-run setup page is only served to localhost: without a claim token, forward the port over SSH (ssh -L 32400:127.0.0.1:32400) to finish setup. Hardware transcoding needs a Plex Pass plus the /dev/dri passthrough; NVIDIA is not set up here, so only intel is advertised. The web UI does not work under a /apps/<name>/ path prefix — use a subdomain (apps.ingress.set).",
+    "zh": "使用 Plex 官方的 plexinc/pms-docker 镜像（:latest）。本模板采用桥接网络并只发布主端口 32400；Plex 的发现与 DLNA 端口（1900/udp、8324、32410-32414/udp、32469）未映射，因此远程访问与局域网发现走 Plex 中继而非直连。无头主机上首次设置页只对 localhost 提供：不填认领令牌时，可用 SSH 端口转发（ssh -L 32400:127.0.0.1:32400）完成初始化。硬件转码需要 Plex Pass 且开启 /dev/dri 直通；NVIDIA 未做配置，故只标注 intel。网页界面在 /apps/<名称>/ 路径前缀下无法工作，请使用子域（apps.ingress.set）。"
+  }
+}

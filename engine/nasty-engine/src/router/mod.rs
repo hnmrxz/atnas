@@ -16,6 +16,9 @@ mod fs;
 mod guestshare;
 mod notifications;
 pub(crate) mod scheduler;
+// `pub(crate)` so `registry::methods` can derive the result schema from the same
+// struct the arm serializes.
+pub(crate) mod sensors;
 mod service;
 pub(crate) mod share;
 mod smb;
@@ -342,6 +345,9 @@ fn is_read_only(method: &str) -> bool {
                 | "system.health"
                 | "system.hardware.iommu"
                 | "system.hardware.summary"
+                // hwmon temperatures/fans/voltages: a pure sysfs read, and the
+                // dashboard's sensor card is meant for every management role.
+                | "system.sensors"
                 | "system.secure_boot.enrollment.status"
                 | "system.secure_boot.readiness"
                 | "system.passthrough.get"

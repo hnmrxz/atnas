@@ -1,0 +1,130 @@
+{
+  "id": "syncthing",
+  "version": 1,
+  "name": {
+    "en": "Syncthing",
+    "zh": "Syncthing 同步"
+  },
+  "description": {
+    "en": "Continuous peer-to-peer file synchronisation with no central server.",
+    "zh": "无需中心服务器的点对点文件持续同步。"
+  },
+  "category": "files",
+  "icon": "syncthing",
+  "upstream": "https://syncthing.net",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "Syncthing's config, database and device keys. Losing it means re-pairing every device.",
+        "zh": "Syncthing 的配置、数据库与设备密钥。丢失后所有设备都需要重新配对。"
+      },
+      "default": "{{appdata}}/syncthing"
+    },
+    {
+      "id": "sync_dir",
+      "kind": "filesystem_path",
+      "label": {
+        "en": "Sync folder",
+        "zh": "同步目录"
+      },
+      "hint": {
+        "en": "The directory you share with other devices, mounted at /data.",
+        "zh": "与其他设备共享的目录，挂载到 /data。"
+      },
+      "default": "{{appdata}}/syncthing/data"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8384,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "sync_port",
+      "kind": "port",
+      "default": 22000,
+      "label": {
+        "en": "Sync port",
+        "zh": "同步端口"
+      },
+      "hint": {
+        "en": "TCP and UDP peer connections. Keep it at a port you can forward if you sync across networks.",
+        "zh": "TCP 与 UDP 对等连接端口。跨网络同步时请选一个可转发的端口。"
+      }
+    },
+    {
+      "id": "puid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "User ID",
+        "zh": "用户 UID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "pgid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Group ID",
+        "zh": "用户组 GID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 8384,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    },
+    {
+      "param": "sync_port",
+      "container": 22000,
+      "protocol": "tcp",
+      "label": {
+        "en": "Sync (TCP)",
+        "zh": "同步（TCP）"
+      }
+    },
+    {
+      "param": "sync_port",
+      "container": 22000,
+      "protocol": "udp",
+      "label": {
+        "en": "Sync (UDP)",
+        "zh": "同步（UDP）"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "config_dir",
+      "container": "/var/syncthing"
+    },
+    {
+      "param": "sync_dir",
+      "container": "/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official syncthing/syncthing image (:latest), which only documents PUID/PGID — there is no timezone setting to configure. The web UI has no password by default, so set the GUI user and password on the first visit before exposing it; Syncthing refuses to start if you forget and then leave it reachable. The local-discovery port 21027/udp is not published, so devices on other subnets find each other through the global discovery servers and relays instead of directly. The GUI does not work under the /apps/<name>/ path prefix — give it a subdomain (apps.ingress.set). Synced files are owned by PUID/PGID; set them to the owner of the sync folder.",
+    "zh": "使用官方 syncthing/syncthing 镜像（:latest），它只支持 PUID/PGID，没有可配置的时区。网页界面默认没有密码，首次访问请设置用户名与密码后再暴露出去；忘记设置而又保持监听是有风险的。本地发现端口 21027/udp 未发布，因此其他网段的设备通过全局发现服务器与中继相互发现，而非直连。网页界面在 /apps/<名称>/ 路径前缀下无法工作，请使用子域（apps.ingress.set）。同步文件的属主为 PUID/PGID，请设为同步目录的属主。"
+  }
+}

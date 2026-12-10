@@ -16,6 +16,7 @@ use tracing::{error, info, warn};
 use tracing_subscriber::{prelude::*, reload};
 
 mod app_deploy;
+mod app_templates;
 mod auth;
 mod auth_oidc;
 mod auth_webauthn;
@@ -98,6 +99,11 @@ pub struct AppState {
     pub nvmeof: Arc<nasty_sharing::NvmeofService>,
     pub vms: nasty_vm::VmService,
     pub apps: nasty_apps::AppsService,
+    /// Directory the official app-template library is read from
+    /// (`apps.template.*`). Resolved once at startup from
+    /// `ATNAS_TEMPLATE_DIR`, defaulting to `/etc/atnas/templates`, which the
+    /// NixOS module materializes from the repository's `templates/`.
+    pub template_dir: std::path::PathBuf,
     pub app_firewall_sync: tokio::sync::Mutex<()>,
     pub portal_firewall_sync: tokio::sync::Mutex<()>,
     pub block_share_mutation: Arc<tokio::sync::Mutex<()>>,
@@ -302,6 +308,7 @@ async fn main() -> anyhow::Result<()> {
         nvmeof,
         vms: nasty_vm::VmService::new(),
         apps: nasty_apps::AppsService::new(),
+        template_dir: app_templates::template_dir_from_env(),
         app_firewall_sync: tokio::sync::Mutex::new(()),
         portal_firewall_sync: tokio::sync::Mutex::new(()),
         block_share_mutation: Arc::new(tokio::sync::Mutex::new(())),

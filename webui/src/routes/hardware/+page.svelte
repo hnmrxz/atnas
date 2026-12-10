@@ -19,6 +19,8 @@
 	import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import SecureBootEnrollmentWizard from '$lib/components/SecureBootEnrollmentWizard.svelte';
+	import SensorsCard from '$lib/components/SensorsCard.svelte';
+	import type { SensorsReport } from '$lib/sensors';
 
 	let summary: HardwareSummary | null = $state(null);
 	let groups: IommuGroup[] = $state([]);
@@ -76,6 +78,11 @@
 	let guestTools: GuestToolsStatus | null = $state(null);
 	let guestBusy = $state(false);
 	let guestPoll: ReturnType<typeof setInterval> | null = null;
+
+	// Kernel hwmon inventory (`system.sensors`). `null` means "not available"
+	// (older engine, RPC failed) and hides the card; an empty report is a real
+	// answer — a VM — and shows the explanatory line instead.
+	let sensors: SensorsReport | null = $state(null);
 
 	const client = getClient();
 
@@ -178,6 +185,14 @@
 			if (guestTools.rebuild_state === 'running') startGuestPoll();
 		} catch {
 			guestTools = null;
+		}
+		// Hardware sensors — same treatment: an engine without `system.sensors`
+		// hides the card instead of failing the page. An empty report is a
+		// successful read and the card explains it.
+		try {
+			sensors = await client.call<SensorsReport>('system.sensors');
+		} catch {
+			sensors = null;
 		}
 		loading = false;
 	}
@@ -498,6 +513,13 @@
 			</CardContent>
 		</Card>
 	</div>
+
+	<!-- ── Hardware sensors (kernel hwmon): temperatures, fans, voltages ─── -->
+	{#if sensors !== null}
+		<div class="mb-6">
+			<SensorsCard report={sensors} showEmpty />
+		</div>
+	{/if}
 
 	<!-- ── VM guest tools (only when running under a hypervisor, or already opted in) ─── -->
 	{#if guestTools && (guestTools.is_vm || guestTools.enabled)}

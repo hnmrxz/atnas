@@ -381,6 +381,41 @@ pub(super) async fn try_route(
             Ok(p) => ok(req, state.apps.check_compose(p).await),
             Err(e) => invalid(req, e),
         },
+        // ── Official app templates ───────────────────────────────
+        //
+        // A template is metadata plus a compose body with placeholders.
+        // Listing and reading them is a plain read (the library is static
+        // content shipped with the engine, not another app's credentials);
+        // installing is compose-lifecycle work, so it takes exactly the gate
+        // `apps.compose.install` takes.
+        "apps.template.list" => {
+            let library = crate::app_templates::TemplateLibrary::load(&state.template_dir).await;
+            ok(req, library.listings())
+        }
+        "apps.template.get" => match require_str(req, "id") {
+            Ok(id) => {
+                let library =
+                    crate::app_templates::TemplateLibrary::load(&state.template_dir).await;
+                match library.detail(id) {
+                    Some(detail) => ok(req, detail),
+                    None => invalid(req, format!("unknown app template '{id}'")),
+                }
+            }
+            Err(r) => r,
+        },
+        "apps.template.install" => {
+            if let Some(response) = require_root_equivalent(req, session, "compose_lifecycle") {
+                return Some(response);
+            }
+            match parse_params::<crate::app_templates::TemplateInstallRequest>(req) {
+                Ok(p) => match crate::app_templates::install(state, &p).await {
+                    Ok(v) => ok(req, v),
+                    Err(crate::app_templates::InstallFailure::Refused(e)) => invalid(req, e),
+                    Err(crate::app_templates::InstallFailure::Deploy(e)) => err(req, e),
+                },
+                Err(e) => invalid(req, e),
+            }
+        }
         "apps.appdata.status" => ok(req, state.apps.appdata_relocate_status().await),
         "apps.appdata.relocate" => {
             if let Some(response) = require_root_equivalent(req, session, "appdata_relocation") {
@@ -832,6 +867,7 @@ pub(super) async fn try_route(
             | "apps.compose.update"
             | "apps.compose.remove"
             | "apps.compose.set_startup"
+            | "apps.template.install"
     );
     if changes_published_ports && let Err(e) = sync_published_firewall_ports(state).await {
         if response.error.is_none() {

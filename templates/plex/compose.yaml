@@ -1,0 +1,23 @@
+# Plex Media Server — official plexinc/pms-docker image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  plex:
+    image: plexinc/pms-docker:latest
+    hostname: plex
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:32400"
+    environment:
+      TZ: "{{tz}}"
+      PLEX_CLAIM: "{{plex_claim}}"
+      PLEX_UID: "{{puid}}"
+      PLEX_GID: "{{pgid}}"
+    volumes:
+      - "{{config_dir}}:/config"
+      - "{{media_dir}}:/data"
+{{#if gpu}}
+    devices:
+      - "/dev/dri:/dev/dri"
+{{/if}}

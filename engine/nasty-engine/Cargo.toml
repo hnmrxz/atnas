@@ -46,6 +46,11 @@ http = "1"
 include_dir = "0.7"
 url = "2"
 libc.workspace = true
+# App-template `pattern` checks on caller-supplied text parameters, and the
+# template loader. `regex` is already in this crate's closure (tracing-subscriber's
+# `env-filter` uses it, as does `lazy-regex`), so naming it directly adds no
+# package to the lock file or the Nix closure.
+regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 # WebAuthn third login backend (issue #289). 0.5 is the current
 # stable line; `prf` feature is intentionally NOT enabled here —

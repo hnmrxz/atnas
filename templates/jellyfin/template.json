@@ -1,0 +1,106 @@
+{
+  "id": "jellyfin",
+  "version": 1,
+  "name": {
+    "en": "Jellyfin",
+    "zh": "Jellyfin 媒体服务器"
+  },
+  "description": {
+    "en": "Free software media server: streams your movies, shows and music to any device, with no account or subscription.",
+    "zh": "自由软件媒体服务器：把电影、剧集和音乐串流到任意设备，无需账号或订阅。"
+  },
+  "category": "media",
+  "icon": "jellyfin",
+  "upstream": "https://jellyfin.org",
+  "hardware_accel": ["intel"],
+  "params": [
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "Database, metadata and artwork. Must sit on a mounted filesystem — do not put it on an SMB or NFS share.",
+        "zh": "数据库、元数据与海报，必须位于本机已挂载的文件系统上，不要放在 SMB/NFS 共享里。"
+      },
+      "default": "{{appdata}}/jellyfin"
+    },
+    {
+      "id": "media_dir",
+      "kind": "filesystem_path",
+      "label": {
+        "en": "Media folder",
+        "zh": "媒体目录"
+      },
+      "hint": {
+        "en": "Your existing library. Mounted read-write at /media so Jellyfin can write subtitles and metadata next to the files.",
+        "zh": "已有的媒体库，以读写方式挂载到 /media，便于写入字幕与元数据。"
+      },
+      "default": "{{appdata}}/jellyfin/media"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8096,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "hint": {
+        "en": "IANA name, e.g. Europe/Berlin or Asia/Shanghai.",
+        "zh": "IANA 名称，例如 Europe/Berlin 或 Asia/Shanghai。"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    },
+    {
+      "id": "gpu",
+      "kind": "bool",
+      "default": false,
+      "label": {
+        "en": "Pass through /dev/dri",
+        "zh": "直通 /dev/dri"
+      },
+      "hint": {
+        "en": "Adds the render device used for VAAPI/Quick Sync transcoding. Leave it off when the host has no GPU device — the install refuses rather than starting a container that cannot open it.",
+        "zh": "挂载 VAAPI/Quick Sync 转码所需的渲染设备。主机没有该设备时请保持关闭：安装会直接拒绝，而不是启动一个打不开设备的容器。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 8096,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "config_dir",
+      "container": "/config"
+    },
+    {
+      "param": "media_dir",
+      "container": "/media"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official jellyfin/jellyfin image on its :latest tag — pin a version in the app's compose if you need reproducible upgrades. Hardware transcoding here is Intel VAAPI/Quick Sync via /dev/dri; NVIDIA NVENC needs the proprietary container runtime, which this template does not set up, so only intel is advertised. The web UI does not work correctly under a /apps/<name>/ path prefix: give the app a subdomain (apps.ingress.set) instead. DLNA and client auto-discovery ports (1900/udp, 7359/udp) are not published, so clients on other subnets must be pointed at the server address by hand. /media is mounted read-write; use the per-library 'read only' switch in Jellyfin if you would rather not.",
+    "zh": "使用官方 jellyfin/jellyfin 镜像的 :latest 标签；需要可复现升级时请在应用 compose 中固定版本。这里的硬件转码指通过 /dev/dri 的 Intel VAAPI/Quick Sync；NVIDIA NVENC 需要专有的容器运行时，本模板不做配置，因此只标注 intel。网页界面在 /apps/<名称>/ 路径前缀下无法正常工作，请改为给应用设置子域（apps.ingress.set）。未发布 DLNA 与客户端自动发现端口（1900/udp、7359/udp），其他网段的客户端需要手动填写服务器地址。/media 为读写挂载；若不希望写入，可在 Jellyfin 的媒体库设置中改为只读。"
+  }
+}

@@ -3011,6 +3011,7 @@ dependencies = [
  "openidconnect",
  "portable-pty",
  "rand 0.10.3",
+ "regex",
  "reqwest",
  "schemars 1.2.3",
  "serde",

@@ -75,6 +75,8 @@
 	import SummaryWidget from '$lib/components/dashboard/summary-widget.svelte';
 	import SystemWidget from '$lib/components/dashboard/system-widget.svelte';
 	import WidgetOptions from '$lib/components/dashboard/widget-options.svelte';
+	import SensorsCard from '$lib/components/SensorsCard.svelte';
+	import { hasSensors, type SensorsReport } from '$lib/sensors';
 	import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, GripVertical, Settings2, X } from '@lucide/svelte';
 
 	type MetricsRange = '5m' | '1h' | '1d' | '7d' | '30d';
@@ -113,6 +115,9 @@
 	let systemStatus = $state<SystemStatus | null>(null);
 	let diskHealth = $state<DiskHealth[]>([]);
 	let filesystemUsages = $state<Record<string, FsUsage>>({});
+	// Machine-wide hwmon inventory. `null` = not fetched yet or the RPC is not
+	// available on an older engine; the card stays hidden in both cases.
+	let sensors = $state<SensorsReport | null>(null);
 	let loading = $state(true);
 	let filesystemsLoaded = $state(false);
 	let infoLoaded = $state(false);
@@ -158,6 +163,7 @@
 	let operationsRequest = 0;
 	let clockRequest = 0;
 	let scheduleRequest = 0;
+	let sensorsRequest = 0;
 	let serviceHealthInFlight: Promise<void> | null = null;
 	let containerHealthInFlight: Promise<void> | null = null;
 	let vmHealthInFlight: Promise<void> | null = null;
@@ -472,6 +478,9 @@
 		const load = async () => {
 			const tasks: Promise<unknown>[] = [
 				fetchFilesystemInventory(),
+				// Above the widget grid rather than inside it, so it loads on
+				// every dashboard view.
+				loadSensors(),
 			];
 			if (hasWidget('system') || hasWidget('clock') || hasWidget('schedule')) {
 				tasks.push(hasWidget('clock') ? loadClockData() : loadSystemInfo());
@@ -514,6 +523,24 @@
 		if (request !== filesystemRequest) return;
 		filesystems = value;
 		filesystemsLoaded = true;
+	}
+
+	/**
+	 * Hardware sensors (`system.sensors`). Never throws: an engine that predates
+	 * the RPC (or a transient failure) must not turn the dashboard into an error
+	 * toast, it just keeps the card hidden — which is also what a VM with no
+	 * sensors gets.
+	 */
+	async function loadSensors() {
+		const request = ++sensorsRequest;
+		try {
+			const value = await client.call<SensorsReport>('system.sensors');
+			if (request !== sensorsRequest) return;
+			sensors = value;
+		} catch {
+			if (request !== sensorsRequest) return;
+			sensors = null;
+		}
 	}
 
 	async function loadSystemInfo() {
@@ -712,6 +739,7 @@
 		refreshTick += 1;
 		try {
 			const tasks: Promise<unknown>[] = [];
+			tasks.push(loadSensors());
 			if (needsStats()) tasks.push(refreshStats());
 			if (hasWidget('alerts')) tasks.push(loadAlerts());
 			if (hasWidget('operations')) tasks.push(loadOperations());
@@ -953,6 +981,16 @@
 	dismissed={firstRunDismissed}
 	onDismiss={() => void dismissFirstRunChecklist()}
 />
+
+<!-- Hardware sensors (kernel hwmon): machine-wide state for every dashboard view,
+     so it sits above the widget grid like the checklist — it never participates in
+     drag/reorder, keyboard moves or per-view widget preferences. Hidden entirely
+     when the machine exposes no sensors (every VM), never shown as an empty box. -->
+{#if hasSensors(sensors)}
+	<div class="mb-4">
+		<SensorsCard report={sensors} density={density} />
+	</div>
+{/if}
 
 {#if loading}
 	<Card><CardContent class="py-10 text-center text-sm text-muted-foreground">{i18n.t('dashboard.loading')}</CardContent></Card>

@@ -1,0 +1,16 @@
+# Nextcloud — official image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  nextcloud:
+    image: nextcloud:latest
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:80"
+    environment:
+      TZ: "{{tz}}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "{{trusted_domain}}"
+      PHP_MEMORY_LIMIT: "512M"
+    volumes:
+      - "{{data_dir}}:/var/www/html"

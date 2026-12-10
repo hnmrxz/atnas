@@ -1,0 +1,17 @@
+# aria2 + AriaNg — community bundle, because aria2 publishes no upstream image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  aria2:
+    image: hurlenko/aria2-ariang:latest
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:8080"
+    environment:
+      PUID: "{{puid}}"
+      PGID: "{{pgid}}"
+      ARIA2RPCPORT: "{{http_port}}"
+    volumes:
+      - "{{data_dir}}:/aria2/data"
+      - "{{config_dir}}:/aria2/conf"

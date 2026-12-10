@@ -1,0 +1,18 @@
+# Syncthing — official image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  syncthing:
+    image: syncthing/syncthing:latest
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:8384"
+      - "{{sync_port}}:22000/tcp"
+      - "{{sync_port}}:22000/udp"
+    environment:
+      PUID: "{{puid}}"
+      PGID: "{{pgid}}"
+    volumes:
+      - "{{config_dir}}:/var/syncthing"
+      - "{{sync_dir}}:/data"

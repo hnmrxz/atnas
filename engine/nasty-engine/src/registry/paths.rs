@@ -85,6 +85,9 @@ const READ_NOUNS: &[&str] = &[
     "top",
     "timestats",
     "required",
+    // `system.sensors` is a pure sysfs read; without this it would publish as a
+    // POST and Swagger UI would render a request-body editor for it.
+    "sensors",
 ];
 
 /// Translate a JSON-RPC method name to (verb, REST path).
@@ -181,6 +184,8 @@ mod tests {
         assert_eq!(translate("bcachefs.top").0, HttpVerb::Get);
         assert_eq!(translate("bcachefs.timestats").0, HttpVerb::Get);
         assert_eq!(translate("system.reboot_required").0, HttpVerb::Get);
+        // hwmon inventory: a read, so the REST surface must not be a POST.
+        assert_eq!(translate("system.sensors").0, HttpVerb::Get);
     }
 
     #[test]

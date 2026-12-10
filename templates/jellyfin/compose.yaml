@@ -1,0 +1,19 @@
+# Jellyfin — official image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:8096"
+    environment:
+      TZ: "{{tz}}"
+    volumes:
+      - "{{config_dir}}:/config"
+      - "{{media_dir}}:/media"
+{{#if gpu}}
+    devices:
+      - "/dev/dri:/dev/dri"
+{{/if}}

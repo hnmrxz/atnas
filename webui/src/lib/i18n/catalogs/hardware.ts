@@ -123,6 +123,24 @@ const enHardware: Catalog = {
 	'hardware.colManufacturer': 'Manufacturer',
 	'hardware.colPartNumber': 'Part #',
 
+	// ── Hardware sensors (kernel hwmon) ──
+	'hardware.sensors.title': 'Hardware sensors',
+	'hardware.sensors.temperatures': 'Temperatures',
+	'hardware.sensors.fans': 'Fans',
+	'hardware.sensors.voltages': 'Voltages',
+	'hardware.sensors.none':
+		'This machine exposes no hardware sensors. Virtual machines usually have none — temperatures, fan speeds and voltages are measured on the host.',
+	// A chip that publishes no limit is "Normal" rather than unknown: the tone
+	// label is the operator's answer, and "unknown" would be the same wording for
+	// a sensor that has no limits and one the engine failed to read.
+	'hardware.sensors.tone.normal': 'Normal',
+	'hardware.sensors.tone.hot': 'Hot',
+	'hardware.sensors.tone.critical': 'Critical',
+	'hardware.sensors.maxLabel': 'max {value}',
+	'hardware.sensors.criticalLabel': 'crit {value}',
+	'hardware.sensors.rpmUnit': 'RPM',
+	'hardware.sensors.voltUnit': 'V',
+
 	// ── IOMMU groups ──
 	'hardware.noIommuGroups': 'No IOMMU groups found',
 	'hardware.noIommuBody1':
@@ -257,6 +275,21 @@ const zhHardware: Catalog = {
 	'hardware.colSpeed': '速率',
 	'hardware.colManufacturer': '厂商',
 	'hardware.colPartNumber': '型号',
+
+	// ── 硬件传感器（内核 hwmon） ──
+	'hardware.sensors.title': '硬件传感器',
+	'hardware.sensors.temperatures': '温度',
+	'hardware.sensors.fans': '风扇',
+	'hardware.sensors.voltages': '电压',
+	'hardware.sensors.none':
+		'这台机器没有暴露任何硬件传感器。虚拟机通常没有 —— 温度、风扇转速和电压由宿主机测量。',
+	'hardware.sensors.tone.normal': '正常',
+	'hardware.sensors.tone.hot': '偏热',
+	'hardware.sensors.tone.critical': '临界',
+	'hardware.sensors.maxLabel': '上限 {value}',
+	'hardware.sensors.criticalLabel': '临界点 {value}',
+	'hardware.sensors.rpmUnit': 'RPM',
+	'hardware.sensors.voltUnit': 'V',
 
 	// ── IOMMU 分组 ──
 	'hardware.noIommuGroups': '未找到 IOMMU 分组',

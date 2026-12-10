@@ -6,10 +6,14 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{Method, MethodParams, MethodRole, ad_hoc_one, ad_hoc_two, gen_schema};
+use crate::app_templates::{
+    InstallTemplateResult, TemplateDetail, TemplateInstallRequest, TemplateListing,
+};
 use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
 use crate::router::downloads::DownloadJob;
+use crate::router::sensors::SensorsReport;
 use crate::router::snapshot_files::{
     SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
 };
@@ -1673,6 +1677,13 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<HardwareSummary>(generator)),
+                },
+                Method {
+                    name: "system.sensors",
+                    desc: "Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: temperatures in degrees Celsius with the chip's own max/critical limits, fan speeds in RPM, and voltages in volts. A machine that exposes no sensors (typically a VM) returns empty arrays rather than an error. Available to filesystem-scoped sessions; this is host hardware state, not filesystem data.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<SensorsReport>(generator)),
                 },
             ],
         ),
@@ -3521,6 +3532,36 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Operator,
                     params: MethodParams::AdHoc(ad_hoc_one("name", "Network name.")),
                     result: None,
+                },
+            ],
+        ),
+        // ── App Templates (official one-click install library) ───────────
+        (
+            "App Templates",
+            vec![
+                Method {
+                    name: "apps.template.list",
+                    desc: "List the official app templates shipped with the engine: each one's metadata (localized name, description and notes, category, upstream link, declared hardware acceleration, parameter list, ports, volumes) plus a `valid` flag and a `problems` array. A template whose metadata or compose body does not validate is listed as broken with the reasons, never hidden.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<Vec<TemplateListing>>(generator)),
+                },
+                Method {
+                    name: "apps.template.get",
+                    desc: "Return one app template by id: its metadata, the raw compose body with `{{placeholder}}` substitution points still in place (for a read-only preview of what will be deployed), and the parameter defaults resolved for prefilling a form.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(ad_hoc_one(
+                        "id",
+                        "Template id from apps.template.list (the template's directory name is accepted too).",
+                    )),
+                    result: Some(gen_schema::<TemplateDetail>(generator)),
+                },
+                Method {
+                    name: "apps.template.install",
+                    desc: "Create an app from an official template: validate the caller's parameters, render the template's compose body, then deploy it through exactly the pipeline `apps.compose.install` uses, returning the app name and the rendered compose document that was deployed. Refuses, naming the offending placeholder or parameter, when a placeholder is left unresolved, a required parameter is missing, a filesystem path is not absolute or would leave /fs, a port is outside 1..=65535 or already claimed by another app or listener, a text value violates its pattern, the template itself is broken, or a device the document maps is absent from the host. Requires an unscoped session: the deploy is host-root equivalent, the same gate apps.compose.install takes.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<TemplateInstallRequest>(generator)),
+                    result: Some(gen_schema::<InstallTemplateResult>(generator)),
                 },
             ],
         ),

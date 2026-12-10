@@ -1,0 +1,24 @@
+# qBittorrent — LinuxServer.io image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. The web UI and
+# torrenting ports appear on both sides of their mappings on purpose: this
+# image requires host and container ports to match.
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    restart: unless-stopped
+    stop_grace_period: "10s"
+    ports:
+      - "{{webui_port}}:{{webui_port}}"
+      - "{{torrent_port}}:{{torrent_port}}/tcp"
+      - "{{torrent_port}}:{{torrent_port}}/udp"
+    environment:
+      PUID: "{{puid}}"
+      PGID: "{{pgid}}"
+      TZ: "{{tz}}"
+      WEBUI_PORT: "{{webui_port}}"
+      TORRENTING_PORT: "{{torrent_port}}"
+    volumes:
+      - "{{config_dir}}:/config"
+      - "{{downloads_dir}}:/downloads"

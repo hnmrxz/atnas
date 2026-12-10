@@ -153,6 +153,9 @@ pub(super) async fn try_route(
         },
         "system.hardware.iommu" => ok(req, nasty_system::hardware::iommu_groups().await),
         "system.hardware.summary" => ok(req, nasty_system::hardware::system_summary().await),
+        // hwmon inventory straight from `/sys/class/hwmon`, cached for a few
+        // seconds because the dashboard card and the Hardware page both poll it.
+        "system.sensors" => ok(req, sensors::report()),
         "system.secure_boot.readiness" => ok(req, nasty_system::secure_boot::readiness().await),
         "system.secure_boot.enrollment.status" => {
             ok(req, state.secure_boot_enrollment.status().await)

@@ -528,6 +528,12 @@ in {
     };
     environment.etc."qemu/bridge.conf".text = "allow all\n";
 
+    # The official app-template library behind the WebUI's "create an app from
+    # a template" gallery. `apps.template.*` reads this directory by default
+    # (`/etc/atnas/templates`); it is a store symlink, so the templates are the
+    # ones this generation shipped and cannot drift from the engine binary.
+    environment.etc."atnas/templates".source = ../../templates;
+
     # Keep a generation-owned copy of the managed wrapper flake in /etc so the
     # exact flake used to build the active generation is readable from
     # /run/current-system/etc/nasty-system-flake and can be restored on boot.
@@ -1967,6 +1973,14 @@ in {
         fwupd                        # fwupdmgr for firmware updates
         curl                         # HTTP debugging
         rsync                        # file sync
+        # Base CLI toolset for the Web terminal: the PTY inherits exactly this
+        # `path`, so a command absent here is absent from /system/terminal even
+        # though `environment.systemPackages` installs it for SSH users. git,
+        # curl and rsync are above; these three complete the set an operator
+        # reaches for on a box that misbehaves.
+        htop                         # interactive process viewer
+        lm_sensors                   # `sensors` / `sensors-detect` next to the engine's own hwmon read. system.sensors reads /sys/class/hwmon directly and needs no package, but sensors-detect is still the one-time onboarding step that loads a driver (it87, some nct6775 boards) before the kernel exposes a chip at all.
+        smartmontools                # `smartctl -a` for ad-hoc disk checks in the terminal; the metrics sidecar has it, the engine PATH did not
         procps                       # sysctl (vm.dirty_* tuning)
         nftables                     # nft (dynamic firewall rules)
         getent                       # getent (user/group lookups)

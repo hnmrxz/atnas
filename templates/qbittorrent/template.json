@@ -1,0 +1,144 @@
+{
+  "id": "qbittorrent",
+  "version": 1,
+  "name": {
+    "en": "qBittorrent",
+    "zh": "qBittorrent 下载器"
+  },
+  "description": {
+    "en": "BitTorrent client with a full web UI, built on libtorrent 2.",
+    "zh": "基于 libtorrent 2 的 BitTorrent 客户端，带完整的网页界面。"
+  },
+  "category": "downloads",
+  "icon": "qbittorrent",
+  "upstream": "https://www.qbittorrent.org",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "qBittorrent's settings, resume data and its temporary password.",
+        "zh": "qBittorrent 的设置、续传数据与临时密码。"
+      },
+      "default": "{{appdata}}/qbittorrent"
+    },
+    {
+      "id": "downloads_dir",
+      "kind": "filesystem_path",
+      "label": {
+        "en": "Downloads folder",
+        "zh": "下载目录"
+      },
+      "hint": {
+        "en": "Where completed torrents land, mounted at /downloads.",
+        "zh": "完成的种子落盘位置，挂载到 /downloads。"
+      },
+      "default": "{{appdata}}/qbittorrent/downloads"
+    },
+    {
+      "id": "webui_port",
+      "kind": "port",
+      "default": 8080,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      },
+      "hint": {
+        "en": "Used on both sides of the mapping: this image requires the host and container port to match.",
+        "zh": "映射两端使用同一端口：该镜像要求宿主与容器端口一致。"
+      }
+    },
+    {
+      "id": "torrent_port",
+      "kind": "port",
+      "default": 6881,
+      "label": {
+        "en": "Torrenting port",
+        "zh": "BT 连接端口"
+      },
+      "hint": {
+        "en": "Incoming TCP and UDP peers connect here. Also used on both sides, so peers see the port the client reports.",
+        "zh": "传入的 TCP/UDP 连接端口，同样两端一致，便于对端看到客户端上报的端口。"
+      }
+    },
+    {
+      "id": "puid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "User ID",
+        "zh": "用户 UID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "pgid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Group ID",
+        "zh": "用户组 GID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "webui_port",
+      "container": 8080,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    },
+    {
+      "param": "torrent_port",
+      "container": 6881,
+      "protocol": "tcp",
+      "label": {
+        "en": "Peers (TCP)",
+        "zh": "对等连接（TCP）"
+      }
+    },
+    {
+      "param": "torrent_port",
+      "container": 6881,
+      "protocol": "udp",
+      "label": {
+        "en": "Peers (UDP)",
+        "zh": "对等连接（UDP）"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "config_dir",
+      "container": "/config"
+    },
+    {
+      "param": "downloads_dir",
+      "container": "/downloads"
+    }
+  ],
+  "notes": {
+    "en": "qBittorrent publishes no official container image, so this uses LinuxServer.io's lscr.io/linuxserver/qbittorrent:latest, which tracks upstream releases. That image needs the host and container side of each mapping to be the same port (its CSRF protection compares them), which is why webui_port and torrent_port are substituted on both sides — the container port in the port list is the default. The generated admin password for the first login is printed in the container log (Apps > Logs); change it immediately, or a new one is generated on every start. Behind the /apps/<name>/ path prefix the UI may fail to load its assets, so give it a subdomain (apps.ingress.set). Downloads are mounted read-write; set PUID/PGID to the owner of that directory.",
+    "zh": "qBittorrent 没有官方容器镜像，这里使用 LinuxServer.io 的 lscr.io/linuxserver/qbittorrent:latest（跟随上游版本）。该镜像要求每个映射的宿主端口与容器端口一致（其 CSRF 校验会比较两者），因此 webui_port 与 torrent_port 在两端都被替换——端口列表中的容器端口即默认值。首次登录的临时管理员密码会打印在容器日志里（应用 > 日志），请立即修改，否则每次启动都会重新生成。在 /apps/<名称>/ 路径前缀下界面可能加载失败，建议设置子域（apps.ingress.set）。下载目录为读写挂载，请把 PUID/PGID 设为该目录的属主。"
+  }
+}
