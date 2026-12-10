@@ -16,7 +16,7 @@
 | commit 标题 | Merge pull request #1102 from doctatortot/fix/serde-json-rustsec-2026-0649 |
 | 导入时历史规模 | 3023 commits / 540 跟踪文件 / 6.30 MiB |
 | 当前历史 | **单一初始提交**（已压缩，无上游祖先） |
-| 历史备份 | 本地分支 `backup/pre-squash`（**不推送**） |
+| 历史保留 | 无。`main` 是唯一分支，压缩前的历史已丢弃 |
 | 许可证 | GPL-3.0-only（`webui/package.json` 同） |
 
 ### 远端
@@ -27,7 +27,7 @@ origin    https://github.com/hnmrxz/atnas    # 唯一仓库
 
 > 初始化阶段曾配置 `upstream` / `mirror` 两个只读远端用于评估与网页端比对，现已移除。**本项目不与上游同步**；导入时的上游代码只作为初期参考资料。
 >
-> 追溯旧历史：`git log backup/pre-squash`（仅本地存在）。
+> 压缩前的历史**不再保留**（远端与本地均只有 `main`）。上游原始历史仍在 https://github.com/nasty-project/nasty 可查。
 
 导入前该 commit 的上游 CI **18 个 check 全绿**（含 Engine fmt/clippy/test、bcachefs smoke），可作为导入代码质量的旁证。
 
