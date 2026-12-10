@@ -649,6 +649,23 @@ export const en: Catalog = {
 	'apps.templates.linkUnknown': 'Link unknown',
 	'apps.templates.linkUnknownTitle':
 		'No installed app records this template as its source, so it is not marked installed. Apps installed before the engine started recording the link — or installed from a hand-written compose file — look the same.',
+	// Update from template. The action is safe only because the install persisted
+	// the parameters it used; without them the card explains why there is no
+	// button instead of offering one that would reset ports and paths.
+	'apps.templates.update': 'Update from template',
+	'apps.templates.updating': 'Updating…',
+	'apps.templates.updateStoredParams': 'Parameters recorded at install',
+	'apps.templates.updateNoParams': 'No parameters were recorded at install.',
+	'apps.templates.updateVersionChanged':
+		'The template is now v{current}; this app was installed from v{stored}. The recorded parameters are kept.',
+	'apps.templates.updateVersionUnknown':
+		'The template version this app was installed from was not recorded.',
+	'apps.templates.updateUnknownParam':
+		'no longer in the template — the engine will refuse this update',
+	'apps.templates.updateUnavailable':
+		'Installed before its parameters were recorded, so this app cannot be updated from the template. Reinstall it from the template to enable updating.',
+	'apps.templates.updateRefused': 'Update refused: {error}',
+	'apps.templates.toastUpdated': 'Updated {name} from the official template.',
 
 	// ── Apps: networks section ──
 	'apps.networks': 'Networks',
@@ -1462,6 +1479,18 @@ export const zhCN: Catalog = {
 	'apps.templates.linkUnknown': '关联未知',
 	'apps.templates.linkUnknownTitle':
 		'没有已安装应用记录来源为本模板，因此不会标记为已安装。引擎开始记录关联之前安装的应用，以及手工编写的 compose 应用，看起来与此相同。',
+	'apps.templates.update': '从模板更新',
+	'apps.templates.updating': '正在更新…',
+	'apps.templates.updateStoredParams': '安装时记录的参数',
+	'apps.templates.updateNoParams': '安装时没有记录参数。',
+	'apps.templates.updateVersionChanged':
+		'模板已是 v{current}，该应用安装时使用的是 v{stored}；更新将沿用安装时记录的参数。',
+	'apps.templates.updateVersionUnknown': '没有记录该应用安装时使用的模板版本。',
+	'apps.templates.updateUnknownParam': '模板中已不存在 —— 引擎会拒绝本次更新',
+	'apps.templates.updateUnavailable':
+		'该应用在记录参数之前安装，无法从模板更新。请从模板重新安装以启用更新。',
+	'apps.templates.updateRefused': '更新被拒绝：{error}',
+	'apps.templates.toastUpdated': '已根据官方模板更新 {name}。',
 
 	// ── Apps: networks section ──
 	'apps.networks': '网络',

@@ -31,6 +31,12 @@ export type ToastActionResult =
 	  };
 
 export interface ToastAction {
+	/**
+	 * What the button says, already translated. Optional so the common case —
+	 * "Undo" — needs no argument, and so every existing caller keeps working.
+	 * A delete offers "Restore" instead, because that is what pressing it does.
+	 */
+	label?: string;
 	/** Run the operation behind the button. Reject or resolve `ok: false` on failure. */
 	run: () => Promise<ToastActionResult>;
 }
@@ -50,9 +56,16 @@ export interface Toast {
 /**
  * How long an undo toast stays. Undo is an action the operator has to notice,
  * decide on, and reach; the 5s used for plain confirmations routinely expires
- * mid-read. 15s is long enough to be reachable and still bounded.
+ * mid-read.
+ *
+ * This is deliberately the *same* number as `UNDO_WINDOW_MS` in lib/undo.ts: the
+ * toast is the only way to reach the offer, so a toast that outlives the window
+ * would advertise an undo that refuses to run, and one that dies early would
+ * hide an offer that is still valid. The two live in different modules to keep
+ * the import graph acyclic; `undo.test.ts` asserts they are equal so they cannot
+ * drift apart.
  */
-export const UNDO_TOAST_MS = 15_000;
+export const UNDO_TOAST_MS = 30_000;
 
 let nextId = 0;
 let toasts = $state<Toast[]>([]);
@@ -99,10 +112,18 @@ export function info(message: string, link?: ToastLink) {
  * are reversible at all). Callers should only call this after classifying the
  * action as reversible; `undoable` itself cannot tell whether the callback is
  * honest, which is why the inventory in lib/undo.ts is the gate.
+ *
+ * `label` overrides the button text for the one case where "Undo" is not the
+ * clearest word — a delete is undone with "Restore". It is a translated string,
+ * not a key, so the toast layer stays ignorant of which page raised it.
  */
-export function undoable(message: string, run: () => Promise<ToastActionResult>): number {
+export function undoable(
+	message: string,
+	run: () => Promise<ToastActionResult>,
+	label?: string
+): number {
 	const id = nextId++;
-	toasts.push({ id, type: 'info', message, action: { run } });
+	toasts.push({ id, type: 'info', message, action: label ? { run, label } : { run } });
 	setTimeout(() => dismiss(id), UNDO_TOAST_MS);
 	return id;
 }

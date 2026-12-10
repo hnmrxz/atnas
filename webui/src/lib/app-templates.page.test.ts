@@ -11,8 +11,10 @@ import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-
 //
 // What this CAN prove: the gallery's data states (templates, empty,
 // unavailable), the broken-template state, the search filter and its no-match
-// state, the category counts, the installed marker, and that every visible
-// sentence resolves through the catalog.
+// state, the category counts, the installed marker, which apps are offered an
+// "update from template" action (and which are only explained), the recorded
+// parameters and version warning a card shows, and that every visible sentence
+// resolves through the catalog.
 //
 // What this CANNOT prove, and a real browser plus an engine with the template
 // library is still needed for: that the entry button opens the gallery, that
@@ -20,15 +22,18 @@ import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-
 // accept input, the PathPicker overlay, that Create is disabled by the live
 // validation, that a successful install closes the dialog and refreshes the app
 // list, the toast naming the created app, that the 150 ms search debounce feels
-// right, that Escape clears the field, and that "Show in apps" actually scrolls
-// the installed table into view. The apps page itself also cannot be imported
+// right, that Escape clears the field, that "Show in apps" actually scrolls the
+// installed table into view, that clicking "Update from template" reaches
+// `apps.template.update` and refreshes, and that the engine's refusal renders on
+// the card after a real refusal. The apps page itself also cannot be imported
 // here (`$app/navigation` is not aliased in vitest), so its SSR first paint is
 // covered by `npm run check` and a browser session instead.
 //
 // The structural guards at the end are supplements, not behaviour proof: they
 // pin which RPC methods and components the page is wired to, that the installed
-// marker is fed only by a proven install result, and that every key it names
-// exists in both catalogs.
+// marker is fed only by a proven install result, that the update action is
+// offered only from a record that carries the install parameters, and that every
+// key it names exists in both catalogs.
 
 const PAGE = join(process.cwd(), 'src', 'routes', 'apps', '+page.svelte');
 const GALLERY = join(process.cwd(), 'src', 'routes', 'apps', 'TemplateGallery.svelte');
@@ -91,6 +96,10 @@ function gallery(props: {
 	initialQuery?: string;
 	/** The page always passes a real handler; a no-op keeps SSR honest. */
 	onRevealApp?: (name: string) => void;
+	/** The page owns the update RPC; SSR only proves the wiring the card shows. */
+	onUpdate?: (name: string) => void;
+	updating?: string | null;
+	updateErrors?: Record<string, string>;
 }): string {
 	return render(TemplateGallery, {
 		props: {
@@ -103,6 +112,9 @@ function gallery(props: {
 			installRecords: props.installRecords,
 			initialQuery: props.initialQuery,
 			onRevealApp: props.onRevealApp ?? (() => {}),
+			onUpdate: props.onUpdate,
+			updating: props.updating,
+			updateErrors: props.updateErrors,
 		},
 	}).body;
 }
@@ -396,6 +408,137 @@ describe('installed state on a card', () => {
 	});
 });
 
+describe('update from template on a card', () => {
+	/** A template whose published revision is 2. */
+	const jellyfin = template({
+		id: 'jellyfin',
+		name: text('Jellyfin', 'Jellyfin'),
+		version: '2',
+		params: [
+			{
+				id: 'http_port',
+				kind: 'port',
+				required: false,
+				label: text('Web UI port', '网页端口'),
+				hint: text('', ''),
+				default: 8096,
+			},
+			{
+				id: 'data_dir',
+				kind: 'filesystem_path',
+				required: false,
+				label: text('Data folder', '数据目录'),
+				hint: text('', ''),
+			},
+		],
+	});
+
+	it('offers the action only for an app whose install recorded its parameters', () => {
+		const body = gallery({
+			templates: [jellyfin],
+			library: 'ready',
+			installedApps: [
+				{
+					name: 'jellyfin',
+					template_id: 'jellyfin',
+					template_version: 1,
+					template_params: { http_port: 18096, data_dir: '/fs/tank/jellyfin' },
+				},
+			],
+			onUpdate: () => {},
+		});
+		expect(body).toContain('Update from template');
+		// The card shows the RECORDED parameters, not the template defaults.
+		expect(body).toContain('Parameters recorded at install');
+		expect(body).toContain('18096');
+		expect(body).toContain('/fs/tank/jellyfin');
+		expect(body).toContain('Web UI port');
+		// Version 2 now, version 1 recorded: warned, not hidden.
+		expect(body).toContain('The template is now v2; this app was installed from v1');
+	});
+
+	it('does not offer the action — and explains why — when only the id was recorded', () => {
+		// The previous build's record: linked (the card still says installed) but
+		// no parameters. Re-rendering it would reset ports and paths, so there is
+		// no button and the card says what to do instead.
+		const body = gallery({
+			templates: [jellyfin],
+			library: 'ready',
+			installedApps: [{ name: 'jellyfin', template_id: 'jellyfin' }],
+			onUpdate: () => {},
+		});
+		expect(body).toContain('Installed: 1');
+		expect(body).not.toContain('Update from template');
+		expect(body).toContain('Installed before its parameters were recorded');
+	});
+
+	it('shows the stored map even when a parameter is gone from the template', () => {
+		// The row is flagged, because dropping it would hide the exact reason the
+		// engine refuses; the refusal itself is shown verbatim when it happens.
+		const body = gallery({
+			templates: [jellyfin],
+			library: 'ready',
+			installedApps: [
+				{
+					name: 'jellyfin',
+					template_id: 'jellyfin',
+					template_version: 2,
+					template_params: { http_port: 18096, old_knob: 'legacy' },
+				},
+			],
+			onUpdate: () => {},
+		});
+		expect(body).toContain('old_knob');
+		expect(body).toContain('no longer in the template');
+		// Same version on both sides: no version warning.
+		expect(body).not.toContain('was installed from v');
+	});
+
+	it('renders the engine’s refusal message on the card', () => {
+		const body = gallery({
+			templates: [jellyfin],
+			library: 'ready',
+			installedApps: [
+				{
+					name: 'jellyfin',
+					template_id: 'jellyfin',
+					template_version: 2,
+					template_params: { http_port: 18096 },
+				},
+			],
+			onUpdate: () => {},
+			updateErrors: {
+				jellyfin:
+					"stored parameter 'old_knob' no longer exists in template 'jellyfin'; refusing to drop it silently",
+			},
+		});
+		expect(body).toContain('Update refused:');
+		expect(body).toContain('old_knob');
+		expect(body).toContain('no longer exists');
+	});
+
+	it('says it in Chinese too', () => {
+		i18n.set('zh-CN');
+		const body = gallery({
+			templates: [jellyfin],
+			library: 'ready',
+			installedApps: [
+				{
+					name: 'jellyfin',
+					template_id: 'jellyfin',
+					template_version: 1,
+					template_params: { http_port: 18096 },
+				},
+			],
+			onUpdate: () => {},
+		});
+		expect(body).toContain('从模板更新');
+		expect(body).toContain('安装时记录的参数');
+		expect(body).toContain('模板已是 v2');
+		expect(body).not.toContain('Update from template');
+	});
+});
+
 describe('search over a library that is not there', () => {
 	it('shows the unavailable explanation, not a filter over nothing', () => {
 		const body = gallery({
@@ -425,13 +568,18 @@ describe('apps page: template wiring (structural guard, not behaviour proof)', (
 	const page = readFileSync(PAGE, 'utf8');
 	const gallerySource = readFileSync(GALLERY, 'utf8');
 
-	it('calls exactly the three template methods in the contract', () => {
+	it('calls exactly the template methods in the contract', () => {
 		// `list` lives in the pure loader (that is where the never-throwing
-		// degradation is implemented); the page calls `get` and `install`, and
-		// flattens `get` through the same normalizer the loader uses for the list.
+		// degradation is implemented); the page calls `get`, `install` and the
+		// `update` that re-renders the stored install parameters, and flattens
+		// `get` through the same normalizer the loader uses for the list.
 		const loader = readFileSync(join(process.cwd(), 'src', 'lib', 'app-templates.ts'), 'utf8');
 		expect(loader).toContain("call('apps.template.list')");
-		for (const method of ['apps.template.get', 'apps.template.install']) {
+		for (const method of [
+			'apps.template.get',
+			'apps.template.install',
+			'apps.template.update',
+		]) {
 			expect(page, method).toContain(`'${method}'`);
 		}
 		expect(page).toContain('normalizeTemplateDetail(');
@@ -579,14 +727,27 @@ describe('store wiring: search and lifecycle (structural guard, not behaviour pr
 		expect(gallerySource).toContain("i18n.t('apps.templates.showInApps')");
 	});
 
-	it('ships no update action, because no stored params could re-render the template', () => {
-		// Deliberate omission, not an oversight: `apps.compose.update` takes the
-		// whole compose document, and neither the app record nor this page keeps
-		// the parameters an install used, so an "update" would silently reset
-		// ports and bind paths to the template's defaults. The gallery is
-		// presentational and calls no RPC at all.
+	it('wires the update action to the engine method that uses the stored parameters', () => {
+		// The button exists only because `apps.template.install` now persists the
+		// parameters an install used: the engine's `apps.template.update`
+		// re-renders THOSE, so it cannot reset host ports and bind paths to the
+		// template's defaults. The page owns the RPC (the gallery stays
+		// presentational and calls no transport), and the updatability decision
+		// lives in the pure module.
+		expect(page).toContain("'apps.template.update'");
+		expect(page).toContain('updateFromTemplate');
+		expect(page).toContain('onUpdate={updateFromTemplate}');
+		// The persisted record is what the predicate reads, passed straight through.
+		expect(page).toContain('template_params: app.template_params');
+		expect(page).toContain('template_version: app.template_version');
 		expect(gallerySource).not.toContain('client.call');
-		expect(gallerySource).not.toContain('apps.compose.update');
+		expect(gallerySource).toContain('matchUpdatableApps');
+		expect(gallerySource).toContain('templateUpdatePreview');
+		// The card explains the absence of the button for a linked app whose
+		// parameters were never recorded, so it is never a mystery.
+		expect(gallerySource).toContain("i18n.t('apps.templates.updateUnavailable')");
+		// The library never re-renders with `apps.compose.update` directly: the
+		// engine's typed method is the only path that knows the stored parameters.
 		expect(page).not.toContain('apps.compose.update');
 	});
 

@@ -244,6 +244,30 @@ pub enum TempUnit {
     Fahrenheit,
 }
 
+/// First-run setup wizard state.
+///
+/// This is the ONE narrow key the WebUI's setup wizard adds to the existing
+/// settings document: completion, an explicit "skip", and the step to resume
+/// at. It is not a general-purpose settings container, and it exists only
+/// because completion must survive a different browser (localStorage would
+/// show the wizard again there).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct SetupWizardState {
+    /// True once the operator reached the end of the wizard.
+    #[serde(default)]
+    pub completed: bool,
+    /// True when the operator escaped with "Skip setup".
+    #[serde(default)]
+    pub skipped: bool,
+    /// Step id to resume at (e.g. "storage"); `None` starts at the beginning.
+    #[serde(default)]
+    pub step: Option<String>,
+    /// Step ids the operator explicitly skipped, in wizard order. Kept with the
+    /// rest of the state so the Finish summary survives a resume.
+    #[serde(default)]
+    pub skipped_steps: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Settings {
     /// IANA timezone string applied to the system (e.g. `UTC`, `America/New_York`).
@@ -326,6 +350,11 @@ pub struct Settings {
     /// HDDs are in standby without waking them.
     #[serde(default = "default_smart_poll_minutes")]
     pub smart_poll_minutes: u32,
+    /// First-run setup wizard state. `None` = never completed or skipped; the
+    /// WebUI shows the wizard once on the first admin login while the box is
+    /// still unconfigured (by the dashboard checklist's definition).
+    #[serde(default)]
+    pub setup_wizard: Option<SetupWizardState>,
     /// OpenID Connect single-sign-on configuration. Disabled by default.
     #[serde(default)]
     pub oidc: OidcSettings,
@@ -580,6 +609,7 @@ impl Default for Settings {
             tls_dns_propagation_wait: None,
             telemetry_enabled: default_telemetry_enabled(),
             smart_poll_minutes: default_smart_poll_minutes(),
+            setup_wizard: None,
             oidc: OidcSettings::default(),
         }
     }
@@ -621,6 +651,8 @@ pub struct SettingsUpdate {
     pub telemetry_enabled: Option<bool>,
     /// Minutes between SMART polls, 1-1440 (optional).
     pub smart_poll_minutes: Option<u32>,
+    /// First-run setup wizard state (optional; absent leaves it unchanged).
+    pub setup_wizard: Option<SetupWizardState>,
 }
 
 pub struct SettingsService {
@@ -840,6 +872,13 @@ impl SettingsService {
         }
         if let Some(telemetry) = update.telemetry_enabled {
             settings.telemetry_enabled = telemetry;
+        }
+        // First-run setup wizard state. The WebUI validates the step id; the
+        // engine stores it opaquely so a newer WebUI can add steps without an
+        // engine change. Reset ("Run setup again") arrives as an all-false
+        // state, exactly like a fresh install reports.
+        if let Some(wizard) = update.setup_wizard {
+            settings.setup_wizard = Some(wizard);
         }
         // Seal DNS credentials at rest before persisting (no-op when
         // empty, already encrypted, or the backend is unavailable).

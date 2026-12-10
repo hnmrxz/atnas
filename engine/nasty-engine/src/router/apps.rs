@@ -449,6 +449,31 @@ pub(super) async fn try_route(
                 Err(e) => invalid(req, e),
             }
         }
+        // Re-deploy an app from the official template it was installed from,
+        // using the parameters that install persisted. This is a compose
+        // lifecycle mutation, so it takes exactly the gate `apps.compose.update`
+        // takes: the document is written to disk, bind sources are pre-created
+        // and containers are started as root. Refusals (no stored link, a link
+        // without stored parameters, a removed template, stored parameters the
+        // template no longer accepts) come back as InvalidParams with a message
+        // that names the app and, when relevant, the parameter.
+        "apps.template.update" => {
+            match parse_params::<crate::app_templates::TemplateUpdateRequest>(req) {
+                Ok(p) => {
+                    if let Some(response) =
+                        require_root_equivalent(req, session, "compose_lifecycle")
+                    {
+                        return Some(response);
+                    }
+                    match crate::app_templates::update(state, &p).await {
+                        Ok(v) => ok(req, v),
+                        Err(crate::app_templates::InstallFailure::Refused(e)) => invalid(req, e),
+                        Err(crate::app_templates::InstallFailure::Deploy(e)) => err(req, e),
+                    }
+                }
+                Err(e) => invalid(req, e),
+            }
+        }
         "apps.appdata.status" => ok(req, state.apps.appdata_relocate_status().await),
         "apps.appdata.relocate" => {
             if let Some(response) = require_root_equivalent(req, session, "appdata_relocation") {

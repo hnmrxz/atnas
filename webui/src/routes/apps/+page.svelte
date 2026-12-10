@@ -2067,9 +2067,21 @@
 	// ── Official templates — the first step of the app store ────────────────
 	//
 	// One-click Docker apps, deliberately without a full store UI. The engine
-	// owns the template library and the compose rendering; this page owns the
-	// gallery, the per-parameter form and the "what will be exposed / where data
-	// lives" summary an operator needs before trusting a one-click install.
+	// owns the template library, the compose rendering and the lifecycle; this
+	// page owns the gallery, the per-parameter form and the "what will be
+	// exposed / where data lives" summary an operator needs before trusting a
+	// one-click install.
+	//
+	// Two lifecycle actions, and the second only exists because the engine now
+	// remembers what the first one chose. `apps.template.install` persists the
+	// template id, its version and the resolved parameter map with the app;
+	// `apps.template.update` re-renders the template with THOSE parameters and
+	// deploys through the same compose-update pipeline the editor uses. Without
+	// that record an update button would re-render the template's defaults and
+	// silently reset host ports and bind paths — worse than no button. The
+	// gallery decides from the app record alone whether an app is updatable; the
+	// engine decides whether its stored parameters still validate, and its
+	// message is shown verbatim on the card.
 	//
 	// Older appliance: `apps.template.*` may not exist. The library is loaded
 	// lazily — only when the gallery is opened — and `loadTemplateLibrary`
@@ -2345,6 +2357,47 @@
 				?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		}
 	}
+
+	/** App whose `apps.template.update` call is in flight; null when idle. */
+	let templateUpdating = $state<string | null>(null);
+
+	/**
+	 * The engine's refusal for one app's update, kept per app so the exact text
+	 * (which names the offending parameter) is readable on the card instead of
+	 * disappearing with an 8-second toast.
+	 */
+	let templateUpdateErrors = $state<Record<string, string>>({});
+
+	/**
+	 * Re-deploy one app from the template it was installed from.
+	 *
+	 * The engine re-renders the template with the parameters the INSTALL
+	 * persisted — never the template's current defaults — so the app's host
+	 * ports and bind paths are reproduced. Every refusal (no stored link, a link
+	 * without parameters, a template that is gone, a stored parameter the
+	 * template no longer accepts) comes back as a message that names the app and,
+	 * when there is one, the parameter; it is shown on the card as-is.
+	 */
+	async function updateFromTemplate(appName: string) {
+		if (templateUpdating) return;
+		templateUpdating = appName;
+		templateUpdateErrors = { ...templateUpdateErrors, [appName]: '' };
+		try {
+			await client.call<unknown>('apps.template.update', { name: appName });
+			// The app list carries the persisted parameters and version, so a
+			// refresh is what makes the card show the record the update just
+			// wrote (and the new template version).
+			await refresh();
+			success(i18n.t('apps.templates.toastUpdated', { name: appName }));
+		} catch (error) {
+			templateUpdateErrors = {
+				...templateUpdateErrors,
+				[appName]: errorMessage(error),
+			};
+		} finally {
+			templateUpdating = null;
+		}
+	}
 </script>
 
 {#if loading}
@@ -2516,9 +2569,16 @@
 				installedApps={apps.map((app) => ({
 					name: app.name,
 					template_id: app.template_id ?? null,
+					// The update predicate reads these two: an app is only
+					// updatable when the install recorded the parameters it used.
+					template_version: app.template_version ?? null,
+					template_params: app.template_params ?? null,
 				}))}
 				installRecords={templateInstallRecords}
 				onRevealApp={revealInstalledApp}
+				onUpdate={updateFromTemplate}
+				updating={templateUpdating}
+				updateErrors={templateUpdateErrors}
 			/>
 		</div>
 	{/if}

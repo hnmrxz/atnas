@@ -6,27 +6,50 @@
  * nothing, so every state-changing action is classified here *before* a page is
  * allowed to show an undo toast. An action is reversible only when the inverse
  * is a request against the same API the forward action used, and when that
- * request cannot destroy state created since. That rules out every delete: the
- * files API unlinks (there is no trash), subvolume deletion also drops its
- * snapshots, and an overwrite truncates the previous bytes.
+ * request cannot destroy state created since.
  *
- * The table carries both the reversible entries and a denylist of the
- * destructive ones *with the reason*. `buildInverse` refuses anything not
- * marked reversible at the type level (`UndoActionId` excludes it) and again at
- * runtime, so a later author cannot quietly attach undo to a delete.
+ * That test is what admits the Files actions this table used to exclude:
+ *
+ *   - delete is reversible because the engine does not unlink — it *moves* the
+ *     entry into the per-filesystem recycle bin and answers with the bin id
+ *     (`file_trash::move_to_trash`). Restoring that id is the inverse, and the
+ *     engine re-validates the original path, the parent and the name before it
+ *     puts anything back.
+ *   - rename and move are each other's inverse, and the rename endpoint refuses
+ *     an existing destination, so the inverse cannot clobber a file created
+ *     meanwhile.
+ *   - a mode change is another mode change, replayed from the octal the dialog
+ *     captured before saving.
+ *   - a copy leaves *new* paths behind. The copy endpoint refuses an existing
+ *     destination, so a successful copy overwrote nothing; its inverse moves
+ *     those destinations to the recycle bin, which means even a copy the
+ *     operator has already edited is recoverable from the bin rather than gone.
+ *
+ * What stays out, with the reason attached: permanent deletion, emptying the
+ * bin, and overwriting a file in place. The table carries both the reversible
+ * entries and a denylist of the destructive ones *with the reason*.
+ * `buildInverse` refuses anything not marked reversible at the type level
+ * (`UndoActionId` excludes it) and again at runtime, so a later author cannot
+ * quietly attach undo to a permanent delete.
  */
 
 import { errorMessage } from './toast.svelte';
 import { isOutcomeUnknown } from './rpc';
+import { i18n } from './i18n/i18n.svelte';
+import { modeFromOctal, modeToRequest } from './file-permissions';
 
 /**
  * A request that performs the inverse of an action. `rest` goes through the
  * files REST surface the forward action used; `rpc` goes through the engine's
  * JSON-RPC registry.
+ *
+ * `method` is not fixed to POST: undoing a copy is the ordinary delete request
+ * (`DELETE /api/files?path=…`), which is also what moves the entry to the
+ * recycle bin.
  */
 export type UndoRequest =
 	| { transport: 'rpc'; method: string; params: Record<string, unknown> }
-	| { transport: 'rest'; method: 'POST'; url: string; body: unknown };
+	| { transport: 'rest'; method: 'POST' | 'DELETE'; url: string; body?: unknown };
 
 /** Loose input shape so every entry can be looked up through the same table. */
 type UndoInput = Readonly<Record<string, string>>;
@@ -35,6 +58,10 @@ type UndoInput = Readonly<Record<string, string>>;
 export type UndoActionId =
 	| 'files.rename'
 	| 'files.move'
+	| 'files.delete'
+	| 'files.bulkDelete'
+	| 'files.copy'
+	| 'files.permissions'
 	| 'sharing.protocol.enable'
 	| 'sharing.protocol.disable'
 	| 'filesystems.mount'
@@ -46,8 +73,8 @@ export type UndoActionId =
  * stay non-reversible.
  */
 export type DestructiveActionId =
-	| 'files.delete'
-	| 'files.bulkDelete'
+	| 'files.deletePermanent'
+	| 'files.trashEmpty'
 	| 'files.overwrite'
 	| 'subvolume.delete'
 	| 'fs.destroy'
@@ -66,7 +93,7 @@ export interface UndoEntry {
 	/** Why this action is or is not reversible. Developer-facing, not UI copy. */
 	why: string;
 	/** Present only on reversible entries; builds the real inverse request. */
-	inverse?: (input: UndoInput) => UndoRequest;
+	inverse?: (input: UndoInput) => UndoRequest | undefined;
 }
 
 /**
@@ -76,9 +103,6 @@ export interface UndoEntry {
  */
 export const UNDO_ACTIONS: Record<UndoClassifiedActionId, UndoEntry> = {
 	// ── reversible ──
-	// `files.rename` and `files.move` are classified here but not yet wired: the
-	// files page is being edited by another workstream, so wiring it waits rather
-	// than racing the same file. The inverse request is already tested.
 	'files.rename': {
 		reversible: true,
 		why: 'A rename is another rename. The old leaf name is captured before the call, and the server refuses a destination that already exists, so the inverse cannot clobber a file created meanwhile.',
@@ -98,6 +122,57 @@ export const UNDO_ACTIONS: Record<UndoClassifiedActionId, UndoEntry> = {
 			url: '/api/files/rename',
 			body: { from: input.to, to: input.from }
 		})
+	},
+	'files.delete': {
+		reversible: true,
+		why: 'Delete moves the entry into the recycle bin and answers with its bin id (the API never unlinks). Restoring that id is the inverse; the engine re-checks the original path against the /fs boundary, the session scope and the name, and refuses rather than overwriting if something now occupies it. Undo stops working if the bin is emptied in the meantime, which the engine reports as a plain failure.',
+		inverse: (input) => ({
+			transport: 'rest',
+			method: 'POST',
+			url: '/api/files/trash/restore',
+			body: { id: input.id }
+		})
+	},
+	'files.bulkDelete': {
+		reversible: true,
+		why: 'The same delete issued once per selected path, and every successful call answers with its own bin id, so the inverse is one restore per id. A failure part-way says how many were restored instead of presenting a partial undo as complete.',
+		inverse: (input) => ({
+			transport: 'rest',
+			method: 'POST',
+			url: '/api/files/trash/restore',
+			body: { id: input.id }
+		})
+	},
+	'files.copy': {
+		reversible: true,
+		why: 'A copy creates new paths and refuses an existing destination, so a successful copy overwrote nothing. The inverse moves exactly those destinations to the recycle bin (the ordinary delete request): it removes only what this copy created, and a copy the operator has edited since is still recoverable from the bin. The page offers it only for a copy job that finished cleanly — one item error is enough to make "which destinations exist" unknown, and a refused item\'s destination may be a pre-existing file.',
+		inverse: (input) => ({
+			transport: 'rest',
+			method: 'DELETE',
+			url: `/api/files?path=${encodeURIComponent(input.to)}`
+		})
+	},
+	'files.permissions': {
+		reversible: true,
+		why: 'A mode change is another mode change: the dialog captures the octal mode before saving and the inverse replays it through the same chmod endpoint, with the same recursive scope. A change made after the one being undone would be overwritten, so the page re-reads the current mode first and refuses when it no longer matches what it set (see `undoModeStale`).',
+		inverse: (input) => {
+			const previous = modeFromOctal(input.mode);
+			if (!previous) return undefined;
+			return {
+				transport: 'rest',
+				method: 'POST',
+				url: '/api/files/chmod',
+				body: {
+					path: input.path,
+					mode: modeToRequest(previous),
+					recursive: input.recursive === 'true',
+					// A special bit has to be requested explicitly; the mode the
+					// dialog captured may carry one, and the inverse is meant to
+					// put back exactly that mode.
+					allow_special: previous.setuid || previous.setgid
+				}
+			};
+		}
 	},
 	'sharing.protocol.enable': {
 		reversible: true,
@@ -137,13 +212,13 @@ export const UNDO_ACTIONS: Record<UndoClassifiedActionId, UndoEntry> = {
 	},
 
 	// ── destructive, never reversible ──
-	'files.delete': {
+	'files.deletePermanent': {
 		reversible: false,
-		why: 'The files API unlinks the path (remove_file / remove_dir_all). There is no trash, so the bytes are gone; recreating a path is not the same data.'
+		why: 'Deleting an entry that is already in the recycle bin (or emptying it) unlinks the only copy that existed. No later request can put those bytes back, which is exactly what delete-to-bin exists to prevent.'
 	},
-	'files.bulkDelete': {
+	'files.trashEmpty': {
 		reversible: false,
-		why: 'Same as files.delete, issued once per selected path. Nothing is retained to restore from.'
+		why: 'Emptying the bin removes every entry it holds, one unlink per entry. The bin was the recovery channel, so there is nothing left to restore from.'
 	},
 	'files.overwrite': {
 		reversible: false,
@@ -259,15 +334,112 @@ export function undoDispatcher(call: RpcCall): UndoDispatcher {
 	return async (request) => {
 		if (request.transport === 'rpc') return call(request.method, request.params);
 
-		const response = await fetch(request.url, {
-			method: request.method,
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(request.body ?? null)
-		});
+		const init: RequestInit = { method: request.method };
+		// Only a POST carries a body; the inverse of a copy is a plain DELETE.
+		if (request.method === 'POST') {
+			init.headers = { 'Content-Type': 'application/json' };
+			init.body = JSON.stringify(request.body ?? null);
+		}
+		const response = await fetch(request.url, init);
 		if (!response.ok) {
 			const data = (await response.json().catch(() => ({}))) as { error?: string };
 			throw new Error(data.error || response.statusText || `HTTP ${response.status}`);
 		}
 		return response;
 	};
+}
+
+// ── the undo window ────────────────────────────────────────────────────
+//
+// An undo is an offer, not a right: the world may have moved on. Two bounds,
+// both enforced before the inverse request is sent:
+//
+//   1. a deadline (`UNDO_WINDOW_MS`), so a toast left on screen while the
+//      operator did something else cannot be pressed into reverting a much
+//      later state;
+//   2. for a mode change, a freshness check against the mode on disk
+//      (`undoModeStale`), because "restore the old mode" is only correct if the
+//      mode we set is still the current one.
+//
+// Both produce an ordinary failed outcome with a message. Nothing is forced
+// through, and nothing is silently skipped.
+
+/**
+ * How long an undo offer stays valid. The toast lives exactly this long: an
+ * offer you cannot reach is not an offer, so `UNDO_TOAST_MS` in the toast layer
+ * is pinned to this number by a test rather than by a second hard-coded 30 000.
+ */
+export const UNDO_WINDOW_MS = 30_000;
+
+export interface UndoDeadline {
+	/** Epoch milliseconds after which the offer is void. */
+	expiresAt: number;
+}
+
+/** Start the window for an action that has just completed. */
+export function undoDeadline(now: number = Date.now()): UndoDeadline {
+	return { expiresAt: now + UNDO_WINDOW_MS };
+}
+
+/** True once the offer is no longer honest to execute. */
+export function undoHasExpired(deadline: UndoDeadline, now: number = Date.now()): boolean {
+	return now > deadline.expiresAt;
+}
+
+/**
+ * Wrap an inverse in its deadline: inside the window it runs, after it the call
+ * is refused with `undo.expired` and the engine is never contacted.
+ *
+ * `now` is injectable so expiry is testable without fake timers on module
+ * state.
+ */
+export function boundedUndo(
+	deadline: UndoDeadline,
+	run: () => Promise<UndoOutcome>,
+	now: () => number = Date.now
+): () => Promise<UndoOutcome> {
+	return async () => {
+		if (undoHasExpired(deadline, now())) {
+			return { ok: false, message: i18n.t('undo.expired') };
+		}
+		return run();
+	};
+}
+
+/**
+ * The freshness of a mode-change undo, checked against the mode on disk now.
+ *
+ * `current` means the mode we set is still in place and replaying the previous
+ * one is a true inverse. `changed` means somebody changed it again — restoring
+ * the older mode would silently revert *their* work, which is exactly the "does
+ * the wrong thing" failure an undo must not have. `unreadable` means the page
+ * could not tell (the stat failed, the file went away): guessing is not better
+ * than refusing.
+ */
+export type ModeUndoCheck = 'current' | 'changed' | 'unreadable';
+
+/**
+ * Compare the mode on disk with the one the page set.
+ *
+ * Both arguments are octal mode strings (`"0755"`). Unparseable input is
+ * `unreadable` rather than a mismatch: the caller has to say so, not pretend the
+ * mode moved.
+ */
+export function modeUndoCheck(current: string, applied: string): ModeUndoCheck {
+	const now = octalValue(current);
+	const was = octalValue(applied);
+	if (now === null || was === null) return 'unreadable';
+	return now === was ? 'current' : 'changed';
+}
+
+/** Convenience predicate: anything but `current` blocks the undo. */
+export function undoModeStale(current: string, applied: string): boolean {
+	return modeUndoCheck(current, applied) !== 'current';
+}
+
+/** Parse an octal mode string; `null` when it is not one. */
+function octalValue(text: string): number | null {
+	const trimmed = text.trim();
+	if (!/^[0-7]{1,6}$/.test(trimmed)) return null;
+	return parseInt(trimmed, 8);
 }

@@ -39,6 +39,15 @@
 		contentUrl: (entry: FileEntry) => string;
 		onOpen: (entry: FileEntry) => void;
 		onToggleSelected: (name: string) => void;
+		/**
+		 * Right-click (and its keyboard equivalents, see `onMenuKey`) on a tile.
+		 * The page owns the menu; the tile only reports which entry it was on, so
+		 * the grid never grows a second action vocabulary next to the list's.
+		 * Optional: the grid renders without a menu where no page supplies one.
+		 */
+		onContextMenu?: (event: MouseEvent, entry: FileEntry) => void;
+		/** ContextMenu key / Shift+F10 on a focused tile. */
+		onMenuKey?: (event: KeyboardEvent, entry: FileEntry) => void;
 		onDragStart: (event: DragEvent, entry: FileEntry) => void;
 		onDragEnd: () => void;
 		onDragOver: (event: DragEvent, entry: FileEntry) => void;
@@ -57,6 +66,8 @@
 		contentUrl,
 		onOpen,
 		onToggleSelected,
+		onContextMenu,
+		onMenuKey,
 		onDragStart,
 		onDragEnd,
 		onDragOver,
@@ -117,6 +128,8 @@
 					aria-label={i18n.t('files.openEntryAria', { name: entry.name })}
 					draggable={canMove}
 					onclick={() => onOpen(entry)}
+					oncontextmenu={(event) => onContextMenu?.(event, entry)}
+					onkeydown={(event) => onMenuKey?.(event, entry)}
 					ondragstart={(event) => onDragStart(event, entry)}
 					ondragend={onDragEnd}
 					ondragover={(event) => onDragOver(event, entry)}

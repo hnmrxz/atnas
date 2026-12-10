@@ -26,6 +26,15 @@
 	 * so the markers this gallery shows are correct after a reload, not only in
 	 * the visit that watched the install. A card whose template no app references
 	 * carries the neutral "link unknown" state.
+	 *
+	 * "Update from template" needs one more piece of proof: the same record must
+	 * carry `template_params`, the resolved parameter map the install rendered.
+	 * Both are written by `apps.template.install` and read back by `apps.list`.
+	 * Without the parameter map an update could only re-render the template's
+	 * current defaults, which would silently reset the app's host ports and bind
+	 * paths — so such an app is marked installed but not updatable, and the card
+	 * says why. The button emits the app name only; the page owns the
+	 * `apps.template.update` RPC and the engine owns every refusal.
 	 */
 	import { onDestroy } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -44,11 +53,14 @@
 		knownCategoryKey,
 		localized,
 		matchInstalledApps,
+		matchUpdatableApps,
+		templateUpdatePreview,
 		type AppTemplate,
 		type InstalledAppRef,
 		type TemplateInstallRecord,
 		type TemplateLibraryState,
 		type TemplateLibraryUnavailableReason,
+		type TemplateUpdatePreview,
 	} from '$lib/app-templates';
 
 	interface Props {
@@ -64,7 +76,8 @@
 		disabled?: boolean;
 		/** The engine's app records from `apps.list` — the source of truth for
 		 *  both "this app exists" and "this app came from template T"
-		 *  (`template_id`). The page passes its `App[]` straight through. */
+		 *  (`template_id`), and (with `template_params`) for "this app can be
+		 *  updated from T". The page passes its `App[]` straight through. */
 		installedApps?: InstalledAppRef[];
 		/** Template→app links seen in `apps.template.install` results. Only a
 		 *  compatibility fallback for an engine whose app record has no
@@ -73,6 +86,16 @@
 		installRecords?: TemplateInstallRecord[];
 		/** Reveal one app in the page's installed list (scroll + filter). */
 		onRevealApp?: (name: string) => void;
+		/** Re-deploy one app from its template (`apps.template.update`). The page
+		 *  owns the RPC; the gallery only names the app, so it stays free of
+		 *  transport concerns. */
+		onUpdate?: (appName: string) => void;
+		/** App name whose update is running, so its button cannot be clicked
+		 *  twice. */
+		updating?: string | null;
+		/** The engine's refusal message per app, kept on the card so the exact
+		 *  text (which names the offending parameter) is readable. */
+		updateErrors?: Record<string, string>;
 		/** Seeds the search field (deep link, SSR test). Initial value only. */
 		initialQuery?: string;
 	}
@@ -86,6 +109,9 @@
 		installedApps = [],
 		installRecords = [],
 		onRevealApp,
+		onUpdate,
+		updating = null,
+		updateErrors = {},
 		initialQuery = '',
 	}: Props = $props();
 
@@ -122,6 +148,29 @@
 		for (const template of templates) {
 			const state = matchInstalledApps(template.id, installedApps, installRecords);
 			if (state.kind === 'installed') map.set(template.id, state.apps);
+		}
+		return map;
+	});
+	/**
+	 * Per template id, the apps whose install recorded its parameters — the only
+	 * apps that may be re-rendered safely. `templateUpdatePreview` is null for
+	 * everything else, so an app linked by an older engine (id, no params) never
+	 * gets an update button: re-rendering it would substitute the template's
+	 * defaults and silently move the app's ports and data.
+	 */
+	const updatableByTemplate = $derived.by(() => {
+		const map = new Map<string, TemplateUpdatePreview[]>();
+		// `installRecords` is a fallback for the installed MARKER only; an update
+		// needs the persisted parameter map on the app record itself.
+		for (const template of templates) {
+			const previews: TemplateUpdatePreview[] = [];
+			for (const name of matchUpdatableApps(template.id, installedApps)) {
+				const app = installedApps.find((candidate) => (candidate.name ?? '').trim() === name);
+				if (!app) continue;
+				const preview = templateUpdatePreview(template, app);
+				if (preview) previews.push(preview);
+			}
+			if (previews.length > 0) map.set(template.id, previews);
 		}
 		return map;
 	});
@@ -281,6 +330,7 @@
 						<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
 							{#each group.templates as template (template.id)}
 								{@const installed = installedByTemplate.get(template.id) ?? []}
+								{@const updatable = updatableByTemplate.get(template.id) ?? []}
 								<Card class="h-full {template.valid ? '' : 'border-destructive/50'}">
 									<CardContent class="flex h-full flex-col pt-4">
 										<div class="flex items-start justify-between gap-2">
@@ -332,6 +382,81 @@
 													{/each}
 												</ul>
 											</div>
+										{/if}
+
+										<!-- Update from template. This exists because the engine now
+										     persists the parameters an install used: the update re-renders
+										     THOSE, so the app's host ports and bind paths are reproduced
+										     rather than reset to the template's defaults. It is offered
+										     only for an app whose record proves that (id + parameters);
+										     `updateUnavailable` explains every other installed app, so
+										     the missing button is never a mystery. -->
+										{#each updatable as preview (preview.app)}
+											<div class="mt-2 rounded-md border border-border p-2">
+												<p class="text-xs font-medium">
+													{i18n.t('apps.templates.updateStoredParams')}
+													<span class="font-mono">· {preview.app}</span>
+												</p>
+												{#if preview.params.length === 0}
+													<p class="mt-1 text-xs text-muted-foreground">
+														{i18n.t('apps.templates.updateNoParams')}
+													</p>
+												{:else}
+													<ul class="mt-1 space-y-0.5 text-xs">
+														{#each preview.params as row (row.id)}
+															<li class={row.known ? 'text-muted-foreground' : 'text-destructive'}>
+																<span class="font-medium">
+																	{localized(row.label, i18n.locale) || row.id}
+																</span>
+																<span class="text-muted-foreground">=</span>
+																<span class="font-mono">{row.value}</span>
+																{#if !row.known}
+																	<span>— {i18n.t('apps.templates.updateUnknownParam')}</span>
+																{/if}
+															</li>
+														{/each}
+													</ul>
+												{/if}
+												{#if preview.drift.kind === 'changed'}
+													<p class="mt-1 text-xs font-medium">
+														{i18n.t('apps.templates.updateVersionChanged', {
+															current: preview.drift.current,
+															stored: preview.drift.stored,
+														})}
+													</p>
+												{:else if preview.drift.kind === 'unknown'}
+													<p class="mt-1 text-xs text-muted-foreground">
+														{i18n.t('apps.templates.updateVersionUnknown')}
+													</p>
+												{/if}
+												{#if updateErrors[preview.app]}
+													<!-- The engine is the authority on whether the stored map still
+													     validates; its message names the parameter, so it is shown
+													     verbatim rather than paraphrased. -->
+													<p class="mt-1 text-xs text-destructive">
+														{i18n.t('apps.templates.updateRefused', {
+															error: updateErrors[preview.app],
+														})}
+													</p>
+												{/if}
+												<div class="mt-2 flex justify-end">
+													<Button
+														size="xs"
+														variant="outline"
+														disabled={disabled || updating === preview.app}
+														onclick={() => onUpdate?.(preview.app)}
+													>
+														{updating === preview.app
+															? i18n.t('apps.templates.updating')
+															: i18n.t('apps.templates.update')}
+													</Button>
+												</div>
+											</div>
+										{/each}
+										{#if onUpdate && installed.length > updatable.length && installed.length > 0}
+											<p class="mt-2 text-xs text-muted-foreground">
+												{i18n.t('apps.templates.updateUnavailable')}
+											</p>
 										{/if}
 
 										<div class="mt-auto flex flex-wrap items-center justify-end gap-2 pt-3">

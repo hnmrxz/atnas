@@ -636,19 +636,27 @@ fn app_name_is_validated() {
 
 // ── Template linkage handed to the apps layer ─────────────────────────
 //
-// `install()` cannot run here (it deploys through Docker), but the two things it
-// controls are pure: the request it builds for `compose_install`, and the id it
-// reports back. Both must be the same `prepared.template_id`, otherwise the
-// install result and the app record the store matches on would disagree.
+// `install()` cannot run here (it deploys through Docker), but the things it
+// controls are pure: the request it builds for `compose_install`, and the id,
+// version and parameters it reports back. All of them must describe the SAME
+// install, otherwise the install result, the deployed document and the app
+// record the store matches on could disagree.
 #[test]
-fn install_request_and_result_carry_the_same_template_id() {
+fn install_request_and_result_carry_the_same_template_link() {
     let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
     let prepared = prepare(&template, "my-sample", &BTreeMap::new()).expect("renders");
 
-    // This is the seam where the id used to be dropped: the request handed to
-    // the deploy pipeline now carries it.
+    // This is the seam where the link used to be dropped: the request handed to
+    // the deploy pipeline now carries the id, the template version and the
+    // resolved parameters the document was rendered from.
     let request = compose_install_request(
         &prepared.template_id,
+        template
+            .metadata
+            .as_ref()
+            .expect("template metadata")
+            .version,
+        &prepared.params,
         &prepared.name,
         prepared.compose.clone(),
     );
@@ -659,17 +667,29 @@ fn install_request_and_result_carry_the_same_template_id() {
         Some(prepared.template_id.as_str()),
         "the deploy request must carry the template id"
     );
+    assert_eq!(
+        request.template_version,
+        Some(1),
+        "the deploy request must carry the template version it rendered"
+    );
+    assert_eq!(
+        request.template_params.as_ref().expect("params carried"),
+        &prepared.params,
+        "the deploy request must carry the parameters the document was rendered from"
+    );
     // The historical fields stay at their historical values.
     assert!(request.env_file.is_none());
     assert!(request.registry_credential_ids.is_none());
 
-    // The result reports the same id (it is `prepared.template_id`), and an
-    // `App` record carrying it — as `apps.list` returns it once the engine has
-    // persisted the link — deserializes to the same value. So "installed from
-    // this template" cannot drift between the result and the app.
+    // The result reports the same link, and an `App` record carrying it — as
+    // `apps.list` returns it once the engine has persisted the link —
+    // deserializes to the same values. So "installed from this template, with
+    // these parameters" cannot drift between the result and the app.
     let result = InstallTemplateResult {
         name: prepared.name.clone(),
         template_id: prepared.template_id.clone(),
+        template_version: 1,
+        params: prepared.params.clone(),
         compose: prepared.compose.clone(),
         provisioning: None,
     };
@@ -681,6 +701,8 @@ fn install_request_and_result_carry_the_same_template_id() {
         "created": "",
         "kind": "compose",
         "template_id": request.template_id,
+        "template_version": request.template_version,
+        "template_params": request.template_params,
     }))
     .expect("app record deserializes");
     assert_eq!(
@@ -688,6 +710,300 @@ fn install_request_and_result_carry_the_same_template_id() {
         Some(result.template_id.as_str()),
         "the app the store lists carries the id the install reported"
     );
+    assert_eq!(
+        app.template_params.as_ref().expect("params persisted"),
+        &result.params,
+        "the app the store lists carries the parameters the install actually used"
+    );
+}
+
+// ── Update from template ──────────────────────────────────────────────
+//
+// `update()` needs an `AppState` (and therefore Docker), but everything it
+// decides is pure: reading the persisted link, judging the stored parameters
+// against the template as it is now, and rendering the document it will deploy.
+// These tests pin those decisions — above all that the deployed ports and paths
+// come from the STORED parameters, never from the template's defaults, which is
+// the whole reason the update path exists instead of re-running install.
+
+/// The parameters an install of the sample template would have recorded, with
+/// non-default port and data path on purpose.
+fn stored_sample_params() -> BTreeMap<String, Value> {
+    values(&[
+        ("http_port", json!(18096)),
+        ("data_dir", json!("/fs/tank/app-sample/sample")),
+        ("tz", json!("Europe/Berlin")),
+        ("gpu", json!(false)),
+    ])
+}
+
+fn stored_link(version: Option<u32>, params: BTreeMap<String, Value>) -> StoredTemplateLink {
+    StoredTemplateLink {
+        template_id: "sample".to_string(),
+        version,
+        params,
+    }
+}
+
+#[test]
+fn update_renders_the_stored_port_and_path_not_the_template_defaults() {
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    // What the defaults would deploy: 8096 and /appdata/sample.
+    let defaults = prepare(&template, "my-sample", &BTreeMap::new()).expect("renders defaults");
+    assert!(
+        defaults.compose.contains("\"8096:8096\""),
+        "{}",
+        defaults.compose
+    );
+    assert!(
+        defaults.compose.contains("/appdata/sample:/config"),
+        "{}",
+        defaults.compose
+    );
+
+    let prepared = prepare_update(
+        &template,
+        "my-sample",
+        &stored_link(Some(1), stored_sample_params()),
+    )
+    .expect("stored parameters re-render");
+    assert!(
+        prepared.compose.contains("\"18096:8096\""),
+        "the stored host port must be deployed, not the template default:\n{}",
+        prepared.compose
+    );
+    assert!(
+        prepared
+            .compose
+            .contains("/fs/tank/app-sample/sample:/config"),
+        "the stored bind path must be deployed, not the template default:\n{}",
+        prepared.compose
+    );
+    assert!(
+        !prepared.compose.contains("\"8096:8096\""),
+        "the default port leaked into the update:\n{}",
+        prepared.compose
+    );
+    assert!(
+        !prepared.compose.contains("/appdata/sample"),
+        "the default path leaked into the update:\n{}",
+        prepared.compose
+    );
+    assert_eq!(prepared.ports, vec![18096]);
+    assert_eq!(
+        prepared.params.get("http_port"),
+        Some(&json!(18096)),
+        "the parameters reported are the stored ones"
+    );
+    assert_eq!(prepared.params.get("tz"), Some(&json!("Europe/Berlin")));
+    assert!(!prepared.version_changed);
+    assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
+}
+
+#[test]
+fn update_reports_a_template_version_change_but_keeps_the_stored_values() {
+    let mut metadata = sample_metadata("sample");
+    metadata["version"] = json!(2);
+    let template = loaded(&metadata, SAMPLE_COMPOSE);
+
+    let prepared = prepare_update(
+        &template,
+        "my-sample",
+        &stored_link(Some(1), stored_sample_params()),
+    )
+    .expect("a version bump alone does not block the update");
+    assert!(prepared.version_changed);
+    assert_eq!(prepared.stored_template_version, Some(1));
+    assert_eq!(prepared.template_version, 2);
+    assert_eq!(prepared.warnings.len(), 1, "{:?}", prepared.warnings);
+    assert!(
+        prepared.warnings[0].contains("now version 2"),
+        "{}",
+        prepared.warnings[0]
+    );
+    assert!(
+        prepared.warnings[0].contains("installed from version 1"),
+        "{}",
+        prepared.warnings[0]
+    );
+    // The warning is informational: the stored values still deploy.
+    assert!(
+        prepared.compose.contains("18096:8096"),
+        "{}",
+        prepared.compose
+    );
+}
+
+#[test]
+fn update_warns_when_the_recorded_version_is_unknown() {
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    let prepared = prepare_update(
+        &template,
+        "my-sample",
+        &stored_link(None, stored_sample_params()),
+    )
+    .expect("renders");
+    assert!(!prepared.version_changed);
+    assert!(
+        prepared.warnings[0].contains("was not recorded"),
+        "{}",
+        prepared.warnings[0]
+    );
+}
+
+#[test]
+fn update_refuses_a_stored_parameter_the_template_no_longer_declares() {
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    let mut params = stored_sample_params();
+    params.insert("old_knob".to_string(), json!("legacy"));
+    let problems = prepare_update(&template, "my-sample", &stored_link(Some(1), params))
+        .expect_err("a removed parameter is a refusal, not a silent drop");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("'old_knob'"),
+        "the refusal must name the parameter: {}",
+        problems[0]
+    );
+    assert!(problems[0].contains("no longer exists"), "{}", problems[0]);
+}
+
+#[test]
+fn update_refuses_a_now_required_parameter_that_was_not_stored() {
+    // The template gained a required parameter after the install; there is no
+    // recorded value, and inventing the default would silently change the app.
+    let mut metadata = sample_metadata("sample");
+    metadata["params"][2]["required"] = json!(true);
+    let template = loaded(&metadata, SAMPLE_COMPOSE);
+    let mut params = stored_sample_params();
+    params.remove("tz");
+
+    let problems = prepare_update(&template, "my-sample", &stored_link(Some(2), params))
+        .expect_err("a missing required parameter is a refusal");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("'tz'"), "{}", problems[0]);
+    assert!(problems[0].contains("did not store"), "{}", problems[0]);
+}
+
+#[test]
+fn update_refuses_when_a_port_or_path_parameter_was_not_stored() {
+    // The dangerous fallback: a host port with no recorded value would be
+    // rendered from the template's default and move the app.
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    let mut params = stored_sample_params();
+    params.remove("http_port");
+    let problems = prepare_update(&template, "my-sample", &stored_link(Some(1), params))
+        .expect_err("a missing port parameter is a refusal");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("'http_port'"), "{}", problems[0]);
+    assert!(
+        problems[0].contains("chooses a host port"),
+        "{}",
+        problems[0]
+    );
+
+    // `data_dir` is an optional parameter in this copy, so the volume-specific
+    // refusal (rather than the generic "required" one) is what fires.
+    let mut metadata = sample_metadata("sample");
+    metadata["params"][0]["required"] = json!(false);
+    let template = loaded(&metadata, SAMPLE_COMPOSE);
+    let mut params = stored_sample_params();
+    params.remove("data_dir");
+    let problems = prepare_update(&template, "my-sample", &stored_link(Some(1), params))
+        .expect_err("a missing bind-path parameter is a refusal");
+    assert!(problems[0].contains("'data_dir'"), "{}", problems[0]);
+    assert!(
+        problems[0].contains("chooses a host path"),
+        "{}",
+        problems[0]
+    );
+}
+
+#[test]
+fn update_refuses_a_stored_value_the_current_template_would_now_reject() {
+    // A tightened constraint is a version change that makes the stored map
+    // invalid; the refusal comes from the same validator an install uses and
+    // names the parameter.
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    let mut params = stored_sample_params();
+    params.insert("http_port".to_string(), json!(70000));
+    let problems = prepare_update(&template, "my-sample", &stored_link(Some(1), params))
+        .expect_err("out of range port refused");
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("'http_port'")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn update_refuses_an_app_with_no_template_link() {
+    let error = stored_template_link("plex", None, None, None).expect_err("no link");
+    assert!(
+        error.contains("'plex'") && error.contains("not installed from an app template"),
+        "{error}"
+    );
+}
+
+#[test]
+fn update_refuses_a_link_that_recorded_no_parameters() {
+    // The record the previous build writes: template_id, no parameters. It is
+    // linked, but re-rendering it would fall back to the defaults, so it is NOT
+    // updatable and the message says what to do.
+    let error = stored_template_link("plex", Some("jellyfin"), Some(1), None)
+        .expect_err("no recorded parameters");
+    assert!(error.contains("'plex'"), "{error}");
+    assert!(error.contains("'jellyfin'"), "{error}");
+    assert!(error.contains("reinstall it from the template"), "{error}");
+}
+
+#[test]
+fn an_empty_stored_parameter_map_is_a_record_not_a_missing_one() {
+    // A template with no parameters legitimately records `{}`. That is
+    // updatable; only an absent map is not.
+    let empty = BTreeMap::new();
+    let link = stored_template_link("plain", Some("plain"), Some(1), Some(&empty))
+        .expect("an empty map is a recorded install");
+    assert!(link.params.is_empty());
+    assert_eq!(link.template_id, "plain");
+
+    let metadata = {
+        let mut metadata = sample_metadata("plain");
+        metadata["params"] = json!([]);
+        metadata["ports"] = json!([]);
+        metadata["volumes"] = json!([]);
+        metadata
+    };
+    let template = loaded(
+        &metadata,
+        "services:\n  plain:\n    image: example/plain:1\n",
+    );
+    let prepared = prepare_update(&template, "plain", &link).expect("renders with no parameters");
+    assert!(prepared.compose.contains("example/plain:1"));
+    assert!(prepared.params.is_empty());
+    assert!(prepared.ports.is_empty());
+}
+
+#[tokio::test]
+async fn update_refuses_a_template_that_is_no_longer_in_the_library() {
+    let fixture = Fixture::new();
+    // The library on this appliance does not have the recorded template at all.
+    let library = fixture.load().await;
+    let link = stored_link(Some(1), stored_sample_params());
+    let error =
+        template_for_update(&library, "my-sample", &link).expect_err("the template is gone");
+    assert!(error.contains("'my-sample'"), "{error}");
+    assert!(error.contains("'sample'"), "{error}");
+    assert!(
+        error.contains("no longer in the template library"),
+        "{error}"
+    );
+
+    // ... and when it is there, the same function returns it.
+    fixture.write("sample", &sample_metadata("sample"), SAMPLE_COMPOSE);
+    let library = fixture.load().await;
+    let template = template_for_update(&library, "my-sample", &link).expect("found");
+    assert_eq!(template.id(), "sample");
 }
 
 #[test]

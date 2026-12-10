@@ -14,20 +14,26 @@ import {
 	loadTemplateLibrary,
 	localized,
 	matchInstalledApps,
+	matchUpdatableApps,
 	normalizeTemplate,
 	normalizeTemplateDetail,
 	renderComposePreview,
 	seedParamValues,
 	serializeTemplateParams,
+	storedTemplateParams,
 	suggestInstanceName,
 	summarizeTemplatePorts,
 	summarizeTemplateVolumes,
 	templateMatchesQuery,
 	templateSearchHaystack,
+	templateUpdatePreview,
+	templateVersionDrift,
 	unresolvedComposePlaceholders,
 	validateParam,
 	validateTemplateParams,
+	isUpdatableFromTemplate,
 	type AppTemplate,
+	type InstalledAppRef,
 	type TemplateInstallRecord,
 	type TemplateParam,
 } from './app-templates';
@@ -1024,5 +1030,153 @@ describe('installed matching predicate', () => {
 			kind: 'unknown',
 			apps: [],
 		});
+	});
+});
+
+// ── Update from template ─────────────────────────────────────────────────
+//
+// The update action is only safe because the engine persists the parameters an
+// install used. These tests pin the three pure decisions the card makes: which
+// apps may be updated at all (id AND recorded parameters), how the recorded
+// parameters are shown, and how a template-version drift is shaped. Whether the
+// engine accepts the stored map is its own answer — the card shows that message
+// verbatim rather than guessing.
+describe('update from template', () => {
+	/** An app installed from `jellyfin` that recorded what it used. */
+	const updatable: InstalledAppRef = {
+		name: 'jellyfin',
+		template_id: 'jellyfin',
+		template_version: 1,
+		template_params: { http_port: 18096, data_dir: '/fs/tank/jellyfin' },
+	};
+
+	it('requires both the persisted link and the recorded parameters', () => {
+		expect(isUpdatableFromTemplate(updatable)).toBe(true);
+		// A hand-written compose app: no link.
+		expect(isUpdatableFromTemplate({ name: 'hand-written', template_id: null })).toBe(false);
+		// The previous build's record: linked, but it never stored the parameters.
+		// Re-rendering this would fall back to the template's defaults, so it is
+		// NOT updatable.
+		expect(
+			isUpdatableFromTemplate({ name: 'jellyfin', template_id: 'jellyfin' }),
+		).toBe(false);
+		expect(
+			isUpdatableFromTemplate({
+				name: 'jellyfin',
+				template_id: 'jellyfin',
+				template_params: null,
+			}),
+		).toBe(false);
+		// A malformed map is not evidence either.
+		expect(
+			isUpdatableFromTemplate({
+				name: 'jellyfin',
+				template_id: 'jellyfin',
+				template_params: [] as unknown as Record<string, unknown>,
+			}),
+		).toBe(false);
+		// A blank id/name proves nothing.
+		expect(isUpdatableFromTemplate({ name: 'x', template_id: '  ', template_params: {} })).toBe(
+			false,
+		);
+		expect(isUpdatableFromTemplate({ name: '', template_id: 'jellyfin', template_params: {} })).toBe(
+			false,
+		);
+		expect(isUpdatableFromTemplate(null)).toBe(false);
+	});
+
+	it('treats an empty parameter object as a recorded install', () => {
+		// A template with no parameters legitimately records `{}`. Only an absent
+		// map means "not recorded".
+		expect(
+			isUpdatableFromTemplate({ name: 'plain', template_id: 'plain', template_params: {} }),
+		).toBe(true);
+	});
+
+	it('matches updatable apps per template, ignoring everything else', () => {
+		const list: InstalledAppRef[] = [
+			updatable,
+			{ name: 'jellyfin-kids', template_id: 'jellyfin', template_params: { http_port: 18097 } },
+			{ name: 'jellyfin-legacy', template_id: 'jellyfin' },
+			{ name: 'immich', template_id: 'immich', template_params: {} },
+			{ name: 'hand-written', template_id: null },
+		];
+		expect(matchUpdatableApps('jellyfin', list)).toEqual(['jellyfin', 'jellyfin-kids']);
+		expect(matchUpdatableApps('immich', list)).toEqual(['immich']);
+		expect(matchUpdatableApps('nope', list)).toEqual([]);
+		expect(matchUpdatableApps('', list)).toEqual([]);
+		expect(matchUpdatableApps('jellyfin', [])).toEqual([]);
+	});
+
+	it('shows the recorded parameters with the template label and the deployed value', () => {
+		const jellyfin = template({
+			id: 'jellyfin',
+			params: [
+				param({ id: 'http_port', kind: 'port', label: text('Web UI port', '网页端口') }),
+				param({ id: 'data_dir', kind: 'filesystem_path' }),
+			],
+		});
+		const rows = storedTemplateParams(jellyfin, updatable.template_params);
+		expect(rows.map((row) => row.id)).toEqual(['data_dir', 'http_port']);
+		expect(rows[1].label).toEqual(text('Web UI port', '网页端口'));
+		expect(rows[1].value).toBe('18096');
+		expect(rows[0].value).toBe('/fs/tank/jellyfin');
+		// A boolean is shown the way the compose document received it.
+		expect(storedTemplateParams(jellyfin, { gpu: true } as Record<string, unknown>)[0].value).toBe(
+			'true',
+		);
+	});
+
+	it('keeps a recorded parameter the template dropped, flagged as unknown', () => {
+		// Dropping the row would hide the exact reason the engine refuses; the row
+		// stays, in the warning style, and the engine's message names it too.
+		const jellyfin = template({ id: 'jellyfin', params: [param({ id: 'http_port', kind: 'port' })] });
+		const rows = storedTemplateParams(jellyfin, { http_port: 1, old_knob: 'legacy' });
+		const unknown = rows.find((row) => row.id === 'old_knob');
+		expect(unknown?.known).toBe(false);
+		expect(unknown?.label).toEqual(text('old_knob', 'old_knob'));
+		expect(rows.find((row) => row.id === 'http_port')?.known).toBe(true);
+	});
+
+	it('shapes a version change as a warning, never as sameness', () => {
+		expect(templateVersionDrift({ version: '2' }, updatable)).toEqual({
+			kind: 'changed',
+			stored: 1,
+			current: 2,
+		});
+		expect(templateVersionDrift({ version: '1' }, updatable)).toEqual({
+			kind: 'same',
+			stored: 1,
+			current: 1,
+		});
+		// No recorded version (an older record, still updatable when it has params).
+		expect(templateVersionDrift({ version: '2' }, { name: 'x', template_id: 'x' })).toEqual({
+			kind: 'unknown',
+			stored: null,
+			current: 2,
+		});
+		// A template version the UI cannot read: say nothing rather than invent it.
+		expect(templateVersionDrift({ version: 'nightly' }, updatable)).toEqual({
+			kind: 'unreadable',
+			stored: 1,
+			current: null,
+		});
+	});
+
+	it('builds the card preview only for an updatable app', () => {
+		const jellyfin = template({
+			id: 'jellyfin',
+			version: '2',
+			params: [param({ id: 'http_port', kind: 'port' })],
+		});
+		const preview = templateUpdatePreview(jellyfin, updatable);
+		expect(preview?.app).toBe('jellyfin');
+		expect(preview?.params.map((row) => row.id)).toEqual(['data_dir', 'http_port']);
+		expect(preview?.drift.kind).toBe('changed');
+		// Not updatable -> no preview at all, so the gallery cannot render a
+		// button for an app whose re-render would reset its configuration.
+		expect(
+			templateUpdatePreview(jellyfin, { name: 'jellyfin', template_id: 'jellyfin' }),
+		).toBeNull();
 	});
 });

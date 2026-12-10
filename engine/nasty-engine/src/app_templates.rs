@@ -315,6 +315,12 @@ pub(crate) struct InstallTemplateResult {
     pub name: String,
     /// Template it came from.
     pub template_id: String,
+    /// Template revision (`TemplateMetadata.version`) that was installed.
+    pub template_version: u32,
+    /// The resolved parameter map the compose document was rendered from.
+    /// Persisted with the app, and returned so the caller can show exactly what
+    /// was used.
+    pub params: BTreeMap<String, Value>,
     /// The exact compose document handed to the deploy pipeline. This is what
     /// the UI shows as "what got deployed" — it is not re-rendered on read.
     pub compose: String,
@@ -323,6 +329,42 @@ pub(crate) struct InstallTemplateResult {
     /// retention rule the install actually bound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provisioning: Option<ProvisionedStorage>,
+}
+
+/// Params of `apps.template.update`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TemplateUpdateRequest {
+    /// Name of the installed app to re-deploy.
+    pub name: String,
+}
+
+/// Result of `apps.template.update`.
+///
+/// Diff-friendly on purpose: the caller gets the parameters that were used, the
+/// versions on both sides, and one warning line per drift, instead of having to
+/// read the deployed compose document to find out what changed.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub(crate) struct UpdateTemplateResult {
+    /// Name of the app that was re-deployed.
+    pub name: String,
+    /// Template it was re-rendered from.
+    pub template_id: String,
+    /// The template revision in the library that was used now.
+    pub template_version: u32,
+    /// Revision recorded when the app was installed, when the record has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_template_version: Option<u32>,
+    /// True when the library's revision differs from the recorded one.
+    pub version_changed: bool,
+    /// One line per thing the operator should read before assuming the update
+    /// was a no-op (a version bump, an unrecorded version).
+    pub warnings: Vec<String>,
+    /// The parameter values the template was re-rendered with — the stored
+    /// install parameters, never the template's defaults.
+    pub params: BTreeMap<String, Value>,
+    /// The exact compose document handed to the deploy pipeline.
+    pub compose: String,
 }
 
 /// The storage an install provisioned, exactly as it ended up on disk.
@@ -902,6 +944,234 @@ pub(crate) fn prepare(
         devices: device_sources(&rendered),
         ports,
         params,
+    })
+}
+
+// ── Update-from-template (pure preparation) ───────────────────────────
+
+/// The official-template link an install persisted, as the update path reads it
+/// back from the app record (`App.template_id` / `template_version` /
+/// `template_params`).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StoredTemplateLink {
+    pub template_id: String,
+    /// Revision the install recorded, when the record has one.
+    pub version: Option<u32>,
+    /// The resolved parameter map the deployed compose document was rendered
+    /// from. Never empty-by-omission: an absent map is a refusal, not defaults.
+    pub params: BTreeMap<String, Value>,
+}
+
+/// Read the template link off an app record, or explain why the app cannot be
+/// updated from a template.
+///
+/// Pure, so every refusal case is unit-testable without a Docker daemon. The
+/// distinction that matters: a *link without parameters* is not an unlinked app
+/// (the store still proves where it came from) but it is not updatable either —
+/// re-rendering it would have to fall back to the template's defaults, which is
+/// exactly the silent reconfiguration that makes an update button worse than no
+/// button.
+pub(crate) fn stored_template_link(
+    app_name: &str,
+    template_id: Option<&str>,
+    template_version: Option<u32>,
+    template_params: Option<&BTreeMap<String, Value>>,
+) -> Result<StoredTemplateLink, String> {
+    let Some(template_id) = template_id.map(str::trim).filter(|id| !id.is_empty()) else {
+        return Err(format!(
+            "app '{app_name}' was not installed from an app template, so there is nothing to update it from"
+        ));
+    };
+    let Some(params) = template_params else {
+        return Err(format!(
+            "app '{app_name}' was installed from app template '{template_id}', but the parameters that install used were not recorded (the app predates update-from-template); reinstall it from the template to make it updatable"
+        ));
+    };
+    Ok(StoredTemplateLink {
+        template_id: template_id.to_string(),
+        version: template_version,
+        params: params.clone(),
+    })
+}
+
+/// The template an update will re-render, or the refusal that names the app and
+/// the template it is missing.
+///
+/// Pure, so the "the template was removed from the library" case is unit
+/// testable without an `AppState`: the refusal is part of the contract, not an
+/// implementation detail of the RPC.
+pub(crate) fn template_for_update<'a>(
+    library: &'a TemplateLibrary,
+    app_name: &str,
+    link: &StoredTemplateLink,
+) -> Result<&'a LoadedTemplate, String> {
+    library.find(&link.template_id).ok_or_else(|| {
+        format!(
+            "app '{app_name}' was installed from app template '{}', which is no longer in the template library; it cannot be updated from a template",
+            link.template_id
+        )
+    })
+}
+
+/// Everything `apps.template.update` decides before any Docker work happens.
+#[derive(Debug, Clone)]
+pub(crate) struct PreparedUpdate {
+    pub name: String,
+    pub template_id: String,
+    /// Revision in the library that is being deployed now.
+    pub template_version: u32,
+    pub stored_template_version: Option<u32>,
+    pub version_changed: bool,
+    /// Drift the operator should see (a version bump, an unrecorded version).
+    pub warnings: Vec<String>,
+    /// The resolved parameters rendered — the STORED values.
+    pub params: BTreeMap<String, Value>,
+    /// The rendered compose body — exactly what the deploy pipeline receives.
+    pub compose: String,
+    pub ports: Vec<u16>,
+    pub devices: Vec<String>,
+}
+
+/// Everything wrong with a stored parameter map, judged against the template as
+/// it is NOW. Every finding names the parameter.
+///
+/// This is the check that turns "the template changed" into an explicit refusal
+/// instead of a silently different deployment:
+///
+///   * a stored parameter the template no longer declares would have to be
+///     dropped — refuse and name it;
+///   * a required parameter the record does not have cannot be invented — refuse
+///     and name it;
+///   * a parameter that chooses a host PORT or a host PATH must be present for
+///     the same reason: falling back to the template's default is the exact
+///     reconfiguration this whole operation exists to avoid.
+pub(crate) fn stored_param_problems(
+    metadata: &TemplateMetadata,
+    stored: &BTreeMap<String, Value>,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let declared: BTreeMap<&str, &TemplateParam> = metadata
+        .params
+        .iter()
+        .map(|param| (param.id.as_str(), param))
+        .collect();
+    for name in stored.keys() {
+        if !declared.contains_key(name.as_str()) {
+            problems.push(format!(
+                "stored parameter '{name}' no longer exists in template '{}' (version {}); refusing to drop it silently",
+                metadata.id, metadata.version
+            ));
+        }
+    }
+    // Host ports and bind paths are the two things a wrong update changes
+    // invisibly, so a missing one is its own refusal with its own wording.
+    let port_params: BTreeSet<&str> = metadata
+        .ports
+        .iter()
+        .map(|port| port.param.as_str())
+        .collect();
+    let volume_params: BTreeSet<&str> = metadata
+        .volumes
+        .iter()
+        .map(|volume| volume.param.as_str())
+        .collect();
+    for param in &metadata.params {
+        if stored.contains_key(&param.id) {
+            continue;
+        }
+        if param.required {
+            problems.push(format!(
+                "template '{}' now requires parameter '{}', which this app's install did not store; refusing to fall back to the template default",
+                metadata.id, param.id
+            ));
+        } else if port_params.contains(param.id.as_str()) {
+            problems.push(format!(
+                "stored parameters are missing '{}', which chooses a host port; refusing to fall back to the template default",
+                param.id
+            ));
+        } else if volume_params.contains(param.id.as_str()) {
+            problems.push(format!(
+                "stored parameters are missing '{}', which chooses a host path; refusing to fall back to the template default",
+                param.id
+            ));
+        }
+    }
+    problems
+}
+
+/// Validate the STORED parameters against the current template and render the
+/// compose body the update will deploy. Pure: no Docker, no host access.
+///
+/// The values rendered are `link.params` — the parameters the install used — so
+/// the deployed host ports and bind paths are reproduced rather than reset. A
+/// stored value the current template would now refuse (a tightened pattern, a
+/// value no longer in an enum, a path rule) is a refusal that names it, because
+/// silently substituting the new default would move the app.
+pub(crate) fn prepare_update(
+    template: &LoadedTemplate,
+    name: &str,
+    link: &StoredTemplateLink,
+) -> Result<PreparedUpdate, Vec<String>> {
+    if !template.valid() {
+        return Err(template.problems.clone());
+    }
+    let (Some(metadata), Some(compose)) = (&template.metadata, &template.compose) else {
+        return Err(vec![format!(
+            "template '{}' has no metadata or compose body",
+            template.id()
+        )]);
+    };
+
+    let mut problems = Vec::new();
+    if let Err(error) = nasty_apps::validate_app_name(name) {
+        problems.push(error.to_string());
+    }
+    problems.extend(stored_param_problems(metadata, &link.params));
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+
+    let params = resolve_params(metadata, &link.params)?;
+    // `stored_param_problems` already rejected undeclared ids, so every stored
+    // value is represented in `params`; assert the property that makes the
+    // deployed document reproduce the recorded install rather than the template.
+    debug_assert!(
+        link.params
+            .keys()
+            .all(|id| params.contains_key(id.as_str())),
+        "a stored parameter was dropped while resolving the update"
+    );
+
+    let rendered = render(compose, &params).map_err(|error| vec![error])?;
+    let ports = resolved_ports(metadata, &params);
+    let stored_template_version = link.version;
+    let version_changed = stored_template_version
+        .map(|stored| stored != metadata.version)
+        .unwrap_or(false);
+    let mut warnings = Vec::new();
+    match stored_template_version {
+        Some(stored) if stored != metadata.version => warnings.push(format!(
+            "template '{}' is now version {}; this app was installed from version {stored}. The parameters recorded at install are kept.",
+            metadata.id, metadata.version
+        )),
+        None => warnings.push(format!(
+            "the template version this app was installed from was not recorded; deploying version {} from the stored parameters",
+            metadata.version
+        )),
+        _ => {}
+    }
+
+    Ok(PreparedUpdate {
+        name: name.to_string(),
+        template_id: template.id().to_string(),
+        template_version: metadata.version,
+        stored_template_version,
+        version_changed,
+        warnings,
+        params,
+        compose: rendered.clone(),
+        devices: device_sources(&rendered),
+        ports,
     })
 }
 
@@ -2116,16 +2386,19 @@ impl std::fmt::Display for InstallFailure {
 /// The compose-install request a template install hands the deploy pipeline.
 ///
 /// Both the plain and the provisioned install path build their request here, so
-/// there is exactly one place the engine-side template id enters `nasty-apps` —
-/// and one place that a test can assert it is not dropped again. The id is the
-/// same `prepared.template_id` the install reports back to the caller, so the
-/// install result and the persisted `App` record cannot disagree.
+/// there is exactly one place the engine-side template link enters `nasty-apps`
+/// — and one place that a test can assert it is not dropped. The id is the same
+/// `prepared.template_id` the install reports back to the caller, and the
+/// parameters are exactly the ones the compose document was rendered from
+/// (after any provisioning rewrite), so the install result, the deployed
+/// document and the persisted `App` record cannot disagree.
 ///
 /// `env_file` / `registry_credential_ids` stay at their historical values: a
-/// template install has never sent them, and this change only adds the optional
-/// `template_id`.
+/// template install has never sent them.
 fn compose_install_request(
     template_id: &str,
+    template_version: u32,
+    params: &BTreeMap<String, Value>,
     name: &str,
     compose: String,
 ) -> nasty_apps::InstallComposeRequest {
@@ -2135,6 +2408,8 @@ fn compose_install_request(
         env_file: None,
         registry_credential_ids: None,
         template_id: Some(template_id.to_string()),
+        template_version: Some(template_version),
+        template_params: Some(params.clone()),
     }
 }
 
@@ -2190,9 +2465,10 @@ pub(crate) async fn install(
         .compose
         .as_deref()
         .expect("a valid template carries a compose body");
-    // The values the document was rendered from are the only record of what a
-    // one-click install actually chose; keep them in the journal next to the
-    // deploy itself.
+    // The values the document was rendered from are what makes the app
+    // updatable later, so they are no longer only journal material: the deploy
+    // request carries them into the compose project's sidecar record (see
+    // `compose_install_request`). The debug line stays as the install journal.
     tracing::debug!(
         template = %prepared.template_id,
         app = %prepared.name,
@@ -2305,18 +2581,25 @@ pub(crate) async fn install(
         return Err(refused(refusal));
     }
 
-    let (app, compose, provisioned) = match provisioning {
+    // `stored_params` is the map the DEPLOYED document was rendered from: the
+    // caller's resolved parameters for a plain install, or those with the data
+    // paths rewritten into the provisioned subvolume. It is what gets persisted
+    // with the app, so a later `apps.template.update` re-renders the same paths
+    // instead of the pre-provisioning ones.
+    let (app, compose, provisioned, stored_params) = match provisioning {
         None => {
             let app = state
                 .apps
                 .compose_install(compose_install_request(
                     &prepared.template_id,
+                    metadata.version,
+                    &prepared.params,
                     &prepared.name,
                     prepared.compose.clone(),
                 ))
                 .await
                 .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
-            (app, prepared.compose.clone(), None)
+            (app, prepared.compose.clone(), None, prepared.params.clone())
         }
         Some(plan) => {
             // (a) The subvolume, or the reuse check. Nothing has been written to
@@ -2390,7 +2673,7 @@ pub(crate) async fn install(
 
             // (b) render against the rewritten paths, (c) deploy — and remove
             // the subvolume again if either fails.
-            let (app, compose) = deploy_provisioned(
+            let (app, compose, stored_params) = deploy_provisioned(
                 &plan,
                 || async {
                     let mut params = prepared.params.clone();
@@ -2436,12 +2719,18 @@ pub(crate) async fn install(
                         .apps
                         .compose_install(compose_install_request(
                             &prepared.template_id,
+                            metadata.version,
+                            &params,
                             &prepared.name,
                             rendered.clone(),
                         ))
                         .await
                         .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
-                    Ok((app, rendered))
+                    // The rewritten paths ARE the parameters this deployment
+                    // used, so they are what the record stores for a later
+                    // update. Handing back the pre-rewrite map would make an
+                    // update move the app's data out of its subvolume.
+                    Ok((app, rendered, params))
                 },
                 || async {
                     state
@@ -2535,15 +2824,145 @@ pub(crate) async fn install(
                 snapshot_policy,
                 scheduled_snapshot,
             };
-            (app, compose, Some(provisioned))
+            (app, compose, Some(provisioned), stored_params)
         }
     };
 
     Ok(InstallTemplateResult {
         name: app.name,
         template_id: prepared.template_id,
+        template_version: metadata.version,
+        params: stored_params,
         compose,
         provisioning: provisioned,
+    })
+}
+
+/// `apps.template.update`: re-render the template an app was installed from with
+/// the parameters that install recorded, and deploy it through exactly the
+/// pipeline `apps.compose.update` uses.
+///
+/// This is the safe half of the app store's lifecycle, and every refusal below
+/// exists so a button can never quietly reconfigure an app:
+///
+///   * the app must have a persisted template link — a hand-written compose app
+///     gets a message saying so, not a generic error;
+///   * the link must carry the parameters the install used. An app installed by
+///     a build that only recorded the id is NOT updatable, because re-rendering
+///     it would have to fall back to the template's defaults;
+///   * the template must still exist in the library;
+///   * every stored parameter must still be valid for the template as it is now
+///     (no removed parameter, no newly required one, no missing port/path
+///     parameter); a version bump is reported but does not by itself block the
+///     update, because the stored values still describe the running app.
+///
+/// The host checks (compose validity, port conflicts, devices, bind sources) are
+/// the same ones a template install runs, so an update cannot create a
+/// deployment an install would have refused.
+pub(crate) async fn update(
+    state: &AppState,
+    request: &TemplateUpdateRequest,
+) -> Result<UpdateTemplateResult, InstallFailure> {
+    let refused = InstallFailure::Refused;
+    let app = state.apps.get(&request.name).await.map_err(|error| {
+        refused(format!(
+            "cannot update app '{}' from a template: {error}",
+            request.name
+        ))
+    })?;
+    // The link the engine persisted with the compose project. Both messages name
+    // the app and say what to do; neither is a generic failure.
+    let link = stored_template_link(
+        &app.name,
+        app.template_id.as_deref(),
+        app.template_version,
+        app.template_params.as_ref(),
+    )
+    .map_err(refused)?;
+
+    let library = TemplateLibrary::load(&state.template_dir).await;
+    let template = template_for_update(&library, &app.name, &link).map_err(refused)?;
+
+    let prepared = prepare_update(template, &app.name, &link)
+        .map_err(|problems| refused(problems.join("; ")))?;
+
+    // Same pre-deploy checks as `install`. Nothing is written until all of them
+    // pass, so a refusal leaves the running app untouched.
+    crate::app_deploy::validate_compose(&prepared.compose, &prepared.name, true)
+        .map_err(|error| refused(format!("rendered compose rejected: {error}")))?;
+    let checked = state
+        .apps
+        .check_compose(nasty_apps::CheckComposeRequest {
+            compose: prepared.compose.clone(),
+        })
+        .await;
+    if !checked.valid {
+        let detail: Vec<String> = checked
+            .diagnostics
+            .iter()
+            .take(5)
+            .map(|diagnostic| diagnostic.message.clone())
+            .collect();
+        return Err(refused(format!(
+            "rendered compose is not a valid compose file: {}",
+            detail.join("; ")
+        )));
+    }
+    let conflicts = state
+        .apps
+        .check_ports(nasty_apps::CheckPortsRequest {
+            ports: prepared.ports.clone(),
+            exclude_app: Some(prepared.name.clone()),
+        })
+        .await;
+    if let Some(refusal) = port_conflict_refusal(&conflicts) {
+        return Err(refused(refusal));
+    }
+    let missing = state
+        .apps
+        .check_devices(nasty_apps::CheckDevicesRequest {
+            paths: prepared.devices.clone(),
+        })
+        .await;
+    if let Some(refusal) = device_refusal(&missing) {
+        return Err(refused(refusal));
+    }
+    let mismatches = state
+        .apps
+        .check_volumes(nasty_apps::CheckVolumesRequest {
+            compose: prepared.compose.clone(),
+        })
+        .await;
+    if let Some(refusal) = volume_refusal(&mismatches) {
+        return Err(refused(refusal));
+    }
+
+    // The same deploy path `apps.compose.update` takes. The request carries the
+    // link and the parameters that were used, so the record stays in step with
+    // the document that was just written.
+    let app = state
+        .apps
+        .compose_update(nasty_apps::InstallComposeRequest {
+            name: prepared.name.clone(),
+            compose_file: prepared.compose.clone(),
+            env_file: None,
+            registry_credential_ids: None,
+            template_id: Some(prepared.template_id.clone()),
+            template_version: Some(prepared.template_version),
+            template_params: Some(prepared.params.clone()),
+        })
+        .await
+        .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
+
+    Ok(UpdateTemplateResult {
+        name: app.name,
+        template_id: prepared.template_id,
+        template_version: prepared.template_version,
+        stored_template_version: prepared.stored_template_version,
+        version_changed: prepared.version_changed,
+        warnings: prepared.warnings,
+        params: prepared.params,
+        compose: prepared.compose,
     })
 }
 

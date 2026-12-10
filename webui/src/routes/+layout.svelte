@@ -25,7 +25,7 @@
 	import LauncherSidebarNav from '$lib/components/LauncherSidebarNav.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthResult } from '$lib/rpc';
-	import type { BackupJob, BackupProfile, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
+	import type { BackupJob, BackupProfile, BackupScheduleEntry, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
 	import type { DownloadJob } from '$lib/downloads';
 	import type { SnapshotRestoreJob } from '$lib/snapshot-files';
 	import {
@@ -56,6 +56,15 @@
 	} from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { formatTime } from '$lib/format';
+	import {
+		SETUP_SESSION_CONTEXT,
+		hasAnyShare,
+		readSetupPersistence,
+		setupAppears,
+		type SetupPersistence,
+		type SetupSessionContext,
+		type SetupSignals
+	} from '$lib/first-run';
 	import { isMenuNavKey, nextMenuIndex, type MenuNavKey } from '$lib/menu-nav';
 	import '../app.css';
 	import { Button } from '$lib/components/ui/button';
@@ -83,6 +92,7 @@
 		Search,
 		AlertTriangle,
 		EyeOff,
+		ListChecks,
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { refreshState } from '$lib/refresh.svelte';
@@ -477,6 +487,94 @@
 		get kvmAvailable() { return sysInfo?.kvm_available === true; },
 		get role() { return authInfo?.role; }
 	});
+
+	// ── First-run setup wizard (/welcome) ──────────────────────────────────
+	//
+	// The wizard's completion / skip / resume step is persisted SERVER-SIDE in
+	// `system.settings.*` (key `setup_wizard`), not localStorage: a different
+	// browser must see the same answer. The shell only decides whether to open
+	// the wizard once, right after an admin logs in, and only while the box is
+	// not already set up by the dashboard checklist's own definition. It never
+	// navigates the operator back afterwards, so the wizard's links out to
+	// /filesystems, /services, /tls and /vpn keep working.
+	//
+	// `must_change_password` is the one signal no read-only RPC exposes; the
+	// admin step needs it to say whether the account is still in its default
+	// state. The value is the session's own flag — never another account's.
+	setContext(SETUP_SESSION_CONTEXT, {
+		get mustChangePassword() { return !!authInfo?.must_change_password; },
+		get username() { return authInfo?.username ?? null; }
+	} satisfies SetupSessionContext);
+
+	// Plain (non-reactive) guard: the probe must run at most once per session,
+	// not on every refresh trigger. Reset on logout so the next admin is asked.
+	let setupProbeStarted = false;
+
+	function probeValue<T>(results: PromiseSettledResult<unknown>[], index: number): T | null {
+		const entry = results[index];
+		return entry !== undefined && entry.status === 'fulfilled' ? (entry.value as T) : null;
+	}
+
+	/**
+	 * The one-shot probe behind the auto-open decision.
+	 *
+	 * It reads the same three facts the dashboard checklist uses — filesystem
+	 * (`fs.list`), any share (`share.*.list`) and a backup schedule
+	 * (`backup.schedule.list`) — because `setupAppears()` reuses the
+	 * checklist's own "is there observed work left?" rule. A failed probe leaves
+	 * facts unknown and therefore never redirects.
+	 */
+	async function maybeOpenSetupWizard(persistence: SetupPersistence): Promise<void> {
+		if (setupProbeStarted) return;
+		if (!connected || authInfo?.role !== 'admin') return;
+		if (showLogin || showPasswordChange) return;
+		if (isPublicShare || isPortalRoute) return;
+		setupProbeStarted = true;
+		const client = getClient();
+		const shareMethods = [
+			'share.nfs.list',
+			'share.smb.list',
+			'share.iscsi.list',
+			'share.nvmeof.list'
+		] as const;
+		try {
+			const results = await Promise.allSettled([
+				client.call<Filesystem[]>('fs.list'),
+				...shareMethods.map((method) => client.call<unknown[]>(method)),
+				client.call<BackupScheduleEntry[]>('backup.schedule.list')
+			]);
+			const filesystems = probeValue<Filesystem[]>(results, 0);
+			const shareSizes = shareMethods.map((_, offset) => {
+				const entry = results[1 + offset];
+				if (!entry || entry.status !== 'fulfilled') return null;
+				return Array.isArray(entry.value) ? entry.value.length : 0;
+			});
+			const schedule = probeValue<BackupScheduleEntry[]>(results, 1 + shareMethods.length);
+			const signals: SetupSignals = {
+				role: authInfo?.role ?? null,
+				hasFilesystem: filesystems === null ? null : filesystems.length > 0,
+				hasShare: hasAnyShare(shareSizes),
+				hasBackupSchedule: schedule === null ? null : schedule.length > 0
+			};
+			if (
+				page.url.pathname !== '/welcome' &&
+				setupAppears(persistence, signals)
+			) {
+				await goto('/welcome', { replaceState: true });
+			}
+		} catch {
+			/* A failed probe must not pull the operator out of the page. */
+		}
+	}
+
+	function onSetupSettings(settings: Record<string, unknown>): void {
+		const persistence = readSetupPersistence(settings);
+		if (!persistence || !persistence.supported) return;
+		if (persistence.completed || persistence.skipped) return;
+		if (authInfo?.role !== 'admin') return;
+		void maybeOpenSetupWizard(persistence);
+	}
+
 	// bcachefs "update available": the pin differs from the version this
 	// ATNAS build ships, so a one-click sync is offered. Distinct from
 	// "reboot pending" (bcachefs_is_custom), which the restart banner owns.
@@ -611,6 +709,9 @@
 			getClient().call('system.settings.get').then((s: any) => {
 				clock24h = s.clock_24h ?? true;
 				tempUnit.set(s.temp_unit ?? 'celsius');
+				// The wizard's persisted state rides the same document the
+				// clock/temperature settings already come from — no extra fetch.
+				onSetupSettings(s as Record<string, unknown>);
 			}).catch(() => {});
 		}
 	});
@@ -1091,6 +1192,9 @@
 			refreshSsoAvailability();
 			refreshWebauthnAvailability();
 			showLogin = true;
+			// The session is gone; whoever signs in next deserves a fresh
+			// first-run decision (the probe guard is per signed-in session).
+			setupProbeStarted = false;
 			if (e instanceof Error && e.message !== 'WebSocket connection failed') {
 				showError('Session expired, please sign in again');
 			}
@@ -1181,6 +1285,11 @@
 			getClient().disconnect();
 			resetClient();
 			await tryConnect();
+			// `connected` was already true during the forced change, so the
+			// settings/sysinfo effect would not re-run by itself. Bump its
+			// refresh trigger so the first-run probe (which deliberately waits
+			// until the forced change is out of the way) gets its chance.
+			sysInfoRefresh.trigger();
 		} catch (e) {
 			passwordError = e instanceof Error ? e.message : 'Failed to change password';
 		}
@@ -1219,6 +1328,9 @@
 		passwordError = '';
 		profileOpen = false;
 		powerOpen = false;
+		// A different admin may sign in next: let the setup-wizard probe run
+		// again for them (and forget the previous session's persisted answer).
+		setupProbeStarted = false;
 		// The palette unmounts with the session; clearing the flag stops it from
 		// reappearing over the next login.
 		paletteOpen = false;
@@ -1302,6 +1414,11 @@
 	}
 
 	const currentNav = $derived(currentNavigationItem(page.url.pathname, nav));
+	// /welcome is a route, not a sidebar entry, so `currentNavigationItem` would
+	// otherwise label it "Dashboard" in the top bar.
+	const currentNavLabel = $derived(
+		page.url.pathname === '/welcome' ? i18n.t('welcome.title') : currentNav.label
+	);
 
 	// Shell-level page gate. Navigation already hides pages a role cannot open,
 	// but a hidden link is not an access control: typing the URL used to render
@@ -1322,7 +1439,7 @@
 				policy.minRole === 'admin'
 					? 'This page requires an administrator.'
 					: 'This page requires an operator or administrator.',
-			detail: `${currentNav?.label ?? id} needs ${policy.minRole} access; your account is signed in as ${role}.`
+			detail: `${currentNavLabel || id} needs ${policy.minRole} access; your account is signed in as ${role}.`
 		};
 	});
 
@@ -1743,7 +1860,7 @@
 			</Button>
 				<div class="flex items-center gap-2 text-base">
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={17} class="text-muted-foreground" />{/if}
-					<span class="font-medium">{currentNav.label}</span>
+					<span class="font-medium">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-green-400' :
@@ -1926,6 +2043,15 @@
 									<CircleHelp size={15} />
 									Glossary
 								</a>
+								{#if authInfo?.role === 'admin'}
+									<!-- Re-runnable setup: the wizard remembers its own step
+									     server-side, so this link resumes or starts over. -->
+									<a href="/welcome" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
+										class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
+										<ListChecks size={15} />
+										{i18n.t('welcome.runAgain')}
+									</a>
+								{/if}
 								<div class="my-1 border-t border-border" role="separator"></div>
 								<a href="https://nasty-project.eu" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">

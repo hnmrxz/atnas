@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::{Method, MethodParams, MethodRole, ad_hoc_one, ad_hoc_two, gen_schema};
 use crate::app_templates::{
     InstallTemplateResult, TemplateDetail, TemplateInstallRequest, TemplateListing,
+    TemplateUpdateRequest, UpdateTemplateResult,
 };
 use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
@@ -3562,6 +3563,13 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Admin,
                     params: MethodParams::Schema(gen_schema::<TemplateInstallRequest>(generator)),
                     result: Some(gen_schema::<InstallTemplateResult>(generator)),
+                },
+                Method {
+                    name: "apps.template.update",
+                    desc: "Re-deploy an app from the official template it was installed from, using the parameter values the install recorded instead of the template's current defaults — so the app's host ports and bind paths are reproduced, not reset. The install persists the template id, its version and the resolved parameter map with the compose project, and this method is the only consumer of that record. Returns the parameters that were used, the template version being deployed, the version recorded at install, whether the two differ, one warning line per drift (a version bump, or an unrecorded version), and the rendered compose document. Refuses, naming the app and — where there is one — the parameter, when: the app has no persisted template link; the link has no stored parameters (an app installed by a build that recorded only the id; reinstall it from the template instead of re-rendering it against defaults); the template is no longer in the library; a stored parameter no longer exists in the template; the template now requires a parameter the install did not store; or a stored parameter that chooses a host port or bind path is missing. Those last cases are refusals rather than defaults because silently substituting the template's value would move a running app's ports or data. Before deploying it runs the same compose-validity, port-conflict, device and bind-source checks a template install runs; the deploy itself is the apps.compose.update path, so the stack is amended in place and the persisted link is rewritten with the parameters that were used. Requires an unscoped session: this is the same compose-lifecycle gate apps.compose.update takes, because the deploy writes host files, pre-creates bind sources and starts containers as root.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<TemplateUpdateRequest>(generator)),
+                    result: Some(gen_schema::<UpdateTemplateResult>(generator)),
                 },
             ],
         ),

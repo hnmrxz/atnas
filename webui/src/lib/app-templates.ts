@@ -13,6 +13,13 @@
  *     for a value the engine is guaranteed to refuse,
  *   - turning the rendered ports/volumes into the "what will be exposed, where
  *     will data live" summary,
+ *   - deciding which installed apps may be UPDATED from their template, and
+ *     shaping the parameters the install recorded plus any version drift for the
+ *     card. The update action itself is an engine mutation
+ *     (`apps.template.update`); this module only computes the predicate and the
+ *     preview, and it requires the recorded parameter map because an update that
+ *     had to fall back to the template's defaults would silently move an app's
+ *     ports and data,
  *   - substituting `{{paramId}}` in the raw compose for a DISPLAY-ONLY preview,
  *     including the engine's `{{#if param}}…{{/if}}` blocks and the builtin
  *     `{{appdata}}` placeholder. The engine's own render is the source of truth;
@@ -540,6 +547,10 @@ export function countTemplatesByCategory(
 export interface InstalledAppRef {
 	name: string;
 	template_id?: string | null;
+	/** Template revision recorded at install; absent when it was not recorded. */
+	template_version?: number | null;
+	/** Parameter map recorded at install; absent means "not updatable". */
+	template_params?: Record<string, unknown> | null;
 }
 
 /** One app the WebUI watched being created from a template. */
@@ -600,6 +611,176 @@ export function matchInstalledApps(
 		apps.push(name);
 	}
 	return apps.length > 0 ? { kind: 'installed', apps } : { kind: 'unknown', apps: [] };
+}
+
+// ── Update from template (what can be updated, and what it will use) ─────
+//
+// Last round deliberately shipped NO update action. The reason was precise: the
+// engine re-deploys a compose document verbatim, and nothing recorded the
+// parameters an install used, so re-rendering a template for "update" would
+// silently reset host ports and bind paths to the template's defaults. That is
+// now fixed at the engine: an install persists `template_id`,
+// `template_version` and `template_params`, and `apps.template.update`
+// re-renders from the STORED map. This module only decides whether the evidence
+// is there and how to show it. A button that quietly reconfigures an app wrong
+// is still worse than no button, so the gate below requires BOTH facts.
+
+/**
+ * Can this app be updated from its template?
+ *
+ * Two pieces of persisted evidence, never a guess:
+ *   - a non-blank `template_id` (it was installed from a template), and
+ *   - a `template_params` object (the install recorded the values the deployed
+ *     compose document was rendered from).
+ *
+ * An app that carries the id but not the parameters was installed by a build
+ * that only recorded the link. It is NOT updatable: re-rendering it would
+ * substitute the template's current defaults, which is exactly the silent
+ * reconfiguration this action exists to avoid. The gallery says so instead of
+ * offering the button.
+ *
+ * An empty object counts — a template with no parameters legitimately records
+ * `{}`. Only an absent map means "not recorded".
+ */
+export function isUpdatableFromTemplate(app: InstalledAppRef | null | undefined): boolean {
+	if (!app) return false;
+	if (!(app.name ?? '').trim()) return false;
+	if (!(app.template_id ?? '').trim()) return false;
+	const params = app.template_params;
+	return typeof params === 'object' && params !== null && !Array.isArray(params);
+}
+
+/**
+ * The apps installed from `templateId` that can be updated from it, in the order
+ * the engine listed them. Blank ids, blank names and mismatched links contribute
+ * nothing.
+ */
+export function matchUpdatableApps(
+	templateId: string,
+	installedApps: readonly InstalledAppRef[],
+): string[] {
+	const wanted = (templateId ?? '').trim();
+	if (!wanted) return [];
+	const names: string[] = [];
+	for (const app of installedApps ?? []) {
+		if ((app?.template_id ?? '').trim() !== wanted) continue;
+		if (!isUpdatableFromTemplate(app)) continue;
+		const name = (app.name ?? '').trim();
+		if (name && !names.includes(name)) names.push(name);
+	}
+	return names;
+}
+
+/** One row of the "parameters recorded at install" disclosure. */
+export interface StoredTemplateParam {
+	/** Parameter id — always shown, even when the template dropped it. */
+	id: string;
+	/** The template's localized label when it still declares the id, else the id. */
+	label: LocalizedText;
+	/** The recorded value as it was deployed, formatted for display. */
+	value: string;
+	/** False when the current template no longer declares this parameter. The
+	 *  engine refuses that update and names the parameter; the row is shown in
+	 *  the warning style so the operator sees it before clicking. */
+	known: boolean;
+}
+
+/** Format one stored JSON value the way the compose document received it. */
+function formatStoredParamValue(value: unknown): string {
+	if (value === true) return 'true';
+	if (value === false) return 'false';
+	if (value === null || value === undefined) return '';
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number') return String(value);
+	return JSON.stringify(value);
+}
+
+/**
+ * The parameters an install recorded, resolved to display rows.
+ *
+ * Sorted by id so the list is stable across loads (the engine's map order is a
+ * JSON object's, which is not something a card should depend on). A recorded
+ * parameter the template no longer declares is kept and flagged — dropping it
+ * would hide the exact reason the engine will refuse.
+ */
+export function storedTemplateParams(
+	template: { params?: TemplateParam[] | null },
+	stored: Record<string, unknown> | null | undefined,
+): StoredTemplateParam[] {
+	const declared = new Map((template.params ?? []).map((param) => [param.id, param]));
+	if (!stored || typeof stored !== 'object') return [];
+	const rows: StoredTemplateParam[] = [];
+	for (const [id, value] of Object.entries(stored)) {
+		const param = declared.get(id);
+		rows.push({
+			id,
+			label: param?.label ?? { en: id, zh: id },
+			value: formatStoredParamValue(value),
+			known: !!param,
+		});
+	}
+	return rows.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Positive integer from an engine version field, or null when unreadable. */
+function versionNumber(raw: unknown): number | null {
+	const value = typeof raw === 'number' ? raw : Number.parseInt(String(raw ?? '').trim(), 10);
+	return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * How the recorded install compares with the template as it is now.
+ *
+ * `changed` is a warning, never a block: the stored parameters still describe
+ * the running app, so the engine deploys them and reports the drift.
+ * `unknown` means the install did not record a version (older record) — the
+ * engine reports that too. `unreadable` covers a template whose version field
+ * cannot be parsed; the card then says nothing rather than inventing a number.
+ */
+export type TemplateVersionDrift =
+	| { kind: 'same'; stored: number; current: number }
+	| { kind: 'changed'; stored: number; current: number }
+	| { kind: 'unknown'; stored: null; current: number | null }
+	| { kind: 'unreadable'; stored: number | null; current: null };
+
+export function templateVersionDrift(
+	template: { version?: string | number | null },
+	app: InstalledAppRef,
+): TemplateVersionDrift {
+	const current = versionNumber(template?.version);
+	const raw = app?.template_version;
+	const stored =
+		typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
+	if (stored === null) return { kind: 'unknown', stored: null, current };
+	if (current === null) return { kind: 'unreadable', stored, current: null };
+	return stored === current
+		? { kind: 'same', stored, current }
+		: { kind: 'changed', stored, current };
+}
+
+/** Everything one updatable app's card shows before the operator clicks. */
+export interface TemplateUpdatePreview {
+	app: string;
+	/** The parameters the update will use — the recorded ones, not defaults. */
+	params: StoredTemplateParam[];
+	drift: TemplateVersionDrift;
+}
+
+/**
+ * The preview for one app, or null when the app is not updatable (see
+ * `isUpdatableFromTemplate`). The page passes this through to the card without
+ * re-deriving anything.
+ */
+export function templateUpdatePreview(
+	template: AppTemplate,
+	app: InstalledAppRef,
+): TemplateUpdatePreview | null {
+	if (!isUpdatableFromTemplate(app)) return null;
+	return {
+		app: (app.name ?? '').trim(),
+		params: storedTemplateParams(template, app.template_params),
+		drift: templateVersionDrift(template, app),
+	};
 }
 
 // ── Defaults and form values ─────────────────────────────────────────────

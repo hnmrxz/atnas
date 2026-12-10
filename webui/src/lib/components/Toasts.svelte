@@ -32,14 +32,16 @@
 				</span>
 				{#if toast.action}
 					<!-- The action button runs the real inverse operation; a failure is
-					     reported as an error toast by runToastAction, never swallowed. -->
+					     reported as an error toast by runToastAction, never swallowed.
+					     An explicit label says "Restore" where that is what pressing it
+					     does; otherwise the button is the generic "Undo". -->
 					<Button
 						variant="secondary"
 						size="xs"
 						class="shrink-0"
 						disabled={toast.pending}
 						onclick={() => runToastAction(toast)}
-					>{i18n.t('undo.action')}</Button>
+					>{toast.action.label ?? i18n.t('undo.action')}</Button>
 				{/if}
 				<button
 					class="shrink-0 bg-transparent p-0 text-lg leading-none opacity-60 hover:bg-transparent hover:opacity-100"

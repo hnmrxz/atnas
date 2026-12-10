@@ -9,10 +9,34 @@
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
 	import FilesGrid from '$lib/components/FilesGrid.svelte';
+	import FileContextMenu from '$lib/components/FileContextMenu.svelte';
 	import { Input } from '$lib/components/ui/input';
-	import { getClient } from '$lib/client';
+	import { getClient, getSessionGeneration } from '$lib/client';
 	import { normalizeShareDownloadLimit } from '$lib/public-share';
-	import { withToast, error as toastError, success as toastSuccess } from '$lib/toast.svelte';
+	import {
+		withToast,
+		error as toastError,
+		success as toastSuccess,
+		undoable
+	} from '$lib/toast.svelte';
+	import {
+		boundedUndo,
+		buildInverse,
+		modeUndoCheck,
+		runUndo,
+		undoDeadline,
+		undoDispatcher,
+		type UndoOutcome,
+		type UndoRequest
+	} from '$lib/undo';
+	import {
+		contextMenuItems,
+		isContextMenuKey,
+		resolveContextSelection,
+		shouldOpenContextMenu,
+		type FileMenuActionId,
+		type MenuTarget
+	} from '$lib/files-context-menu';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -182,11 +206,16 @@
 			previewFile = entry;
 		} else {
 			// Non-previewable files — trigger download
-			const a = document.createElement('a');
-			a.href = contentUrl(entry);
-			a.download = entry.name;
-			a.click();
+			downloadEntry(entry);
 		}
+	}
+
+	/** Start a browser download of one entry's bytes (same URL the preview uses). */
+	function downloadEntry(entry: ListEntry) {
+		const a = document.createElement('a');
+		a.href = contentUrl(entry);
+		a.download = entry.name;
+		a.click();
 	}
 
 	let previewText = $state('');
@@ -451,7 +480,13 @@
 				toastError(i18n.t('files.err.copyFailed', { detail: translateRestError(data) || res.statusText }));
 				return;
 			}
-			watchedJobs = [...watchedJobs, (data as Job).id];
+			const jobId = (data as Job).id;
+			watchedJobs = [...watchedJobs, jobId];
+			// Remember what this job creates, keyed by its id, so the finished job
+			// can offer to remove exactly those destinations. Only jobs started in
+			// this tab are ever recorded, so a page reload cannot resurrect an old
+			// copy's undo.
+			copyUndoTargets = { ...copyUndoTargets, [jobId]: items.slice() };
 		} catch (e) {
 			toastError(i18n.t('files.err.copyFailed', { detail: e instanceof Error ? e.message : String(e) }));
 			return;
@@ -459,9 +494,40 @@
 		await loadFileJobs();
 	}
 
+	/**
+	 * Offer to undo a copy that has just finished.
+	 *
+	 * The inverse is the ordinary delete (which moves the destination into the
+	 * recycle bin, not out of existence), so this never destroys anything: a copy
+	 * the operator already edited is still recoverable from the bin. It is
+	 * offered only when the job reported success — after a failure we do not know
+	 * which destinations exist, and a menu of guesses is not better than none.
+	 */
+	function offerCopyUndo(jobId: string) {
+		const targets = copyUndoTargets[jobId];
+		if (!targets || targets.length === 0) return;
+		const remaining = { ...copyUndoTargets };
+		delete remaining[jobId];
+		copyUndoTargets = remaining;
+
+		const requests = targets
+			.map((item) => buildInverse('files.copy', { to: item.to }))
+			.filter((request): request is UndoRequest => request !== undefined);
+		if (requests.length === 0) return;
+		const dest = `/${parentPath(targets[0].to)}`;
+		offerUndo(
+			targets.length === 1
+				? i18n.t('files.toast.copiedOne', { name: leafName(targets[0].to), dest })
+				: i18n.t('files.toast.copiedMany', { count: targets.length, dest }),
+			requests
+		);
+	}
+
 	async function runMove(items: { name: string; from: string; to: string }[]) {
 		bulkActionRunning = true;
 		const errors: string[] = [];
+		// Each successful move is a rename; its inverse renames back.
+		const moved: { name: string; dest: string; request: UndoRequest }[] = [];
 		for (let i = 0; i < items.length; i++) {
 			const item = items[i];
 			bulkActionStatus = i18n.t('files.progress.moving', { index: i + 1, total: items.length, name: item.name });
@@ -474,6 +540,11 @@
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
 					errors.push(`${item.name}: ${translateRestError(data) || res.statusText}`);
+				} else {
+					const request = buildInverse('files.move', { from: item.from, to: item.to });
+					if (request) {
+						moved.push({ name: item.name, dest: parentPath(item.to), request });
+					}
 				}
 			} catch (e) {
 				errors.push(`${item.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -484,12 +555,32 @@
 		if (errors.length > 0) {
 			alert(`${i18n.t('files.err.moveFinished', { count: errors.length })}\n\n${errors.join('\n')}`);
 		}
+		if (moved.length === 1) {
+			offerUndo(
+				i18n.t('files.toast.movedOne', {
+					name: moved[0].name,
+					dest: `/${moved[0].dest}`
+				}),
+				moved[0].request
+			);
+		} else if (moved.length > 1) {
+			offerUndo(
+				i18n.t('files.toast.movedMany', {
+					count: moved.length,
+					dest: `/${moved[moved.length - 1].dest}`
+				}),
+				moved.map((item) => item.request)
+			);
+		}
 	}
 
 	const DISMISSED_JOBS_KEY = 'nasty.files.dismissedCopyJobs';
 	let fileJobs: Job[] = $state([]);
 	// Jobs started or seen running here; they stay listed when they succeed.
 	let watchedJobs: string[] = $state([]);
+	// Destinations created by a copy this page started, keyed by job id. The
+	// finished job offers to remove exactly these; an entry is consumed once.
+	let copyUndoTargets: Record<string, { from: string; to: string }[]> = $state({});
 	let dismissedJobs: string[] = $state(readDismissedJobs());
 	let fileJobsTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -528,9 +619,22 @@
 				const next: Job[] = await res.json();
 				const wasRunning = fileJobs.filter((j) => j.state === 'running').map((j) => j.id);
 				const finished = next.some((j) => j.state !== 'running' && wasRunning.includes(j.id));
+				// A copy that ended successfully while we were watching is the one
+				// case where we know both that it finished and what it created.
+				const finishedCopies = next.filter((job) => {
+					if (job.state !== 'succeeded' || !wasRunning.includes(job.id)) return false;
+					if (copyUndoTargets[job.id] === undefined) return false;
+					// A job that recorded even one item error leaves it unknown which
+					// destinations exist — a refused item's destination was never
+					// created and may well be a pre-existing file — so no undo is
+					// offered rather than a destructive guess.
+					const progress = job.progress;
+					return !progress || (progress.error_count === 0 && progress.errors.length === 0);
+				});
 				watchedJobs = [...new Set([...watchedJobs, ...next.filter((j) => j.state === 'running').map((j) => j.id)])];
 				fileJobs = next;
 				if (finished) await refreshListing();
+				for (const job of finishedCopies) offerCopyUndo(job.id);
 			}
 		} catch {
 			// Keep the last list; the next poll retries.
@@ -685,8 +789,7 @@
 	// replacing a newer one.
 	let batchSeq = 0;
 
-	function openBatchRename() {
-		const targets = selectedEntries();
+	function openBatchRename(targets: FileEntry[] = selectedEntries()) {
 		if (targets.length === 0) return;
 		batchRows = targets.map((entry) => ({
 			path: entryPath(entry),
@@ -793,6 +896,16 @@
 		batchApplying = true;
 		batchError = '';
 		try {
+			// Capture the inverses before the dialog state is cleared: each row
+			// that actually changed names is undone by renaming it back.
+			const inverses = batchRows
+				.filter((row) => row.name !== row.newName)
+				.map((row) => {
+					const parent = parentPath(row.path);
+					const to = parent ? `${parent}/${row.newName}` : row.newName;
+					return buildInverse('files.rename', { from: row.path, to });
+				})
+				.filter((request): request is UndoRequest => request !== undefined);
 			const { ok, data } = await postBatchRename(false);
 			const report = data as BatchRenameReport;
 			if (!ok || !report.applied) {
@@ -806,6 +919,12 @@
 			closeBatchRename();
 			clearSelection();
 			await refreshListing();
+			// The engine is all-or-nothing, so every planned rename happened; the
+			// inverse is one rename back per row, reported item by item if one of
+			// them is refused.
+			if (inverses.length > 0) {
+				offerUndo(i18n.t('files.toast.batchRenamed', { count: inverses.length }), inverses);
+			}
 		} catch (e) {
 			batchError = i18n.t('files.batchRename.failed', {
 				detail: e instanceof Error ? e.message : String(e)
@@ -821,6 +940,8 @@
 		if (targets.length === 0) return;
 		bulkActionRunning = true;
 		const errors: string[] = [];
+		// One bin id per successful delete: that is the whole undo, per item.
+		const trashIds: string[] = [];
 		for (let i = 0; i < targets.length; i++) {
 			const entry = targets[i];
 			bulkActionStatus = i18n.t('files.progress.deleting', { index: i + 1, total: targets.length, name: entry.name });
@@ -830,6 +951,9 @@
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
 					errors.push(`${entry.name}: ${translateRestError(data) || res.statusText}`);
+				} else {
+					const data = await res.json().catch(() => ({}));
+					if (typeof data.id === 'string' && data.id) trashIds.push(data.id);
 				}
 			} catch (e) {
 				errors.push(`${entry.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -842,6 +966,16 @@
 		}
 		clearSelection();
 		await refreshListing();
+		const requests = trashIds
+			.map((id) => buildInverse('files.bulkDelete', { id }))
+			.filter((request): request is UndoRequest => request !== undefined);
+		if (requests.length > 0) {
+			offerUndo(
+				i18n.t('files.toast.trashedMany', { count: requests.length }),
+				requests,
+				'files.restore'
+			);
+		}
 	}
 
 	// Edit (text files in the preview modal)
@@ -1166,6 +1300,113 @@
 		await loadTrash();
 	}
 
+	// ── Undo offers ──────────────────────────────────────────────────────
+	// Every reversible action on this page ends in one of these, and nothing
+	// else on the page shows an "Undo" button. The reversibility decision is
+	// not made here: `buildInverse` refuses any action the inventory in
+	// lib/undo.ts has not classified as reversible, so a future edit cannot
+	// attach undo to a permanent delete by accident.
+	//
+	// The window is bounded (`undoDeadline`) and the inverse is re-checked
+	// against the engine's own guards, which is what makes a stale undo fail
+	// with a message instead of doing something wrong.
+
+	const dispatchUndo = undoDispatcher((method, params) => getClient().call(method, params));
+
+	/** Re-read what is on screen after an inverse ran, so the undo is visible. */
+	async function afterUndo() {
+		await refreshListing();
+		if (trashOpen) await loadTrash();
+	}
+
+	/**
+	 * Offer "Undo" for a completed action.
+	 *
+	 * The toast is the only way to reach the offer, so its lifetime is the undo
+	 * window (`UNDO_TOAST_MS` is asserted equal to `UNDO_WINDOW_MS`). Pressing
+	 * it after the window closes is refused with a message rather than replayed.
+	 */
+	function offerUndoRun(message: string, run: () => Promise<UndoOutcome>, labelKey = 'undo.action') {
+		const generation = getSessionGeneration();
+		undoable(
+			message,
+			boundedUndo(undoDeadline(), async () => {
+				const outcome = await run();
+				// A partial batch undo changed some of the listing too, so the
+				// refresh happens on both outcomes.
+				if (generation === getSessionGeneration()) await afterUndo();
+				return outcome;
+			}),
+			i18n.t(labelKey)
+		);
+	}
+
+	/** Offer "Undo" for one or more real inverse requests. */
+	function offerUndo(
+		message: string,
+		request: UndoRequest | UndoRequest[],
+		labelKey = 'undo.action'
+	) {
+		const requests = Array.isArray(request) ? request : [request];
+		if (requests.length === 0) return;
+		offerUndoRun(message, () => runUndo(requests, dispatchUndo), labelKey);
+	}
+
+	/**
+	 * Undo a mode change.
+	 *
+	 * Replaying the previous octal is only a true inverse while the mode on disk
+	 * is still the one this page set. If somebody changed it again — or the file
+	 * can no longer be read — the revert would silently undo *their* change, so
+	 * it refuses and says which case it hit.
+	 */
+	async function offerModeUndo(
+		path: string,
+		previousOctal: string,
+		appliedOctal: string,
+		recursive: boolean
+	) {
+		const inverse = buildInverse('files.permissions', {
+			path,
+			mode: previousOctal,
+			recursive: String(recursive)
+		});
+		if (!inverse) return;
+		offerUndoRun(
+			i18n.t('files.toast.modeChanged', { name: leafName(path), mode: appliedOctal }),
+			async () => {
+				let current = '';
+				try {
+					const res = await fetch(`/api/files/stat?path=${encodeURIComponent(path)}`);
+					const data = await res.json().catch(() => ({}));
+					if (res.ok && typeof data.mode === 'string') current = data.mode;
+				} catch {
+					// `current` stays empty, which reads as "unreadable" below.
+				}
+				const check = modeUndoCheck(current, appliedOctal);
+				if (check === 'changed') {
+					return { ok: false, message: i18n.t('undo.modeChanged') };
+				}
+				if (check === 'unreadable') {
+					return { ok: false, message: i18n.t('undo.modeUnreadable') };
+				}
+				return runUndo(inverse, dispatchUndo);
+			}
+		);
+	}
+
+	/** Last path component, for messages that name the file rather than its path. */
+	function leafName(path: string): string {
+		const cut = path.lastIndexOf('/');
+		return cut < 0 ? path : path.slice(cut + 1);
+	}
+
+	/** Parent directory of an `/fs`-relative path ('' for a top-level name). */
+	function parentPath(path: string): string {
+		const cut = path.lastIndexOf('/');
+		return cut < 0 ? '' : path.slice(0, cut);
+	}
+
 	function formatDate(epoch: number): string {
 		if (!epoch) return '—';
 		return formatDateTime(epoch * 1000);
@@ -1237,6 +1478,167 @@
 			bulkRunning: bulkActionRunning
 		})
 	);
+
+	// ── Context menu ─────────────────────────────────────────────────────
+	// A row's actions were only reachable by selecting the row and then going
+	// back up to the toolbar (or by hunting the six hover icons), which is the
+	// mouse-miles interaction UI-BENCHMARK records against DSM/Finder. The menu
+	// is a *second* surface onto the same functions, never a different
+	// implementation of them.
+	//
+	// Which entries exist for a target, and which are refused with a reason, is
+	// decided by `contextMenuItems` in lib/files-context-menu.ts (unit tested
+	// without a DOM). This page only decides *where* the menu opens and runs the
+	// chosen id.
+	let menu = $state<{ x: number; y: number; rows: ListEntry[] } | null>(null);
+	/** Where focus returns when the menu closes: the control that opened it. */
+	let menuAnchor: HTMLElement | null = null;
+
+	const menuTarget = $derived.by<MenuTarget>(() => {
+		const rows = menu?.rows ?? [];
+		const one = rows.length === 1 ? rows[0] : null;
+		return {
+			count: rows.length,
+			single: one ? { isDir: one.is_dir, isZip: isZipArchive(one.name) } : null
+		};
+	});
+
+	const menuItems = $derived(
+		contextMenuItems({
+			target: menuTarget,
+			atRoot: isRoot,
+			external: inExternal,
+			snapshot: inSnapshot,
+			canShare: canCreateGuestShares
+		})
+	);
+
+	const menuLabel = $derived.by(() => {
+		const rows = menu?.rows ?? [];
+		return rows.length === 1
+			? i18n.t('files.menu.labelOne', { name: rows[0].name })
+			: i18n.t('files.menu.labelMany', { count: rows.length });
+	});
+
+	/**
+	 * Open the menu for one row at a point on screen.
+	 *
+	 * The selection rule is the standard one and is applied here, once: pressing
+	 * on a row *inside* the selection keeps the selection and the menu acts on
+	 * all of it; pressing a row *outside* the selection selects just that row
+	 * first. The rows are captured now, so a listing refresh cannot quietly
+	 * retarget a menu that is already open.
+	 */
+	function openMenuFor(entry: ListEntry, x: number, y: number) {
+		const chosen = resolveContextSelection(entry.name, selected);
+		if (chosen.replaceSelection) selected = new Set(chosen.names);
+		const rows = visibleEntries.filter((item) => chosen.names.includes(item.name));
+		const active = typeof document === 'undefined' ? null : document.activeElement;
+		// A `contextmenu` from the pointer may leave focus on <body>; restoring
+		// that is a no-op, while restoring the row's control is what a keyboard
+		// user needs.
+		menuAnchor = active instanceof HTMLElement && active !== document.body ? active : null;
+		menu = { x, y, rows };
+	}
+
+	function closeMenu() {
+		// Focus first: the panel is about to unmount, and the control that opened
+		// it is the only sensible place for focus to land.
+		menuAnchor?.focus({ preventScroll: true });
+		menuAnchor = null;
+		menu = null;
+	}
+
+	/** Right-click on a row (list). */
+	function onRowContextMenu(event: MouseEvent, entry: ListEntry) {
+		// A touch long-press also fires `contextmenu`, and Chromium reports it as
+		// a PointerEvent whose `pointerType` is 'touch'; TypeScript types the
+		// handler argument as MouseEvent, which has no such field. The read is
+		// therefore explicit, and undefined (other browsers, a real mouse) is
+		// treated as a mouse.
+		const pointerType = (event as PointerEvent).pointerType;
+		// The mobile bottom action bar owns touch on this page, and a long-press
+		// that fights text selection and drag-to-move is worse than none — so
+		// touch keeps the browser's own behaviour (see files-context-menu.ts).
+		if (!shouldOpenContextMenu({ pointerType })) return;
+		event.preventDefault();
+		openMenuFor(entry, event.clientX, event.clientY);
+	}
+
+	/** Right-click on a tile (grid): the same rows, a different renderer. */
+	function onGridContextMenu(event: MouseEvent, entry: FileEntry) {
+		const row = visibleEntries.find((item) => item.name === entry.name && item.is_dir === entry.is_dir);
+		if (row) onRowContextMenu(event, row);
+	}
+
+	/**
+	 * The keyboard equivalents of a right-click: the dedicated ContextMenu key
+	 * and Shift+F10 (WAI-ARIA APG). The menu opens next to the focused row
+	 * instead of at the pointer, because there is no pointer.
+	 */
+	function onRowMenuKey(event: KeyboardEvent, entry: ListEntry) {
+		if (!isContextMenuKey(event.key, event.shiftKey)) return;
+		const host = event.currentTarget;
+		if (!(host instanceof HTMLElement)) return;
+		const box = host.getBoundingClientRect();
+		event.preventDefault();
+		openMenuFor(entry, box.left + 24, box.top + Math.min(28, box.height / 2));
+	}
+
+	function onGridMenuKey(event: KeyboardEvent, entry: FileEntry) {
+		const row = visibleEntries.find((item) => item.name === entry.name);
+		if (row) onRowMenuKey(event, row);
+	}
+
+	/**
+	 * Run one entry. Every case calls the function the toolbar or the row icon
+	 * already calls, so the menu cannot drift from the rest of the page.
+	 */
+	function runMenuAction(id: FileMenuActionId) {
+		const rows = menu?.rows ?? [];
+		closeMenu();
+		if (rows.length === 0) return;
+		const one = rows[0];
+		switch (id) {
+			case 'open':
+				if (one.is_dir) navigateTo(one);
+				else openPreview(one);
+				break;
+			case 'download':
+				downloadEntry(one);
+				break;
+			case 'rename':
+				startRename(one);
+				break;
+			case 'batchRename':
+				openBatchRename(rows);
+				break;
+			case 'copy':
+				openPicker(rows, 'copy');
+				break;
+			case 'move':
+				openPicker(rows, 'move');
+				break;
+			case 'compress':
+				openCompress(rows);
+				break;
+			case 'extract':
+				openExtract(one);
+				break;
+			case 'share':
+				openShare(one);
+				break;
+			case 'permissions':
+				void openPermissions(one);
+				break;
+			case 'delete':
+				// One row keeps the single-entry confirmation that names it; more
+				// than one uses the batch confirmation.
+				if (rows.length === 1) deleteTarget = one;
+				else bulkDeleteConfirm = true;
+				break;
+		}
+	}
 
 	// Every case calls the same function the desktop control calls, so the two
 	// paths cannot diverge in behaviour (only in reachability).
@@ -1584,16 +1986,27 @@
 
 	async function confirmDelete() {
 		if (!deleteTarget) return;
-		const path = entryPath(deleteTarget);
+		const target = deleteTarget;
+		const path = entryPath(target);
+		deleteTarget = null;
 		const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, {
 			method: 'DELETE',
 		});
+		const data = await res.json().catch(() => ({}));
 		if (!res.ok) {
-			const data = await res.json();
 			alert(translateRestError(data) || i18n.t('files.err.delete'));
 		}
-		deleteTarget = null;
 		await refreshListing();
+		// The engine answers a delete into the recycle bin with the bin entry's
+		// id. That id *is* the undo, so the offer is conditional on it: a delete
+		// that reported no id has nothing to restore, and a toast with a dead
+		// button would be worse than none.
+		if (typeof data.id === 'string' && data.id) {
+			const inverse = buildInverse('files.delete', { id: data.id });
+			if (inverse) {
+				offerUndo(i18n.t('files.toast.trashed', { name: target.name }), inverse, 'files.restore');
+			}
+		}
 	}
 
 	function startRename(entry: FileEntry) {
@@ -1603,8 +2016,9 @@
 
 	async function confirmRename() {
 		if (!renameTarget) return;
+		const target = renameTarget;
 		const newName = renameValue.trim();
-		if (!newName || newName === renameTarget.name) {
+		if (!newName || newName === target.name) {
 			renameTried = true;
 			return;
 		}
@@ -1613,10 +2027,10 @@
 			alert(i18n.t('files.err.slashName'));
 			return;
 		}
-		const from = entryPath(renameTarget);
+		const from = entryPath(target);
 		// The rename happens where the row actually lives: for a search hit that
 		// is its own folder, not the directory being searched.
-		const parent = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+		const parent = parentPath(from);
 		const to = parent ? `${parent}/${newName}` : newName;
 		const res = await fetch('/api/files/rename', {
 			method: 'POST',
@@ -1632,6 +2046,13 @@
 		renameValue = '';
 		renameTried = false;
 		await refreshListing();
+		// The inverse renames the new name back to the old one. The engine
+		// refuses a destination that already exists, so this cannot clobber a
+		// file created in the meantime — it fails and the toast says why.
+		const inverse = buildInverse('files.rename', { from, to });
+		if (inverse) {
+			offerUndo(i18n.t('files.toast.renamed', { from: target.name, to: newName }), inverse);
+		}
 	}
 
 	// ── Permissions dialog ───────────────────────────────────────────────
@@ -1929,8 +2350,26 @@
 				}
 			}
 			toastSuccess(i18n.t('files.perm.saved'));
+			// Capture what the undo would need before the dialog state is cleared.
+			// A save can change ownership and mode in one click; restoring only the
+			// mode would leave half the change in place while the toast implied the
+			// whole save was taken back, so undo is offered for a pure mode change
+			// only.
+			const undoPath = path;
+			const previousOctal = permOriginal ? formatOctal(permOriginal) : '';
+			const appliedOctal = permMode ? formatOctal(permMode) : '';
+			const undoRecursive = permRecursive;
+			const modeUndoable =
+				modeChanged &&
+				!ownerChanged &&
+				previousOctal !== '' &&
+				appliedOctal !== '' &&
+				previousOctal !== appliedOctal;
 			resetPermissions();
 			await refreshListing();
+			if (modeUndoable) {
+				await offerModeUndo(undoPath, previousOctal, appliedOctal, undoRecursive);
+			}
 		} catch {
 			permError = i18n.t('files.perm.failed');
 		} finally {
@@ -2184,7 +2623,7 @@
 					</Button>
 				{/if}
 				{#if selected.size >= 2}
-					<Button size="sm" variant="outline" class="gap-1" onclick={openBatchRename} disabled={bulkActionRunning}>
+					<Button size="sm" variant="outline" class="gap-1" onclick={() => openBatchRename()} disabled={bulkActionRunning}>
 						<Pencil size={14} /> {i18n.t('files.batchRename.action')}
 					</Button>
 				{/if}
@@ -2414,6 +2853,8 @@
 				<tr
 					class="border-b border-border hover:bg-muted/30 transition-colors group {isSelected(entry.name) ? 'bg-muted/20' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
 					draggable={canMoveEntries}
+					oncontextmenu={(e) => onRowContextMenu(e, entry)}
+					onkeydown={(e) => onRowMenuKey(e, entry)}
 					ondragstart={(e) => onRowDragStart(e, entry)}
 					ondragend={resetDragState}
 					ondragover={(e) => onRowDragOver(e, entry)}
@@ -2589,6 +3030,8 @@
 				contentUrl={contentUrl}
 				onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
 				onToggleSelected={toggleSelected}
+				onContextMenu={onGridContextMenu}
+				onMenuKey={onGridMenuKey}
 				onDragStart={onRowDragStart}
 				onDragEnd={resetDragState}
 				onDragOver={onRowDragOver}
@@ -3269,6 +3712,21 @@
 			</CardContent>
 		</Card>
 	</div>
+{/if}
+
+<!-- Row context menu. Rendered outside the listing region on purpose: an
+     absolutely-positioned child of a table row is clipped by the scroll
+     container, while a `fixed` panel placed here is not. It needs no portal
+     root in `+layout.svelte` (and none is added) because nothing between this
+     node and <body> establishes a fixed-position containing block. -->
+{#if menu}
+	<FileContextMenu
+		x={menu.x}
+		y={menu.y}
+		items={menuItems}
+		label={menuLabel}
+		onPick={runMenuAction}
+		onClose={closeMenu} />
 {/if}
 
 <style>

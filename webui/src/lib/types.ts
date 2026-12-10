@@ -1301,6 +1301,18 @@ export interface Settings {
 	tls_dns_propagation_wait: number | null;
 	telemetry_enabled: boolean;
 	smart_poll_minutes: number;
+	/** First-run setup wizard state (#welcome). Persisted server-side so a
+	 * different browser sees the same completion/skip answer. `null` (or an
+	 * engine that predates the field, which omits the key) means "never
+	 * completed or skipped". */
+	setup_wizard?: {
+		completed: boolean;
+		skipped: boolean;
+		/** Step to resume at, e.g. `"storage"`; `null` starts at the beginning. */
+		step: string | null;
+		/** Step ids the operator explicitly skipped. */
+		skipped_steps?: string[];
+	} | null;
 	oidc: OidcSettings;
 }
 
@@ -1945,6 +1957,16 @@ export interface App {
 	 * before the engine started recording it — that is the gallery's neutral
 	 * "link unknown" state, not "not installed". */
 	template_id?: string | null;
+	/** Template revision the install recorded, when the engine recorded one.
+	 * Absent for a hand-written compose stack and for apps installed by a build
+	 * that only stored the id. */
+	template_version?: number | null;
+	/** The resolved parameter map the install rendered the template's compose
+	 * document from — the values that produced the deployed host ports and bind
+	 * paths. Present only when the install recorded them; an app without it is
+	 * NOT updatable from its template, because re-rendering would have to fall
+	 * back to the template's current defaults. */
+	template_params?: Record<string, unknown> | null;
 }
 
 export interface AppContainer {

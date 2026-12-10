@@ -465,6 +465,15 @@ export const en: Catalog = {
 	'files.moveAria': 'Move {name}',
 	'files.deleteAria': 'Delete {name}',
 
+	// ── files › row context menu ──
+	// The label names what the menu acts on, so a screen reader announces the
+	// target rather than a bare "menu". `readOnly` is the reason printed *inside*
+	// a disabled entry, next to the action it refuses.
+	'files.menu.labelOne': 'Actions for "{name}"',
+	'files.menu.labelMany': 'Actions for {count} selected items',
+	'files.menu.readOnly': 'Read-only',
+	'files.share.action': 'Share',
+
 	// ── files › permissions dialog ──
 	// The rwx grid is made of toggle buttons, not native checkboxes: the design
 	// ratchet allows no new native input element and a button with
@@ -610,6 +619,17 @@ export const en: Catalog = {
 
 	// ── files › script messages ──
 	'files.toast.shareCreated': 'Share link created',
+	// Undo-toast wording (lib/undo.ts). Past tense, and it names the target,
+	// because the toast can sit on screen while the operator is elsewhere.
+	'files.toast.trashed': '"{name}" moved to the recycle bin',
+	'files.toast.trashedMany': '{count} items moved to the recycle bin',
+	'files.toast.renamed': 'Renamed "{from}" to "{to}"',
+	'files.toast.batchRenamed': '{count} files renamed',
+	'files.toast.movedOne': 'Moved "{name}" to {dest}',
+	'files.toast.movedMany': 'Moved {count} items to {dest}',
+	'files.toast.copiedOne': 'Copied "{name}" to {dest}',
+	'files.toast.copiedMany': 'Copied {count} items to {dest}',
+	'files.toast.modeChanged': 'Set the permissions of "{name}" to {mode}',
 	'files.err.loadContent': 'Failed to load file content',
 	'files.err.invalidDownloadLimit': 'Invalid download limit',
 	'files.err.createShare': 'Could not create the share link',
@@ -780,6 +800,13 @@ export const en: Catalog = {
 	'undo.failed': 'Undo failed: {detail}',
 	'undo.unknown': 'The undo may not have finished: {detail}. Check the current state before retrying.',
 	'undo.partial': 'Undo restored {done} of {total} items, then failed: {detail}',
+	// A bounded undo: past its window, or no longer the true inverse of what is
+	// on disk. Both are reported, never silently replayed.
+	'undo.expired': 'This undo has expired and was not applied.',
+	'undo.modeChanged':
+		'The permissions were changed again after this, so restoring the previous mode would have discarded that change. Nothing was changed.',
+	'undo.modeUnreadable':
+		'The current permissions could not be read, so the previous mode was not restored. Nothing was changed.',
 
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// The wall is a bounded sample of a folder, and the copy says so: `summary`
@@ -1255,6 +1282,12 @@ export const zhCN: Catalog = {
 	'files.moveAria': '移动 {name}',
 	'files.deleteAria': '删除 {name}',
 
+	// ── files › 行右键菜单 ──
+	'files.menu.labelOne': '“{name}”的操作',
+	'files.menu.labelMany': '已选 {count} 个项目的操作',
+	'files.menu.readOnly': '只读',
+	'files.share.action': '分享',
+
 	// ── files › 权限对话框 ──
 	'files.perm.action': '权限',
 	'files.perm.aria': '{name} 的权限',
@@ -1382,6 +1415,15 @@ export const zhCN: Catalog = {
 
 	// ── files › script messages ──
 	'files.toast.shareCreated': '分享链接已创建',
+	'files.toast.trashed': '“{name}”已移入回收站',
+	'files.toast.trashedMany': '{count} 个项目已移入回收站',
+	'files.toast.renamed': '已将“{from}”重命名为“{to}”',
+	'files.toast.batchRenamed': '已重命名 {count} 个文件',
+	'files.toast.movedOne': '已将“{name}”移动到 {dest}',
+	'files.toast.movedMany': '已将 {count} 个项目移动到 {dest}',
+	'files.toast.copiedOne': '已将“{name}”复制到 {dest}',
+	'files.toast.copiedMany': '已将 {count} 个项目复制到 {dest}',
+	'files.toast.modeChanged': '已将“{name}”的权限设为 {mode}',
 	'files.err.loadContent': '无法加载文件内容',
 	'files.err.invalidDownloadLimit': '下载次数上限无效',
 	'files.err.createShare': '无法创建分享链接',
@@ -1540,6 +1582,9 @@ export const zhCN: Catalog = {
 	'undo.failed': '撤销失败：{detail}',
 	'undo.unknown': '撤销可能未完成：{detail}。重试前请先确认当前状态。',
 	'undo.partial': '已撤销 {total} 项中的 {done} 项，随后失败：{detail}',
+	'undo.expired': '该撤销已过期，未执行。',
+	'undo.modeChanged': '此后权限又被更改过，恢复旧模式会覆盖那次更改，因此未做任何改动。',
+	'undo.modeUnreadable': '无法读取当前权限，因此未恢复旧模式，也未做任何改动。',
 
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// 照片墙只是某个文件夹的有限采样，文案据实说明：`summary` 写明本次扫描实际

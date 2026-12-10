@@ -150,6 +150,7 @@ pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "apps.disable",
     "apps.enable",
     "apps.template.install",
+    "apps.template.update",
     "auth.create_user",
     "auth.delete_user",
     "auth.oidc.test",

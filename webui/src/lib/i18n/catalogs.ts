@@ -29,6 +29,7 @@ import { en as enPublic, zhCN as zhPublic } from './catalogs/public';
 import { en as enDownloads, zhCN as zhDownloads } from './catalogs/downloads';
 import { en as enSnapshots, zhCN as zhSnapshots } from './catalogs/snapshots';
 import { en as enScheduler, zhCN as zhScheduler } from './catalogs/scheduler';
+import { en as enWelcome, zhCN as zhWelcome } from './catalogs/welcome';
 
 function merge(name: string, parts: Catalog[]): Catalog {
 	const out: Catalog = {};
@@ -44,8 +45,8 @@ function merge(name: string, parts: Catalog[]): Catalog {
 }
 
 export const catalogs: Record<Locale, Catalog> = {
-	en: merge('en', [enShell, enStorage, enSharing, enSystem, enPages, enValidation, enComponents, enOnboarding, enErrors, enNetwork, enHardware, enCompute, enPublic, enDownloads, enScheduler, enSnapshots]),
-	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem, zhPages, zhValidation, zhComponents, zhOnboarding, zhErrors, zhNetwork, zhHardware, zhCompute, zhPublic, zhDownloads, zhScheduler, zhSnapshots])
+	en: merge('en', [enShell, enStorage, enSharing, enSystem, enPages, enValidation, enComponents, enOnboarding, enErrors, enNetwork, enHardware, enCompute, enPublic, enDownloads, enScheduler, enSnapshots, enWelcome]),
+	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem, zhPages, zhValidation, zhComponents, zhOnboarding, zhErrors, zhNetwork, zhHardware, zhCompute, zhPublic, zhDownloads, zhScheduler, zhSnapshots, zhWelcome])
 };
 
 export type { Catalog, Locale };

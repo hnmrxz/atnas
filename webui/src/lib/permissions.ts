@@ -64,7 +64,10 @@ export type PageId =
 	| 'ups'
 	| 'users'
 	| 'vms'
-	| 'vpn';
+	| 'vpn'
+	// The first-run setup wizard (/welcome). Admin-only: every step that writes
+	// (`system.settings.update`, hostname, password) needs an unscoped admin.
+	| 'welcome';
 
 export interface PagePolicy {
 	/** Lowest role that may open the page. */
@@ -150,7 +153,11 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	ups: { minRole: 'readonly', mutateRole: 'admin' },
 	users: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
 	vms: { minRole: 'readonly', mutateRole: 'operator', requiresKvm: true },
-	vpn: { minRole: 'readonly', mutateRole: 'admin' }
+	vpn: { minRole: 'readonly', mutateRole: 'admin' },
+	// The setup wizard saves its own progress through `system.settings.update`,
+	// which is Admin + root-equivalent. A read-only or operator session would
+	// be offered a wizard whose Finish could never persist.
+	welcome: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true }
 };
 
 export const PAGE_IDS = Object.keys(PAGE_POLICY) as PageId[];

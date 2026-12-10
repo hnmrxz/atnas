@@ -78,7 +78,9 @@ describe('permissions: page access matrix', () => {
 
 	it('operator can open everything except admin-only pages', () => {
 		const adminOnly = PAGE_IDS.filter((id) => PAGE_POLICY[id].minRole === 'admin');
-		expect(adminOnly.sort()).toEqual(['logs', 'settings', 'terminal', 'users']);
+		// `welcome` is the first-run setup wizard: its writes go through
+		// `system.settings.update`, which needs an unscoped admin.
+		expect(adminOnly.sort()).toEqual(['logs', 'settings', 'terminal', 'users', 'welcome']);
 		for (const id of PAGE_IDS) {
 			expect(canSeePage('operator', id), `${id} for operator`).toBe(!adminOnly.includes(id));
 		}
