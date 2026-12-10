@@ -220,9 +220,11 @@
 	// `$lib/menu-nav.ts`, which is unit-tested: this environment has no DOM, so
 	// the layout can only be checked structurally).
 	//
-	// Handlers are attached to the trigger and the panel rather than to a
-	// document-level keydown: the top bar must never intercept keys aimed at
-	// unrelated controls elsewhere on the page.
+	// Handlers live on the trigger and panel for arrow navigation, plus one
+	// document-level Escape (see onDocumentKeydown) because element handlers only
+	// fire when focus is inside the menu. The document handler exits immediately
+	// unless a menu is actually open, so it cannot swallow Escape from dialogs or
+	// unrelated controls.
 	type TopbarMenu = 'help' | 'profile' | 'power';
 	let helpPanel = $state<HTMLDivElement | null>(null);
 	let profilePanel = $state<HTMLDivElement | null>(null);
@@ -339,9 +341,29 @@
 	// There was no outside-click dismissal before (only `onmouseleave`, which
 	// closed a menu when the pointer merely passed over it: hostile to someone
 	// who opened it with the keyboard).
+	// Escape must close an open menu no matter where focus sits. The per-element
+	// keydown handlers above only fire when the trigger or panel has focus, and a
+	// programmatic or touch-driven click does not always move focus there - the E2E
+	// gate caught exactly that: the menu opened and Escape left it open.
+	function openTopbarMenuId(): TopbarMenu | null {
+		return helpOpen ? 'help' : profileOpen ? 'profile' : powerOpen ? 'power' : null;
+	}
+	function onDocumentKeydown(e: KeyboardEvent): void {
+		if (e.key !== 'Escape') return;
+		const open = openTopbarMenuId();
+		if (!open) return;
+		e.preventDefault();
+		// closeTopbarMenu restores focus to the trigger, for the same reason it does
+		// in the per-element handler: the panel unmounts and focus would fall to body.
+		closeTopbarMenu(open);
+	}
 	onMount(() => {
 		document.addEventListener('pointerdown', onDocumentPointerDown, true);
-		return () => document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+		document.addEventListener('keydown', onDocumentKeydown, true);
+		return () => {
+			document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+			document.removeEventListener('keydown', onDocumentKeydown, true);
+		};
 	});
 
 	// SSH password auth warning

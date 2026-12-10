@@ -269,7 +269,57 @@ try {
 	);
 	check('backdrop closes the drawer', closed.left < 0, `aside left ${closed.left}`);
 
-	// --- 7. desktop layout is unaffected ---
+	// --- 7. topbar menus behave as menus ---
+	await send('Emulation.setDeviceMetricsOverride', {
+		width: 1440,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: false
+	});
+	await sleep(1000);
+	const menuTrigger = JSON.parse(
+		await evalJs(`(() => {
+      const t = [...document.querySelectorAll('header button[aria-haspopup="menu"]')][0];
+      if (!t) return JSON.stringify({ found: false });
+      const r = t.getBoundingClientRect();
+      return JSON.stringify({ found: true, expanded: t.getAttribute('aria-expanded'), hasControls: !!t.getAttribute('aria-controls'), x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+    })()`)
+	);
+	check('topbar has a menu trigger with aria-haspopup', menuTrigger.found === true);
+	check('menu trigger starts collapsed', menuTrigger.expanded === 'false', menuTrigger.expanded);
+	check('menu trigger points at its panel', menuTrigger.hasControls === true);
+
+	await evalJs(`[...document.querySelectorAll('header button[aria-haspopup="menu"]')][0]?.click()`);
+	await sleep(600);
+	const menuOpen = JSON.parse(
+		await evalJs(`(() => {
+      const t = [...document.querySelectorAll('header button[aria-haspopup="menu"]')][0];
+      const panel = t ? document.getElementById(t.getAttribute('aria-controls')) : null;
+      return JSON.stringify({
+        expanded: t ? t.getAttribute('aria-expanded') : null,
+        panelRole: panel ? panel.getAttribute('role') : null,
+        items: panel ? panel.querySelectorAll('[role="menuitem"]').length : 0
+      });
+    })()`)
+	);
+	check('menu opens (aria-expanded)', menuOpen.expanded === 'true', menuOpen.expanded);
+	check('open panel has role="menu"', menuOpen.panelRole === 'menu', menuOpen.panelRole);
+	check('open panel has menuitems', menuOpen.items > 0, `${menuOpen.items} items`);
+	await shot('menu-open');
+
+	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+	await sleep(600);
+	const menuClosed = JSON.parse(
+		await evalJs(`(() => {
+      const t = [...document.querySelectorAll('header button[aria-haspopup="menu"]')][0];
+      return JSON.stringify({ expanded: t ? t.getAttribute('aria-expanded') : null, focusOnTrigger: document.activeElement === t });
+    })()`)
+	);
+	check('Escape closes the menu', menuClosed.expanded === 'false', menuClosed.expanded);
+	check('Escape returns focus to the trigger', menuClosed.focusOnTrigger === true);
+
+	// --- 8. desktop layout is unaffected ---
 	await send('Emulation.setDeviceMetricsOverride', {
 		width: 1440,
 		height: 900,
