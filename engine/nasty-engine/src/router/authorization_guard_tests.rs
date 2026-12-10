@@ -416,6 +416,31 @@ fn the_unscoped_only_methods_match_the_helpers_that_enforce_them() {
     enforced.extend(methods_in("alerts.rs", "alert_requires_unscoped"));
     enforced.extend(methods_in("backup.rs", "backup_read_requires_unscoped"));
 
+    // The inventory gates are NOT parsed, and that is deliberate. Their predicates mix
+    // two scope shapes in one expression:
+    //   * device.list / device.external.list refuse ANY scoped session
+    //   * system.status refuses ANY scoped session
+    //   * system.operations.list and owner_scoped_fs_read refuse only OWNER-scoped ones
+    // Only the first three require an unscoped session; the other two are fine for a
+    // filesystem-scoped token. A regex over those bodies cannot tell them apart, so the
+    // distinction is stated here where a human can check it against fs.rs:91 and
+    // system.rs:1206, rather than inferred.
+    let inventory_any_scope = ["device.list", "device.external.list", "system.status"];
+    let inventory_owner_only = ["system.operations.list"];
+    for name in inventory_any_scope {
+        assert!(
+            crate::registry::UNSCOPED_SESSION_REQUIRED_METHODS.contains(&name),
+            "{name} refuses every scoped session, so it must be published as needing an unscoped one"
+        );
+    }
+    for name in inventory_owner_only {
+        assert!(
+            !crate::registry::UNSCOPED_SESSION_REQUIRED_METHODS.contains(&name),
+            "{name} only refuses OWNER-scoped sessions - publishing it as unscoped-required would be false"
+        );
+    }
+    enforced.extend(inventory_any_scope.iter().map(|m| m.to_string()));
+
     let published: BTreeSet<String> = crate::registry::UNSCOPED_SESSION_REQUIRED_METHODS
         .iter()
         .map(|m| m.to_string())
@@ -437,4 +462,72 @@ fn the_unscoped_only_methods_match_the_helpers_that_enforce_them() {
             "{name} refuses a scoped session, so it must not be published as role_based"
         );
     }
+}
+
+/// Every method whose description promises an unscoped session must be published as
+/// one that needs it.
+///
+/// This is the test the earlier rounds needed and did not have. Twice now a method
+/// was published `role_based` while its arm refused a scoped session: first thirteen
+/// enforced by `alert_requires_unscoped` / `backup_read_requires_unscoped`, then three
+/// enforced by `scoped_inventory_access_error` and the `system.status` gate. Both
+/// times the mistake was found by comparing the prose to the contract, by hand. So the
+/// comparison is now a test: the registry describes the requirement, and description
+/// and published contract are asserted to agree in both directions.
+///
+/// Bidirectional on purpose. A description claiming a requirement that does not exist
+/// is as wrong as a missing claim, and it is the failure mode that hides a real gate
+/// behind stale docs.
+#[test]
+fn descriptions_that_promise_an_unscoped_session_match_the_published_access() {
+    fn described_requirements() -> BTreeMap<String, bool> {
+        let path = src_dir().join("registry/methods.rs");
+        let source = fs::read_to_string(&path).expect("registry source");
+        let mut out = BTreeMap::new();
+        let mut pending: Option<String> = None;
+        for line in source.lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("name: \"") {
+                if let Some(end) = rest.find('"') {
+                    pending = Some(rest[..end].to_string());
+                }
+            } else if let Some(rest) = line.strip_prefix("desc: ")
+                && let Some(name) = pending.take()
+            {
+                let claims = rest
+                    .to_ascii_lowercase()
+                    .contains("requires an unscoped session");
+                out.insert(name, claims);
+            }
+        }
+        out
+    }
+
+    let described = described_requirements();
+    assert!(
+        described.len() > 300,
+        "the registry parser found only {} methods - it probably broke",
+        described.len()
+    );
+
+    let mut claims_but_does_not_require = Vec::new();
+    for (name, claims) in &described {
+        let published = crate::registry::endpoint_access_for(name);
+        let requires = published != "role_based";
+        match (*claims, requires) {
+            (true, false) => claims_but_does_not_require.push(name.clone()),
+            (false, true) => {}
+            _ => {}
+        }
+    }
+
+    assert!(
+        claims_but_does_not_require.is_empty(),
+        "these descriptions promise an unscoped session but are published as role_based: {claims_but_does_not_require:?}"
+    );
+    // Deliberately NOT asserted: "published but the description does not say so". Every
+    // Admin root-equivalent method needs an unscoped session without advertising it in
+    // prose (system.ssh.add_key and friends), so that direction produces forty false
+    // positives and would push a reviewer to edit correct documentation. The direction
+    // that matters is the one above: prose must never promise LESS than the contract.
 }

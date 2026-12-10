@@ -24,6 +24,7 @@
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatDateTime } from '$lib/format';
 
 	let operations: Operation[] = $state([]);
 	let loading = $state(true);
@@ -265,7 +266,7 @@
 								<div
 									class="truncate text-sm"
 									title={op.kind === 'scrub' && op.state !== 'running' && op.last_run_at != null
-										? new Date(op.last_run_at * 1000).toLocaleString()
+										? formatDateTime(op.last_run_at * 1000)
 										: undefined}
 								>{operationDetail(op)}</div>
 								<div class="text-xs {stateClass(op.state)}">{stateLabel(op.state)}</div>

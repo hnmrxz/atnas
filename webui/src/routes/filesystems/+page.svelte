@@ -9,6 +9,7 @@
 		formatPercent
 	} from '$lib/format';
 	import { withToast, success as toastSuccess, error as toastError, info as toastInfo } from '$lib/toast.svelte';
+	import { buildInverse, runUndo, undoDispatcher } from '$lib/undo';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let pageTab = $state<'manage' | 'diagnostics'>(
@@ -1006,6 +1007,11 @@
 		}
 		const action = fs.mounted ? 'unmount' : 'mount';
 		mountingFs = fs.name;
+		// Mount and unmount invert each other (lib/undo.ts), so a successful toggle
+		// offers Undo. The undo refresh is guarded on the filesystem still being
+		// listed: the toast outlives this page, and a click after navigating away
+		// must not repaint a list that is no longer on screen.
+		const inverse = buildInverse(fs.mounted ? 'filesystems.unmount' : 'filesystems.mount', { name: fs.name });
 		await withToast(
 			() => fs.mounted
 				? client.call('fs.unmount', { name: fs.name }, 120000)
@@ -1013,7 +1019,14 @@
 			i18n.t(
 				action === 'unmount' ? 'filesystems.unmountedToast' : 'filesystems.mountedToast',
 				{ name: fs.name }
-			)
+			),
+			inverse
+				? async () => {
+					const outcome = await runUndo(inverse, undoDispatcher((method, params) => client.call(method, params)));
+					if (outcome.ok && filesystems.some((entry) => entry.name === fs.name)) await refresh();
+					return outcome;
+				}
+				: undefined
 		);
 		mountingFs = null;
 		await refresh();

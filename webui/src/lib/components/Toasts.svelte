@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { getToasts, dismiss, type Toast } from '$lib/toast.svelte';
+	import { getToasts, dismiss, runToastAction } from '$lib/toast.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { Button } from '$lib/components/ui/button';
 
 	const toasts = $derived(getToasts());
 </script>
@@ -29,6 +30,17 @@
 						>{toast.link.label}</a>
 					{/if}
 				</span>
+				{#if toast.action}
+					<!-- The action button runs the real inverse operation; a failure is
+					     reported as an error toast by runToastAction, never swallowed. -->
+					<Button
+						variant="secondary"
+						size="xs"
+						class="shrink-0"
+						disabled={toast.pending}
+						onclick={() => runToastAction(toast)}
+					>{i18n.t('undo.action')}</Button>
+				{/if}
 				<button
 					class="shrink-0 bg-transparent p-0 text-lg leading-none opacity-60 hover:bg-transparent hover:opacity-100"
 					onclick={() => dismiss(toast.id)}

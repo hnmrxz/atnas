@@ -295,12 +295,42 @@ export interface DateFormatOptions {
 	hour12?: boolean;
 	/** IANA zone; the host timezone settings in ATNAS are not the browser's. */
 	timeZone?: string;
+	/**
+	 * Append the zone's own name (`UTC`, `GMT+8`) after the time — the two
+	 * backup pages label their timestamps with it because the engine records
+	 * them in UTC.
+	 *
+	 * `Intl` refuses to combine `timeZoneName` with `timeStyle` (a `TypeError`),
+	 * so the name is rendered by a second formatter and appended. The value
+	 * still comes from `Intl`, so it is localised wherever the locale has its
+	 * own word for the zone. Honoured by `formatDateTime` and `formatTime`
+	 * only — a date alone has no time to label.
+	 */
+	timeZoneName?: 'short' | 'long';
 }
 
 function toDate(value: DateInput): Date | null {
 	if (value == null) return null;
 	const date = value instanceof Date ? value : new Date(value as string | number);
 	return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Append the zone name when the caller asked for one. Rendered separately
+ * because `Intl` rejects `timeZoneName` next to `timeStyle`.
+ */
+function appendZoneName(
+	formatted: string,
+	date: Date,
+	locale: Locale,
+	name: DateFormatOptions['timeZoneName'],
+	timeZone: string | undefined
+): string {
+	if (!name) return formatted;
+	const zone = dateFormat(locale, { timeZoneName: name, timeZone })
+		.formatToParts(date)
+		.find((part) => part.type === 'timeZoneName')?.value;
+	return zone ? `${formatted} ${zone}` : formatted;
 }
 
 /**
@@ -314,10 +344,11 @@ export function formatDateTime(
 ): string {
 	const date = toDate(value);
 	if (!date) return '';
-	const { dateStyle = 'medium', timeStyle = 'medium', hour12, timeZone } = options;
+	const { dateStyle = 'medium', timeStyle = 'medium', hour12, timeZone, timeZoneName } = options;
 	const intlOptions: Intl.DateTimeFormatOptions = { dateStyle, timeStyle, timeZone };
 	if (hour12 !== undefined) intlOptions.hour12 = hour12;
-	return dateFormat(resolveLocale(locale), intlOptions).format(date);
+	const loc = resolveLocale(locale);
+	return appendZoneName(dateFormat(loc, intlOptions).format(date), date, loc, timeZoneName, timeZone);
 }
 
 /** Localised date only: `Dec 10, 2026` / `2026年12月10日`. */
@@ -344,10 +375,11 @@ export function formatTime(
 ): string {
 	const date = toDate(value);
 	if (!date) return '';
-	const { timeStyle = 'medium', hour12, timeZone } = options;
+	const { timeStyle = 'medium', hour12, timeZone, timeZoneName } = options;
 	const intlOptions: Intl.DateTimeFormatOptions = { timeStyle, timeZone };
 	if (hour12 !== undefined) intlOptions.hour12 = hour12;
-	return dateFormat(resolveLocale(locale), intlOptions).format(date);
+	const loc = resolveLocale(locale);
+	return appendZoneName(dateFormat(loc, intlOptions).format(date), date, loc, timeZoneName, timeZone);
 }
 
 /**

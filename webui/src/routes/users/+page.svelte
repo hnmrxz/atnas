@@ -28,6 +28,7 @@
 	import { Trash2, Plus } from '@lucide/svelte';
 	import { startRegistration } from '@simplewebauthn/browser';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatDate, formatDateTime } from '$lib/format';
 
 	let activeTab: 'users' | 'tokens' | 'sso' = $state('users');
 
@@ -364,7 +365,7 @@
 	}
 
 	function webauthnFormatDate(unix: number): string {
-		return new Date(unix * 1000).toLocaleString();
+		return formatDateTime(unix * 1000);
 	}
 
 	async function createUser() {
@@ -555,10 +556,6 @@
 		sysPwNew = '';
 		sysPwConfirm = '';
 		sysPwTried = false;
-	}
-
-	function formatDate(ts: number): string {
-		return new Date(ts * 1000).toLocaleDateString();
 	}
 </script>
 
@@ -1097,9 +1094,9 @@
 							</Badge>
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">{token.filesystem ?? '—'}</td>
-						<td class="p-3 text-xs text-muted-foreground">{formatDate(token.created_at)}</td>
+						<td class="p-3 text-xs text-muted-foreground">{formatDate(token.created_at * 1000)}</td>
 						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive' : 'text-muted-foreground'}">
-							{token.expires_at ? formatDate(token.expires_at) : '—'}
+							{token.expires_at ? formatDate(token.expires_at * 1000) : '—'}
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">
 							{token.allowed_ips?.length ? token.allowed_ips.join(', ') : i18n.t('users.tokens.anyIp')}

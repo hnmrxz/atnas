@@ -8,6 +8,7 @@
 	import { Link2, Lock, Ban, Trash2 } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatDateTime } from '$lib/format';
 
 	// Redacted management view; capability hashes and absolute server paths
 	// never cross the RPC boundary.
@@ -41,7 +42,7 @@
 
 	function fmtDate(secs: number | null): string {
 		if (!secs) return '—';
-		return new Date(secs * 1000).toLocaleString();
+		return formatDateTime(secs * 1000);
 	}
 
 	function isExpired(s: GuestShare): boolean {

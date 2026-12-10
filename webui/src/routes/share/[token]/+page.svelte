@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { theme } from '$lib/theme.svelte';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatDateTime } from '$lib/format';
 	import {
 		joinSharePath,
 		parentSharePath,
@@ -53,7 +53,7 @@
 
 	function fmtExpiry(secs: number | null): string {
 		if (!secs) return '';
-		return new Date(secs * 1000).toLocaleString();
+		return formatDateTime(secs * 1000);
 	}
 
 	function resetShareState() {

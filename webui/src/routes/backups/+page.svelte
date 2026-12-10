@@ -5,7 +5,7 @@
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatDateTime } from '$lib/format';
 	import type { BackupProfile, BackupSnapshot, BackupStatus, BackupJob, BackupScheduleEntry, SecretsStatus, Subvolume, Filesystem, SecureBootReadinessReport } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -778,15 +778,14 @@
 	function formatScheduleTimestamp(timestamp: string): string {
 		const date = new Date(timestamp);
 		if (Number.isNaN(date.getTime())) return timestamp;
-		return new Intl.DateTimeFormat(undefined, {
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit',
-			hour: '2-digit',
-			minute: '2-digit',
+		// The engine records schedule times in UTC; the zone marker is part of
+		// what the row shows, so it stays (and is named by the locale).
+		return formatDateTime(date, {
+			dateStyle: 'medium',
+			timeStyle: 'short',
 			timeZone: 'UTC',
 			timeZoneName: 'short',
-		}).format(date);
+		});
 	}
 
 	function targetSummary(t: BackupProfile['target']): string {
@@ -813,15 +812,11 @@
 	function formatRunTimestamp(timestamp: string): string {
 		const date = new Date(timestamp);
 		if (Number.isNaN(date.getTime())) return timestamp;
-		return new Intl.DateTimeFormat(undefined, {
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit',
-			hour: '2-digit',
-			minute: '2-digit',
-			second: '2-digit',
+		return formatDateTime(date, {
+			dateStyle: 'medium',
+			timeStyle: 'medium',
 			timeZoneName: 'short',
-		}).format(date);
+		});
 	}
 
 	function closeRunLogs() {

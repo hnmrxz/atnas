@@ -586,7 +586,17 @@ export const en: Catalog = {
 	'menu.categoriesHelp': 'The same navigation hierarchy, presented as a workspace.',
 	'menu.pagesOne': '1 page',
 	'menu.pagesMany': '{count} pages',
-	'menu.openPage': 'Open page'
+	'menu.openPage': 'Open page',
+
+	// ── undo toasts (lib/toast.svelte, lib/undo.ts) ──
+	// Only actions the inventory in lib/undo.ts marks reversible ever show this
+	// button. The message stays in the past tense and the button says exactly
+	// what it does, so "Undo failed: …" reads as a correction, not a mystery.
+	'undo.action': 'Undo',
+	'undo.done': 'Undone.',
+	'undo.failed': 'Undo failed: {detail}',
+	'undo.unknown': 'The undo may not have finished: {detail}. Check the current state before retrying.',
+	'undo.partial': 'Undo restored {done} of {total} items, then failed: {detail}'
 };
 
 export const zhCN: Catalog = {
@@ -1146,5 +1156,12 @@ export const zhCN: Catalog = {
 	'menu.categoriesHelp': '同样的导航层级，以工作区形式呈现。',
 	'menu.pagesOne': '1 个页面',
 	'menu.pagesMany': '{count} 个页面',
-	'menu.openPage': '打开页面'
+	'menu.openPage': '打开页面',
+
+	// ── undo toasts (lib/toast.svelte, lib/undo.ts) ──
+	'undo.action': '撤销',
+	'undo.done': '已撤销。',
+	'undo.failed': '撤销失败：{detail}',
+	'undo.unknown': '撤销可能未完成：{detail}。重试前请先确认当前状态。',
+	'undo.partial': '已撤销 {total} 项中的 {done} 项，随后失败：{detail}'
 };

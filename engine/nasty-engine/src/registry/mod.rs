@@ -232,6 +232,7 @@ pub(crate) const CONDITIONALLY_ROOT_EQUIVALENT_METHODS: &[&str] = &[
 /// |---|---|---|
 /// | `alert_requires_unscoped` | `router/alerts.rs` | alert.acknowledge, alert.rules.{list,create,update,delete}, system.alerts |
 /// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.jobs.{list,get}, backup.profile.{list,get}, backup.schedule.list, backup.snapshots, backup.status |
+/// | `scoped_inventory_access_error` | `router/fs.rs` (also guards system.status) | device.list, device.external.list, system.status |
 ///
 /// A scoped session calling any of these is refused with "requires unscoped
 /// credentials". Publishing them as `role_based` - which is what happened until this
@@ -255,6 +256,9 @@ pub(crate) const UNSCOPED_SESSION_REQUIRED_METHODS: &[&str] = &[
     "backup.snapshots",
     "backup.status",
     "system.alerts",
+    "device.external.list",
+    "device.list",
+    "system.status",
 ];
 
 pub(crate) fn endpoint_access_for(method: &str) -> &'static str {

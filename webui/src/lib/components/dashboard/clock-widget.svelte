@@ -3,6 +3,7 @@
 	import type { DashboardDensity } from '$lib/dashboard.svelte';
 	import type { Settings, SystemInfo } from '$lib/types';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatDate, formatTime } from '$lib/format';
 	import { Card, CardContent } from '$lib/components/ui/card';
 
 	let {
@@ -31,20 +32,19 @@
 	let hourAngle = $derived((clockParts.hour % 12 + clockParts.minute / 60) * 30);
 	let minuteAngle = $derived((clockParts.minute + clockParts.second / 60) * 6);
 	let secondAngle = $derived(clockParts.second * 6);
-	let formattedTime = $derived(hostNow ? new Intl.DateTimeFormat(undefined, {
-		hour: 'numeric',
-		minute: '2-digit',
-		second: '2-digit',
+	// Both clock lines used `Intl.DateTimeFormat(undefined, …)`, i.e. the
+	// *browser* language: an English browser kept rendering `6:47:43 PM` after
+	// the operator chose 中文. The helpers resolve `i18n.locale` on every call,
+	// so switching language re-renders these `$derived` values.
+	let formattedTime = $derived(hostNow ? formatTime(hostNow, {
+		timeStyle: 'medium',
 		hour12: !(settings?.clock_24h ?? true),
 		timeZone: timezone,
-	}).format(hostNow) : '');
-	let formattedDate = $derived(hostNow ? new Intl.DateTimeFormat(undefined, {
-		weekday: 'long',
-		month: 'long',
-		day: 'numeric',
-		year: 'numeric',
+	}) : '');
+	let formattedDate = $derived(hostNow ? formatDate(hostNow, {
+		dateStyle: 'full',
 		timeZone: timezone,
-	}).format(hostNow) : '');
+	}) : '');
 
 	$effect(() => {
 		serverOffset = hostOffset(info?.current_time);

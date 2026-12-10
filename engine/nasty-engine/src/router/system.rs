@@ -1958,6 +1958,40 @@ mod operations_tests {
         assert!(filesystem_visible("other", None));
     }
 
+    /// Issue #17 characterization: `system.status` is served from a 10-second
+    /// shared cache (`system.rs:132-137`), so a scoped caller has to be stopped
+    /// above that cache or it would receive the global status built for another
+    /// session, other filesystems included. Pins the exact verdict and the exact
+    /// error response a scoped caller receives today.
+    #[test]
+    fn aggregate_status_is_refused_to_every_scoped_session() {
+        let message = "access denied: scoped credentials cannot read global system inventory";
+        assert!(system_inventory_access_error("system.status", &session(false, false)).is_none());
+        for scoped in [
+            session(true, false),
+            session(false, true),
+            session(true, true),
+        ] {
+            assert_eq!(
+                system_inventory_access_error("system.status", &scoped),
+                Some(message),
+                "system.status must be refused to every scoped shape"
+            );
+        }
+        // The response `try_route` builds from that verdict (system.rs:122-124).
+        let request: nasty_common::Request = serde_json::from_value(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 17,
+            "method": "system.status"
+        }))
+        .unwrap();
+        let response = super::super::err(&request, message);
+        let error = response.error.expect("the gate returns an error response");
+        assert_eq!(error.code, -32603);
+        assert_eq!(error.message, message);
+        assert!(response.result.is_none(), "no status must be returned");
+    }
+
     #[test]
     fn diagnostics_only_allow_unscoped_admins() {
         let mut admin = session(false, false);

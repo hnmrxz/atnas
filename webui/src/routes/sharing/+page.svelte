@@ -4,6 +4,7 @@
 	import { getClient } from '$lib/client';
 	import { canMutateProtocol, hasRootEquivalentAccess, hasUnscopedMutationAccess } from '$lib/access';
 	import { withToast } from '$lib/toast.svelte';
+	import { buildInverse, runUndo, undoDispatcher } from '$lib/undo';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthMe, Subvolume, ProtocolStatus } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
@@ -317,9 +318,18 @@
 
 	async function toggleProtocol(name: string, currentlyEnabled: boolean) {
 		const action = currentlyEnabled ? 'disable' : 'enable';
+		// Reversible (see lib/undo.ts): the inverted call is the inverse, and a
+		// protocol toggle leaves share definitions and their data untouched. On
+		// success the toast offers Undo instead of a plain confirmation; the engine
+		// broadcasts a `protocol` event, so the panel reloads whether the change
+		// came from this button or from the undo button.
+		const inverse = buildInverse(action === 'enable' ? 'sharing.protocol.enable' : 'sharing.protocol.disable', { name });
 		await withToast(
 			() => client.call(`service.protocol.${action}`, { name }),
-			i18n.t(action === 'enable' ? 'sharing.protocolEnabled' : 'sharing.protocolDisabled', { name })
+			i18n.t(action === 'enable' ? 'sharing.protocolEnabled' : 'sharing.protocolDisabled', { name }),
+			inverse
+				? () => runUndo(inverse, undoDispatcher((method, params) => client.call(method, params)))
+				: undefined
 		);
 	}
 

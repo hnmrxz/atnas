@@ -25,6 +25,11 @@ mod vm;
 #[cfg(test)]
 mod authorization_guard_tests;
 
+/// Issue #17 characterization: the global inventory reads and the session
+/// scope. Test-only; carries no production code.
+#[cfg(test)]
+mod scoped_inventory_tests;
+
 pub(crate) use fs::bind_address_pending;
 pub(crate) use vm::{CreateVmDiskRequest, VmDiskCandidate};
 

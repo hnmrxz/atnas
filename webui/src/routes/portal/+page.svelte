@@ -2,7 +2,8 @@
 	import { onMount } from 'svelte';
 	import { getClient, resetClient } from '$lib/client';
 	import { logout } from '$lib/auth';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatDateTime } from '$lib/format';
+	import { translateRestError } from '$lib/i18n/restMessages';
 	import {
 		joinPortalPath,
 		parentPortalPath,
@@ -82,7 +83,7 @@
 		const response = await fetch(url);
 		if (!response.ok) {
 			const body = await response.json().catch(() => ({}));
-			const detail = (body as { error?: string }).error;
+			const detail = translateRestError(body);
 			throw new Error(detail ?? `Request failed (HTTP ${response.status})`);
 		}
 		return response.json() as Promise<T>;
@@ -173,7 +174,7 @@
 
 	function formatDate(unixSeconds: number): string {
 		const date = new Date(unixSeconds * 1000);
-		return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+		return Number.isNaN(date.getTime()) ? 'Unknown' : formatDateTime(date);
 	}
 
 	function readableEvent(event: string): string {

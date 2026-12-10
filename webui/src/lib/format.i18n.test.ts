@@ -205,6 +205,63 @@ describe('date and time — both locales', () => {
 	});
 });
 
+describe('the two clocks — locale × clock_24h', () => {
+	// The shell clock passes `hour12: !clock24h`; the dashboard widget passes
+	// `hour12: !(settings.clock_24h ?? true)`. These are the two produced shapes.
+	const UTC = { timeZone: 'UTC' } as const;
+
+	test('12-hour mode localises the marker (the "2:47:43 AM in a Chinese UI" bug)', () => {
+		const twelve = { timeStyle: 'medium' as const, hour12: true, ...UTC };
+		expect(formatTime(INSTANT, twelve, 'en')).toBe('6:47:43 PM');
+		expect(formatTime(INSTANT, twelve, 'zh-CN')).toBe('下午06:47:43');
+		expect(formatTime(INSTANT, twelve, 'en')).not.toBe(formatTime(INSTANT, twelve, 'zh-CN'));
+	});
+
+	test('clock_24h = true renders a 24-hour clock in both languages', () => {
+		const twentyFour = { timeStyle: 'medium' as const, hour12: false, ...UTC };
+		for (const locale of LOCALES) {
+			const rendered = formatTime(INSTANT, twentyFour, locale);
+			expect(rendered).not.toMatch(/[AP]M|上午|下午/);
+		}
+		expect(formatTime(INSTANT, twentyFour, 'en')).toBe('18:47:43');
+		expect(formatTime(INSTANT, twentyFour, 'zh-CN')).toBe('18:47:43');
+	});
+
+	test('clock_24h = false renders a 12-hour clock in both languages', () => {
+		const twelve = { timeStyle: 'medium' as const, hour12: true, ...UTC };
+		for (const locale of LOCALES) {
+			expect(formatTime(INSTANT, twelve, locale), `${locale} must mark AM/PM`).toMatch(
+				/[AP]M|上午|下午/
+			);
+		}
+	});
+
+	test('formatDateTime produces different output per language', () => {
+		expect(formatDateTime(INSTANT, UTC, 'en')).toBe('Dec 10, 2026, 6:47:43 PM');
+		expect(formatDateTime(INSTANT, UTC, 'zh-CN')).toBe('2026年12月10日 18:47:43');
+		expect(formatDateTime(INSTANT, UTC, 'en')).not.toBe(formatDateTime(INSTANT, UTC, 'zh-CN'));
+	});
+});
+
+describe('formatDateTime timeZoneName — the backup row timestamps', () => {
+	const UTC = { timeZone: 'UTC' } as const;
+
+	test('appends the zone name after a localised date and time', () => {
+		const options = {
+			dateStyle: 'medium' as const,
+			timeStyle: 'short' as const,
+			timeZoneName: 'short' as const,
+			...UTC
+		};
+		expect(formatDateTime(INSTANT, options, 'en')).toBe('Dec 10, 2026, 6:47 PM UTC');
+		expect(formatDateTime(INSTANT, options, 'zh-CN')).toBe('2026年12月10日 18:47 UTC');
+	});
+
+	test('omits the suffix when not asked, so existing output is unchanged', () => {
+		expect(formatDateTime(INSTANT, UTC, 'en')).toBe('Dec 10, 2026, 6:47:43 PM');
+	});
+});
+
 describe('formatNumber / formatFixed', () => {
 	test('formatNumber keeps grouping in both locales', () => {
 		expect(formatNumber(1234.5, {}, 'en')).toBe('1,234.5');

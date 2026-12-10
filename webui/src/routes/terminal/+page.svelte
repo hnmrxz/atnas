@@ -8,6 +8,7 @@
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { nextFreeShell, pickShell } from '$lib/terminal-shells';
+	import { translateRestError } from '$lib/i18n/restMessages';
 
 	import type { IDisposable } from '@xterm/xterm';
 
@@ -194,7 +195,7 @@
 					}
 					if (msg.error) {
 						status = 'disconnected';
-						term?.writeln(`\r\n\x1b[31m${msg.error}\x1b[0m`);
+						term?.writeln(`\r\n\x1b[31m${translateRestError(msg.error) ?? msg.error}\x1b[0m`);
 						return;
 					}
 				} catch {

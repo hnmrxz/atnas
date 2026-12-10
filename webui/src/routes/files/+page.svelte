@@ -15,6 +15,8 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { translateRestError } from '$lib/i18n/restMessages';
+	import { formatDateTime } from '$lib/format';
 	import { uiPrefs } from '$lib/uiPrefs.svelte';
 	import MediaPreview from '$lib/components/MediaPreview.svelte';
 	import {
@@ -342,7 +344,7 @@
 			});
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				toastError(i18n.t('files.err.copyFailed', { detail: data.error || res.statusText }));
+				toastError(i18n.t('files.err.copyFailed', { detail: translateRestError(data) || res.statusText }));
 				return;
 			}
 			watchedJobs = [...watchedJobs, (data as Job).id];
@@ -367,7 +369,7 @@
 				});
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
-					errors.push(`${item.name}: ${data.error || res.statusText}`);
+					errors.push(`${item.name}: ${translateRestError(data) || res.statusText}`);
 				}
 			} catch (e) {
 				errors.push(`${item.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -455,7 +457,7 @@
 				const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
-					errors.push(`${entry.name}: ${data.error || res.statusText}`);
+					errors.push(`${entry.name}: ${translateRestError(data) || res.statusText}`);
 				}
 			} catch (e) {
 				errors.push(`${entry.name}: ${e instanceof Error ? e.message : String(e)}`);
@@ -576,7 +578,7 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				alert(i18n.t('files.err.restoreFailed', { detail: data.error || res.statusText }));
+				alert(i18n.t('files.err.restoreFailed', { detail: translateRestError(data) || res.statusText }));
 			}
 		} catch (e) {
 			alert(i18n.t('files.err.restoreFailed', { detail: e instanceof Error ? e.message : String(e) }));
@@ -616,7 +618,7 @@
 
 	function formatDate(epoch: number): string {
 		if (!epoch) return '—';
-		return new Date(epoch * 1000).toLocaleString();
+		return formatDateTime(epoch * 1000);
 	}
 
 	// Total a folder's apparent size on demand (server walks it with `du`).
@@ -630,7 +632,7 @@
 				folderSizes = { ...folderSizes, [entry.name]: data.size };
 			} else {
 				folderSizes = { ...folderSizes, [entry.name]: 'error' };
-				toastError(data.error || i18n.t('files.err.folderSize'));
+				toastError(translateRestError(data) || i18n.t('files.err.folderSize'));
 			}
 		} catch {
 			folderSizes = { ...folderSizes, [entry.name]: 'error' };
@@ -777,7 +779,7 @@
 				let overwriteAllowed = false;
 				try {
 					const body = JSON.parse(xhr.responseText);
-					if (typeof body?.error === 'string') message = body.error;
+					message = translateRestError(body) ?? message;
 					overwriteAllowed = body?.overwrite_allowed === true;
 				} catch {
 					if (xhr.statusText) message = xhr.statusText;
@@ -1020,7 +1022,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json();
-			alert(data.error || i18n.t('files.err.createDir'));
+			alert(translateRestError(data) || i18n.t('files.err.createDir'));
 			return;
 		}
 		showMkdir = false;
@@ -1037,7 +1039,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json();
-			alert(data.error || i18n.t('files.err.delete'));
+			alert(translateRestError(data) || i18n.t('files.err.delete'));
 		}
 		deleteTarget = null;
 		await browse(currentPath);
@@ -1069,7 +1071,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json().catch(() => ({}));
-			alert(data.error || i18n.t('files.err.rename'));
+			alert(translateRestError(data) || i18n.t('files.err.rename'));
 			return;
 		}
 		renameTarget = null;
@@ -1101,7 +1103,7 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				alert(data.error || i18n.t('files.err.save'));
+				alert(translateRestError(data) || i18n.t('files.err.save'));
 				return;
 			}
 			previewText = editBuffer;

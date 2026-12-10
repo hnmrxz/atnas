@@ -46,6 +46,7 @@
 		pageIdForPath
 	} from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatTime } from '$lib/format';
 	import { isMenuNavKey, nextMenuIndex, type MenuNavKey } from '$lib/menu-nav';
 	import '../app.css';
 	import { Button } from '$lib/components/ui/button';
@@ -755,10 +756,11 @@
 
 	// Clock
 	let now = $state(new Date());
-	const clockFmt = $derived(new Intl.DateTimeFormat(undefined, {
-		hour: '2-digit', minute: '2-digit', second: '2-digit',
-		hour12: !clock24h,
-	}));
+	// `Intl.DateTimeFormat(undefined, …)` follows the browser language, so a
+	// Chinese UI on an English browser still printed `AM`/`PM` and English digit
+	// grouping. `formatTime` resolves `i18n.locale` on every call, so the header
+	// clock re-renders when the operator switches language.
+	const clockText = $derived(formatTime(now, { timeStyle: 'medium', hour12: !clock24h }));
 
 	let reconnecting = $state(false);
 	// Debounce timer for the reconnect overlay. WebSocket disconnects of
@@ -1500,7 +1502,7 @@
 
 			{#if !sidebarCollapsed}
 				<!-- Clock — centered above the footer separator -->
-				<div class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground/60">{clockFmt.format(now)}</div>
+				<div class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground/60">{clockText}</div>
 
 				<!-- Footer — version info -->
 				<div class="shrink-0 border-t border-border px-4 py-3">

@@ -962,4 +962,44 @@ mod tests {
         assert!(scoped_inventory_access_error("device.list", &filesystem_scoped).is_some());
         assert!(scoped_inventory_access_error("device.list", &owner_scoped).is_some());
     }
+
+    /// Issue #17 characterization: `device.list` and `device.external.list`
+    /// enumerate the machine's disks, and neither arm filters by session, so the
+    /// fail-closed gate at the top of `try_route` is the only thing between a
+    /// scoped token and the full disk inventory. Pins the exact verdict and the
+    /// exact response a scoped caller receives today: a JSON-RPC error, never a
+    /// list of devices.
+    #[test]
+    fn device_inventory_reads_are_refused_to_every_scoped_session() {
+        let message = "access denied: scoped credentials cannot read global storage inventory";
+        for method in ["device.list", "device.external.list"] {
+            assert!(
+                scoped_inventory_access_error(method, &session(false, false)).is_none(),
+                "{method} must stay available to unscoped sessions"
+            );
+            for scoped in [
+                session(true, false),
+                session(false, true),
+                session(true, true),
+            ] {
+                assert_eq!(
+                    scoped_inventory_access_error(method, &scoped),
+                    Some(message),
+                    "{method} must be refused to every scoped shape"
+                );
+            }
+        }
+        // The response `try_route` builds from that verdict (fs.rs:141-143).
+        let request: nasty_common::Request = serde_json::from_value(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 17,
+            "method": "device.list"
+        }))
+        .unwrap();
+        let response = super::super::err(&request, message);
+        let error = response.error.expect("the gate returns an error response");
+        assert_eq!(error.code, -32603);
+        assert_eq!(error.message, message);
+        assert!(response.result.is_none(), "no inventory must be returned");
+    }
 }

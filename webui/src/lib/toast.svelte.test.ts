@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { resetClient } from './client';
-import { dismiss, error, getToasts, info, isBusy, success, withToast } from './toast.svelte';
+import { i18n } from './i18n/i18n.svelte';
+import {
+	dismiss,
+	error,
+	getToasts,
+	info,
+	isBusy,
+	runToastAction,
+	success,
+	undoable,
+	UNDO_TOAST_MS,
+	withToast
+} from './toast.svelte';
 
 // Toast state is module-scoped, so each test must start from an empty queue.
 function clearAllToasts() {
@@ -9,6 +21,9 @@ function clearAllToasts() {
 
 beforeEach(() => {
 	vi.useFakeTimers();
+	// The toast layer reads its copy through i18n; pin the locale so these
+	// assertions do not depend on a previous suite's choice.
+	i18n.set('en');
 	clearAllToasts();
 });
 
@@ -192,5 +207,110 @@ describe('withToast', () => {
 		await op;
 
 		expect(isBusy()).toBe(false);
+	});
+});
+
+describe('undo toasts', () => {
+	test('an undoable toast carries an action button', () => {
+		undoable('Renamed "a.txt" to "b.txt".', async () => ({ ok: true }));
+		expect(getToasts()).toHaveLength(1);
+		expect(getToasts()[0]).toMatchObject({ type: 'info', message: 'Renamed "a.txt" to "b.txt".' });
+		expect(getToasts()[0].action).toBeDefined();
+	});
+
+	test('an undoable toast stays reachable longer than a plain info toast', () => {
+		undoable('Moved "a.txt".', async () => ({ ok: true }));
+		// A plain info toast is gone at 5s; the operator has to notice the button
+		// and decide, so this one is still there well after that.
+		vi.advanceTimersByTime(12_000);
+		expect(getToasts()).toHaveLength(1);
+		vi.advanceTimersByTime(UNDO_TOAST_MS - 12_000);
+		expect(getToasts()).toHaveLength(0);
+	});
+
+	test('a successful undo dismisses the offer and confirms it', async () => {
+		undoable('Moved "a.txt".', async () => ({ ok: true }));
+		await runToastAction(getToasts()[0]);
+		expect(getToasts()).toMatchObject([{ type: 'success', message: 'Undone.' }]);
+	});
+
+	test('a failed inverse is surfaced as an error, not swallowed', async () => {
+		undoable('Renamed "a.txt" to "b.txt".', async () => ({
+			ok: false,
+			message: 'Destination already exists'
+		}));
+		await runToastAction(getToasts()[0]);
+		expect(getToasts()).toMatchObject([
+			{ type: 'error', message: 'Undo failed: Destination already exists' }
+		]);
+	});
+
+	test('an inverse that rejects is surfaced too', async () => {
+		undoable('Moved "a.txt".', async () => {
+			throw new Error('Not found');
+		});
+		await runToastAction(getToasts()[0]);
+		expect(getToasts()).toMatchObject([{ type: 'error', message: 'Undo failed: Not found' }]);
+	});
+
+	test('a lost reply is reported as unknown rather than failed', async () => {
+		undoable('Moved "a.txt".', async () => ({
+			ok: false,
+			message: 'Request timed out',
+			unknown: true
+		}));
+		await runToastAction(getToasts()[0]);
+		expect(getToasts()).toMatchObject([
+			{
+				type: 'info',
+				message: 'The undo may not have finished: Request timed out. Check the current state before retrying.'
+			}
+		]);
+	});
+
+	test('a partial batch undo says how many items were restored', async () => {
+		undoable('Moved 3 items.', async () => ({
+			ok: false,
+			message: 'Destination already exists',
+			done: 2,
+			total: 3
+		}));
+		await runToastAction(getToasts()[0]);
+		expect(getToasts()).toMatchObject([
+			{
+				type: 'error',
+				message: 'Undo restored 2 of 3 items, then failed: Destination already exists'
+			}
+		]);
+	});
+
+	test('the action cannot be run twice', async () => {
+		const run = vi.fn(async () => ({ ok: true as const }));
+		undoable('Moved "a.txt".', run);
+		const toast = getToasts()[0];
+		await runToastAction(toast);
+		await runToastAction(toast);
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	test('withToast offers undo when a reversible action succeeds', async () => {
+		const undo = vi.fn(async () => ({ ok: true as const }));
+		await withToast(async () => 'ok', 'SMB enabled', undo);
+		expect(getToasts()).toHaveLength(1);
+		expect(getToasts()[0]).toMatchObject({ type: 'info', message: 'SMB enabled' });
+		expect(getToasts()[0].action).toBeDefined();
+	});
+
+	test('withToast does not offer undo when the action failed', async () => {
+		const undo = vi.fn(async () => ({ ok: true as const }));
+		await withToast(
+			async () => {
+				throw new Error('denied');
+			},
+			'SMB enabled',
+			undo
+		);
+		expect(getToasts()).toMatchObject([{ type: 'error', message: 'denied' }]);
+		expect(undo).not.toHaveBeenCalled();
 	});
 });
