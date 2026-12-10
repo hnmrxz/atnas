@@ -8,12 +8,26 @@
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
-| 官方 Compose 模板库 | ✅ 6 个 P0 模板（aria2、qBittorrent、Jellyfin、Plex、Nextcloud、Syncthing） | `templates/<slug>/{template.json,compose.yaml}` |
+| 官方 Compose 模板库 | ✅ **14 个模板**（P0 6 个 + P1 8 个：Vaultwarden、Home Assistant、AdGuard Home、Uptime Kuma、Gitea、Portainer、Memos、Seafile） | `templates/<slug>/{template.json,compose.yaml}` |
 | 模板加载与校验 | ✅ 损坏模板**照常列出**并附 `problems`，不隐藏 | `engine/nasty-engine/src/app_templates.rs` |
 | 参数校验 | ✅ 残留 `{{占位符}}`、`/fs` 外的路径、端口越界、端口冲突、pattern 不符、缺失必填项各自拒绝并点名 | 同上 + 端点测试 |
 | 一键创建 | ✅ `apps.template.install` 渲染后走**同一条**部署路径（`apps.compose.install`） | 真机验收：syncthing 创建成功并出现在 `apps.list` |
 | WebUI 入口 | ✅ 应用页「从官方模板创建」→ 分类筛选画廊 → 参数表单 → 创建前展示端口/数据落盘位置 | 截图 `images/atnas-app-templates-zh.png` |
 | 无模板库时降级 | ✅ 显示"本机未安装模板库"，不弹错误 | 旧版本设备可用 |
+| 商店搜索 | ✅ 一次匹配**两种语言**（输 `photo` 或 `相册` 都能找到），分类计数跟随查询 | 真机截图 |
+| 已安装识别 | ✅ `App.template_id` 持久化到每个应用的 sidecar 记录，**刷新后仍然认识** | 真机验收：`the app records the template it came from` |
+| **每应用独立子卷 + 快照策略** | ✅ 安装时可创建专属 bcachefs 子卷（带配额）、把数据路径重写进去、绑定保留策略、排快照任务 | 真机验收 18/18 通过 |
+
+## 一之补充：相对竞品的真差异点（已落地）
+
+竞品的"一键装 Docker"给的只是一个普通宿主目录。ATNAS 在安装模板时可以选择：
+
+- **创建专属子卷**（1 GiB 配额验证通过，`quota_bytes` → `volsize_bytes` → 项目配额）
+- **把每个 `filesystem_path` 参数重写进该子卷** —— 注意重写语义是把参数路径**映射到子卷根之下**，所以参数应填默认位置（如 `/appdata/memos`），而不是已经写死子卷名
+- **绑定快照保留策略**（keep_last + 日/周/月分桶）
+- **排一个快照任务**（复用调度器的 `snapshot` 动作）
+
+安全设计：所有拒绝都发生在**动主机之前**；本次安装自己创建的子卷在部署失败时会被删掉（复用的子卷永不删）；权限门只会**叠加**，绝不会因为开了供给而降低安装门。
 
 一条重要设计取舍：**没有做第二套安装器**。模板渲染完就交给现有的 `apps.compose.install`，
 所以创建路径只有一条，不会出现"商店装的应用和手动装的应用行为不一致"。
