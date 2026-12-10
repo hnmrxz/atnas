@@ -108,6 +108,7 @@
 | `atnas/BRAND-MIGRATION-PLAN.md` | 剩余品牌标识符全量清单与迁移时序（26 组，按爆炸半径 L0–L4） | 每完成一组迁移后更新对应条目 |
 | `atnas/DEPLOYMENT.md` | 部署到真实设备的完整流程、坑与验证结果 | 部署方式变化、目标机环境变化 |
 | `atnas/T2-INTEGRATION-REPORT.md` | T2 集成门禁（7 项 NixOS VM 测试）实测报告 | 每次复跑 `checks.x86_64-linux.*` 后 |
+| `atnas/I18N.md` | 中英双语机制、进度、边界与踩过的坑 | 每批页面翻译完成后 |
 | `atnas/PROJECT.md` | 本文件：仓库治理与相位映射 | 分支模型/门禁/相位变化 |
 | `atnas/README.md` | 入口索引 | 新增文档时 |
 | `README.md`（根） | 产品门面：能力、产品化状态、门禁现状 | 能力判定变化、发布阻断项增减 |
