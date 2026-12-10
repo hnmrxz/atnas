@@ -20,6 +20,9 @@ const enOperations: Catalog = {
 	'operations.loadError': "Couldn't load operations ({error}). The system may be busy.",
 	'operations.empty':
 		'Nothing running. Scrubs and evacuations appear here while in progress; reconcile and copy-GC appear when a pool exposes them.',
+	'operations.loading': 'Loading operations…',
+	'operations.progressAria': '{kind} progress on {fs}',
+	'operations.progressValue': '{percent}% complete',
 
 	'operations.kindScrub': 'Scrub',
 	'operations.kindEvacuate': 'Evacuate',
@@ -105,6 +108,9 @@ const zhOperations: Catalog = {
 	'operations.loadError': '无法加载运维操作（{error}）。系统可能繁忙。',
 	'operations.empty':
 		'当前没有正在运行的操作。校验和数据疏散会在此显示进行中的进度；存储池提供配额核对与副本回收时，它们也会出现在这里。',
+	'operations.loading': '正在加载运维操作…',
+	'operations.progressAria': '{fs} 上的{kind}进度',
+	'operations.progressValue': '已完成 {percent}%',
 
 	'operations.kindScrub': '校验',
 	'operations.kindEvacuate': '数据疏散',
@@ -1312,8 +1318,8 @@ const enFilesystems: Catalog = {
 	'filesystems.optionsUpdated': 'Options updated for "{fs}"',
 	'filesystems.scrubStarted': 'Scrub started on "{name}"',
 	'filesystems.deviceAdded': 'Device {device} added to "{fs}"',
-	'filesystems.removalStarted':
-		'Removing {device} from "{fs}". Follow it on the Operations page.',
+	'filesystems.removalStarted': 'Removing {device} from "{fs}".',
+	'filesystems.viewOperations': 'View on Operations',
 	'filesystems.removedDevice': 'Removed {device} from "{fs}"',
 	'filesystems.created': 'Filesystem "{name}" created',
 	'filesystems.destroyed': 'Filesystem "{name}" destroyed',
@@ -1786,7 +1792,8 @@ const zhFilesystems: Catalog = {
 	'filesystems.optionsUpdated': '已更新“{fs}”的选项',
 	'filesystems.scrubStarted': '已在“{name}”上启动校验',
 	'filesystems.deviceAdded': '设备 {device} 已添加到“{fs}”',
-	'filesystems.removalStarted': '正在从“{fs}”移除 {device}。可在“运维”页面跟踪进度。',
+	'filesystems.removalStarted': '正在从“{fs}”移除 {device}。',
+	'filesystems.viewOperations': '查看运维',
 	'filesystems.removedDevice': '已从“{fs}”移除 {device}',
 	'filesystems.created': '文件系统“{name}”已创建',
 	'filesystems.destroyed': '文件系统“{name}”已销毁',

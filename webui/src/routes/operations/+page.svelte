@@ -4,7 +4,15 @@
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthMe, Operation, ScrubScheduleStatus } from '$lib/types';
-	import { operationDetail } from '$lib/operations';
+	import { operationDetail, operationKey, operationKindLabel } from '$lib/operations';
+	import {
+		diffOperationSnapshots,
+		formatOperationTransitions,
+		operationSnapshots,
+		type OperationStateSnapshot
+	} from '$lib/operation-announcements';
+	import ProgressBar from '$lib/components/ProgressBar.svelte';
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import {
 		formatUtcTimestamp,
 		scrubSchedulePreset,
@@ -29,6 +37,10 @@
 	let scheduleSelect = $state<HTMLSelectElement | null>(null);
 	let scheduleTrigger: HTMLElement | null = null;
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
+	// Silence on the first load: the operator did not witness those operations
+	// starting. After that, only a real transition updates the live region.
+	let previousSnapshots: OperationStateSnapshot[] | null = null;
+	let operationAnnouncement = $state('');
 	let hasVisibleScheduleEditor = $derived(
 		editingSchedule !== null && operations.some((op) => opKey(op) === editingSchedule)
 	);
@@ -39,8 +51,9 @@
 	const client = getClient();
 
 	// Stable key per operation so the busy-state and {#each} track correctly.
+	// The shared helper keeps this in lockstep with the shell's announcer.
 	function opKey(op: Operation): string {
-		return `${op.kind}:${op.fs}:${op.target ?? ''}`;
+		return operationKey(op.kind, op.fs, op.target);
 	}
 
 	function scheduleEditorId(op: Operation): string {
@@ -56,6 +69,12 @@
 			operations = edited && !next.some((op) => opKey(op) === editingSchedule)
 				? [...next, edited]
 				: next;
+			const snapshots = operationSnapshots(operations);
+			const message = formatOperationTransitions(
+				diffOperationSnapshots(previousSnapshots, snapshots)
+			);
+			if (message) operationAnnouncement = message;
+			previousSnapshots = snapshots;
 			loadError = null;
 		} catch (e) {
 			// Keep the last good rows during transient poll failures.
@@ -75,20 +94,6 @@
 	onDestroy(() => {
 		if (pollInterval) clearInterval(pollInterval);
 	});
-
-	function kindLabel(kind: string): string {
-		return (
-			{
-			scrub: i18n.t('operations.kindScrub'),
-			evacuate: i18n.t('operations.kindEvacuate'),
-			remove: i18n.t('operations.kindRemove'),
-			reconcile: i18n.t('operations.kindReconcile'),
-			copygc: i18n.t('operations.kindCopygc'),
-			copy: i18n.t('operations.kindCopy')
-		}[kind] ??
-			kind
-		);
-	}
 
 	function stateClass(state: string): string {
 		return (
@@ -162,7 +167,7 @@
 						: i18n.t('operations.verbPaused');
 		const ok = await withToast(
 			() => client.call(method, params),
-			i18n.t('operations.toastResult', { kind: kindLabel(op.kind), fs: op.fs, verb })
+			i18n.t('operations.toastResult', { kind: operationKindLabel(op.kind), fs: op.fs, verb })
 		);
 		if (ok !== undefined) await load();
 		busy = null;
@@ -218,17 +223,20 @@
 	}
 </script>
 
-<div class="mx-auto max-w-4xl p-4 sm:p-6">
+<div class="mx-auto max-w-4xl p-4 sm:p-6" aria-busy={loading}>
+	<h1 class="sr-only">{i18n.t('nav.operations')}</h1>
+	<LiveRegion message={operationAnnouncement} />
 	<p class="mb-6 flex items-center gap-2 text-muted-foreground">
 		<span>{i18n.t('operations.subtitle')}</span>
 		{#if loading}
-			<RefreshCw class="h-4 w-4 animate-spin text-muted-foreground" />
+			<RefreshCw class="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
+			<span class="sr-only">{i18n.t('operations.loading')}</span>
 		{/if}
 	</p>
 
 	{#if !loading && operations.length === 0 && loadError}
 		<Card>
-			<CardContent class="flex flex-col items-center py-10 text-center text-muted-foreground" role="status">
+			<CardContent class="flex flex-col items-center py-10 text-center text-muted-foreground" role="alert">
 				{i18n.t('operations.loadError', { error: loadError ?? '' })}
 				<Button size="sm" class="mt-2" onclick={() => void load()}>{i18n.t('common.retry')}</Button>
 			</CardContent>
@@ -243,10 +251,10 @@
 		<div class="space-y-2">
 			{#each operations as op (opKey(op))}
 				<Card>
-					<CardContent class="py-3">
+					<CardContent class="py-3" aria-busy={busy === opKey(op)}>
 						<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
 							<div class="w-full shrink-0 sm:w-28">
-								<div class="text-sm font-semibold">{kindLabel(op.kind)}</div>
+								<div class="text-sm font-semibold">{operationKindLabel(op.kind)}</div>
 								{#if op.fs}
 									<div class="truncate font-mono text-xs text-muted-foreground" title={op.fs}>
 										{op.fs}
@@ -278,12 +286,18 @@
 									{/if}
 								{/if}
 								{#if op.progress_percent != null}
-									<div class="mt-1 h-1.5 w-full overflow-hidden rounded bg-muted">
-										<div
-											class="h-full bg-amber-500 transition-all"
-											style="width: {Math.max(0, Math.min(100, op.progress_percent))}%"
-										></div>
-									</div>
+									<ProgressBar
+										value={op.progress_percent}
+										label={i18n.t('operations.progressAria', {
+											kind: operationKindLabel(op.kind),
+											fs: op.fs
+										})}
+										valueText={i18n.t('operations.progressValue', {
+											percent: Math.round(op.progress_percent)
+										})}
+										trackClass="mt-1 h-1.5 w-full overflow-hidden rounded bg-muted"
+										barClass="bg-amber-500"
+									/>
 								{/if}
 							</div>
 							<div class="flex shrink-0 items-center gap-2 self-end sm:self-auto">

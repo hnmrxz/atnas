@@ -1069,7 +1069,12 @@
 	 * one. Its outcome arrives through `fs.device.remove.status`. */
 	async function startRemoval(fsName: string, device: string, force: boolean) {
 		const job = await withToast(() => client.call<Job>('fs.device.remove', { filesystem: fsName, device, force }));
-		if (job) toastInfo(i18n.t('filesystems.removalStarted', { device, fs: fsName }));
+		if (job) {
+			toastInfo(i18n.t('filesystems.removalStarted', { device, fs: fsName }), {
+				href: '/operations',
+				label: i18n.t('filesystems.viewOperations')
+			});
+		}
 		await refresh();
 	}
 

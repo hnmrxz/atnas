@@ -319,7 +319,70 @@ try {
 	check('Escape closes the menu', menuClosed.expanded === 'false', menuClosed.expanded);
 	check('Escape returns focus to the trigger', menuClosed.focusOnTrigger === true);
 
-	// --- 8. desktop layout is unaffected ---
+	// --- 8. mobile action bar appears only below lg (files page) ---
+	await send('Emulation.setDeviceMetricsOverride', {
+		width: 375,
+		height: 812,
+		deviceScaleFactor: 1,
+		mobile: true
+	});
+	await send('Page.navigate', { url: `${BASE}/files` });
+	await sleep(3000);
+	const bar375 = JSON.parse(
+		await evalJs(`(() => {
+      const bar = document.querySelector('nav[aria-label]');
+      const navs = [...document.querySelectorAll('nav[aria-label]')];
+      const found = navs.find((n) => getComputedStyle(n).position === 'fixed');
+      return JSON.stringify({
+        present: !!found,
+        bottom: found ? Math.round(found.getBoundingClientRect().bottom) : null,
+        viewportH: window.innerHeight,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth
+      });
+    })()`)
+	);
+	check('mobile action bar is rendered at 375px', bar375.present === true);
+	check(
+		'mobile action bar is anchored to the bottom',
+		bar375.bottom !== null && Math.abs(bar375.bottom - bar375.viewportH) <= 2,
+		`bottom ${bar375.bottom} vs viewport ${bar375.viewportH}`
+	);
+	check('files page has no horizontal scroll at 375px', bar375.overflowX <= 0, `${bar375.overflowX}px`);
+	await shot('files-mobile-bar-375');
+
+	await send('Emulation.setDeviceMetricsOverride', {
+		width: 1440,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: false
+	});
+	await sleep(1200);
+	const bar1440 = JSON.parse(
+		await evalJs(`(() => {
+      const navs = [...document.querySelectorAll('nav[aria-label]')];
+      const found = navs.find((n) => getComputedStyle(n).position === 'fixed');
+      return JSON.stringify({ visible: found ? getComputedStyle(found).display !== 'none' : false });
+    })()`)
+	);
+	check('mobile action bar is hidden at 1440px', bar1440.visible === false);
+
+	// --- 9. progress is exposed to assistive tech ---
+	const progress = JSON.parse(
+		await evalJs(`(() => {
+      const bars = [...document.querySelectorAll('[role="progressbar"]')];
+      return JSON.stringify({
+        count: bars.length,
+        named: bars.filter((b) => !!(b.getAttribute('aria-label') || b.getAttribute('aria-labelledby') || b.textContent.trim())).length
+      });
+    })()`)
+	);
+	check(
+		'every rendered progressbar has an accessible name',
+		progress.count === 0 || progress.named === progress.count,
+		`${progress.named}/${progress.count} named`
+	);
+
+	// --- 10. desktop layout is unaffected ---
 	await send('Emulation.setDeviceMetricsOverride', {
 		width: 1440,
 		height: 900,

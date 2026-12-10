@@ -5,6 +5,7 @@
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { AppsStatus, App, AppIngress, AppConfig, ImageInspectResult, AppContainer, AppStats, MappedPort, PruneResult, SubPathRecipe, NetworkSummary, ManagedNetwork, NetworkState, ComposeStartupEntry, RegistryCredential } from '$lib/types';
 	import { formatBytes } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
@@ -3160,7 +3161,7 @@
 <PathPicker
 	open={volumePickerIndex !== null}
 	initialPath={volumePickerIndex !== null ? newVolumes[volumePickerIndex]?.host_path ?? '' : ''}
-	title="Pick host folder for this volume"
+	title={i18n.t('apps.volumePickerTitle')}
 	onPick={(path) => {
 		if (volumePickerIndex !== null) {
 			newVolumes[volumePickerIndex].host_path = path;

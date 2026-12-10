@@ -31,6 +31,17 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import BridgeCreator from '$lib/components/BridgeCreator.svelte';
+	// The save model of this page is a decision, not an accident: see
+	// lib/components/settingsSaveModel.ts for the rules and the section table.
+	import SaveIndicator from '$lib/components/SaveIndicator.svelte';
+	import {
+		SAVE_CONFIRMATION_MS,
+		finishAttempt,
+		initialSaveState,
+		resetAttempt,
+		startAttempt,
+		type SaveTrackerState
+	} from '$lib/components/settingsSaveModel';
 	import { Copy, Check, ChevronDown, ChevronRight } from '@lucide/svelte';
 
 	let activeTab: 'general' | 'directory' | 'network' | 'notifications' | 'metrics' | 'tuning' = $state('general');
@@ -93,7 +104,11 @@
 	let settings: Settings | null = $state(null);
 	let info: SystemInfo | null = $state(null);
 	let timezones: string[] = $state([]);
-	let saving = $state(false);
+	// Per-control confirmation for the sections that save on change. Keyed by
+	// control so a slow answer for one toggle cannot put "Saved" next to
+	// another one; see settingsSaveModel.ts for the reset rules. This replaces
+	// the single `saving` flag the timezone Apply button used to own.
+	let saveStates = $state<Record<string, SaveTrackerState>>({});
 	let savingHostname = $state(false);
 	let savingDashboardMotd = $state(false);
 	let hostnameInput = $state('');
@@ -340,6 +355,43 @@
 		netChanged = false;
 	}
 
+	function saveStateOf(key: string): SaveTrackerState {
+		return saveStates[key] ?? initialSaveState;
+	}
+
+	/**
+	 * Run an immediate-save RPC and report the outcome next to the control.
+	 *
+	 * The call is exactly the same one the page made before the save model was
+	 * unified — same method, same single-field payload, same success toast, same
+	 * `withToast` error handling. What is new is that the outcome is *visible
+	 * where the operator is looking*: an instant section has no Save button, so
+	 * without this the change would be silent apart from a transient toast.
+	 */
+	async function saveImmediately<T>(
+		key: string,
+		call: () => Promise<T>,
+		successMsg: string
+	): Promise<T | undefined> {
+		const attempt = startAttempt(saveStateOf(key));
+		saveStates[key] = attempt;
+		let stored = false;
+		const result = await withToast(async () => {
+			const value = await call();
+			stored = true;
+			return value;
+		}, successMsg);
+		saveStates[key] = finishAttempt(saveStateOf(key), attempt.attempt, stored);
+		if (stored) {
+			// The attempt guard is inside resetAttempt: a timer from an older save
+			// cannot clear the confirmation of a newer one.
+			setTimeout(() => {
+				saveStates[key] = resetAttempt(saveStateOf(key), attempt.attempt);
+			}, SAVE_CONFIRMATION_MS);
+		}
+		return result;
+	}
+
 	async function saveHostname() {
 		savingHostname = true;
 		await withToast(
@@ -351,21 +403,24 @@
 		savingHostname = false;
 	}
 
-	async function saveTimezone() {
+	async function saveTimezone(next: string) {
 		if (!settings) return;
-		saving = true;
-		await withToast(
-			() => client.call('system.settings.update', { timezone: settings!.timezone }),
+		// Same optimistic local reflection the other instant controls use.
+		settings.timezone = next;
+		await saveImmediately(
+			'timezone',
+			() => client.call('system.settings.update', { timezone: next }),
 			i18n.t('settings.toast.timezone')
 		);
+		// The active-timezone row above the select is engine truth, so re-read it.
 		info = await client.call<SystemInfo>('system.info');
-		saving = false;
 	}
 
 	async function saveClock24h(val: boolean) {
 		if (!settings) return;
 		settings.clock_24h = val;
-		await withToast(
+		await saveImmediately(
+			'clock24',
 			() => client.call('system.settings.update', { clock_24h: val }),
 			val ? i18n.t('settings.toast.clock24') : i18n.t('settings.toast.clock12')
 		);
@@ -394,7 +449,8 @@
 		if (!settings) return;
 		settings.temp_unit = val;
 		tempUnit.set(val);
-		await withToast(
+		await saveImmediately(
+			'tempUnit',
 			() => client.call('system.settings.update', { temp_unit: val }),
 			val === 'fahrenheit' ? i18n.t('settings.toast.tempF') : i18n.t('settings.toast.tempC')
 		);
@@ -403,7 +459,8 @@
 	async function saveSmartPoll(minutes: number) {
 		if (!settings) return;
 		settings.smart_poll_minutes = minutes;
-		await withToast(
+		await saveImmediately(
+			'smartPoll',
 			() => client.call('system.settings.update', { smart_poll_minutes: minutes }),
 			i18n.t('settings.toast.smartPoll', { minutes: minutes })
 		);
@@ -412,7 +469,8 @@
 	async function saveTelemetry(enabled: boolean) {
 		if (!settings) return;
 		settings.telemetry_enabled = enabled;
-		await withToast(
+		await saveImmediately(
+			'telemetry',
 			() => client.call('system.settings.update', { telemetry_enabled: enabled }),
 			enabled ? i18n.t('settings.toast.telemetryOn') : i18n.t('settings.toast.telemetryOff')
 		);
@@ -864,7 +922,9 @@
 </div>
 
 {#if activeTab === 'general'}
-	<WebuiListeners />
+	<div data-settings-section="webui-listeners">
+		<WebuiListeners />
+	</div>
 
 	{#if !settings}
 		<p class="text-muted-foreground">{i18n.t('settings.loading')}</p>
@@ -875,7 +935,7 @@
 			<div class="flex flex-col gap-6">
 
 				<!-- System -->
-				<section class="rounded-lg border border-border p-5">
+				<section class="rounded-lg border border-border p-5" data-settings-section="general.system">
 					<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.system.title')}</h2>
 
 					<div class="mb-4 flex items-center justify-between">
@@ -898,8 +958,13 @@
 				</section>
 
 				<!-- Date & Time -->
-				<section class="rounded-lg border border-border p-5">
-					<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.dateTime')}</h2>
+				<!-- One model: every control here saves itself. There is no Save
+				     button, and the hint says so, because this section used to be
+				     the page's worst offender (three instant controls beside an
+				     Apply-only timezone select). -->
+				<section class="rounded-lg border border-border p-5" data-settings-section="general.datetime">
+					<h2 class="mb-1 text-base font-semibold">{i18n.t('settings.dateTime')}</h2>
+					<p class="mb-4 text-xs text-muted-foreground">{i18n.t('settings.save.instantHint')}</p>
 
 					<div class="mb-3 flex items-center justify-between">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.ntpSync')}</span>
@@ -914,65 +979,73 @@
 						<span class="text-sm font-medium font-mono">{info?.timezone ?? '—'}</span>
 					</div>
 
-					<div class="mb-4 flex items-center justify-between">
+					<div class="mb-4 flex items-center justify-between gap-3">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.clockFormat')}</span>
-						<div class="flex rounded-md border border-border text-xs">
-							<button
-								onclick={() => saveClock24h(true)}
-								class="rounded-l-md px-3 py-1 font-medium transition-colors {settings.clock_24h ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>24h</button>
-							<button
-								onclick={() => saveClock24h(false)}
-								class="rounded-r-md px-3 py-1 font-medium transition-colors {!settings.clock_24h ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>AM/PM</button>
+						<div class="flex items-center gap-2">
+							<div class="flex rounded-md border border-border text-xs">
+								<button
+									onclick={() => saveClock24h(true)}
+									class="rounded-l-md px-3 py-1 font-medium transition-colors {settings.clock_24h ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
+								>24h</button>
+								<button
+									onclick={() => saveClock24h(false)}
+									class="rounded-r-md px-3 py-1 font-medium transition-colors {!settings.clock_24h ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
+								>AM/PM</button>
+							</div>
+							<SaveIndicator class="min-w-20" status={saveStateOf('clock24').status} />
 						</div>
 					</div>
 
-					<div class="mb-4 flex items-center justify-between">
+					<div class="mb-4 flex items-center justify-between gap-3">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.tempUnit')}</span>
-						<div class="flex rounded-md border border-border text-xs">
-							<button
-								onclick={() => saveTempUnit('celsius')}
-								class="rounded-l-md px-3 py-1 font-medium transition-colors {settings.temp_unit !== 'fahrenheit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>°C</button>
-							<button
-								onclick={() => saveTempUnit('fahrenheit')}
-								class="rounded-r-md px-3 py-1 font-medium transition-colors {settings.temp_unit === 'fahrenheit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>°F</button>
+						<div class="flex items-center gap-2">
+							<div class="flex rounded-md border border-border text-xs">
+								<button
+									onclick={() => saveTempUnit('celsius')}
+									class="rounded-l-md px-3 py-1 font-medium transition-colors {settings.temp_unit !== 'fahrenheit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
+								>°C</button>
+								<button
+									onclick={() => saveTempUnit('fahrenheit')}
+									class="rounded-r-md px-3 py-1 font-medium transition-colors {settings.temp_unit === 'fahrenheit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
+								>°F</button>
+							</div>
+							<SaveIndicator class="min-w-20" status={saveStateOf('tempUnit').status} />
 						</div>
 					</div>
 
 					<div class="mb-4 flex items-center justify-between gap-3">
 						<label for="smart-poll" class="text-sm text-muted-foreground" title={i18n.t('settings.smartPoll.help')}>{i18n.t('settings.smartPoll.label')}</label>
-						<select
-							id="smart-poll"
-							value={settings.smart_poll_minutes ?? 5}
-							onchange={(e) => saveSmartPoll(Number(e.currentTarget.value))}
-							class="rounded-md border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-						>
-							{#each [...new Set([1, 5, 15, 30, 60, settings.smart_poll_minutes ?? 5])].sort((a, b) => a - b) as m (m)}
-								<option value={m}>{i18n.t('settings.smartPoll.minutes', { count: m })}</option>
-							{/each}
-						</select>
+						<div class="flex items-center gap-2">
+							<select
+								id="smart-poll"
+								value={settings.smart_poll_minutes ?? 5}
+								onchange={(e) => saveSmartPoll(Number(e.currentTarget.value))}
+								class="rounded-md border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+							>
+								{#each [...new Set([1, 5, 15, 30, 60, settings.smart_poll_minutes ?? 5])].sort((a, b) => a - b) as m (m)}
+									<option value={m}>{i18n.t('settings.smartPoll.minutes', { count: m })}</option>
+								{/each}
+							</select>
+							<SaveIndicator class="min-w-20" status={saveStateOf('smartPoll').status} />
+						</div>
 					</div>
 
-					<div class="flex gap-2">
+					<div class="flex items-center gap-2">
 						<select
 							id="timezone"
-							bind:value={settings.timezone}
+							value={settings.timezone}
+							onchange={(e) => saveTimezone(e.currentTarget.value)}
 							class="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 						>
 							{#each timezones as tz}
 								<option value={tz}>{tz}</option>
 							{/each}
 						</select>
-						<Button size="sm" onclick={saveTimezone} disabled={saving}>
-							{saving ? i18n.t('settings.saving') : i18n.t('common.apply')}
-						</Button>
+						<SaveIndicator class="min-w-20" status={saveStateOf('timezone').status} />
 					</div>
 				</section>
 
-				<section class="rounded-lg border border-border p-5">
+				<section class="rounded-lg border border-border p-5" data-settings-section="general.motd">
 					<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.motd.title')}</h2>
 					<label for="dashboard-motd" class="text-sm font-medium">{i18n.t('settings.motd.label')}</label>
 					<p id="dashboard-motd-help" class="mb-4 mt-1 text-sm text-muted-foreground">{i18n.t('settings.motd.help')}</p>
@@ -994,7 +1067,7 @@
 				</section>
 
 				<!-- Custom configuration -->
-				<section class="rounded-lg border border-border p-5">
+				<section class="rounded-lg border border-border p-5" data-settings-section="general.custom">
 					<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.custom.title')} <span class="ml-1 align-middle text-xs font-normal text-muted-foreground">{i18n.t('settings.custom.advanced')}</span></h2>
 					<p class="mb-4 text-sm text-muted-foreground">
 						{i18n.t('settings.custom.help1')} <code class="rounded bg-muted px-1 py-0.5 text-xs">/etc/nixos/custom.nix</code> {i18n.t('settings.custom.help2')} <code class="break-all rounded bg-muted px-1 py-0.5 text-xs">nixos-rebuild switch --flake /etc/nixos#nasty</code>{i18n.t('settings.custom.help3')} <code class="rounded bg-muted px-1 py-0.5 text-xs">lib.mkForce</code> {i18n.t('settings.custom.help4')}
@@ -1029,7 +1102,7 @@
 			<div class="flex flex-col gap-6">
 
 			<!-- Log Level -->
-			<section class="rounded-lg border border-border p-5">
+			<section class="rounded-lg border border-border p-5" data-settings-section="general.log">
 				<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.log.title')}</h2>
 
 				<div class="mb-3 flex flex-wrap gap-2">
@@ -1062,13 +1135,14 @@
 			</section>
 
 			<!-- Usage telemetry -->
-			<section class="rounded-lg border border-border p-5">
+			<section class="rounded-lg border border-border p-5" data-settings-section="general.telemetry">
 				<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.telemetry.title')}</h2>
-				<p class="mb-4 text-sm text-muted-foreground">
+				<p class="mb-2 text-sm text-muted-foreground">
 					{i18n.t('settings.telemetry.help1')} <strong>{i18n.t('settings.telemetry.off')}</strong> {i18n.t('settings.telemetry.help2')}
 				</p>
+				<p class="mb-4 text-xs text-muted-foreground">{i18n.t('settings.save.instantHint')}</p>
 
-				<div class="mb-4">
+				<div class="mb-4 flex items-center gap-2">
 					<label class="flex items-center gap-2 text-sm cursor-pointer">
 						<input
 							type="checkbox"
@@ -1078,6 +1152,7 @@
 						/>
 						<span class="font-medium">{i18n.t('settings.telemetry.enable')}</span>
 					</label>
+					<SaveIndicator class="min-w-20" status={saveStateOf('telemetry').status} />
 				</div>
 
 				<Button size="sm" onclick={sendTelemetry} disabled={sendingTelemetry || !settings.telemetry_enabled}>
@@ -1086,8 +1161,9 @@
 			</section>
 
 			<!-- Appearance -->
-			<section class="rounded-lg border border-border p-5">
+			<section class="rounded-lg border border-border p-5" data-settings-section="general.appearance">
 				<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.appearance')}</h2>
+				<p class="mb-4 text-xs text-muted-foreground">{i18n.t('settings.save.instantHint')}</p>
 
 				<div class="mb-5">
 					<span class="block text-sm font-medium">{i18n.t('settings.language')}</span>
@@ -1169,7 +1245,7 @@
 
 	<div class="max-w-5xl">
 		<!-- Directory (Active Directory) -->
-		<section class="rounded-lg border border-border p-5">
+		<section class="rounded-lg border border-border p-5" data-settings-section="directory">
 			<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.directory.title')} <span class="ml-1 align-middle text-xs font-normal text-amber-400">{i18n.t('settings.directory.experimental')}</span></h2>
 
 			{#if domain.loading || dc.loading}
@@ -1356,7 +1432,7 @@
 		<!-- Left column: Interfaces + Advanced -->
 		<div class="space-y-6">
 		<!-- Interface list — click to configure -->
-		<section class="rounded-lg border border-border p-5">
+		<section class="rounded-lg border border-border p-5" data-settings-section="network.interfaces">
 			<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.network.interfaces')}</h2>
 			{#if !networkState}
 				<p class="text-sm text-muted-foreground">{i18n.t('settings.loading')}</p>
@@ -1608,7 +1684,7 @@
 		</section>
 
 		<!-- Bond / Bridge / VLAN creation -->
-		<section class="rounded-lg border border-border p-5">
+		<section class="rounded-lg border border-border p-5" data-settings-section="network.advanced">
 			<div class="flex items-center gap-3 mb-4">
 				<h2 class="text-base font-semibold">{i18n.t('settings.network.advanced')}</h2>
 				<Button size="xs" variant="secondary" onclick={() => { showBondForm = !showBondForm; showVlanForm = false; showBridgeForm = false; }}>{showBondForm ? i18n.t('common.cancel') : '+ Bond'}</Button>
@@ -1755,11 +1831,12 @@
 {:else if activeTab === 'notifications'}
 
 	<div class="max-w-2xl space-y-4">
-		<section class="rounded-lg border border-border p-5">
+		<section class="rounded-lg border border-border p-5" data-settings-section="notifications">
 			<h2 class="mb-1 text-base font-semibold">{i18n.t('settings.notif.title')}</h2>
-			<p class="mb-4 text-sm text-muted-foreground">
+			<p class="mb-2 text-sm text-muted-foreground">
 				{i18n.t('settings.notif.help')}
 			</p>
+			<p class="mb-4 text-xs text-muted-foreground">{i18n.t('settings.save.instantHint')}</p>
 
 			{#if notifConfig.channels.length === 0}
 				<p class="text-sm text-muted-foreground">{i18n.t('settings.notif.empty')}</p>
@@ -1903,12 +1980,14 @@
 
 {:else if activeTab === 'tuning'}
 
-	<PerformanceDiagnostics />
+	<div data-settings-section="tuning.diagnostics">
+		<PerformanceDiagnostics />
+	</div>
 
 	{#if !tuning}
 		<p class="text-muted-foreground">{i18n.t('settings.loading')}</p>
 	{:else}
-		<div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+		<div class="grid grid-cols-1 gap-6 xl:grid-cols-2" data-settings-section="tuning">
 			<p class="text-sm text-muted-foreground col-span-full">
 				{i18n.t('settings.tuning.redirectBefore')} <a href="/services" class="text-blue-400 hover:underline">{i18n.t('settings.tuning.servicesLink')}</a> {i18n.t('settings.tuning.redirectAfter')}
 			</p>
@@ -1957,7 +2036,7 @@
 {:else if activeTab === 'metrics'}
 
 	<!-- Metrics tab -->
-	<div class="rounded-lg border border-border p-5">
+	<div class="rounded-lg border border-border p-5" data-settings-section="metrics">
 		<div class="mb-4 flex items-center justify-between">
 			<div>
 				<h2 class="text-base font-semibold">{i18n.t('settings.metrics.title')}</h2>

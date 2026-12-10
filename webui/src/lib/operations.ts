@@ -32,6 +32,30 @@ function duration(seconds: number): string {
 		: t('operations.durHours', { n: hours });
 }
 
+const KIND_KEYS: Record<string, string> = {
+	scrub: 'operations.kindScrub',
+	evacuate: 'operations.kindEvacuate',
+	remove: 'operations.kindRemove',
+	reconcile: 'operations.kindReconcile',
+	copygc: 'operations.kindCopygc',
+	copy: 'operations.kindCopy'
+};
+
+/**
+ * One operation's identity across polls. The Operations page, the shell status
+ * band and the live announcer all key rows the same way, so a row that changes
+ * `state` is the same operation while a different `target` is a different one.
+ */
+export function operationKey(kind: string, fs: string, target?: string | null): string {
+	return `${kind}:${fs}:${target ?? ''}`;
+}
+
+/** Translate an engine operation kind, falling back to the wire value. */
+export function operationKindLabel(kind: string): string {
+	const key = KIND_KEYS[kind];
+	return key ? t(key) : kind;
+}
+
 /**
  * `last_outcome` is an engine enum, not display text: the values stay English on
  * the wire and only the label is translated. `Record<NonNullable<...>>` keeps

@@ -254,6 +254,12 @@ export const en: Catalog = {
 	'settings.metrics.sectionDiskIo': 'Disk I/O',
 	'settings.metrics.sectionNetwork': 'Network',
 	'settings.metrics.sectionSystem': 'System',
+	// ── settings › save model ──
+	// Shared vocabulary for sections that save the moment a control changes
+	// (see lib/components/settingsSaveModel.ts). "saving" reuses settings.saving.
+	'settings.save.instantHint': 'Changes here are saved as soon as you make them.',
+	'settings.save.saved': 'Saved',
+	'settings.save.error': 'Not saved',
 	// ── settings › toasts & confirmations ──
 	'settings.toast.hostname': 'Hostname updated',
 	'settings.toast.timezone': 'Timezone updated',
@@ -722,6 +728,10 @@ export const zhCN: Catalog = {
 	'settings.metrics.sectionDiskIo': '磁盘 I/O',
 	'settings.metrics.sectionNetwork': '网络',
 	'settings.metrics.sectionSystem': '系统',
+	// ── settings › save model ──
+	'settings.save.instantHint': '此处的修改会在更改后立即保存。',
+	'settings.save.saved': '已保存',
+	'settings.save.error': '未保存',
 	// ── settings › toasts & confirmations ──
 	'settings.toast.hostname': '主机名已更新',
 	'settings.toast.timezone': '时区已更新',

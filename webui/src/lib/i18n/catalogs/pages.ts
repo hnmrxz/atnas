@@ -376,6 +376,11 @@ export const en: Catalog = {
 	'files.showHidden': 'Show hidden',
 	'files.folderName': 'Folder name',
 
+	// ── files › mobile bottom action bar ──
+	// One key only: every button in the bar reuses the toolbar / bulk-bar keys
+	// above and below, so the two cannot drift apart.
+	'files.mobileBar.label': 'File actions',
+
 	// ── files › drag and drop (#16) ──
 	'files.drop.listAria': 'File list',
 	'files.drop.uploadHere': 'Drop files to upload to {path}',
@@ -542,6 +547,11 @@ export const en: Catalog = {
 	'files.err.folderSize': 'Could not total the folder',
 	'files.externalMounted': '{name} mounted read-only',
 	'files.externalEjected': '{name} ejected; it can be unplugged',
+
+	// ── apps › volume host-path picker (routes/apps) ──
+	// The other PathPicker callers already pass a translated title; this is the
+	// last one that used to hard-code English at the call site.
+	'apps.volumePickerTitle': 'Pick host folder for this volume',
 
 	// ── launcher (/menu) ──
 	'menu.kicker': 'ATNAS launcher',
@@ -925,6 +935,9 @@ export const zhCN: Catalog = {
 	'files.showHidden': '显示隐藏项',
 	'files.folderName': '文件夹名称',
 
+	// ── files › mobile bottom action bar ──
+	'files.mobileBar.label': '文件操作',
+
 	// ── files › drag and drop (#16) ──
 	'files.drop.listAria': '文件列表',
 	'files.drop.uploadHere': '松开即可上传到 {path}',
@@ -1085,6 +1098,9 @@ export const zhCN: Catalog = {
 	'files.err.folderSize': '无法统计该文件夹大小',
 	'files.externalMounted': '{name} 已以只读方式挂载',
 	'files.externalEjected': '{name} 已弹出，可以拔出',
+
+	// ── apps › volume host-path picker (routes/apps) ──
+	'apps.volumePickerTitle': '为该卷选择主机文件夹',
 
 	// ── launcher (/menu) ──
 	'menu.kicker': 'ATNAS 启动器',

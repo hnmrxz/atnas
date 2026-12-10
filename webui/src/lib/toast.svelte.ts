@@ -5,10 +5,19 @@ import { isOutcomeUnknown } from './rpc';
 
 type ToastType = 'success' | 'error' | 'info';
 
+export interface ToastLink {
+	/** In-app route to open, e.g. `/operations`. */
+	href: string;
+	/** Translated, self-contained action label ("View on Operations"). */
+	label: string;
+}
+
 export interface Toast {
 	id: number;
 	type: ToastType;
 	message: string;
+	/** Optional navigable follow-up rendered inside the toast. */
+	link?: ToastLink;
 }
 
 let nextId = 0;
@@ -18,9 +27,9 @@ export function getToasts(): Toast[] {
 	return toasts;
 }
 
-function add(type: ToastType, message: string, durationMs = 5000) {
+function add(type: ToastType, message: string, durationMs = 5000, link?: ToastLink) {
 	const id = nextId++;
-	toasts.push({ id, type, message });
+	toasts.push({ id, type, message, link });
 
 	if (durationMs > 0) {
 		setTimeout(() => dismiss(id), durationMs);
@@ -43,8 +52,10 @@ export function error(message: string) {
 	add('error', message, 8000);
 }
 
-export function info(message: string) {
-	add('info', message);
+export function info(message: string, link?: ToastLink) {
+	// A link is an action the operator has to notice and reach; 5s routinely
+	// expires while the sentence is still being read. Plain info stays at 5s.
+	add('info', message, link ? 12_000 : 5000, link);
 }
 
 /** Number of in-flight withToast operations */

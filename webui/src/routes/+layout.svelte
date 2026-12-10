@@ -7,6 +7,13 @@
 	import { pollEngineUntilReady, waitingBootStatus } from '$lib/engine-startup';
 	import { error as showError, isBusy, withToast } from '$lib/toast.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
+	import ProgressBar from '$lib/components/ProgressBar.svelte';
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
+	import {
+		activeOperationSnapshots,
+		diffOperationSnapshots,
+		formatOperationTransitions
+	} from '$lib/operation-announcements';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ConfirmDangerousDialog from '$lib/components/ConfirmDangerousDialog.svelte';
 	import UnlockFsDialog from '$lib/components/UnlockFsDialog.svelte';
@@ -686,6 +693,15 @@
 	// (e.g. older engine without the RPC), so it degrades gracefully.
 	let systemStatus = $state<SystemStatus | null>(null);
 	let statusExpanded = $state(false);
+	// The shell owns the globally-visible live region. Its text changes only when
+	// a poll reveals a start/finish transition (never on a plain re-poll); the
+	// Operations page renders its own richer region (failure outcomes) and this
+	// one stays silent while that route is open to avoid double announcements.
+	let operationAnnouncement = $state('');
+	let lastOperationSnapshots: ReturnType<typeof activeOperationSnapshots> | null = null;
+	const onOperationsRoute = $derived(
+		page.url.pathname === '/operations' || page.url.pathname.startsWith('/operations/')
+	);
 	// Literal Tailwind classes (purge-safe) chosen by level — green Healthy /
 	// amber Activity / red Critical, per #528.
 	const statusDot = $derived(
@@ -705,7 +721,19 @@
 	function refreshSystemStatus() {
 		if (!connected || !isManagementRole(authInfo?.role) || document.hidden) return;
 		getClient().call<SystemStatus>('system.status')
-			.then((s) => { systemStatus = s; })
+			.then((s) => {
+				const snapshots = activeOperationSnapshots(s.operations);
+				// Update the baseline even while suppressed, so leaving /operations
+				// does not replay transitions that happened while the page owned them.
+				if (!onOperationsRoute) {
+					const message = formatOperationTransitions(
+						diffOperationSnapshots(lastOperationSnapshots, snapshots)
+					);
+					if (message) operationAnnouncement = message;
+				}
+				lastOperationSnapshots = snapshots;
+				systemStatus = s;
+			})
 			.catch(() => {});
 	}
 
@@ -1205,29 +1233,25 @@
 				<h1 class="text-center text-lg font-semibold">{i18n.t('login.startingUp')}</h1>
 				<p class="mt-1 text-center text-sm text-muted-foreground" aria-live="polite">
 					{bootStatus?.phases.length
-						? 'Restoring system state. Sign-in will unlock automatically when the engine is ready.'
-						: 'Web interface ready. Waiting for the engine before enabling sign-in.'}
+						? i18n.t('login.restoringState')
+						: i18n.t('login.ready')}
 				</p>
 				<div class="my-5">
-					<div
-						class="h-1.5 overflow-hidden rounded-full bg-muted"
-						role="progressbar"
-						aria-label="Engine startup progress"
-						aria-valuemin="0"
-						aria-valuemax="100"
-						aria-valuenow={bootProgressPercent}
-					>
-						{#if bootProgressPercent == null}
-							<div class="h-full w-2/5 animate-pulse rounded-full bg-primary"></div>
-						{:else}
-							<div class="h-full rounded-full bg-primary transition-[width] duration-500" style={`width: ${bootProgressPercent}%`}></div>
-						{/if}
-					</div>
+					<ProgressBar
+						value={bootProgressPercent}
+						label={i18n.t('login.startupProgress')}
+						valueText={bootProgressPercent == null
+							? i18n.t('login.connecting')
+							: i18n.t('login.phasesComplete', {
+									done: completedBootPhases,
+									total: bootStatus?.phases.length ?? 0
+								})}
+					/>
 					<p class="mt-2 text-center text-xs text-muted-foreground">
 						{#if bootProgressPercent == null}
-							Connecting to engine…
+							{i18n.t('login.connecting')}
 						{:else}
-							{completedBootPhases} of {bootStatus?.phases.length ?? 0} startup phases complete
+							{i18n.t('login.phasesComplete', { done: completedBootPhases, total: bootStatus?.phases.length ?? 0 })}
 						{/if}
 					</p>
 				</div>
@@ -1247,7 +1271,7 @@
 					<Input id="password" type="password" bind:value={loginPass} autocomplete="current-password" class="mt-1" disabled={loginDisabled} />
 				</div>
 				<Button type="submit" class="w-full" disabled={loginDisabled}>
-					{loginPending ? 'Signing in…' : 'Sign In'}
+					{loginPending ? i18n.t('login.signingIn') : i18n.t('login.signIn')}
 				</Button>
 			</form>
 			{#if (webauthnLoginSupported && webauthnHasCredentials) || showSsoLogin}
@@ -1381,7 +1405,10 @@
 				{:else}
 					<div class="shrink-0 border-b border-border px-2 py-1.5">
 						<button
+							type="button"
 							class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors {statusHasDetail ? 'cursor-pointer hover:bg-accent/50' : 'cursor-default'}"
+							aria-expanded={statusHasDetail ? statusExpanded : undefined}
+							aria-controls={statusHasDetail ? 'shell-status-detail' : undefined}
 							onclick={() => { if (statusHasDetail) statusExpanded = !statusExpanded; }}
 						>
 							<span class="h-2 w-2 shrink-0 rounded-full {statusDot}"></span>
@@ -1391,13 +1418,16 @@
 							{/if}
 						</button>
 						{#if statusExpanded && statusHasDetail}
-							<div class="mt-1 space-y-1 px-2 pb-1 text-[0.7rem] text-muted-foreground">
+							<div id="shell-status-detail" class="mt-1 space-y-1 px-2 pb-1 text-[0.7rem] text-muted-foreground">
 								{#each systemStatus.operations as op}
 									<a href="/operations" class="block truncate hover:text-foreground">• {op.detail}</a>
 								{/each}
 								{#if systemStatus.critical_count + systemStatus.warning_count > 0}
 									<a href="/alerts" class="block hover:text-foreground">
-										{systemStatus.critical_count} critical · {systemStatus.warning_count} warning
+										{i18n.t('status.counts', {
+											critical: systemStatus.critical_count,
+											warning: systemStatus.warning_count
+										})}
 									</a>
 								{/if}
 							</div>
@@ -1849,10 +1879,15 @@
 
 			<!-- Page content -->
 			<main class="flex-1 overflow-y-auto {currentNav.href === '/terminal' ? 'p-2' : 'p-4 sm:p-6'}">
+				<LiveRegion message={operationAnnouncement} />
 				{#if isBusy()}
-					<div class="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/20">
-						<div class="h-full w-1/3 bg-primary animate-[indeterminate_1.5s_ease-in-out_infinite]"></div>
-					</div>
+					<ProgressBar
+						label={i18n.t('a11y.busyLabel')}
+						trackClass="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/20"
+						barClass="bg-primary"
+						indeterminateClass="animate-[indeterminate_1.5s_ease-in-out_infinite]"
+						indeterminateWidthClass="w-1/3"
+					/>
 				{/if}
 				{#if sshPasswordAuth}
 					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">

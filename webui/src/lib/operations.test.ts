@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { i18n } from '$lib/i18n/i18n.svelte';
-import { operationDetail } from './operations';
+import { operationDetail, operationKey, operationKindLabel } from './operations';
 import type { Operation } from './types';
 
 // The detail line is locale-dependent, so pin the locale rather than inherit
@@ -19,6 +19,27 @@ function scrub(overrides: Partial<Operation> = {}): Operation {
 		...overrides,
 	};
 }
+
+describe('operation identity and labels', () => {
+	test('keys distinguish kind, filesystem and target', () => {
+		expect(operationKey('scrub', 'pool')).toBe('scrub:pool:');
+		expect(operationKey('evacuate', 'pool', 'dev-a')).toBe('evacuate:pool:dev-a');
+		expect(operationKey('evacuate', 'pool', 'dev-b')).not.toBe(operationKey('evacuate', 'pool', 'dev-a'));
+		expect(operationKey('scrub', 'pool', 'dev-a')).not.toBe(operationKey('evacuate', 'pool', 'dev-a'));
+	});
+
+	test('translates known kinds and passes unknown wire values through', () => {
+		expect(operationKindLabel('scrub')).toBe('Scrub');
+		expect(operationKindLabel('copygc')).toBe('Copygc');
+		expect(operationKindLabel('future-kind')).toBe('future-kind');
+	});
+
+	test('uses the Chinese kind labels when that locale is selected', () => {
+		i18n.set('zh-CN');
+		expect(operationKindLabel('evacuate')).toBe('数据疏散');
+		expect(operationKindLabel('remove')).toBe('移除设备');
+	});
+});
 
 describe('operation details', () => {
 	test('shows scrub age, outcome, and duration', () => {

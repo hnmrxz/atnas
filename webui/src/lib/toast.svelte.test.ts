@@ -28,6 +28,23 @@ describe('toast queue', () => {
 		expect(toasts[2]).toMatchObject({ type: 'info', message: 'heads up' });
 	});
 
+	test('info can carry a navigable follow-up link', () => {
+		info('Removing sda from "pool".', { href: '/operations', label: 'View on Operations' });
+		expect(getToasts()[0]).toMatchObject({
+			type: 'info',
+			message: 'Removing sda from "pool".',
+			link: { href: '/operations', label: 'View on Operations' }
+		});
+	});
+
+	test('a linked info toast stays long enough to reach the link', () => {
+		info('Removing sda from "pool".', { href: '/operations', label: 'View on Operations' });
+		vi.advanceTimersByTime(5000);
+		expect(getToasts()).toHaveLength(1);
+		vi.advanceTimersByTime(7000);
+		expect(getToasts()).toHaveLength(0);
+	});
+
 	test('every toast gets a unique numeric id', () => {
 		success('a');
 		success('b');

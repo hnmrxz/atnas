@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getToasts, dismiss, type Toast } from '$lib/toast.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const toasts = $derived(getToasts());
 </script>
@@ -18,11 +19,20 @@
 				<span class="shrink-0 text-base leading-5">
 					{#if toast.type === 'success'}&#10003;{:else if toast.type === 'error'}&#10007;{:else}&#9432;{/if}
 				</span>
-				<span class="flex-1 break-words leading-snug">{toast.message}</span>
+				<span class="flex-1 break-words leading-snug">
+					{toast.message}
+					{#if toast.link}
+						<a
+							href={toast.link.href}
+							class="ml-1 shrink-0 font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+							onclick={() => dismiss(toast.id)}
+						>{toast.link.label}</a>
+					{/if}
+				</span>
 				<button
 					class="shrink-0 bg-transparent p-0 text-lg leading-none opacity-60 hover:bg-transparent hover:opacity-100"
 					onclick={() => dismiss(toast.id)}
-					aria-label="Dismiss"
+					aria-label={i18n.t('common.close')}
 				>&times;</button>
 			</div>
 		{/each}

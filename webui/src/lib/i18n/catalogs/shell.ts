@@ -61,6 +61,16 @@ export const en: Catalog = {
 	'banner.activity': 'Activity',
 	'banner.critical': 'Critical',
 
+	// ── accessibility: busy / long-operation announcements ──
+	// Read by one polite live region in the shell. Keep these short: they are
+	// spoken, not read.
+	'a11y.busyLabel': 'Working…',
+	'a11y.operationStarted': 'Operation started: {kind} on {fs}',
+	'a11y.operationFinished': 'Operation finished: {kind} on {fs}',
+	'a11y.operationFailed': 'Operation failed: {kind} on {fs}',
+	'a11y.announcementSeparator': '; ',
+	'status.counts': '{critical} critical · {warning} warning',
+
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
 	'common.create': 'Create',
@@ -89,6 +99,11 @@ export const en: Catalog = {
 	'login.startingUp': 'ATNAS is starting up…',
 	'login.ready': 'Web interface ready. Waiting for the engine before enabling sign-in.',
 	'login.connecting': 'Connecting to engine…',
+	'login.restoringState':
+		'Restoring system state. Sign-in will unlock automatically when the engine is ready.',
+	'login.startupProgress': 'Engine startup progress',
+	'login.phasesComplete': '{done} of {total} startup phases complete',
+	'login.signingIn': 'Signing in…',
 
 	// ── settings › appearance ──
 	'settings.appearance': 'Appearance',
@@ -158,6 +173,14 @@ export const zhCN: Catalog = {
 	'banner.activity': '活动',
 	'banner.critical': '严重',
 
+	// ── accessibility: busy / long-operation announcements ──
+	'a11y.busyLabel': '正在处理…',
+	'a11y.operationStarted': '运维操作已开始：{fs} 上的{kind}',
+	'a11y.operationFinished': '运维操作已完成：{fs} 上的{kind}',
+	'a11y.operationFailed': '运维操作失败：{fs} 上的{kind}',
+	'a11y.announcementSeparator': '；',
+	'status.counts': '{critical} 项严重 · {warning} 项警告',
+
 	'common.save': '保存',
 	'common.cancel': '取消',
 	'common.create': '创建',
@@ -186,6 +209,10 @@ export const zhCN: Catalog = {
 	'login.startingUp': 'ATNAS 正在启动…',
 	'login.ready': 'Web 界面已就绪，正在等待引擎就绪后启用登录。',
 	'login.connecting': '正在连接引擎…',
+	'login.restoringState': '正在恢复系统状态，引擎就绪后将自动解锁登录。',
+	'login.startupProgress': '引擎启动进度',
+	'login.phasesComplete': '启动阶段已完成 {done}/{total}',
+	'login.signingIn': '正在登录…',
 
 	// ── settings › appearance ──
 	'settings.appearance': '外观',

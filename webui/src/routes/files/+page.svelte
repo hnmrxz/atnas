@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { ExternalDrive, Job } from '$lib/types';
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -7,6 +7,7 @@
 	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
+	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
 	import { getClient } from '$lib/client';
 	import { normalizeShareDownloadLimit } from '$lib/public-share';
 	import { withToast, error as toastError, success as toastSuccess } from '$lib/toast.svelte';
@@ -24,6 +25,7 @@
 		runSequentialUploads,
 		type UploadState
 	} from '$lib/files-dnd';
+	import { filesBarState, type FilesBarActionId } from '$lib/files-mobile-actions';
 
 	interface FileEntry {
 		name: string;
@@ -663,6 +665,70 @@
 	// button uses: snapshots and external drives are read-only).
 	const canMoveEntries = $derived(!isRoot && !inExternal && !inSnapshot);
 
+	// Mobile bottom action bar (UI-BENCHMARK #2, the remaining half). Below `lg`
+	// the primary actions sit at the top of a long listing, which a phone thumb
+	// cannot reach; the bar mirrors them at the bottom edge. The rules live in
+	// $lib/files-mobile-actions so they are unit tested without a DOM, and this
+	// only feeds it the page's real state.
+	const mobileBar = $derived(
+		filesBarState({
+			isRoot,
+			inExternal,
+			inSnapshot,
+			entryCount: visibleEntries.length,
+			selectedCount: selected.size,
+			uploading,
+			bulkRunning: bulkActionRunning
+		})
+	);
+
+	// Every case calls the same function the desktop control calls, so the two
+	// paths cannot diverge in behaviour (only in reachability).
+	function runMobileBarAction(id: FilesBarActionId) {
+		switch (id) {
+			case 'selectAll':
+				toggleSelectAll();
+				break;
+			case 'upload':
+				triggerUpload();
+				break;
+			case 'newFolder':
+				showMkdir = true;
+				newDirName = '';
+				void revealNewFolderField();
+				break;
+			case 'copy':
+				openPicker(selectedEntries(), 'copy');
+				break;
+			case 'move':
+				openPicker(selectedEntries(), 'move');
+				break;
+			case 'delete':
+				bulkDeleteConfirm = true;
+				break;
+			case 'restore':
+				restoreConfirm = true;
+				break;
+			case 'clearSelection':
+				clearSelection();
+				break;
+		}
+	}
+
+	/**
+	 * The inline new-folder field renders near the top of the page. Reached from
+	 * the bottom bar, the operator is looking at the bottom of the screen, so
+	 * bring the field into view and focus it; otherwise the tap looks like it did
+	 * nothing. The desktop button sits next to the field and needs none of this.
+	 */
+	async function revealNewFolderField() {
+		await tick();
+		const field = document.getElementById('files-new-folder-name');
+		if (!(field instanceof HTMLInputElement)) return;
+		field.scrollIntoView({ block: 'center' });
+		field.focus();
+	}
+
 	function triggerUpload() {
 		const input = document.createElement('input');
 		input.type = 'file';
@@ -1045,6 +1111,13 @@
 	}
 </script>
 
+<!-- Page content. The wrapper exists for its two mobile-only rules (see <style>
+     below): the fixed action bar at the bottom needs the page to end with
+     enough padding that the last row can always be scrolled clear of it, and it
+     passes --files-mobile-bar-height down to the bar so the reserved space and
+     the bar's own height are literally the same number. Both rules are scoped
+     to widths below `lg`, so the desktop page renders as before. -->
+<div class="files-mobile-shell" class:files-mobile-shell-raised={mobileBar.visible}>
 <!-- Toolbar -->
 <div class="mb-4 flex items-center justify-between gap-4">
 	<div class="flex items-center gap-1 text-sm font-mono">
@@ -1244,7 +1317,7 @@
 <!-- New folder inline -->
 {#if showMkdir}
 	<div class="mb-4 flex items-center gap-2">
-		<input type="text" bind:value={newDirName} placeholder={i18n.t('files.folderName')}
+		<input type="text" id="files-new-folder-name" bind:value={newDirName} placeholder={i18n.t('files.folderName')}
 			class="h-9 w-64 rounded-md border border-input bg-transparent px-3 text-sm {requiredFieldCls(!newDirName.trim(), mkdirTried)}"
 			onkeydown={(e) => { if (e.key === 'Enter') createDir(); if (e.key === 'Escape') showMkdir = false; }} />
 		<Button size="sm" onclick={createDir}>{i18n.t('common.create')}</Button>
@@ -1465,6 +1538,16 @@
 		</tbody>
 	</table>
 	{/if}
+</div>
+
+	<!-- Mobile bottom action bar: below `lg` only, and only when the page can
+	     offer an action here. Rendering it inside this wrapper lets it inherit
+	     the reserved-space variable; `position: fixed` still anchors it to the
+	     viewport, so where it sits in the markup does not move it. -->
+	<FilesMobileActionBar
+		actions={mobileBar.actions}
+		selectedCount={selected.size}
+		onAction={runMobileBarAction} />
 </div>
 
 <!-- Rename modal -->
@@ -1713,6 +1796,25 @@
 />
 
 <style>
+	/* ── mobile bottom action bar (below `lg` only) ─────────────────────
+	   why this wrapper carries two rules: the page renders inside the
+	   layout's scrolling <main>, which this workstream does not own, so
+	   the space the fixed bar occupies is reserved here instead — at the
+	   end of the page content, on the wrapper that holds every block the
+	   user can scroll past. One variable drives both sides (the bar reads
+	   it as its own height), so the reserved space can never fall short of
+	   the bar. Above `lg` the media query stops matching and the bar's
+	   `lg:hidden` removes it, leaving the desktop layout untouched. */
+	.files-mobile-shell {
+		--files-mobile-bar-height: 3.5rem;
+	}
+
+	@media (max-width: 1023.98px) {
+		.files-mobile-shell-raised {
+			padding-bottom: calc(var(--files-mobile-bar-height) + env(safe-area-inset-bottom));
+		}
+	}
+
 	@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
 		.group .file-row-actions {
 			opacity: 0;
