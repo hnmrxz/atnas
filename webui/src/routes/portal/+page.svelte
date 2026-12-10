@@ -16,8 +16,8 @@
 		PortalFileEntry,
 		PortalFileRoot,
 	} from '$lib/types';
-	import logoLight from '$lib/assets/nasty.svg';
-	import logoDark from '$lib/assets/nasty-white.svg';
+	import logoLight from '$lib/assets/atnas.svg';
+	import logoDark from '$lib/assets/atnas-white.svg';
 	import { theme } from '$lib/theme.svelte';
 	import {
 		Activity,

@@ -8,6 +8,7 @@
 |---|---|---|
 | `docs/`（本层） | **ATNAS 自有** | 可自由新增与修改 |
 | `docs/upstream/` | **上游 NASty 工程档案** | **只读**，逐字保留 |
+| `docs/upstream/screenshots/` | 上游旧 UI 截图（NASty 品牌） | **只读**存档。ATNAS 自有截图在 `images/` |
 | `atnas/` | **ATNAS 项目治理文档** | 可自由修改，见 [../atnas/PROJECT.md](../atnas/PROJECT.md) |
 
 ## 为什么保留 `docs/upstream/`

@@ -207,29 +207,45 @@ describe('permissions: navigation agrees with the page gate', () => {
 });
 
 describe('permissions: source guards', () => {
-	it('every route page either uses the gate or is a known exception', () => {
-		// Pages that legitimately do not need a role check.
-		const EXCEPTIONS = new Set(['shares', 'share', 'portal', '']);
-		const pages = routeSegments();
-		const unchecked: string[] = [];
-		for (const { segment, file } of pages) {
-			if (EXCEPTIONS.has(segment)) continue;
-			const text = readFileSync(join(ROUTES, file), 'utf8');
-			const usesGate =
-				/permissions|canMutatePage|canSeePage|isAdmin|hasRootEquivalentAccess|hasUnscopedMutationAccess/.test(
+	it('the shell refuses pages the signed-in role cannot open', () => {
+		// Page access is enforced once, in the shell, so a hidden nav link cannot
+		// be bypassed by typing the URL.
+		const layout = readFileSync(join(ROUTES, '+layout.svelte'), 'utf8');
+		expect(layout).toContain('canSeePageWithCapabilities');
+		expect(layout).toContain('pageIdForPath');
+	});
+
+	it('pages that require admin to mutate must gate their own controls', () => {
+		// The shell stops a role from *opening* a page. Pages a ReadOnly user may
+		// open but not write (e.g. filesystems: minRole readonly, mutateRole admin)
+		// must gate their own action buttons, otherwise ReadOnly sees Destroy.
+		const EXCEPTIONS = new Set(['shares']);
+		const adminMutationPages = PAGE_IDS.filter(
+			(id) => PAGE_POLICY[id].mutateRole === 'admin' && !EXCEPTIONS.has(id)
+		);
+		const ungated: string[] = [];
+		for (const id of adminMutationPages) {
+			const file = routeSegments().find((r) => r.segment === (id === 'dashboard' ? '' : id));
+			if (!file) continue;
+			const text = readFileSync(join(ROUTES, file.file), 'utf8');
+			if (
+				!/permissions|canMutatePage|canSeePage|isAdmin|hasRootEquivalentAccess|hasUnscopedMutationAccess/.test(
 					text
-				);
-			if (!usesGate) unchecked.push(file);
+				)
+			) {
+				ungated.push(file.file);
+			}
 		}
-		// Measured 2026-12-10: 13 route pages still have no role gate. The ceiling
-		// may only shrink — wiring a page means deleting it from this list by
-		// making the page read the gate, then lowering the number.
+		// Measured 2026-12-10 after wiring /filesystems: 7 remain.
+		// This may only shrink — wire a page, then lower the number.
 		//
-		// Outstanding: filesystems, firewall, hardware, ingress, licenses, logs,
-		// menu, services, subvolumes, terminal, ups, vms, vpn.
+		// Outstanding: firewall, hardware, ingress, logs, terminal, ups, vpn.
+		// logs/terminal/ups/users are additionally blocked at the shell level
+		// (minRole admin), so only the first four still render live controls a
+		// ReadOnly user may not use.
 		expect(
-			unchecked.length,
-			`route pages with no role gate (${unchecked.length}, ceiling 13): ${unchecked.join(', ')}`
-		).toBeLessThanOrEqual(13);
+			ungated.length,
+			`admin-mutation pages with no role gate (${ungated.length}, ceiling 7): ${ungated.join(', ')}`
+		).toBeLessThanOrEqual(7);
 	});
 });

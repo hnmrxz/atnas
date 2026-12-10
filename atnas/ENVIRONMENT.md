@@ -136,3 +136,25 @@ processors=8
 ```
 
 - T2 首次执行需 `nix`（WSL 内装，multi-user 或 single-user 均可）。**尚未安装，未验证。**
+
+---
+
+## 8. 截图能力（已验证）
+
+WebUI 截图无需 Playwright，也无需改 `package.json`：
+
+| 项 | 值 |
+|---|---|
+| 浏览器 | Microsoft Edge（`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`），headless 模式 |
+| 脚本 | `atnas/scripts/capture-screenshot.ps1` |
+| 命令 | `pwsh -File atnas/scripts/capture-screenshot.ps1 -Port 4183` |
+| 产物 | `images/atnas-login.png`（1440×900） |
+| 已实测 | ✅ 退出码 0，产物 27 KB（2026-12-10） |
+
+**能拍到什么**：登录/启动页。它由静态构建直接渲染，不需要引擎。
+
+**拍不到什么**：所有登录后的页面（filesystems、apps、vms…）。它们要先 `auth.me` 成功，没有引擎时 shell 停在启动页并拒绝登录。要拍这些页面，必须在装了引擎的 Linux 主机上跑，届时同一套 Edge 命令指向那台主机的 WebUI 即可。
+
+**两个踩过的坑**（已修进脚本）：
+1. Windows PowerShell 5.1 在 `ErrorActionPreference='Stop'` 下，原生命令写 stderr 会变成终止性错误 —— `vite` 与 `edge` 都会写 stderr。脚本改为按退出码/产物判断，并在调用处临时放宽。
+2. 预览服务器必须在**构建之后**启动。先启动再重建会让服务器持有已不存在的 `_app` 资源句柄，进程随即崩溃。

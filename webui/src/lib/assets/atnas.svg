@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392 96" role="img" aria-label="ATNAS">
+  <g fill="none" stroke="#2f6feb" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 74 L46 22 L70 74" />
+    <path d="M32 58 L60 58" />
+  </g>
+  <g fill="#1f2328" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-weight="700">
+    <text x="92" y="72" font-size="54" letter-spacing="4">ATNAS</text>
+  </g>
+  <g fill="#57606a" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-weight="500">
+    <text x="94" y="90" font-size="15" letter-spacing="2.5">ONE PANE FOR EVERYTHING</text>
+  </g>
+</svg>

@@ -18,6 +18,7 @@
 	import { unlockFs } from '$lib/unlock-fs.svelte';
 	import { summarizeDependents } from '$lib/fs-dependents';
 	import { diskTier, tierCapabilities } from '$lib/disk-tiers';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import type { Filesystem, UnavailableFilesystem, FilesystemDevice, BlockDevice, DiskPreparation, DeviceState, ScrubStatus, FsckStatus, ReconcileStatus, TieringProfile, TieringProfileId, FsDependents, TpmBindStatus, DiskHealth, Job } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 	import SortTh from '$lib/components/SortTh.svelte';
@@ -55,7 +56,24 @@
 	// first encrypted FS exists. Falls back to `false` until the
 	// first probe completes.
 	let hostTpmAvailable = $state(false);
-	let wizardStep: 0 | 1 | 2 | 3 = $state(0); // 0=hidden, 1=name+devices, 2=profile, 3=review
+	// Role gate (see lib/permissions.ts). Every fs.* method this page calls is
+	// MethodRole::Admin on the server, so a ReadOnly session used to see the full
+	// Create / Destroy / Evacuate / Remove / Scrub toolbar and only discover the
+	// truth from a toast after clicking.
+	let fsRole = $state<string | null>(null);
+	let fsScoped = $state(false);
+	const canMutate = $derived(canMutatePage(fsRole, 'filesystems', fsScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(fsRole, 'filesystems', fsScoped) ?? undefined
+	);
+
+	// Every mutation on this page is admin-only server-side; refuse here so the
+	// UI cannot invite an action the engine will reject.
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? 'Your account cannot change filesystems.');
+		return true;
+	}	let wizardStep: 0 | 1 | 2 | 3 = $state(0); // 0=hidden, 1=name+devices, 2=profile, 3=review
 	let loading = $state(true);
 	/** Last fs.list failure, shown instead of the empty state; cleared on success. */
 	let fsListError = $state<string | null>(null);
@@ -358,6 +376,14 @@
 
 	onMount(async () => {
 		client.onEvent(handleEvent);
+		// Fail closed: until auth.me answers, treat the session as unable to mutate.
+		try {
+			const identity = await client.call<{ role: string; scoped: boolean }>('auth.me');
+			fsRole = identity.role;
+			fsScoped = identity.scoped === true;
+		} catch {
+			fsRole = null;
+		}
 		try {
 			const saved = localStorage.getItem('fsDeviceCols');
 			if (saved) {
@@ -747,6 +773,7 @@
 	}
 
 	async function createFs() {
+		if (deniedByRole()) return;
 		if (creating) return;
 		if (!newName || selectedPaths.length === 0) return;
 		if (erasureCode && selectedPaths.length < replicas + 1) return;
@@ -884,6 +911,7 @@
 	}
 
 	async function destroyFs(name: string) {
+		if (deniedByRole()) return;
 		if (!await confirmDangerous(
 			`Destroy Filesystem "${name}"`,
 			`This will unmount the filesystem and wipe all device superblocks. Type the filesystem name to confirm.`,
@@ -897,6 +925,7 @@
 	}
 
 	async function forgetFs(fs: UnavailableFilesystem) {
+		if (deniedByRole()) return;
 		let dependents: string | null = null;
 		try {
 			dependents = summarizeDependents(
@@ -1030,6 +1059,7 @@
 	}
 
 	async function removeDevice(fsName: string, devicePath: string) {
+		if (deniedByRole()) return;
 		if (!await confirm(`Remove ${devicePath}?`, `Data will be evacuated from filesystem "${fsName}" first.`)) return;
 		await runDeviceAction(devicePath, () => startRemoval(fsName, devicePath, false));
 	}
@@ -1054,6 +1084,7 @@
 	 * The disk is gone so nothing can be migrated off — relies on the
 	 * replicas surviving on the remaining devices. */
 	async function removeMissingDevice(fsName: string, dev: FilesystemDevice) {
+		if (deniedByRole()) return;
 		const idx = dev.member_index;
 		if (idx == null) return;
 		if (!await confirm(
@@ -1065,6 +1096,7 @@
 	}
 
 	async function evacuateDevice(fsName: string, devicePath: string) {
+		if (deniedByRole()) return;
 		if (!await confirm(`Evacuate all data from ${devicePath}?`)) return;
 		await runDeviceAction(devicePath, async () => {
 			let started = false;
@@ -1095,6 +1127,7 @@
 	}
 
 	async function onlineDevice(fsName: string, devicePath: string) {
+		if (deniedByRole()) return;
 		await runDeviceAction(devicePath, async () => {
 			await withToast(
 				() => client.call('fs.device.online', { filesystem: fsName, device: devicePath }),
@@ -1105,6 +1138,7 @@
 	}
 
 	async function offlineDevice(fsName: string, devicePath: string) {
+		if (deniedByRole()) return;
 		if (!await confirm(`Take ${devicePath} offline?`)) return;
 		await runDeviceAction(devicePath, async () => {
 			await withToast(
@@ -2104,7 +2138,7 @@
 
 				<div class="flex gap-2">
 					<Button variant="secondary" size="sm" onclick={() => wizardStep = 2}>← Back</Button>
-					<Button size="sm" onclick={createFs} disabled={creating || (erasureCode && selectedPaths.length < replicas + 1) || (encryption && (!passphrase || passphrase !== passphraseConfirm))}>
+					<Button size="sm" onclick={createFs} disabled={!canMutate || creating || (erasureCode && selectedPaths.length < replicas + 1) || (encryption && (!passphrase || passphrase !== passphraseConfirm))} title={mutateReason}>
 						{creating ? 'Creating...' : 'Create Filesystem'}
 					</Button>
 				</div>
@@ -2143,7 +2177,7 @@
 						</div>
 						<p class="mt-1 text-sm text-muted-foreground">No member of this saved filesystem is currently discoverable.</p>
 					</div>
-					<Button variant="destructive" size="xs" onclick={() => forgetFs(fs)}>Forget</Button>
+					<Button variant="destructive" size="xs" onclick={() => forgetFs(fs)} disabled={!canMutate} title={mutateReason}>Forget</Button>
 				</div>
 
 				<dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -2262,7 +2296,7 @@
 								{sc?.running ? 'Scrubbing…' : 'Scrub'}
 							</Button>
 						{/if}
-						<Button variant="destructive" size="xs" onclick={() => destroyFs(fs.name)}>Destroy</Button>
+						<Button variant="destructive" size="xs" onclick={() => destroyFs(fs.name)} disabled={!canMutate} title={mutateReason}>Destroy</Button>
 					</div>
 				</div>
 

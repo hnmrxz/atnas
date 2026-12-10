@@ -18,8 +18,8 @@
 	import type { AuthResult } from '$lib/rpc';
 	import type { BackupProfile, BootStatus, BootPhase, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
 	import favicon from '$lib/assets/favicon.svg';
-	import logoLight from '$lib/assets/nasty.svg';
-	import logoDark from '$lib/assets/nasty-white.svg';
+	import logoLight from '$lib/assets/atnas.svg';
+	import logoDark from '$lib/assets/atnas-white.svg';
 	import { uiPrefs } from '$lib/uiPrefs.svelte';
 	import {
 		activeNavigationGroup,
@@ -33,6 +33,11 @@
 		type NavGroup,
 		type NavMode
 	} from '$lib/navigation';
+	import {
+		canSeePageWithCapabilities,
+		PAGE_POLICY,
+		pageIdForPath
+	} from '$lib/permissions';
 	import '../app.css';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -355,7 +360,7 @@
 		if (authInfo?.role !== 'admin' || !recommendedRef || bcachefsSwitching) return;
 		if (!await confirm(
 			`Switch bcachefs to ${recommendedRef}?`,
-			`This re-pins bcachefs-tools to ${recommendedRef} — the version bundled with this NASty release — and rebuilds immediately. You may need to reboot afterward to load the new kernel module.`,
+			`This re-pins bcachefs-tools to ${recommendedRef} — the version bundled with this ATNAS release — and rebuilds immediately. You may need to reboot afterward to load the new kernel module.`,
 			{ confirmLabel: 'Switch', cancelLabel: 'Cancel' }
 		)) return;
 
@@ -868,7 +873,7 @@
 
 	async function handleRestart() {
 		powerOpen = false;
-		if (!await confirm('Restart NASty?', 'All active connections will be dropped.')) return;
+		if (!await confirm('Restart ATNAS?', 'All active connections will be dropped.')) return;
 		dbg('handleRestart — powering=true, calling system.reboot');
 		powering = true;
 		rebootState.clear();
@@ -911,7 +916,7 @@
 
 	async function handleShutdown() {
 		powerOpen = false;
-		if (!await confirm('Shut down NASty?', 'The system will power off. All active connections will be dropped.')) return;
+		if (!await confirm('Shut down ATNAS?', 'The system will power off. All active connections will be dropped.')) return;
 		powering = true;
 		try { await getClient().call('system.shutdown'); } catch { /* expected — engine dies */ }
 	}
@@ -941,6 +946,29 @@
 	}
 
 	const currentNav = $derived(currentNavigationItem(page.url.pathname, nav));
+
+	// Shell-level page gate. Navigation already hides pages a role cannot open,
+	// but a hidden link is not an access control: typing the URL used to render
+	// the page anyway, and every write then failed with a toast. This renders a
+	// refusal instead, so the shell and lib/permissions agree by construction.
+	// Per-page mutation controls are gated separately by each page.
+	const pageDenial = $derived.by((): { title: string; detail: string } | null => {
+		const id = pageIdForPath(page.url.pathname);
+		if (!id) return null;
+		const role = authInfo?.role;
+		if (!role) return null;
+		if (canSeePageWithCapabilities(role, id, { kvmAvailable: sysInfo?.kvm_available === true })) {
+			return null;
+		}
+		const policy = PAGE_POLICY[id];
+		return {
+			title:
+				policy.minRole === 'admin'
+					? 'This page requires an administrator.'
+					: 'This page requires an operator or administrator.',
+			detail: `${currentNav?.label ?? id} needs ${policy.minRole} access; your account is signed in as ${role}.`
+		};
+	});
 
 	// Track which groups are expanded — auto-expand based on active route
 	const SIDEBAR_GROUPS_KEY = 'nasty:sidebar_groups';
@@ -986,7 +1014,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>{sysInfo?.hostname ? `${sysInfo.hostname} — NASty` : 'NASty'}</title>
+	<title>{sysInfo?.hostname ? `${sysInfo.hostname} — ATNAS` : 'ATNAS'}</title>
 </svelte:head>
 
 <Toasts />
@@ -1004,9 +1032,9 @@
 	{@const engineStarting = bootStatus?.overall === 'booting'}
 	<div class="flex min-h-screen items-center justify-center bg-background p-6">
 		<div class="w-full max-w-[380px] rounded-xl border border-border bg-card p-8" aria-busy={loginDisabled}>
-			<img src={theme.isDark ? logoDark : logoLight} alt="NASty" class="mb-4 h-40 mx-auto" />
+			<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="mb-4 h-40 mx-auto" />
 			{#if engineStarting}
-				<h1 class="text-center text-lg font-semibold">NASty is starting up…</h1>
+				<h1 class="text-center text-lg font-semibold">ATNAS is starting up…</h1>
 				<p class="mt-1 text-center text-sm text-muted-foreground" aria-live="polite">
 					{bootStatus?.phases.length
 						? 'Restoring system state. Sign-in will unlock automatically when the engine is ready.'
@@ -1098,7 +1126,7 @@
 {:else if showPasswordChange}
 	<div class="flex min-h-screen items-center justify-center">
 		<div class="w-[380px] rounded-xl border border-border bg-card p-8">
-			<img src={theme.isDark ? logoDark : logoLight} alt="NASty" class="mb-4 h-48 mx-auto" />
+			<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="mb-4 h-48 mx-auto" />
 			<h2 class="mb-2 text-lg font-semibold">Change your password</h2>
 			<p class="mb-6 text-sm text-muted-foreground">The default password must be changed before continuing.</p>
 			{#if passwordError}
@@ -1156,7 +1184,7 @@
 			{:else}
 				<div class="shrink-0 border-b border-border px-4 py-4 relative">
 					<a href="https://github.com/nasty-project" target="_blank" rel="noopener noreferrer">
-					<img src={theme.isDark ? logoDark : logoLight} alt="NASty" class="h-40" />
+					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
 				</a>
 					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 text-muted-foreground/50 hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
 						<EyeOff size={15} />
@@ -1271,7 +1299,7 @@
 				<div class="shrink-0 border-t border-border px-4 py-3">
 					{#if sysInfo}
 						<div class="flex items-center justify-between">
-							<a href="/licenses" class="text-[0.68rem] text-muted-foreground/50 hover:text-muted-foreground transition-colors">NASty</a>
+							<a href="/licenses" class="text-[0.68rem] text-muted-foreground/50 hover:text-muted-foreground transition-colors">ATNAS</a>
 							{#if releaseUpdate.kind === 'available'}
 								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-amber-400 transition-colors hover:text-amber-300" title={releaseUpdate.title} aria-label={`${sysInfo.version}. ${releaseUpdate.title}`}>
 									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
@@ -1345,7 +1373,7 @@
 					{/if}
 					<!-- bcachefs chip. Two distinct states, two distinct owners:
 					     - "update available" (pinned ref differs from the version
-					       this NASty build ships) → THIS chip, blue + arrow,
+					       this ATNAS build ships) → THIS chip, blue + arrow,
 					       click to switch the pin.
 					     - "reboot pending" (running module differs from the pin)
 					       → the amber "Kernel/driver update — click to restart"
@@ -1365,7 +1393,7 @@
 								title={bcachefsSwitching
 									? 'bcachefs switch in progress'
 									: authInfo?.role === 'admin'
-										? `bcachefs update available — NASty ships ${sysInfo.bcachefs_recommended_ref} (you're pinned at ${sysInfo.bcachefs_pinned_ref ?? '—'}). Click to switch.`
+										? `bcachefs update available — ATNAS ships ${sysInfo.bcachefs_recommended_ref} (you're pinned at ${sysInfo.bcachefs_pinned_ref ?? '—'}). Click to switch.`
 										: 'Administrator access is required to switch bcachefs'}
 							>
 								<span>bcachefs</span>
@@ -1592,7 +1620,7 @@
 				{/if}
 				{#if configBackupMissing}
 					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<span class="flex-1">No successful system recovery backup covers NASty state, system configuration, TLS identity, and the host credential key.</span>
+						<span class="flex-1">No successful system recovery backup covers ATNAS state, system configuration, TLS identity, and the host credential key.</span>
 						<Button size="sm" onclick={() => goto('/backups?create=config')}>Create Recovery Backup</Button>
 						<button onclick={dismissConfigBackup} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">dismiss</button>
 					</div>
@@ -1619,6 +1647,13 @@
 				{/if}
 				{#if !connected}
 					<p class="text-muted-foreground">Connecting to engine...</p>
+				{:else if pageDenial}
+					<div class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6 text-center">
+						<h1 class="text-lg font-semibold">Access denied</h1>
+						<p class="mt-2 text-sm text-muted-foreground">{pageDenial.title}</p>
+						<p class="mt-1 text-xs text-muted-foreground">{pageDenial.detail}</p>
+						<Button class="mt-4" onclick={() => goto('/')}>Back to dashboard</Button>
+					</div>
 				{:else}
 					{@render children()}
 				{/if}

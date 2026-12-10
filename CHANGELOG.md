@@ -39,6 +39,14 @@
   - `permissions.test.ts` 19 条断言（角色 × 页面矩阵、路由↔策略双向覆盖、导航与页面门一致、scoped admin 失去 root 等价写权限）
   - 棘轮：「无角色门的页面数 ≤ 13」，只能降不能升
   - **仍待接线 13 页**，`filesystems` 最急（其 `fs.*` 全为服务端 Admin 方法）
+- **WebUI 品牌化：登录/启动页** ✅
+  - 自建 `webui/src/lib/assets/atnas{,-white}.svg`，替换上游 `nasty*.svg`（`+layout.svelte` 与 `portal/+page.svelte`）
+  - 登录页标题、标语、`alt` 文案、`<title>`、侧栏 footer、重启/关机确认文案全部 ATNAS 化
+  - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
+  - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
+  - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **Shell 级页面门**：`+layout.svelte` 对无权访问的路由渲染拒绝页，而非继续渲染（隐藏菜单≠访问控制）
+- **`filesystems` 页面级权限接线**：`createFs`/`destroyFs`/`forgetFs`/`removeDevice`/`removeMissingDevice`/`evacuateDevice`/`onlineDevice`/`offlineDevice` 全部前置 `deniedByRole()`，Create/Destroy/Forget 按钮 `disabled` + 原因 tooltip
 - **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写
 
 ### 已验证

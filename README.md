@@ -15,6 +15,11 @@
 
 ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用硬件变成存储设备，提供 NFS、SMB、iSCSI、NVMe-oF，并包含 KVM 虚拟化、Docker 应用、PCIe/USB 直通、快照与备份编排——全部从**一个 Web UI** 管理，系统更新原子化、可回滚。
 
+<p align="center">
+  <img src="images/atnas-login.png" width="720" alt="ATNAS 登录界面（由 atnas/scripts/capture-screenshot.ps1 实拍）" />
+</p>
+<p align="center"><em>登录界面 · 由脚本实拍，非手绘或设计稿</em></p>
+
 能力对标：**Proxmox VE**（虚拟化与直通）、**Synology DSM**（数据保护纵深）、**飞牛 fnOS**（易用性）、**ZimaOS**（界面与容器体验）。
 
 > **项目铁律：所有对标能力以验收测试通过为准，不以功能菜单存在为准。**

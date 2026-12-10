@@ -94,19 +94,23 @@
 
 **迁移方案**：先 `nft delete table inet nasty` 再建新表，且必须在同一事务内完成；需在升级演练中验证不会短暂放开默认拒绝策略。
 
-### B7 · Logo 与静态资源 🟡
+### B7 · Logo 与静态资源 ✅ 已解决
 
-`webui/src/lib/assets/nasty.svg`、`nasty-white.svg`，在 `webui/src/routes/+layout.svelte:21-22` 引用。
+WebUI 现在引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`（`+layout.svelte:21-22`）。上游的 `nasty.svg` / `nasty-white.svg` 不再被引用。
 
-**现状**：ATNAS 已在 `atnas/logo/` 下自建 wordmark 用于文档。**WebUI 内仍显示上游 logo**。
+**证据**：`atnas/scripts/capture-screenshot.ps1` 实拍登录页 → `images/atnas-login.png`（此前的登录页是 NASty 的牙齿 logo + "Storage with attitude."）。
 
-**迁移方案**：替换资源文件内容（保留文件名可零改动完成 B7，代价是文件名与内容不符）；或改名并同步改 import。
+### B8 · 品牌字符串与外部链接 🟡（部分解决）
 
-### B8 · 品牌字符串与外部链接 🟡
+**已改**：启动/登录页标题（`ATNAS is starting up…`）、三处 `alt="NASty"`、侧栏 footer 品牌字（`ATNAS`）、页面 `<title>`。
 
-`webui/src/routes/+layout.svelte:358,576` 等处含 "NASty" 文案；`:1158,1448,1454` 指向 `nasty-project.eu` 与 `github.com/nasty-project`。
+**未改**：`+layout.svelte` 内仍有多处 "NASty" 正文（如 bcachefs 重新固定提示、账号相关文案），以及指向 `nasty-project.eu` 与 `github.com/nasty-project` 的外部链接约 3 处 —— 这些指向的确实是上游项目，属**合理引用**，是否替换取决于是否要保留上游生态指引。
 
-**迁移方案**：文案与链接属纯 UI 改动，风险低，可优先做。
+**验证**：`grep -c 'NASty' webui/src/routes/+layout.svelte` 应随改造递减；截图脚本可复验。
+
+### B10 · 登录/启动页品牌 ✅ 已解决
+
+登录页此前完整显示 NASty 品牌（logo、"NASTy" wordmark、"Storage with attitude." 标语、"NASty is starting up…"）。现已全部替换为 ATNAS 并实拍验证。
 
 ### B9 · flake / 包描述 🟡
 
@@ -123,6 +127,8 @@
 | ✅ 产品文档 | `README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 全部重写 |
 | ✅ 上游档案隔离 | 上游工程文档迁入 `docs/upstream/`，与 ATNAS 文档分区 |
 | ✅ 文档 logo | `atnas/logo/atnas-wordmark{,-dark}.svg`（自建，非上游资源） |
+| ✅ WebUI logo | `webui/src/lib/assets/atnas{,-white}.svg`，登录页已实拍验证 |
+| ✅ 登录/启动页品牌 | 标题、标语、alt 文案、侧栏 footer 全部 ATNAS 化 |
 
 ---
 
