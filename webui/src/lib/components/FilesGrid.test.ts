@@ -8,10 +8,10 @@ import type { FileEntry } from '$lib/files-view';
 
 // The grid is rendered server-side here, so these assertions are about what
 // ends up in the accessibility tree (labels, pressed state) and in the markup
-// (one real button per tile, the img src the engine already serves, no invented
-// endpoint) — not about pixels. The node environment has no layout engine; a
-// browser is still required to prove the grid looks right and that lazy image
-// loading is deferred.
+// (one real button per tile, the thumbnail URL derived from the page's content
+// URL, no invented endpoint) — not about pixels. The node environment has no
+// layout engine; a browser is still required to prove the grid looks right, that
+// the engine's thumbnail really decodes, and that lazy loading is deferred.
 
 interface GridProps {
 	entries: FileEntry[];
@@ -92,14 +92,22 @@ describe('FilesGrid rendering', () => {
 		expect(body).toContain('1.0 MiB');
 	});
 
-	it('thumbnails images through the existing content endpoint', () => {
+	it('asks the thumbnail endpoint for images, derived from the content URL', () => {
 		const body = grid({ entries: [entry('photo one.jpg')] });
 		expect(body).toContain('<img');
-		expect(body).toContain('src="/api/files/content?path=photo%20one.jpg"');
+		// Same path, thumbnail route: the page's content URL is rewritten by the
+		// tested `thumbnailFromContentUrl`, not by string splicing here.
+		expect(body).toContain('src="/api/files/thumbnail?path=photo%20one.jpg');
+		expect(body).toContain('size=256');
 		expect(body).toContain('loading="lazy"');
 		expect(body).toContain('decoding="async"');
 		// Decorative: the filename is right next to it.
 		expect(body).toContain('alt=""');
+	});
+
+	it('carries the listing mtime as the cache-busting version hint', () => {
+		const body = grid({ entries: [entry('photo.jpg', { modified: 1_700_000_000 })] });
+		expect(body).toContain('&amp;v=1700000000');
 	});
 
 	it('uses the generic type icon for entries without a cheap thumbnail', () => {
@@ -165,12 +173,13 @@ describe('FilesGrid rendering', () => {
 // ── Source guards ────────────────────────────────────────────────────────────
 //
 // NOT behaviour proof. These assert that the structural decisions that keep the
-// grid safe are still in the source: the thumbnail reuses the authenticated
-// content endpoint instead of inventing a resizing route, images are lazy,
-// every tile is a focusable primitive control, and the page keeps the list view
-// behind the remembered preference while the toolbar uses the tested rule.
-// Only a browser can prove the rendered pixels, that the thumbnail really
-// decodes, and that the toolbar no longer clips at 375px.
+// grid safe are still in the source: thumbnails are derived from the page's
+// content URL through the tested module (no endpoint literal in the component),
+// images are lazy and degrade once, every tile is a focusable primitive control,
+// and the page keeps the list view behind the remembered preference while the
+// toolbar uses the tested rule. Only a browser can prove the rendered pixels,
+// that the engine's thumbnail really decodes, and that the toolbar no longer
+// clips at 375px.
 
 const GRID = readFileSync(
 	join(process.cwd(), 'src', 'lib', 'components', 'FilesGrid.svelte'),
@@ -189,13 +198,15 @@ describe('FilesGrid source guards (not behaviour proof)', () => {
 	});
 
 	it('builds thumbnails from the page-provided content URL and invents no endpoint', () => {
-		expect(GRID).toContain('src={contentUrl(entry)}');
+		expect(GRID).toContain('thumbnailFromContentUrl(contentUrl(entry)');
+		expect(GRID).toContain('tileImageSource(');
 		expect(GRID).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
 	});
 
 	it('lazy-loads thumbnails and falls back when one fails', () => {
 		expect(GRID).toContain('loading="lazy"');
 		expect(GRID).toContain('onerror');
+		expect(GRID).toContain('nextImageStage(');
 	});
 
 	it('uses theme tokens rather than palette classes', () => {

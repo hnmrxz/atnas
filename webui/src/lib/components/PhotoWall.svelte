@@ -9,6 +9,13 @@
 		type PhotoImage,
 		type PhotoWall
 	} from '$lib/photos';
+	import {
+		nextImageStage,
+		thumbnailUrl,
+		tileImageSource,
+		THUMBNAIL_SIZE,
+		type TileImageStage
+	} from '$lib/thumbnails';
 
 	// The photo wall grid.
 	//
@@ -16,13 +23,12 @@
 	// native-`button` ratchet does not move) whose accessible name is the image's
 	// `alt` text — a description ("Photo sunset.jpg"), not the bare filename.
 	//
-	// Thumbnails are NOT thumbnails. There is no resizing route in the engine: the
-	// only image endpoint is `/api/files/content`, which streams the original
-	// bytes (`image/*`, `Content-Disposition: inline`). So a tile downloads the
-	// full-size original and the browser downscales it. That is why `loading`,
-	// `decoding="async"` and the page's image cap all exist. Server-side decoding
-	// (an image crate + a cache) is the follow-up, not something this component
-	// can hide.
+	// A tile loads a 256 px server-rendered thumbnail (`/api/files/thumbnail`,
+	// see `$lib/thumbnails.ts`), not the original: the engine decodes once,
+	// cover-crops to a square, caches the JPEG on disk and serves it with a long
+	// max-age, so the wall fills in without downloading every full-size photo.
+	// The lightbox still shows the original bytes. If a thumbnail fails the tile
+	// retries the original once and only then shows the type icon.
 
 	interface Props {
 		/** What `buildPhotoWall` produced: display order plus month groups. */
@@ -34,15 +40,28 @@
 	let { wall, onOpen }: Props = $props();
 
 	// A tile can fail for reasons the listing cannot know (the file was replaced
-	// or deleted since the scan, or the browser cannot decode it). Show the type
-	// icon instead of a broken-image glyph, exactly like the Files grid.
-	let failed = $state<Set<string>>(new Set());
+	// or deleted since the scan, the session expired, or the engine will not
+	// decode the format). Walk thumbnail → original → type icon, once, exactly
+	// like the Files grid.
+	let stages = $state<Record<string, TileImageStage>>({});
 
 	const gridClass =
 		'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+
+	function stageFor(key: string): TileImageStage {
+		return stages[key] ?? 'thumbnail';
+	}
+
+	function advance(key: string) {
+		stages = { ...stages, [key]: nextImageStage(stageFor(key)) };
+	}
 </script>
 
 {#snippet tile(image: PhotoImage, at: number)}
+	{@const key = photoPath(image)}
+	{@const thumbnail = thumbnailUrl(key, THUMBNAIL_SIZE, image.modified)}
+	{@const stage = stageFor(key)}
+	{@const src = tileImageSource(stage, thumbnail, photoContentUrl(image))}
 	<Button
 		variant="ghost"
 		class="h-auto w-full flex-col items-stretch justify-start gap-0 rounded-lg border border-border p-0 text-left font-normal whitespace-normal"
@@ -50,18 +69,16 @@
 		onclick={() => onOpen(at)}>
 		<span
 			class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
-			{#if failed.has(photoPath(image))}
+			{#if src === null}
 				<ImageIcon class="size-8 text-muted-foreground" />
 			{:else}
 				<img
-					src={photoContentUrl(image)}
+					{src}
 					alt={i18n.t('photos.imageAlt', { name: image.name })}
 					loading="lazy"
 					decoding="async"
 					class="h-full w-full object-cover"
-					onerror={() => {
-						failed = new Set(failed).add(photoPath(image));
-					}} />
+					onerror={() => advance(key)} />
 			{/if}
 		</span>
 	</Button>

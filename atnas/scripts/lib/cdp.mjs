@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+// Shared Chrome DevTools Protocol harness for the ATNAS browser gates.
+//
+// Why this module exists: there are now two gates that drive a real browser —
+// `smoke-e2e.mjs` (does every page render?) and `smoke-interactions.mjs` (do the
+// controls actually do something?). Duplicating the connection, evaluate,
+// screenshot and input plumbing in both would mean two copies of the same 120
+// lines, and the second copy is the one that drifts: a fix to the timeout or the
+// Edge flags would land in one gate and not the other, and the delivery gate
+// would keep passing on a path nobody exercises any more.
+//
+// Zero dependencies on purpose: Node 22+ ships `fetch` (to read
+// /json/list) and a global `WebSocket` (the CDP transport). Edge is already a
+// hard requirement of the delivery gate, so this adds no new prerequisite.
+//
+// Everything here is transport, not policy: what to assert, what to wait for
+// and what counts as failure stay in the two gate scripts.
+
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Default Chromium binary: the one every previous round deployed against. */
+export const DEFAULT_EDGE =
+	'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Parse `--name value` pairs. Same shape the existing gate used, kept here so
+ * both scripts accept the same command line without a second parser.
+ */
+export function parseArgs(argv) {
+	return Object.fromEntries(
+		argv.slice(2).reduce((acc, cur, i, all) => {
+			if (cur.startsWith('--')) acc.push([cur.slice(2), all[i + 1]]);
+			return acc;
+		}, [])
+	);
+}
+
+/** A throwaway browser profile: no cookies or state survive the run. */
+export function createProfile(prefix = 'atnas-e2e-') {
+	return mkdtempSync(join(tmpdir(), prefix));
+}
+
+/**
+ * Launch headless Edge with a remote debugging port.
+ *
+ * `--ignore-certificate-errors` is not a convenience: the appliance serves a
+ * self-signed certificate until TLS is configured, and a gate that only runs on
+ * a properly-certificated box would not be run at all before the first deploy.
+ */
+export function launchEdge({
+	edge = DEFAULT_EDGE,
+	port,
+	profile,
+	width = 1600,
+	height = 1000
+}) {
+	return spawn(
+		edge,
+		[
+			'--headless=new',
+			'--disable-gpu',
+			'--no-sandbox',
+			'--hide-scrollbars',
+			'--ignore-certificate-errors',
+			'--no-first-run',
+			`--user-data-dir=${profile}`,
+			`--remote-debugging-port=${port}`,
+			`--window-size=${width},${height}`,
+			'about:blank'
+		],
+		{ stdio: 'ignore' }
+	);
+}
+
+/** Wait for the page target the browser opened, then return its WebSocket URL. */
+export async function targetUrl(port, { attempts = 100, intervalMs = 250 } = {}) {
+	for (let i = 0; i < attempts; i++) {
+		try {
+			const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+			const page = list.find((t) => t.type === 'page');
+			if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
+		} catch {
+			/* not up yet */
+		}
+		await sleep(intervalMs);
+	}
+	throw new Error('Edge remote debugging did not come up');
+}
+
+/**
+ * Connect to the page target and return the session the gates talk to.
+ *
+ * The returned object is deliberately small and closed over its own `pending`
+ * map: a gate cannot corrupt another gate's request bookkeeping, and `close()`
+ * always leaves the browser process to the caller.
+ */
+export async function connectCdp({ port, out, timeoutMs = 30000, strictEval = false }) {
+	if (out) mkdirSync(out, { recursive: true });
+
+	let id = 0;
+	const pending = new Map();
+	const handlers = new Set();
+
+	const ws = new WebSocket(await targetUrl(port));
+	await new Promise((resolve, reject) => {
+		ws.addEventListener('open', resolve, { once: true });
+		ws.addEventListener('error', reject, { once: true });
+	});
+
+	ws.addEventListener('message', (event) => {
+		const message = JSON.parse(event.data);
+		if (message.id && pending.has(message.id)) {
+			const { resolve, reject } = pending.get(message.id);
+			pending.delete(message.id);
+			message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+		}
+		// Every message reaches handlers, responses included: a gate that wants
+		// CDP events (page errors, console calls) filters on `method` itself.
+		for (const handler of handlers) handler(message);
+	});
+
+	const send = (method, params = {}) => {
+		const messageId = ++id;
+		ws.send(JSON.stringify({ id: messageId, method, params }));
+		return new Promise((resolve, reject) => {
+			pending.set(messageId, { resolve, reject });
+			setTimeout(() => {
+				if (pending.delete(messageId)) reject(new Error(`${method} timed out`));
+			}, timeoutMs);
+		});
+	};
+
+	const evalJs = async (expression) => {
+		const result = await send('Runtime.evaluate', {
+			expression,
+			returnByValue: true,
+			awaitPromise: true
+		});
+		// A rejected page promise (or a thrown expression) is an exception, not a
+		// value. Returning `undefined` here would turn "the call failed" into "the
+		// answer is undefined" — the silent-failure mode a test must never have.
+		// The delivery gate predates this and opts out; the interaction gate runs
+		// with strictEval so a broken page call is a failure, not a mystery.
+		if (strictEval && result.exceptionDetails) {
+			const detail =
+				result.exceptionDetails.exception?.description ??
+				result.exceptionDetails.text ??
+				'page exception';
+			throw new Error(`evaluating in the page threw: ${detail}`);
+		}
+		return result.result?.value;
+	};
+
+	const shot = async (name) => {
+		if (!out) throw new Error('connectCdp({ out }) is required for screenshots');
+		const captured = await send('Page.captureScreenshot', {
+			format: 'png',
+			captureBeyondViewport: false
+		});
+		writeFileSync(join(out, `${name}.png`), Buffer.from(captured.data, 'base64'));
+	};
+
+	return {
+		ws,
+		send,
+		evalJs,
+		shot,
+		/** Register a CDP event listener; returns an unsubscribe function. */
+		onEvent(handler) {
+			handlers.add(handler);
+			return () => handlers.delete(handler);
+		},
+		close() {
+			try {
+				ws.close();
+			} catch {
+				/* already gone */
+			}
+		}
+	};
+}
+
+/** Kill the browser and remove its throwaway profile. Never throws. */
+export async function closeEdge(edgeProcess, profile) {
+	try {
+		edgeProcess?.kill();
+	} catch {
+		/* already gone */
+	}
+	await sleep(400);
+	if (profile) {
+		try {
+			rmSync(profile, { recursive: true, force: true });
+		} catch {
+			/* a locked file in a temp profile must not fail the gate */
+		}
+	}
+}
+
+// ── input ────────────────────────────────────────────────────────────────
+//
+// Real input, not `element.click()`. A DOM `.click()` proves that a listener is
+// attached; it does not prove the element is reachable by a pointer, that a
+// modal overlay is not in the way, or that a keyboard handler sees a key. The
+// interactions gate exists to prove those, so it has to send the same events a
+// user's mouse and keyboard send.
+
+/** CDP modifier bitmask. */
+export const MOD = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 };
+
+const NAMED_KEYS = {
+	Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+	Escape: { code: 'Escape', windowsVirtualKeyCode: 27 },
+	Tab: { code: 'Tab', windowsVirtualKeyCode: 9 },
+	ArrowDown: { code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+	ArrowUp: { code: 'ArrowUp', windowsVirtualKeyCode: 38 },
+	Home: { code: 'Home', windowsVirtualKeyCode: 36 },
+	End: { code: 'End', windowsVirtualKeyCode: 35 },
+	ContextMenu: { code: 'ContextMenu', windowsVirtualKeyCode: 93 },
+	F10: { code: 'F10', windowsVirtualKeyCode: 121 },
+	' ': { code: 'Space', windowsVirtualKeyCode: 32, text: ' ' }
+};
+
+/**
+ * Press one non-text key. `modifiers` is a bitmask from `MOD`.
+ *
+ * Text-bearing keys (`Enter`) carry `text` on the keyDown event because
+ * Chromium synthesizes the char event from it; without it, a form's implicit
+ * submission and an Enter-activated handler both stay silent.
+ */
+export async function pressKey(session, key, { modifiers = 0 } = {}) {
+	const named = NAMED_KEYS[key] ?? uppercaseKey(key);
+	const base = {
+		key,
+		code: named.code,
+		windowsVirtualKeyCode: named.windowsVirtualKeyCode,
+		nativeVirtualKeyCode: named.windowsVirtualKeyCode,
+		modifiers
+	};
+	await session.send('Input.dispatchKeyEvent', {
+		type: named.text ? 'keyDown' : 'rawKeyDown',
+		...base,
+		...(named.text ? { text: named.text, unmodifiedText: named.text } : {})
+	});
+	await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+}
+
+function uppercaseKey(key) {
+	const upper = key.toUpperCase();
+	return {
+		code: /^[A-Z]$/.test(upper) ? `Key${upper}` : '',
+		windowsVirtualKeyCode: upper.charCodeAt(0)
+	};
+}
+
+/**
+ * Type text into the focused element the way a keyboard would.
+ *
+ * Printable ASCII is sent as real key events with the character as `text`, so a
+ * page handler that inspects `KeyboardEvent.key` (shortcut predicates do) sees
+ * exactly what a user would produce. Everything else — Chinese, in this gate —
+ * has no key on a US layout to press; the CDP `Input.insertText` call is the
+ * browser's own "input method committed this string" path, and it is the only
+ * honest way to enter it. Both routes end in a trusted `input` event, so the
+ * page's own handler runs either way; the caller still asserts the resulting
+ * value, which is what makes the distinction harmless.
+ */
+export async function typeText(session, text) {
+	for (const char of [...text]) {
+		if (/^[\x20-\x7e]$/.test(char)) {
+			const upper = char.toUpperCase();
+			const isLetter = /^[A-Z]$/.test(upper);
+			const vk = isLetter ? upper.charCodeAt(0) : char.charCodeAt(0);
+			await session.send('Input.dispatchKeyEvent', {
+				type: 'keyDown',
+				key: char,
+				code: isLetter ? `Key${upper}` : '',
+				windowsVirtualKeyCode: vk,
+				nativeVirtualKeyCode: vk,
+				text: char,
+				unmodifiedText: char
+			});
+			await session.send('Input.dispatchKeyEvent', {
+				type: 'keyUp',
+				key: char,
+				code: isLetter ? `Key${upper}` : '',
+				windowsVirtualKeyCode: vk,
+				nativeVirtualKeyCode: vk
+			});
+		} else {
+			await session.send('Input.insertText', { text: char });
+		}
+	}
+}
+
+/**
+ * Click at viewport coordinates with a real pointer.
+ *
+ * `button: 'right'` sends the press that Chromium turns into a `contextmenu`
+ * event; a synthetic `dispatchEvent(new MouseEvent('contextmenu'))` would skip
+ * that translation and prove nothing about whether a user can reach the row.
+ */
+export async function mouseClick(session, x, y, { button = 'left', clickCount = 1 } = {}) {
+	const buttons = button === 'right' ? 2 : 1;
+	const base = {
+		x: Math.round(x),
+		y: Math.round(y),
+		button,
+		buttons,
+		clickCount,
+		pointerType: 'mouse'
+	};
+	await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: base.x, y: base.y });
+	await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base });
+	await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...base });
+}
+
+/**
+ * Poll an expression in the page until it is truthy.
+ *
+ * This is the anti-flake primitive: every wait in the interactions gate is a
+ * condition on observable state (an element exists, the URL changed, a toast
+ * text appeared), never a fixed sleep. A timeout throws with the last value the
+ * condition produced, so a failure says what the page was actually showing
+ * instead of "timed out".
+ */
+export async function waitFor(session, expression, { timeoutMs = 8000, intervalMs = 100 } = {}) {
+	const started = Date.now();
+	let last;
+	for (;;) {
+		try {
+			last = await session.evalJs(expression);
+		} catch (error) {
+			last = `eval error: ${error.message}`;
+		}
+		if (last) return last;
+		if (Date.now() - started > timeoutMs) {
+			throw new Error(`waitFor timed out after ${timeoutMs}ms: ${expression} (last: ${JSON.stringify(last)})`);
+		}
+		await sleep(intervalMs);
+	}
+}

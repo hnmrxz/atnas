@@ -12,14 +12,14 @@ import { buildPhotoWall, photoPath, type PhotoImage } from './photos';
 //
 // What this CAN prove: the page mounts with its chrome and a loading state in
 // both locales, the wall emits one month heading per month in the right order,
-// every tile is a real button pointing at the existing content endpoint with
+// every tile is a real button whose image asks the thumbnail endpoint with
 // descriptive alt text, and the lightbox names its controls and shows the right
-// photograph for a given index.
+// photograph (the original) for a given index.
 //
 // What this CANNOT prove, and a browser is still needed for: that the grid is
-// responsive, that thumbnails actually decode (they are full-size originals),
-// that focus really lands in the dialog and returns on close, and that clicking
-// the backdrop closes it.
+// responsive, that the engine's thumbnail really decodes, that focus really
+// lands in the dialog and returns on close, and that clicking the backdrop
+// closes it.
 
 beforeEach(() => {
 	i18n.set('en');
@@ -80,8 +80,8 @@ describe('photos page: first paint, both locales', () => {
 		expect(body).toContain('Scanning for images…');
 		// It starts on /fs (all storage) and offers the picker.
 		expect(body).toContain('/fs');
-		// The honest limitation is on the page, not only in a report.
-		expect(body).toContain('Each tile loads the full-size original');
+		// What is still not thumbnailed is on the page, not only in a report.
+		expect(body).toContain('Tiles are 256 px thumbnails the engine decodes');
 	});
 
 	it('renders Simplified Chinese once the locale is zh-CN', () => {
@@ -91,13 +91,19 @@ describe('photos page: first paint, both locales', () => {
 		expect(body).toContain('把同一个文件夹下的所有图片集中到一面墙上。');
 		expect(body).toContain('选择文件夹');
 		expect(body).toContain('正在扫描图片…');
-		expect(body).toContain('每个缩略图加载的都是原始大图');
+		expect(body).toContain('缩略图由引擎生成');
 		expect(body).not.toContain('Choose folder');
 		expect(body).not.toContain('Scanning for images');
 	});
 
-	it('never invents a thumbnail endpoint', () => {
-		expect(page()).not.toMatch(/\/api\/files\/(?:thumb|thumbnail|resize)/);
+	it('points tiles at the real thumbnail endpoint, never an invented one', () => {
+		expect(THUMBS).toContain("THUMBNAIL_ENDPOINT = '/api/files/thumbnail'");
+		expect(THUMBS).toContain('?path=${encodeURIComponent(path)}&size=');
+		// The wall asks for a thumbnail; only the lightbox uses the original.
+		expect(WALL).toContain('thumbnailUrl(');
+		// Neither component inlines the route: it comes from the tested module.
+		expect(markup(WALL)).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
+		expect(markup(PAGE)).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
 	});
 });
 
@@ -139,12 +145,14 @@ describe('photos wall: grouping and ordering', () => {
 		expect(body).toContain('Photo undated.jpg');
 	});
 
-	it('makes every tile a button that loads the content endpoint lazily', () => {
+	it('makes every tile a button that loads a thumbnail lazily', () => {
 		const wall = buildPhotoWall([image('tank', 'hole in one.jpg', 1700000000)]);
 		const body = render(PhotoWall, { props: { wall, onOpen: () => {} } }).body;
 
 		expect(buttonTags(body).length).toBe(1);
-		expect(body).toContain('src="/api/files/content?path=tank%2Fhole%20in%20one.jpg"');
+		expect(body).toContain('src="/api/files/thumbnail?path=tank%2Fhole%20in%20one.jpg');
+		expect(body).toContain('size=256');
+		expect(body).toContain('&amp;v=1700000000');
 		expect(body).toContain('alt="Photo hole in one.jpg"');
 		expect(body).toContain('loading="lazy"');
 		expect(body).toContain('decoding="async"');
@@ -230,10 +238,11 @@ describe('photos lightbox: controls and position', () => {
 // ── Source guards ────────────────────────────────────────────────────────────
 //
 // NOT behaviour proof. These pin the structural decisions a reviewer cannot see
-// from a passing render: the page walks with the tested budget, reuses the
-// existing browse/content endpoints instead of inventing a thumbnail route, adds
-// no native form controls to the design-system ratchet, and routes every key
-// through the component that has the tested index arithmetic.
+// from a passing render: the page walks with the tested budget, tiles go through
+// the thumbnail route while only the lightbox uses the original-bytes route, the
+// URL arithmetic lives in the tested `thumbnails.ts`, adds no native form
+// controls to the design-system ratchet, and routes every key through the
+// component that has the tested index arithmetic.
 
 const PAGE = readFileSync(join(process.cwd(), 'src', 'routes', 'photos', '+page.svelte'), 'utf8');
 const WALL = readFileSync(
@@ -245,6 +254,7 @@ const LIGHTBOX = readFileSync(
 	'utf8'
 );
 const LOGIC = readFileSync(join(process.cwd(), 'src', 'lib', 'photos.ts'), 'utf8');
+const THUMBS = readFileSync(join(process.cwd(), 'src', 'lib', 'thumbnails.ts'), 'utf8');
 const FILES_PAGE = readFileSync(
 	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
 	'utf8'
@@ -265,16 +275,22 @@ describe('photos source guards (not behaviour proof)', () => {
 		expect(PAGE).toContain('dirsListed');
 	});
 
-	it('reuses the existing file endpoints, exactly like the Files page', () => {
+	it('uses the browse route for the scan and the thumbnail route for tiles', () => {
 		expect(PAGE).toContain('/api/files/browse?path=');
+		// The wall's URL arithmetic is in the tested module, not in markup.
+		expect(PAGE).toContain('PHOTO_SCAN_BUDGET');
+		expect(WALL).toContain('thumbnailUrl(');
+		expect(WALL).toContain('photoContentUrl(');
+		expect(THUMBS).toContain("THUMBNAIL_ENDPOINT = '/api/files/thumbnail'");
+		// Full-size bytes remain the lightbox's job.
 		expect(LOGIC).toContain('/api/files/content?path=');
+		expect(LIGHTBOX).toContain('photoContentUrl');
 		// Same endpoint and the same encoding idiom as the Files page's own
 		// `contentUrl()`. Matched loosely on purpose: the Files page is edited by
 		// other work, and the contract here is "the same endpoint, percent-encoded",
 		// not a byte-identical expression.
 		expect(FILES_PAGE).toContain('/api/files/content?path=');
 		expect(FILES_PAGE).toMatch(/\/api\/files\/content\?path=\$\{encodeURIComponent\(/);
-		expect(PAGE).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
 	});
 
 	it('picks the folder with the existing PathPicker', () => {

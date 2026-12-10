@@ -60,8 +60,11 @@ describe('files page: the context menu is wired to both views', () => {
 
 	it('opens from the ContextMenu key and Shift+F10, not from right-click alone', () => {
 		// A right-click-only menu is unreachable for a keyboard user; both
-		// gestures go through the same `openMenuFor`.
-		expect(source).toContain('onkeydown={(e) => onRowMenuKey(e, entry)}');
+		// gestures go through the same `openMenuFor`. The row now routes its one
+		// keydown through the keyboard-navigation handler first, which leaves
+		// the context-menu keys to `onRowMenuKey` (the first line of that
+		// handler), so the wiring is still asserted here.
+		expect(source).toContain('onRowMenuKey(e, entry)');
 		expect(source).toContain('isContextMenuKey(event.key, event.shiftKey)');
 	});
 
@@ -85,7 +88,11 @@ describe('files page: the context menu is wired to both views', () => {
 		// apart. The test fails if a handler is ever attached to the region.
 		const region = source.slice(
 			source.indexOf('<div\n\tclass="relative min-h-24"'),
-			source.indexOf('<table class="w-full text-sm">')
+			// The table opening tag now carries the grid roles on following
+			// lines, so the anchor is the tag itself rather than the old
+			// single-line form. The region under test (the listing wrapper and
+			// its drop overlay/empty states) is unchanged.
+			source.indexOf('<table')
 		);
 		expect(region.length, 'listing region not found').toBeGreaterThan(500);
 		expect(region).not.toContain('oncontextmenu');

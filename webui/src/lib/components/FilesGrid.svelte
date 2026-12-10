@@ -3,6 +3,13 @@
 	import { Check, File, FileText, Film, FolderOpen, Image, Music, SquareCheck } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { fileCategory, formatSize, type FileEntry } from '$lib/files-view';
+	import {
+		nextImageStage,
+		thumbnailFromContentUrl,
+		tileImageSource,
+		THUMBNAIL_SIZE,
+		type TileImageStage
+	} from '$lib/thumbnails';
 
 	// Grid view for the Files page (UI-BENCHMARK #7).
 	//
@@ -11,13 +18,13 @@
 	// another is invalid HTML). That mirrors the list view's two tab stops per
 	// row: the select checkbox, then the name.
 	//
-	// Images are thumbnailed with the same authenticated
-	// `/api/files/content?path=…` URL the preview modal already uses. The engine
-	// serves the original bytes with an `image/*` Content-Type and
-	// `Content-Disposition: inline` (see `files_content_handler`), so no new
-	// endpoint is involved and this works without an engine change. It is not a
-	// resized derivative: the browser downscales the full image, which is why
-	// `loading="lazy"` matters. An engine-side `?w=` would be the follow-up.
+	// Images are thumbnailed by the engine: the page's authenticated content URL
+	// is turned into the engine's thumbnail route (see `$lib/thumbnails.ts`), so
+	// a tile downloads a few kilobytes instead of the original. If that fails —
+	// an expired session, a deleted file, a format the engine will not decode, or
+	// an older engine without the route — the tile retries the original bytes
+	// once and only then falls back to the type icon. `loading="lazy"` keeps
+	// off-screen tiles from asking at all.
 	//
 	// Drag-to-move is not reimplemented here: the page owns those handlers and
 	// passes them in, so a grid tile behaves exactly like a list row.
@@ -76,10 +83,18 @@
 	}: Props = $props();
 
 	// A thumbnail can fail for reasons unrelated to the listing (permission,
-	// deleted since the browse, a file the browser cannot decode). Fall back to
-	// the generic type icon instead of leaving a broken-image glyph. The page
-	// keys this component on the directory, so a navigation starts clean.
-	let failedThumbs = $state<Set<string>>(new Set());
+	// deleted since the browse, a file the engine will not decode, an engine
+	// without the route). Each tile walks thumbnail → original → type icon, once.
+	// The page keys this component on the directory, so a navigation starts clean.
+	let stages = $state<Record<string, TileImageStage>>({});
+
+	function stageFor(name: string, hasThumbnail: boolean): TileImageStage {
+		return stages[name] ?? (hasThumbnail ? 'thumbnail' : 'original');
+	}
+
+	function advance(name: string, hasThumbnail: boolean) {
+		stages = { ...stages, [name]: nextImageStage(stageFor(name, hasThumbnail)) };
+	}
 </script>
 
 <div>
@@ -105,6 +120,12 @@
 		{#each entries as entry (entry.name)}
 			{@const cat = fileCategory(entry.name)}
 			{@const isSelected = selected.has(entry.name)}
+			{@const thumbnail =
+				cat === 'image'
+					? thumbnailFromContentUrl(contentUrl(entry), THUMBNAIL_SIZE, entry.modified)
+					: null}
+			{@const stage = stageFor(entry.name, thumbnail !== null)}
+			{@const src = tileImageSource(stage, thumbnail, contentUrl(entry))}
 			<li class="relative min-w-0">
 				{#if selectable}
 					<!-- Selection is a toggle button rather than a native checkbox so
@@ -137,16 +158,14 @@
 					ondrop={(event) => onDrop(event, entry)}>
 					<span
 						class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
-						{#if cat === 'image' && !failedThumbs.has(entry.name)}
+						{#if cat === 'image' && src !== null}
 							<img
-								src={contentUrl(entry)}
+								{src}
 								alt=""
 								loading="lazy"
 								decoding="async"
 								class="h-full w-full object-cover"
-								onerror={() => {
-									failedThumbs = new Set(failedThumbs).add(entry.name);
-								}} />
+								onerror={() => advance(entry.name, thumbnail !== null)} />
 						{:else if entry.is_dir}
 							<FolderOpen class="size-8 text-primary" />
 						{:else if cat === 'image'}

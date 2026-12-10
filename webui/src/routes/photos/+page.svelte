@@ -23,11 +23,12 @@
 
 	// PHOTOS / MEDIA — a photo wall over the existing file API.
 	//
-	// This page adds no engine route and no thumbnailing: `/api/files/browse`
-	// lists one directory per request and `/api/files/content` streams the
-	// original bytes, which is exactly what the Files page already does. The wall
-	// is therefore a bounded breadth-first scan on the client plus a grid of
-	// originals the browser scales (see `PhotoWall.svelte`).
+	// This page adds one engine route: tiles ask `/api/files/thumbnail` (see
+	// `$lib/thumbnails.ts`) for a 256 px square the engine decodes and caches,
+	// instead of downloading the original and letting the browser scale it.
+	// `/api/files/browse` still lists one directory per request and
+	// `/api/files/content` still serves full-size bytes — the lightbox uses it,
+	// because that is where the detail matters.
 	//
 	// Why the scan is bounded (the honest part of "every image under a
 	// filesystem"): walking /fs recursively from a browser is unbounded by
@@ -294,7 +295,7 @@
 		<PhotoWall {wall} onOpen={openLightbox} />
 	{/if}
 
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbLimitation')}</p>
+	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
 </div>
 
 <PathPicker

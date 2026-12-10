@@ -14,6 +14,7 @@ All dependencies use licenses compatible with GPL-3.0.
 | axum | MIT |
 | base64 | MIT OR Apache-2.0 |
 | futures-util | MIT OR Apache-2.0 |
+| image | MIT OR Apache-2.0 |
 | libc | MIT OR Apache-2.0 |
 | portable-pty | MIT |
 | rand | MIT OR Apache-2.0 |

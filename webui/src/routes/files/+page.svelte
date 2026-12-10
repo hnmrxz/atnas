@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { ExternalDrive, Job } from '$lib/types';
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -10,6 +10,7 @@
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
 	import FilesGrid from '$lib/components/FilesGrid.svelte';
 	import FileContextMenu from '$lib/components/FileContextMenu.svelte';
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { getClient, getSessionGeneration } from '$lib/client';
 	import { normalizeShareDownloadLimit } from '$lib/public-share';
@@ -76,6 +77,21 @@
 		type FileEntry
 	} from '$lib/files-view';
 	import {
+		applyClick,
+		applyKeyboardMove,
+		columnsFromGridTemplate,
+		emptySelection,
+		isFilesNavKey,
+		revealBehavior,
+		rowTabIndex,
+		selectAll,
+		toggleAt,
+		typeaheadMatch,
+		typeaheadStep,
+		type FilesSelectionState,
+		type TypeaheadState
+	} from '$lib/files-keyboard';
+	import {
 		PERM_WHOS,
 		PERM_WHATS,
 		formatOctal,
@@ -110,9 +126,34 @@
 		is_dir: boolean;
 	}
 
-	let currentPath = $state('');
-	let entries: ListEntry[] = $state([]);
-	let loading = $state(true);
+	/**
+	 * Initial state for server-rendered tests.
+	 *
+	 * The listing normally arrives after `onMount`, which never runs during
+	 * SSR, so a page rendered without this seam could not prove that the grid
+	 * roles / `aria-selected` / selection state ever reach the markup. The
+	 * SvelteKit route never receives this prop from `load()`; it defaults to
+	 * null and the page behaves exactly as before. The welcome page uses the
+	 * same narrow seam (`initialStep`) for its SSR tests.
+	 */
+	interface FilesPageSeed {
+		path?: string;
+		entries?: ListEntry[];
+		selected?: string[];
+		anchor?: number;
+		focus?: number;
+	}
+
+	let { seed = null }: { seed?: FilesPageSeed | null } = $props();
+
+	// The seed is an initial value, not a reactive input: reading it through
+	// `untrack` is what the compiler wants to see (the later state is owned by
+	// the page, not by a prop a route would re-pass).
+	const initialSeed = untrack(() => seed);
+
+	let currentPath = $state(initialSeed?.path ?? '');
+	let entries: ListEntry[] = $state(initialSeed?.entries ?? []);
+	let loading = $state(initialSeed === null);
 	let showHidden = $state(false);
 
 	// Below `lg` the bottom action bar is on screen, so the toolbar drops the
@@ -389,44 +430,332 @@
 	let renameValue = $state('');
 	let renameTried = $state(false);
 
-	// Multi-select for bulk actions. Keyed by entry.name within the
-	// current directory — clears automatically on browse() since
-	// `selected` is reset whenever currentPath changes.
-	let selected: Set<string> = $state(new Set());
+	// ── Selection: one model for mouse and keyboard ──────────────────────
+	// `selected` (names, stable across re-sorts) plus `anchor` (the index a
+	// Shift extension grows from) live in one object. Every mutation below goes
+	// through the pure functions in $lib/files-keyboard, so a click, a checkbox
+	// and an arrow key are three inputs into the same model rather than three
+	// implementations of "selected".
+	let selection = $state<FilesSelectionState>(
+		initialSeed
+			? { selected: new Set(initialSeed.selected ?? []), anchor: initialSeed.anchor ?? -1 }
+			: emptySelection()
+	);
+	/** Row that owns the roving tab stop and the visible focus ring. */
+	let focusIndex = $state(initialSeed?.focus ?? -1);
+	/** Type-ahead buffer; nothing renders it, so it needs no reactivity. */
+	let typeahead: TypeaheadState | null = null;
+	let listHost = $state<HTMLTableElement | null>(null);
+	let gridHost = $state<HTMLElement | null>(null);
+
 	// On-demand recursive folder sizes (the Calculate-size action), keyed by
 	// entry.name within the current directory. Cleared on navigate.
-	let folderSizes: Record<string, number | 'loading' | 'error'> = $state({});
-	$effect(() => { void currentPath; selected = new Set(); folderSizes = {}; });
+	let folderSizes = $state<Record<string, number | 'loading' | 'error'>>({});
+	$effect(() => {
+		// Navigation resets the view-specific state. A new listing has no
+		// meaningful focus index or anchor, and an old selection would name rows
+		// that are no longer on screen.
+		void currentPath;
+		selection = emptySelection();
+		focusIndex = -1;
+		typeahead = null;
+		folderSizes = {};
+	});
+
+	// ── Polite selection announcement ────────────────────────────────────
+	// Shift+Arrow fires one selection change per key repeat, so the live region
+	// is debounced: the count is spoken once the user stops moving, not on every
+	// intermediate range. 400ms is below the ~700ms a screen reader needs to
+	// finish a sentence, so a held key does not produce queued announcements.
+	const SELECTION_ANNOUNCE_MS = 400;
+	let selectionMessage = $state('');
+	let announceTimer: ReturnType<typeof setTimeout> | undefined;
+	onMount(() => () => clearTimeout(announceTimer));
+
+	function scheduleSelectionAnnouncement() {
+		clearTimeout(announceTimer);
+		announceTimer = setTimeout(() => {
+			selectionMessage =
+				selection.selected.size > 0
+					? i18n.t('files.selectedCount', { count: selection.selected.size })
+					: i18n.t('files.a11y.selectionCleared');
+		}, SELECTION_ANNOUNCE_MS);
+	}
+
+	/**
+	 * Commit a selection from a handler.
+	 *
+	 * Announcement is keyed to the *names* changing. Ctrl/Cmd+Arrow moves focus
+	 * and the anchor but leaves the selected set untouched (same Set identity),
+	 * so parking the focus must not make a screen reader say "3 selected" again.
+	 */
+	function commitSelection(next: FilesSelectionState, announce = true) {
+		const changed = next.selected !== selection.selected;
+		selection = next;
+		if (changed && announce) scheduleSelectionAnnouncement();
+	}
+
+	function viewNames(): string[] {
+		return visibleEntries.map((entry) => entry.name);
+	}
+
+	function isSelected(name: string): boolean {
+		return selection.selected.has(name);
+	}
+	function toggleSelected(name: string) {
+		const index = visibleEntries.findIndex((entry) => entry.name === name);
+		if (index < 0) return;
+		focusIndex = index;
+		commitSelection(toggleAt(selection, viewNames(), index));
+	}
+	function clearSelection() {
+		commitSelection(emptySelection());
+	}
+	function toggleSelectAll() {
+		const all = selection.selected.size === visibleEntries.length && visibleEntries.length > 0;
+		commitSelection(
+			all ? emptySelection() : selectAll(viewNames(), focusIndex)
+		);
+	}
+	function selectedEntries(): FileEntry[] {
+		return visibleEntries.filter((entry) => selection.selected.has(entry.name));
+	}
+
+	// ── Keyboard navigation ──────────────────────────────────────────────
+	// The list rows and the grid tiles differ only in how focus is found and how
+	// arrows are projected onto the layout; the key decisions themselves are the
+	// same `handleListKey` call, and the selection arithmetic is the tested
+	// module, not a second copy.
+
+	/** Read at use time: the OS preference may change while the page is open. */
+	function prefersReducedMotion(): boolean {
+		return (
+			typeof window !== 'undefined' &&
+			typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
+	}
+
+	async function focusRowAt(index: number) {
+		await tick();
+		const row = listHost?.querySelector<HTMLElement>(`[data-file-index="${index}"]`);
+		if (!row) return;
+		row.focus({ preventScroll: true });
+		row.scrollIntoView({ block: 'nearest', behavior: revealBehavior(prefersReducedMotion()) });
+	}
+
+	function gridTiles(): HTMLElement[] {
+		const list = gridHost?.querySelector('ul');
+		return list ? Array.from(list.querySelectorAll<HTMLElement>('button.files-grid-tile')) : [];
+	}
+
+	function gridColumnCount(): number {
+		const list = gridHost?.querySelector('ul');
+		if (!list || typeof getComputedStyle !== 'function') return 1;
+		return columnsFromGridTemplate(getComputedStyle(list).gridTemplateColumns);
+	}
+
+	async function focusGridAt(index: number) {
+		await tick();
+		const tile = gridTiles()[index];
+		if (!tile) return;
+		tile.focus({ preventScroll: true });
+		tile.scrollIntoView({ block: 'nearest', behavior: revealBehavior(prefersReducedMotion()) });
+	}
+
+	// Roving tabindex for the grid view.
+	//
+	// FilesGrid.svelte is owned by another workstream this round and exposes no
+	// focus/tabindex props, so the page applies the roving tabindex to the
+	// rendered tile buttons after render instead of editing that component. The
+	// per-tile selection toggle is a mouse affordance: Space on the focused tile
+	// already toggles, so it is not a second tab stop. Remove this effect once
+	// FilesGrid accepts a focused index (and can carry role="option" /
+	// aria-selected per tile — see the report).
+	$effect(() => {
+		void visibleEntries;
+		const active = focusIndex;
+		const host = gridHost;
+		if (!host) return;
+		const list = host.querySelector('ul');
+		if (!list) return;
+		gridTiles().forEach((tile, index) => {
+			tile.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
+		});
+		for (const toggle of list.querySelectorAll<HTMLElement>('button[aria-pressed]')) {
+			toggle.tabIndex = -1;
+		}
+	});
+
+	function activateEntry(index: number) {
+		const entry = visibleEntries[index];
+		if (!entry) return;
+		if (entry.is_dir) navigateTo(entry);
+		else openPreview(entry);
+	}
+
+	/** Matches the row control: renaming is not offered in a read-only drive. */
+	function renameFocused(index: number) {
+		const entry = visibleEntries[index];
+		if (!entry || isRoot || inExternal) return;
+		startRename(entry);
+	}
+
+	/**
+	 * Delete asks first, through the dialogs the toolbar already uses: one row
+	 * names it, several use the batch confirmation. The read-only guards mirror
+	 * the controls (no delete on an external drive; no batch delete in a
+	 * snapshot) rather than letting the keyboard reach a write the engine
+	 * refuses.
+	 */
+	function deleteFocused(index: number) {
+		if (isRoot || inExternal) return;
+		const targets = selectedEntries();
+		if (targets.length > 1) {
+			if (!inSnapshot) bulkDeleteConfirm = true;
+			return;
+		}
+		const entry = targets[0] ?? visibleEntries[index];
+		if (entry) deleteTarget = entry;
+	}
+
+	/**
+	 * One key map for both views.
+	 *
+	 * `spatial` only changes how the arrow key is projected (list: one row;
+	 * grid: one cell / one grid row) and how focus is moved afterwards.
+	 */
+	function handleListKey(event: KeyboardEvent, index: number, spatial: boolean) {
+		// The row's own ContextMenu / Shift+F10 handler (files-context-menu.ts)
+		// already owns this key; handling it twice would open two menus.
+		if (isContextMenuKey(event.key, event.shiftKey)) return;
+
+		const keys = viewNames();
+		const accel = event.ctrlKey || event.metaKey;
+
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			activateEntry(index);
+			return;
+		}
+		if (event.key === 'F2') {
+			event.preventDefault();
+			renameFocused(index);
+			return;
+		}
+		if (event.key === 'Delete') {
+			event.preventDefault();
+			deleteFocused(index);
+			return;
+		}
+		if (event.key === 'Escape') {
+			// Selection only: the search field has its own Escape handler, and
+			// clearing the selection must not end the search results being read.
+			if (selection.selected.size > 0) {
+				event.preventDefault();
+				commitSelection(emptySelection());
+			}
+			return;
+		}
+		if (event.key === 'a' && accel && !event.altKey) {
+			if (isRoot) return;
+			event.preventDefault();
+			commitSelection(selectAll(keys, focusIndex));
+			return;
+		}
+		if (event.key === ' ' && !event.altKey) {
+			// Space must not scroll the page, and on a grid tile (a real button
+			// element) it must not run the native click that opens the entry.
+			event.preventDefault();
+			if (isRoot) return;
+			focusIndex = index;
+			commitSelection(toggleAt(selection, keys, index));
+			return;
+		}
+		if (isFilesNavKey(event.key)) {
+			event.preventDefault();
+			const extend = event.shiftKey;
+			// Ctrl/Cmd+Arrow parks the focus; Space is the toggle. Toggling on
+			// every repeated arrow key would make a held key change the selection
+			// unpredictably (see files-keyboard.ts).
+			const keep = !extend && accel;
+			const result = applyKeyboardMove(selection, keys, index, event.key, {
+				spatial,
+				columns: spatial ? gridColumnCount() : 1,
+				extend,
+				keep
+			});
+			focusIndex = result.focus;
+			commitSelection(result.selection);
+			if (spatial) void focusGridAt(result.focus);
+			else void focusRowAt(result.focus);
+			return;
+		}
+		if (accel || event.altKey) return;
+
+		// Type-ahead: a fresh buffer advances to the next match; a growing one
+		// keeps the current row when it still matches.
+		const step = typeaheadStep(typeahead, event.key, Date.now());
+		if (!step) return;
+		typeahead = step;
+		// Even when nothing matches, a printable key belongs to the type-ahead
+		// (not to the browser's find-as-you-type or a scroll shortcut).
+		event.preventDefault();
+		const match = typeaheadMatch(keys, step.buffer, step.fresh ? index + 1 : index);
+		if (match < 0) return;
+		focusIndex = match;
+		commitSelection({ selected: new Set([keys[match]]), anchor: match });
+		if (spatial) void focusGridAt(match);
+		else void focusRowAt(match);
+	}
+
+	/** Keys only when the row itself has focus; inner buttons keep their own. */
+	function onRowKeydown(event: KeyboardEvent, index: number) {
+		if (event.target !== event.currentTarget) return;
+		handleListKey(event, index, false);
+	}
+
+	/** The grid's tiles are real buttons; find the focused one by DOM order. */
+	function onGridKeydown(event: KeyboardEvent) {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const tile = target.closest('button.files-grid-tile');
+		if (!tile || tile !== target) return;
+		const index = gridTiles().indexOf(tile as HTMLElement);
+		if (index < 0) return;
+		handleListKey(event, index, true);
+	}
+
+	/**
+	 * Row clicks are the mouse path into the same selection model.
+	 *
+	 * Clicks on the name button, the checkbox or an action icon keep their own
+	 * behaviour; only a click on the row background selects. Ctrl/Cmd toggles,
+	 * Shift extends from the anchor — exactly what the keys do.
+	 */
+	function onRowClick(event: MouseEvent, index: number) {
+		if (isRoot) return;
+		const target = event.target;
+		if (target instanceof Element && target.closest('button, a, input, select, textarea')) return;
+		const result = applyClick(selection, viewNames(), index, {
+			toggle: event.ctrlKey || event.metaKey,
+			range: event.shiftKey
+		});
+		focusIndex = result.focus;
+		commitSelection(result.selection);
+		void focusRowAt(index);
+	}
 
 	// Copy / Move picker. `pickerMode` controls which API the chosen
-	// destination is fed into; `pickerTargets` is the list of entries
-	// the action will iterate (either a single-row click or the
-	// current multi-select). Using a list keeps the single and bulk
-	// flows on one code path.
+	// destination is fed into; `pickerTargets` is the list of entries the
+	// action will iterate (either a single row or the current multi-select).
+	// Using a list keeps the single and bulk flows on one code path.
 	let pickerOpen = $state(false);
 	let pickerMode: 'copy' | 'move' = $state('copy');
 	let pickerTargets: FileEntry[] = $state([]);
 	let bulkActionRunning = $state(false);
 	let bulkActionStatus = $state('');
 	let bulkDeleteConfirm = $state(false);
-
-	function isSelected(name: string): boolean { return selected.has(name); }
-	function toggleSelected(name: string) {
-		const next = new Set(selected);
-		if (next.has(name)) next.delete(name); else next.add(name);
-		selected = next;
-	}
-	function clearSelection() { selected = new Set(); }
-	function toggleSelectAll() {
-		if (selected.size === visibleEntries.length && visibleEntries.length > 0) {
-			selected = new Set();
-		} else {
-			selected = new Set(visibleEntries.map(e => e.name));
-		}
-	}
-	function selectedEntries(): FileEntry[] {
-		return visibleEntries.filter(e => selected.has(e.name));
-	}
 
 	function openPicker(targets: FileEntry[], mode: 'copy' | 'move') {
 		if (targets.length === 0) return;
@@ -1473,7 +1802,7 @@
 			inExternal,
 			inSnapshot,
 			entryCount: visibleEntries.length,
-			selectedCount: selected.size,
+			selectedCount: selection.selected.size,
 			uploading,
 			bulkRunning: bulkActionRunning
 		})
@@ -1530,8 +1859,12 @@
 	 * retarget a menu that is already open.
 	 */
 	function openMenuFor(entry: ListEntry, x: number, y: number) {
+		const selected = selection.selected;
 		const chosen = resolveContextSelection(entry.name, selected);
-		if (chosen.replaceSelection) selected = new Set(chosen.names);
+		if (chosen.replaceSelection) {
+			const index = visibleEntries.findIndex((item) => item.name === entry.name);
+			selection = { selected: new Set(chosen.names), anchor: index };
+		}
 		const rows = visibleEntries.filter((item) => chosen.names.includes(item.name));
 		const active = typeof document === 'undefined' ? null : document.activeElement;
 		// A `contextmenu` from the pointer may leave focus on <body>; restoring
@@ -1845,10 +2178,10 @@
 		// Likewise, a drag that begins with text selected is a text drag, not a
 		// file move — leave it alone (it will simply be ignored by the drop
 		// zone, which only accepts file/entry drags).
-		const selection = typeof window !== 'undefined' ? window.getSelection() : null;
-		if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+		const text = typeof window !== 'undefined' ? window.getSelection() : null;
+		if (text && !text.isCollapsed && text.toString().trim()) return;
 		// Dragging one of several selected rows moves the whole selection.
-		const names = selected.has(entry.name)
+		const names = selection.selected.has(entry.name)
 			? selectedEntries().map((item) => item.name)
 			: [entry.name];
 		draggedEntryNames = names;
@@ -2589,9 +2922,9 @@
 	</div>
 {/if}
 
-{#if selected.size > 0 && !isRoot}
+{#if selection.selected.size > 0 && !isRoot}
 	<div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-		<span class="text-sm font-medium">{i18n.t('files.selectedCount', { count: selected.size })}</span>
+		<span class="text-sm font-medium">{i18n.t('files.selectedCount', { count: selection.selected.size })}</span>
 		<div class="ml-auto flex items-center gap-2">
 			{#if inExternal}
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
@@ -2617,12 +2950,12 @@
 				<Button size="sm" variant="outline" class="gap-1" onclick={() => openCompress(selectedEntries())} disabled={bulkActionRunning}>
 					<Archive size={14} /> {i18n.t('files.archive.action')}
 				</Button>
-				{#if selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
+				{#if selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
 					<Button size="sm" variant="outline" class="gap-1" onclick={() => openExtract(selectedEntries()[0])} disabled={bulkActionRunning}>
 						<PackageOpen size={14} /> {i18n.t('files.extract.action')}
 					</Button>
 				{/if}
-				{#if selected.size >= 2}
+				{#if selection.selected.size >= 2}
 					<Button size="sm" variant="outline" class="gap-1" onclick={() => openBatchRename()} disabled={bulkActionRunning}>
 						<Pencil size={14} /> {i18n.t('files.batchRename.action')}
 					</Button>
@@ -2826,7 +3159,12 @@
 			{/if}
 		</div>
 	{:else if uiPrefs.filesViewMode === 'list'}
-	<table class="w-full text-sm">
+	<table
+		class="w-full text-sm"
+		role="grid"
+		aria-multiselectable={isRoot ? 'false' : 'true'}
+		aria-label={i18n.t('files.drop.listAria')}
+		bind:this={listHost}>
 		<thead>
 			<tr>
 				{#if !isRoot}
@@ -2835,8 +3173,8 @@
 							type="checkbox"
 							class="h-3.5 w-3.5"
 							aria-label={i18n.t('files.selectAll')}
-							checked={selected.size > 0 && selected.size === visibleEntries.length}
-							indeterminate={selected.size > 0 && selected.size < visibleEntries.length}
+							checked={selection.selected.size > 0 && selection.selected.size === visibleEntries.length}
+							indeterminate={selection.selected.size > 0 && selection.selected.size < visibleEntries.length}
 							onchange={toggleSelectAll} />
 					</th>
 				{/if}
@@ -2849,12 +3187,17 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each visibleEntries as entry}
+			{#each visibleEntries as entry, index}
 				<tr
-					class="border-b border-border hover:bg-muted/30 transition-colors group {isSelected(entry.name) ? 'bg-muted/20' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
+					data-file-index={index}
+					tabindex={rowTabIndex(index, focusIndex, visibleEntries.length)}
+					aria-selected={isSelected(entry.name) ? 'true' : 'false'}
+					class="border-b border-border outline-none transition-colors group hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {isSelected(entry.name) ? 'bg-muted/20' : ''} {index === focusIndex ? 'ring-2 ring-inset ring-ring' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
+					onfocus={() => { if (focusIndex !== index) focusIndex = index; }}
+					onclick={(e) => onRowClick(e, index)}
 					draggable={canMoveEntries}
 					oncontextmenu={(e) => onRowContextMenu(e, entry)}
-					onkeydown={(e) => onRowMenuKey(e, entry)}
+					onkeydown={(e) => { onRowKeydown(e, index); onRowMenuKey(e, entry); }}
 					ondragstart={(e) => onRowDragStart(e, entry)}
 					ondragend={resetDragState}
 					ondragover={(e) => onRowDragOver(e, entry)}
@@ -2865,6 +3208,7 @@
 							<input
 								type="checkbox"
 								class="h-3.5 w-3.5"
+								tabindex="-1"
 								aria-label={i18n.t('files.selectEntry', { name: entry.name })}
 								checked={isSelected(entry.name)}
 								onchange={() => toggleSelected(entry.name)} />
@@ -2872,7 +3216,7 @@
 					{/if}
 					<td class="p-3">
 						{#if entry.is_dir}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors" onclick={() => navigateTo(entry)}>
+							<button class="flex items-center gap-2 hover:text-primary transition-colors" tabindex="-1" onclick={() => navigateTo(entry)}>
 								<FolderOpen size={16} class="text-yellow-500 shrink-0" />
 								<span class="font-medium">{entry.name}</span>
 							</button>
@@ -2883,7 +3227,7 @@
 							{/if}
 						{:else}
 							{@const cat = fileCategory(entry.name)}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" onclick={() => openPreview(entry)}>
+							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" tabindex="-1" onclick={() => openPreview(entry)}>
 								{#if cat === 'image'}
 									<Image size={16} class="text-blue-400 shrink-0" />
 								{:else if cat === 'video'}
@@ -2924,6 +3268,7 @@
 								{#if entry.is_dir}
 									<button
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
+										tabindex="-1"
 										onclick={() => calcFolderSize(entry)}
 										disabled={folderSizes[entry.name] === 'loading'}
 										aria-label={i18n.t('files.calcSizeAria', { name: entry.name })}
@@ -2935,6 +3280,7 @@
 									<a
 										href={contentUrl(entry)}
 										download={entry.name}
+										tabindex="-1"
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
 										aria-label={i18n.t('files.downloadAria', { name: entry.name })}
 										title={i18n.t('files.download')}>
@@ -2948,6 +3294,7 @@
 										variant="ghost"
 										size="xs"
 										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										tabindex={-1}
 										onclick={() => openExtract(entry)}
 										aria-label={i18n.t('files.extract.aria', { name: entry.name })}
 										title={i18n.t('files.extract.action')}>
@@ -2957,6 +3304,7 @@
 								{#if canCreateGuestShares && !inExternal}
 									<button
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
+										tabindex="-1"
 										onclick={() => openShare(entry)}
 										aria-label={i18n.t('files.shareCreateAria', { name: entry.name })}
 										title={i18n.t('files.shareCreateTitle')}>
@@ -2970,6 +3318,7 @@
 										variant="ghost"
 										size="xs"
 										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										tabindex={-1}
 										onclick={() => openPermissions(entry)}
 										aria-label={i18n.t('files.perm.aria', { name: entry.name })}
 										title={i18n.t('files.perm.action')}>
@@ -2979,6 +3328,7 @@
 								{#if !inExternal}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									tabindex="-1"
 									onclick={() => startRename(entry)}
 									aria-label={i18n.t('files.renameAria', { name: entry.name })}
 									title={i18n.t('files.rename')}>
@@ -2987,6 +3337,7 @@
 								{/if}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									tabindex="-1"
 									onclick={() => openPicker([entry], 'copy')}
 									aria-label={i18n.t('files.copyAria', { name: entry.name })}
 									title={i18n.t('files.copyTo')}>
@@ -2995,6 +3346,7 @@
 								{#if !inExternal}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									tabindex="-1"
 									onclick={() => openPicker([entry], 'move')}
 									aria-label={i18n.t('files.moveAria', { name: entry.name })}
 									title={i18n.t('files.moveTo')}>
@@ -3002,6 +3354,7 @@
 								</button>
 								<button
 									class="text-muted-foreground/40 hover:text-destructive transition-colors"
+									tabindex="-1"
 									onclick={() => deleteTarget = entry}
 									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
 									title={i18n.t('common.delete')}>
@@ -3017,29 +3370,51 @@
 	</table>
 	{:else}
 		<!-- Grid view (UI-BENCHMARK #7). Keyed on the directory so the grid's
-		     failed-thumbnail fallback set starts clean on navigation. -->
-		{#key currentPath}
-			<FilesGrid
-				entries={visibleEntries}
-				selected={selected}
-				selectable={!isRoot}
-				allSelected={selected.size > 0 && selected.size === visibleEntries.length}
-				onToggleSelectAll={toggleSelectAll}
-				canMove={canMoveEntries}
-				folderDropTarget={folderDropTarget}
-				contentUrl={contentUrl}
-				onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
-				onToggleSelected={toggleSelected}
-				onContextMenu={onGridContextMenu}
-				onMenuKey={onGridMenuKey}
-				onDragStart={onRowDragStart}
-				onDragEnd={resetDragState}
-				onDragOver={onRowDragOver}
-				onDragLeave={onRowDragLeave}
-				onDrop={onRowDrop} />
-		{/key}
+		     failed-thumbnail fallback set starts clean on navigation.
+		     The wrapper owns the keyboard handler and the roving tabindex; the
+		     tiles themselves are drawn by FilesGrid, which this workstream does
+		     not own. See the report: tile-level role/aria-selected needs a
+		     FilesGrid prop. `role="group"` is deliberate — claiming role="grid"
+		     without the per-tile roles would describe a widget that is not
+		     really there. -->
+		<!-- role="group" is not interactive by role, but every event that
+		     reaches this handler originated on a real tile button element; the
+		     wrapper only listens so movement survives a tile re-render. -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			class="min-w-0"
+			role="group"
+			aria-label={i18n.t('files.grid.label')}
+			bind:this={gridHost}
+			onkeydown={onGridKeydown}>
+			{#key currentPath}
+				<FilesGrid
+					entries={visibleEntries}
+					selected={selection.selected}
+					selectable={!isRoot}
+					allSelected={selection.selected.size > 0 && selection.selected.size === visibleEntries.length}
+					onToggleSelectAll={toggleSelectAll}
+					canMove={canMoveEntries}
+					folderDropTarget={folderDropTarget}
+					contentUrl={contentUrl}
+					onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
+					onToggleSelected={toggleSelected}
+					onContextMenu={onGridContextMenu}
+					onMenuKey={onGridMenuKey}
+					onDragStart={onRowDragStart}
+					onDragEnd={resetDragState}
+					onDragOver={onRowDragOver}
+					onDragLeave={onRowDragLeave}
+					onDrop={onRowDrop} />
+			{/key}
+		</div>
 	{/if}
 </div>
+
+	<!-- Polite live region for selection changes. It stays in the DOM with an
+	     empty message until the first debounced change, so screen readers do
+	     not announce a region that was just inserted with text in it. -->
+	<LiveRegion message={selectionMessage} />
 
 	<!-- Mobile bottom action bar: below `lg` only, and only when the page can
 	     offer an action here. Rendering it inside this wrapper lets it inherit
@@ -3047,7 +3422,7 @@
 	     viewport, so where it sits in the markup does not move it. -->
 	<FilesMobileActionBar
 		actions={mobileBar.actions}
-		selectedCount={selected.size}
+		selectedCount={selection.selected.size}
 		onAction={runMobileBarAction} />
 </div>
 
@@ -3423,12 +3798,12 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: selected.size })}</h3>
+				<h3 class="mb-2 text-lg font-semibold">{selection.selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: selection.selected.size })}</h3>
 				<p class="mb-4 text-sm text-muted-foreground">
-					{selected.size === 1 ? i18n.t('files.restoreBodyLeadOne') : i18n.t('files.restoreBodyLeadMany')}<span class="font-medium text-foreground">{i18n.t('files.restoreBodyDanger')}</span>{i18n.t('files.restoreBodyTail')}
+					{selection.selected.size === 1 ? i18n.t('files.restoreBodyLeadOne') : i18n.t('files.restoreBodyLeadMany')}<span class="font-medium text-foreground">{i18n.t('files.restoreBodyDanger')}</span>{i18n.t('files.restoreBodyTail')}
 				</p>
 				<div class="flex gap-2">
-					<Button onclick={runRestore}>{i18n.t('files.restoreAction', { count: selected.size })}</Button>
+					<Button onclick={runRestore}>{i18n.t('files.restoreAction', { count: selection.selected.size })}</Button>
 					<Button variant="secondary" onclick={() => restoreConfirm = false}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
@@ -3440,12 +3815,12 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: selected.size })}</h3>
+				<h3 class="mb-2 text-lg font-semibold">{selection.selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: selection.selected.size })}</h3>
 				<p class="mb-4 text-sm text-muted-foreground">
 					{i18n.t('files.bulkDeleteBody')}
 				</p>
 				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: selected.size })}</Button>
+					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: selection.selected.size })}</Button>
 					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>

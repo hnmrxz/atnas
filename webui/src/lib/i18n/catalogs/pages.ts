@@ -421,6 +421,10 @@ export const en: Catalog = {
 
 	// ── files › actions and bulk bar ──
 	'files.selectedCount': '{count} selected',
+	// Spoken by the polite live region when Escape clears the selection. The
+	// non-empty count reuses `files.selectedCount` above, so the bar and the
+	// announcement cannot disagree.
+	'files.a11y.selectionCleared': 'Selection cleared',
 	'files.copy': 'Copy',
 	'files.move': 'Move',
 	'files.restore': 'Restore',
@@ -810,9 +814,9 @@ export const en: Catalog = {
 
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// The wall is a bounded sample of a folder, and the copy says so: `summary`
-	// spells out the caps the scan actually applied, and `thumbLimitation` states
-	// that a tile is the full-size original scaled by the browser. Neither is a
-	// placeholder for a feature that exists.
+	// spells out the caps the scan actually applied. `thumbnailNote` states the
+	// one remaining hole — HEIC/AVIF and video have no server-side thumbnail —
+	// rather than claiming the wall is complete or that nothing is resized.
 	'photos.title': 'Photos',
 	'photos.subtitle': 'Every image under one folder, on a single wall.',
 	'photos.chooseFolder': 'Choose folder',
@@ -835,8 +839,8 @@ export const en: Catalog = {
 	'photos.lightbox.previous': 'Previous photo',
 	'photos.lightbox.next': 'Next photo',
 	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
-	'photos.thumbLimitation':
-		'Each tile loads the full-size original and your browser scales it down. Real thumbnails would need server-side image decoding, which ATNAS does not have yet.'
+	'photos.thumbnailNote':
+		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC/AVIF photos and video previews are not thumbnailed.'
 };
 
 export const zhCN: Catalog = {
@@ -1238,6 +1242,7 @@ export const zhCN: Catalog = {
 
 	// ── files › actions and bulk bar ──
 	'files.selectedCount': '已选择 {count} 项',
+	'files.a11y.selectionCleared': '已清除选择',
 	'files.copy': '复制',
 	'files.move': '移动',
 	'files.restore': '恢复',
@@ -1588,8 +1593,8 @@ export const zhCN: Catalog = {
 
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// 照片墙只是某个文件夹的有限采样，文案据实说明：`summary` 写明本次扫描实际
-	// 生效的上限，`thumbLimitation` 说明缩略图就是浏览器缩放后的原图。两者都不是
-	// 占位符，而是这一轮的真实边界。
+	// 生效的上限；`thumbnailNote` 说明剩下的空缺——HEIC/AVIF 与视频没有服务端
+	// 缩略图——而不是宣称这面墙已经完整。
 	'photos.title': '照片',
 	'photos.subtitle': '把同一个文件夹下的所有图片集中到一面墙上。',
 	'photos.chooseFolder': '选择文件夹',
@@ -1610,6 +1615,6 @@ export const zhCN: Catalog = {
 	'photos.lightbox.previous': '上一张照片',
 	'photos.lightbox.next': '下一张照片',
 	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
-	'photos.thumbLimitation':
-		'每个缩略图加载的都是原始大图，由浏览器缩放显示。真正的缩略图需要服务器端解码图片，ATNAS 目前还没有。'
+	'photos.thumbnailNote':
+		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC/AVIF 照片和视频暂不生成缩略图。'
 };

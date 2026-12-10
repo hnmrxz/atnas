@@ -63,6 +63,13 @@ webauthn-rs = "0.5"
 # NOT enable the optional bzip2/zstd/xz backends, which pull -sys crates the
 # Nix derivation would need to learn about.
 async_zip = { version = "0.0.19", default-features = false, features = ["tokio", "deflate"] }
+# Server-side thumbnails (GET /api/files/thumbnail, see thumbnail.rs). Pure
+# Rust: the four enabled formats decode through zune-jpeg / png / gif /
+# image-webp, no -sys crates, so the Nix derivation needs nothing new beyond
+# the vendored crate sources that `importCargoLock` reads from `Cargo.lock`.
+# Features are enumerated rather than default so the engine does not pull in
+# AVIF (ravif), EXR, TIFF or the parallel (rayon) resize path.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 
 [dev-dependencies]
 # `test-util` enables tokio::time::pause/start_paused for fs_lock's

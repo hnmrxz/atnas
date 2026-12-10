@@ -135,29 +135,65 @@ nixos-rebuild switch --rollback      # 回到上一个 generation
 
 ## 5. 部署后验证
 
-### 5.1 自动门禁（必跑）
+### 5.1 渲染门禁（必跑）
 
 ```bash
 node atnas/scripts/smoke-e2e.mjs --base https://<host> --password <pw> --out reports/e2e
 ```
 
-45 条断言，覆盖：
+**86 条断言**，覆盖：
 
 | 组 | 断言 |
 |---|---|
 | 可达性 | 页面有标题、`/api/login` 返回 200 |
-| 路由渲染 | 12 条路由 × (渲染出内容 + **无页面异常**) |
-| 国际化 | 选 zh-CN 后 `<html lang>` 变更、正文出现汉字、切回 en 恢复 |
+| 路由渲染 | 29 条路由 × (渲染出内容 + **无页面异常**) |
+| 国际化 | 选 zh-CN 后 `<html lang>` 变更、正文出现汉字、**每个页面的 `<main>` 里都有中文**、切回 en 恢复 |
 | 响应式 | 375px 无横向滚动、`main` 占满视口、侧栏在画外、汉堡可见 |
 | 抽屉 | 点击滑入、点遮罩关闭 |
 | 顶栏菜单 | `aria-haspopup`/`aria-expanded`/`aria-controls`、`role="menu"`、menuitem、**Esc 关闭并归还焦点** |
+| 文件页 | `/fs` 根无操作栏、进入目录后有底部操作栏、1440px 下隐藏 |
+| 可访问性 | 每个 progressbar 都有可访问名称 |
 | 桌面 | 侧栏在流内、汉堡隐藏 |
 
 退出码 0 = 全通过。**它抓到过结构测试抓不到的 bug**（Esc 关不掉菜单，因为处理函数只绑在元素上而焦点在 `body`）。
 
-不覆盖：只有 Chromium 内核；不做像素比对；不跑会改数据的路径（上传/下载），避免污染设备状态。
+它只能证明"渲染正确、没有异常"：那 86 条里有 **79 条纯粹在读 DOM**，只有 7 条位于一次交互之后（3 次 `element.click()` + 1 次 Escape）。**没有任何一条是输入文字**。所以"按钮在，按下去有没有用"它答不了 —— 那是下一条门禁的事。
 
-### 5.2 功能性验收（会改动数据，务必会自清理）
+不覆盖：只有 Chromium 内核；不做像素比对。
+
+### 5.2 交互门禁（部署后必跑，会改数据但保证复原）
+
+```bash
+node atnas/scripts/smoke-interactions.mjs --base https://<host> --password <pw> --out reports/interactions
+```
+
+**8 个流程 / 76 条断言**，全部走浏览器真实输入通道（CDP `Input.dispatchKeyEvent` /
+`dispatchMouseEvent`），断言的是**结果**而不是控件存在：
+
+| 流程 | 断言（摘要） |
+|---|---|
+| `palette` | 顶栏按钮点开、Ctrl+K 打开、`role="combobox"`、聚焦输入框、输入"文件"后结果数下降且只剩 Files/Filesystems、`aria-activedescendant` 指向首项、**Enter 跳到该页路由**、Ctrl+K 再按一次关闭、Esc 关闭并把焦点还给触发按钮 |
+| `palette-keys` | 空查询首项激活；↓ 两次使 `aria-activedescendant` 落到第三项、该 id 在 DOM 里存在、只有它是 `aria-selected`；End 跳末项；末项再 ↓ 回到首项 |
+| `files-menu` | 右键行 → `role="menu"` 出现、`aria-label` 含文件名、有 Delete 项、面板拿到焦点；Esc 关闭；点复选框再 **Shift+F10** 从键盘打开同一菜单 |
+| `delete-undo` | 菜单 Delete → 确认框点名文件 → 确认后行消失、toast 出现且只有一个动作（`Restore`/`恢复`）→ 点它后**行回来**、出现 "Undone."、引擎 API 也列得出该文件 |
+| `locale-theme` | 点 English → `html lang=en`、外观区块标题变 `Appearance`、侧栏变 `Settings`、**JS 标记存活（未刷新）**；点中文 → 两处文案变回、标记仍存活；账户菜单切换主题 → `html.dark` 翻转且写进 `localStorage`，再切回 |
+| `welcome` | `/welcome` 六步指示器只有一个 `aria-current="step"`、标题与当前步一致；Next → 第 2 步且 `setup_wizard.step` 落库；Skip setup 存在且在加载完成后可用；点它回到 `/` 且 `skipped:true` 落库 |
+| `not-found` | 不存在的路由渲染 `h1=404` 且正文含 "Not Found"、地址栏保留该路由、没有残留弹层 |
+| `cleanliness` | 跑完所有逆操作后断言：目录列表回到基线、回收站条目与基线一致、本次新建的空 `.atnas-trash` 已删除、`setup_wizard` 回到基线、locale/theme/`html lang` 全部复原 |
+
+清理设计（这正是前两轮栽过的地方）：
+
+1. 开跑前先记基线：目标目录列表、回收站 id 集合、`setup_wizard` 值、locale、theme。
+2. **每个改动登记自己的逆操作**（探针文件、wizard 设置键），流程失败也照样执行；每个流程单独 try/catch，一个流程挂掉不会拖住 `cleanliness`。
+3. 探针文件走 API 创建，清理时先 `DELETE`（进回收站）再按**本次拿到的 bin id** `?permanent=true` 精确清除——不会清空整只回收站。
+4. 上次跑崩留下的探针文件按保留前缀识别并清掉，随后才记基线，所以"回到 N 条"是可重复的。
+
+退出码 0 = 全流程通过。输出**按流程**分别给 PASS/FAIL/SKIP，失败会点名流程和具体断言。
+起不来的流程会打印 `SKIP` 原因（例如机器上没有挂载任何文件系统），不会静默跳过。
+
+不覆盖：像素级视觉；屏幕阅读器（只断言 ARIA 契约本身）；非 Chromium 内核。
+
+### 5.3 功能性验收（会改动数据，务必会自清理）
 
 E2E 门禁只证明"界面渲染正确、没有异常"。它**不证明功能真的работает**。这个脚本补上那一步：
 
@@ -177,7 +213,7 @@ node atnas/scripts/acceptance-smoke.mjs --base https://<host> --password <pw> --
 - REST 网关按方法种类选 HTTP 动词（`list` → GET、`create` → POST、`update` → PUT、`delete` → DELETE）。硬编码猜会漂移，所以脚本从 `/api/openapi.json` 读。
 - **DELETE 带 JSON body 时必须发 `Content-Type: application/json`**。不发的话 axum 的 `Json` 提取器看不到 body，arm 返回 "Invalid params: missing params" —— 读起来像服务端 bug，实际是调用方的错。
 
-### 5.3 人工核对（实测记录）
+### 5.4 人工核对（实测记录）
 
 | 项 | 结果 |
 |---|---|

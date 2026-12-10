@@ -16,17 +16,18 @@
 //
 // Exit code 0 = all assertions passed. Non-zero = the numbered assertion failed.
 
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const args = Object.fromEntries(
-	process.argv.slice(2).reduce((acc, cur, i, all) => {
-		if (cur.startsWith('--')) acc.push([cur.slice(2), all[i + 1]]);
-		return acc;
-	}, [])
-);
+import {
+	closeEdge,
+	connectCdp,
+	createProfile,
+	launchEdge,
+	parseArgs,
+	sleep
+} from './lib/cdp.mjs';
+
+const args = parseArgs(process.argv);
 
 const BASE = args.base;
 const PASSWORD = args.password;
@@ -41,8 +42,7 @@ if (!BASE || !PASSWORD) {
 	process.exit(2);
 }
 
-mkdirSync(OUT, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), 'atnas-e2e-'));
+const profile = createProfile();
 
 const ROUTES = [
 	['/', 'dashboard'],
@@ -88,86 +88,24 @@ function check(name, condition, detail) {
 	}
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const edge = launchEdge({ edge: EDGE, port: PORT, profile });
 
-const edge = spawn(
-	EDGE,
-	[
-		'--headless=new',
-		'--disable-gpu',
-		'--no-sandbox',
-		'--hide-scrollbars',
-		'--ignore-certificate-errors',
-		'--no-first-run',
-		`--user-data-dir=${profile}`,
-		`--remote-debugging-port=${PORT}`,
-		'--window-size=1600,1000',
-		'about:blank'
-	],
-	{ stdio: 'ignore' }
-);
-
-async function targetUrl() {
-	for (let i = 0; i < 100; i++) {
-		try {
-			const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-			const page = list.find((t) => t.type === 'page');
-			if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
-		} catch {
-			/* not up yet */
-		}
-		await sleep(250);
-	}
-	throw new Error('Edge remote debugging did not come up');
-}
-
-let id = 0;
-const pending = new Map();
 let ws;
-const send = (method, params = {}) => {
-	const msgId = ++id;
-	ws.send(JSON.stringify({ id: msgId, method, params }));
-	return new Promise((resolve, reject) => {
-		pending.set(msgId, { resolve, reject });
-		setTimeout(() => {
-			if (pending.delete(msgId)) reject(new Error(`${method} timed out`));
-		}, 30000);
-	});
-};
-const evalJs = async (expression) => {
-	const r = await send('Runtime.evaluate', {
-		expression,
-		returnByValue: true,
-		awaitPromise: true
-	});
-	return r.result?.value;
-};
-async function shot(name) {
-	const out = await send('Page.captureScreenshot', {
-		format: 'png',
-		captureBeyondViewport: false
-	});
-	writeFileSync(join(OUT, `${name}.png`), Buffer.from(out.data, 'base64'));
-}
+let send;
+let evalJs;
+let shot;
 
 try {
-	ws = new WebSocket(await targetUrl());
-	await new Promise((res, rej) => {
-		ws.addEventListener('open', res, { once: true });
-		ws.addEventListener('error', rej, { once: true });
-	});
+	const session = await connectCdp({ port: PORT, out: OUT });
+	ws = session.ws;
+	send = session.send;
+	evalJs = session.evalJs;
+	shot = session.shot;
 
 	// Collect page errors from every navigation; a route that throws is a failure
 	// even if it still paints something.
 	let pageErrors = [];
-	ws.addEventListener('message', (ev) => {
-		const m = JSON.parse(ev.data);
-		if (m.id && pending.has(m.id)) {
-			const { resolve, reject } = pending.get(m.id);
-			pending.delete(m.id);
-			m.error ? reject(new Error(m.error.message)) : resolve(m.result);
-			return;
-		}
+	session.onEvent((m) => {
 		if (m.method === 'Runtime.exceptionThrown') {
 			const d = m.params?.exceptionDetails;
 			// Only our own origin. A browser extension injected into the profile throws
@@ -480,13 +418,7 @@ try {
 	} catch {
 		/* ignore */
 	}
-	edge.kill();
-	await sleep(400);
-	try {
-		rmSync(profile, { recursive: true, force: true });
-	} catch {
-		/* ignore */
-	}
+	await closeEdge(edge, profile);
 }
 
 console.log(

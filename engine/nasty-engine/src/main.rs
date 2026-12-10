@@ -41,6 +41,7 @@ mod subvolume_dependents;
 mod swagger_ui;
 mod telemetry;
 mod terminal;
+mod thumbnail;
 mod user_files;
 mod vm_console;
 mod vm_disk_import;
@@ -92,6 +93,10 @@ pub struct AppState {
     pub snapshots: nasty_snapshot::SnapshotService,
     pub nfs: nasty_sharing::NfsService,
     pub guest_shares: guestshare::GuestShareService,
+    /// Server-side thumbnail cache + decoder pool behind
+    /// `GET /api/files/thumbnail` (see `thumbnail.rs`). Disk cache lives under
+    /// `/var/lib/nasty/thumbnails` (override: `ATNAS_THUMBNAIL_DIR`).
+    pub thumbnails: thumbnail::ThumbnailService,
     pub smb: nasty_sharing::SmbService,
     pub domain: nasty_system::domain::DomainService,
     pub dc: nasty_system::dc::DcService,
@@ -301,6 +306,7 @@ async fn main() -> anyhow::Result<()> {
         subvolumes,
         nfs: nasty_sharing::NfsService::new(),
         guest_shares: guestshare::GuestShareService::new(),
+        thumbnails: thumbnail::ThumbnailService::new(),
         smb: nasty_sharing::SmbService::new(),
         domain: nasty_system::domain::DomainService::new(),
         dc: nasty_system::dc::DcService::new(),
@@ -1184,6 +1190,9 @@ async fn main() -> anyhow::Result<()> {
                 .put(files_content_put_handler)
                 .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
+        // Real server-side thumbnails for the Photos wall and the Files grid:
+        // decode once, resize once, cache on disk (see thumbnail.rs).
+        .route("/api/files/thumbnail", get(thumbnail::handler))
         .route("/api/auth/check", get(auth_check_handler))
         .route("/health", get(health))
         .layer(axum::middleware::from_fn_with_state(
