@@ -4,6 +4,8 @@
 // fetches and same-origin WS upgrades carry it automatically — there is no
 // JS-visible token to thread through requests.
 
+import { translateRestError } from './i18n/restMessages';
+
 export class EngineUnavailableError extends Error {
 	constructor(status: number) {
 		super(`ATNAS engine isn't accepting requests yet (HTTP ${status}). Retry in a moment.`);
@@ -49,8 +51,12 @@ export async function login(username: string, password: string): Promise<void> {
 	// 4xx — the request reached the engine and was refused. Honor the
 	// engine's error message when present (e.g. "invalid credentials"),
 	// otherwise fall back to a status-aware default.
+	//
+	// `translateRestError` is exact-literal only: a known engine string is
+	// localized, anything else (and a body with no `error` field) is returned
+	// unchanged or as `undefined`, so the fallbacks below stay in charge.
 	const body = await res.json().catch(() => ({}));
-	const detail = (body as { error?: string }).error;
+	const detail = translateRestError(body);
 	if (detail) {
 		throw new Error(detail);
 	}
@@ -89,7 +95,7 @@ export async function loginWebauthn(username: string): Promise<void> {
 	}
 	if (!startRes.ok) {
 		const body = await startRes.json().catch(() => ({}));
-		const detail = (body as { error?: string }).error;
+		const detail = translateRestError(body);
 		throw new Error(
 			detail
 				?? (startRes.status === 401 || startRes.status === 403
@@ -122,7 +128,7 @@ export async function loginWebauthn(username: string): Promise<void> {
 	});
 	if (!finishRes.ok) {
 		const body = await finishRes.json().catch(() => ({}));
-		const detail = (body as { error?: string }).error;
+		const detail = translateRestError(body);
 		throw new Error(detail ?? `Login failed (HTTP ${finishRes.status}).`);
 	}
 	// Session cookie is set by the engine. Caller's job is to refresh

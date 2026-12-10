@@ -4,6 +4,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { getClient } from '$lib/client';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { translateRestError } from '$lib/i18n/restMessages';
 	import { withToast } from '$lib/toast.svelte';
 	import { FolderOpen, FolderPlus, ArrowUp, Database } from '@lucide/svelte';
 
@@ -142,9 +143,9 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				// The engine's own error text is not ours to translate; only the
-				// fallback when it sends nothing.
-				alert(data.error || i18n.t('components.pathPicker.mkdirFailed'));
+				// Translate a known engine literal, keep any other text verbatim,
+				// and fall back to our own copy when the body carries no `error`.
+				alert(translateRestError(data) || i18n.t('components.pathPicker.mkdirFailed'));
 				return;
 			}
 			mkdirOpen = false;

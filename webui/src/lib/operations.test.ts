@@ -92,7 +92,7 @@ describe('operation details in Chinese', () => {
 			last_run_at: 1_000,
 			last_duration_secs: 7_260,
 			last_outcome: 'ok',
-		}), 1_000 + 3 * 86400)).toBe('上次运行 3 天前 · 无错误 · 耗时 2 小时 1 分钟');
+		}), 1_000 + 3 * 86400)).toBe('上次运行 3 天前 · 无错误 · 耗时 2小时1分钟');
 		expect(operationDetail(scrub({
 			last_run_at: 1_000,
 			last_outcome: 'failed_corrected',
@@ -101,7 +101,7 @@ describe('operation details in Chinese', () => {
 			last_run_at: 1_000,
 			last_duration_secs: 45,
 			last_outcome: 'cancelled',
-		}), 1_000)).toBe('上次运行 0 秒前 · 已取消 · 耗时 45 秒');
+		}), 1_000)).toBe('上次运行 0 秒前 · 已取消 · 耗时 45秒');
 	});
 
 	test('still passes engine-supplied detail through untranslated', () => {

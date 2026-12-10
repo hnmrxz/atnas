@@ -1,4 +1,5 @@
 import type { Operation } from './types';
+import { formatDuration } from './format';
 import { t } from './i18n/i18n.svelte';
 
 /**
@@ -21,15 +22,14 @@ function relativeAge(unixSeconds: number, nowSeconds: number): string {
 	return t('operations.agoDays', { n: Math.floor(delta / 86400) });
 }
 
-/** Compact duration, e.g. "2h 1m" / "2 小时 1 分钟". */
+/** Compact duration, e.g. "2h 1m" / "2小时1分钟".
+ *
+ * Delegates to the shared formatter so the dashboard's uptime and this card
+ * cannot drift into two different Chinese renderings of the same duration
+ * (`formatUptime` adds the day component; the unit thresholds are the same).
+ */
 function duration(seconds: number): string {
-	if (seconds < 60) return t('operations.durSeconds', { n: seconds });
-	if (seconds < 3600) return t('operations.durMinutes', { n: Math.floor(seconds / 60) });
-	const hours = Math.floor(seconds / 3600);
-	const minutes = Math.floor((seconds % 3600) / 60);
-	return minutes
-		? t('operations.durHoursMinutes', { hours, minutes })
-		: t('operations.durHours', { n: hours });
+	return formatDuration(seconds);
 }
 
 const KIND_KEYS: Record<string, string> = {

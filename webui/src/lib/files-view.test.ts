@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import { filesBarState } from './files-mobile-actions';
 import {
 	COMPACT_BREADCRUMB_TAIL,
@@ -17,6 +18,12 @@ import {
 //  - which toolbar controls render, the 375px clipping fix;
 //  - how much breadcrumb path a phone keeps.
 // The component applies the answers; the answers are asserted here.
+
+// `formatSize` renders its number through the locale-aware formatter, so pin
+// English rather than inherit the language another test left behind.
+beforeEach(() => {
+	i18n.set('en');
+});
 
 const FULL_TOOLBAR: FilesToolbarContext = {
 	compact: false,

@@ -15,6 +15,8 @@
  * plain functions: `+page.svelte` only applies their answers.
  */
 
+import { formatFixed } from './format';
+
 /** One row of a directory listing, as the engine's browse API returns it. */
 export interface FileEntry {
 	name: string;
@@ -107,13 +109,17 @@ export function fileCategory(name: string): FileCategory {
 	return 'other';
 }
 
-/** Human byte size; directories and unknown sizes read as an em dash. */
+/** Human byte size; directories and unknown sizes read as an em dash.
+ *
+ * Same thresholds, same units, same precision as before — only the number
+ * itself now uses the locale's decimal separator (`formatFixed`), so the files
+ * list agrees with every other size in the UI. */
 export function formatSize(bytes: number): string {
 	if (bytes === 0) return '—';
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-	if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-	return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
+	if (bytes < 1024) return `${formatFixed(bytes, 0)} B`;
+	if (bytes < 1024 * 1024) return `${formatFixed(bytes / 1024, 1)} KiB`;
+	if (bytes < 1024 * 1024 * 1024) return `${formatFixed(bytes / (1024 * 1024), 1)} MiB`;
+	return `${formatFixed(bytes / (1024 * 1024 * 1024), 1)} GiB`;
 }
 
 // ── Toolbar: what to keep below `lg` ────────────────────────────────────────

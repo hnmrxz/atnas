@@ -4,21 +4,31 @@ import type { Catalog } from './types';
  * Translations for exact error literals emitted by the Rust engine.
  *
  * These are NOT page copy and NOT free-form server text. Each key is a message
- * the engine builds itself with no interpolation, listed in
- * `../engineMessages.ts` together with the exact Rust literal. `engineMessages.ts`
- * performs exact-equality lookup after trimming; anything else stays as-is.
+ * the engine builds itself with no interpolation. Two fragments live here,
+ * mapped by two modules with the same shape:
+ *
+ *   - `errors.engine.*` -> `../engineMessages.ts`, the JSON-RPC (WebSocket)
+ *     surface. Converted once, in `client.ts`.
+ *   - `errors.rest.*`   -> `../restMessages.ts`, the HTTP/REST surface
+ *     (`{"error": "…"}` response bodies). Converted per `fetch` site with
+ *     `translateRestError`.
+ *
+ * Both modules perform exact-equality lookup after trimming; anything else stays
+ * as-is.
  *
  * Two rules that keep this honest:
  *   - The English value must equal the Rust literal byte for byte (asserted by
- *     `engineMessages.test.ts`), so the `en` locale renders exactly today's text.
- *   - A dynamic message (`filesystem not found: tank`) has no key here on
- *     purpose. Its text contains operator data and cannot be keyed exactly.
+ *     `../engineMessages.test.ts` and `../restMessages.test.ts`), so the `en`
+ *     locale renders exactly today's text.
+ *   - A dynamic message (`filesystem not found: tank`, `systemctl: …`) has no key
+ *     here on purpose. Its text contains operator data and cannot be keyed
+ *     exactly.
  *
  * Technical tokens stay Latin: command names, parameter names (`nfs_threads`),
  * paths (`/fs`, `/dev/kvm`), products (`Caddy`, `KVM`, `OIDC`, `TPM2`, `SMART`,
  * `DHCP`, `NFS`, `RDMA`), versions and address forms.
  *
- * Order matches `../engineMessages.ts`.
+ * Order matches `../engineMessages.ts`, then `../restMessages.ts`.
  */
 export const en: Catalog = {
 	'errors.engine.ipMonitorNoStdout': '`ip monitor` has no stdout',
@@ -177,7 +187,85 @@ export const en: Catalog = {
 	'errors.engine.webuiListenersRecovering': 'WebUI listeners are being recovered; cannot confirm',
 	'errors.engine.webuiPortTransactionExpired': 'WebUI port transaction expired during health check',
 	'errors.engine.webuiTlsNoListenerAddresses': 'WebUI TLS server has no listener addresses',
-	'errors.engine.weekdaySelectsNoDays': 'weekday field selects no days'
+	'errors.engine.weekdaySelectsNoDays': 'weekday field selects no days',
+
+	// ── HTTP/REST error bodies (`../restMessages.ts`) ────────────────────
+	// `{"error": "…"}` as returned by the axum handlers in `main.rs`,
+	// `terminal.rs`, `user_files.rs` and the `/api/v1` gateway.
+	'errors.rest.alreadyExists': 'Already exists',
+	'errors.rest.cannotAccessBlockSubvolumeContents': 'Cannot access block subvolume contents',
+	'errors.rest.cannotCreateDirectoriesInBlockSubvolumes':
+		'Cannot create directories inside block subvolumes',
+	'errors.rest.cannotDeleteRoots':
+		'Cannot delete filesystem or subvolume roots — use the Subvolumes page',
+	'errors.rest.cannotEditBlockSubvolumeContents':
+		'Cannot edit block subvolume contents — manage via the Subvolumes page',
+	'errors.rest.cannotEditRootDirectories': 'Cannot edit filesystem root directories',
+	'errors.rest.cannotModifyBlockSubvolumeContents':
+		'Cannot modify block subvolume contents — manage via the Subvolumes page',
+	'errors.rest.cannotMoveIntoBlockSubvolume': 'Cannot move into block subvolume contents',
+	'errors.rest.cannotRenameBlockSubvolumeContents':
+		'Cannot rename block subvolume contents — manage via the Subvolumes page',
+	'errors.rest.cannotRenameRoots':
+		'Cannot rename filesystem or subvolume roots — use the Subvolumes page',
+	'errors.rest.cannotServeDirectory': 'Cannot serve directory',
+	'errors.rest.cannotUploadIntoBlockSubvolume':
+		'Cannot upload into block subvolume — manage via the Subvolumes page',
+	'errors.rest.directorySizeUnreadable': 'Could not read the directory size',
+	'errors.rest.directoryTotalFailed': 'Could not total the directory',
+	'errors.rest.crossFilesystemRenameUnsupported':
+		'Cross-filesystem rename not supported — use copy + delete',
+	'errors.rest.destinationAlreadyExists': 'Destination already exists',
+	'errors.rest.destinationIsDirectory': 'Destination is a directory',
+	'errors.rest.destinationMissingFilesystemComponent':
+		'Destination must include a filesystem path component',
+	'errors.rest.directoryTooLargeToTotal':
+		'Directory is too large to total quickly (timed out)',
+	'errors.rest.fileNotFound': 'File not found',
+	'errors.rest.filesystemNotMounted': 'Filesystem not mounted',
+	'errors.rest.incorrectPassword': 'Incorrect password',
+	'errors.rest.invalidDestinationName': 'Invalid destination name',
+	'errors.rest.invalidDestinationParent': 'Invalid destination parent',
+	'errors.rest.invalidDestinationPath': 'Invalid destination path',
+	'errors.rest.invalidDirectoryName': 'Invalid directory name',
+	'errors.rest.invalidFilename': 'Invalid filename',
+	'errors.rest.invalidPath': 'Invalid path',
+	'errors.rest.invalidSourcePath': 'Invalid source path',
+	'errors.rest.invalidToken': 'Invalid token',
+	'errors.rest.missingToken': 'Missing token',
+	'errors.rest.noFileInRequest': 'No file in request',
+	'errors.rest.noFileProvided': 'No file provided',
+	'errors.rest.noFilesystemsAvailable': 'No filesystems available',
+	'errors.rest.notADirectory': 'Not a directory',
+	'errors.rest.notFound': 'Not found',
+	'errors.rest.parentDirectoryChanged': 'Parent directory changed; try again',
+	'errors.rest.passwordRequired': 'Password required',
+	'errors.rest.pathNeedsFilesystemAndParent': 'Path must include a filesystem and parent directory',
+	'errors.rest.resourceUnavailable': 'Resource unavailable',
+	'errors.rest.sourceOrDestinationChanged': 'Source or destination changed; try again',
+	'errors.rest.targetDirectoryChanged': 'Target directory changed; try again',
+	'errors.rest.targetNotADirectory': 'Target is not a directory',
+	'errors.rest.targetNotARegularFile': 'Target is not a regular file',
+	'errors.rest.shareUnavailable': 'This share is not available',
+	'errors.rest.tooManyAttempts': 'Too many attempts; try again later',
+	'errors.rest.authenticationFailed': 'authentication failed',
+	'errors.rest.cannotRestoreBlockSubvolumeContents':
+		'cannot restore block subvolume contents — manage via the Subvolumes page',
+	'errors.rest.cannotRestoreIntoBlockSubvolume': 'cannot restore into block subvolume contents',
+	'errors.rest.expectedJsonAuthMessage': 'expected JSON auth message',
+	'errors.rest.firstMessageNeedsToken': 'first message must be JSON with token',
+	'errors.rest.invalidCredentials': 'invalid credentials',
+	'errors.rest.invalidDestination': 'invalid destination',
+	'errors.rest.invalidDestinationPathRestore': 'invalid destination path',
+	'errors.rest.invalidSession': 'invalid session',
+	'errors.rest.missingSession': 'missing session',
+	'errors.rest.missingSessionToken': 'missing session token',
+	'errors.rest.noItemsToRestore': 'no items to restore',
+	'errors.rest.overwriteMustBeBoolean': 'overwrite must be true or false',
+	'errors.rest.pathRequired': 'path is required',
+	'errors.rest.tokenExpired': 'token expired',
+	'errors.rest.unknownError': 'unknown error',
+	'errors.rest.usernameMismatch': 'username mismatch'
 };
 
 export const zhCN: Catalog = {
@@ -323,5 +411,72 @@ export const zhCN: Catalog = {
 	'errors.engine.webuiListenersRecovering': 'WebUI 监听正在恢复，暂时无法确认',
 	'errors.engine.webuiPortTransactionExpired': 'WebUI 端口事务在健康检查期间过期',
 	'errors.engine.webuiTlsNoListenerAddresses': 'WebUI TLS 服务器没有监听地址',
-	'errors.engine.weekdaySelectsNoDays': '星期字段没有选中任何日期'
+	'errors.engine.weekdaySelectsNoDays': '星期字段没有选中任何日期',
+
+	// ── HTTP/REST 错误体（`../restMessages.ts`） ──────────────────────────
+	// 技术词保持拉丁文：overwrite / true / false / path / JSON。
+	// 「Subvolumes page」沿用 `nav.subvolumes` 的译法「子卷」。
+	'errors.rest.alreadyExists': '已存在',
+	'errors.rest.cannotAccessBlockSubvolumeContents': '无法访问块子卷内容',
+	'errors.rest.cannotCreateDirectoriesInBlockSubvolumes': '不能在块子卷内创建目录',
+	'errors.rest.cannotDeleteRoots': '不能删除文件系统或子卷根目录 — 请使用「子卷」页面',
+	'errors.rest.cannotEditBlockSubvolumeContents': '不能编辑块子卷内容 — 请通过「子卷」页面管理',
+	'errors.rest.cannotEditRootDirectories': '不能编辑文件系统根目录',
+	'errors.rest.cannotModifyBlockSubvolumeContents': '不能修改块子卷内容 — 请通过「子卷」页面管理',
+	'errors.rest.cannotMoveIntoBlockSubvolume': '不能移入块子卷内容',
+	'errors.rest.cannotRenameBlockSubvolumeContents': '不能重命名块子卷内容 — 请通过「子卷」页面管理',
+	'errors.rest.cannotRenameRoots': '不能重命名文件系统或子卷根目录 — 请使用「子卷」页面',
+	'errors.rest.cannotServeDirectory': '不能提供目录内容',
+	'errors.rest.cannotUploadIntoBlockSubvolume': '不能上传到块子卷 — 请通过「子卷」页面管理',
+	'errors.rest.directorySizeUnreadable': '无法读取目录大小',
+	'errors.rest.directoryTotalFailed': '无法统计该目录',
+	'errors.rest.crossFilesystemRenameUnsupported': '不支持跨文件系统的重命名 — 请改用复制 + 删除',
+	'errors.rest.destinationAlreadyExists': '目标已存在',
+	'errors.rest.destinationIsDirectory': '目标是目录',
+	'errors.rest.destinationMissingFilesystemComponent': '目标必须包含文件系统路径部分',
+	'errors.rest.directoryTooLargeToTotal': '目录过大，无法快速统计（已超时）',
+	'errors.rest.fileNotFound': '文件未找到',
+	'errors.rest.filesystemNotMounted': '文件系统未挂载',
+	'errors.rest.incorrectPassword': '密码错误',
+	'errors.rest.invalidDestinationName': '目标名称无效',
+	'errors.rest.invalidDestinationParent': '目标父目录无效',
+	'errors.rest.invalidDestinationPath': '目标路径无效',
+	'errors.rest.invalidDirectoryName': '目录名无效',
+	'errors.rest.invalidFilename': '文件名无效',
+	'errors.rest.invalidPath': '路径无效',
+	'errors.rest.invalidSourcePath': '源路径无效',
+	'errors.rest.invalidToken': '令牌无效',
+	'errors.rest.missingToken': '缺少令牌',
+	'errors.rest.noFileInRequest': '请求中没有文件',
+	'errors.rest.noFileProvided': '未提供文件',
+	'errors.rest.noFilesystemsAvailable': '没有可用的文件系统',
+	'errors.rest.notADirectory': '不是目录',
+	'errors.rest.notFound': '未找到',
+	'errors.rest.parentDirectoryChanged': '父目录已变更，请重试',
+	'errors.rest.passwordRequired': '需要密码',
+	'errors.rest.pathNeedsFilesystemAndParent': '路径必须包含文件系统和父目录',
+	'errors.rest.resourceUnavailable': '资源不可用',
+	'errors.rest.sourceOrDestinationChanged': '源或目标已变更，请重试',
+	'errors.rest.targetDirectoryChanged': '目标目录已变更，请重试',
+	'errors.rest.targetNotADirectory': '目标不是目录',
+	'errors.rest.targetNotARegularFile': '目标不是普通文件',
+	'errors.rest.shareUnavailable': '该共享不可用',
+	'errors.rest.tooManyAttempts': '尝试次数过多，请稍后再试',
+	'errors.rest.authenticationFailed': '身份验证失败',
+	'errors.rest.cannotRestoreBlockSubvolumeContents': '不能恢复块子卷内容 — 请通过「子卷」页面管理',
+	'errors.rest.cannotRestoreIntoBlockSubvolume': '不能恢复到块子卷内容中',
+	'errors.rest.expectedJsonAuthMessage': '应为 JSON 认证消息',
+	'errors.rest.firstMessageNeedsToken': '首条消息必须是携带令牌的 JSON',
+	'errors.rest.invalidCredentials': '用户名或密码无效',
+	'errors.rest.invalidDestination': '目标无效',
+	'errors.rest.invalidDestinationPathRestore': '目标路径无效',
+	'errors.rest.invalidSession': '会话无效',
+	'errors.rest.missingSession': '缺少会话',
+	'errors.rest.missingSessionToken': '缺少会话令牌',
+	'errors.rest.noItemsToRestore': '没有可恢复的项目',
+	'errors.rest.overwriteMustBeBoolean': 'overwrite 必须为 true 或 false',
+	'errors.rest.pathRequired': '必须提供 path 参数',
+	'errors.rest.tokenExpired': '令牌已过期',
+	'errors.rest.unknownError': '未知错误',
+	'errors.rest.usernameMismatch': '用户名不匹配'
 };

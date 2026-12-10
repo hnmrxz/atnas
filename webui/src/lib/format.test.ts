@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import {
 	estimateUsableBytes,
 	formatBytes,
@@ -6,6 +7,13 @@ import {
 	formatUptime,
 	makeBytesFormatter
 } from './format';
+
+// The helpers are locale-aware now (format.i18n.test.ts holds the en/zh-CN
+// matrix), so the English expectations below must pin the language rather than
+// inherit whatever another test file left in the singleton (I18N.md §4.4).
+beforeEach(() => {
+	i18n.set('en');
+});
 
 const GIB = 1024 ** 3;
 

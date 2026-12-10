@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import { cToF, formatTemp, tempUnitLabel } from './temperature.svelte';
+
+// The unit glyph and the number now come from Intl keyed off the current
+// locale, so pin English instead of inheriting another test's language.
+beforeEach(() => {
+	i18n.set('en');
+});
 
 describe('cToF', () => {
 	it('converts the canonical reference points', () => {
@@ -36,9 +43,43 @@ describe('formatTemp', () => {
 	});
 });
 
-describe('tempUnitLabel', () => {
+describe('formatTemp — locale', () => {
+	it('renders the same whole-degree value in both languages', () => {
+		// The °C/°F symbol is identical in en and zh-CN, but it is produced by
+		// Intl unit formatting rather than a hardcoded string, so a locale whose
+		// unit glyph differs would follow.
+		expect(formatTemp(45, 'celsius', 'en')).toBe('45°C');
+		expect(formatTemp(45, 'celsius', 'zh-CN')).toBe('45°C');
+		expect(formatTemp(55, 'fahrenheit', 'en')).toBe('131°F');
+		expect(formatTemp(55, 'fahrenheit', 'zh-CN')).toBe('131°F');
+	});
+
+	it('never prints a negative zero after rounding', () => {
+		// Math.round(-0.4) is -0; a naive template renders "-0°C".
+		expect(formatTemp(-0.4, 'celsius', 'en')).toBe('0°C');
+		expect(formatTemp(-0.4, 'celsius', 'zh-CN')).toBe('0°C');
+	});
+
+	it('follows a locale change at call time', () => {
+		i18n.set('zh-CN');
+		const chinese = formatTemp(45);
+		i18n.set('en');
+		const english = formatTemp(45);
+		expect(chinese).toBe('45°C');
+		expect(english).toBe('45°C');
+	});
+
+	it('treats a non-finite reading as missing', () => {
+		expect(formatTemp(Number.NaN)).toBeNull();
+		expect(formatTemp(Number.POSITIVE_INFINITY)).toBeNull();
+	});
+});
+
+describe('tempUnitLabel — locale', () => {
 	it('returns the bare degree label for headers/metric names', () => {
-		expect(tempUnitLabel('celsius')).toBe('°C');
-		expect(tempUnitLabel('fahrenheit')).toBe('°F');
+		expect(tempUnitLabel('celsius', 'en')).toBe('°C');
+		expect(tempUnitLabel('fahrenheit', 'en')).toBe('°F');
+		expect(tempUnitLabel('celsius', 'zh-CN')).toBe('°C');
+		expect(tempUnitLabel('fahrenheit', 'zh-CN')).toBe('°F');
 	});
 });
