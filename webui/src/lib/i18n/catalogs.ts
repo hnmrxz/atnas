@@ -17,6 +17,7 @@ import { en as enShell, zhCN as zhShell } from './catalogs/shell';
 import { en as enStorage, zhCN as zhStorage } from './catalogs/storage';
 import { en as enSharing, zhCN as zhSharing } from './catalogs/sharing';
 import { en as enSystem, zhCN as zhSystem } from './catalogs/system';
+import { en as enPages, zhCN as zhPages } from './catalogs/pages';
 
 function merge(name: string, parts: Catalog[]): Catalog {
 	const out: Catalog = {};
@@ -32,8 +33,8 @@ function merge(name: string, parts: Catalog[]): Catalog {
 }
 
 export const catalogs: Record<Locale, Catalog> = {
-	en: merge('en', [enShell, enStorage, enSharing, enSystem]),
-	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem])
+	en: merge('en', [enShell, enStorage, enSharing, enSystem, enPages]),
+	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem, zhPages])
 };
 
 export type { Catalog, Locale };
