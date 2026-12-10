@@ -167,12 +167,29 @@ try {
 			return;
 		}
 		if (m.method === 'Runtime.exceptionThrown') {
-			pageErrors.push(m.params?.exceptionDetails?.text ?? 'exception');
+			const d = m.params?.exceptionDetails;
+			// Only our own origin. A browser extension injected into the profile throws
+			// from chrome-extension://, and a gate that fails on that is red for a
+			// reason no commit in this repo can fix.
+			const url = d?.url ?? '';
+			const isAppOrigin = typeof url === 'string' && (url.startsWith(BASE) || url === '');
+			const isExtension = typeof url === 'string' && !/^https?:/.test(url) && url !== '';
+			if (isAppOrigin && !isExtension) {
+				pageErrors.push(`${d?.text ?? 'exception'} @ ${url || 'inline'}`);
+			}
 		}
 		if (m.method === 'Runtime.consoleAPICalled' && m.params?.type === 'error') {
-			pageErrors.push(
-				(m.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ')
-			);
+			// Only count console errors raised by our own bundle. The browser itself
+			// logs errors from its internal services (Edge probes /ai/wr/user/conf on
+			// any page with a text input); none of those strings exist in this repo,
+			// so counting them makes the gate red for reasons no commit can fix.
+			const frameUrl = m.params?.stackTrace?.callFrames?.[0]?.url ?? '';
+			const fromApp = typeof frameUrl === 'string' && frameUrl.startsWith(BASE);
+			if (fromApp) {
+				pageErrors.push(
+					(m.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ')
+				);
+			}
 		}
 	});
 
