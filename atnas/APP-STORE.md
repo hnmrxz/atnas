@@ -14,6 +14,7 @@
 | 一键创建 | ✅ `apps.template.install` 渲染后走**同一条**部署路径（`apps.compose.install`） | 真机验收：syncthing 创建成功并出现在 `apps.list` |
 | WebUI 入口 | ✅ 应用页「从官方模板创建」→ 分类筛选画廊 → 参数表单 → 创建前展示端口/数据落盘位置 | 截图 `images/atnas-app-templates-zh.png` |
 | 无模板库时降级 | ✅ 显示"本机未安装模板库"，不弹错误 | 旧版本设备可用 |
+| **从模板更新** | ✅ 保存安装时的参数（`template_params` + `template_version`），`apps.template.update` 用**存储的参数**重渲染，端口/路径不会被重置回默认 | 真机验收：`the updated compose still uses the stored port` |
 | 商店搜索 | ✅ 一次匹配**两种语言**（输 `photo` 或 `相册` 都能找到），分类计数跟随查询 | 真机截图 |
 | 已安装识别 | ✅ `App.template_id` 持久化到每个应用的 sidecar 记录，**刷新后仍然认识** | 真机验收：`the app records the template it came from` |
 | **每应用独立子卷 + 快照策略** | ✅ 安装时可创建专属 bcachefs 子卷（带配额）、把数据路径重写进去、绑定保留策略、排快照任务 | 真机验收 18/18 通过 |
