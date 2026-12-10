@@ -477,7 +477,11 @@ ATNAS 今日【代码】：
 | #7 | 缩略图/网格视图 | ✅ 列表/网格切换（记忆在 `nasty:files_view`）；缩略图**复用已有 content 端点**，未新增接口（有测试断言不存在 `/api/files/thumb*`）。诚实限制：那是原图浏览器缩放，大图目录仍会传全量字节 |
 | 375px 工具栏裁切 | ✅ 已从根上消除：`< lg` 时工具栏**不再渲染**上传/新建文件夹（底部动作栏拥有它们），规则放在可测的规则表里，并有"互补性"测试 |
 
-仍未做：#8 undo、#9 Dashboard 服务端持久化。
+| #9 | Dashboard 服务端持久化 | ✅ 新增 `dashboard.layout.get/.set`，按 **username** 存在 `/var/lib/nasty/dashboard-layouts.json`；**没有**塞进 Settings（那会让 Operator/ReadOnly 无法保存自己的布局）。臂只读 `session.username`，不读参数里的用户名 → 隔离是结构性的而非靠门禁。16 KiB 上限、损坏文件自动移开、写审计只记 `"layout"` 不记内容 |
+| 格式化层 | ✅ 字节/时长/百分比/温度走 `Intl` 并跟随语言；**单位制不变**（MiB/GiB 保持拉丁，因为要和 smartctl/CLI 对得上）；locale 在调用时读取（避免 `I18N.md` §4.2 的模块级冻结） |
+| REST 错误 | ✅ 63 条 HTTP 错误字面量精确映射 + 漂移测试。**12 个读取点仍未接线**（在路由模板里，本轮不归该代理所有），已逐条列出机械改法 |
+
+仍未做：#8 undo。
 
 ### 本轮又更正了本文一处数字
 
