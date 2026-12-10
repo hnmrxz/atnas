@@ -39,7 +39,7 @@ origin    https://github.com/hnmrxz/atnas    # 唯一仓库
 
 ```
 engine/    Rust workspace，10 个 crate（后端）
-webui/     SvelteKit 前端（27 个路由页）
+webui/     SvelteKit 前端（29 个路由页）
 nixos/     NixOS 模块、打包、VM 测试
 docs/      上游设计文档（ADR、plans、roadmap）
 tests/     media-browser 专用 harness
@@ -89,12 +89,12 @@ HTTP/WS/REST  →  validate_bearer (main.rs:2185-2222)
 
 > 会话是服务端**不透明随机 token**（`auth.rs:1715`）+ 服务端会话表，**不是 JWT**。OIDC/WebAuthn 是登录方式，与 token 形态无关。所有涉及"JWT"的描述应以此更正。
 
-### 2.4 前端（webui/src/routes，27 页）
+### 2.4 前端（webui/src/routes，29 个 `+page.svelte`）
 
-`alerts` `apps` `backups` `disks` `files` `filesystems` `firewall` `hardware` `help` `ingress` `licenses` `logs` `menu` `operations` `portal` `services` `settings` `share/[token]` `shares` `sharing` `subvolumes` `subvolume-detail` `terminal` `tls` `update` `ups` `users` `vms` `vpn`
+`alerts` `apps` `backups` `disks` `files` `filesystems` `firewall` `hardware` `help` `ingress` `licenses` `logs` `menu` `operations` `portal` `services` `settings` `share/[token]` `shares` `sharing` `subvolumes` `terminal` `tls` `update` `ups` `users` `vms` `vpn`
 
 - 导航单一真源：`webui/src/lib/navigation.ts` 的 `NAVIGATION` 数组；三个侧栏渲染器共用，非三套定义。
-- UI 原语：`webui/src/lib/components/ui/` 共 11 个（badge/button/card/chart/dialog/input/label/select/separator/table/tooltip）。
+- UI 原语：`webui/src/lib/components/ui/` 共 11 个（badge/button/card/chart/dialog/input/label/select/separator/table/tooltip）。**其中 Select/Table/Tooltip/Separator 引用数为 0**（实测），见 [UI-AUDIT.md](UI-AUDIT.md)。
 
 ### 2.5 NixOS 层
 
@@ -118,7 +118,7 @@ HTTP/WS/REST  →  validate_bearer (main.rs:2185-2222)
 | P1 | 审计日志 | **partial** | `audit.log` JSONL、0600、无哈希链；`audit_detail` 每事件只留**一个**字段 |
 | P1 | 破坏性操作二次确认 | **partial** | 服务端仅校验**调用方自填**的 `confirm_name`（`filesystem.rs:3284,7225`）；`DeviceActionRequest` 只有 `force: bool` |
 | P1 | 任务中心（长任务进度/重试/日志） | **partial** | `nasty_system::Operation` + `system.operations.list` + `/operations` 页；**仅存储域**，无通用 `jobs.*` |
-| P1 | 设计系统 | **partial** | 11 原语；Button 已基本迁移，Input 仍以原生为主 |
+| P1 | 设计系统 | **partial** | 11 原语，但 4 个零引用；实测原生 `<button>` 231 vs `<Button>` 529、原生 `<input>` 226 vs `<Input>` 163、原生 `<select>` 117 vs `<Select>` **0**。详见 [UI-AUDIT.md](UI-AUDIT.md) |
 | P2 | 设备生命周期全流程 UI | **present** | `filesystems/+page.svelte`：add:993 / remove:1016 / evacuate:1073 / online:1097 / offline:1107 |
 | P2 | 子卷 grow-only | **present** | `nasty-storage/src/subvolume.rs` + `nasty-engine/src/subvol_rollback.rs` |
 | P2 | 定时快照 / 保留策略 / scrub | **present** | `nasty-snapshot`、`scrub_scheduler.rs` |

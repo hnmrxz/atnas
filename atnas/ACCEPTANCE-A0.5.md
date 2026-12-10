@@ -178,7 +178,7 @@ lspci -vv | grep -i 'Single Root I/O Virtualization'
 | 代码库地图 | ✅ `atnas/BASELINE.md` |
 | 风险登记册 | ✅ `atnas/RISK-REGISTER.md`（含 4 条已复核高危/中危） |
 | WebUI 类型检查 | ✅ **实跑**：`svelte-check found 0 errors and 0 warnings` |
-| WebUI 单测 | ✅ **实跑**：`Test Files 49 passed` / `Tests 397 passed`，26.67s |
+| WebUI 单测 | ✅ **实跑**：`Test Files 50 passed` / `Tests 416 passed`（含 19 条设计系统棘轮断言） |
 | **Rust 全量测试** | ✅ **WSL2 实跑通过：1518 passed / 0 failed（10 个 target）**；`cargo fmt --check` rc=0 |
 | 上游 CI 交叉验证 | ✅ `897e3a78` 上游 18 个 check 全绿（Engine fmt/clippy/test 等） |
 | 环境陷阱 | ✅ 已定位并记录：缺 `jq` 导致 2 个 ESP 测试假失败（见 ENVIRONMENT.md §4） |

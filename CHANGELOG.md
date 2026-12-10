@@ -26,6 +26,11 @@
   - `REBRAND.md` 品牌与上游耦合缺口清单
 - **文档分区**：上游工程档案迁入 `docs/upstream/`，`docs/` 归 ATNAS 自有
 - **脚本**（`atnas/scripts/`）：`setup-wsl.sh`、`run-engine-gate.sh`、`summarize-gate.sh`
+- **设计系统棘轮门禁**（`webui/src/lib/design-system.ratchet.test.ts`，19 条断言）
+  - 把 UI 债务变成只降不升的数字：原生控件数、零引用原语、硬编码调色板、<12px 字号、`aria-invalid`、`role="progressbar"`、`animate-pulse`、缺 `<h1>` 的页面数、单击式确认数
+  - **已验证有牙**：注入 300 个原生 `<button>` → 531 > 231 → 门禁失败；移除后恢复
+  - WebUI 用例 397 → **416**
+- **WebUI 诊断报告** `atnas/UI-AUDIT.md`（对标 fnOS / ZimaOS 的样式、交互、页面层级分析）
 - **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写
 
 ### 已验证

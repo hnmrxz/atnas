@@ -17,7 +17,8 @@
 | [RISK-REGISTER.md](RISK-REGISTER.md) | 风险登记册（含 4 条已复核的高/中危）、禁止重造清单 |
 | [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) | 验收口径、门禁分层、**当前增量计划**、P0 硬件协议 |
 | [ENVIRONMENT.md](ENVIRONMENT.md) | 构建环境实测记录（WSL2 已验证） |
-| [REBRAND.md](REBRAND.md) | 品牌与上游耦合缺口清单（3 个发布阻断项） 
+| [REBRAND.md](REBRAND.md) | 品牌与上游耦合缺口清单（3 个发布阻断项） |
+| [UI-AUDIT.md](UI-AUDIT.md) | WebUI 诊断与改造方案（对标 fnOS/ZimaOS，含优先级与验收判据）
 
 ---
 

@@ -125,7 +125,7 @@ if !opts.contains("insecure") && !opts.contains("secure") {
 | R11 | 导航可见性只有 `'kvm' \| 'admin'` 两值，粗于后端四角色 | `navigation.ts:42,135` | 改为 `MethodRole` 并对齐 `EndpointAccess` |
 | R12 | 客户端三份手维护的服务端镜像：`types.ts`(1883 行手写)、`access.ts`(手抄 authorize 语义)、`navigation.ts`；`webui` 对 openapi 引用数 = **0** | `webui/src/lib/` | 从 `/api/openapi.json` 生成，CI 加"生成物一致"检查 |
 | R13 | `docs/upstream/api-role-review.md` 声明 329 方法 / 125 Any / 80 Operator / 124 Admin，实测为 **353**；`/help` 页手写审计完整性断言 | `docs/`、`help/+page.svelte:319` | 改为 CI 生成 |
-| R14 | `ConfirmDangerousDialog.svelte` 全仓引用数 **0**（死代码），实际生效的是 `confirm.svelte.ts` | `webui/src/lib/components/` | 删除或接线为 `RootEquivalent` 的 UI 契约 |
+| R14 | ~~`ConfirmDangerousDialog.svelte` 全仓引用数 0（死代码）~~ → **已推翻**：组件已在 `+layout.svelte:11,994` 全局挂载，`confirmDangerous(` 调用点 5 处（不含测试），并有单测。真实问题是**强度不足**：79 处用单击式 `await confirm(`，只有 5 处要求手打名称 | `webui/src/lib/components/`、`routes/filesystems/+page.svelte` | 把不可逆操作升级为 `confirmDangerous`（见 [UI-AUDIT.md](UI-AUDIT.md) P1-3） |
 | R15 | God file：`main.rs` 5467 / `router/mod.rs` 2659 / `registry/methods.rs` 3420 / `filesystems/+page.svelte` 2790 | 多处 | 动工前按职责拆分 |
 | R16 | `npmDepsHash` freshness 门禁要求重算 Nix hash，**本机无 nix 不可完成** | `ci.yml:76` | P6 用既有 11 原语，不新增 npm 依赖 |
 | R17 | 首批上线需注意：`nixos/appliance-base.nix:133-138` `PermitRootLogin = "yes"` | — | 改 `prohibit-password`；首启随机一次性凭据 |
