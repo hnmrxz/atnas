@@ -12,7 +12,7 @@
 // say "Requires an unscoped session" for a large number of methods. The
 // information is present as prose while being unusable by a program. That is the
 // cheapest possible fix for R2: emit the EndpointAccess the handlers already
-// apply, rather than inventing 353 new declarations.
+// apply, rather than inventing ${rows.length} new declarations.
 //
 // Usage:
 //   node atnas/scripts/gen-authz-matrix.mjs <openapi.json> [out.md]
@@ -153,7 +153,7 @@ descriptions, because the Rust handlers carry that reasoning:
 | of those, contradicted by the contract (access says role_based) | **${proseContradictsContract.length}** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
-R2 is therefore **not** to invent 353 new declarations: it is to have
+R2 is therefore **not** to invent ${rows.length} new declarations: it is to have
 \`registry/openapi.rs\` emit the \`EndpointAccess\` that the dispatcher already
 applies, as \`x-nasty-access\`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
