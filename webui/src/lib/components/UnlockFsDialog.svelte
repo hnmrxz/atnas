@@ -2,6 +2,7 @@
 	import { unlockFsState, unlockFsRespond } from '$lib/unlock-fs.svelte';
 	import { getClient } from '$lib/client';
 	import { withToast } from '$lib/toast.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		Dialog,
 		DialogContent,
@@ -21,7 +22,7 @@
 		submitting = true;
 		const result = await withToast(
 			() => getClient().call('fs.unlock', { name, passphrase }),
-			`Filesystem "${name}" unlocked`,
+			i18n.t('components.unlockFs.unlockedToast', { name }),
 		);
 		submitting = false;
 		passphrase = '';
@@ -53,25 +54,25 @@
 >
 	<DialogContent class="max-w-sm">
 		<DialogHeader>
-			<DialogTitle>Unlock "{unlockFsState.fsName}"</DialogTitle>
+			<DialogTitle>{i18n.t('components.unlockFs.title', { name: unlockFsState.fsName })}</DialogTitle>
 			<DialogDescription>
-				Enter the passphrase to unlock this encrypted filesystem.
+				{i18n.t('components.unlockFs.description')}
 			</DialogDescription>
 		</DialogHeader>
 		<input
 			type="password"
 			bind:value={passphrase}
 			class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-			placeholder="Passphrase"
+			placeholder={i18n.t('components.unlockFs.passphrase')}
 			onkeydown={(e) => {
 				if (e.key === 'Enter') submit();
 			}}
 			disabled={submitting}
 		/>
 		<DialogFooter class="gap-2">
-			<Button variant="outline" onclick={cancel} disabled={submitting}>Cancel</Button>
+			<Button variant="outline" onclick={cancel} disabled={submitting}>{i18n.t('common.cancel')}</Button>
 			<Button onclick={submit} disabled={!passphrase || submitting}>
-				{submitting ? 'Unlocking…' : 'Unlock'}
+				{submitting ? i18n.t('components.unlockFs.unlocking') : i18n.t('components.unlockFs.unlock')}
 			</Button>
 		</DialogFooter>
 	</DialogContent>

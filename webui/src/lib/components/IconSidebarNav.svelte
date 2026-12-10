@@ -3,6 +3,7 @@
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { flattenNavigation, isNavGroup, type NavEntry, type NavGroup, type NavMode } from '$lib/navigation';
 	import { uiPrefs } from '$lib/uiPrefs.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
 		entries: NavEntry[];
@@ -90,9 +91,9 @@
 	}
 </script>
 
-<nav bind:this={navElement} class="flex-1 overflow-y-auto px-2 py-3" aria-label="Primary navigation">
+<nav bind:this={navElement} class="flex-1 overflow-y-auto px-2 py-3" aria-label={i18n.t('components.nav.primary')}>
 	{#if collapsed && isSearching}
-		<div class="space-y-1" aria-label="Navigation search results">
+		<div class="space-y-1" aria-label={i18n.t('components.nav.searchResults')}>
 			{#each searchItems as entry (entry.id)}
 				{@const Icon = entry.icon}
 				{@const active = currentHref === entry.href}
@@ -116,11 +117,11 @@
 				bind:this={backButton}
 				onclick={closeGroup}
 				class="mb-2 flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border border-border py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-				aria-label="Back to navigation categories"
-				title="Back to categories"
+				aria-label={i18n.t('components.nav.backToCategoriesAria')}
+				title={i18n.t('components.nav.backToCategories')}
 			>
 				<ChevronLeft size={16} />
-				<span class="text-[0.625rem] font-medium">Back</span>
+				<span class="text-[0.625rem] font-medium">{i18n.t('components.nav.back')}</span>
 			</button>
 			{#each selectedGroup.children as child (child.id)}
 				{@const Icon = child.icon}
@@ -149,7 +150,7 @@
 						onclick={() => openGroup(entry.id)}
 						data-nav-group={entry.id}
 						title={entry.label}
-						aria-label={`Open ${entry.label}`}
+						aria-label={i18n.t('components.nav.openCategory', { label: entry.label })}
 						class="flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border-2 px-0.5 py-1.5 transition-all
 							{active ? 'border-blue-500/50 text-foreground shadow-[0_0_8px_rgba(96,165,250,0.25)]' : 'border-transparent text-muted-foreground hover:border-blue-400/50 hover:text-foreground'}"
 					>
@@ -173,7 +174,7 @@
 			{/each}
 		</div>
 	{:else if isSearching}
-		<div class="grid grid-cols-2 gap-2" aria-label="Navigation search results">
+		<div class="grid grid-cols-2 gap-2" aria-label={i18n.t('components.nav.searchResults')}>
 			{#each searchItems as entry (entry.id)}
 				{@const Icon = entry.icon}
 				{@const active = currentHref === entry.href}
@@ -195,8 +196,8 @@
 			bind:this={backButton}
 			onclick={closeGroup}
 			class="group mb-3 flex min-h-10 w-full items-center gap-2 border-b border-border/70 pb-2 text-left transition-colors hover:text-foreground"
-			aria-label="Back to navigation categories"
-			title="Back to categories"
+			aria-label={i18n.t('components.nav.backToCategoriesAria')}
+			title={i18n.t('components.nav.backToCategories')}
 		>
 			<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
 				<ChevronLeft size={16} />
@@ -231,7 +232,7 @@
 						data-nav-group={entry.id}
 						class="group relative flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border px-2 py-3 text-center transition-all
 							{active ? 'border-blue-500/60 bg-blue-500/10 text-foreground shadow-[0_0_12px_rgba(96,165,250,0.18)]' : 'border-border/70 text-muted-foreground hover:border-blue-400/50 hover:bg-accent/50 hover:text-foreground'}"
-						aria-label={`Open ${entry.label}`}
+						aria-label={i18n.t('components.nav.openCategory', { label: entry.label })}
 					>
 						<Icon size={22} class="transition-transform group-hover:scale-110" />
 						<span class="text-[0.7rem] font-medium leading-tight">{entry.label}</span>

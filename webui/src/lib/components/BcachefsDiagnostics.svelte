@@ -3,31 +3,39 @@
 	import { getClient } from '$lib/client';
 	import { error as showError } from '$lib/toast.svelte';
 	import { formatBytes, formatFixed } from '$lib/format';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { Filesystem, ScrubStatus } from '$lib/types';
 	import { RefreshCw, SquareArrowOutUpRight } from '@lucide/svelte';
 
 	type Tab = 'usage' | 'top' | 'timestats' | 'scrub' | 'reconcile';
 
-	const TAB_META: Record<Tab, { label: string; description: string }> = {
+	/**
+	 * Tab labels stay the bcachefs subcommand names (`fs usage`, `fs top`,
+	 * `fs timestats`, `scrub`, `reconcile`) in both languages — they are what the
+	 * operator types on the console, not prose. The description under the tab bar
+	 * is copy and is resolved through the catalog at render time, never at module
+	 * load (I18N.md §4.2).
+	 */
+	const TAB_KEYS: Record<Tab, { label: string; descriptionKey: string }> = {
 		usage: {
 			label: 'fs usage',
-			description: 'Space breakdown by data type (superblock, journal, btree, data, cached, parity) and per-device usage.',
+			descriptionKey: 'components.bcachefsDiagnostics.tab.usage',
 		},
 		top: {
 			label: 'fs top',
-			description: 'Btree operations by process — reads, writes, transaction restarts. Updates live in a real PTY.',
+			descriptionKey: 'components.bcachefsDiagnostics.tab.top',
 		},
 		timestats: {
 			label: 'fs timestats',
-			description: 'Operation latency: min/max/mean/stddev for data reads, writes, btree ops, journal flushes, and more.',
+			descriptionKey: 'components.bcachefsDiagnostics.tab.timestats',
 		},
 		scrub: {
 			label: 'scrub',
-			description: 'Verify checksums and correct errors. Run periodically to detect silent data corruption.',
+			descriptionKey: 'components.bcachefsDiagnostics.tab.scrub',
 		},
 		reconcile: {
 			label: 'reconcile',
-			description: 'Background data rebalancing status — moves data between tiers and restripes after device changes.',
+			descriptionKey: 'components.bcachefsDiagnostics.tab.reconcile',
 		},
 	};
 
@@ -77,7 +85,7 @@
 				await refreshUsage();
 			}
 		} catch (e) {
-			showError(e instanceof Error ? e.message : 'Failed to load filesystems');
+			showError(e instanceof Error ? e.message : i18n.t('components.bcachefsDiagnostics.loadFailed'));
 		}
 	});
 
@@ -183,7 +191,7 @@
 			// attempt's run ID and versions.
 			scrubOutput = result.running
 				? result.raw
-				: result.last_output || result.raw || 'No scrub data available.';
+				: result.last_output || result.raw || i18n.t('components.bcachefsDiagnostics.noScrubDataShort');
 			scrubRunning = result.running ?? false;
 			if (scrubRunning) startScrubPolling();
 			else stopScrubPolling();
@@ -198,19 +206,36 @@
 	function formatScrubAgo(unixSecs: number | null | undefined): string {
 		if (!unixSecs) return '';
 		const delta = Math.max(0, Math.floor(Date.now() / 1000) - unixSecs);
-		if (delta < 60) return `${delta}s ago`;
-		if (delta < 3600) return `${Math.floor(delta / 60)}m ago`;
-		if (delta < 86400) return `${Math.floor(delta / 3600)}h ago`;
-		return `${Math.floor(delta / 86400)}d ago`;
+		if (delta < 60) return i18n.t('components.bcachefsDiagnostics.agoSeconds', { count: delta });
+		if (delta < 3600) return i18n.t('components.bcachefsDiagnostics.agoMinutes', { count: Math.floor(delta / 60) });
+		if (delta < 86400) return i18n.t('components.bcachefsDiagnostics.agoHours', { count: Math.floor(delta / 3600) });
+		return i18n.t('components.bcachefsDiagnostics.agoDays', { count: Math.floor(delta / 86400) });
 	}
 
 	function formatScrubDuration(secs: number | null | undefined): string {
 		if (!secs) return '';
-		if (secs < 60) return `${secs}s`;
-		if (secs < 3600) return `${Math.floor(secs / 60)}m`;
+		if (secs < 60) return i18n.t('components.bcachefsDiagnostics.durationSeconds', { count: secs });
+		if (secs < 3600) return i18n.t('components.bcachefsDiagnostics.durationMinutes', { count: Math.floor(secs / 60) });
 		const h = Math.floor(secs / 3600);
 		const m = Math.floor((secs % 3600) / 60);
-		return m ? `${h}h${m}m` : `${h}h`;
+		return m
+			? i18n.t('components.bcachefsDiagnostics.durationHoursMinutes', { hours: h, minutes: m })
+			: i18n.t('components.bcachefsDiagnostics.durationHours', { count: h });
+	}
+
+	/**
+	 * The scrub outcome sentence. The branches are the engine's `last_outcome`
+	 * and `last_error_kind` values; only the wording is localized.
+	 */
+	function scrubOutcomeLabel(outcome: string, errorKind: string | null | undefined): string {
+		if (outcome === 'ok') return i18n.t('components.bcachefsDiagnostics.outcomeOk');
+		if (outcome === 'errors' && errorKind === 'corrected') return i18n.t('components.bcachefsDiagnostics.outcomeCorrected');
+		if (outcome === 'errors' && errorKind === 'uncorrected') return i18n.t('components.bcachefsDiagnostics.outcomeUncorrected');
+		if (outcome === 'errors') return i18n.t('components.bcachefsDiagnostics.outcomeErrors');
+		if (outcome === 'failed' && errorKind === 'corrected') return i18n.t('components.bcachefsDiagnostics.outcomeFailedCorrected');
+		if (outcome === 'failed' && errorKind === 'uncorrected') return i18n.t('components.bcachefsDiagnostics.outcomeFailedUncorrected');
+		if (outcome === 'cancelled') return i18n.t('components.bcachefsDiagnostics.outcomeCancelled');
+		return i18n.t('components.bcachefsDiagnostics.outcomeFailed');
 	}
 
 	// ── Reconcile tab ──────────────────────────────────────────
@@ -220,7 +245,7 @@
 		reconcileLoading = true;
 		try {
 			const result = await getClient().call<{ raw: string; enabled: boolean }>('fs.reconcile.status', { name: selectedFs });
-			reconcileOutput = result.raw || 'No reconcile data available.';
+			reconcileOutput = result.raw || i18n.t('components.bcachefsDiagnostics.noReconcileData');
 		} catch (e) {
 			reconcileOutput = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -333,15 +358,15 @@
 
 <div class="space-y-4">
 	<div>
-		<h1 class="text-2xl font-bold">bcachefs Diagnostics</h1>
-		<p class="text-sm text-muted-foreground mt-0.5">Real-time filesystem health and performance</p>
+		<h1 class="text-2xl font-bold">{i18n.t('components.bcachefsDiagnostics.title')}</h1>
+		<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('components.bcachefsDiagnostics.subtitle')}</p>
 	</div>
 
 	<!-- Filesystem selector -->
 	<div class="flex items-center gap-3">
-		<label for="fs-select" class="text-sm font-medium shrink-0">Filesystem</label>
+		<label for="fs-select" class="text-sm font-medium shrink-0">{i18n.t('components.bcachefsDiagnostics.filesystem')}</label>
 		{#if filesystems.length === 0}
-			<span class="text-sm text-muted-foreground">No filesystems available</span>
+			<span class="text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noFilesystems')}</span>
 		{:else}
 			<select
 				id="fs-select"
@@ -350,7 +375,7 @@
 			>
 				{#each filesystems as fs}
 					<option value={fs.name} disabled={!fs.mounted}>
-						{fs.name}{fs.mounted ? '' : ' (unmounted)'}
+						{fs.name}{fs.mounted ? '' : i18n.t('components.bcachefsDiagnostics.unmountedSuffix')}
 					</option>
 				{/each}
 			</select>
@@ -359,7 +384,7 @@
 
 	<!-- nasty-top suggestion -->
 	<div class="flex items-center gap-2 rounded-md border border-border bg-secondary/30 px-4 py-2 text-sm">
-		<span class="text-muted-foreground">For live IO monitoring, latency graphs, and tuning use</span>
+		<span class="text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.topSuggestion')}</span>
 		<a
 			href="/terminal?cmd=nasty-top"
 			class="inline-flex items-center gap-1 font-mono font-medium text-primary hover:underline"
@@ -371,7 +396,7 @@
 
 	<!-- Tab bar -->
 	<div class="flex items-center gap-1 border-b border-border">
-		{#each Object.entries(TAB_META) as [tab, meta]}
+		{#each Object.entries(TAB_KEYS) as [tab, meta]}
 			{@const t = tab as Tab}
 			<button
 				onclick={() => { activeTab = t; }}
@@ -393,7 +418,7 @@
 					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs bg-secondary hover:bg-secondary/80 disabled:opacity-50"
 				>
 					<RefreshCw size={12} class={usageLoading ? 'animate-spin' : ''} />
-					Refresh
+					{i18n.t('components.bcachefsDiagnostics.refresh')}
 				</button>
 				<button
 					onclick={toggleAutoRefresh}
@@ -401,7 +426,7 @@
 					class="rounded px-3 py-1 text-xs disabled:opacity-50
 						{autoRefresh ? 'bg-primary text-primary-foreground' : 'bg-secondary hover:bg-secondary/80'}"
 				>
-					{autoRefresh ? 'Live (5s)' : 'Live'}
+					{autoRefresh ? i18n.t('components.bcachefsDiagnostics.liveEvery', { seconds: 5 }) : i18n.t('components.bcachefsDiagnostics.live')}
 				</button>
 			</div>
 
@@ -414,7 +439,7 @@
 					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs bg-secondary hover:bg-secondary/80 disabled:opacity-50"
 				>
 					<RefreshCw size={12} class={timestatsLoading ? 'animate-spin' : ''} />
-					Refresh
+					{i18n.t('components.bcachefsDiagnostics.refresh')}
 				</button>
 				<button
 					onclick={toggleTimestatsAutoRefresh}
@@ -422,7 +447,7 @@
 					class="rounded px-3 py-1 text-xs disabled:opacity-50
 						{timestatsAutoRefresh ? 'bg-primary text-primary-foreground' : 'bg-secondary hover:bg-secondary/80'}"
 				>
-					{timestatsAutoRefresh ? 'Live (3s)' : 'Live'}
+					{timestatsAutoRefresh ? i18n.t('components.bcachefsDiagnostics.liveEvery', { seconds: 3 }) : i18n.t('components.bcachefsDiagnostics.live')}
 				</button>
 			</div>
 
@@ -435,7 +460,7 @@
 					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs bg-secondary hover:bg-secondary/80 disabled:opacity-50"
 				>
 					<RefreshCw size={12} class={scrubLoading ? 'animate-spin' : ''} />
-					Refresh
+					{i18n.t('components.bcachefsDiagnostics.refresh')}
 				</button>
 			</div>
 
@@ -448,7 +473,7 @@
 					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs bg-secondary hover:bg-secondary/80 disabled:opacity-50"
 				>
 					<RefreshCw size={12} class={reconcileLoading ? 'animate-spin' : ''} />
-					Refresh
+					{i18n.t('components.bcachefsDiagnostics.refresh')}
 				</button>
 				<button
 					onclick={toggleReconcileAutoRefresh}
@@ -456,7 +481,7 @@
 					class="rounded px-3 py-1 text-xs disabled:opacity-50
 						{reconcileAutoRefresh ? 'bg-primary text-primary-foreground' : 'bg-secondary hover:bg-secondary/80'}"
 				>
-					{reconcileAutoRefresh ? 'Live (3s)' : 'Live'}
+					{reconcileAutoRefresh ? i18n.t('components.bcachefsDiagnostics.liveEvery', { seconds: 3 }) : i18n.t('components.bcachefsDiagnostics.live')}
 				</button>
 			</div>
 
@@ -469,7 +494,7 @@
 					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs bg-secondary hover:bg-secondary/80 disabled:opacity-50"
 				>
 					<RefreshCw size={12} class={topLoading ? 'animate-spin' : ''} />
-					Refresh
+					{i18n.t('components.bcachefsDiagnostics.refresh')}
 				</button>
 				<button
 					onclick={toggleTopAutoRefresh}
@@ -477,28 +502,28 @@
 					class="rounded px-3 py-1 text-xs disabled:opacity-50
 						{topAutoRefresh ? 'bg-primary text-primary-foreground' : 'bg-secondary hover:bg-secondary/80'}"
 				>
-					{topAutoRefresh ? 'Live (3s)' : 'Live'}
+					{topAutoRefresh ? i18n.t('components.bcachefsDiagnostics.liveEvery', { seconds: 3 }) : i18n.t('components.bcachefsDiagnostics.live')}
 				</button>
 			</div>
 		{/if}
 	</div>
 
-	<p class="text-xs text-muted-foreground">{TAB_META[activeTab].description}</p>
+	<p class="text-xs text-muted-foreground">{i18n.t(TAB_KEYS[activeTab].descriptionKey)}</p>
 	{#if activeTab === 'scrub'}
-		<p class="text-xs text-muted-foreground">Run scrubs from the <a href="/operations" class="underline">Operations</a> page.</p>
+		<p class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.scrubHintLead')}<a href="/operations" class="underline">{i18n.t('nav.operations')}</a>{i18n.t('components.bcachefsDiagnostics.scrubHintTail')}</p>
 	{:else if activeTab === 'reconcile'}
-		<p class="text-xs text-muted-foreground">Pause or resume reconcile from the <a href="/operations" class="underline">Operations</a> page.</p>
+		<p class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.reconcileHintLead')}<a href="/operations" class="underline">{i18n.t('nav.operations')}</a>{i18n.t('components.bcachefsDiagnostics.reconcileHintTail')}</p>
 	{/if}
 
 	<!-- ═══ Usage output ═══ -->
 	{#if activeTab === 'usage'}
 		<div class="rounded-lg border border-border bg-card overflow-hidden">
 			{#if !selectedFs}
-				<p class="p-6 text-sm text-muted-foreground">Select a mounted filesystem to view diagnostics.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.selectFsView')}</p>
 			{:else if usageOutput === '' && usageLoading}
-				<p class="p-6 text-sm text-muted-foreground">Loading...</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.loading')}</p>
 			{:else if usageOutput === ''}
-				<p class="p-6 text-sm text-muted-foreground">No data available.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noData')}</p>
 			{:else}
 				<pre class="p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed">{usageOutput}</pre>
 			{/if}
@@ -509,15 +534,15 @@
 		<div class="space-y-4">
 			{#if !selectedFs}
 				<div class="rounded-lg border border-border bg-card p-6">
-					<p class="text-sm text-muted-foreground">Select a mounted filesystem.</p>
+					<p class="text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.selectFs')}</p>
 				</div>
 			{:else if !timestatsData && timestatsLoading}
 				<div class="rounded-lg border border-border bg-card p-6">
-					<p class="text-sm text-muted-foreground">Loading...</p>
+					<p class="text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.loading')}</p>
 				</div>
 			{:else if !timestatsData}
 				<div class="rounded-lg border border-border bg-card p-6">
-					<p class="text-sm text-muted-foreground">No data available.</p>
+					<p class="text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noData')}</p>
 				</div>
 			{:else}
 				{#each Object.entries(timestatsData) as [sectionName, sectionData]}
@@ -531,14 +556,14 @@
 								<table class="w-full text-xs font-mono">
 									<thead>
 										<tr class="border-b border-border text-muted-foreground">
-											<th class="px-3 py-2 text-left">Name</th>
-											<th class="px-3 py-2 text-right">Count</th>
-											<th class="px-3 py-2 text-right">Min</th>
-											<th class="px-3 py-2 text-right">Max</th>
-											<th class="px-3 py-2 text-right">Total</th>
-											<th class="px-3 py-2 text-right">Mean</th>
-											<th class="px-3 py-2 text-right">EWMA</th>
-											<th class="px-3 py-2 text-right">Stddev</th>
+											<th class="px-3 py-2 text-left">{i18n.t('components.bcachefsDiagnostics.tableName')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableCount')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableMin')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableMax')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableTotal')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableMean')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableEwma')}</th>
+											<th class="px-3 py-2 text-right">{i18n.t('components.bcachefsDiagnostics.tableStddev')}</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -567,11 +592,11 @@
 	{:else if activeTab === 'scrub'}
 		<div class="rounded-lg border border-border bg-card overflow-hidden">
 			{#if !selectedFs}
-				<p class="p-6 text-sm text-muted-foreground">Select a mounted filesystem.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.selectFs')}</p>
 			{:else if scrubOutput === '' && scrubLoading}
-				<p class="p-6 text-sm text-muted-foreground">Loading...</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.loading')}</p>
 			{:else if scrubOutput === ''}
-				<p class="p-6 text-sm text-muted-foreground">No scrub data available yet — run a scrub from the Operations page to verify checksums.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noScrubData')}</p>
 			{:else}
 				<div class="p-4">
 					{#if scrubRunning}
@@ -579,7 +604,7 @@
 							<div class="flex items-center gap-2">
 								<span class="inline-block h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
 								<span class="text-sm font-medium text-yellow-500">
-									{scrubFull?.cancel_requested ? 'Cancelling scrub' : 'Scrub in progress'}{#if scrubFull?.started_at} · started {formatScrubAgo(scrubFull.started_at)}{/if}
+									{scrubFull?.cancel_requested ? i18n.t('components.bcachefsDiagnostics.cancellingScrub') : i18n.t('components.bcachefsDiagnostics.scrubInProgress')}{#if scrubFull?.started_at} · {i18n.t('components.bcachefsDiagnostics.scrubStarted', { ago: formatScrubAgo(scrubFull.started_at) })}{/if}
 								</span>
 							</div>
 							{#if scrubFull?.progress_percent != null}
@@ -600,34 +625,33 @@
 						{@const outcome = scrubFull.last_outcome ?? 'ok'}
 						{@const errorKind = scrubFull.last_error_kind}
 						{@const cls = outcome === 'ok' ? 'text-green-500' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-amber-500' : outcome === 'cancelled' ? 'text-muted-foreground' : 'text-red-500'}
-						{@const label = outcome === 'ok' ? 'completed successfully' : outcome === 'errors' && errorKind === 'corrected' ? 'completed with corrected errors' : outcome === 'errors' && errorKind === 'uncorrected' ? 'completed with uncorrected errors' : outcome === 'errors' ? 'completed with errors' : outcome === 'failed' && errorKind === 'corrected' ? 'failed with corrected errors' : outcome === 'failed' && errorKind === 'uncorrected' ? 'failed with uncorrected errors' : outcome === 'cancelled' ? 'cancelled' : 'failed'}
 						<div class="mb-3 flex items-center gap-2 text-sm">
 							<span class="inline-block h-2 w-2 rounded-full {outcome === 'ok' ? 'bg-green-500' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'bg-amber-500' : outcome === 'cancelled' ? 'bg-muted-foreground' : 'bg-red-500'}"></span>
-							<span class="font-medium {cls}">Last scrub {label}</span>
+							<span class="font-medium {cls}">{i18n.t('components.bcachefsDiagnostics.lastScrub', { state: scrubOutcomeLabel(outcome, errorKind) })}</span>
 							<span class="text-muted-foreground">
-								· {formatScrubAgo(scrubFull.last_run_at)}{#if scrubFull.last_duration_secs} · took {formatScrubDuration(scrubFull.last_duration_secs)}{/if}
+								· {formatScrubAgo(scrubFull.last_run_at)}{#if scrubFull.last_duration_secs} · {i18n.t('components.bcachefsDiagnostics.took', { duration: formatScrubDuration(scrubFull.last_duration_secs) })}{/if}
 							</span>
 						</div>
 					{/if}
 					{#if !scrubRunning && (scrubFull?.last_corrected_bytes != null || scrubFull?.last_uncorrected_bytes != null)}
 						<div class="mb-3 grid gap-2 sm:grid-cols-2">
-							<div class="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2" title="Sum of bcachefs's rounded per-device values">
-								<div class="text-xs text-muted-foreground">Corrected</div>
+							<div class="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
+								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.corrected')}</div>
 								<div class="font-mono text-sm {scrubFull.last_corrected_bytes ? 'text-amber-500' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_corrected_bytes ?? 0)}</div>
 							</div>
-							<div class="rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2" title="Sum of bcachefs's rounded per-device values">
-								<div class="text-xs text-muted-foreground">Uncorrected</div>
+							<div class="rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
+								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.uncorrected')}</div>
 								<div class="font-mono text-sm {scrubFull.last_uncorrected_bytes ? 'text-red-500' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_uncorrected_bytes ?? 0)}</div>
 							</div>
 						</div>
 					{/if}
 					{#if scrubFull?.run_id}
 						<div class="mb-3 grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
-							<div>Run <span class="break-all font-mono text-foreground">{scrubFull.run_id}</span></div>
-							<div>Exit <span class="font-mono text-foreground">{scrubRunning ? 'running' : scrubFull.last_exit_code ?? 'unavailable'}</span></div>
-							<div>bcachefs tools <span class="font-mono text-foreground">{scrubFull.bcachefs_tools_version ?? 'unknown'}</span></div>
-							<div>Module <span class="font-mono text-foreground">{scrubFull.bcachefs_module_version ?? 'unknown'}</span></div>
-							<div class="sm:col-span-2">Kernel <span class="font-mono text-foreground">{scrubFull.kernel_version ?? 'unknown'}</span></div>
+							<div>{i18n.t('components.bcachefsDiagnostics.run')} <span class="break-all font-mono text-foreground">{scrubFull.run_id}</span></div>
+							<div>{i18n.t('components.bcachefsDiagnostics.exit')} <span class="font-mono text-foreground">{scrubRunning ? i18n.t('components.bcachefsDiagnostics.running') : scrubFull.last_exit_code ?? i18n.t('components.bcachefsDiagnostics.exitUnavailable')}</span></div>
+							<div>{i18n.t('components.bcachefsDiagnostics.tools')} <span class="font-mono text-foreground">{scrubFull.bcachefs_tools_version ?? i18n.t('components.bcachefsDiagnostics.unknown')}</span></div>
+							<div>{i18n.t('components.bcachefsDiagnostics.module')} <span class="font-mono text-foreground">{scrubFull.bcachefs_module_version ?? i18n.t('components.bcachefsDiagnostics.unknown')}</span></div>
+							<div class="sm:col-span-2">{i18n.t('components.bcachefsDiagnostics.kernel')} <span class="font-mono text-foreground">{scrubFull.kernel_version ?? i18n.t('components.bcachefsDiagnostics.unknown')}</span></div>
 						</div>
 					{/if}
 					<pre class="text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed">{scrubOutput}</pre>
@@ -639,11 +663,11 @@
 	{:else if activeTab === 'reconcile'}
 		<div class="rounded-lg border border-border bg-card overflow-hidden">
 			{#if !selectedFs}
-				<p class="p-6 text-sm text-muted-foreground">Select a mounted filesystem.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.selectFs')}</p>
 			{:else if reconcileOutput === '' && reconcileLoading}
-				<p class="p-6 text-sm text-muted-foreground">Loading...</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.loading')}</p>
 			{:else if reconcileOutput === ''}
-				<p class="p-6 text-sm text-muted-foreground">No reconcile data available.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noReconcileData')}</p>
 			{:else}
 				<pre class="p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed">{reconcileOutput}</pre>
 			{/if}
@@ -653,11 +677,11 @@
 	{:else if activeTab === 'top'}
 		<div class="rounded-lg border border-border bg-card overflow-hidden">
 			{#if !selectedFs}
-				<p class="p-6 text-sm text-muted-foreground">Select a mounted filesystem.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.selectFs')}</p>
 			{:else if topOutput === '' && topLoading}
-				<p class="p-6 text-sm text-muted-foreground">Loading...</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.loading')}</p>
 			{:else if topOutput === ''}
-				<p class="p-6 text-sm text-muted-foreground">No data available.</p>
+				<p class="p-6 text-sm text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.noData')}</p>
 			{:else}
 				<pre class="p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed">{topOutput}</pre>
 			{/if}

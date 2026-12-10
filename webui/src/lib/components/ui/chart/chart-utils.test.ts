@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { getTooltipLabelValue, type ChartConfig, type TooltipPayload } from './chart-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { formatTooltipValue, getTooltipLabelValue, type ChartConfig, type TooltipPayload } from './chart-utils';
+import { i18n } from '$lib/i18n/i18n.svelte';
 
 const config: ChartConfig = {
 	in: { label: 'Read', color: 'blue' },
@@ -34,5 +37,40 @@ describe('tooltip label selection', () => {
 			expect(getTooltipLabelValue(config, series, data, 'time')).toBeUndefined();
 		}
 		expect(getTooltipLabelValue(config, [], { time: new Date() }, 'time')).toBeUndefined();
+	});
+});
+
+// The tooltip value used to be rendered with `value.toLocaleString()`, which
+// follows the *browser* language. `formatTooltipValue` follows the selected
+// language instead, and is exported so this table can prove it without
+// rendering a layerchart tooltip.
+afterEach(() => i18n.set('en'));
+
+describe('tooltip value formatting', () => {
+	it('keeps the previous grouping for counts, in both languages', () => {
+		for (const locale of ['en', 'zh-CN'] as const) {
+			i18n.set(locale);
+			// 4,194,304 was the old toLocaleString() output for this value in
+			// both languages — en and zh-CN share the separators.
+			expect(formatTooltipValue(4194304), locale).toBe('4,194,304');
+			expect(formatTooltipValue(1234.5), locale).toBe('1,234.5');
+			expect(formatTooltipValue(0), locale).toBe('0');
+			expect(formatTooltipValue(-42), locale).toBe('-42');
+		}
+	});
+
+	it('leaves non-numeric values to their own string form', () => {
+		expect(formatTooltipValue('Read')).toBe('Read');
+		expect(formatTooltipValue(true)).toBe('true');
+		expect(formatTooltipValue(null)).toBe('null');
+	});
+
+	it('the chart primitive no longer uses the browser locale for values', () => {
+		const src = readFileSync(
+			join(process.cwd(), 'src', 'lib', 'components', 'ui', 'chart', 'chart-tooltip.svelte'),
+			'utf8'
+		);
+		expect(src).not.toMatch(/\.toLocale(?:String|DateString|TimeString)\(/);
+		expect(src).toContain('formatTooltipValue(item.value)');
 	});
 });

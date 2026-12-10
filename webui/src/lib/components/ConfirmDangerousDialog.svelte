@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { confirmDangerousState, confirmDangerousRespond } from '$lib/confirm-dangerous.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		Dialog,
 		DialogContent,
@@ -39,7 +40,7 @@
 			onkeydown={(e) => { if (e.key === 'Enter' && matches) confirmDangerousRespond(true); }}
 		/>
 		<DialogFooter class="gap-2">
-			<Button variant="outline" onclick={() => confirmDangerousRespond(false)}>Cancel</Button>
+			<Button variant="outline" onclick={() => confirmDangerousRespond(false)}>{i18n.t('common.cancel')}</Button>
 			<Button variant="destructive" disabled={!matches} onclick={() => confirmDangerousRespond(true)}>{confirmDangerousState.confirmLabel}</Button>
 		</DialogFooter>
 	</DialogContent>

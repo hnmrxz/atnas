@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronRight } from '@lucide/svelte';
 	import { isNavGroup, type NavEntry } from '$lib/navigation';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
 		entries: NavEntry[];
@@ -31,7 +32,7 @@
 	}
 </script>
 
-<nav class="flex-1 overflow-y-auto py-2" aria-label="Primary navigation">
+<nav class="flex-1 overflow-y-auto py-2" aria-label={i18n.t('components.nav.primary')}>
 	{#each entries as entry (entry.id)}
 		{#if isNavGroup(entry)}
 			{@const GroupIcon = entry.icon}

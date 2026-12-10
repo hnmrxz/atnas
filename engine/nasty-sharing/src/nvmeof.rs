@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nasty_common::{BlockDeviceMappings, BlockVolumeId, HasId, StateDir};
 use schemars::JsonSchema;
@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::{info, warn};
 use uuid::Uuid;
+
+use crate::LiveConfig;
 
 const STATE_DIR: &str = "/var/lib/nasty/shares/nvmeof";
 const NVMET_BASE: &str = "/sys/kernel/config/nvmet";
@@ -270,6 +272,25 @@ impl HasId for NvmeofSubsystem {
 
 fn state_dir() -> StateDir {
     StateDir::new(STATE_DIR)
+}
+
+/// Every on-disk location an NVMe-oF mutation touches.
+///
+/// Production uses [`NvmeofConfig::system`]. Unit tests point the state dir and
+/// the nvmet configfs root at a scratch tree so a delete can be exercised
+/// without the kernel module loaded.
+struct NvmeofConfig {
+    state: StateDir,
+    configfs_base: PathBuf,
+}
+
+impl NvmeofConfig {
+    fn system() -> Self {
+        Self {
+            state: state_dir(),
+            configfs_base: PathBuf::from(NVMET_BASE),
+        }
+    }
 }
 
 static PREFIX_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -898,14 +919,36 @@ impl NvmeofService {
         Ok(subsystem)
     }
 
-    pub async fn delete(&self, req: DeleteSubsystemRequest) -> Result<(), NvmeofError> {
-        let subsys: NvmeofSubsystem = state_dir()
+    /// Delete a subsystem definition.
+    ///
+    /// A subsystem definition is data; nvmet is the service. With
+    /// [`LiveConfig::Deferred`] (protocol disabled) there may be no configfs
+    /// tree at all, so a missing subsystem directory is not an error — the
+    /// persisted state is still removed, and the next `restore()` recreates
+    /// only subsystems that remain in that state.
+    pub async fn delete(
+        &self,
+        req: DeleteSubsystemRequest,
+        live: LiveConfig,
+    ) -> Result<(), NvmeofError> {
+        self.delete_in(&NvmeofConfig::system(), req, live).await
+    }
+
+    async fn delete_in(
+        &self,
+        config: &NvmeofConfig,
+        req: DeleteSubsystemRequest,
+        live: LiveConfig,
+    ) -> Result<(), NvmeofError> {
+        let subsys: NvmeofSubsystem = config
+            .state
             .load(&req.id)
             .await
             .ok_or_else(|| NvmeofError::NotFound(req.id.clone()))?;
+        let base = config.configfs_base.to_string_lossy();
 
         // 1. Disable all namespaces first — stops new I/O from clients
-        let ns_dir = format!("{NVMET_BASE}/subsystems/{}/namespaces", subsys.nqn);
+        let ns_dir = format!("{base}/subsystems/{}/namespaces", subsys.nqn);
         if let Ok(mut entries) = tokio::fs::read_dir(&ns_dir).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let enable_path = entry.path().join("enable");
@@ -915,10 +958,7 @@ impl NvmeofService {
 
         // 2. Unlink from ports — triggers client-side disconnect
         for port in &subsys.ports {
-            let link = format!(
-                "{NVMET_BASE}/ports/{}/subsystems/{}",
-                port.port_id, subsys.nqn
-            );
+            let link = format!("{base}/ports/{}/subsystems/{}", port.port_id, subsys.nqn);
             let _ = configfs_unlink(&link).await;
         }
 
@@ -934,7 +974,7 @@ impl NvmeofService {
         }
 
         // 5. Remove allowed hosts
-        let hosts_dir = format!("{NVMET_BASE}/subsystems/{}/allowed_hosts", subsys.nqn);
+        let hosts_dir = format!("{base}/subsystems/{}/allowed_hosts", subsys.nqn);
         if let Ok(mut entries) = tokio::fs::read_dir(&hosts_dir).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let link = entry.path();
@@ -944,18 +984,37 @@ impl NvmeofService {
 
         // 6. Remove port directories if empty
         for port in &subsys.ports {
-            let port_dir = format!("{NVMET_BASE}/ports/{}", port.port_id);
+            let port_dir = format!("{base}/ports/{}", port.port_id);
             let subsys_dir = format!("{port_dir}/subsystems");
             if dir_is_empty(&subsys_dir).await {
                 let _ = configfs_rmdir(&port_dir).await;
             }
         }
 
-        // 7. Remove subsystem
-        let subsys_path = format!("{NVMET_BASE}/subsystems/{}", subsys.nqn);
-        configfs_rmdir(&subsys_path).await?;
+        // 7. Remove subsystem. A stopped protocol has no configfs tree (the
+        //    nvmet module is loaded by the enable path), so "already gone" is
+        //    success; any other removal failure is still a real error.
+        let subsys_path = format!("{base}/subsystems/{}", subsys.nqn);
+        match configfs_rmdir(&subsys_path).await {
+            Ok(()) => {}
+            Err(_)
+                if live.is_deferred()
+                    && tokio::fs::symlink_metadata(&subsys_path).await.is_err() =>
+            {
+                info!(
+                    "NVMe-oF protocol disabled — subsystem '{}' has no live configfs entry; \
+                     removing persisted state only",
+                    req.id
+                );
+            }
+            Err(error) => return Err(error),
+        }
 
-        state_dir().remove(&req.id).await.map_err(NvmeofError::Io)?;
+        config
+            .state
+            .remove(&req.id)
+            .await
+            .map_err(NvmeofError::Io)?;
 
         info!("Deleted NVMe-oF subsystem '{}'", req.id);
         Ok(())
@@ -2377,5 +2436,126 @@ mod tests {
         let at_limit = format!("nqn.2024-01.{}", "x".repeat(211));
         assert_eq!(at_limit.len(), 223);
         assert!(validate_host_nqn(&at_limit).is_ok());
+    }
+
+    // ── delete with the protocol stopped (#19) ─────────────────────
+
+    fn scratch_config() -> NvmeofConfig {
+        let root = std::env::temp_dir().join(format!("nasty-nvmeof-delete-{}", Uuid::new_v4()));
+        NvmeofConfig {
+            state: StateDir::new(root.join("state")),
+            configfs_base: root.join("nvmet"),
+        }
+    }
+
+    async fn seed_subsystem(config: &NvmeofConfig, name: &str) -> NvmeofSubsystem {
+        let subsys = subsystem(name, Vec::new());
+        config.state.save(&subsys.id, &subsys).await.unwrap();
+        subsys
+    }
+
+    async fn live_subsystem_dir(config: &NvmeofConfig, subsys: &NvmeofSubsystem) -> PathBuf {
+        let dir = config.configfs_base.join("subsystems").join(&subsys.nqn);
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        dir
+    }
+
+    #[tokio::test]
+    async fn deleting_a_subsystem_with_nvmeof_disabled_accepts_a_missing_configfs() {
+        let config = scratch_config();
+        let subsys = seed_subsystem(&config, "doomed").await;
+
+        NvmeofService::new()
+            .delete_in(
+                &config,
+                DeleteSubsystemRequest {
+                    id: subsys.id.clone(),
+                },
+                LiveConfig::Deferred,
+            )
+            .await
+            .expect("a stopped nvmet has no configfs tree to remove");
+
+        assert!(
+            config
+                .state
+                .load::<NvmeofSubsystem>(&subsys.id)
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn enabling_nvmeof_after_a_deferred_delete_does_not_restore_the_subsystem() {
+        let config = scratch_config();
+        let subsys = seed_subsystem(&config, "doomed").await;
+        NvmeofService::new()
+            .delete_in(
+                &config,
+                DeleteSubsystemRequest {
+                    id: subsys.id.clone(),
+                },
+                LiveConfig::Deferred,
+            )
+            .await
+            .unwrap();
+
+        // `restore()` recreates only what persisted state still lists.
+        assert!(
+            config
+                .state
+                .load_all::<NvmeofSubsystem>()
+                .await
+                .iter()
+                .all(|s| s.id != subsys.id)
+        );
+        assert!(
+            tokio::fs::metadata(config.configfs_base.join("subsystems").join(&subsys.nqn))
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_subsystem_with_nvmeof_enabled_still_tears_down_configfs() {
+        let config = scratch_config();
+        let subsys = seed_subsystem(&config, "doomed").await;
+        let dir = live_subsystem_dir(&config, &subsys).await;
+
+        NvmeofService::new()
+            .delete_in(
+                &config,
+                DeleteSubsystemRequest {
+                    id: subsys.id.clone(),
+                },
+                LiveConfig::Apply,
+            )
+            .await
+            .unwrap();
+
+        assert!(!dir.exists(), "the live configfs subsystem must be removed");
+        assert!(
+            config
+                .state
+                .load::<NvmeofSubsystem>(&subsys.id)
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_missing_subsystem_is_not_found_not_an_internal_error() {
+        let config = scratch_config();
+        let result = NvmeofService::new()
+            .delete_in(
+                &config,
+                DeleteSubsystemRequest {
+                    id: "never-existed".to_string(),
+                },
+                LiveConfig::Deferred,
+            )
+            .await;
+
+        assert!(matches!(result, Err(NvmeofError::NotFound(id)) if id == "never-existed"));
     }
 }

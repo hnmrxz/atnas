@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::info;
 use uuid::Uuid;
+
+use crate::LiveConfig;
 
 const NASTY_SMB_CONF_PATH: &str = "/etc/samba/smb.nasty.conf";
 const NASTY_SMB_SHARE_DIR: &str = "/etc/samba/nasty.d";
@@ -141,6 +143,30 @@ fn state_dir() -> StateDir {
     StateDir::new(STATE_DIR)
 }
 
+/// Every on-disk location an SMB share mutation touches.
+///
+/// Production uses [`SmbConfig::system`]. Unit tests point the same paths at a
+/// scratch tree so a delete can be exercised without writing `/etc` or
+/// `/var/lib` and without a running Samba.
+struct SmbConfig {
+    state: StateDir,
+    share_dir: PathBuf,
+    include_list: PathBuf,
+    /// `None` in tests: skip the Avahi advert side effect.
+    avahi_service: Option<PathBuf>,
+}
+
+impl SmbConfig {
+    fn system() -> Self {
+        Self {
+            state: state_dir(),
+            share_dir: PathBuf::from(NASTY_SMB_SHARE_DIR),
+            include_list: PathBuf::from(NASTY_SMB_CONF_PATH),
+            avahi_service: Some(PathBuf::from(NASTY_TIMEMACHINE_AVAHI_PATH)),
+        }
+    }
+}
+
 pub struct SmbService;
 
 /// Current NSS/winbind view of a portal user's identity.
@@ -174,7 +200,7 @@ impl SmbService {
     /// join runs. The rebuild is idempotent and cheap (a directory scan plus
     /// one file write), so it is safe to run unconditionally on every boot.
     pub async fn ensure_config_scaffolding(&self) -> Result<(), SmbError> {
-        rebuild_include_list().await
+        rebuild_include_list(&SmbConfig::system()).await
     }
 
     pub async fn list(&self) -> Result<Vec<SmbShare>, SmbError> {
@@ -252,11 +278,12 @@ impl SmbService {
         };
         validate_time_machine(&share)?;
 
+        let config = SmbConfig::system();
         state_dir().save(&share.id, &share).await?;
-        write_share_conf(&share).await?;
-        rebuild_include_list().await?;
+        write_share_conf(&config, &share).await?;
+        rebuild_include_list(&config).await?;
         reload_samba().await?;
-        sync_timemachine_avahi().await;
+        sync_timemachine_avahi(&config).await;
         wait_for_share_ready(&share.name).await;
 
         info!("Created SMB share '{}' at {}", share.name, share.path);
@@ -315,27 +342,65 @@ impl SmbService {
         }
         validate_time_machine(&share)?;
 
+        let config = SmbConfig::system();
         state_dir().save(&share.id, &share).await?;
-        write_share_conf(&share).await?;
-        rebuild_include_list().await?;
+        write_share_conf(&config, &share).await?;
+        rebuild_include_list(&config).await?;
         reload_samba().await?;
-        sync_timemachine_avahi().await;
+        sync_timemachine_avahi(&config).await;
 
         info!("Updated SMB share '{}'", share.name);
         Ok(share)
     }
 
-    pub async fn delete(&self, req: DeleteSmbShareRequest) -> Result<(), SmbError> {
-        let _: SmbShare = state_dir()
+    /// Delete a share definition.
+    ///
+    /// The share is data, so its removal never waits for the SMB service:
+    /// [`LiveConfig::Deferred`] (protocol disabled) writes the same persisted
+    /// state and per-share config, skips the `smbcontrol` reload that would
+    /// fail against a stopped daemon, and logs that the next SMB enable is
+    /// what picks the change up. The rebuilt include list is the config the
+    /// next enable reads, so the section cannot come back.
+    pub async fn delete(
+        &self,
+        req: DeleteSmbShareRequest,
+        live: LiveConfig,
+    ) -> Result<(), SmbError> {
+        self.delete_in(&SmbConfig::system(), req, live, reload_samba)
+            .await
+    }
+
+    async fn delete_in<F, Fut>(
+        &self,
+        config: &SmbConfig,
+        req: DeleteSmbShareRequest,
+        live: LiveConfig,
+        reload: F,
+    ) -> Result<(), SmbError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<(), SmbError>>,
+    {
+        let _: SmbShare = config
+            .state
             .load(&req.id)
             .await
             .ok_or_else(|| SmbError::NotFound(req.id.clone()))?;
 
-        state_dir().remove(&req.id).await?;
-        remove_share_conf(&req.id).await;
-        rebuild_include_list().await?;
-        reload_samba().await?;
-        sync_timemachine_avahi().await;
+        config.state.remove(&req.id).await?;
+        remove_share_conf(config, &req.id).await;
+        rebuild_include_list(config).await?;
+        if live.is_deferred() {
+            info!(
+                "SMB protocol disabled — removed share '{}' from persisted config without \
+                 reloading samba; the next SMB enable reads the rebuilt include list, which \
+                 no longer references it",
+                req.id
+            );
+        } else {
+            reload().await?;
+        }
+        sync_timemachine_avahi(config).await;
 
         info!("Deleted SMB share '{}'", req.id);
         Ok(())
@@ -748,10 +813,10 @@ fn validate_time_machine(share: &SmbShare) -> Result<(), SmbError> {
 }
 
 /// Write a single share config file: /etc/samba/nasty.d/{id}.conf
-async fn write_share_conf(share: &SmbShare) -> Result<(), SmbError> {
-    tokio::fs::create_dir_all(NASTY_SMB_SHARE_DIR).await?;
+async fn write_share_conf(config: &SmbConfig, share: &SmbShare) -> Result<(), SmbError> {
+    tokio::fs::create_dir_all(&config.share_dir).await?;
 
-    let path = share_conf_path(&share.id);
+    let path = share_conf_path(config, &share.id);
 
     if !share.enabled {
         let _ = tokio::fs::remove_file(&path).await;
@@ -772,12 +837,12 @@ async fn write_share_conf(share: &SmbShare) -> Result<(), SmbError> {
 }
 
 /// Remove the config file for a share.
-async fn remove_share_conf(id: &str) {
-    let path = share_conf_path(id);
+async fn remove_share_conf(config: &SmbConfig, id: &str) {
+    let path = share_conf_path(config, id);
     if let Err(e) = tokio::fs::remove_file(&path).await
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        tracing::warn!("Failed to remove share conf {path}: {e}");
+        tracing::warn!("Failed to remove share conf {}: {e}", path.display());
     }
 }
 
@@ -786,11 +851,11 @@ async fn remove_share_conf(id: &str) {
 /// directive here rather than a `config file` in smb.conf, because Samba's
 /// `config file` replaces the entire config and prevents subsequent directives
 /// (like share includes) from being processed.
-async fn rebuild_include_list() -> Result<(), SmbError> {
-    tokio::fs::create_dir_all(NASTY_SMB_SHARE_DIR).await?;
+async fn rebuild_include_list(config: &SmbConfig) -> Result<(), SmbError> {
+    tokio::fs::create_dir_all(&config.share_dir).await?;
 
     let mut share_conf_names = Vec::new();
-    let mut dir = tokio::fs::read_dir(NASTY_SMB_SHARE_DIR).await?;
+    let mut dir = tokio::fs::read_dir(&config.share_dir).await?;
     while let Ok(Some(entry)) = dir.next_entry().await {
         let name = entry.file_name();
         let name = name.to_string_lossy().into_owned();
@@ -799,15 +864,15 @@ async fn rebuild_include_list() -> Result<(), SmbError> {
         }
     }
 
-    let includes = render_include_list(&share_conf_names);
-    tokio::fs::write(NASTY_SMB_CONF_PATH, &includes).await?;
+    let includes = render_include_list(&config.share_dir, &share_conf_names);
+    tokio::fs::write(&config.include_list, &includes).await?;
     Ok(())
 }
 
 /// Build the contents of `smb.nasty.conf`: header comment, engine-managed
 /// global includes (domain, tuning), then one `include =` line per per-share
 /// config file name. Pure so it's testable without a filesystem.
-fn render_include_list(share_conf_names: &[String]) -> String {
+fn render_include_list(share_dir: &Path, share_conf_names: &[String]) -> String {
     let mut includes = String::from("# Managed by NASty — do not edit manually\n");
     includes.push_str("# Per-share configs in /etc/samba/nasty.d/\n\n");
 
@@ -819,16 +884,17 @@ fn render_include_list(share_conf_names: &[String]) -> String {
     // Include engine-managed performance tuning (thread counts, timeouts, etc)
     includes.push_str("include = /etc/samba/nasty-tuning.conf\n\n");
 
+    let share_dir = share_dir.display();
     for name in share_conf_names {
-        includes.push_str(&format!("include = {NASTY_SMB_SHARE_DIR}/{name}\n"));
+        includes.push_str(&format!("include = {share_dir}/{name}\n"));
     }
 
     includes
 }
 
 /// Path to the per-share SMB config file.
-fn share_conf_path(id: &str) -> String {
-    format!("{NASTY_SMB_SHARE_DIR}/{id}.conf")
+fn share_conf_path(config: &SmbConfig, id: &str) -> PathBuf {
+    config.share_dir.join(format!("{id}.conf"))
 }
 
 /// Build the `_adisk._tcp` Avahi service-group XML for the given Time Machine
@@ -879,8 +945,11 @@ fn xml_escape(s: &str) -> String {
 /// service file listing every enabled Time Machine share, or remove it when
 /// there are none. Best-effort — discovery is a convenience, not correctness,
 /// so failures are logged, not propagated.
-async fn sync_timemachine_avahi() {
-    let shares: Vec<SmbShare> = state_dir().load_all().await;
+async fn sync_timemachine_avahi(config: &SmbConfig) {
+    let Some(avahi_path) = config.avahi_service.as_deref() else {
+        return;
+    };
+    let shares: Vec<SmbShare> = config.state.load_all().await;
     let names: Vec<String> = shares
         .into_iter()
         .filter(|s| s.enabled && s.time_machine)
@@ -889,22 +958,25 @@ async fn sync_timemachine_avahi() {
 
     match build_timemachine_avahi_xml(&names) {
         Some(xml) => {
-            if let Some(parent) = Path::new(NASTY_TIMEMACHINE_AVAHI_PATH).parent()
+            if let Some(parent) = Path::new(avahi_path).parent()
                 && let Err(e) = tokio::fs::create_dir_all(parent).await
             {
                 tracing::warn!("Time Machine: could not ensure {}: {e}", parent.display());
                 return;
             }
-            if let Err(e) = tokio::fs::write(NASTY_TIMEMACHINE_AVAHI_PATH, &xml).await {
+            if let Err(e) = tokio::fs::write(avahi_path, &xml).await {
                 tracing::warn!("Time Machine: could not write Avahi service file: {e}");
                 return;
             }
         }
         None => {
-            if let Err(e) = tokio::fs::remove_file(NASTY_TIMEMACHINE_AVAHI_PATH).await
+            if let Err(e) = tokio::fs::remove_file(avahi_path).await
                 && e.kind() != std::io::ErrorKind::NotFound
             {
-                tracing::warn!("Time Machine: could not remove Avahi service file: {e}");
+                tracing::warn!(
+                    "Time Machine: could not remove Avahi service file {}: {e}",
+                    avahi_path.display()
+                );
             }
         }
     }
@@ -1683,7 +1755,8 @@ mod tests {
 
     #[test]
     fn include_list_puts_domain_conf_first() {
-        let rendered = render_include_list(&["abc.conf".to_string()]);
+        let rendered =
+            render_include_list(Path::new(NASTY_SMB_SHARE_DIR), &["abc.conf".to_string()]);
         let domain_pos = rendered
             .find("include = /etc/samba/nasty-domain.conf")
             .expect("domain include present");
@@ -1769,5 +1842,175 @@ mod tests {
         assert!(xml.contains("sys=waMa=0,adVF=0x100"));
         assert!(xml.contains("dk0=adVN=TimeMachine,adVF=0x82"));
         assert!(xml.contains("dk1=adVN=Backups,adVF=0x82"));
+    }
+
+    // ── delete with the protocol stopped (#19) ─────────────────────
+
+    fn scratch_config() -> SmbConfig {
+        let root = std::env::temp_dir().join(format!("nasty-smb-delete-{}", Uuid::new_v4()));
+        SmbConfig {
+            state: StateDir::new(root.join("state")),
+            share_dir: root.join("nasty.d"),
+            include_list: root.join("smb.nasty.conf"),
+            avahi_service: None,
+        }
+    }
+
+    async fn seed_share(config: &SmbConfig, id: &str, name: &str) -> SmbShare {
+        let share = SmbShare {
+            id: id.to_string(),
+            name: name.to_string(),
+            path: format!("/fs/pool/{name}"),
+            comment: None,
+            read_only: false,
+            browseable: true,
+            guest_ok: false,
+            valid_users: Vec::new(),
+            extra_params: HashMap::new(),
+            time_machine: false,
+            time_machine_max_size_gib: None,
+            enabled: true,
+        };
+        config.state.save(&share.id, &share).await.unwrap();
+        write_share_conf(config, &share).await.unwrap();
+        rebuild_include_list(config).await.unwrap();
+        share
+    }
+
+    async fn include_list(config: &SmbConfig) -> String {
+        tokio::fs::read_to_string(&config.include_list)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn deleting_a_share_with_smb_disabled_skips_the_reload_but_persists() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me", "docs").await;
+        seed_share(&config, "keep-me", "kept").await;
+
+        let reloads = std::cell::Cell::new(0);
+        SmbService::new()
+            .delete_in(
+                &config,
+                DeleteSmbShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async {
+                    reloads.set(reloads.get() + 1);
+                    Ok(())
+                },
+            )
+            .await
+            .expect("deleting a share must not depend on the SMB service running");
+
+        assert_eq!(
+            reloads.get(),
+            0,
+            "a disabled protocol has nothing to reload"
+        );
+        assert!(
+            config.state.load::<SmbShare>("delete-me").await.is_none(),
+            "the share must be gone from persisted state"
+        );
+        assert!(
+            !share_conf_path(&config, "delete-me").exists(),
+            "the per-share Samba section must be gone"
+        );
+        let includes = include_list(&config).await;
+        assert!(!includes.contains("delete-me"), "{includes}");
+        assert!(includes.contains("keep-me.conf"), "{includes}");
+    }
+
+    #[tokio::test]
+    async fn enabling_smb_after_a_deferred_delete_does_not_restore_the_section() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me", "docs").await;
+        SmbService::new()
+            .delete_in(
+                &config,
+                DeleteSmbShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async { Ok(()) },
+            )
+            .await
+            .unwrap();
+
+        // What `ensure_config_scaffolding` does when SMB is next enabled: it
+        // rebuilds the include chain from the per-share files still on disk.
+        rebuild_include_list(&config).await.unwrap();
+        let includes = include_list(&config).await;
+        assert!(
+            !includes.contains("delete-me"),
+            "enabling SMB must not resurrect the deleted share section: {includes}"
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_share_with_smb_enabled_still_reloads() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me", "docs").await;
+
+        let reloads = std::cell::Cell::new(0);
+        SmbService::new()
+            .delete_in(
+                &config,
+                DeleteSmbShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Apply,
+                || async {
+                    reloads.set(reloads.get() + 1);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(reloads.get(), 1, "an enabled protocol must still reload");
+        assert!(config.state.load::<SmbShare>("delete-me").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_failed_reload_with_smb_enabled_is_still_reported() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me", "docs").await;
+
+        let result = SmbService::new()
+            .delete_in(
+                &config,
+                DeleteSmbShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Apply,
+                || async { Err(SmbError::ReloadFailed("smbcontrol failed".into())) },
+            )
+            .await;
+        assert!(matches!(result, Err(SmbError::ReloadFailed(_))));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_missing_smb_share_is_not_found_not_an_internal_error() {
+        let config = scratch_config();
+        let reloads = std::cell::Cell::new(0);
+        let result = SmbService::new()
+            .delete_in(
+                &config,
+                DeleteSmbShareRequest {
+                    id: "never-existed".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async {
+                    reloads.set(reloads.get() + 1);
+                    Ok(())
+                },
+            )
+            .await;
+
+        assert!(matches!(result, Err(SmbError::NotFound(id)) if id == "never-existed"));
+        assert_eq!(reloads.get(), 0);
     }
 }

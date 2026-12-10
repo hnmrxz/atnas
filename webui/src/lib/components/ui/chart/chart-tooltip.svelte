@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cn, type WithElementRef, type WithoutChildren } from "$lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
-	import { getPayloadConfigFromPayload, getTooltipLabelValue, useChart, type TooltipPayload } from "./chart-utils.js";
+	import { formatTooltipValue, getPayloadConfigFromPayload, getTooltipLabelValue, useChart, type TooltipPayload } from "./chart-utils.js";
 	import { getChartContext, Tooltip as TooltipPrimitive } from "layerchart";
 	import type { Snippet } from "svelte";
 
@@ -140,7 +140,7 @@
 							</div>
 							{#if item.value !== undefined}
 								<span class="text-foreground font-mono font-medium tabular-nums">
-									{item.value.toLocaleString()}
+									{formatTooltipValue(item.value)}
 								</span>
 							{/if}
 						</div>

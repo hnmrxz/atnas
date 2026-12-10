@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { i18n } from '$lib/i18n/i18n.svelte';
+
 	// Each ring starts spinning from a random angle so they don't all begin aligned.
 	function makeRing(size: number, color: string, head: string, glow: string, dur: number, cw: boolean, dot: number, trail: number) {
 		const startDeg = Math.floor(Math.random() * 360);
@@ -61,5 +63,5 @@
 		<!-- Static base ring -->
 		<div class="absolute rounded-full" style="width: {ring.size}px; height: {ring.size}px; border: 1px solid {ring.border};"></div>
 	{/each}
-	<span class="text-sm text-muted-foreground animate-[pulse_3s_ease-in-out_infinite]">Reconnecting...</span>
+	<span class="text-sm text-muted-foreground animate-[pulse_3s_ease-in-out_infinite]">{i18n.t('components.reconnectSpinner.reconnecting')}</span>
 </div>

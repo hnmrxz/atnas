@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nasty_common::{HasId, StateDir};
 use schemars::JsonSchema;
@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::{info, warn};
 use uuid::Uuid;
+
+use crate::LiveConfig;
 
 const NASTY_EXPORTS_DIR: &str = "/etc/exports.d";
 const STATE_DIR: &str = "/var/lib/nasty/shares/nfs";
@@ -142,6 +144,25 @@ fn state_dir() -> StateDir {
     StateDir::new(STATE_DIR)
 }
 
+/// Every on-disk location an NFS share mutation touches.
+///
+/// Production uses [`NfsConfig::system`]. Unit tests point the same paths at a
+/// scratch tree so a delete can be exercised without writing `/etc` or
+/// `/var/lib` and without a running nfs-server.
+struct NfsConfig {
+    state: StateDir,
+    exports_dir: PathBuf,
+}
+
+impl NfsConfig {
+    fn system() -> Self {
+        Self {
+            state: state_dir(),
+            exports_dir: PathBuf::from(NASTY_EXPORTS_DIR),
+        }
+    }
+}
+
 pub struct NfsService;
 
 impl Default for NfsService {
@@ -208,8 +229,9 @@ impl NfsService {
             enabled: req.enabled.unwrap_or(true),
         };
 
+        let config = NfsConfig::system();
         state_dir().save(&share.id, &share).await?;
-        write_export_file(&share).await?;
+        write_export_file(&config, &share).await?;
         reload_exports().await?;
 
         info!("Created NFS share '{}' for {}", share.id, share.path);
@@ -236,24 +258,60 @@ impl NfsService {
             share.enabled = enabled;
         }
 
+        let config = NfsConfig::system();
         state_dir().save(&share.id, &share).await?;
-        write_export_file(&share).await?;
+        write_export_file(&config, &share).await?;
         reload_exports().await?;
 
         info!("Updated NFS share '{}'", share.id);
         Ok(share)
     }
 
-    /// Delete an NFS share
-    pub async fn delete(&self, req: DeleteNfsShareRequest) -> Result<(), NfsError> {
-        let _: NfsShare = state_dir()
+    /// Delete an NFS share definition.
+    ///
+    /// An export definition is data; nfs-server is the service. With
+    /// [`LiveConfig::Deferred`] (protocol disabled) the export file and state
+    /// are removed, the `exportfs` reload is skipped because there is no nfsd
+    /// to reload, and nfs-server reads `/etc/exports.d` from scratch when it
+    /// is next started — so the deleted export cannot come back.
+    pub async fn delete(
+        &self,
+        req: DeleteNfsShareRequest,
+        live: LiveConfig,
+    ) -> Result<(), NfsError> {
+        self.delete_in(&NfsConfig::system(), req, live, reload_exports)
+            .await
+    }
+
+    async fn delete_in<F, Fut>(
+        &self,
+        config: &NfsConfig,
+        req: DeleteNfsShareRequest,
+        live: LiveConfig,
+        reload: F,
+    ) -> Result<(), NfsError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<(), NfsError>>,
+    {
+        let _: NfsShare = config
+            .state
             .load(&req.id)
             .await
             .ok_or_else(|| NfsError::NotFound(req.id.clone()))?;
 
-        state_dir().remove(&req.id).await?;
-        remove_export_file(&req.id).await;
-        reload_exports().await?;
+        config.state.remove(&req.id).await?;
+        remove_export_file(config, &req.id).await;
+        if live.is_deferred() {
+            info!(
+                "NFS protocol disabled — removed share '{}' from persisted config without \
+                 reloading exports; the next NFS enable reads /etc/exports.d, which no longer \
+                 contains it",
+                req.id
+            );
+        } else {
+            reload().await?;
+        }
 
         info!("Deleted NFS share '{}'", req.id);
         Ok(())
@@ -296,10 +354,10 @@ fn render_export_file(share: &NfsShare) -> Result<String, NfsError> {
     ))
 }
 
-async fn write_export_file(share: &NfsShare) -> Result<(), NfsError> {
-    tokio::fs::create_dir_all(NASTY_EXPORTS_DIR).await?;
+async fn write_export_file(config: &NfsConfig, share: &NfsShare) -> Result<(), NfsError> {
+    tokio::fs::create_dir_all(&config.exports_dir).await?;
 
-    let path = export_file_path(&share.id);
+    let path = export_file_path(config, &share.id);
 
     if !share.enabled || !Path::new(&share.path).exists() {
         // Disabled or stale — remove the file if it exists
@@ -313,18 +371,18 @@ async fn write_export_file(share: &NfsShare) -> Result<(), NfsError> {
 }
 
 /// Remove the export file for a share.
-async fn remove_export_file(id: &str) {
-    let path = export_file_path(id);
+async fn remove_export_file(config: &NfsConfig, id: &str) {
+    let path = export_file_path(config, id);
     if let Err(e) = tokio::fs::remove_file(&path).await
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        warn!("Failed to remove export file {path}: {e}");
+        warn!("Failed to remove export file {}: {e}", path.display());
     }
 }
 
 /// Path to the per-share export file.
-fn export_file_path(id: &str) -> String {
-    format!("{NASTY_EXPORTS_DIR}/nasty-{id}.exports")
+fn export_file_path(config: &NfsConfig, id: &str) -> PathBuf {
+    config.exports_dir.join(format!("nasty-{id}.exports"))
 }
 
 /// Derive a stable numeric fsid (1–2^31) from a share ID string.
@@ -482,5 +540,133 @@ mod tests {
     fn render_export_file_rejects_bad_client_options() {
         let share = share_with(vec![client("10.0.0.1", "rw;evil")]);
         assert!(render_export_file(&share).is_err());
+    }
+
+    // ── delete with the protocol stopped (#19) ─────────────────────
+
+    fn scratch_config() -> NfsConfig {
+        let root = std::env::temp_dir().join(format!("nasty-nfs-delete-{}", Uuid::new_v4()));
+        NfsConfig {
+            state: StateDir::new(root.join("state")),
+            exports_dir: root.join("exports.d"),
+        }
+    }
+
+    async fn seed_share(config: &NfsConfig, id: &str) -> NfsShare {
+        let data = std::env::temp_dir().join(format!("nasty-nfs-data-{}", Uuid::new_v4()));
+        tokio::fs::create_dir_all(&data).await.unwrap();
+        let share = NfsShare {
+            id: id.to_string(),
+            path: data.to_string_lossy().into_owned(),
+            comment: None,
+            clients: vec![client("10.0.0.1", "rw")],
+            enabled: true,
+        };
+        config.state.save(&share.id, &share).await.unwrap();
+        write_export_file(config, &share).await.unwrap();
+        share
+    }
+
+    #[tokio::test]
+    async fn deleting_an_export_with_nfs_disabled_skips_the_reload_but_persists() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me").await;
+        seed_share(&config, "keep-me").await;
+
+        let reloads = std::cell::Cell::new(0);
+        NfsService::new()
+            .delete_in(
+                &config,
+                DeleteNfsShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async {
+                    reloads.set(reloads.get() + 1);
+                    Ok(())
+                },
+            )
+            .await
+            .expect("deleting an export must not depend on nfs-server running");
+
+        assert_eq!(
+            reloads.get(),
+            0,
+            "a disabled protocol has nothing to reload"
+        );
+        assert!(config.state.load::<NfsShare>("delete-me").await.is_none());
+        assert!(
+            !export_file_path(&config, "delete-me").exists(),
+            "the export section must be gone from /etc/exports.d"
+        );
+        assert!(export_file_path(&config, "keep-me").exists());
+    }
+
+    #[tokio::test]
+    async fn enabling_nfs_after_a_deferred_delete_does_not_recreate_the_export() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me").await;
+        NfsService::new()
+            .delete_in(
+                &config,
+                DeleteNfsShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async { Ok(()) },
+            )
+            .await
+            .unwrap();
+
+        // nfs-server re-reads /etc/exports.d every time it starts; the deleted
+        // share's file is already gone, so a fresh enable cannot recreate it.
+        let mut entries = tokio::fs::read_dir(&config.exports_dir).await.unwrap();
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            assert!(!name.contains("delete-me"), "stale export file: {name}");
+        }
+        assert!(!export_file_path(&config, "delete-me").exists());
+    }
+
+    #[tokio::test]
+    async fn deleting_an_export_with_nfs_enabled_still_reloads() {
+        let config = scratch_config();
+        seed_share(&config, "delete-me").await;
+
+        let reloads = std::cell::Cell::new(0);
+        NfsService::new()
+            .delete_in(
+                &config,
+                DeleteNfsShareRequest {
+                    id: "delete-me".to_string(),
+                },
+                LiveConfig::Apply,
+                || async {
+                    reloads.set(reloads.get() + 1);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(reloads.get(), 1, "an enabled protocol must still reload");
+        assert!(config.state.load::<NfsShare>("delete-me").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_missing_export_is_not_found_not_an_internal_error() {
+        let config = scratch_config();
+        let result = NfsService::new()
+            .delete_in(
+                &config,
+                DeleteNfsShareRequest {
+                    id: "never-existed".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async { Ok(()) },
+            )
+            .await;
+
+        assert!(matches!(result, Err(NfsError::NotFound(id)) if id == "never-existed"));
     }
 }

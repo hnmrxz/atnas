@@ -1,4 +1,5 @@
 import { getContext, setContext, type Component } from "svelte";
+import { formatNumber } from "$lib/format";
 
 export const THEMES = { light: "", dark: ".dark" } as const;
 
@@ -67,10 +68,22 @@ export function getTooltipLabelValue(
 	return getPayloadConfigFromPayload(config, item, key)?.label ?? item.label;
 }
 
+/**
+ * A tooltip value in the operator's language.
+ *
+ * The primitive used to call `value.toLocaleString()`, which follows the
+ * *browser* language: a Chinese UI on an English browser kept printing English
+ * separators, and a date value was rendered in the browser's zone and style.
+ * Numbers go through `formatNumber`, which resolves `i18n.locale` at call time
+ * (never at import), so switching language re-renders the tooltip.
+ */
+export function formatTooltipValue(value: unknown): string {
+	return typeof value === "number" ? formatNumber(value) : `${value}`;
+}
+
 type ChartContextValue = {
 	config: ChartConfig;
 };
-
 const chartContextKey = Symbol("chart-context");
 
 export function setChartContext(value: ChartContextValue) {

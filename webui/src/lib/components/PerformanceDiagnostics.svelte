@@ -4,6 +4,7 @@
 	import { hasRootEquivalentAccess } from '$lib/access';
 	import type { AuthMe } from '$lib/types';
 	import { buildDiagnosticExport, clearClientTimings, resumeDiagnosticCapture, type DiagnosticReport } from '$lib/performance-diagnostics';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	let allowed = $state(false);
 	let busy = $state(false);
 	let error = $state('');
@@ -41,7 +42,7 @@
 				preview = buildDiagnosticExport(report);
 				expanded = true;
 			}
-		} catch { error = 'Could not collect diagnostics. Try again when the engine is responsive.'; }
+		} catch { error = i18n.t('components.performanceDiagnostics.collectFailed'); }
 		finally { busy = false; }
 	}
 	function download() {
@@ -50,32 +51,36 @@
 		const link = document.createElement('a'); link.href = url; link.download = 'nasty-performance-report.json'; link.click();
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
+	/** `active` / `inactive` are copy; the neighbouring counters are data. */
+	function captureState(active: boolean): string {
+		return i18n.t(active ? 'components.performanceDiagnostics.active' : 'components.performanceDiagnostics.inactive');
+	}
 </script>
 
 {#if allowed}
 <section class="mb-6 rounded-lg border border-border p-4 space-y-3">
-	<h2 class="text-lg font-semibold">Performance diagnostics</h2>
-	<p class="text-sm text-muted-foreground">Bounded timing history stays on this NAS and in this browser. Detailed capture adds subprocess and filesystem-stage timings for 15 minutes. No additional filesystem scans or automatic uploads.</p>
-	<p class="text-sm text-muted-foreground">Reports exclude raw logs, paths, filenames, credentials, usernames, addresses, serial numbers, and command arguments/output. Bucketed system and pool sizes still reveal some workload characteristics. Review before sharing.</p>
-	<p class="text-sm text-muted-foreground">Opt-in reboot capture writes a checkpoint to the OS disk every 5 seconds for 30 minutes, retaining at most 3 engine sessions for 24 hours. It captures engine boot phases, not firmware/kernel boot or maintenance mode. Sudden interruption may lose the last interval. Stop capture retains history; Clear history stops capture and deletes it.</p>
+	<h2 class="text-lg font-semibold">{i18n.t('components.performanceDiagnostics.title')}</h2>
+	<p class="text-sm text-muted-foreground">{i18n.t('components.performanceDiagnostics.intro')}</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('components.performanceDiagnostics.privacyIntro')}</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('components.performanceDiagnostics.rebootIntro')}</p>
 	<div class="flex flex-wrap gap-2">
-		<button class="rounded border px-3 py-2 text-sm" disabled={busy || rebootCapture} onclick={() => action('system.diagnostics.capture', { enabled: !detailed })}>{detailed ? 'Stop detailed capture' : 'Capture details for 15 minutes'}</button>
-		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.capture_reboot', { enabled: !rebootCapture })}>{rebootCapture ? 'Stop reboot capture' : 'Capture across reboot for 30 minutes'}</button>
-		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.report')}>Preview report</button>
-		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.clear')}>Clear history</button>
+		<button class="rounded border px-3 py-2 text-sm" disabled={busy || rebootCapture} onclick={() => action('system.diagnostics.capture', { enabled: !detailed })}>{detailed ? i18n.t('components.performanceDiagnostics.stopDetailed') : i18n.t('components.performanceDiagnostics.startDetailed')}</button>
+		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.capture_reboot', { enabled: !rebootCapture })}>{rebootCapture ? i18n.t('components.performanceDiagnostics.stopReboot') : i18n.t('components.performanceDiagnostics.startReboot')}</button>
+		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.report')}>{i18n.t('components.performanceDiagnostics.previewReport')}</button>
+		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.clear')}>{i18n.t('components.performanceDiagnostics.clearHistory')}</button>
 	</div>
 	{#if error}<p role="alert" class="text-sm text-red-400">{error}</p>{/if}
 	{#if preview}
-		<p class="text-sm">{preview.backend_timings.length} backend timings; {preview.client_timings.length} browser timings; {preview.dropped_records} evicted records. Detailed capture {preview.detailed_capture ? 'active' : 'inactive'} at preview time.</p>
-		<p class="text-sm">{preview.persistent_capture.previous_sessions.length} previous engine sessions retained. Reboot capture {preview.persistent_capture.active ? 'active' : 'inactive'} at preview time.</p>
-		{#if preview.persistent_capture.checkpoint_failed}<p role="alert" class="text-sm text-red-400">The last OS-disk checkpoint failed. Retained history may be incomplete after restart.</p>{/if}
-		<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr><th class="text-left">Operation / stage</th><th>Count</th><th>Total ms</th><th>Max ms</th><th>p95 ms</th></tr></thead><tbody>
+		<p class="text-sm">{i18n.t('components.performanceDiagnostics.summary', { backends: preview.backend_timings.length, browser: preview.client_timings.length, dropped: preview.dropped_records, state: captureState(preview.detailed_capture) })}</p>
+		<p class="text-sm">{i18n.t('components.performanceDiagnostics.sessions', { sessions: preview.persistent_capture.previous_sessions.length, state: captureState(preview.persistent_capture.active) })}</p>
+		{#if preview.persistent_capture.checkpoint_failed}<p role="alert" class="text-sm text-red-400">{i18n.t('components.performanceDiagnostics.checkpointFailed')}</p>{/if}
+		<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr><th class="text-left">{i18n.t('components.performanceDiagnostics.tableOperation')}</th><th>{i18n.t('components.performanceDiagnostics.tableCount')}</th><th>{i18n.t('components.performanceDiagnostics.tableTotal')}</th><th>{i18n.t('components.performanceDiagnostics.tableMax')}</th><th>{i18n.t('components.performanceDiagnostics.tableP95')}</th></tr></thead><tbody>
 		{#each preview.summary.slice(0, 10) as row}<tr><td>{row.operation_stage}</td><td class="text-center">{row.count}</td><td class="text-center">{row.total_ms}</td><td class="text-center">{row.max_ms}</td><td class="text-center">{row.p95_ms}</td></tr>{/each}
 		</tbody></table></div>
-		<p class="text-sm text-muted-foreground">Stage totals overlap with backend totals; do not add them together. A browser timeout does not cancel server work. Late responses are included when this browser receives them.</p>
-		<details bind:open={expanded}><summary class="cursor-pointer text-sm">Review complete report</summary><pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(preview, null, 2)}</pre></details>
-		<button class="rounded border px-3 py-2 text-sm" onclick={download}>Download reviewed JSON report</button>
-		<p class="text-sm text-muted-foreground">Nothing is sent to ATNAS developers. Attach this file yourself if you choose to share it. Browser history is lost on reload. Engine history survives restart only when reboot capture is enabled.</p>
+		<p class="text-sm text-muted-foreground">{i18n.t('components.performanceDiagnostics.stageNote')}</p>
+		<details bind:open={expanded}><summary class="cursor-pointer text-sm">{i18n.t('components.performanceDiagnostics.reviewReport')}</summary><pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(preview, null, 2)}</pre></details>
+		<button class="rounded border px-3 py-2 text-sm" onclick={download}>{i18n.t('components.performanceDiagnostics.download')}</button>
+		<p class="text-sm text-muted-foreground">{i18n.t('components.performanceDiagnostics.privacyNote')}</p>
 	{/if}
 </section>
 {/if}

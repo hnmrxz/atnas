@@ -616,6 +616,24 @@ fn session_is_scoped(session: &Session) -> bool {
     session.filesystem.is_some() || session.owner.is_some()
 }
 
+/// Whether a share delete should reconcile the protocol's live configuration
+/// or only its persisted state.
+///
+/// A share definition is data; the protocol is a service. Deleting a share
+/// must not be refused just because that service is stopped (#19): a disabled
+/// protocol has nothing to reload, so the delete persists the change and the
+/// next enable regenerates the protocol's config from that state.
+async fn live_config_for(
+    state: &AppState,
+    proto: nasty_system::protocol::Protocol,
+) -> nasty_sharing::LiveConfig {
+    if state.protocols.is_enabled(proto).await {
+        nasty_sharing::LiveConfig::Apply
+    } else {
+        nasty_sharing::LiveConfig::Deferred
+    }
+}
+
 fn smb_extra_params_require_admin(
     existing: Option<&std::collections::HashMap<String, String>>,
     requested: Option<&std::collections::HashMap<String, String>>,
@@ -757,11 +775,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
             }
         }
         "share.nfs.delete" => {
-            if let Some(r) =
-                require_protocol(state, req, nasty_system::protocol::Protocol::Nfs).await
-            {
-                return Some(r);
-            }
+            let live = live_config_for(state, nasty_system::protocol::Protocol::Nfs).await;
             match parse_params::<nasty_sharing::nfs::DeleteNfsShareRequest>(req) {
                 Ok(p) => {
                     let share = match state.nfs.get(&p.id).await {
@@ -771,7 +785,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
                     if let Err(error) = authorize_path_source(state, session, &share.path).await {
                         return Some(err(req, error));
                     }
-                    match state.nfs.delete(p).await {
+                    match state.nfs.delete(p, live).await {
                         Ok(()) => ok(req, "ok"),
                         Err(e) => err(req, e),
                     }
@@ -877,11 +891,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
             }
         }
         "share.smb.delete" => {
-            if let Some(r) =
-                require_protocol(state, req, nasty_system::protocol::Protocol::Smb).await
-            {
-                return Some(r);
-            }
+            let live = live_config_for(state, nasty_system::protocol::Protocol::Smb).await;
             match parse_params::<nasty_sharing::smb::DeleteSmbShareRequest>(req) {
                 Ok(p) => {
                     let share = match state.smb.get(&p.id).await {
@@ -891,7 +901,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
                     if let Err(error) = authorize_path_source(state, session, &share.path).await {
                         return Some(err(req, error));
                     }
-                    match state.smb.delete(p).await {
+                    match state.smb.delete(p, live).await {
                         Ok(()) => ok(req, "ok"),
                         Err(e) => err(req, e),
                     }
@@ -996,18 +1006,14 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
             }
         }
         "share.iscsi.delete" => {
-            if let Some(r) =
-                require_protocol(state, req, nasty_system::protocol::Protocol::Iscsi).await
-            {
-                return Some(r);
-            }
+            let live = live_config_for(state, nasty_system::protocol::Protocol::Iscsi).await;
             match parse_params::<nasty_sharing::iscsi::DeleteTargetRequest>(req) {
                 Ok(p) => {
                     if let Err(response) = authorized_iscsi_target(req, state, session, &p.id).await
                     {
                         return Some(response);
                     }
-                    match state.iscsi.delete(p).await {
+                    match state.iscsi.delete(p, live).await {
                         Ok(()) => ok(req, "ok"),
                         Err(e) => err(req, e),
                     }
@@ -1378,11 +1384,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
             }
         }
         "share.nvmeof.delete" => {
-            if let Some(r) =
-                require_protocol(state, req, nasty_system::protocol::Protocol::Nvmeof).await
-            {
-                return Some(r);
-            }
+            let live = live_config_for(state, nasty_system::protocol::Protocol::Nvmeof).await;
             match parse_params::<nasty_sharing::nvmeof::DeleteSubsystemRequest>(req) {
                 Ok(p) => {
                     if let Err(response) =
@@ -1390,7 +1392,7 @@ async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Opti
                     {
                         return Some(response);
                     }
-                    match state.nvmeof.delete(p).await {
+                    match state.nvmeof.delete(p, live).await {
                         Ok(()) => ok(req, "ok"),
                         Err(e) => err(req, e),
                     }

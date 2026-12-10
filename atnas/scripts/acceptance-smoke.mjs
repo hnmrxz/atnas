@@ -162,6 +162,36 @@ try {
 		check('the share kept browseable=false', mine.browseable === false, `${mine.browseable}`);
 	}
 
+	// --- issue #19 regression: deleting must work while the protocol is DISABLED ---
+	//
+	// Before the fix this returned 500 "SMB protocol is not enabled — enable it first",
+	// which made the most natural cleanup order (disable the protocol, then tidy up)
+	// the one order that fails. The delete now persists the change and the protocol
+	// rebuilds its config on next enable, so this asserts the trap stays closed.
+	{
+		const disabled = await rpc('service.protocol.disable', { name: PROTOCOL });
+		const second = `atnas-acceptance-del-${Date.now().toString(36)}`;
+		const c2 = await rpc('share.smb.create', { name: second, path: FS_PATH });
+		void c2;
+		// Re-enable just long enough to create, then disable and delete.
+		await rpc('service.protocol.enable', { name: PROTOCOL });
+		await new Promise((r) => setTimeout(r, 800));
+		const created2 = await rpc('share.smb.create', { name: second, path: FS_PATH });
+		const id2 = (asArray((await rpc('share.smb.list')).body).find((s) => s.name === second) ?? {}).id;
+		await rpc('service.protocol.disable', { name: PROTOCOL });
+		await new Promise((r) => setTimeout(r, 500));
+		const delDisabled = await rpc('share.smb.delete', { id: id2 });
+		check(
+			'issue #19: deleting a share works while its protocol is disabled',
+			delDisabled.status >= 200 && delDisabled.status < 300,
+			`HTTP ${delDisabled.status} ${JSON.stringify(delDisabled.body).slice(0, 160)}`
+		);
+		const stillThere = asArray((await rpc('share.smb.list')).body).some((s) => s.name === second);
+		check('issue #19: the disabled-protocol delete actually removed it', !stillThere);
+		void disabled;
+		void created2;
+	}
+
 	// --- creating the same name twice is an UPSERT, not a duplicate ---
 	//
 	// Verified on the appliance: the second call returns the SAME id, so the share is

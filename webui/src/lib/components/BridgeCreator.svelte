@@ -4,6 +4,7 @@
 	import type { NetworkState, NetworkConfig, DhcpRelayConfig } from '$lib/types';
 	import DhcpRelayEditor from './DhcpRelayEditor.svelte';
 	import { bridgeIpv4 } from '$lib/network';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
 		networkState: NetworkState | null;
@@ -60,7 +61,7 @@
 					},
 				],
 			};
-			const res = await applyNetworkUpdate(payload, `Bridge ${bridgeName} created`);
+			const res = await applyNetworkUpdate(payload, i18n.t('components.bridgeCreator.createdToast', { name: bridgeName }));
 			if (res !== undefined) {
 				const created = bridgeName;
 				bridgeName = 'br0';
@@ -80,32 +81,32 @@
 </script>
 
 <div class="rounded-lg border border-border bg-secondary/20 p-4 space-y-3">
-	<div class="text-sm font-medium">Create Bridge Interface</div>
-	<p class="text-xs text-muted-foreground">A virtual switch for VMs to share the host's network. Members are optional — leave empty for a host-internal bridge that VMs attach to via veth pairs, or add a physical interface to bridge VMs onto the LAN.</p>
+	<div class="text-sm font-medium">{i18n.t('components.bridgeCreator.title')}</div>
+	<p class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.blurb')}</p>
 	<div>
-		<label for="bridge-name" class="text-xs text-muted-foreground">Name</label>
+		<label for="bridge-name" class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.name')}</label>
 		<input id="bridge-name" bind:value={bridgeName} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-mono" />
 	</div>
 	<div>
-		<label for="bridge-ip-method" class="text-xs text-muted-foreground">IPv4 configuration</label>
+		<label for="bridge-ip-method" class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.ipv4Config')}</label>
 		<select id="bridge-ip-method" bind:value={ipMethod} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm">
-			<option value="inherit">Inherit from members (no IP when empty)</option>
-			<option value="static">Static address</option>
+			<option value="inherit">{i18n.t('components.bridgeCreator.inherit')}</option>
+			<option value="static">{i18n.t('components.bridgeCreator.static')}</option>
 		</select>
 	</div>
 	{#if ipMethod === 'static'}
 		<div>
-			<label for="bridge-ip-address" class="text-xs text-muted-foreground">IPv4 address / prefix</label>
+			<label for="bridge-ip-address" class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.addressPrefix')}</label>
 			<input id="bridge-ip-address" bind:value={ipAddress} placeholder="10.10.30.1/24" class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-mono" />
 		</div>
 		<div>
-			<label for="bridge-ip-gateway" class="text-xs text-muted-foreground">Host default gateway (optional)</label>
+			<label for="bridge-ip-gateway" class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.gateway')}</label>
 			<input id="bridge-ip-gateway" bind:value={ipGateway} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-mono" />
-			<p class="mt-1 text-xs text-muted-foreground">Leave empty for an internal VM bridge. This is not the gateway advertised to guests.</p>
+			<p class="mt-1 text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.gatewayHint')}</p>
 		</div>
 	{/if}
 	<div>
-		<div class="text-xs text-muted-foreground mb-1">Members (optional)</div>
+		<div class="text-xs text-muted-foreground mb-1">{i18n.t('components.bridgeCreator.members')}</div>
 		{#if networkState}
 			<div class="flex flex-wrap gap-2">
 				{#each networkState.interfaces.filter(i => i.kind === 'physical' || i.kind === 'bond') as iface}
@@ -120,34 +121,34 @@
 	</div>
 	<div>
 		<DhcpRelayEditor bind:value={dhcpRelay} {networkState} {bridgeName} />
-		<label for="bridge-mtu" class="text-xs text-muted-foreground">MTU (optional)</label>
-		<input id="bridge-mtu" type="number" min="68" max="65535" bind:value={bridgeMtu} placeholder="default (1500), 9000 for jumbo frames" class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-mono" />
+		<label for="bridge-mtu" class="text-xs text-muted-foreground">{i18n.t('components.bridgeCreator.mtu')}</label>
+		<input id="bridge-mtu" type="number" min="68" max="65535" bind:value={bridgeMtu} placeholder={i18n.t('components.bridgeCreator.mtuPlaceholder')} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-mono" />
 	</div>
 	<div>
 		<label class="flex items-start gap-2 text-xs">
 			<input type="checkbox" bind:checked={bridgeNoInheritMac} class="mt-0.5" />
 			<span>
-				<span class="text-foreground">Don't inherit member MAC</span>
-				<span class="block text-muted-foreground mt-0.5">By default, the bridge adopts the primary member's MAC so DHCP keeps handing out the same lease across the enslave step. Check this to let NM/the kernel pick a random MAC instead — you'll likely get a new IP.</span>
+				<span class="text-foreground">{i18n.t('components.bridgeCreator.inheritMacLabel')}</span>
+				<span class="block text-muted-foreground mt-0.5">{i18n.t('components.bridgeCreator.inheritMacHelp')}</span>
 			</span>
 		</label>
 	</div>
 	{#if networkState?.mgmt_iface && bridgeMembers.includes(networkState.mgmt_iface)}
 		<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 space-y-1">
-			<div class="font-medium">Heads up — this bridges your management interface</div>
-			<p>You're connected through <span class="font-mono">{networkState.mgmt_iface}</span>. The bridge will adopt its IP and route. After applying, you'll have 30 seconds to keep the change before it auto-rolls back.</p>
+			<div class="font-medium">{i18n.t('components.bridgeCreator.mgmtTitle')}</div>
+			<p>{i18n.t('components.bridgeCreator.mgmtBodyLead')}<span class="font-mono">{networkState.mgmt_iface}</span>{i18n.t('components.bridgeCreator.mgmtBodyTail')}</p>
 			{#if bridgeMembers.length > 1}
-				<p>With multiple members, the bridge will use <span class="font-mono">{networkState.mgmt_iface}</span>'s MAC (the management interface, preferred when it's a member). The other members keep their own MACs as bridge slaves — they're L2-only inside the bridge.</p>
+				<p>{i18n.t('components.bridgeCreator.mgmtMembersLead')}<span class="font-mono">{networkState.mgmt_iface}</span>{i18n.t('components.bridgeCreator.mgmtMembersTail')}</p>
 			{/if}
 			{#if bridgeNoInheritMac}
-				<p class="font-medium">⚠ "Don't inherit member MAC" is checked. Your DHCP server will treat the bridge as a new client and is very likely to hand out a different IP — your session will land on the new IP and you'll need to reconnect there to confirm before the 30-second rollback fires.</p>
+				<p class="font-medium">{i18n.t('components.bridgeCreator.mgmtWarnMac')}</p>
 			{/if}
 		</div>
 	{/if}
 	<div class="flex gap-2">
-		<Button size="sm" onclick={create} disabled={!bridgeName || busy || (ipMethod === 'static' && !ipAddress.trim())}>{busy ? 'Creating…' : 'Create Bridge'}</Button>
+		<Button size="sm" onclick={create} disabled={!bridgeName || busy || (ipMethod === 'static' && !ipAddress.trim())}>{busy ? i18n.t('components.bridgeCreator.creating') : i18n.t('components.bridgeCreator.create')}</Button>
 		{#if onCancel}
-			<Button size="sm" variant="ghost" onclick={onCancel} disabled={busy}>Cancel</Button>
+			<Button size="sm" variant="ghost" onclick={onCancel} disabled={busy}>{i18n.t('common.cancel')}</Button>
 		{/if}
 	</div>
 </div>

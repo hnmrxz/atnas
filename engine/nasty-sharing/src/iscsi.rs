@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nasty_common::secrets::{self, EncryptedBlob};
 use nasty_common::{BlockDeviceMappings, BlockVolumeId, HasId, StateDir};
@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::{info, warn};
 use uuid::Uuid;
+
+use crate::LiveConfig;
 
 const STATE_DIR: &str = "/var/lib/nasty/shares/iscsi";
 const DEFAULT_IQN_PREFIX: &str = "iqn.2137-04.storage.nasty";
@@ -431,6 +433,25 @@ fn state_dir() -> StateDir {
     StateDir::new(STATE_DIR)
 }
 
+/// Every on-disk location an iSCSI target mutation touches.
+///
+/// Production uses [`IscsiConfig::system`]. Unit tests point the state dir and
+/// `saveconfig.json` at a scratch tree so a delete can be exercised without
+/// writing `/var/lib` or `/etc` and without LIO loaded.
+struct IscsiConfig {
+    state: StateDir,
+    saveconfig: PathBuf,
+}
+
+impl IscsiConfig {
+    fn system() -> Self {
+        Self {
+            state: state_dir(),
+            saveconfig: PathBuf::from(SAVECONFIG),
+        }
+    }
+}
+
 /// rtslib lowercases IQNs before looking them up in configfs. Create the
 /// configfs directory with the same spelling so saveconfig can find it.
 pub fn normalize_iqn_prefix(value: &str) -> Result<String, IscsiError> {
@@ -605,9 +626,12 @@ impl IscsiService {
 
     async fn cleanup_failed_create(&self, target_id: &str, error: IscsiError) -> IscsiError {
         if let Err(cleanup_error) = self
-            .delete(DeleteTargetRequest {
-                id: target_id.to_string(),
-            })
+            .delete(
+                DeleteTargetRequest {
+                    id: target_id.to_string(),
+                },
+                LiveConfig::Apply,
+            )
             .await
         {
             return IscsiError::ConfigFs(format!(
@@ -1043,8 +1067,38 @@ impl IscsiService {
         Ok(target.redacted())
     }
 
-    pub async fn delete(&self, req: DeleteTargetRequest) -> Result<(), IscsiError> {
-        let target: IscsiTarget = state_dir()
+    /// Delete a target definition.
+    ///
+    /// A target definition is data; iSCSI (the LIO fabric + target.service) is
+    /// the service. With [`LiveConfig::Deferred`] (protocol disabled) the live
+    /// configfs teardown is already best-effort, and instead of the
+    /// `targetcli saveconfig` rewrite — which needs the fabric loaded — the
+    /// deleted target is removed directly from `saveconfig.json`. That file is
+    /// what `target.service` replays on the next enable, so leaving an entry
+    /// there would either resurrect the target or make the next enable refuse
+    /// the stale saved exports.
+    pub async fn delete(
+        &self,
+        req: DeleteTargetRequest,
+        live: LiveConfig,
+    ) -> Result<(), IscsiError> {
+        self.delete_in(&IscsiConfig::system(), req, live, save_lio_config)
+            .await
+    }
+
+    async fn delete_in<F, Fut>(
+        &self,
+        config: &IscsiConfig,
+        req: DeleteTargetRequest,
+        live: LiveConfig,
+        persist: F,
+    ) -> Result<(), IscsiError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = ()>,
+    {
+        let target: IscsiTarget = config
+            .state
             .load(&req.id)
             .await
             .ok_or_else(|| IscsiError::NotFound(req.id.clone()))?;
@@ -1099,8 +1153,37 @@ impl IscsiService {
             }
         }
 
-        state_dir().remove(&req.id).await?;
-        save_lio_config().await;
+        config.state.remove(&req.id).await?;
+        if live.is_deferred() {
+            let backstores: Vec<String> = target
+                .luns
+                .iter()
+                .map(|lun| lun.backstore_name.clone())
+                .collect();
+            match remove_saved_target(config, &target.iqn, &backstores).await {
+                Ok(true) => info!(
+                    "iSCSI protocol disabled — removed target '{}' from persisted state and \
+                     dropped it from {}; the next iSCSI enable will not restore it",
+                    target.iqn,
+                    config.saveconfig.display()
+                ),
+                Ok(false) => info!(
+                    "iSCSI protocol disabled — removed target '{}' from persisted state; {} had \
+                     no entry for it, so nothing could be replayed on the next enable",
+                    target.iqn,
+                    config.saveconfig.display()
+                ),
+                Err(error) => warn!(
+                    "iSCSI protocol disabled — removed target '{}' from persisted state but could \
+                     not drop its {} entry: {error}; the next iSCSI enable may refuse the stale \
+                     saved exports",
+                    target.iqn,
+                    config.saveconfig.display()
+                ),
+            }
+        } else {
+            persist().await;
+        }
 
         info!("Deleted iSCSI target '{}'", req.id);
         Ok(())
@@ -1955,6 +2038,112 @@ async fn patch_saveconfig(
             .map_err(|e| format!("write {SAVECONFIG}: {e}"))?;
     }
     Ok(())
+}
+
+/// Drop one target — and the storage objects only it referenced — from LIO's
+/// boot-time `saveconfig.json`.
+///
+/// `targetcli saveconfig` is the normal writer, but it needs the LIO configfs
+/// tree, which is absent when iSCSI is disabled across a reboot. Editing the
+/// file directly keeps a delete performed while the protocol is off from being
+/// replayed by `target.service` on the next enable. Returns whether an entry
+/// was actually removed; a missing file or absent target is a no-op.
+async fn remove_saved_target(
+    config: &IscsiConfig,
+    iqn: &str,
+    backstore_names: &[String],
+) -> Result<bool, String> {
+    let path = config.saveconfig.display();
+    let text = match tokio::fs::read_to_string(&config.saveconfig).await {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(format!("read {path}: {error}")),
+    };
+    let mut json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| format!("parse {path}: {error}"))?;
+    if !remove_saved_target_value(&mut json, iqn, backstore_names)? {
+        return Ok(false);
+    }
+    let out = serde_json::to_string_pretty(&json)
+        .map_err(|error| format!("serialize {path}: {error}"))?;
+    tokio::fs::write(&config.saveconfig, out)
+        .await
+        .map_err(|error| format!("write {path}: {error}"))?;
+    Ok(true)
+}
+
+/// Remove a target and its now-unreferenced storage objects from a
+/// `saveconfig.json` document. Pure so the persisted layout is testable.
+fn remove_saved_target_value(
+    json: &mut serde_json::Value,
+    iqn: &str,
+    backstore_names: &[String],
+) -> Result<bool, String> {
+    let targets = json
+        .get_mut("targets")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or_else(|| "saveconfig has no targets array".to_string())?;
+    let Some(position) = targets.iter().position(|target| {
+        target
+            .get("wwn")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|wwn| wwn.eq_ignore_ascii_case(iqn))
+    }) else {
+        return Ok(false);
+    };
+    let removed = targets.remove(position);
+
+    // Storage objects this target exposed, plus the backstores recorded in
+    // NASty state in case the saved TPG already lost the LUN mapping.
+    let mut owned = std::collections::HashSet::new();
+    collect_saved_backstore_names(&removed, &mut owned);
+    owned.extend(backstore_names.iter().cloned());
+
+    // Anything a surviving target still maps must stay.
+    let mut still_referenced = std::collections::HashSet::new();
+    for target in targets.iter() {
+        collect_saved_backstore_names(target, &mut still_referenced);
+    }
+
+    if let Some(objects) = json
+        .get_mut("storage_objects")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        objects.retain(|object| {
+            let name = object
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            !(owned.contains(name) && !still_referenced.contains(name))
+        });
+    }
+    Ok(true)
+}
+
+/// Backstore names a saved target's TPGs reference. targetcli stores each LUN
+/// as `{"storage_object": "/backstores/block/<name>"}`.
+fn collect_saved_backstore_names(
+    target: &serde_json::Value,
+    names: &mut std::collections::HashSet<String>,
+) {
+    let Some(tpgs) = target.get("tpgs").and_then(serde_json::Value::as_array) else {
+        return;
+    };
+    for tpg in tpgs {
+        let Some(luns) = tpg.get("luns").and_then(serde_json::Value::as_array) else {
+            continue;
+        };
+        for lun in luns {
+            if let Some(name) = lun
+                .get("storage_object")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|path| path.rsplit('/').next())
+                .filter(|name| !name.is_empty())
+            {
+                names.insert(name.to_string());
+            }
+        }
+    }
 }
 
 /// Which initiators should see which LUNs of one target, from NASty's state.
@@ -3350,5 +3539,174 @@ mod tests {
     #[test]
     fn planner_rejects_port_zero() {
         assert!(plan_portal_transition(&[], &[p("10.0.0.1", 0)]).is_err());
+    }
+
+    // ── delete with the protocol stopped (#19) ─────────────────────
+
+    fn scratch_config() -> IscsiConfig {
+        let root = std::env::temp_dir().join(format!("nasty-iscsi-delete-{}", Uuid::new_v4()));
+        IscsiConfig {
+            state: StateDir::new(root.join("state")),
+            saveconfig: root.join("saveconfig.json"),
+        }
+    }
+
+    fn saved_json() -> serde_json::Value {
+        serde_json::json!({
+            "storage_objects": [
+                {"name": "backstore-0", "dev": "/dev/loop0", "wwn": "serial-0"},
+                {"name": "other-store", "dev": "/dev/loop1", "wwn": "serial-1"},
+            ],
+            "targets": [
+                {
+                    "wwn": "iqn.test:doomed",
+                    "tpgs": [{
+                        "tag": 1,
+                        "luns": [{"index": 0, "storage_object": "/backstores/block/backstore-0"}],
+                    }],
+                },
+                {
+                    "wwn": "iqn.test:kept",
+                    "tpgs": [{
+                        "tag": 1,
+                        "luns": [{"index": 0, "storage_object": "/backstores/block/other-store"}],
+                    }],
+                },
+            ]
+        })
+    }
+
+    async fn seed_target(config: &IscsiConfig, name: &str) -> IscsiTarget {
+        let mut target = target(name, vec![lun(0, "/dev/loop0", None)]);
+        target.id = format!("id-{name}");
+        config.state.save(&target.id, &target).await.unwrap();
+        target
+    }
+
+    #[tokio::test]
+    async fn deleting_a_target_with_iscsi_disabled_clears_saveconfig_without_targetcli() {
+        let config = scratch_config();
+        let target = seed_target(&config, "doomed").await;
+        tokio::fs::write(
+            &config.saveconfig,
+            serde_json::to_string_pretty(&saved_json()).unwrap(),
+        )
+        .await
+        .unwrap();
+
+        let persists = std::cell::Cell::new(0);
+        IscsiService::new()
+            .delete_in(
+                &config,
+                DeleteTargetRequest {
+                    id: target.id.clone(),
+                },
+                LiveConfig::Deferred,
+                || async {
+                    persists.set(persists.get() + 1);
+                },
+            )
+            .await
+            .expect("deleting a target must not depend on iSCSI running");
+
+        assert_eq!(
+            persists.get(),
+            0,
+            "targetcli cannot persist a stopped fabric"
+        );
+        assert!(config.state.load::<IscsiTarget>(&target.id).await.is_none());
+
+        // The boot-time config the next enable replays must not mention the
+        // deleted target or its backstore — and must keep the surviving pair.
+        let saved: serde_json::Value =
+            serde_json::from_str(&tokio::fs::read_to_string(&config.saveconfig).await.unwrap())
+                .unwrap();
+        let wwns: Vec<&str> = saved["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|target| target["wwn"].as_str())
+            .collect();
+        assert!(!wwns.contains(&"iqn.test:doomed"), "{wwns:?}");
+        assert!(wwns.contains(&"iqn.test:kept"), "{wwns:?}");
+        let stores: Vec<&str> = saved["storage_objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|object| object["name"].as_str())
+            .collect();
+        assert!(!stores.contains(&"backstore-0"), "{stores:?}");
+        assert!(stores.contains(&"other-store"), "{stores:?}");
+    }
+
+    #[tokio::test]
+    async fn deleting_a_target_with_iscsi_enabled_still_persists_via_targetcli() {
+        let config = scratch_config();
+        let target = seed_target(&config, "doomed").await;
+
+        let persists = std::cell::Cell::new(0);
+        IscsiService::new()
+            .delete_in(
+                &config,
+                DeleteTargetRequest {
+                    id: target.id.clone(),
+                },
+                LiveConfig::Apply,
+                || async {
+                    persists.set(persists.get() + 1);
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(persists.get(), 1, "an enabled fabric must still saveconfig");
+        assert!(config.state.load::<IscsiTarget>(&target.id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_missing_target_is_not_found_not_an_internal_error() {
+        let config = scratch_config();
+        let result = IscsiService::new()
+            .delete_in(
+                &config,
+                DeleteTargetRequest {
+                    id: "never-existed".to_string(),
+                },
+                LiveConfig::Deferred,
+                || async {},
+            )
+            .await;
+
+        assert!(matches!(result, Err(IscsiError::NotFound(id)) if id == "never-existed"));
+    }
+
+    #[test]
+    fn remove_saved_target_keeps_backstores_still_mapped_by_another_target() {
+        let mut json = saved_json();
+        // Both targets expose `backstore-0`: removing one must not delete a
+        // storage object the survivor still maps.
+        json["targets"][1]["tpgs"][0]["luns"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "index": 1,
+                "storage_object": "/backstores/block/backstore-0",
+            }));
+
+        assert!(remove_saved_target_value(&mut json, "iqn.test:doomed", &[]).unwrap());
+        let stores: Vec<&str> = json["storage_objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|object| object["name"].as_str())
+            .collect();
+        assert!(stores.contains(&"backstore-0"), "{stores:?}");
+        assert!(stores.contains(&"other-store"), "{stores:?}");
+    }
+
+    #[test]
+    fn remove_saved_target_without_an_entry_is_a_no_op() {
+        let mut json = saved_json();
+        assert!(!remove_saved_target_value(&mut json, "iqn.test:absent", &[]).unwrap());
     }
 }
