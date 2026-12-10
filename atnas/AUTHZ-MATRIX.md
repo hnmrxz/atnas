@@ -14,13 +14,13 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 
 | role | methods |
 |---|---:|
-| `admin` | 142 |
-| `any` | 131 |
-| `operator` | 82 |
-| **total** | **355** |
+| `admin` | 143 |
+| `any` | 142 |
+| `operator` | 93 |
+| **total** | **378** |
 
-- Methods carrying `x-nasty-role`: **355 / 355**
-- Methods carrying `x-nasty-access`: **355 / 355**
+- Methods carrying `x-nasty-role`: **378 / 378**
+- Methods carrying `x-nasty-access`: **378 / 378**
 
 ## The session-scoping gap, measured
 
@@ -34,12 +34,12 @@ descriptions, because the Rust handlers carry that reasoning:
 
 | measurement | count |
 |---|---:|
-| operations whose description mentions "unscoped" | **43** |
-| operations stating exactly "Requires an unscoped session" | **16** |
+| operations whose description mentions "unscoped" | **50** |
+| operations stating exactly "Requires an unscoped session" | **23** |
 | of those, contradicted by the contract (access says role_based) | **0** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
-R2 is therefore **not** to invent 355 new declarations: it is to have
+R2 is therefore **not** to invent 378 new declarations: it is to have
 `registry/openapi.rs` emit the `EndpointAccess` that the dispatcher already
 applies, as `x-nasty-access`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
@@ -51,7 +51,7 @@ side, verifiable by regenerating this file.
 | domain | methods | roles |
 |---|---:|---|
 | `alert` | 5 | admin 3, any 1, operator 1 |
-| `apps` | 46 | admin 14, any 18, operator 14 |
+| `apps` | 49 | admin 15, any 20, operator 14 |
 | `audit` | 2 | admin 1, any 1 |
 | `auth` | 18 | admin 8, any 10 |
 | `backup` | 15 | any 8, operator 7 |
@@ -60,16 +60,20 @@ side, verifiable by regenerating this file.
 | `dc` | 16 | admin 15, any 1 |
 | `device` | 8 | admin 6, any 2 |
 | `domain` | 5 | admin 4, any 1 |
+| `downloads` | 4 | any 1, operator 3 |
 | `firmware` | 5 | admin 2, any 3 |
 | `fs` | 40 | admin 28, any 12 |
 | `guestshare` | 5 | operator 5 |
 | `notifications` | 4 | admin 4 |
+| `scheduler` | 6 | any 2, operator 4 |
 | `service` | 9 | admin 4, any 3, operator 2 |
 | `share` | 33 | admin 2, any 8, operator 23 |
 | `smb` | 9 | any 2, operator 7 |
 | `snapshot` | 5 | admin 1, any 1, operator 3 |
+| `snapshot_files` | 3 | any 2, operator 1 |
+| `snapshot_policy` | 6 | any 3, operator 3 |
 | `subvolume` | 15 | any 6, operator 9 |
-| `system` | 93 | admin 49, any 44 |
+| `system` | 94 | admin 49, any 45 |
 | `telemetry` | 1 | admin 1 |
 | `vm` | 16 | any 5, operator 11 |
 
@@ -135,6 +139,9 @@ _None found by the heuristic._
 | `apps.stats` | `any` | GET | Return live CPU / memory / network / block-IO stats for every NASty-managed app, summed ac |
 | `apps.status` | `any` | GET | Return runtime status of the apps subsystem (enabled flag, Docker running, app count, memo |
 | `apps.stop` | `operator` | POST | Stop a named app (simple container or compose project) without removing it. |
+| `apps.template.get` | `any` | GET | Return one app template by id: its metadata, the raw compose body with `{{placeholder}}` s |
+| `apps.template.install` | `admin` | POST | Create an app from an official template: validate the caller's parameters, render the temp |
+| `apps.template.list` | `any` | GET | List the official app templates shipped with the engine: each one's metadata (localized na |
 | `apps.update` | `operator` | PUT | Update a previously installed simple app in place by re-running the install pipeline again |
 | `audit.list` | `admin` | GET | Return the most recent global audit-log entries (default 200, capped by `limit`), parsed l |
 | `audit.mine` | `any` | POST | Return only the current authenticated user's recent structured audit entries, filtered ser |
@@ -205,6 +212,10 @@ _None found by the heuristic._
 | `domain.leave` | `admin` | POST | Leave the AD domain. With credentials the computer account is removed from AD; with force= |
 | `domain.status` | `any` | GET | Report AD membership: joined state, realm, trust health (wbinfo -t), DC reachability, and  |
 | `domain.user.list` | `admin` | GET | Search domain users by account-name prefix (min 2 chars, capped at 50). Live winbind query |
+| `downloads.cancel` | `operator` | POST | Cancel a queued or downloading job. A queued job is finished immediately; a running transf |
+| `downloads.list` | `any` | GET | List every download known to this engine process, oldest first, with its state (queued / d |
+| `downloads.remove` | `operator` | DELETE | Forget a finished (done / failed / cancelled) download. The downloaded file is left on dis |
+| `downloads.start` | `operator` | POST | Queue an HTTP/HTTPS download into an existing directory inside a mounted filesystem and re |
 | `firmware.available` | `any` | GET | Report whether firmware management is usable on this host (false inside VMs as detected by |
 | `firmware.check` | `admin` | GET | Refresh host-wide LVFS metadata via `fwupdmgr refresh` then return pending firmware update |
 | `firmware.constraints` | `any` | GET | Return a snapshot of system-level blockers on applying firmware updates (today: whether Se |
@@ -259,6 +270,12 @@ _None found by the heuristic._
 | `notifications.config.update` | `admin` | PUT | Replace the on-disk notifications config with the supplied one. Requires an unscoped Admin |
 | `notifications.test` | `admin` | POST | Send a one-shot test message ("NASty Test") through the supplied channel configuration wit |
 | `notifications.test_saved` | `admin` | POST | Send a test message through an already-saved channel, identified by id. Requires an unscop |
+| `scheduler.create` | `operator` | POST | Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is on |
+| `scheduler.delete` | `operator` | DELETE | Delete a scheduled task by id. Its past runs stay in the run history (and in the audit log |
+| `scheduler.list` | `any` | GET | List every scheduled maintenance task with its validated schedule, closed action id, enabl |
+| `scheduler.run` | `operator` | POST | Run a scheduled task immediately, out of band. The task's `next_run` is left alone (this i |
+| `scheduler.runs` | `any` | POST | Recent run history, newest first, with exit status (`success`) and a short output tail (`d |
+| `scheduler.update` | `operator` | PUT | Update one scheduled task by `id`. Only the supplied fields change (`name`, `schedule`, `a |
 | `service.base_names.get` | `any` | GET | Return the configured iSCSI IQN prefix and NVMe-oF NQN prefix used as the base for newly c |
 | `service.base_names.update` | `admin` | PUT | Persist user-supplied iSCSI IQN and/or NVMe-oF NQN base name prefixes so future target/sub |
 | `service.protocol.disable` | `operator` | POST | Disable a protocol or system service. Share protocols require an unscoped Operator; system |
@@ -310,6 +327,15 @@ _None found by the heuristic._
 | `smb.user.delete` | `operator` | DELETE | Remove the user's Samba password entry and delete the Linux system account. Requires the S |
 | `smb.user.list` | `any` | GET | List SMB users by parsing `pdbedit -L` output and filtering to UIDs ≥ 3000. |
 | `smb.user.set_password` | `operator` | PUT | Change an existing SMB user's Samba password. Requires the SMB protocol and an unscoped Op |
+| `snapshot_files.list` | `any` | GET | List a directory inside a snapshot as if it were live. Entries use the same shape as the f |
+| `snapshot_files.restore` | `operator` | POST | Copy one file or directory out of a snapshot into the live filesystem as a background job. |
+| `snapshot_files.restore.status` | `any` | GET | Running and recently finished snapshot restores for this filesystem. Only the session that |
+| `snapshot_policy.apply` | `operator` | POST | Run the saved retention policy now. Destructive: it deletes the snapshots the plan lists.  |
+| `snapshot_policy.delete` | `operator` | DELETE | Forget the retention policy for one `(filesystem, subvolume)` pair. Snapshots are untouche |
+| `snapshot_policy.get` | `any` | GET | The retention policies matching an optional `filesystem` and/or `subvolume` filter. Return |
+| `snapshot_policy.list` | `any` | GET | List the snapshot retention policies visible to this session (all of them, unless the cred |
+| `snapshot_policy.preview` | `any` | POST | Compute what the saved policy would keep and what it would delete, against the real snapsh |
+| `snapshot_policy.set` | `operator` | PUT | Set or replace the retention policy for one `(filesystem, subvolume)` pair: `keep_last` sn |
 | `snapshot.clone` | `operator` | POST | Clone a snapshot into a new independent subvolume. |
 | `snapshot.create` | `operator` | POST | Create a snapshot of a subvolume. |
 | `snapshot.delete` | `operator` | DELETE | Delete a snapshot. |
@@ -385,6 +411,7 @@ _None found by the heuristic._
 | `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `nasty-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
 | `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapsho |
 | `system.secure_boot.readiness` | `any` | GET | Compute the Secure Boot readiness checklist (UEFI/TPM/ESP space/lanzaboote-in-flake/sbctl  |
+| `system.sensors` | `any` | GET | Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: |
 | `system.settings.get` | `any` | GET | Return current system settings. |
 | `system.settings.timezones` | `any` | GET | Return list of valid IANA timezone strings. |
 | `system.settings.update` | `admin` | PUT | Update system settings. Only provided fields are changed. |
