@@ -51,10 +51,12 @@ export type PageId =
 	| 'logs'
 	| 'operations'
 	| 'photos'
+	| 'scheduler'
 	| 'services'
 	| 'settings'
 	| 'shares'
 	| 'sharing'
+	| 'snapshots'
 	| 'subvolumes'
 	| 'terminal'
 	| 'tls'
@@ -120,11 +122,26 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	// mutation role above readonly would gate readers for nothing, exactly like
 	// /ingress.
 	photos: { minRole: 'readonly', mutateRole: 'readonly' },
+	// Task scheduler: every management role may read the task list and run
+	// history, an operator may create/update/delete/run tasks (backup-profile and
+	// snapshot actions are Operator on the engine; a scrub task additionally
+	// needs Admin, which the page shows as a denial). `unscopedMutation` mirrors
+	// `router/scheduler.rs`: every method there refuses a filesystem- or
+	// owner-scoped session, so the UI must not offer the controls either.
+	scheduler: { minRole: 'readonly', mutateRole: 'operator', unscopedMutation: true },
 	services: { minRole: 'readonly', mutateRole: 'operator' },
 	settings: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
 	// /shares only redirects to /sharing#guest.
 	shares: { minRole: 'readonly', mutateRole: 'readonly' },
 	sharing: { minRole: 'readonly', mutateRole: 'operator' },
+	// Snapshot browsing is a read (`snapshot_files.list` is MethodRole::Any) while
+	// a restore writes into the live filesystem as a background job. On the
+	// engine `snapshot_files.restore` is MethodRole::Operator — the same class of
+	// change as a file upload — so every management role may look and an operator
+	// may pull a file back. No `unscopedMutation`: a filesystem-scoped operator is
+	// allowed and the engine confines it to its own filesystem, while an
+	// owner-scoped token is refused by the engine outright.
+	snapshots: { minRole: 'readonly', mutateRole: 'operator' },
 	subvolumes: { minRole: 'readonly', mutateRole: 'operator' },
 	// Web terminal is a root shell.
 	terminal: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },

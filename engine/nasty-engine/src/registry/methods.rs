@@ -10,6 +10,9 @@ use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
 use crate::router::downloads::DownloadJob;
+use crate::router::snapshot_files::{
+    SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
+};
 use crate::router::{CreateVmDiskRequest, VmDiskCandidate};
 use crate::subvolume_dependents::SubvolumeDependents;
 use nasty_apps::{
@@ -1042,6 +1045,29 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Admin,
                     params: MethodParams::Schema(gen_schema::<RollbackSnapshotRequest>(generator)),
                     result: Some(gen_schema::<RollbackResult>(generator)),
+                },
+                Method {
+                    name: "snapshot_files.list",
+                    desc: "List a directory inside a snapshot as if it were live. Entries use the same shape as the file browser (`name`, `is_dir`, `size`, `modified`), plus the breadcrumb trail relative to the snapshot root. Read-only; owner-scoped sessions are refused and a filesystem-scoped session only sees its own filesystem.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<SnapshotFilesListParams>(generator)),
+                    result: Some(gen_schema::<SnapshotListing>(generator)),
+                },
+                Method {
+                    name: "snapshot_files.restore",
+                    desc: "Copy one file or directory out of a snapshot into the live filesystem as a background job. The destination must be under `/fs/<filesystem>` and may not be inside any snapshot; `overwrite` defaults to false so an existing destination is refused instead of replaced. Progress and the outcome are read from `snapshot_files.restore.status`.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<SnapshotFilesRestoreParams>(
+                        generator,
+                    )),
+                    result: Some(gen_schema::<nasty_common::jobs::Job>(generator)),
+                },
+                Method {
+                    name: "snapshot_files.restore.status",
+                    desc: "Running and recently finished snapshot restores for this filesystem. Only the session that started a restore sees it, because the job names the destination path.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(ad_hoc_one("filesystem", "Filesystem name.")),
+                    result: Some(gen_schema::<Vec<nasty_common::jobs::Job>>(generator)),
                 },
             ],
         ),
@@ -3497,5 +3523,137 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
             ],
         ),
+        // ── Scheduler ────────────────────────────────────────────────────
+        (
+            "Scheduler",
+            vec![
+                Method {
+                    name: "scheduler.list",
+                    desc: "List every scheduled maintenance task with its validated schedule, closed action id, enabled flag, last run, persisted next run (Unix seconds, UTC) and last outcome. The action is one of `scrub`, `backup_profile` or `snapshot` — never a shell command. Requires an unscoped session.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(serde_json::json!({
+                        "type": "array",
+                        "items": scheduler_task_schema()
+                    })),
+                },
+                Method {
+                    name: "scheduler.create",
+                    desc: "Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is one of `every <N>m|h|d`, `daily HH:MM` or `weekly <mon..sun> HH:MM` (UTC) — a full cron expression is refused. `action` is the closed set `scrub` (Admin), `backup_profile` or `snapshot` (Operator); any other action id is refused, so this endpoint cannot be turned into arbitrary command execution. `params` must contain exactly the keys that action documents (`filesystem` for scrub; `profile_id` for backup_profile; `filesystem` + `subvolume` + optional `prefix` for snapshot). The first run is scheduled one cadence from now. Requires an unscoped session.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "required": ["name", "schedule", "action"],
+                        "properties": {
+                            "name": {"type": "string", "description": "Operator-facing task name (≤ 100 characters)."},
+                            "schedule": {"type": "string", "description": "\"every <N>m\", \"every <N>h\", \"every <N>d\", \"daily HH:MM\" or \"weekly <dow> HH:MM\", UTC."},
+                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"], "description": "Closed action id; arbitrary strings are refused."},
+                            "params": {"type": "object", "description": "Action parameters; unknown keys are rejected."},
+                            "enabled": {"type": "boolean", "default": true, "description": "Whether the poller may run it (default true)."}
+                        }
+                    })),
+                    result: Some(scheduler_task_schema()),
+                },
+                Method {
+                    name: "scheduler.update",
+                    desc: "Update one scheduled task by `id`. Only the supplied fields change (`name`, `schedule`, `action`, `params`, `enabled`); the result is re-validated exactly like a create. A changed schedule re-anchors `next_run` from now; re-enabling an overdue task re-anchors it instead of firing immediately. An Operator cannot rewrite a task whose action needs Admin (scrub). Requires an unscoped session.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "required": ["id"],
+                        "properties": {
+                            "id": {"type": "string", "description": "Scheduled task identifier."},
+                            "name": {"type": "string"},
+                            "schedule": {"type": "string"},
+                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"]},
+                            "params": {"type": "object"},
+                            "enabled": {"type": "boolean"}
+                        }
+                    })),
+                    result: Some(scheduler_task_schema()),
+                },
+                Method {
+                    name: "scheduler.delete",
+                    desc: "Delete a scheduled task by id. Its past runs stay in the run history (and in the audit log); only the schedule is removed. Deleting a task that needs Admin (scrub) requires Admin. Requires an unscoped session.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(ad_hoc_one("id", "Scheduled task identifier.")),
+                    result: None,
+                },
+                Method {
+                    name: "scheduler.run",
+                    desc: "Run a scheduled task immediately, out of band. The task's `next_run` is left alone (this is not a scheduled occurrence), and the call returns the resulting run record with its exit status and short output tail. Refused with an error while the same task is already running, so a manual run can never overlap the poller. Requires an unscoped session; a task whose action needs Admin (scrub) also requires Admin.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(ad_hoc_one("id", "Scheduled task identifier.")),
+                    result: Some(serde_json::json!({
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "task_id": {"type": "string"},
+                            "task_name": {"type": "string"},
+                            "action": {"type": "string"},
+                            "trigger": {"type": "string", "enum": ["manual", "schedule"]},
+                            "started_at": {"type": "integer"},
+                            "finished_at": {"type": "integer"},
+                            "success": {"type": "boolean"},
+                            "detail": {"type": "string", "description": "Short output tail or error message (≤ 400 characters)."}
+                        }
+                    })),
+                },
+                Method {
+                    name: "scheduler.runs",
+                    desc: "Recent run history, newest first, with exit status (`success`) and a short output tail (`detail`). Optional `id` narrows it to one task; `limit` defaults to 50 (max 200). History is bounded to 200 entries and survives restarts. Requires an unscoped session.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "description": "Optional scheduled task identifier filter."},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}
+                        }
+                    })),
+                    result: Some(serde_json::json!({
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "task_id": {"type": "string"},
+                                "task_name": {"type": "string"},
+                                "action": {"type": "string"},
+                                "trigger": {"type": "string"},
+                                "started_at": {"type": "integer"},
+                                "finished_at": {"type": "integer"},
+                                "success": {"type": "boolean"},
+                                "detail": {"type": "string"}
+                            }
+                        }
+                    })),
+                },
+            ],
+        ),
     ]
+}
+
+/// Result shape for `scheduler.list` / `scheduler.create` / `scheduler.update`.
+///
+/// Mirrors `router::scheduler::ScheduledTask`. Inline JSON rather than
+/// `gen_schema` because the router type is private to the dispatcher and carries
+/// no `JsonSchema` derivation — the registry is metadata, not an import of the
+/// router's internals.
+fn scheduler_task_schema() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "name": {"type": "string"},
+            "schedule": {"type": "string", "description": "Validated schedule string (UTC)."},
+            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"]},
+            "params": {"type": "object"},
+            "enabled": {"type": "boolean"},
+            "created_at": {"type": "integer"},
+            "last_run": {"type": ["integer", "null"]},
+            "next_run": {"type": "integer"},
+            "last_outcome": {"type": ["string", "null"]},
+            "last_detail": {"type": ["string", "null"]}
+        }
+    })
 }

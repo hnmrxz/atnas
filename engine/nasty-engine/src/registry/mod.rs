@@ -259,6 +259,15 @@ pub(crate) const UNSCOPED_SESSION_REQUIRED_METHODS: &[&str] = &[
     "device.external.list",
     "device.list",
     "system.status",
+    // `router::scheduler` refuses every scoped session: a task can start a scrub
+    // (Admin) or a backup profile (which `backup.run` itself refuses to a scoped
+    // session), so task management is host-wide management.
+    "scheduler.create",
+    "scheduler.delete",
+    "scheduler.list",
+    "scheduler.runs",
+    "scheduler.run",
+    "scheduler.update",
 ];
 
 pub(crate) fn endpoint_access_for(method: &str) -> &'static str {

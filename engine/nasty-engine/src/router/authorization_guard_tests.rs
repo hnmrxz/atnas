@@ -415,6 +415,10 @@ fn the_unscoped_only_methods_match_the_helpers_that_enforce_them() {
     let mut enforced: BTreeSet<String> = BTreeSet::new();
     enforced.extend(methods_in("alerts.rs", "alert_requires_unscoped"));
     enforced.extend(methods_in("backup.rs", "backup_read_requires_unscoped"));
+    // The task scheduler enforces the same "unscoped session" rule with its own
+    // helper (see `router/scheduler.rs`); it is scanned explicitly rather than
+    // left out, so the published list cannot drift from the enforcement.
+    enforced.extend(methods_in("scheduler.rs", "scheduler_requires_unscoped"));
 
     // The inventory gates are NOT parsed, and that is deliberate. Their predicates mix
     // two scope shapes in one expression:

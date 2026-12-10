@@ -598,6 +598,76 @@ export const en: Catalog = {
 	'files.toast.restored': '{name} restored',
 	'files.toast.trashEmptied': 'Recycle bin emptied ({count} items)',
 
+	// ── files › compress / extract (archive endpoints) ──
+	// Only ZIP is implemented, so nothing here offers a format choice. The
+	// dialog states where the archive lands (the folder being viewed) because
+	// that is the one thing the operator cannot see from the name alone.
+	'files.archive.action': 'Compress',
+	'files.archive.titleOne': 'Compress 1 item to ZIP',
+	'files.archive.titleMany': 'Compress {count} items to ZIP',
+	'files.archive.body':
+		'The archive is written into the folder you are viewing. An existing file is never replaced.',
+	'files.archive.name': 'Archive name',
+	'files.archive.starting': 'Starting…',
+	'files.archive.failed': 'Could not start compressing: {detail}',
+	'files.archiveJob.running': 'Compressing to {name}',
+	'files.archiveJob.succeeded': 'Compressed to {name}',
+	'files.archiveJob.failed': 'Compress to {name} finished with errors',
+	'files.extract.action': 'Extract',
+	'files.extract.aria': 'Extract {name}',
+	'files.extract.title': 'Extract ZIP archive',
+	'files.extract.body': '{name} is unpacked into the folder you are viewing.',
+	'files.extract.overwrite': 'Replace files that already exist',
+	'files.extract.overwriteHint':
+		'Off: existing files are kept and every entry that was skipped is listed on the job.',
+	'files.extract.starting': 'Starting…',
+	'files.extract.failed': 'Could not extract {name}: {detail}',
+	'files.extractJob.running': 'Extracting {name}',
+	'files.extractJob.succeeded': 'Extracted {name}',
+	'files.extractJob.failed': 'Extract of {name} finished with errors',
+	'files.job.skippedOne': '1 entry skipped',
+	'files.job.skippedMany': '{count} entries skipped',
+
+	// ── files › batch rename ──
+	// All-or-nothing: the whole batch is refused if any row is invalid or its
+	// destination is taken, so the copy says so before the operator confirms.
+	'files.batchRename.action': 'Rename…',
+	'files.batchRename.titleOne': 'Rename 1 item',
+	'files.batchRename.titleMany': 'Rename {count} items',
+	'files.batchRename.body':
+		'Type a new name for each row. Nothing changes until you confirm, and the whole batch is refused if any row is invalid or its name is taken.',
+	'files.batchRename.columnOld': 'Current name',
+	'files.batchRename.columnNew': 'New name',
+	'files.batchRename.columnStatus': 'Result',
+	'files.batchRename.status.ok': 'Will rename',
+	'files.batchRename.status.noop': 'Unchanged',
+	'files.batchRename.status.invalid': 'Not allowed',
+	'files.batchRename.status.conflict': 'Name taken',
+	'files.batchRename.summary':
+		'{ok} to rename · {noop} unchanged · {invalid} not allowed · {conflict} name taken',
+	'files.batchRename.previewing': 'Checking names…',
+	'files.batchRename.none': 'Nothing to rename yet — change at least one name.',
+	'files.batchRename.confirm': 'Rename {count}',
+	'files.batchRename.blocked':
+		'Nothing was renamed. Fix the rows marked “Not allowed” or “Name taken”.',
+	'files.batchRename.applied': 'Renamed {count} items',
+	'files.batchRename.failed': 'Rename failed: {detail}',
+	'files.batchRename.problem.empty': 'A name is required.',
+	'files.batchRename.problem.whitespace': 'A name cannot start or end with a space.',
+	'files.batchRename.problem.separator': 'A name cannot contain “/” or “\\”.',
+	'files.batchRename.problem.control': 'A name cannot contain control characters.',
+	'files.batchRename.problem.dot': '“.” and “..” are not file names.',
+	'files.batchRename.problem.tooLong': 'A name can be at most 255 bytes.',
+	'files.batchRename.reason.noDir': 'The path must include a filesystem and a folder.',
+	'files.batchRename.reason.duplicateRow': 'This path appears more than once in the batch.',
+	'files.batchRename.reason.duplicateName': 'Another row in this batch uses the same new name.',
+	'files.batchRename.reason.exists': 'A file with that name already exists.',
+	'files.batchRename.reason.scope': 'This path is not available in this session.',
+	'files.batchRename.reason.root': 'Filesystem and subvolume roots are renamed on the Subvolumes page.',
+	'files.batchRename.reason.block':
+		'Block subvolume contents are managed on the Subvolumes page.',
+	'files.batchRename.reason.trash': 'Restore recycle-bin items instead of renaming them.',
+
 	// ── apps › volume host-path picker (routes/apps) ──
 	// The other PathPicker callers already pass a translated title; this is the
 	// last one that used to hard-code English at the call site.
@@ -1234,6 +1304,70 @@ export const zhCN: Catalog = {
 	'files.err.trashEmpty': '无法清空回收站：{detail}',
 	'files.toast.restored': '{name} 已恢复',
 	'files.toast.trashEmptied': '回收站已清空（{count} 项）',
+
+	// ── files › 压缩 / 解压（archive 接口）──
+	// 只实现了 ZIP，所以这里不提供格式选择。对话框写明压缩包落在“当前浏览的
+	// 文件夹”，因为这是操作者从文件名上看不出来的信息。
+	'files.archive.action': '压缩',
+	'files.archive.titleOne': '压缩 1 个项目为 ZIP',
+	'files.archive.titleMany': '压缩 {count} 个项目为 ZIP',
+	'files.archive.body': '压缩包会写入你当前浏览的文件夹；同名的现有文件不会被替换。',
+	'files.archive.name': '压缩包名称',
+	'files.archive.starting': '正在启动…',
+	'files.archive.failed': '无法开始压缩：{detail}',
+	'files.archiveJob.running': '正在压缩到 {name}',
+	'files.archiveJob.succeeded': '已压缩到 {name}',
+	'files.archiveJob.failed': '压缩到 {name} 时出现错误',
+	'files.extract.action': '解压',
+	'files.extract.aria': '解压 {name}',
+	'files.extract.title': '解压 ZIP 压缩包',
+	'files.extract.body': '{name} 会解压到你当前浏览的文件夹。',
+	'files.extract.overwrite': '替换已存在的文件',
+	'files.extract.overwriteHint': '关闭时保留现有文件，并在任务里逐项列出被跳过的条目。',
+	'files.extract.starting': '正在启动…',
+	'files.extract.failed': '无法解压 {name}：{detail}',
+	'files.extractJob.running': '正在解压 {name}',
+	'files.extractJob.succeeded': '{name} 已解压',
+	'files.extractJob.failed': '解压 {name} 时出现错误',
+	'files.job.skippedOne': '跳过 1 个条目',
+	'files.job.skippedMany': '跳过 {count} 个条目',
+
+	// ── files › 批量重命名 ──
+	// 全有或全无：只要有一行不合法或目标名已被占用，整批都不会执行，所以文案
+	// 在确认之前就说明了这一点。
+	'files.batchRename.action': '重命名…',
+	'files.batchRename.titleOne': '重命名 1 个项目',
+	'files.batchRename.titleMany': '重命名 {count} 个项目',
+	'files.batchRename.body':
+		'为每一行填写新名称。确认之前不会改动任何文件；只要有一行不合法或名称已被占用，整批都不会执行。',
+	'files.batchRename.columnOld': '当前名称',
+	'files.batchRename.columnNew': '新名称',
+	'files.batchRename.columnStatus': '结果',
+	'files.batchRename.status.ok': '将重命名',
+	'files.batchRename.status.noop': '未修改',
+	'files.batchRename.status.invalid': '不允许',
+	'files.batchRename.status.conflict': '名称被占用',
+	'files.batchRename.summary': '{ok} 个将重命名 · {noop} 个未修改 · {invalid} 个不允许 · {conflict} 个名称被占用',
+	'files.batchRename.previewing': '正在检查名称…',
+	'files.batchRename.none': '还没有可重命名的项目——至少修改一个名称。',
+	'files.batchRename.confirm': '重命名 {count} 个',
+	'files.batchRename.blocked': '没有重命名任何文件。请修正标记为“不允许”或“名称被占用”的行。',
+	'files.batchRename.applied': '已重命名 {count} 个项目',
+	'files.batchRename.failed': '重命名失败：{detail}',
+	'files.batchRename.problem.empty': '名称不能为空。',
+	'files.batchRename.problem.whitespace': '名称不能以空格开头或结尾。',
+	'files.batchRename.problem.separator': '名称不能包含“/”或“\\”。',
+	'files.batchRename.problem.control': '名称不能包含控制字符。',
+	'files.batchRename.problem.dot': '“.”和“..”不是文件名。',
+	'files.batchRename.problem.tooLong': '名称最长 255 字节。',
+	'files.batchRename.reason.noDir': '路径必须包含文件系统和文件夹。',
+	'files.batchRename.reason.duplicateRow': '这个路径在本批中出现了多次。',
+	'files.batchRename.reason.duplicateName': '本批中另一行使用了相同的新名称。',
+	'files.batchRename.reason.exists': '该名称已存在同名文件。',
+	'files.batchRename.reason.scope': '当前会话无法访问这个路径。',
+	'files.batchRename.reason.root': '文件系统与子卷根目录请到“子卷”页面重命名。',
+	'files.batchRename.reason.block': '块子卷的内容请到“子卷”页面管理。',
+	'files.batchRename.reason.trash': '回收站中的项目请使用恢复，而不是重命名。',
 
 	// ── apps › volume host-path picker (routes/apps) ──
 	'apps.volumePickerTitle': '为该卷选择主机文件夹',

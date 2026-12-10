@@ -3,6 +3,7 @@ import {
 	Archive,
 	Bell,
 	Box,
+	CalendarClock,
 	CircuitBoard,
 	Cpu,
 	Database,
@@ -12,6 +13,7 @@ import {
 	Globe,
 	Grid3X3,
 	HardDrive,
+	History,
 	Images,
 	Layers,
 	LayoutDashboard,
@@ -130,6 +132,11 @@ const NAVIGATION: NavEntry[] = [
 		icon: Shield,
 		children: [
 			item('backups', '/backups', 'Backups', Archive, ['backup', 'restore', 'rustic', 'restic', 'snapshot', 'retention', 'schedule', 'offsite', 'encrypt', 'cron', 's3', 'b2', 'sftp', 'rest', 'repository', 'repo', 'init', 'prune', 'check', 'cacert', 'ca cert', 'password'], { commonRank: 7 }),
+			// Snapshot browsing + single-file restore. It sits next to Backups
+			// because it is the other half of "get yesterday's data back": the
+			// bcachefs snapshots created on /subvolumes, opened as a folder so one
+			// file can be pulled out without rolling the whole subvolume back.
+			item('snapshots', '/snapshots', 'Snapshots', History, ['snapshot', 'snapshots', 'restore', 'recover', 'undelete', 'rollback', 'past', 'previous', 'version', 'file history', 'browse', 'bcachefs', 'time travel', 'deleted file']),
 			item('alerts', '/alerts', 'Alerts', Bell, ['alert', 'notification', 'warning', 'critical', 'rule', 'threshold', 'monitor', 'webhook', 'email', 'telegram', 'discord', 'notify', 'severity', 'acknowledge', 'resolve']),
 			item('firewall', '/firewall', 'Firewall', Flame, ['firewall', 'port', 'nftables', 'restrict', 'ip', 'interface', 'security', 'network', 'rule', 'block', 'allow', 'tcp', 'udp']),
 			item('tls', '/tls', 'TLS', Lock, ['tls', 'ssl', 'certificate', 'cert', 'https', 'encrypt', 'letsencrypt', 'acme', 'dns', 'cloudflare', 'domain', 'ca', 'caddy', 'internal', 'self-signed', 'selfsigned', 'staging', 'renew', 'root']),
@@ -155,6 +162,11 @@ const NAVIGATION: NavEntry[] = [
 		icon: Wrench,
 		children: [
 			item('services', '/services', 'Services', Server, ['service', 'protocol', 'nfs', 'smb', 'iscsi', 'smart', 'avahi', 'mdns', 'enable', 'disable', 'rest server', 'backup server', 'receiver', 'htpasswd', 'docker', 'container', 'runtime', 'watchdog', 'load', 'memory', 'ping', 'reboot']),
+			// General task scheduler: the one place a maintenance job runs on a
+			// recurring schedule across features (scrub, backup profile, snapshot).
+			// It sits with the host-level pages because a task is not tied to a
+			// single filesystem view the way Files/Photos/Downloads are.
+			item('scheduler', '/scheduler', 'Scheduler', CalendarClock, ['scheduler', 'task', 'task scheduler', 'cron', 'cron job', 'schedule', 'scheduled', 'maintenance', 'periodic', 'timer', 'recurring', 'nightly', 'snapshot', 'scrub', 'automation']),
 			// /ups was reachable only by typing the URL: no navigation entry and
 			// zero inbound hrefs. Its keywords used to sit on Services, which has
 			// no UPS content, so searching "UPS" landed on the wrong page.

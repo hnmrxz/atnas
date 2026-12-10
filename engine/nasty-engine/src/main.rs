@@ -21,6 +21,7 @@ mod auth_oidc;
 mod auth_webauthn;
 mod boot_status;
 mod diagnostics;
+mod file_archive;
 mod file_boundary;
 mod file_search;
 mod file_trash;
@@ -986,6 +987,12 @@ async fn main() -> anyhow::Result<()> {
     // Background alert evaluation + notifications
     spawn_alert_notifier(state.clone());
 
+    // General task scheduler (#issue: DSM-style Task Scheduler). Started here so a
+    // schedule fires after a reboot without waiting for someone to open the WebUI -
+    // `router::scheduler::spawn` also arms lazily on the first authenticated RPC, and
+    // it is idempotent, so the two paths cannot start a second poller.
+    crate::router::scheduler::spawn(&state);
+
     // Periodic scrub scheduler. Its cursor lives outside the worker task so an
     // unexpected panic can be supervised without replaying an occurrence.
     {
@@ -1131,6 +1138,12 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/files/mkdir", post(files_mkdir_handler))
         .route("/api/files/rename", post(files_rename_handler))
+        .route("/api/files/rename/batch", post(files_rename_batch_handler))
+        .route("/api/files/archive", post(files_archive_handler))
+        .route(
+            "/api/files/archive/extract",
+            post(files_archive_extract_handler),
+        )
         .route("/api/files/copy", post(files_copy_handler))
         .route("/api/files/jobs", get(files_jobs_handler))
         .route("/api/files/search", get(files_search_handler))
@@ -3548,6 +3561,569 @@ async fn files_rename_handler(
     }
 }
 
+// ── Batch rename ────────────────────────────────────────────────────
+
+/// Most items one batch rename request may carry. Far above any selection a
+/// person makes in the browser, low enough that the whole batch is validated
+/// and staged inside one request.
+const MAX_BATCH_RENAME: usize = 1_000;
+
+/// Longest accepted new name, matching `NAME_MAX` on Linux.
+const MAX_RENAME_NAME_BYTES: usize = 255;
+
+#[derive(Clone, serde::Deserialize)]
+struct BatchRenameItem {
+    /// Existing path under /fs, e.g. `tank/docs/report.txt`.
+    path: String,
+    /// New leaf name. The row stays in its own directory, so a batch rename
+    /// can never cross a filesystem boundary and needs no destination picker.
+    #[serde(rename = "newName", alias = "new_name")]
+    new_name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct BatchRenameRequest {
+    items: Vec<BatchRenameItem>,
+    /// Report what would happen, change nothing.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// The four answers one batch item can get.
+///
+/// The batch is **all-or-nothing**: any `Invalid` or `Conflict` row refuses the
+/// whole batch and nothing is renamed. A per-item mode would leave an operator
+/// comparing two listings to work out what actually happened; a batch that
+/// silently renamed six of eight files is worse than one that renamed none and
+/// said which two names were taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RenameStatus {
+    /// Will be renamed.
+    Ok,
+    /// The new name equals the old one; nothing to do, not an error.
+    Noop,
+    /// The request itself is unusable (bad name, duplicate row, scope).
+    Invalid,
+    /// The destination is occupied by something the batch is not moving away.
+    Conflict,
+}
+
+impl RenameStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Noop => "noop",
+            Self::Invalid => "invalid",
+            Self::Conflict => "conflict",
+        }
+    }
+}
+
+/// One row of the dry-run report: the answer, and the reason when there is one.
+#[derive(Debug, Clone)]
+struct PlannedRename {
+    path: String,
+    from_name: String,
+    new_name: String,
+    to: String,
+    status: RenameStatus,
+    reason: String,
+}
+
+impl PlannedRename {
+    fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "path": self.path,
+            "from_name": self.from_name,
+            "new_name": self.new_name,
+            "to": self.to,
+            "status": self.status.as_str(),
+            "reason": self.reason,
+        })
+    }
+}
+
+/// Validate one new leaf name.
+///
+/// A batch rename is a rename, not a move: the name is one path component, so
+/// separators, `.`, `..`, an empty name and control characters are all refused
+/// here rather than being handed to `rename(2)`.
+fn validate_rename_name(name: &str) -> Result<(), &'static str> {
+    if name.trim().is_empty() {
+        return Err("the new name is empty");
+    }
+    if name != name.trim() {
+        return Err("the new name starts or ends with whitespace");
+    }
+    if name.chars().any(char::is_control) {
+        return Err("the new name contains control characters");
+    }
+    if name.contains('/') || name.contains('\\') {
+        return Err("the new name contains a path separator");
+    }
+    if name == "." || name == ".." {
+        return Err("the new name is not a valid file name");
+    }
+    if name.len() > MAX_RENAME_NAME_BYTES {
+        return Err("the new name is longer than 255 bytes");
+    }
+    Ok(())
+}
+
+/// Split a `/fs`-relative display path into (parent, leaf). A path with no
+/// parent component names a filesystem root, which a batch may not rename.
+fn split_display_path(path: &str) -> Option<(&str, &str)> {
+    let trimmed = path.trim_start_matches('/');
+    let (parent, leaf) = trimmed.rsplit_once('/')?;
+    if parent.is_empty() || leaf.is_empty() {
+        return None;
+    }
+    Some((parent, leaf))
+}
+
+/// Build the batch plan. Pure: every filesystem question arrives through
+/// `exists` and every path is a `/fs`-relative display path, so the dry run can
+/// be tested without touching a disk.
+///
+/// A destination that already exists is **not** automatically a conflict: if
+/// another row of the same batch moves that item out of the way (a swap
+/// `a -> b`, `b -> a`, or a chain `a -> b`, `b -> c`), the name is free once
+/// everything is staged. The executor stages first, then commits, so those
+/// cases work — and this is exactly the case a naive per-item loop would
+/// silently clobber.
+fn plan_batch_rename(
+    items: &[BatchRenameItem],
+    exists: &mut dyn FnMut(&str) -> bool,
+) -> Vec<PlannedRename> {
+    let sources: Vec<String> = items
+        .iter()
+        .map(|item| item.path.trim_start_matches('/').to_string())
+        .collect();
+    let mut source_counts: std::collections::BTreeMap<&str, usize> =
+        std::collections::BTreeMap::new();
+    for source in &sources {
+        *source_counts.entry(source.as_str()).or_default() += 1;
+    }
+    let source_set: std::collections::BTreeSet<&str> = sources.iter().map(String::as_str).collect();
+
+    let mut planned: Vec<PlannedRename> = Vec::with_capacity(items.len());
+    for (item, source) in items.iter().zip(&sources) {
+        let mut row = PlannedRename {
+            path: source.clone(),
+            from_name: source.rsplit('/').next().unwrap_or(source).to_string(),
+            new_name: item.new_name.clone(),
+            to: String::new(),
+            status: RenameStatus::Invalid,
+            reason: String::new(),
+        };
+        let Some((parent, leaf)) = split_display_path(source) else {
+            row.reason = "the path must include a filesystem and directory".to_string();
+            planned.push(row);
+            continue;
+        };
+        row.from_name = leaf.to_string();
+        row.to = format!("{parent}/{}", item.new_name);
+        if let Err(reason) = validate_rename_name(&item.new_name) {
+            row.reason = reason.to_string();
+            planned.push(row);
+            continue;
+        }
+        if source_counts.get(source.as_str()).copied().unwrap_or(0) > 1 {
+            row.reason = "this path appears more than once in the batch".to_string();
+            planned.push(row);
+            continue;
+        }
+        row.status = RenameStatus::Ok;
+        if leaf == item.new_name {
+            row.status = RenameStatus::Noop;
+        }
+        planned.push(row);
+    }
+
+    // Two rows claiming the same destination is always a conflict, even when
+    // neither exists yet.
+    let mut destinations: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for row in &planned {
+        if matches!(row.status, RenameStatus::Ok | RenameStatus::Noop) {
+            *destinations.entry(row.to.clone()).or_default() += 1;
+        }
+    }
+
+    for row in &mut planned {
+        if row.status != RenameStatus::Ok {
+            continue;
+        }
+        if destinations.get(&row.to).copied().unwrap_or(0) > 1 {
+            row.status = RenameStatus::Conflict;
+            row.reason = "another item in this batch renames to the same name".to_string();
+            continue;
+        }
+        if !exists(&row.to) {
+            continue;
+        }
+        // Occupied — but if the occupant is itself renamed away by this batch,
+        // staging frees the name.
+        if source_set.contains(row.to.as_str()) {
+            continue;
+        }
+        row.status = RenameStatus::Conflict;
+        row.reason = "a file with that name already exists".to_string();
+    }
+    planned
+}
+
+/// A count per status, plus rows rejected before the plan (scope, roots,
+/// recycle bin) which are `invalid` too.
+fn batch_rename_summary(planned: &[PlannedRename], extra_invalid: usize) -> serde_json::Value {
+    let count = |status: RenameStatus| planned.iter().filter(|row| row.status == status).count();
+    serde_json::json!({
+        "ok": count(RenameStatus::Ok),
+        "noop": count(RenameStatus::Noop),
+        "invalid": count(RenameStatus::Invalid) + extra_invalid,
+        "conflict": count(RenameStatus::Conflict),
+    })
+}
+
+/// Rename one path through pinned parents, so neither end can be redirected by
+/// a concurrently swapped ancestor.
+fn rename_pinned(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    let (_from_pin, pinned_from) =
+        file_boundary::pin_parent(from).map_err(|e| format!("open {}: {e}", from.display()))?;
+    let (_to_pin, pinned_to) =
+        file_boundary::pin_parent(to).map_err(|e| format!("open {}: {e}", to.display()))?;
+    std::fs::rename(&pinned_from, &pinned_to)
+        .map_err(|e| format!("rename {} -> {}: {e}", from.display(), to.display()))
+}
+
+/// Carry out an all-or-nothing batch rename.
+///
+/// Every source is first moved to a unique staging name **in its own
+/// directory** (`rename(2)`, same filesystem by construction), then every
+/// staging name is moved to its final name. That two-phase order is what makes
+/// swaps and chains work: at commit time none of the batch's own destinations
+/// exists any more. A failure while committing unwinds: committed rows are
+/// renamed back first, then the still-staged rows return to their originals.
+///
+/// A crash (not a failure) mid-way can leave `.atnas-rename-…` staging names
+/// behind; they are dot-prefixed so they stay out of the listing until the
+/// operator shows hidden files.
+fn execute_batch_rename(pairs: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<(), String> {
+    let staging: Vec<(std::path::PathBuf, std::path::PathBuf)> = pairs
+        .iter()
+        .enumerate()
+        .map(|(index, (from, _))| {
+            let parent = from.parent().unwrap_or_else(|| std::path::Path::new("/fs"));
+            let name = from
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let temp = parent.join(format!(
+                ".atnas-rename-{index}-{}-{name}",
+                uuid::Uuid::new_v4().simple()
+            ));
+            (temp, from.clone())
+        })
+        .collect();
+
+    let mut staged = 0usize;
+    for (temp, from) in &staging {
+        if let Err(error) = rename_pinned(from, temp) {
+            // Nothing has been committed yet: put back what is staged.
+            for index in (0..staged).rev() {
+                let _ = rename_pinned(&staging[index].0, &staging[index].1);
+            }
+            return Err(error);
+        }
+        staged += 1;
+    }
+
+    let mut committed = 0usize;
+    for index in 0..pairs.len() {
+        let to = &pairs[index].1;
+        // Re-check at commit time. The batch plan already refused occupied
+        // names, but a file created between planning and staging would
+        // otherwise be silently replaced by rename(2).
+        if std::fs::symlink_metadata(to).is_ok() {
+            rollback_batch_rename(&staging, pairs, committed);
+            return Err(format!(
+                "{} appeared while renaming; nothing was changed",
+                to.display()
+            ));
+        }
+        if let Err(error) = rename_pinned(&staging[index].0, to) {
+            rollback_batch_rename(&staging, pairs, committed);
+            return Err(error);
+        }
+        committed += 1;
+    }
+    Ok(())
+}
+
+/// Undo a partially committed batch: committed rows return to their originals
+/// (newest first), then the rows that never committed leave their staging
+/// names.
+fn rollback_batch_rename(
+    staging: &[(std::path::PathBuf, std::path::PathBuf)],
+    pairs: &[(std::path::PathBuf, std::path::PathBuf)],
+    committed: usize,
+) {
+    for index in (0..committed).rev() {
+        let _ = rename_pinned(&pairs[index].1, &staging[index].1);
+    }
+    for (temp, from) in &staging[committed..] {
+        let _ = rename_pinned(temp, from);
+    }
+}
+
+/// Rename many files in one directory as an all-or-nothing batch.
+///
+/// POST /api/files/rename/batch with
+/// `{ items: [{ path, newName }, …], dry_run?: bool }`.
+///
+/// `dry_run: true` (the default the UI uses for its preview) returns the plan
+/// and touches nothing. Without `dry_run`, a plan with any invalid or
+/// conflicting row returns 409 and still changes nothing; a clean plan is
+/// executed and returns 200. Either way the body carries one row per item with
+/// its `status` (`ok`/`noop`/`invalid`/`conflict`) and `reason`.
+async fn files_rename_batch_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<BatchRenameRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.rename.batch",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    if req.items.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "items is required"})),
+        )
+            .into_response();
+    }
+    if req.items.len() > MAX_BATCH_RENAME {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": format!("rename at most {MAX_BATCH_RENAME} items at a time")
+            })),
+        )
+            .into_response();
+    }
+
+    // Resolve every path through the same boundary as the single rename. A
+    // path this session may not touch becomes an invalid *row* rather than
+    // failing the whole preview: the operator needs to see which row is wrong.
+    let mut items: Vec<BatchRenameItem> = Vec::with_capacity(req.items.len());
+    let mut rejections: Vec<(String, StatusCode, String)> = Vec::new();
+    // Subvolume roots are managed on the Subvolumes page; one list call serves
+    // the whole batch.
+    let subvolumes = match state.subvolumes.list_all(None, None).await {
+        Ok(subvolumes) => subvolumes
+            .into_iter()
+            .map(|subvolume| subvolume.path)
+            .collect::<Vec<_>>(),
+        Err(e) => {
+            warn!("Refusing batch rename: cannot list subvolumes: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({
+                    "error": "Cannot verify subvolume roots; try again"
+                })),
+            )
+                .into_response();
+        }
+    };
+
+    for item in &req.items {
+        let from = match safe_path_for_request(&item.path, &authenticated, "files.rename.batch") {
+            Ok(path) => path,
+            Err(status) => {
+                rejections.push((
+                    item.path.clone(),
+                    status,
+                    "the path is not available in this session".to_string(),
+                ));
+                continue;
+            }
+        };
+        if is_storage_root(&from, &subvolumes) {
+            rejections.push((
+                item.path.clone(),
+                StatusCode::FORBIDDEN,
+                "cannot rename filesystem or subvolume roots — use the Subvolumes page".to_string(),
+            ));
+            continue;
+        }
+        if is_inside_block_subvolume(&from) {
+            rejections.push((
+                item.path.clone(),
+                StatusCode::FORBIDDEN,
+                "cannot rename block subvolume contents — manage via the Subvolumes page"
+                    .to_string(),
+            ));
+            continue;
+        }
+        if file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &from) {
+            rejections.push((
+                item.path.clone(),
+                StatusCode::FORBIDDEN,
+                "restore items from the recycle bin instead of renaming them".to_string(),
+            ));
+            continue;
+        }
+        items.push(item.clone());
+    }
+
+    // Nothing resolved: answer like a single-item request would.
+    if items.is_empty() {
+        let (status, error) = (rejections[0].1, rejections[0].2.clone());
+        return (
+            status,
+            Json(serde_json::json!({
+                "error": error,
+                "dry_run": req.dry_run,
+                "applied": false,
+                "items": rejection_rows(&rejections),
+                "summary": {
+                    "ok": 0,
+                    "noop": 0,
+                    "invalid": rejections.len(),
+                    "conflict": 0,
+                },
+            })),
+        )
+            .into_response();
+    }
+
+    let mut exists = |display: &str| {
+        std::fs::symlink_metadata(std::path::Path::new(FILES_ROOT).join(display)).is_ok()
+    };
+    let planned = plan_batch_rename(&items, &mut exists);
+    let summary = batch_rename_summary(&planned, rejections.len());
+    let mut rows: Vec<serde_json::Value> = planned.iter().map(PlannedRename::json).collect();
+    rows.extend(rejection_rows(&rejections));
+
+    let clean = planned
+        .iter()
+        .all(|row| matches!(row.status, RenameStatus::Ok | RenameStatus::Noop));
+
+    if req.dry_run || !clean {
+        let status = if req.dry_run {
+            StatusCode::OK
+        } else {
+            StatusCode::CONFLICT
+        };
+        return (
+            status,
+            Json(serde_json::json!({
+                "dry_run": req.dry_run,
+                "applied": false,
+                "items": rows,
+                "summary": summary,
+                "error": if req.dry_run {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::json!("nothing was renamed; fix the rows marked invalid or conflict")
+                },
+            })),
+        )
+            .into_response();
+    }
+
+    // The plan is clean; execute it. A batch of 1 000 is still a few thousand
+    // syscalls, so keep them off the reactor thread.
+    let to_rename: Vec<(std::path::PathBuf, std::path::PathBuf)> = planned
+        .iter()
+        .filter(|row| row.status == RenameStatus::Ok)
+        .map(|row| {
+            (
+                std::path::Path::new(FILES_ROOT).join(&row.path),
+                std::path::Path::new(FILES_ROOT).join(&row.to),
+            )
+        })
+        .collect();
+    let run = to_rename.clone();
+    let executed = tokio::task::spawn_blocking(move || execute_batch_rename(&run)).await;
+
+    match executed {
+        Ok(Ok(())) => {
+            auth::audit(
+                "files.rename.batch",
+                &authenticated.session.username,
+                &authenticated.client_ip,
+                &format!("renamed={}", to_rename.len()),
+            );
+            let _ = state.events.send("files".to_string());
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "dry_run": false,
+                    "applied": true,
+                    "items": rows,
+                    "summary": summary,
+                })),
+            )
+                .into_response()
+        }
+        Ok(Err(error)) => {
+            auth::audit(
+                "files.rename.batch_failed",
+                &authenticated.session.username,
+                &authenticated.client_ip,
+                &format!("renamed={} error={error}", to_rename.len()),
+            );
+            let _ = state.events.send("files".to_string());
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({
+                    "error": error,
+                    "dry_run": false,
+                    "applied": false,
+                    "items": rows,
+                    "summary": summary,
+                })),
+            )
+                .into_response()
+        }
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({
+                "error": format!("the rename worker stopped: {error}"),
+                "applied": false,
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// JSON rows for items rejected before planning (scope, storage roots, the
+/// recycle bin). They are `invalid` in the report like any other bad row.
+fn rejection_rows(rejections: &[(String, StatusCode, String)]) -> Vec<serde_json::Value> {
+    rejections
+        .iter()
+        .map(|(path, _, reason)| {
+            serde_json::json!({
+                "path": path,
+                "from_name": path.rsplit('/').next().unwrap_or(path),
+                "new_name": "",
+                "to": "",
+                "status": "invalid",
+                "reason": reason,
+            })
+        })
+        .collect()
+}
+
 /// Background job kind for WebUI copies; listed by `/api/files/jobs`.
 pub(crate) const FILES_COPY_JOB: &str = "files.copy";
 
@@ -3679,8 +4255,9 @@ async fn files_copy_handler(
     (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 
-/// The caller's copy jobs, running and recently finished, oldest first.
-/// GET /api/files/jobs. Only the starter sees a job: its errors name files.
+/// The caller's files jobs, running and recently finished, oldest first.
+/// GET /api/files/jobs. Copies and archive work share this list so the page
+/// needs one poller; only the starter sees a job, because its errors name files.
 async fn files_jobs_handler(
     headers: axum::http::HeaderMap,
     State(state): State<Arc<AppState>>,
@@ -3695,8 +4272,10 @@ async fn files_jobs_handler(
         .list()
         .into_iter()
         .filter(|j| {
-            j.kind == FILES_COPY_JOB
-                && j.user.as_deref() == Some(authenticated.session.username.as_str())
+            matches!(
+                j.kind.as_str(),
+                FILES_COPY_JOB | FILES_ARCHIVE_JOB | FILES_EXTRACT_JOB
+            ) && j.user.as_deref() == Some(authenticated.session.username.as_str())
         })
         .collect();
     Json(jobs).into_response()
@@ -3936,6 +4515,478 @@ fn copy_dir_recursive_sync(
             }
         }
     }
+}
+
+// ── Archive endpoints (compress / extract) ──────────────────────────
+
+/// Background job kinds for the two archive endpoints. `/api/files/jobs`
+/// lists them next to copies, so the Files page polls one list for every bulk
+/// action it can start.
+const FILES_ARCHIVE_JOB: &str = "files.archive";
+const FILES_EXTRACT_JOB: &str = "files.archive.extract";
+
+#[derive(serde::Deserialize)]
+struct ArchiveRequest {
+    /// Files and directories to compress, in selection order.
+    paths: Vec<String>,
+    /// Directory that receives the archive.
+    destination: String,
+    /// Archive file name; `.zip` is appended when omitted.
+    name: String,
+    /// Only `zip` is implemented (see `file_archive`).
+    #[serde(default)]
+    format: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ArchiveExtractRequest {
+    /// The archive to unpack.
+    path: String,
+    /// Directory the entries are written into.
+    destination: String,
+    /// Replace existing files instead of skipping them. Off by default: an
+    /// extraction is a restore, not a sync.
+    #[serde(default)]
+    overwrite: bool,
+}
+
+/// The `filesystem` column of a files job, from an absolute path.
+fn files_job_filesystem(path: &std::path::Path) -> String {
+    path.strip_prefix(FILES_ROOT)
+        .ok()
+        .and_then(|rel| rel.components().next())
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Compress a selection into a ZIP as a background job.
+///
+/// POST /api/files/archive with
+/// `{ paths: [...], destination: "<dir>", name: "<archive>", format: "zip" }`.
+/// Returns 202 and the job; its progress is polled from GET /api/files/jobs.
+/// A folder of media takes minutes to compress, longer than any request should
+/// stay open.
+///
+/// Only ZIP is implemented. The `zip` (async_zip) crate is already in the
+/// workspace for guest folder shares, so no dependency was added; `.tar.gz`
+/// would need the `tar` crate, which is not in the lockfile.
+async fn files_archive_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ArchiveRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.archive",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    if let Some(format) = req.format.as_deref()
+        && !format.eq_ignore_ascii_case("zip")
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "only ZIP archives are supported (format: zip)"
+            })),
+        )
+            .into_response();
+    }
+    if req.paths.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "paths is required"})),
+        )
+            .into_response();
+    }
+
+    let mut sources = Vec::with_capacity(req.paths.len());
+    for requested in &req.paths {
+        // Reading an external drive is allowed (copy takes external sources);
+        // the destination below is always writable /fs.
+        let path = match safe_read_path_for_request(requested, &authenticated, "files.archive") {
+            Ok(path) => path,
+            Err(status) => {
+                return (
+                    status,
+                    Json(serde_json::json!({"error": "Invalid source path"})),
+                )
+                    .into_response();
+            }
+        };
+        let relative = path.strip_prefix(FILES_ROOT).unwrap_or(&path);
+        if relative.components().count() <= 1 {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "Cannot compress a filesystem root — select a folder or files inside one"
+                })),
+            )
+                .into_response();
+        }
+        if is_inside_block_subvolume(&path) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "Cannot compress block subvolume contents — manage via the Subvolumes page"
+                })),
+            )
+                .into_response();
+        }
+        sources.push(path);
+    }
+
+    let destination = match safe_path_for_request(&req.destination, &authenticated, "files.archive")
+    {
+        Ok(path) => path,
+        Err(status) => {
+            return (
+                status,
+                Json(serde_json::json!({"error": "Invalid destination folder"})),
+            )
+                .into_response();
+        }
+    };
+    if !destination.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "The destination must be an existing folder"})),
+        )
+            .into_response();
+    }
+    if destination == std::path::Path::new(FILES_ROOT) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Choose a folder inside a filesystem, not the files area root"
+            })),
+        )
+            .into_response();
+    }
+    if is_inside_block_subvolume(&destination) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Cannot compress into block subvolume contents — manage via the Subvolumes page"
+            })),
+        )
+            .into_response();
+    }
+    if file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &destination) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error": "Cannot create an archive inside the recycle bin"})),
+        )
+            .into_response();
+    }
+
+    let name = match file_archive::archive_file_name(&req.name) {
+        Ok(name) => name,
+        Err(error) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": error.to_string()})),
+            )
+                .into_response();
+        }
+    };
+    let target = destination.join(&name);
+    // Never replace an archive that already exists; the caller picks a new
+    // name. `publish_upload` re-checks at the end, so a race cannot overwrite
+    // either.
+    if tokio::fs::symlink_metadata(&target).await.is_ok() {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "Destination already exists"})),
+        )
+            .into_response();
+    }
+
+    let total: u64 = sources.iter().map(|source| tree_size(source)).sum();
+    let progress = nasty_common::jobs::JobProgress {
+        bytes_total: total,
+        ..Default::default()
+    };
+    let job = state.jobs.start_with_progress(
+        FILES_ARCHIVE_JOB,
+        &files_job_filesystem(&destination),
+        &target.to_string_lossy(),
+        &authenticated.session.username,
+        progress,
+    );
+
+    let jobs = state.jobs.clone();
+    let events = state.events.clone();
+    let job_id = job.id.clone();
+    let user = authenticated.session.username.clone();
+    let ip = authenticated.client_ip.clone();
+    let target_for_job = target.clone();
+    let destination_for_job = destination.clone();
+    let source_count = sources.len();
+    tokio::spawn(async move {
+        // Stream into a dot-prefixed sibling and publish with a hard link, the
+        // same pattern as an upload. A half-written archive never appears under
+        // the operator's chosen name, and the staging file is never deleted
+        // through `/api/files`, so the recycle bin does not see it.
+        let staging = destination_for_job.join(format!(
+            ".atnas-archive-{}.zip.tmp",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let progress_jobs = jobs.clone();
+        let progress_id = job_id.clone();
+        let mut on_progress = move |update: file_archive::ArchiveProgress| {
+            progress_jobs.update_progress(&progress_id, |progress| {
+                progress.bytes_done += update.bytes;
+                progress.current = update.current;
+            });
+        };
+        let created = file_archive::create_zip(
+            &sources,
+            &staging,
+            file_archive::ArchiveLimits::default(),
+            &mut on_progress,
+        )
+        .await;
+
+        let mut warnings = Vec::new();
+        let (outcome, error) = match created {
+            Ok(created) => {
+                warnings = created.warnings;
+                match publish_upload(&staging, &target, false).await {
+                    Ok(UploadPublish::Published) => {
+                        (nasty_common::jobs::JobState::Succeeded, None::<String>)
+                    }
+                    Ok(UploadPublish::Conflict) => (
+                        nasty_common::jobs::JobState::Failed,
+                        Some(
+                            "the archive name was taken before it finished; nothing was created"
+                                .to_string(),
+                        ),
+                    ),
+                    Err(e) => (
+                        nasty_common::jobs::JobState::Failed,
+                        Some(format!("publish archive: {e}")),
+                    ),
+                }
+            }
+            Err(error) => (
+                nasty_common::jobs::JobState::Failed,
+                Some(error.to_string()),
+            ),
+        };
+        // Skips are not failures: a symlink inside the selection is left out
+        // (reported here), the rest of the archive is still written.
+        for warning in &warnings {
+            jobs.update_progress(&job_id, |progress| {
+                if progress.errors.len() < 100 {
+                    progress.errors.push(format!("skipped: {warning}"));
+                }
+            });
+        }
+        match &error {
+            None => auth::audit(
+                "files.archive",
+                &user,
+                &ip,
+                &format!(
+                    "archive={} items={}",
+                    target_for_job.display(),
+                    source_count
+                ),
+            ),
+            Some(e) => auth::audit(
+                "files.archive_failed",
+                &user,
+                &ip,
+                &format!("archive={} error={e}", target_for_job.display()),
+            ),
+        }
+        jobs.finish(&job_id, outcome, error);
+        let _ = events.send("files".to_string());
+    });
+
+    (StatusCode::ACCEPTED, Json(job)).into_response()
+}
+
+/// Extract a ZIP into a folder as a background job.
+///
+/// POST /api/files/archive/extract with
+/// `{ path: "<archive>", destination: "<dir>", overwrite?: bool }`.
+///
+/// The archive is a **trusted-name, untrusted-content** input: every entry
+/// name is normalised and checked by `file_archive::plan_extraction` before any
+/// file is created, so `../../x`, absolute names, symlink entries, duplicates,
+/// bombs and entry floods refuse the whole extraction with a message naming the
+/// entry. Existing files are skipped (and reported) unless `overwrite` is set.
+async fn files_archive_extract_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ArchiveExtractRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.archive.extract",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    let archive =
+        match safe_read_path_for_request(&req.path, &authenticated, "files.archive.extract") {
+            Ok(path) => path,
+            Err(status) => {
+                return (
+                    status,
+                    Json(serde_json::json!({"error": "Invalid archive path"})),
+                )
+                    .into_response();
+            }
+        };
+    let metadata = match tokio::fs::symlink_metadata(&archive).await {
+        Ok(metadata) => metadata,
+        Err(_) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"error": "Archive not found"})),
+            )
+                .into_response();
+        }
+    };
+    if !metadata.is_file() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "The archive is not a regular file"})),
+        )
+            .into_response();
+    }
+
+    let destination =
+        match safe_path_for_request(&req.destination, &authenticated, "files.archive.extract") {
+            Ok(path) => path,
+            Err(status) => {
+                return (
+                    status,
+                    Json(serde_json::json!({"error": "Invalid destination folder"})),
+                )
+                    .into_response();
+            }
+        };
+    if !destination.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "The destination must be an existing folder"})),
+        )
+            .into_response();
+    }
+    if is_inside_block_subvolume(&destination) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Cannot extract into block subvolume contents — manage via the Subvolumes page"
+            })),
+        )
+            .into_response();
+    }
+    if file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &destination) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error": "Cannot extract into the recycle bin"})),
+        )
+            .into_response();
+    }
+
+    let progress = nasty_common::jobs::JobProgress::default();
+    let job = state.jobs.start_with_progress(
+        FILES_EXTRACT_JOB,
+        &files_job_filesystem(&destination),
+        &archive.to_string_lossy(),
+        &authenticated.session.username,
+        progress,
+    );
+
+    let jobs = state.jobs.clone();
+    let events = state.events.clone();
+    let job_id = job.id.clone();
+    let user = authenticated.session.username.clone();
+    let ip = authenticated.client_ip.clone();
+    let archive_path = archive.clone();
+    let overwrite = req.overwrite;
+    tokio::spawn(async move {
+        let progress_jobs = jobs.clone();
+        let progress_id = job_id.clone();
+        let mut on_progress = move |update: file_archive::ArchiveProgress| {
+            progress_jobs.update_progress(&progress_id, |progress| {
+                if let Some(total) = update.total {
+                    progress.bytes_total = total;
+                }
+                progress.bytes_done += update.bytes;
+                if !update.current.is_empty() {
+                    progress.current = update.current;
+                }
+            });
+        };
+        let extracted = file_archive::extract_zip(
+            &archive_path,
+            &destination,
+            overwrite,
+            file_archive::ArchiveLimits::default(),
+            &mut on_progress,
+        )
+        .await;
+
+        let (outcome, error, skipped) = match extracted {
+            Ok(outcome) => (
+                nasty_common::jobs::JobState::Succeeded,
+                None::<String>,
+                outcome.skipped.clone(),
+            ),
+            Err(error) => (
+                nasty_common::jobs::JobState::Failed,
+                Some(error.to_string()),
+                Vec::new(),
+            ),
+        };
+        for name in &skipped {
+            jobs.update_progress(&job_id, |progress| {
+                if progress.errors.len() < 100 {
+                    progress.errors.push(format!("skipped: {name}"));
+                }
+            });
+        }
+        match &error {
+            None => auth::audit(
+                "files.archive.extract",
+                &user,
+                &ip,
+                &format!(
+                    "archive={} destination={} overwrite={overwrite} skipped={}",
+                    archive_path.display(),
+                    destination.display(),
+                    skipped.len()
+                ),
+            ),
+            Some(e) => auth::audit(
+                "files.archive.extract_failed",
+                &user,
+                &ip,
+                &format!("archive={} error={e}", archive_path.display()),
+            ),
+        }
+        jobs.finish(&job_id, outcome, error);
+        let _ = events.send("files".to_string());
+    });
+
+    (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 
 // ── Restore-from-snapshot endpoint ─────────────────────────────
@@ -6473,5 +7524,237 @@ mod external_path_tests {
         );
         assert_eq!(files_display_path(p("/run/nasty/external")), "@external");
         assert_eq!(files_display_path(p("/fs/tank/x")), "tank/x");
+    }
+}
+
+#[cfg(test)]
+mod batch_rename_tests {
+    use super::{BatchRenameItem, execute_batch_rename, plan_batch_rename, validate_rename_name};
+    use std::collections::BTreeSet;
+
+    fn item(path: &str, new_name: &str) -> BatchRenameItem {
+        BatchRenameItem {
+            path: path.to_string(),
+            new_name: new_name.to_string(),
+        }
+    }
+
+    fn statuses(planned: &[super::PlannedRename]) -> Vec<&'static str> {
+        planned.iter().map(|row| row.status.as_str()).collect()
+    }
+
+    #[test]
+    fn new_names_that_are_not_one_file_name_are_rejected() {
+        for bad in [
+            "",
+            "   ",
+            " padded.txt",
+            "padded.txt ",
+            "a/b",
+            "a\\b",
+            "..",
+            ".",
+            "a\tb",
+            "a\nb",
+        ] {
+            assert!(
+                validate_rename_name(bad).is_err(),
+                "{bad:?} must be refused"
+            );
+            let planned = plan_batch_rename(&[item("tank/docs/a.txt", bad)], &mut |_| false);
+            assert_eq!(planned[0].status.as_str(), "invalid", "{bad:?}");
+            assert!(
+                !planned[0].reason.is_empty(),
+                "{bad:?} needs a reason the UI can show"
+            );
+        }
+        let too_long = "a".repeat(256);
+        assert!(validate_rename_name(&too_long).is_err());
+
+        for good in ["b.txt", "Ünïcode.txt", ".hidden", "two words.txt"] {
+            assert!(
+                validate_rename_name(good).is_ok(),
+                "{good:?} must be accepted"
+            );
+            let planned = plan_batch_rename(&[item("tank/docs/a.txt", good)], &mut |_| false);
+            assert_eq!(planned[0].status.as_str(), "ok", "{good:?}");
+            assert_eq!(planned[0].to, format!("tank/docs/{good}"));
+        }
+        // 255 bytes is the Linux NAME_MAX and stays accepted.
+        assert!(validate_rename_name(&"a".repeat(255)).is_ok());
+    }
+
+    #[test]
+    fn a_row_without_a_directory_cannot_be_planned() {
+        // A bare leaf names a filesystem root; renaming it is the Subvolumes
+        // page's job.
+        let planned = plan_batch_rename(&[item("tank", "renamed")], &mut |_| false);
+        assert_eq!(statuses(&planned), vec!["invalid"]);
+        assert!(planned[0].reason.contains("filesystem"));
+    }
+
+    #[test]
+    fn an_existing_destination_is_a_conflict() {
+        let planned = plan_batch_rename(&[item("tank/docs/a.txt", "taken.txt")], &mut |display| {
+            display == "tank/docs/taken.txt"
+        });
+        assert_eq!(statuses(&planned), vec!["conflict"]);
+        assert!(planned[0].reason.contains("already exists"));
+        assert_eq!(planned[0].to, "tank/docs/taken.txt");
+    }
+
+    #[test]
+    fn a_swap_is_planned_as_two_renames_not_two_conflicts() {
+        // Both destinations exist — they are each other's source, and the
+        // executor stages every source before it commits, so the names are
+        // free by then. A naive per-item loop would clobber one of them.
+        let planned = plan_batch_rename(
+            &[
+                item("tank/docs/a.txt", "b.txt"),
+                item("tank/docs/b.txt", "a.txt"),
+            ],
+            &mut |display| display == "tank/docs/a.txt" || display == "tank/docs/b.txt",
+        );
+        assert_eq!(statuses(&planned), vec!["ok", "ok"]);
+    }
+
+    #[test]
+    fn two_rows_renaming_to_the_same_name_conflict() {
+        let planned = plan_batch_rename(
+            &[
+                item("tank/docs/a.txt", "same.txt"),
+                item("tank/docs/b.txt", "same.txt"),
+            ],
+            &mut |_| false,
+        );
+        assert_eq!(statuses(&planned), vec!["conflict", "conflict"]);
+        assert!(planned[0].reason.contains("same name"));
+    }
+
+    #[test]
+    fn the_same_source_twice_is_refused() {
+        let planned = plan_batch_rename(
+            &[
+                item("tank/docs/a.txt", "one.txt"),
+                item("tank/docs/a.txt", "two.txt"),
+            ],
+            &mut |_| false,
+        );
+        assert_eq!(statuses(&planned), vec!["invalid", "invalid"]);
+        assert!(planned[0].reason.contains("more than once"));
+    }
+
+    #[test]
+    fn an_unchanged_name_is_a_noop_not_an_error() {
+        let planned = plan_batch_rename(&[item("tank/docs/a.txt", "a.txt")], &mut |_| true);
+        assert_eq!(statuses(&planned), vec!["noop"]);
+        assert!(planned[0].reason.is_empty());
+    }
+
+    /// A batch whose destinations are all free runs to exactly the plan: the
+    /// dry run predicts the file set, and executing it produces that file set.
+    #[test]
+    fn the_real_run_produces_exactly_the_dry_run_result() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            std::fs::write(root.join("docs").join(name), name).unwrap();
+        }
+
+        // A permutation: the middle rename takes a name that only becomes free
+        // because the last row renames it away.
+        let items = [
+            item("docs/a.txt", "renamed-a.txt"),
+            item("docs/b.txt", "c.txt"),
+            item("docs/c.txt", "moved-c.txt"),
+        ];
+        let planned = plan_batch_rename(&items, &mut |display| root.join(display).exists());
+        // The dry run touched nothing.
+        let before: BTreeSet<String> = std::fs::read_dir(root.join("docs"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            before,
+            ["a.txt", "b.txt", "c.txt"]
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<BTreeSet<_>>()
+        );
+        assert_eq!(statuses(&planned), vec!["ok", "ok", "ok"]);
+
+        let pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> = planned
+            .iter()
+            .filter(|row| row.status.as_str() == "ok")
+            .map(|row| (root.join(&row.path), root.join(&row.to)))
+            .collect();
+        execute_batch_rename(&pairs).unwrap();
+
+        // Exactly the planned destinations remain — no staging names, no
+        // clobbered source.
+        let after: BTreeSet<String> = std::fs::read_dir(root.join("docs"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            after,
+            ["renamed-a.txt", "c.txt", "moved-c.txt"]
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<BTreeSet<_>>()
+        );
+        assert_eq!(
+            std::fs::read(root.join("docs/renamed-a.txt")).unwrap(),
+            b"a.txt"
+        );
+        assert_eq!(std::fs::read(root.join("docs/c.txt")).unwrap(), b"b.txt");
+        assert_eq!(
+            std::fs::read(root.join("docs/moved-c.txt")).unwrap(),
+            b"c.txt"
+        );
+    }
+
+    /// The swap the plan promised: both files keep their bytes, the names
+    /// exchange.
+    #[test]
+    fn a_swap_executes_without_losing_either_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        // Bare leaves would name filesystem roots (refused by the plan), which
+        // is why the endpoint always receives `<dir>/<name>`.
+        std::fs::create_dir(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/a.txt"), b"AAA").unwrap();
+        std::fs::write(root.join("docs/b.txt"), b"BBB").unwrap();
+        let planned = plan_batch_rename(
+            &[item("docs/a.txt", "b.txt"), item("docs/b.txt", "a.txt")],
+            &mut |display| root.join(display).exists(),
+        );
+        assert_eq!(statuses(&planned), vec!["ok", "ok"]);
+        let pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> = planned
+            .iter()
+            .map(|row| (root.join(&row.path), root.join(&row.to)))
+            .collect();
+        execute_batch_rename(&pairs).unwrap();
+        assert_eq!(std::fs::read(root.join("docs/a.txt")).unwrap(), b"BBB");
+        assert_eq!(std::fs::read(root.join("docs/b.txt")).unwrap(), b"AAA");
+        assert_eq!(std::fs::read_dir(root.join("docs")).unwrap().count(), 2);
+    }
+
+    /// A failure while staging restores every file that had already moved.
+    #[test]
+    fn a_failed_batch_leaves_the_originals_in_place() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::write(root.join("a.txt"), b"AAA").unwrap();
+        // The second source does not exist, so staging fails after the first
+        // rename succeeded.
+        let pairs = vec![
+            (root.join("a.txt"), root.join("renamed.txt")),
+            (root.join("missing.txt"), root.join("other.txt")),
+        ];
+        assert!(execute_batch_rename(&pairs).is_err());
+        assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"AAA");
+        assert!(!root.join("renamed.txt").exists());
     }
 }

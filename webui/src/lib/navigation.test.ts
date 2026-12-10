@@ -32,10 +32,10 @@ describe('navigation model', () => {
 			'/',
 			'/filesystems', '/subvolumes', '/disks', '/operations', '/files', '/photos', '/downloads',
 			'/sharing',
-			'/backups', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
+			'/backups', '/snapshots', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
 			'/vms', '/apps',
 			'/terminal',
-			'/services', '/ups', '/hardware', '/logs', '/update', '/users', '/settings'
+			'/services', '/scheduler', '/ups', '/hardware', '/logs', '/update', '/users', '/settings'
 		]);
 	});
 
@@ -79,8 +79,14 @@ describe('navigation model', () => {
 
 	test('finds Disks by I/O scheduler terminology', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
-		expect(searchNavigation(entries, 'scheduler')).toEqual(new Set(['/disks']));
+		// "scheduler" now names two things on purpose: the disk I/O scheduler and
+		// the general task scheduler. The palette must offer both.
+		expect(searchNavigation(entries, 'scheduler')).toEqual(new Set(['/disks', '/scheduler']));
 		expect(searchNavigation(entries, 'elevator')).toEqual(new Set(['/disks']));
+		// "cron" already belonged to /backups (profile schedules); the general
+		// scheduler joins it.
+		expect(searchNavigation(entries, 'cron')).toEqual(new Set(['/backups', '/scheduler']));
+		expect(searchNavigation(entries, 'maintenance')).toEqual(new Set(['/scheduler']));
 	});
 
 	test('search cannot expose capability-gated entries', () => {

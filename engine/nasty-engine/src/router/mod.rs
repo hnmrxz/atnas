@@ -15,10 +15,14 @@ pub(crate) mod downloads;
 mod fs;
 mod guestshare;
 mod notifications;
+pub(crate) mod scheduler;
 mod service;
 pub(crate) mod share;
 mod smb;
 mod snapshot;
+// `pub(crate)` so `registry::methods` can derive the params/result schemas from
+// the same structs the arm deserializes (as `downloads` already does).
+pub(crate) mod snapshot_files;
 mod subvolume;
 mod system;
 mod vm;
@@ -106,6 +110,11 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "snapshot.create"
                 | "snapshot.delete"
                 | "snapshot.clone"
+                // Restoring a file out of a snapshot writes into the live
+                // filesystem — the same class of change as a file upload, which
+                // is Operator territory (`EndpointAccess::Mutation`). The read
+                // half, `snapshot_files.list`, is a `.list` read.
+                | "snapshot_files.restore"
                 | "share.nfs.create"
                 | "share.nfs.update"
                 | "share.nfs.delete"
@@ -208,6 +217,15 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "downloads.start"
                 | "downloads.cancel"
                 | "downloads.remove"
+                // General task scheduler. The closed action set maps onto
+                // operations whose roles already live here: Operator manages
+                // backup-profile and snapshot tasks, while an action the engine
+                // declares Admin (`scrub`) is additionally gated inside
+                // `router::scheduler`.
+                | "scheduler.create"
+                | "scheduler.update"
+                | "scheduler.delete"
+                | "scheduler.run"
                 // VM disk-image import. Operator already has
                 // `vm.create` etc.; without import they can't
                 // populate the disk to boot from.
@@ -401,6 +419,11 @@ fn is_read_only(method: &str) -> bool {
                 | "backup.snapshots"
                 | "backup.jobs.list"
                 | "backup.jobs.get"
+                // Run *history* for the task scheduler is a read, even though its
+                // `.runs` suffix does not match the `.list`/`.get`/`.status`
+                // heuristics. The mutation methods in the same domain
+                // (`scheduler.create|update|delete|run`) stay writes.
+                | "scheduler.runs"
                 | "auth.oidc.config_status"
                 | "auth.webauthn.config"
                 | "auth.webauthn.list"
@@ -426,6 +449,7 @@ fn collection_for_method(method: &str) -> Option<&'static str> {
         m if m.starts_with("system.watchdog.") && !is_read_only(m) => Some("watchdog"),
         m if m.starts_with("system.tailscale.") && !is_read_only(m) => Some("tailscale"),
         m if m.starts_with("alert.") && !is_read_only(m) => Some("alert"),
+        m if m.starts_with("scheduler.") && !is_read_only(m) => Some("scheduler"),
         _ => None,
     }
 }
@@ -775,6 +799,11 @@ pub async fn handle_rpc_request(raw: &str, state: &AppState, session: &Session) 
 }
 
 async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
+    // Arm the general task scheduler on the first authenticated request. The
+    // scheduler owns its own 30 s poller; `main.rs` (owned by a parallel change
+    // this round) will call `scheduler::spawn(state)` at boot, and until then
+    // this is what keeps scheduled tasks running after a restart.
+    scheduler::ensure_started(state);
     // Each domain module owns a slice of the original 231-arm match. We
     // dispatch by method prefix (one segment at most) — every method we
     // serve has a `<domain>.<rest>` shape, so a single split is enough.
@@ -795,6 +824,11 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "bcachefs" => bcachefs::try_route(req, state, session).await,
         "subvolume" => subvolume::try_route(req, state, session).await,
         "snapshot" => snapshot::try_route(req, state, session).await,
+        // Snapshot *contents* (browse a past snapshot, restore one entry out of
+        // it) is its own domain: it is rooted at the snapshot directory rather
+        // than at the subvolume, and it is the only snapshot surface that reads
+        // and writes ordinary files.
+        "snapshot_files" => snapshot_files::try_route(req, state, session).await,
         "share" => share::try_route(req, state, session).await,
         "guestshare" => guestshare::try_route(req, state, session).await,
         "smb" => smb::try_route(req, state, session).await,
@@ -818,6 +852,7 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "vm" => vm::try_route(req, state, session).await,
         "apps" => apps::try_route(req, state, session).await,
         "downloads" => downloads::try_route(req, state, session).await,
+        "scheduler" => scheduler::try_route(req, state, session).await,
         _ => None,
     };
     resp.unwrap_or_else(|| {

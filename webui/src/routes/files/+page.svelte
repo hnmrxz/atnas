@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
@@ -31,6 +31,18 @@
 		type UploadState
 	} from '$lib/files-dnd';
 	import { filesBarState, type FilesBarActionId } from '$lib/files-mobile-actions';
+	import {
+		batchRenamePlanCount,
+		batchRenameReasonKey,
+		batchRenameRows,
+		canApplyBatchRename,
+		defaultArchiveName,
+		fileLeafProblem,
+		isZipArchive,
+		type BatchRenameReport,
+		type NameProblem,
+		type PlannedRenameRow
+	} from '$lib/files-archive';
 	import {
 		FILES_COMPACT_QUERY,
 		breadcrumbPlan,
@@ -427,7 +439,7 @@
 			toastError(i18n.t('files.err.copyFailed', { detail: e instanceof Error ? e.message : String(e) }));
 			return;
 		}
-		await loadCopyJobs();
+		await loadFileJobs();
 	}
 
 	async function runMove(items: { name: string; from: string; to: string }[]) {
@@ -458,16 +470,16 @@
 	}
 
 	const DISMISSED_JOBS_KEY = 'nasty.files.dismissedCopyJobs';
-	let copyJobs: Job[] = $state([]);
+	let fileJobs: Job[] = $state([]);
 	// Jobs started or seen running here; they stay listed when they succeed.
 	let watchedJobs: string[] = $state([]);
 	let dismissedJobs: string[] = $state(readDismissedJobs());
-	let copyJobsTimer: ReturnType<typeof setTimeout> | undefined;
+	let fileJobsTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// Running copies, failed ones until dismissed (so a closed tab does not
 	// lose them), and successes this page watched.
-	const visibleCopyJobs = $derived(
-		copyJobs.filter((job) =>
+	const visibleJobs = $derived(
+		fileJobs.filter((job) =>
 			job.state === 'running' ||
 			(!dismissedJobs.includes(job.id) && (job.state !== 'succeeded' || watchedJobs.includes(job.id)))
 		)
@@ -481,9 +493,9 @@
 		}
 	}
 
-	function dismissCopyJob(id: string) {
+	function dismissJob(id: string) {
 		// Finished jobs leave the engine within a day; keep only ids still listed.
-		dismissedJobs = [...dismissedJobs.filter((d) => copyJobs.some((j) => j.id === d)), id];
+		dismissedJobs = [...dismissedJobs.filter((d) => fileJobs.some((j) => j.id === d)), id];
 		try {
 			localStorage.setItem(DISMISSED_JOBS_KEY, JSON.stringify(dismissedJobs));
 		} catch {
@@ -491,31 +503,299 @@
 		}
 	}
 
-	async function loadCopyJobs() {
-		clearTimeout(copyJobsTimer);
+	async function loadFileJobs() {
+		clearTimeout(fileJobsTimer);
 		try {
 			const res = await fetch('/api/files/jobs');
 			if (res.ok) {
 				const next: Job[] = await res.json();
-				const wasRunning = copyJobs.filter((j) => j.state === 'running').map((j) => j.id);
+				const wasRunning = fileJobs.filter((j) => j.state === 'running').map((j) => j.id);
 				const finished = next.some((j) => j.state !== 'running' && wasRunning.includes(j.id));
 				watchedJobs = [...new Set([...watchedJobs, ...next.filter((j) => j.state === 'running').map((j) => j.id)])];
-				copyJobs = next;
+				fileJobs = next;
 				if (finished) await refreshListing();
 			}
 		} catch {
 			// Keep the last list; the next poll retries.
 		}
-		if (copyJobs.some((j) => j.state === 'running')) {
-			copyJobsTimer = setTimeout(loadCopyJobs, 1000);
+		if (fileJobs.some((j) => j.state === 'running')) {
+			fileJobsTimer = setTimeout(loadFileJobs, 1000);
 		}
 	}
 
-	function copyJobTitle(job: Job): string {
-		const dest = job.target.replace(/^\/fs\/?/, '') || '/';
-		if (job.state === 'running') return i18n.t('files.copyJob.running', { dest });
-		if (job.state === 'succeeded') return i18n.t('files.copyJob.succeeded', { dest });
-		return i18n.t('files.copyJob.failed', { dest });
+	function jobTitle(job: Job): string {
+		const name = job.target.replace(/^\/fs\/?/, '') || '/';
+		// Archive jobs share the list (and the poller, and the finish→refresh),
+		// so the title has to say which of the three actions produced the row.
+		if (job.kind === 'files.archive') {
+			if (job.state === 'running') return i18n.t('files.archiveJob.running', { name });
+			if (job.state === 'succeeded') return i18n.t('files.archiveJob.succeeded', { name });
+			return i18n.t('files.archiveJob.failed', { name });
+		}
+		if (job.kind === 'files.archive.extract') {
+			if (job.state === 'running') return i18n.t('files.extractJob.running', { name });
+			if (job.state === 'succeeded') return i18n.t('files.extractJob.succeeded', { name });
+			return i18n.t('files.extractJob.failed', { name });
+		}
+		if (job.state === 'running') return i18n.t('files.copyJob.running', { dest: name });
+		if (job.state === 'succeeded') return i18n.t('files.copyJob.succeeded', { dest: name });
+		return i18n.t('files.copyJob.failed', { dest: name });
+	}
+
+	// ── Archive: compress / extract ─────────────────────────────────────
+	// Both endpoints answer 202 with a job, so this page only starts the work;
+	// the `/api/files/jobs` poller above reports progress and refreshes the
+	// listing when the job ends — the same path copies take.
+	let archiveTargets: FileEntry[] = $state([]);
+	let archiveName = $state('');
+	let archiveProblem = $state<NameProblem | null>(null);
+	let archiveTried = $state(false);
+	let archiveBusy = $state(false);
+	let archiveError = $state('');
+
+	let extractTarget: FileEntry | null = $state(null);
+	let extractOverwrite = $state(false);
+	let extractBusy = $state(false);
+	let extractError = $state('');
+
+	function openCompress(targets: FileEntry[]) {
+		if (targets.length === 0) return;
+		archiveTargets = targets;
+		archiveName = defaultArchiveName(targets);
+		archiveProblem = fileLeafProblem(archiveName);
+		archiveTried = false;
+		archiveError = '';
+	}
+
+	function closeCompress() {
+		archiveTargets = [];
+		archiveName = '';
+		archiveTried = false;
+		archiveError = '';
+	}
+
+	async function startCompress() {
+		archiveTried = true;
+		archiveProblem = fileLeafProblem(archiveName);
+		if (archiveProblem || archiveTargets.length === 0) return;
+		archiveBusy = true;
+		archiveError = '';
+		try {
+			const res = await fetch('/api/files/archive', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					paths: archiveTargets.map((entry) => entryPath(entry)),
+					destination: currentPath,
+					name: archiveName.trim(),
+					format: 'zip'
+				})
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				archiveError = i18n.t('files.archive.failed', { detail: restDetail(res, data) });
+				return;
+			}
+			watchedJobs = [...watchedJobs, (data as Job).id];
+			closeCompress();
+			clearSelection();
+			await loadFileJobs();
+		} catch (e) {
+			archiveError = i18n.t('files.archive.failed', {
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			archiveBusy = false;
+		}
+	}
+
+	function openExtract(entry: FileEntry) {
+		if (entry.is_dir || !isZipArchive(entry.name)) return;
+		extractTarget = entry;
+		extractOverwrite = false;
+		extractError = '';
+	}
+
+	async function startExtract() {
+		if (!extractTarget) return;
+		const target = extractTarget;
+		extractBusy = true;
+		extractError = '';
+		try {
+			const res = await fetch('/api/files/archive/extract', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					path: entryPath(target),
+					destination: currentPath,
+					overwrite: extractOverwrite
+				})
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				extractError = i18n.t('files.extract.failed', {
+					name: target.name,
+					detail: restDetail(res, data)
+				});
+				return;
+			}
+			watchedJobs = [...watchedJobs, (data as Job).id];
+			extractTarget = null;
+			await loadFileJobs();
+		} catch (e) {
+			extractError = i18n.t('files.extract.failed', {
+				name: target.name,
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			extractBusy = false;
+		}
+	}
+
+	// ── Batch rename ────────────────────────────────────────────────────
+	// One dialog, one dry-run preview, one confirmation. The engine is
+	// all-or-nothing, so the confirm button is enabled only for a clean plan —
+	// the button and the request say the same thing.
+	const BATCH_RENAME_DEBOUNCE_MS = 250;
+	let batchOpen = $state(false);
+	let batchRows: { path: string; name: string; newName: string }[] = $state([]);
+	let batchReport = $state<BatchRenameReport | null>(null);
+	let batchPreviewing = $state(false);
+	let batchApplying = $state(false);
+	let batchError = $state('');
+	let batchTimer: ReturnType<typeof setTimeout> | undefined;
+	// Monotonic id: a slow preview for older typing is dropped instead of
+	// replacing a newer one.
+	let batchSeq = 0;
+
+	function openBatchRename() {
+		const targets = selectedEntries();
+		if (targets.length === 0) return;
+		batchRows = targets.map((entry) => ({
+			path: entryPath(entry),
+			name: entry.name,
+			newName: entry.name
+		}));
+		batchReport = null;
+		batchError = '';
+		batchOpen = true;
+		void runBatchPreview();
+	}
+
+	function closeBatchRename() {
+		clearTimeout(batchTimer);
+		batchSeq += 1;
+		batchOpen = false;
+		batchRows = [];
+		batchReport = null;
+		batchPreviewing = false;
+		batchError = '';
+	}
+
+	function scheduleBatchPreview() {
+		clearTimeout(batchTimer);
+		batchTimer = setTimeout(() => void runBatchPreview(), BATCH_RENAME_DEBOUNCE_MS);
+	}
+
+	/** The engine's report row for a form row, by submission order. */
+	function batchRowReport(index: number): PlannedRenameRow | null {
+		return batchRenameRows(batchReport)[index] ?? null;
+	}
+
+	function batchRowStatus(index: number): string {
+		const row = batchRowReport(index);
+		if (!row) return '';
+		return i18n.t(`files.batchRename.status.${row.status}`);
+	}
+
+	/** A row's reason, translated when the engine's literal is known. */
+	function batchRowReason(index: number): string {
+		const row = batchRowReport(index);
+		if (!row || !row.reason) return '';
+		const key = batchRenameReasonKey(row.reason);
+		return key ? i18n.t(key) : row.reason;
+	}
+
+	function batchLocalProblem(row: { newName: string }): string {
+		const problem = fileLeafProblem(row.newName);
+		return problem ? i18n.t(`files.batchRename.problem.${problem}`) : '';
+	}
+
+	/** The plan is only trustworthy while it matches what is on screen. */
+	const batchConfirmable = $derived(
+		!batchPreviewing &&
+			!batchApplying &&
+			batchRows.every((row) => fileLeafProblem(row.newName) === null) &&
+			canApplyBatchRename(batchReport) &&
+			batchRenamePlanCount(batchReport) > 0
+	);
+
+	async function postBatchRename(
+		dryRun: boolean
+	): Promise<{ ok: boolean; data: unknown; detail: string }> {
+		const res = await fetch('/api/files/rename/batch', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				items: batchRows.map((row) => ({ path: row.path, newName: row.newName })),
+				dry_run: dryRun
+			})
+		});
+		const data = await res.json().catch(() => ({}));
+		// One read site for both calls; `restDetail` is the shared translator.
+		return { ok: res.ok, data, detail: restDetail(res, data) };
+	}
+
+	async function runBatchPreview() {
+		const sequence = ++batchSeq;
+		batchPreviewing = true;
+		batchError = '';
+		try {
+			const { ok, data, detail } = await postBatchRename(true);
+			if (sequence !== batchSeq) return;
+			if (!ok) {
+				batchReport = null;
+				batchError = i18n.t('files.batchRename.failed', { detail });
+				return;
+			}
+			batchReport = data as BatchRenameReport;
+		} catch (e) {
+			if (sequence !== batchSeq) return;
+			batchReport = null;
+			batchError = i18n.t('files.batchRename.failed', {
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			if (sequence === batchSeq) batchPreviewing = false;
+		}
+	}
+
+	async function applyBatchRename() {
+		if (!batchConfirmable) return;
+		const expected = batchRenamePlanCount(batchReport);
+		batchApplying = true;
+		batchError = '';
+		try {
+			const { ok, data } = await postBatchRename(false);
+			const report = data as BatchRenameReport;
+			if (!ok || !report.applied) {
+				// 409: the engine refused the batch and renamed nothing. Show its
+				// plan so the operator can fix the rows; nothing changed.
+				batchReport = report?.items ? report : batchReport;
+				batchError = i18n.t('files.batchRename.blocked');
+				return;
+			}
+			toastSuccess(i18n.t('files.batchRename.applied', { count: expected }));
+			closeBatchRename();
+			clearSelection();
+			await refreshListing();
+		} catch (e) {
+			batchError = i18n.t('files.batchRename.failed', {
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			batchApplying = false;
+		}
 	}
 
 	async function runBulkDelete() {
@@ -571,7 +851,7 @@
 	onMount(() => {
 		const initial = new URLSearchParams(window.location.search).get('path');
 		browse(initial ? initial.replace(/^\/fs\/?/, '') : '');
-		loadCopyJobs();
+		loadFileJobs();
 		getClient().call<{ role: string; scoped: boolean }>('auth.me')
 			.then((session) => {
 				canCreateGuestShares = !session.scoped && (session.role === 'admin' || session.role === 'operator');
@@ -585,7 +865,7 @@
 		document.addEventListener('drop', onDocumentDrop);
 		document.addEventListener('dragend', resetDragState);
 		return () => {
-			clearTimeout(copyJobsTimer);
+			clearTimeout(fileJobsTimer);
 			document.removeEventListener('dragover', onDocumentDragOver);
 			document.removeEventListener('drop', onDocumentDrop);
 			document.removeEventListener('dragend', resetDragState);
@@ -771,7 +1051,10 @@
 			await runSearch(searchInput.trim(), currentPath);
 			return;
 		}
-		await refreshListing();
+		// Re-read the directory. (This branch used to call `refreshListing()`
+		// again, which recursed until the stack ran out on every delete,
+		// rename or upload.)
+		await browse(currentPath);
 	}
 
 	// ── Recycle bin ──────────────────────────────────────────────────────
@@ -1568,6 +1851,22 @@
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'move')} disabled={bulkActionRunning}>
 					<FolderInput size={14} class="mr-1" /> {i18n.t('files.move')}
 				</Button>
+				<!-- Compress writes into the folder being viewed, so it is offered
+				     only where a file may be created: not on a read-only external
+				     drive or inside a snapshot (the branches above). -->
+				<Button size="sm" variant="outline" class="gap-1" onclick={() => openCompress(selectedEntries())} disabled={bulkActionRunning}>
+					<Archive size={14} /> {i18n.t('files.archive.action')}
+				</Button>
+				{#if selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
+					<Button size="sm" variant="outline" class="gap-1" onclick={() => openExtract(selectedEntries()[0])} disabled={bulkActionRunning}>
+						<PackageOpen size={14} /> {i18n.t('files.extract.action')}
+					</Button>
+				{/if}
+				{#if selected.size >= 2}
+					<Button size="sm" variant="outline" class="gap-1" onclick={openBatchRename} disabled={bulkActionRunning}>
+						<Pencil size={14} /> {i18n.t('files.batchRename.action')}
+					</Button>
+				{/if}
 				<Button size="sm" variant="destructive" onclick={() => bulkDeleteConfirm = true} disabled={bulkActionRunning}>
 					<Trash2 size={14} class="mr-1" /> {i18n.t('common.delete')}
 				</Button>
@@ -1587,7 +1886,7 @@
 {/if}
 
 <!-- Copy jobs -->
-{#each visibleCopyJobs as job (job.id)}
+{#each visibleJobs as job (job.id)}
 	{@const progress = job.progress}
 	<div class="mb-3 rounded-md border border-border px-3 py-2 text-sm">
 		<div class="flex items-center gap-2">
@@ -1596,14 +1895,14 @@
 			{:else if job.state === 'succeeded'}
 				<Check size={14} class="shrink-0 text-green-500" />
 			{/if}
-			<span class="min-w-0 flex-1 truncate font-mono" title={job.target}>{copyJobTitle(job)}</span>
+			<span class="min-w-0 flex-1 truncate font-mono" title={job.target}>{jobTitle(job)}</span>
 			{#if progress}
 				<span class="shrink-0 tabular-nums text-muted-foreground">
 					{formatSize(progress.bytes_done)} / {formatSize(progress.bytes_total)}
 				</span>
 			{/if}
 			{#if job.state !== 'running'}
-				<Button size="sm" variant="ghost" onclick={() => dismissCopyJob(job.id)}>{i18n.t('common.dismiss')}</Button>
+				<Button size="sm" variant="ghost" onclick={() => dismissJob(job.id)}>{i18n.t('common.dismiss')}</Button>
 			{/if}
 		</div>
 		{#if job.state === 'running' && progress}
@@ -1617,9 +1916,18 @@
 				<div class="mt-1 truncate font-mono text-xs text-muted-foreground" title={progress.current}>{progress.current}</div>
 			{/if}
 		{/if}
-		{#if progress && progress.error_count > 0}
+		<!-- Failures and skips share one list: the engine records a skipped
+		     extraction entry as `skipped: …` without counting it as an error,
+		     so a successful extract with three existing files still says so. -->
+		{#if progress && (progress.error_count > 0 || progress.errors.length > 0)}
 			<details class="mt-1 text-xs text-red-400">
-				<summary class="cursor-pointer">{progress.error_count === 1 ? i18n.t('files.errorOne') : i18n.t('files.errorMany', { count: progress.error_count })}</summary>
+				<summary class="cursor-pointer">
+					{#if progress.error_count > 0}
+						{progress.error_count === 1 ? i18n.t('files.errorOne') : i18n.t('files.errorMany', { count: progress.error_count })}
+					{:else}
+						{progress.errors.length === 1 ? i18n.t('files.job.skippedOne') : i18n.t('files.job.skippedMany', { count: progress.errors.length })}
+					{/if}
+				</summary>
 				<ul class="mt-1 space-y-0.5">
 					{#each progress.errors as error, i (i)}
 						<li class="break-all font-mono">{error}</li>
@@ -1870,6 +2178,19 @@
 										title={i18n.t('files.download')}>
 										<Download size={14} />
 									</a>
+								{/if}
+								{#if !entry.is_dir && isZipArchive(entry.name) && !inExternal && !inSnapshot}
+									<!-- Extract next to the archive: the destination is the
+									     folder being viewed, the same rule Compress follows. -->
+									<Button
+										variant="ghost"
+										size="xs"
+										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										onclick={() => openExtract(entry)}
+										aria-label={i18n.t('files.extract.aria', { name: entry.name })}
+										title={i18n.t('files.extract.action')}>
+										<PackageOpen size={14} />
+									</Button>
 								{/if}
 								{#if canCreateGuestShares && !inExternal}
 									<button
@@ -2294,6 +2615,159 @@
 	onPick={runPickerAction}
 	onClose={() => { pickerOpen = false; pickerTargets = []; }}
 />
+
+<!-- Compress (ZIP) dialog. The destination is the folder being viewed, which
+     the body states: the operator cannot see it from the name alone. -->
+{#if archiveTargets.length > 0}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="w-full max-w-md">
+			<CardContent class="pt-6">
+				<h3 class="mb-2 text-lg font-semibold">
+					{archiveTargets.length === 1
+						? i18n.t('files.archive.titleOne')
+						: i18n.t('files.archive.titleMany', { count: archiveTargets.length })}
+				</h3>
+				<p class="mb-3 text-sm text-muted-foreground">{i18n.t('files.archive.body')}</p>
+				<label for="files-archive-name" class="text-sm font-medium">{i18n.t('files.archive.name')}</label>
+				<Input
+					id="files-archive-name"
+					bind:value={archiveName}
+					class="mt-1 font-mono {requiredFieldCls(archiveProblem !== null, archiveTried)}"
+					oninput={() => { archiveProblem = fileLeafProblem(archiveName); }}
+					onkeydown={(e) => { if (e.key === 'Enter') startCompress(); if (e.key === 'Escape') closeCompress(); }} />
+				{#if archiveTried && archiveProblem}
+					<p class="mt-1 text-xs text-destructive" role="alert">
+						{i18n.t(`files.batchRename.problem.${archiveProblem}`)}
+					</p>
+				{/if}
+				{#if archiveError}
+					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{archiveError}</p>
+				{/if}
+				<div class="mt-4 flex justify-end gap-2">
+					<Button variant="secondary" onclick={closeCompress} disabled={archiveBusy}>{i18n.t('common.cancel')}</Button>
+					<Button onclick={startCompress} disabled={archiveBusy}>
+						{archiveBusy ? i18n.t('files.archive.starting') : i18n.t('files.archive.action')}
+					</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+<!-- Extract dialog. Overwrite is a toggle rather than a checkbox so the state
+     is one control with a visible pressed state on a phone too. -->
+{#if extractTarget}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="w-full max-w-md">
+			<CardContent class="pt-6">
+				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.extract.title')}</h3>
+				<p class="mb-3 text-sm text-muted-foreground">
+					{i18n.t('files.extract.body', { name: extractTarget.name })}
+				</p>
+				<Button
+					variant={extractOverwrite ? 'secondary' : 'outline'}
+					size="sm"
+					class="gap-1"
+					aria-pressed={extractOverwrite}
+					onclick={() => (extractOverwrite = !extractOverwrite)}>
+					{#if extractOverwrite}<Check size={14} />{/if}
+					{i18n.t('files.extract.overwrite')}
+				</Button>
+				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('files.extract.overwriteHint')}</p>
+				{#if extractError}
+					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{extractError}</p>
+				{/if}
+				<div class="mt-4 flex justify-end gap-2">
+					<Button variant="secondary" onclick={() => (extractTarget = null)} disabled={extractBusy}>{i18n.t('common.cancel')}</Button>
+					<Button onclick={startExtract} disabled={extractBusy}>
+						{extractBusy ? i18n.t('files.extract.starting') : i18n.t('files.extract.action')}
+					</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+<!-- Batch rename. The preview is always the engine's dry run, so what the rows
+     say is exactly what the confirmation would do. -->
+{#if batchOpen}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="flex max-h-[85vh] w-full max-w-2xl flex-col">
+			<CardContent class="flex min-h-0 flex-col pt-6">
+				<h3 class="mb-1 text-lg font-semibold">
+					{batchRows.length === 1
+						? i18n.t('files.batchRename.titleOne')
+						: i18n.t('files.batchRename.titleMany', { count: batchRows.length })}
+				</h3>
+				<p class="mb-3 text-xs text-muted-foreground">{i18n.t('files.batchRename.body')}</p>
+				<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto">
+					{#each batchRows as row, index (row.path)}
+						{@const report = batchRowReport(index)}
+						{@const local = batchLocalProblem(row)}
+						<li class="grid grid-cols-1 gap-2 py-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
+							<div class="min-w-0">
+								<div class="text-xs text-muted-foreground">{i18n.t('files.batchRename.columnOld')}</div>
+								<div class="truncate font-mono text-sm" title={row.name}>{row.name}</div>
+							</div>
+							<div class="min-w-0">
+								<label class="text-xs text-muted-foreground" for="files-batch-name-{index}">
+									{i18n.t('files.batchRename.columnNew')}
+								</label>
+								<Input
+									id="files-batch-name-{index}"
+									bind:value={row.newName}
+									class="font-mono {requiredFieldCls(!!local, true)}"
+									oninput={scheduleBatchPreview} />
+							</div>
+							<div class="min-w-0 text-xs sm:text-right">
+								{#if local}
+									<span class="text-destructive">{local}</span>
+								{:else if report}
+									<span
+										class={report.status === 'ok'
+											? 'text-primary'
+											: report.status === 'noop'
+												? 'text-muted-foreground'
+												: 'text-destructive'}>
+										{batchRowStatus(index)}
+									</span>
+									{#if batchRowReason(index)}
+										<div class="text-muted-foreground">{batchRowReason(index)}</div>
+									{/if}
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+				<div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" role="status">
+					{#if batchPreviewing}
+						<Loader2 size={13} class="animate-spin" /> {i18n.t('files.batchRename.previewing')}
+					{:else if batchReport}
+						{i18n.t('files.batchRename.summary', {
+							ok: batchReport.summary.ok,
+							noop: batchReport.summary.noop,
+							invalid: batchReport.summary.invalid,
+							conflict: batchReport.summary.conflict
+						})}
+					{:else}
+						{i18n.t('files.batchRename.none')}
+					{/if}
+				</div>
+				{#if batchError}
+					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{batchError}</p>
+				{/if}
+				<div class="mt-4 flex justify-end gap-2">
+					<Button variant="secondary" onclick={closeBatchRename} disabled={batchApplying}>{i18n.t('common.cancel')}</Button>
+					<Button onclick={applyBatchRename} disabled={!batchConfirmable}>
+						{batchApplying
+							? i18n.t('files.working')
+							: i18n.t('files.batchRename.confirm', { count: batchRenamePlanCount(batchReport) })}
+					</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
 
 <style>
 	/* ── mobile bottom action bar (below `lg` only) ─────────────────────

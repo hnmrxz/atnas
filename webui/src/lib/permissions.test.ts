@@ -110,7 +110,11 @@ describe('permissions: mutation matrix', () => {
 	it('operator can mutate pages whose mutation role is operator or lower', () => {
 		for (const id of PAGE_IDS) {
 			const policy = PAGE_POLICY[id];
-			const expected = !policy.unscopedMutation && policy.mutateRole !== 'admin';
+			// An unscoped operator may use every page whose mutation role is not
+			// admin. `unscopedMutation` (root-equivalent pages, and the task
+			// scheduler whose methods all refuse a scoped session) is about the
+			// *session scope*, not the role — the scoped case is asserted below.
+			const expected = policy.mutateRole !== 'admin';
 			expect(canMutatePage('operator', id), `${id} mutate for operator`).toBe(expected);
 		}
 	});
