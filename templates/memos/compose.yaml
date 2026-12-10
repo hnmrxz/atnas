@@ -1,0 +1,12 @@
+# Memos — official neosmemo/memos image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses.
+services:
+  memos:
+    image: neosmemo/memos:stable
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:5230"
+    volumes:
+      - "{{data_dir}}:/var/opt/memos"

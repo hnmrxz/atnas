@@ -1,0 +1,62 @@
+{
+  "id": "memos",
+  "version": 1,
+  "name": {
+    "en": "Memos",
+    "zh": "Memos 便签"
+  },
+  "description": {
+    "en": "Lightweight self-hosted notes: Markdown memos in a timeline, with tags, search, an API and clients.",
+    "zh": "轻量的自托管记事本：以时间线展示 Markdown 便签，支持标签、搜索、API 与客户端。"
+  },
+  "category": "productivity",
+  "icon": "memos",
+  "upstream": "https://usememos.com",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "Everything Memos keeps — SQLite database, uploaded files and settings — mounted at /var/opt/memos.",
+        "zh": "Memos 的全部内容——SQLite 数据库、上传的文件与设置——挂载到 /var/opt/memos。"
+      },
+      "default": "{{appdata}}/memos"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 5230,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 5230,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/var/opt/memos"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official neosmemo/memos image on the stable tag, the tag upstream's own quick start pulls. There are no default credentials: the first account you create after opening the page becomes the instance host (administrator). Everything lives in the single data folder — SQLite database, attachments and settings — so backing up that directory is the whole backup. Memos targets a single user or a small team; user management and instance settings are configured inside the app, not by this template. stable is a rolling tag upstream maintains, so it moves forward on its own — there is no tighter version to pin without guessing.",
+    "zh": "使用官方 neosmemo/memos 镜像的 stable 标签，这正是上游快速开始所拉取的标签。没有默认凭据：打开页面后创建的第一个账号即实例管理员（host）。所有内容都在同一个数据目录里——SQLite 数据库、附件与设置——因此备份这个目录就是完整备份。Memos 面向单用户或小团队：用户管理与实例设置都在应用内完成，不由本模板提供。stable 是上游自己维护的滚动标签，会自动前进，再往细里固定版本只能靠猜。"
+  }
+}

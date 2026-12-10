@@ -1,0 +1,17 @@
+# Portainer CE — official portainer/portainer-ce image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. The Docker
+# socket is mounted only when the operator turns it on: it is root-equivalent
+# access to the host's Docker daemon, so it must be an explicit choice.
+services:
+  portainer:
+    image: portainer/portainer-ce:lts
+    restart: unless-stopped
+    ports:
+      - "{{https_port}}:9443"
+    volumes:
+      - "{{data_dir}}:/data"
+{{#if docker_socket}}
+      - "/var/run/docker.sock:/var/run/docker.sock"
+{{/if}}

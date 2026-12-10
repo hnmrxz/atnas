@@ -1829,6 +1829,95 @@ async fn load_ingress_host_port(app_name: &str) -> Option<u16> {
         .and_then(|n| u16::try_from(n).ok())
 }
 
+/// Persist (or clear) the official-template id this compose project was
+/// installed from, in the project's sidecar record
+/// (`<COMPOSE_DIR>/<name>.json`). Read-modify-write, mirroring
+/// [`save_ingress_subdomain`], so `ingress_subdomain`, `startup_*`,
+/// `registry_credential_ids` and every key this build does not know about
+/// survive. `None` removes the key: a hand-written compose project carries no
+/// link at all.
+///
+/// This is the persistence half of the app store's installed marker — the
+/// record is read back by [`load_template_id`] when `list()` builds an [`App`],
+/// so the link survives an engine restart, not just the WebUI visit that
+/// watched the install.
+async fn save_template_id(app_name: &str, template_id: Option<&str>) -> Result<(), AppsError> {
+    save_template_id_in(Path::new(COMPOSE_DIR), app_name, template_id).await
+}
+
+async fn save_template_id_in(
+    directory: &Path,
+    app_name: &str,
+    template_id: Option<&str>,
+) -> Result<(), AppsError> {
+    let _guard = APP_MANIFEST_MUTATIONS.lock().await;
+    let manifest_path = directory.join(format!("{app_name}.json"));
+    let manifest = match tokio::fs::read_to_string(&manifest_path).await {
+        Ok(content) => serde_json::from_str(&content)
+            .map_err(|error| AppsError::CommandFailed(format!("manifest parse: {error}")))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(error) => return Err(AppsError::CommandFailed(format!("manifest read: {error}"))),
+    };
+    let manifest = splice_template_id(manifest, template_id);
+    tokio::fs::create_dir_all(directory).await?;
+    tokio::fs::write(
+        &manifest_path,
+        serde_json::to_string_pretty(&manifest).expect("JSON value serializes"),
+    )
+    .await
+    .map_err(|error| AppsError::CommandFailed(format!("manifest write: {error}")))
+}
+
+/// Read the official-template id from a compose project's sidecar record.
+/// Best-effort like every other sidecar read: a missing or unparseable record,
+/// or one written before this field existed, yields `None` — the app store's
+/// "link unknown" case, never an error and never "not installed".
+async fn load_template_id(app_name: &str) -> Option<String> {
+    load_template_id_in(Path::new(COMPOSE_DIR), app_name).await
+}
+
+async fn load_template_id_in(directory: &Path, app_name: &str) -> Option<String> {
+    let path = directory.join(format!("{app_name}.json"));
+    let content = tokio::fs::read_to_string(path).await.ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&content).ok()?;
+    template_id_from_record(&parsed)
+}
+
+/// The `template_id` of a project record, when it is a non-empty string. Pure,
+/// so the legacy-record and round-trip cases are unit-testable without touching
+/// `/var/lib/nasty/apps`.
+fn template_id_from_record(record: &serde_json::Value) -> Option<String> {
+    record
+        .get("template_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+/// Splice (or drop) the `template_id` key of a project record. Pure, so the
+/// "read-modify-write preserves everything else" property is directly
+/// testable: a record written by an older or a newer build round-trips with
+/// every unrelated key intact.
+fn splice_template_id(record: serde_json::Value, template_id: Option<&str>) -> serde_json::Value {
+    let mut map = match record {
+        serde_json::Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+    };
+    match template_id.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(template_id) => {
+            map.insert(
+                "template_id".to_string(),
+                serde_json::Value::String(template_id.to_string()),
+            );
+        }
+        None => {
+            map.remove("template_id");
+        }
+    }
+    serde_json::Value::Object(map)
+}
+
 async fn save_registry_credential_ids(
     app_name: &str,
     credential_ids: &[String],
@@ -2361,6 +2450,16 @@ pub struct App {
     /// material remains encrypted server-side and is never included here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub registry_credential_ids: Vec<String>,
+    /// Id of the official template (`apps.template.*`) this app was installed
+    /// from, when it was installed from one. `None` for a compose app written by
+    /// hand, for every simple app, and for every project that predates the
+    /// field — the app store treats that as "link unknown", never as "not
+    /// installed". Persisted in the per-project sidecar record
+    /// (`<COMPOSE_DIR>/<name>.json`) so the link survives a restart, not just
+    /// the WebUI visit that watched the install. Defaulted on read so records
+    /// written before the field existed still deserialize.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2898,6 +2997,14 @@ pub struct InstallComposeRequest {
     pub env_file: Option<String>,
     #[serde(default)]
     pub registry_credential_ids: Option<Vec<String>>,
+    /// Id of the official template this compose project came from, if any.
+    /// `apps.template.install` passes the template id here; a hand-written
+    /// compose document omits it (`None`) and the project stays unlinked.
+    /// Persisted with the project record so the app store can prove the link
+    /// after a restart. Optional on the wire because every existing caller
+    /// (and every existing project record) predates the field.
+    #[serde(default)]
+    pub template_id: Option<String>,
 }
 
 /// Compose app source returned by `apps.compose.get` for the editor.
@@ -5398,6 +5505,7 @@ impl AppsService {
                         network: None,
                         network_ip: None,
                         registry_credential_ids: load_registry_credential_ids(&name).await,
+                        template_id: load_template_id(&name).await,
                     });
                 }
             } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
@@ -5460,6 +5568,8 @@ impl AppsService {
                         network: None,
                         network_ip: None,
                         registry_credential_ids: load_registry_credential_ids(&app_name).await,
+                        // A simple app is never template-installed.
+                        template_id: None,
                     });
                 }
             }
@@ -5540,6 +5650,8 @@ impl AppsService {
                 network,
                 network_ip,
                 registry_credential_ids: load_registry_credential_ids(&app_name).await,
+                // A simple app is never template-installed.
+                template_id: None,
             });
         }
 
@@ -5667,6 +5779,7 @@ impl AppsService {
                     network: None,
                     network_ip: None,
                     registry_credential_ids: load_registry_credential_ids(&name).await,
+                    template_id: load_template_id(&name).await,
                 });
             }
         }
@@ -6130,6 +6243,28 @@ impl AppsService {
             }
             return Err(error);
         }
+        // Record the official template this project came from in the project's
+        // sidecar record. This is what makes the app store's "installed" marker
+        // survive a restart: `list()` reads it back through
+        // [`load_template_id`] for every compose app. A hand-written compose
+        // project sends no id, so nothing is written and the app stays
+        // unlinked — installing, starting, stopping and removing it are
+        // unchanged. Written before the transaction is finished so
+        // `sync_compose_deployment_files` fsyncs it with the rest of the
+        // record.
+        if let Some(template_id) = req.template_id.as_deref()
+            && let Err(error) = save_template_id(&req.name, Some(template_id)).await
+        {
+            if let Err(rollback_error) = self
+                .rollback_compose_deployment_transaction(&req.name, &app_registry_guard, false)
+                .await
+            {
+                return Err(AppsError::CommandFailed(format!(
+                    "persist template link: {error}; rollback failed: {rollback_error}"
+                )));
+            }
+            return Err(error);
+        }
         if let Err(error) = self.sync_compose_deployment_files(&req.name).await {
             if let Err(rollback_error) = self
                 .rollback_compose_deployment_transaction(&req.name, &app_registry_guard, false)
@@ -6451,6 +6586,22 @@ impl AppsService {
 
         self.finish_compose_deployment_transaction(&req.name)
             .await?;
+
+        // Keep the template link across an ordinary compose edit. `None` here
+        // means "the caller did not say", not "unlink": the compose editor
+        // sends no template id, and dropping the link would make the store
+        // forget an app that is still installed from a template. A non-empty
+        // id (a future typed re-install path) takes effect. Best-effort, since
+        // the deploy itself already succeeded — a metadata write failure is
+        // logged, not reported as a failed update.
+        if let Some(template_id) = req.template_id.as_deref()
+            && let Err(error) = save_template_id(&req.name, Some(template_id)).await
+        {
+            warn!(
+                "compose app '{}': could not persist template link: {error}",
+                req.name
+            );
+        }
 
         if let Err(error) = self
             .refresh_compose_ingress_after_deploy(&req.name, None, true)
@@ -9057,11 +9208,13 @@ async fn fetch_manifest_json(
 #[cfg(test)]
 mod tests {
     use super::{
-        AppVolume, ComposePullPolicy, InstallAppRequest, StartupConfig, canonical_registry_host,
-        completes_ok_within, compose_file_args, compose_pull_due, docker_data_root_status,
-        extract_user_env, parse_compose_duration, parse_compose_inventory, parse_image_ref,
-        render_env_file, render_startup_override, validate_app_name, validate_new_app_name,
-        validate_new_app_request, validate_simple_volumes, validate_volume_name,
+        App, AppVolume, ComposePullPolicy, InstallAppRequest, InstallComposeRequest, StartupConfig,
+        canonical_registry_host, completes_ok_within, compose_file_args, compose_pull_due,
+        docker_data_root_status, extract_user_env, load_template_id_in, parse_compose_duration,
+        parse_compose_inventory, parse_image_ref, render_env_file, render_startup_override,
+        save_template_id_in, splice_template_id, template_id_from_record, validate_app_name,
+        validate_new_app_name, validate_new_app_request, validate_simple_volumes,
+        validate_volume_name,
     };
     use chrono::{DateTime, TimeDelta, Utc};
     use std::path::{Path, PathBuf};
@@ -10832,6 +10985,155 @@ services:
             (ports[1].host_port, ports[1].protocol.as_str()),
             (53, "udp")
         );
+    }
+
+    // ── Template linkage persistence ──────────────────────────────────
+    //
+    // The app store may only mark a template "installed" from the link the
+    // engine persists with the compose project. These tests pin the two halves
+    // that can be proven without a Docker daemon: the record on disk, and the
+    // `App` the API returns from it. (The full `compose_install` run needs the
+    // Docker socket, so it is covered by the engine-side request test instead.)
+
+    #[test]
+    fn splice_template_id_preserves_every_other_key() {
+        let existing = serde_json::json!({
+            "name": "sample",
+            "image": "example/sample:1",
+            "kind": "compose",
+            "registry_credential_ids": ["credential-id"],
+            "ingress_subdomain": "sample.example.com",
+            "startup_managed": true,
+            // A key this build does not know about: a record written by a newer
+            // (or older) build must round-trip it untouched.
+            "future_field": { "keep": [1, 2, 3] }
+        });
+        let linked = splice_template_id(existing, Some("jellyfin"));
+        assert_eq!(linked["template_id"], "jellyfin");
+        assert_eq!(linked["name"], "sample");
+        assert_eq!(
+            linked["registry_credential_ids"],
+            serde_json::json!(["credential-id"])
+        );
+        assert_eq!(linked["ingress_subdomain"], "sample.example.com");
+        assert_eq!(linked["startup_managed"], serde_json::json!(true));
+        assert_eq!(linked["future_field"]["keep"], serde_json::json!([1, 2, 3]));
+        // Clearing drops only our key.
+        let cleared = splice_template_id(linked, None);
+        assert!(cleared.get("template_id").is_none());
+        assert_eq!(cleared["name"], "sample");
+        // An empty/blank id is "no link", not a link to "".
+        assert!(
+            splice_template_id(serde_json::json!({}), Some("  "))
+                .get("template_id")
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn compose_project_record_round_trips_template_id_on_disk() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        // The record an appliance upgraded from a build before the field has:
+        // hand-written JSON with no `template_id` key at all.
+        let legacy = serde_json::json!({
+            "name": "sample",
+            "image": "example/sample:1",
+            "kind": "compose",
+            "ingress_subdomain": "sample.example.com"
+        });
+        tokio::fs::write(
+            dir.path().join("sample.json"),
+            serde_json::to_string_pretty(&legacy).unwrap(),
+        )
+        .await
+        .unwrap();
+        // The legacy record loads as unlinked — the app still lists, and the
+        // store shows the neutral state rather than "not installed".
+        assert_eq!(load_template_id_in(dir.path(), "sample").await, None);
+
+        save_template_id_in(dir.path(), "sample", Some("jellyfin"))
+            .await
+            .expect("persists");
+        assert_eq!(
+            load_template_id_in(dir.path(), "sample").await.as_deref(),
+            Some("jellyfin")
+        );
+        // Every other key survived the read-modify-write.
+        let written: serde_json::Value = serde_json::from_str(
+            &tokio::fs::read_to_string(dir.path().join("sample.json"))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(written["name"], "sample");
+        assert_eq!(written["ingress_subdomain"], "sample.example.com");
+
+        // A missing sidecar record is `None`, not an error.
+        assert_eq!(load_template_id_in(dir.path(), "absent").await, None);
+    }
+
+    #[test]
+    fn legacy_app_payload_without_template_id_loads_as_unlinked() {
+        // `App` is the wire shape the WebUI reads. A record from an appliance
+        // that predates the field must still deserialize, with `None`.
+        let app: App = serde_json::from_value(serde_json::json!({
+            "name": "plex",
+            "image": "linuxserver/plex:latest",
+            "status": "running",
+            "created": "2026-01-01T00:00:00Z",
+            "kind": "compose"
+        }))
+        .expect("legacy app payload deserializes");
+        assert_eq!(app.template_id, None);
+        // ... and an unlinked app does not serialize a `template_id` at all, so
+        // the "no template" case is indistinguishable from an older engine's.
+        let wire = serde_json::to_value(&app).unwrap();
+        assert!(wire.get("template_id").is_none());
+    }
+
+    #[test]
+    fn compose_app_record_carries_the_persisted_template_id() {
+        // The value `list()` puts on `App` is exactly the record's `template_id`
+        // (`template_id: load_template_id(&name).await` at both compose list
+        // sites), so the store can compare it with a template id.
+        let record = splice_template_id(
+            serde_json::json!({ "name": "sample", "kind": "compose" }),
+            Some("jellyfin"),
+        );
+        let app: App = serde_json::from_value(serde_json::json!({
+            "name": "sample",
+            "image": "example/sample:1",
+            "status": "running",
+            "created": "",
+            "kind": "compose",
+            "template_id": template_id_from_record(&record)
+        }))
+        .expect("app record deserializes");
+        assert_eq!(app.template_id.as_deref(), Some("jellyfin"));
+        assert_eq!(
+            serde_json::to_value(&app).unwrap()["template_id"],
+            "jellyfin",
+            "the id is on the wire shape the WebUI matches against"
+        );
+    }
+
+    #[test]
+    fn install_compose_request_takes_an_optional_template_id() {
+        // A template install sends the id; a hand-written compose document
+        // omits it and must deserialize to `None` (no link), not fail.
+        let linked: InstallComposeRequest = serde_json::from_value(serde_json::json!({
+            "name": "sample",
+            "compose_file": "services:\n  sample:\n    image: example/sample:1\n",
+            "template_id": "jellyfin"
+        }))
+        .expect("linked request deserializes");
+        assert_eq!(linked.template_id.as_deref(), Some("jellyfin"));
+        let plain: InstallComposeRequest = serde_json::from_value(serde_json::json!({
+            "name": "sample",
+            "compose_file": "services:\n  sample:\n    image: example/sample:1\n"
+        }))
+        .expect("legacy request deserializes");
+        assert_eq!(plain.template_id, None);
     }
 }
 

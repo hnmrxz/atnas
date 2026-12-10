@@ -40,6 +40,8 @@
  * surfaces it instead of hiding it.
  */
 
+import { catalogs } from './i18n/catalogs';
+
 /** A string that the engine ships in both supported UI locales. */
 export interface LocalizedText {
 	en: string;
@@ -350,14 +352,32 @@ export interface TemplateCategoryGroup {
 	templates: AppTemplate[];
 }
 
+export interface TemplateGroupOptions {
+	/**
+	 * True for a template whose installed app is PROVEN (see
+	 * `matchInstalledApps`). Those templates sort before the rest of their
+	 * category — the one ordering rule in this gallery, stated in one place:
+	 *
+	 *   1. proven-installed first, then everything else;
+	 *   2. alphabetically by the localized name inside each half;
+	 *   3. the template id breaks a same-name tie, so the order is total.
+	 *
+	 * Category groups themselves sort by their raw id (unchanged), which keeps
+	 * the chip row and the sections in the same order and independent of the
+	 * active locale.
+	 */
+	isInstalled?: (template: AppTemplate) => boolean;
+}
+
 /**
- * Group templates by category for the gallery, sorted by localized name inside
- * each group. An empty category is kept as its own group so a template the
- * library forgot to categorize is still reachable.
+ * Group templates by category for the gallery, ordered by the rule documented
+ * on `TemplateGroupOptions`. An empty category is kept as its own group so a
+ * template the library forgot to categorize is still reachable.
  */
 export function groupTemplatesByCategory(
 	templates: AppTemplate[],
 	locale: string = 'en',
+	options: TemplateGroupOptions = {},
 ): TemplateCategoryGroup[] {
 	const groups = new Map<string, AppTemplate[]>();
 	for (const template of templates ?? []) {
@@ -366,13 +386,17 @@ export function groupTemplatesByCategory(
 		if (bucket) bucket.push(template);
 		else groups.set(category, [template]);
 	}
+	const installed = (template: AppTemplate) => (options.isInstalled?.(template) ? 1 : 0);
 	return [...groups.entries()]
 		.sort(([a], [b]) => a.localeCompare(b))
 		.map(([category, entries]) => ({
 			category,
-			templates: [...entries].sort((a, b) =>
-				localized(a.name, locale).localeCompare(localized(b.name, locale)),
-			),
+			templates: [...entries].sort((a, b) => {
+				const byInstalled = installed(b) - installed(a);
+				if (byInstalled !== 0) return byInstalled;
+				const byName = localized(a.name, locale).localeCompare(localized(b.name, locale));
+				return byName !== 0 ? byName : a.id.localeCompare(b.id);
+			}),
 		}));
 }
 
@@ -381,6 +405,201 @@ export function hardwareAccelKey(accel: string): string | null {
 	if (accel === 'intel') return 'apps.templates.accelIntel';
 	if (accel === 'nvidia') return 'apps.templates.accelNvidia';
 	return null;
+}
+
+// ── Search (a store without a search box is a list) ──────────────────────
+//
+// The library is bilingual and the operator may be reading either locale, so a
+// match is decided over BOTH locales at once: typing "photo" or "相册" finds the
+// same template whichever language the UI is in. The category is part of the
+// haystack twice — the raw id the engine publishes ("photos") and the catalog
+// label the chip shows in each locale ("Photos" / "相册") — because a user
+// searches for the word they can see, and for Chinese that word only exists in
+// the catalog.
+//
+// The template id is in the haystack as well: a template with no name renders
+// as its id on the card, and what the card shows must be findable.
+
+/** One searchable string, folded so matching is case-insensitive. */
+function foldForSearch(value: string): string {
+	return value.toLowerCase();
+}
+
+/** Every string a template can be found by, both locales, un-folded. */
+export function templateSearchHaystack(template: AppTemplate): string[] {
+	const fields: (string | undefined)[] = [
+		template.id,
+		template.name?.en,
+		template.name?.zh,
+		template.description?.en,
+		template.description?.zh,
+		template.category,
+		humanizeCategory(template.category ?? ''),
+	];
+	const categoryKey = knownCategoryKey(template.category ?? '');
+	if (categoryKey) {
+		fields.push(catalogs.en[categoryKey], catalogs['zh-CN'][categoryKey]);
+	}
+	return fields.filter((field): field is string => typeof field === 'string' && field.trim() !== '');
+}
+
+/**
+ * Does this template match the query?
+ *
+ * - an empty (or whitespace-only) query matches everything — the gallery then
+ *   shows the whole library, not an empty result;
+ * - the query is matched case-insensitively;
+ * - a multi-word query is AND-ed: every word must appear somewhere in the
+ *   haystack, but not necessarily in the same field, so "media server" finds a
+ *   template whose category is "media" and whose description says "server".
+ */
+export function templateMatchesQuery(template: AppTemplate, query: string): boolean {
+	const tokens = foldForSearch((query ?? '').trim())
+		.split(/\s+/)
+		.filter(Boolean);
+	if (tokens.length === 0) return true;
+	const haystack = templateSearchHaystack(template).map(foldForSearch);
+	return tokens.every((token) => haystack.some((field) => field.includes(token)));
+}
+
+/** Every template matching the query, in library order. */
+export function filterTemplatesByQuery(templates: AppTemplate[], query: string): AppTemplate[] {
+	if (!(query ?? '').trim()) return [...(templates ?? [])];
+	return (templates ?? []).filter((template) => templateMatchesQuery(template, query));
+}
+
+// ── Category counts (what is behind a filter, before clicking it) ────────
+
+export interface TemplateCategoryCounts {
+	/** Every category in the library, in chip order (stable while typing). */
+	categories: string[];
+	/** Matching templates across all categories — the "All" chip. */
+	all: number;
+	/**
+	 * Matching templates per category id. A category with no match after
+	 * filtering stays present with 0, so its chip cannot silently disappear.
+	 */
+	byCategory: Record<string, number>;
+}
+
+/**
+ * Count the matches per category for the current query.
+ *
+ * The category LIST is always the full library — a chip row that reshuffles on
+ * every keystroke is unusable — while the counts follow the query, which is the
+ * whole point: the operator sees that "Storage" has 0 hits before clicking it.
+ */
+export function countTemplatesByCategory(
+	templates: AppTemplate[],
+	query: string = '',
+): TemplateCategoryCounts {
+	const categories = categoriesOf(templates);
+	const byCategory: Record<string, number> = {};
+	for (const id of categories) byCategory[id] = 0;
+	let all = 0;
+	for (const template of templates ?? []) {
+		if (!templateMatchesQuery(template, query)) continue;
+		all++;
+		const category = template.category?.trim() ?? '';
+		// A template the library forgot to categorize counts towards "All" only.
+		if (category && category in byCategory) byCategory[category]++;
+	}
+	return { categories, all, byCategory };
+}
+
+// ── Installed linkage (what the engine can and cannot prove) ─────────────
+//
+// The engine persists the link: `apps.template.install` hands the template id to
+// `nasty_apps::compose_install`, which stores it in the compose project's sidecar
+// record, and `apps.list` returns it as `App.template_id`. A reload re-reads that
+// record, so the link outlives the WebUI visit — that is the source of truth
+// this module compares against.
+//
+//   - An app whose `template_id` equals a template's id is PROVEN to have come
+//     from it (`installed`), no matter what it is called.
+//   - An app with `template_id` null/absent proves nothing: a hand-written
+//     compose stack, a simple app, or one installed before the engine recorded
+//     the field. It is never promoted by a name that happens to match the
+//     template — the instance name is operator-editable, and a hand-written
+//     compose stack can reuse it.
+//   - A template id no longer present on any installed app is `unknown`, not
+//     "not installed": the app may have been deleted, or the field may simply be
+//     missing on this engine.
+//
+// `TemplateInstallRecord` remains as a compatibility fallback for an engine that
+// reports `template_id` from the install RESULT but not on `App` (the shape this
+// module had to live with before the field was persisted). It only ever adds a
+// live app the list already contains, so it can never invent an install that is
+// gone.
+
+/** One installed app, reduced to the fields the linkage predicate reads.
+ *
+ *  Structurally satisfied by the engine's `App` (see `$lib/types`), so the page
+ *  passes `apps` straight through. `template_id` is optional because an older
+ *  engine's answer has no such field at all. */
+export interface InstalledAppRef {
+	name: string;
+	template_id?: string | null;
+}
+
+/** One app the WebUI watched being created from a template. */
+export interface TemplateInstallRecord {
+	/** The install result's `template_id`. */
+	template_id: string;
+	/** The install result's `name` — the app that was created. */
+	name: string;
+}
+
+/**
+ * What the gallery may say about a template's installed apps.
+ *
+ * `installed` means proven: at least one live app carries this template id (or,
+ * on an engine that does not report it on the app record, was recorded against
+ * this template by an install this visit saw). `unknown` means the store cannot
+ * prove anything — never that the template is uninstalled.
+ */
+export type TemplateInstallState =
+	| { kind: 'installed'; apps: string[] }
+	| { kind: 'unknown'; apps: [] };
+
+/**
+ * Proven installed apps for one template.
+ *
+ * The primary evidence is `installedApps` — the engine's app records, whose
+ * `template_id` survives a restart. `records` is the pre-persistence fallback
+ * described above: it may only add an app that is still in the list, so a
+ * recorded app that has since been deleted degrades to `unknown` as before.
+ *
+ * Both inputs are treated as untrusted: blank names, duplicates and ids that do
+ * not match contribute nothing.
+ */
+export function matchInstalledApps(
+	templateId: string,
+	installedApps: readonly InstalledAppRef[],
+	records: readonly TemplateInstallRecord[] = [],
+): TemplateInstallState {
+	const wanted = (templateId ?? '').trim();
+	if (!wanted) return { kind: 'unknown', apps: [] };
+	const apps: string[] = [];
+	const live = new Set<string>();
+	for (const app of installedApps ?? []) {
+		const name = (app?.name ?? '').trim();
+		if (!name) continue;
+		live.add(name);
+		// The persisted link — this is what makes the marker survive a reload.
+		if ((app.template_id ?? '').trim() !== wanted) continue;
+		if (!apps.includes(name)) apps.push(name);
+	}
+	// Compatibility fallback: an install result this visit saw, for an engine
+	// that does not expose `template_id` on the app record. A record for an app
+	// that is no longer installed proves nothing about now.
+	for (const record of records ?? []) {
+		if (record?.template_id !== wanted) continue;
+		const name = (record.name ?? '').trim();
+		if (!name || !live.has(name) || apps.includes(name)) continue;
+		apps.push(name);
+	}
+	return apps.length > 0 ? { kind: 'installed', apps } : { kind: 'unknown', apps: [] };
 }
 
 // ── Defaults and form values ─────────────────────────────────────────────

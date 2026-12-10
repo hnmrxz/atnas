@@ -2818,6 +2818,7 @@ async fn files_trash_empty_handler(
 ///   - at most 32 directory levels below `path`;
 ///   - at most 50_000 directory entries scanned;
 ///   - the walk gives up after 5 seconds.
+///
 /// `truncated`/`stopped` in the response say which bound stopped the walk, so a
 /// partial answer is never presented as a complete one. Symlinks are not
 /// followed, nested mounts are not crossed, and the recycle bin is skipped.
@@ -3649,6 +3650,9 @@ struct PermissionsPreviewRequest {
 /// target's mode instead of refusing the link. The leaf is opened
 /// `O_NOFOLLOW` afterwards, so a swap after this check still cannot redirect
 /// the change.
+// `axum::response::Response` is the error type every HTTP handler in this file
+// returns; boxing it here would churn every caller for one lint.
+#[allow(clippy::result_large_err)]
 async fn resolve_permission_target(
     requested: &str,
     authenticated: &AuthenticatedRequest,
@@ -3793,6 +3797,9 @@ fn permission_failure(error: file_permissions::PermError) -> axum::response::Res
 
 /// Run one synchronous chmod/chown pass off the async reactor: a recursive
 /// change is thousands of syscalls and must not stall every other request.
+// `axum::response::Response` is the error type every HTTP handler in this file
+// returns; boxing it here would churn every caller for one lint.
+#[allow(clippy::result_large_err)]
 async fn run_blocking_permission<T>(
     work: impl FnOnce() -> Result<T, file_permissions::PermError> + Send + 'static,
 ) -> Result<T, axum::response::Response>
@@ -4492,8 +4499,7 @@ fn execute_batch_rename(pairs: &[(std::path::PathBuf, std::path::PathBuf)]) -> R
         })
         .collect();
 
-    let mut staged = 0usize;
-    for (temp, from) in &staging {
+    for (staged, (temp, from)) in staging.iter().enumerate() {
         if let Err(error) = rename_pinned(from, temp) {
             // Nothing has been committed yet: put back what is staged.
             for index in (0..staged).rev() {
@@ -4501,12 +4507,10 @@ fn execute_batch_rename(pairs: &[(std::path::PathBuf, std::path::PathBuf)]) -> R
             }
             return Err(error);
         }
-        staged += 1;
     }
 
-    let mut committed = 0usize;
-    for index in 0..pairs.len() {
-        let to = &pairs[index].1;
+    for (committed, pair) in pairs.iter().enumerate() {
+        let to = &pair.1;
         // Re-check at commit time. The batch plan already refused occupied
         // names, but a file created between planning and staging would
         // otherwise be silently replaced by rename(2).
@@ -4517,11 +4521,10 @@ fn execute_batch_rename(pairs: &[(std::path::PathBuf, std::path::PathBuf)]) -> R
                 to.display()
             ));
         }
-        if let Err(error) = rename_pinned(&staging[index].0, to) {
+        if let Err(error) = rename_pinned(&staging[committed].0, to) {
             rollback_batch_rename(&staging, pairs, committed);
             return Err(error);
         }
-        committed += 1;
     }
     Ok(())
 }

@@ -5,26 +5,30 @@ import { render } from 'svelte/server';
 import TemplateGallery from '../routes/apps/TemplateGallery.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import { catalogs } from './i18n/catalogs';
-import type { AppTemplate } from './app-templates';
+import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-templates';
 
 // Server-side rendering of the official-template gallery, in both locales.
 //
-// What this CAN prove: the gallery's three data states (templates, empty,
-// unavailable) and the broken-template state are rendered from props, and every
-// visible sentence resolves through the catalog.
+// What this CAN prove: the gallery's data states (templates, empty,
+// unavailable), the broken-template state, the search filter and its no-match
+// state, the category counts, the installed marker, and that every visible
+// sentence resolves through the catalog.
 //
 // What this CANNOT prove, and a real browser plus an engine with the template
 // library is still needed for: that the entry button opens the gallery, that
 // picking a card calls `apps.template.get`, that the generated form's controls
 // accept input, the PathPicker overlay, that Create is disabled by the live
 // validation, that a successful install closes the dialog and refreshes the app
-// list, and the toast naming the created app. The apps page itself also cannot
-// be imported here (`$app/navigation` is not aliased in vitest), so its SSR
-// first paint is covered by `npm run check` and a browser session instead.
+// list, the toast naming the created app, that the 150 ms search debounce feels
+// right, that Escape clears the field, and that "Show in apps" actually scrolls
+// the installed table into view. The apps page itself also cannot be imported
+// here (`$app/navigation` is not aliased in vitest), so its SSR first paint is
+// covered by `npm run check` and a browser session instead.
 //
 // The structural guards at the end are supplements, not behaviour proof: they
-// pin which RPC methods and components the page is wired to, and that every key
-// it names exists in both catalogs.
+// pin which RPC methods and components the page is wired to, that the installed
+// marker is fed only by a proven install result, and that every key it names
+// exists in both catalogs.
 
 const PAGE = join(process.cwd(), 'src', 'routes', 'apps', '+page.svelte');
 const GALLERY = join(process.cwd(), 'src', 'routes', 'apps', 'TemplateGallery.svelte');
@@ -82,6 +86,11 @@ function gallery(props: {
 	library: 'loading' | 'ready' | 'unavailable';
 	reason?: 'missing_method' | 'error' | 'malformed';
 	disabled?: boolean;
+	installedApps?: InstalledAppRef[];
+	installRecords?: TemplateInstallRecord[];
+	initialQuery?: string;
+	/** The page always passes a real handler; a no-op keeps SSR honest. */
+	onRevealApp?: (name: string) => void;
 }): string {
 	return render(TemplateGallery, {
 		props: {
@@ -90,6 +99,10 @@ function gallery(props: {
 			reason: props.reason,
 			onPick: () => {},
 			disabled: props.disabled,
+			installedApps: props.installedApps,
+			installRecords: props.installRecords,
+			initialQuery: props.initialQuery,
+			onRevealApp: props.onRevealApp ?? (() => {}),
 		},
 	}).body;
 }
@@ -211,6 +224,198 @@ describe('gallery while loading', () => {
 	});
 });
 
+// A third template so a Chinese category label ("相册") has something to find:
+// the fixture above only has media and productivity.
+const SEARCHABLE = [
+	...VALID,
+	template({
+		id: 'immich',
+		name: text('Immich', 'Immich 相册'),
+		description: text('Back up photos and videos', '备份照片与视频'),
+		category: 'photos',
+	}),
+];
+
+describe('search, rendered from the initial query (both locales)', () => {
+	it('filters the cards by an English query in the English UI', () => {
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: 'jelly' });
+		expect(body).toContain('Jellyfin');
+		expect(body).not.toContain('Nextcloud');
+		expect(body).not.toContain('Immich');
+	});
+
+	it('filters by a Chinese query while the UI is in English', () => {
+		// The matcher reads both locales at once, so a Chinese word finds the
+		// template even though the card renders its English name.
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: '相册' });
+		expect(body).toContain('Immich');
+		expect(body).not.toContain('Jellyfin');
+	});
+
+	it('filters the Chinese UI by the same Chinese query', () => {
+		i18n.set('zh-CN');
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: '相册' });
+		expect(body).toContain('Immich 相册');
+		expect(body).not.toContain('Jellyfin 媒体服务器');
+	});
+
+	it('carries the query into the rendered input so it can be edited', () => {
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: 'jelly' });
+		expect(body).toContain('value="jelly"');
+		expect(body).toContain('Search name, description or category');
+	});
+
+	it('shows a no-match state that offers to clear the query', () => {
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: 'zzzzzz' });
+		expect(body).toContain('No template matches');
+		expect(body).toContain('zzzzzz');
+		expect(body).toContain('Clear search');
+		// No card survives the filter — the state replaces the grid, it does not
+		// sit next to a stale list.
+		expect(body).not.toContain('>Jellyfin<');
+	});
+
+	it('says it in Chinese too', () => {
+		i18n.set('zh-CN');
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: 'zzzzzz' });
+		expect(body).toContain('没有匹配“zzzzzz”的模板');
+		expect(body).toContain('清除搜索');
+		expect(body).not.toContain('No template matches');
+	});
+
+	it('renders the query and its zero-coverage counts after a category filter', () => {
+		// The chip row keeps every category, so a category with no hit after
+		// filtering is visible as 0 instead of vanishing.
+		const body = gallery({ templates: SEARCHABLE, library: 'ready', initialQuery: 'immich' });
+		expect(body).toContain('Photos 1');
+		expect(body).toContain('Media 0');
+		expect(body).toContain('Productivity 0');
+	});
+});
+
+describe('category counts on the chips', () => {
+	it('labels every chip with what is behind it, "All" first', () => {
+		const body = gallery({ templates: SEARCHABLE, library: 'ready' });
+		expect(body).toContain('All 3');
+		expect(body).toContain('Media 1');
+		expect(body).toContain('Productivity 1');
+		expect(body).toContain('Photos 1');
+		// "All" stays first in the chip group.
+		expect(body.indexOf('All 3')).toBeLessThan(body.indexOf('Media 1'));
+	});
+
+	it('translates the counts in Chinese', () => {
+		i18n.set('zh-CN');
+		const body = gallery({ templates: SEARCHABLE, library: 'ready' });
+		expect(body).toContain('全部 3');
+		expect(body).toContain('媒体 1');
+		expect(body).toContain('相册 1');
+	});
+});
+
+describe('installed state on a card', () => {
+	const linked = [
+		{ name: 'jellyfin', template_id: 'jellyfin' },
+		{ name: 'nextcloud', template_id: null },
+	];
+	const record: TemplateInstallRecord = { template_id: 'jellyfin', name: 'jellyfin' };
+
+	it('marks the card whose persisted template_id matches — after a reload', () => {
+		// No install record: the link comes from the app record the engine stored
+		// with the compose project, which is exactly what a reload sees.
+		const body = gallery({
+			templates: VALID,
+			library: 'ready',
+			installedApps: linked,
+			installRecords: [],
+		});
+		expect(body).toContain('Installed: 1');
+		expect(body).toContain('Show in apps');
+		expect(body).toContain('Apps created from this template: jellyfin');
+		// The template without a matching app keeps the neutral state.
+		expect(body).toContain('Link unknown');
+	});
+
+	it('says it in Chinese too', () => {
+		i18n.set('zh-CN');
+		const body = gallery({
+			templates: VALID,
+			library: 'ready',
+			installedApps: linked,
+		});
+		expect(body).toContain('已安装：1');
+		expect(body).toContain('在应用列表中显示');
+		expect(body).toContain('关联未知');
+		expect(body).not.toContain('Link unknown');
+	});
+
+	it('never promotes a card on a name coincidence — no proof, no count', () => {
+		// An installed app literally named after the template is NOT a link: its
+		// template_id is null. The card must stay neutral, and "Show in apps"
+		// must not appear.
+		const body = gallery({
+			templates: VALID,
+			library: 'ready',
+			installedApps: [
+				{ name: 'jellyfin', template_id: null },
+				{ name: 'nextcloud', template_id: null },
+			],
+			installRecords: [],
+		});
+		expect(body).not.toContain('Installed:');
+		expect(body).not.toContain('Show in apps');
+		expect(body).toContain('Link unknown');
+	});
+
+	it('never claims an install when no live app carries the template id', () => {
+		// The app that used to come from this template is gone from the list: the
+		// in-memory record alone proves nothing now, and a template id that no
+		// longer exists on any app is not installed.
+		const body = gallery({
+			templates: VALID,
+			library: 'ready',
+			installedApps: [{ name: 'immich', template_id: 'immich' }],
+			installRecords: [record],
+		});
+		expect(body).not.toContain('Installed:');
+		expect(body).toContain('Link unknown');
+	});
+
+	it('sorts the proven-installed card first inside its category', () => {
+		const pair = [
+			template({ id: 'aaa', name: text('Aardvark', 'Aardvark'), category: 'media' }),
+			template({ id: 'zzz', name: text('Zebra', 'Zebra'), category: 'media' }),
+		];
+		const body = gallery({
+			templates: pair,
+			library: 'ready',
+			installedApps: [{ name: 'zzz', template_id: 'zzz' }],
+			installRecords: [],
+		});
+		expect(body.indexOf('Zebra')).toBeLessThan(body.indexOf('Aardvark'));
+	});
+});
+
+describe('search over a library that is not there', () => {
+	it('shows the unavailable explanation, not a filter over nothing', () => {
+		const body = gallery({
+			templates: [],
+			library: 'unavailable',
+			reason: 'missing_method',
+			initialQuery: 'jelly',
+		});
+		expect(body).toContain('The template library is not available on this system');
+		expect(body).not.toContain('Search name, description or category');
+		expect(body).not.toContain('<input');
+	});
+
+	it('shows the "not installed" explanation on an engine with no templates', () => {
+		const body = gallery({ templates: [], library: 'ready', initialQuery: 'jelly' });
+		expect(body).toContain('The template library is not installed on this system');
+		expect(body).not.toContain('Search name, description or category');
+	});
+});
+
 // ── Structural guards (supplements, not behaviour proof) ─────────────────
 //
 // These pin the wiring that SSR cannot execute: which RPC methods the page
@@ -325,6 +530,88 @@ describe('apps page: template wiring (structural guard, not behaviour proof)', (
 		]) {
 			expect(catalogs.en[key], key).toBeTruthy();
 			expect(catalogs['zh-CN'][key], key).toMatch(/[\u4e00-\u9fff]/);
+		}
+	});
+});
+
+// ── Store wiring (structural guards, supplements only) ───────────────────
+//
+// These pin wiring SSR cannot execute. None of them proves behaviour; the pure
+// tests in app-templates.test.ts prove the matcher/sort/predicate, and a browser
+// session is still needed for the debounce, Escape and the scroll.
+describe('store wiring: search and lifecycle (structural guard, not behaviour proof)', () => {
+	const page = readFileSync(PAGE, 'utf8');
+	const gallerySource = readFileSync(GALLERY, 'utf8');
+
+	it('debounces the search and clears it on Escape', () => {
+		expect(gallerySource).toContain('SEARCH_DEBOUNCE_MS');
+		expect(gallerySource).toContain('clearTimeout');
+		expect(gallerySource).toContain("event.key !== 'Escape'");
+		expect(gallerySource).toContain('onSearchKeydown');
+		// The pure matcher is the only filtering logic; no ad-hoc name compare.
+		expect(gallerySource).toContain('filterTemplatesByQuery');
+		expect(gallerySource).not.toContain('.includes(query');
+	});
+
+	it('feeds the installed marker from the app records, with the install result as fallback', () => {
+		// The durable evidence chain: `apps.list` returns `App.template_id`
+		// (persisted by the engine with the compose project); the page passes the
+		// app records to the gallery; the gallery resolves them through
+		// matchInstalledApps. The install result's `template_id` is only an
+		// in-visit fallback for an engine that does not expose it on the app.
+		expect(page).toContain('template_id: app.template_id');
+		expect(page).toContain('installedApps={apps.map');
+		expect(page).toContain('result?.template_id');
+		expect(page).toContain('templateInstallRecords = [');
+		expect(page).toContain('installRecords={templateInstallRecords}');
+		expect(gallerySource).toContain('matchInstalledApps');
+		// The id comparison itself lives in the pure module.
+		const matcher = readFileSync(join(process.cwd(), 'src', 'lib', 'app-templates.ts'), 'utf8');
+		expect(matcher).toContain('app.template_id');
+		// Name convention is never used as a link: the predicate compares ids.
+		expect(gallerySource).not.toContain('template.id === app');
+	});
+
+	it('wires the reveal action to the installed table anchor', () => {
+		expect(page).toContain('onRevealApp={revealInstalledApp}');
+		expect(page).toContain('id="installed-apps"');
+		expect(page).toContain("getElementById('installed-apps')");
+		expect(gallerySource).toContain("i18n.t('apps.templates.showInApps')");
+	});
+
+	it('ships no update action, because no stored params could re-render the template', () => {
+		// Deliberate omission, not an oversight: `apps.compose.update` takes the
+		// whole compose document, and neither the app record nor this page keeps
+		// the parameters an install used, so an "update" would silently reset
+		// ports and bind paths to the template's defaults. The gallery is
+		// presentational and calls no RPC at all.
+		expect(gallerySource).not.toContain('client.call');
+		expect(gallerySource).not.toContain('apps.compose.update');
+		expect(page).not.toContain('apps.compose.update');
+	});
+
+	it('keeps the new copy in both locales with matching placeholders', () => {
+		for (const key of [
+			'apps.templates.searchLabel',
+			'apps.templates.searchPlaceholder',
+			'apps.templates.searchClear',
+			'apps.templates.noMatchTitle',
+			'apps.templates.noMatchBody',
+			'apps.templates.emptyCategoryTitle',
+			'apps.templates.installedCount',
+			'apps.templates.installedAppsTitle',
+			'apps.templates.showInApps',
+			'apps.templates.linkUnknown',
+			'apps.templates.linkUnknownTitle',
+		]) {
+			expect(catalogs.en[key], `missing English ${key}`).toBeTruthy();
+			expect(catalogs['zh-CN'][key], `missing Chinese ${key}`).toMatch(/[\u4e00-\u9fff]/);
+		}
+		// The chip label is a format string, not copy: it must keep both
+		// placeholders in both locales or a chip would read "2".
+		for (const locale of ['en', 'zh-CN'] as const) {
+			expect(catalogs[locale]['apps.templates.chipCount'], locale).toContain('{label}');
+			expect(catalogs[locale]['apps.templates.chipCount'], locale).toContain('{count}');
 		}
 	});
 });

@@ -1,0 +1,112 @@
+{
+  "id": "gitea",
+  "version": 1,
+  "name": {
+    "en": "Gitea",
+    "zh": "Gitea 私有 Git"
+  },
+  "description": {
+    "en": "Self-hosted Git service: repositories over HTTP and SSH, issues, pull requests and Actions CI in one container.",
+    "zh": "自托管 Git 服务：通过 HTTP 与 SSH 克隆仓库，工单、合并请求与 Actions 持续集成都在这一个容器里。"
+  },
+  "category": "development",
+  "icon": "gitea",
+  "upstream": "https://about.gitea.com",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "gitea.db, every repository, LFS objects and app.ini. Must be owned by the UID/GID below, and it is the whole backup.",
+        "zh": "gitea.db、全部仓库、LFS 对象与 app.ini。属主必须是下面的 UID/GID，也是全部备份内容。"
+      },
+      "default": "{{appdata}}/gitea"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 3002,
+      "label": {
+        "en": "HTTP port",
+        "zh": "HTTP 端口"
+      },
+      "hint": {
+        "en": "The web UI and git-over-HTTP, published from the container's 3000.",
+        "zh": "网页界面与 HTTP 方式克隆，映射自容器内的 3000。"
+      }
+    },
+    {
+      "id": "ssh_port",
+      "kind": "port",
+      "default": 2222,
+      "label": {
+        "en": "SSH port",
+        "zh": "SSH 端口"
+      },
+      "hint": {
+        "en": "Git-over-SSH. Not 22 on the host, so it does not collide with the host's own sshd; Gitea is told the same number so its clone URLs are correct.",
+        "zh": "SSH 方式克隆。宿主机上不用 22，避免与主机自己的 sshd 冲突；同一数值也告诉 Gitea，使克隆地址正确。"
+      }
+    },
+    {
+      "id": "user_uid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Run-as UID",
+        "zh": "运行用户 UID"
+      },
+      "hint": {
+        "en": "The in-container git user's uid, and the owner the data folder gets. Set it to the owner of the data folder if that is not 1000.",
+        "zh": "容器内 git 用户的 uid，也是数据目录的属主。若数据目录属主不是 1000，请与之一致。"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    },
+    {
+      "id": "user_gid",
+      "kind": "text",
+      "default": "1000",
+      "label": {
+        "en": "Run-as GID",
+        "zh": "运行用户组 GID"
+      },
+      "pattern": "^[0-9]{1,10}$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 3000,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web / HTTP git",
+        "zh": "网页 / HTTP 克隆"
+      }
+    },
+    {
+      "param": "ssh_port",
+      "container": 22,
+      "protocol": "tcp",
+      "label": {
+        "en": "SSH git",
+        "zh": "SSH 克隆"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official gitea/gitea image on the :28 major tag — Gitea's current release line (the :1 tag still exists but tracks the old 1.x series, so do not use it). One container with SQLite on purpose: no database service to run, back up or upgrade, and the single data volume holds gitea.db, the repositories, LFS objects and app.ini. That is fine for personal use and small teams; if the instance grows, add a MySQL/PostgreSQL service to the app's compose and switch the database in app.ini. SSH is published on 2222 and Gitea is told so (SSH_PORT), while the daemon inside keeps listening on 22 (SSH_LISTEN_PORT) — that pairing is what makes the clone URLs Gitea shows match the port you actually published. There are no default credentials: the first visit is Gitea's own install page, where you choose SQLite3 and create the administrator account. HTTP is not TLS here; put it behind the Caddy subdomain ingress (apps.ingress.set) for HTTPS, and remember to set ROOT_URL afterwards or Gitea's generated links stay on the old address.",
+    "zh": "使用官方 gitea/gitea 镜像的 :28 主版本标签——Gitea 当前发布线（:1 标签仍存在，但指旧的 1.x 系列，不要用）。这里刻意只用单容器加 SQLite：没有数据库服务要跑、要备份、要升级，一个数据卷里就是 gitea.db、仓库、LFS 对象和 app.ini。个人与小团队足够；实例变大时，在应用的 compose 里加 MySQL/PostgreSQL 服务，并在 app.ini 里切换数据库。SSH 发布在 2222，同时把该端口号告诉 Gitea（SSH_PORT），而容器内的守护进程仍监听 22（SSH_LISTEN_PORT）——这样 Gitea 显示的克隆地址才和实际发布的端口一致。没有默认凭据：首次访问是 Gitea 自己的安装页，在那里选 SQLite3 并创建管理员账号。这里的 HTTP 不带 TLS，请通过 Caddy 子域入口（apps.ingress.set）提供 HTTPS；之后记得设置 ROOT_URL，否则 Gitea 生成的链接仍指向旧地址。"
+  }
+}

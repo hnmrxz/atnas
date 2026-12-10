@@ -24,9 +24,21 @@
 		type AppTemplateDetail,
 		type ParamValue,
 		type ParamValues,
+		type TemplateInstallRecord,
 		type TemplateLibraryState,
 		type TemplateLibraryUnavailableReason,
 	} from '$lib/app-templates';
+	import {
+		MAX_QUOTA_GIB,
+		deriveSubvolumeName,
+		emptyProvisioningDraft,
+		hasProvisioningErrors,
+		installToast,
+		provisioningBody,
+		provisioningErrors,
+		provisioningSummary,
+		type ProvisioningDraft,
+	} from '$lib/app-provisioning';
 	import TemplateGallery from './TemplateGallery.svelte';
 	import type { AppsStatus, App, AppIngress, AppConfig, ImageInspectResult, AppContainer, AppStats, MappedPort, PruneResult, SubPathRecipe, NetworkSummary, ManagedNetwork, NetworkState, ComposeStartupEntry, RegistryCredential } from '$lib/types';
 	import { formatBytes, formatFixed } from '$lib/format';
@@ -2068,6 +2080,18 @@
 	let templateUnavailableReason = $state<TemplateLibraryUnavailableReason | undefined>(undefined);
 	let templateList = $state<AppTemplate[]>([]);
 
+	/**
+	 * Extra template→app links seen in `apps.template.install` results.
+	 *
+	 * The durable source of truth is `App.template_id`: the engine stores the id
+	 * with the compose project and `apps.list` returns it, so the gallery marks
+	 * installed cards from the app records after any reload — see
+	 * `matchInstalledApps` in `$lib/app-templates`. These records are only a
+	 * fallback for an engine that reports `template_id` from the install result
+	 * but not on the app record; they never add an app that is not in the list.
+	 */
+	let templateInstallRecords = $state<TemplateInstallRecord[]>([]);
+
 	async function loadTemplates() {
 		// Ready is final for this visit: the library is versioned on the box and
 		// does not change under a page that just listed it. Unavailable is
@@ -2108,6 +2132,44 @@
 	let templatePickerParam = $state<string | null>(null);
 	let showComposePreview = $state(false);
 
+	/**
+	 * Optional dedicated storage for the template being created.
+	 *
+	 * With the switch off the request carries none of this, so a plain install
+	 * sends exactly what this page sent before provisioning existed. Everything
+	 * here is validated by `$lib/app-provisioning`, which mirrors the engine's own
+	 * refusals (name shape, quota bounds, a rule that keeps nothing, a malformed
+	 * schedule) so Create is never enabled for a request guaranteed to fail.
+	 */
+	let provisioning = $state<ProvisioningDraft>(emptyProvisioningDraft());
+	/** The name the engine will pick when the name field is left empty. */
+	const derivedSubvolumeName = $derived(deriveSubvolumeName(templateName));
+	/** Per-field problems, as catalog keys. Empty object = submittable. */
+	const provisioningIssues = $derived(provisioningErrors(provisioning, templateName));
+	/** "Before you create" rows, or null while dedicated storage is off. */
+	const provisioningRows = $derived(
+		provisioningSummary(provisioning, templateName, (key, params) => i18n.t(key, params)),
+	);
+
+	function toggleProvisioningSubvolume() {
+		provisioning = {
+			...provisioning,
+			subvolume: { ...provisioning.subvolume, enabled: !provisioning.subvolume.enabled },
+		};
+	}
+
+	function setProvisioningSubvolume(patch: Partial<ProvisioningDraft['subvolume']>) {
+		provisioning = { ...provisioning, subvolume: { ...provisioning.subvolume, ...patch } };
+	}
+
+	function setProvisioningRetention(patch: Partial<ProvisioningDraft['retention']>) {
+		provisioning = { ...provisioning, retention: { ...provisioning.retention, ...patch } };
+	}
+
+	function setProvisioningSchedule(patch: Partial<ProvisioningDraft['schedule']>) {
+		provisioning = { ...provisioning, schedule: { ...provisioning.schedule, ...patch } };
+	}
+
 	/** Detail wins once loaded; before that the list entry is enough to render
 	 *  the form (the contract gives every entry the full `params` array). */
 	const templateParams = $derived(templateDetail?.params ?? templateDraft?.params ?? []);
@@ -2116,7 +2178,8 @@
 	const templateFormValid = $derived(
 		!!templateName
 			&& isValidAppName(templateName)
-			&& Object.keys(templateParamErrors).length === 0,
+			&& Object.keys(templateParamErrors).length === 0
+			&& !hasProvisioningErrors(provisioningIssues),
 	);
 	const templatePortSummaries = $derived(
 		summarizeTemplatePorts({ ports: templateDraft?.ports ?? [] }, templateValues),
@@ -2161,6 +2224,7 @@
 		templateTried = false;
 		templateInstallError = '';
 		showComposePreview = false;
+		provisioning = emptyProvisioningDraft();
 		const seq = ++templateDetailSeq;
 		try {
 			const raw = await client.call<unknown>('apps.template.get', { id: template.id });
@@ -2198,6 +2262,7 @@
 		templateValues = {};
 		templatePickerParam = null;
 		showComposePreview = false;
+		provisioning = emptyProvisioningDraft();
 	}
 
 	function pickTemplatePath(path: string) {
@@ -2207,32 +2272,77 @@
 
 	async function installTemplate() {
 		if (!templateDraft) return;
+		// Captured before the dialog closes, so the fallback record below still
+		// knows which template was being installed after the draft is cleared.
+		const templateId = templateDraft.id;
 		templateTried = true;
 		if (!templateFormValid) return;
 		templateInstalling = true;
 		templateInstallError = '';
 		try {
-			const result = await client.call<{ name: string; compose: string }>(
+			const result = await client.call<{
+				name: string;
+				template_id?: string;
+				compose: string;
+				provisioning?: { subvolume?: string; path?: string } | null;
+			}>(
 				'apps.template.install',
 				{
 					id: templateDraft.id,
 					name: templateName.trim(),
 					params: serializeTemplateParams({ params: templateParams }, templateValues),
+					// Optional dedicated storage. An empty object while the switch is
+					// off, so a plain install sends exactly the request it always did.
+					...provisioningBody(provisioning, templateName.trim()),
 				},
 			);
 			const created = result?.name || templateName.trim();
+			// The engine persists the link with the compose project and returns
+			// it on `apps.list`, so the refresh below is what makes the gallery
+			// marker durable. This record is only a fallback for an engine that
+			// does not expose `template_id` on the app record; it is scoped to
+			// apps that are actually in the list, so it cannot invent one.
+			const recordedTemplateId = result?.template_id || templateId;
+			templateInstallRecords = [
+				...templateInstallRecords,
+				{ template_id: recordedTemplateId, name: created },
+			];
 			closeTemplateCreate();
 			// The new app belongs in the list the page already shows; a store that
 			// leaves the operator staring at an unchanged list after Create reads
 			// as a failed install.
 			await refresh();
-			success(i18n.t('apps.templates.toastInstalled', { name: created }));
+			// The toast names the provisioned subvolume when the engine created one,
+			// so "where did my data go" is answered in the same sentence. A plain
+			// install keeps the sentence it always had.
+			success(
+				result?.provisioning?.subvolume
+					? installToast(result, created, (key, params) => i18n.t(key, params))
+					: i18n.t('apps.templates.toastInstalled', { name: created }),
+			);
 		} catch (error) {
 			// Refusals name the offending placeholder or parameter — keep that text
 			// on screen next to the form instead of collapsing a fixable dialog.
 			templateInstallError = errorMessage(error);
 		} finally {
 			templateInstalling = false;
+		}
+	}
+
+	/**
+	 * Jump from a gallery card to the app it created: filter the installed list
+	 * down to that app and scroll it into view.
+	 *
+	 * The list's own search field only exists above three apps, so below that the
+	 * few rows are already on screen and only the scroll happens — setting the
+	 * filter would hide rows with no visible way to undo it.
+	 */
+	function revealInstalledApp(name: string) {
+		if (apps.length > 3) search = name;
+		if (typeof document !== 'undefined') {
+			document
+				.getElementById('installed-apps')
+				?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		}
 	}
 </script>
@@ -2403,6 +2513,12 @@
 				reason={templateUnavailableReason}
 				onPick={openTemplateCreate}
 				disabled={!status?.running}
+				installedApps={apps.map((app) => ({
+					name: app.name,
+					template_id: app.template_id ?? null,
+				}))}
+				installRecords={templateInstallRecords}
+				onRevealApp={revealInstalledApp}
 			/>
 		</div>
 	{/if}
@@ -3091,7 +3207,7 @@
 
 	<!-- Installed apps table -->
 	{#if apps.length > 0}
-		<h3 class="text-lg font-semibold mt-6 mb-3">{i18n.t('apps.installedApps')}</h3>
+		<h3 id="installed-apps" class="text-lg font-semibold mt-6 mb-3 scroll-mt-4">{i18n.t('apps.installedApps')}</h3>
 		<table class="w-full text-sm">
 			<thead>
 				<tr>
@@ -3527,6 +3643,215 @@
 					</div>
 				</div>
 
+				<!-- Optional storage provisioning: the appliance's differentiation over
+				     a plain host folder — the app's data gets its own subvolume, quota,
+				     snapshot lineage and retention rule. Additive: with the switch off
+				     nothing here reaches the request. -->
+				<div class="rounded-md border border-border p-3">
+					<div class="flex items-start justify-between gap-3">
+						<div>
+							<p class="text-sm font-medium">{i18n.t('apps.templates.provisioning.title')}</p>
+							<p class="mt-1 text-xs text-muted-foreground">
+								{i18n.t('apps.templates.provisioning.help')}
+							</p>
+						</div>
+						<Button
+							size="sm"
+							role="switch"
+							aria-checked={provisioning.subvolume.enabled}
+							variant={provisioning.subvolume.enabled ? 'default' : 'outline'}
+							onclick={toggleProvisioningSubvolume}
+						>
+							{provisioning.subvolume.enabled ? i18n.t('apps.templates.on') : i18n.t('apps.templates.off')}
+						</Button>
+					</div>
+
+					{#if provisioning.subvolume.enabled}
+						<div class="mt-3 grid gap-3 sm:grid-cols-2">
+							<div>
+								<Label for="template-subvolume-name">
+									{i18n.t('apps.templates.provisioning.nameLabel')}
+								</Label>
+								<Input
+									id="template-subvolume-name"
+									value={provisioning.subvolume.name}
+									oninput={(e) =>
+										setProvisioningSubvolume({
+											name: (e.currentTarget as HTMLInputElement).value,
+										})}
+									placeholder={derivedSubvolumeName}
+									class="mt-1 font-mono {requiredFieldCls(!!provisioningIssues.name)}"
+								/>
+								<p class="mt-1 text-xs text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.nameHint')}
+								</p>
+								{#if provisioningIssues.name}
+									<p class="mt-1 text-xs text-destructive">{i18n.t(provisioningIssues.name)}</p>
+								{/if}
+							</div>
+							<div>
+								<Label for="template-subvolume-quota">
+									{i18n.t('apps.templates.provisioning.quotaLabel')}
+								</Label>
+								<Input
+									id="template-subvolume-quota"
+									type="number"
+									min="1"
+									value={provisioning.subvolume.quotaGib}
+									oninput={(e) =>
+										setProvisioningSubvolume({
+											quotaGib: (e.currentTarget as HTMLInputElement).value,
+										})}
+									class="mt-1 w-40 {requiredFieldCls(!!provisioningIssues.quota)}"
+								/>
+								<p class="mt-1 text-xs text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.quotaHint')}
+								</p>
+								{#if provisioningIssues.quota}
+									<p class="mt-1 text-xs text-destructive">
+										{i18n.t(provisioningIssues.quota, { max: MAX_QUOTA_GIB })}
+									</p>
+								{/if}
+							</div>
+						</div>
+
+						<div class="mt-4 flex items-start justify-between gap-3">
+							<div>
+								<p class="text-sm font-medium">
+									{i18n.t('apps.templates.provisioning.retentionTitle')}
+								</p>
+								<p class="mt-1 text-xs text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.retentionHelp')}
+								</p>
+							</div>
+							<Button
+								size="sm"
+								role="switch"
+								aria-checked={provisioning.retention.enabled}
+								variant={provisioning.retention.enabled ? 'default' : 'outline'}
+								onclick={() =>
+									setProvisioningRetention({ enabled: !provisioning.retention.enabled })}
+							>
+								{provisioning.retention.enabled
+									? i18n.t('apps.templates.on')
+									: i18n.t('apps.templates.off')}
+							</Button>
+						</div>
+						{#if provisioning.retention.enabled}
+							<div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+								<div>
+									<Label for="template-retention-last">
+										{i18n.t('apps.templates.provisioning.keepLast')}
+									</Label>
+									<Input
+										id="template-retention-last"
+										type="number"
+										min="0"
+										value={provisioning.retention.keepLast}
+										oninput={(e) =>
+											setProvisioningRetention({
+												keepLast: (e.currentTarget as HTMLInputElement).value,
+											})}
+										class="mt-1"
+									/>
+								</div>
+								<div>
+									<Label for="template-retention-daily">
+										{i18n.t('apps.templates.provisioning.keepDaily')}
+									</Label>
+									<Input
+										id="template-retention-daily"
+										type="number"
+										min="0"
+										value={provisioning.retention.keepDaily}
+										oninput={(e) =>
+											setProvisioningRetention({
+												keepDaily: (e.currentTarget as HTMLInputElement).value,
+											})}
+										class="mt-1"
+									/>
+								</div>
+								<div>
+									<Label for="template-retention-weekly">
+										{i18n.t('apps.templates.provisioning.keepWeekly')}
+									</Label>
+									<Input
+										id="template-retention-weekly"
+										type="number"
+										min="0"
+										value={provisioning.retention.keepWeekly}
+										oninput={(e) =>
+											setProvisioningRetention({
+												keepWeekly: (e.currentTarget as HTMLInputElement).value,
+											})}
+										class="mt-1"
+									/>
+								</div>
+								<div>
+									<Label for="template-retention-monthly">
+										{i18n.t('apps.templates.provisioning.keepMonthly')}
+									</Label>
+									<Input
+										id="template-retention-monthly"
+										type="number"
+										min="0"
+										value={provisioning.retention.keepMonthly}
+										oninput={(e) =>
+											setProvisioningRetention({
+												keepMonthly: (e.currentTarget as HTMLInputElement).value,
+											})}
+										class="mt-1"
+									/>
+								</div>
+							</div>
+							{#if provisioningIssues.retention}
+								<p class="mt-1 text-xs text-destructive">
+									{i18n.t(provisioningIssues.retention)}
+								</p>
+							{/if}
+						{/if}
+
+						<div class="mt-4 flex items-start justify-between gap-3">
+							<div>
+								<p class="text-sm font-medium">
+									{i18n.t('apps.templates.provisioning.scheduleTitle')}
+								</p>
+								<p class="mt-1 text-xs text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.scheduleHelp')}
+								</p>
+							</div>
+							<Button
+								size="sm"
+								role="switch"
+								aria-checked={provisioning.schedule.enabled}
+								variant={provisioning.schedule.enabled ? 'default' : 'outline'}
+								onclick={() =>
+									setProvisioningSchedule({ enabled: !provisioning.schedule.enabled })}
+							>
+								{provisioning.schedule.enabled
+									? i18n.t('apps.templates.on')
+									: i18n.t('apps.templates.off')}
+							</Button>
+						</div>
+						{#if provisioning.schedule.enabled}
+							<Input
+								id="template-snapshot-schedule"
+								value={provisioning.schedule.schedule}
+								oninput={(e) =>
+									setProvisioningSchedule({
+										schedule: (e.currentTarget as HTMLInputElement).value,
+									})}
+								aria-label={i18n.t('apps.templates.provisioning.scheduleTitle')}
+								placeholder={i18n.t('scheduler.schedulePlaceholder')}
+								class="mt-2 max-w-md font-mono {requiredFieldCls(!!provisioningIssues.schedule)}"
+							/>
+							{#if provisioningIssues.schedule}
+								<p class="mt-1 text-xs text-destructive">{i18n.t(provisioningIssues.schedule)}</p>
+							{/if}
+						{/if}
+					{/if}
+				</div>
+
 				<!-- Trust before create: what is exposed, and where data lives. -->
 				<div class="rounded-md border border-border p-3">
 					<p class="text-sm font-medium">{i18n.t('apps.templates.summaryTitle')}</p>
@@ -3555,6 +3880,45 @@
 							{#each templateVolumeSummaries as volume, index (index)}
 								<li>{volume.host || '—'} → {volume.container}</li>
 							{/each}
+						</ul>
+					{/if}
+					{#if provisioningRows}
+						<p class="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+							{i18n.t('apps.templates.provisioning.title')}
+						</p>
+						<ul class="mt-1 space-y-0.5 text-xs">
+							<li>
+								<span class="text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.summarySubvolume')}:
+								</span>
+								<span class="font-mono">{provisioningRows.subvolume}</span>
+							</li>
+							<li>
+								<span class="text-muted-foreground">
+									{i18n.t('apps.templates.provisioning.summaryQuota')}:
+								</span>
+								<span class="font-mono">
+									{provisioningRows.quotaGiB === null
+										? i18n.t('apps.templates.provisioning.summaryNoQuota')
+										: provisioningRows.quotaGiB + ' GiB'}
+								</span>
+							</li>
+							{#if provisioningRows.retention}
+								<li>
+									<span class="text-muted-foreground">
+										{i18n.t('apps.templates.provisioning.summaryRetention')}:
+									</span>
+									<span>{provisioningRows.retention}</span>
+								</li>
+							{/if}
+							{#if provisioningRows.schedule}
+								<li>
+									<span class="text-muted-foreground">
+										{i18n.t('apps.templates.provisioning.summarySchedule')}:
+									</span>
+									<span class="font-mono">{provisioningRows.schedule}</span>
+								</li>
+							{/if}
 						</ul>
 					{/if}
 				</div>

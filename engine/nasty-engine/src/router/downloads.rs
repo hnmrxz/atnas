@@ -1131,6 +1131,9 @@ struct StartDownloadParams {
     filename: Option<String>,
 }
 
+// `Response` is `nasty_common`'s shared JSON-RPC error type, returned by every
+// handler and router arm; boxing it here would ripple through all of them.
+#[allow(clippy::result_large_err)]
 async fn start_download(
     req: &Request,
     state: &AppState,
@@ -1787,8 +1790,8 @@ mod tests {
         assert_eq!(MAX_REDIRECTS, 5);
         assert!(MAX_TRANSFER_DURATION >= Duration::from_secs(3600));
         assert!(READ_TIMEOUT >= Duration::from_secs(30));
-        assert!(MAX_URL_BYTES >= 2048);
-        assert!(MAX_FILENAME_BYTES >= 100);
+        const { assert!(MAX_URL_BYTES >= 2048) };
+        const { assert!(MAX_FILENAME_BYTES >= 100) };
         assert!((10..=1000).contains(&MAX_ACTIVE_DOWNLOADS));
     }
 

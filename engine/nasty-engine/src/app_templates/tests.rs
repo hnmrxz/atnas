@@ -634,6 +634,62 @@ fn app_name_is_validated() {
     assert!(!error.is_empty());
 }
 
+// ── Template linkage handed to the apps layer ─────────────────────────
+//
+// `install()` cannot run here (it deploys through Docker), but the two things it
+// controls are pure: the request it builds for `compose_install`, and the id it
+// reports back. Both must be the same `prepared.template_id`, otherwise the
+// install result and the app record the store matches on would disagree.
+#[test]
+fn install_request_and_result_carry_the_same_template_id() {
+    let template = loaded(&sample_metadata("sample"), SAMPLE_COMPOSE);
+    let prepared = prepare(&template, "my-sample", &BTreeMap::new()).expect("renders");
+
+    // This is the seam where the id used to be dropped: the request handed to
+    // the deploy pipeline now carries it.
+    let request = compose_install_request(
+        &prepared.template_id,
+        &prepared.name,
+        prepared.compose.clone(),
+    );
+    assert_eq!(request.name, "my-sample");
+    assert_eq!(request.compose_file, prepared.compose);
+    assert_eq!(
+        request.template_id.as_deref(),
+        Some(prepared.template_id.as_str()),
+        "the deploy request must carry the template id"
+    );
+    // The historical fields stay at their historical values.
+    assert!(request.env_file.is_none());
+    assert!(request.registry_credential_ids.is_none());
+
+    // The result reports the same id (it is `prepared.template_id`), and an
+    // `App` record carrying it — as `apps.list` returns it once the engine has
+    // persisted the link — deserializes to the same value. So "installed from
+    // this template" cannot drift between the result and the app.
+    let result = InstallTemplateResult {
+        name: prepared.name.clone(),
+        template_id: prepared.template_id.clone(),
+        compose: prepared.compose.clone(),
+        provisioning: None,
+    };
+    assert_eq!(result.template_id, "sample");
+    let app: nasty_apps::App = serde_json::from_value(json!({
+        "name": result.name,
+        "image": "example/sample:1",
+        "status": "running",
+        "created": "",
+        "kind": "compose",
+        "template_id": request.template_id,
+    }))
+    .expect("app record deserializes");
+    assert_eq!(
+        app.template_id.as_deref(),
+        Some(result.template_id.as_str()),
+        "the app the store lists carries the id the install reported"
+    );
+}
+
 #[test]
 fn device_sources_reads_list_and_inline_mappings() {
     assert_eq!(
@@ -810,5 +866,863 @@ async fn every_shipped_template_is_valid() {
                 |error| panic!("'{expected}' device variant rejected by the deploy path: {error}"),
             );
         }
+    }
+}
+
+// ── Storage provisioning ──────────────────────────────────────────────
+//
+// Two data parameters, so "every filesystem_path parameter ends up under the
+// subvolume" is a property with more than one instance to miss.
+fn provisioning_metadata() -> Value {
+    let mut metadata = sample_metadata("sample");
+    metadata["params"].as_array_mut().unwrap().push(json!({
+        "id": "media_dir",
+        "kind": "filesystem_path",
+        "label": {"en": "Media folder", "zh": "媒体目录"},
+        "default": "{{appdata}}/sample/media"
+    }));
+    metadata["volumes"].as_array_mut().unwrap().push(json!({
+        "param": "media_dir",
+        "container": "/media"
+    }));
+    metadata
+}
+
+const PROVISIONING_COMPOSE: &str = r#"services:
+  sample:
+    image: example/sample:1
+    ports:
+      - "{{http_port}}:8096"
+    environment:
+      TZ: "{{tz}}"
+    volumes:
+      - "{{data_dir}}:/config"
+      - "{{media_dir}}:/media"
+"#;
+
+/// A template with no filesystem_path parameter at all.
+fn metadata_without_data_path() -> Value {
+    let mut metadata = sample_metadata("sample");
+    metadata["params"] = json!([
+        {"id": "http_port", "kind": "port", "default": 8096, "label": {"en": "Port", "zh": "端口"}}
+    ]);
+    metadata["volumes"] = json!([]);
+    metadata
+}
+
+const COMPOSE_WITHOUT_DATA: &str = "services:\n  sample:\n    image: example/sample:1\n    ports:\n      - \"{{http_port}}:8096\"\n";
+
+fn install_request(subvolume: Option<SubvolumeProvisioning>) -> TemplateInstallRequest {
+    TemplateInstallRequest {
+        id: "sample".to_string(),
+        name: Some("sample".to_string()),
+        params: BTreeMap::new(),
+        subvolume,
+        snapshot_policy: None,
+        scheduled_snapshot: None,
+    }
+}
+
+fn create_subvolume(name: Option<&str>) -> SubvolumeProvisioning {
+    SubvolumeProvisioning {
+        create: true,
+        name: name.map(str::to_string),
+        quota_bytes: None,
+        reuse_existing: false,
+    }
+}
+
+fn provisioning_request(name: Option<&str>) -> TemplateInstallRequest {
+    install_request(Some(create_subvolume(name)))
+}
+
+fn sample_plan(create_subvolume: bool) -> ProvisioningPlan {
+    ProvisioningPlan {
+        filesystem: "tank".to_string(),
+        subvolume: "app-sample".to_string(),
+        path: "/fs/tank/app-sample".to_string(),
+        quota_bytes: None,
+        create_subvolume,
+        data_paths: BTreeMap::new(),
+        policy: None,
+        schedule: None,
+    }
+}
+
+/// The resolved parameter values a plan is computed from.
+fn resolved(template: &LoadedTemplate) -> BTreeMap<String, Value> {
+    prepare(template, "sample", &BTreeMap::new())
+        .expect("the fixture template prepares with its defaults")
+        .params
+}
+
+// ── Name derivation and validation ────────────────────────────────────
+
+#[test]
+fn a_subvolume_name_is_derived_from_the_app_name_and_sanitised() {
+    assert_eq!(derive_subvolume_name("jellyfin"), "app-jellyfin");
+    // Dots and capitals cannot come from a *new* app name, but the derivation is
+    // total: an app created by an older release may carry them.
+    assert_eq!(derive_subvolume_name("My.App"), "app-my-app");
+    assert_eq!(derive_subvolume_name("Nextcloud 2"), "app-nextcloud-2");
+    assert_eq!(derive_subvolume_name("UPPER_case"), "app-upper_case");
+    assert_eq!(derive_subvolume_name("a--b"), "app-a-b");
+    assert_eq!(derive_subvolume_name("__"), "app-__");
+    assert_eq!(derive_subvolume_name(""), "app-app");
+    assert_eq!(derive_subvolume_name("   "), "app-app");
+    // Whatever the input, the result satisfies the rule the install enforces.
+    let long_app = "x".repeat(400);
+    for app in [
+        "jellyfin",
+        "My.App",
+        "Nextcloud 2",
+        "UPPER_case",
+        long_app.as_str(),
+    ] {
+        let name = derive_subvolume_name(app);
+        assert!(name.len() <= 200, "{name}");
+        assert!(
+            validate_provisioned_subvolume_name(&name).is_ok(),
+            "{app:?} derived the unacceptable name {name:?}"
+        );
+    }
+}
+
+#[test]
+fn a_provisioned_subvolume_name_must_satisfy_the_storage_rule_and_the_yaml_rule() {
+    for name in ["data", "app-jellyfin", "a.b_c-1", "0app"] {
+        validate_provisioned_subvolume_name(name)
+            .unwrap_or_else(|error| panic!("{name:?} should be accepted: {error}"));
+    }
+    let long = "x".repeat(300);
+    for (name, expected) in [
+        ("", "empty"),
+        ("/absolute", "start with '/'"),
+        (".hidden", "start with '.'"),
+        ("data@snap", "'@'"),
+        ("a/b", "one path component"),
+        ("App", "lowercase letter or a digit"),
+        ("with space", "contains ' '"),
+        ("a\nb", "control"),
+        (" app", "whitespace"),
+        (long.as_str(), "200"),
+    ] {
+        let error = validate_provisioned_subvolume_name(name)
+            .expect_err(&format!("{name:?} must be refused"));
+        assert!(
+            error.contains(expected),
+            "{name:?} -> {error:?} (expected {expected:?})"
+        );
+    }
+}
+
+// ── The rewrite: every data parameter ends up in the subvolume ────────
+
+#[test]
+fn every_data_parameter_is_rewritten_inside_the_new_subvolume() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().expect("metadata");
+    let params = resolved(&template);
+    assert_eq!(params["data_dir"], json!("/appdata/sample"));
+    assert_eq!(params["media_dir"], json!("/appdata/sample/media"));
+
+    let request = provisioning_request(Some("app-sample"));
+    let filesystem =
+        provisioning_filesystem(metadata, &params, &request, Some("tank")).expect("resolves");
+    assert_eq!(filesystem.as_deref(), Some("tank"));
+
+    let plan =
+        plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[]).expect("plans");
+    assert_eq!(plan.path, "/fs/tank/app-sample");
+    assert!(plan.create_subvolume);
+    assert_eq!(plan.quota_bytes, None);
+
+    // Every declared filesystem_path parameter has a new path: none is missed.
+    let declared: Vec<&str> = metadata
+        .params
+        .iter()
+        .filter(|param| param.kind == "filesystem_path")
+        .map(|param| param.id.as_str())
+        .collect();
+    assert_eq!(declared.len(), 2, "the fixture must have two data paths");
+    assert_eq!(plan.data_paths.len(), declared.len());
+    for id in &declared {
+        let path = plan
+            .data_paths
+            .get(*id)
+            .unwrap_or_else(|| panic!("parameter {id} was missed"));
+        assert!(
+            path == &plan.path || path.starts_with(&format!("{}/", plan.path)),
+            "{id} -> {path} is outside {}",
+            plan.path
+        );
+    }
+    assert_eq!(plan.data_paths["data_dir"], "/fs/tank/app-sample/sample");
+    assert_eq!(
+        plan.data_paths["media_dir"],
+        "/fs/tank/app-sample/sample/media"
+    );
+
+    // And the compose rendered from those paths binds both of them.
+    let mut rewritten = params.clone();
+    for (id, path) in &plan.data_paths {
+        rewritten.insert(id.clone(), json!(path));
+    }
+    let rendered = render(PROVISIONING_COMPOSE, &rewritten).expect("renders");
+    assert!(
+        rendered.contains("/fs/tank/app-sample/sample:/config"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("/fs/tank/app-sample/sample/media:/media"),
+        "{rendered}"
+    );
+    assert!(!rendered.contains("/appdata/sample"), "{rendered}");
+}
+
+#[test]
+fn a_data_path_under_fs_keeps_its_relative_location() {
+    assert_eq!(
+        rewrite_data_path("/fs/tank/nextcloud", "/fs/tank/app-nextcloud"),
+        "/fs/tank/app-nextcloud/nextcloud"
+    );
+    assert_eq!(
+        rewrite_data_path("/appdata/aria2/data", "/fs/tank/app-aria2"),
+        "/fs/tank/app-aria2/aria2/data"
+    );
+    // The filesystem root itself maps onto the subvolume root.
+    assert_eq!(
+        rewrite_data_path("/fs/tank", "/fs/tank/app-tank"),
+        "/fs/tank/app-tank"
+    );
+    assert_eq!(
+        rewrite_data_path("/appdata", "/fs/tank/app-tank"),
+        "/fs/tank/app-tank"
+    );
+}
+
+#[test]
+fn data_parameters_must_all_live_on_one_filesystem() {
+    let template = loaded(&provisioning_metadata(), PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let mut params = resolved(&template);
+    params.insert("media_dir".to_string(), json!("/fs/media/sample/media"));
+    let request = provisioning_request(None);
+    let error = provisioning_filesystem(metadata, &params, &request, Some("tank"))
+        .expect_err("two filesystems cannot share one subvolume");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("one subvolume cannot hold both")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn an_appdata_path_needs_the_link_to_resolve_to_a_filesystem() {
+    let template = loaded(&provisioning_metadata(), PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+    let request = provisioning_request(None);
+    let error = provisioning_filesystem(metadata, &params, &request, None)
+        .expect_err("an unresolvable /appdata link is a refusal");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("/appdata link")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_template_with_no_data_parameter_cannot_be_provisioned() {
+    let template = loaded(&metadata_without_data_path(), COMPOSE_WITHOUT_DATA);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+    let error =
+        provisioning_filesystem(metadata, &params, &provisioning_request(None), Some("tank"))
+            .expect_err("nothing to put in a subvolume");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("no resolved filesystem_path parameter")),
+        "{error:?}"
+    );
+}
+
+// ── Conflicts: an existing subvolume or policy is refused ────────────
+
+#[test]
+fn an_existing_subvolume_is_refused_unless_the_caller_asks_to_reuse_it() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+    let existing = vec!["app-sample".to_string()];
+
+    let error = plan_provisioning(
+        metadata,
+        "sample",
+        &params,
+        &provisioning_request(None),
+        "tank",
+        &existing,
+        &[],
+    )
+    .expect_err("an existing subvolume is refused, not reused silently");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("already exists")),
+        "{error:?}"
+    );
+
+    // Asking to reuse it is a different, explicit request.
+    let mut reuse = provisioning_request(None);
+    reuse.subvolume.as_mut().unwrap().reuse_existing = true;
+    let plan = plan_provisioning(metadata, "sample", &params, &reuse, "tank", &existing, &[])
+        .expect("reuse is allowed when it is asked for");
+    assert!(!plan.create_subvolume, "a reused subvolume is not ours");
+    assert_eq!(plan.path, "/fs/tank/app-sample");
+    assert!(!plan.data_paths.is_empty(), "the data still moves into it");
+
+    // But a quota cannot be applied to somebody else's subvolume.
+    reuse.subvolume.as_mut().unwrap().quota_bytes = Some(1024 * 1024 * 1024);
+    let error = plan_provisioning(metadata, "sample", &params, &reuse, "tank", &existing, &[])
+        .expect_err("a quota on a reused subvolume is refused");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("cannot be applied to the reused subvolume")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn an_existing_retention_policy_is_refused_rather_than_overwritten() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+    let mut request = provisioning_request(None);
+    request.snapshot_policy = Some(PolicyProvisioning {
+        keep_last: 7,
+        keep_daily: Some(7),
+        keep_weekly: Some(4),
+        keep_monthly: Some(6),
+    });
+
+    let error = plan_provisioning(
+        metadata,
+        "sample",
+        &params,
+        &request,
+        "tank",
+        &[],
+        &["app-sample".to_string()],
+    )
+    .expect_err("an existing policy is refused");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("already exists for 'tank/app-sample'")),
+        "{error:?}"
+    );
+
+    // Without the existing policy the same request plans the rule exactly as
+    // `snapshot_policy.set` would have stored it.
+    let plan =
+        plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[]).expect("plans");
+    let policy = plan.policy.expect("the rule is part of the plan");
+    assert_eq!(policy.keep_last, 7);
+    assert_eq!(policy.keep_daily, Some(7));
+    assert_eq!(policy.keep_weekly, Some(4));
+    assert_eq!(policy.keep_monthly, Some(6));
+    assert!(policy.enabled);
+    assert_eq!(
+        policy.describe(),
+        "keep_last=7,keep_daily=7,keep_weekly=4,keep_monthly=6,enabled=true"
+    );
+}
+
+#[test]
+fn the_retention_rule_is_validated_exactly_like_snapshot_policy_set() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+
+    // A rule that keeps nothing is the engine's own refusal.
+    let mut request = provisioning_request(None);
+    request.snapshot_policy = Some(PolicyProvisioning {
+        keep_last: 0,
+        keep_daily: None,
+        keep_weekly: None,
+        keep_monthly: None,
+    });
+    let error = plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[])
+        .expect_err("a rule that keeps nothing is refused");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("must keep at least one snapshot")),
+        "{error:?}"
+    );
+
+    // As is a count beyond the documented bound.
+    request.snapshot_policy = Some(PolicyProvisioning {
+        keep_last: crate::router::snapshot_policy::MAX_KEEP_LAST + 1,
+        keep_daily: None,
+        keep_weekly: None,
+        keep_monthly: None,
+    });
+    let error = plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[])
+        .expect_err("an out-of-range count is refused");
+    assert!(
+        error.iter().any(|problem| problem.contains("keep_last")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_policy_or_schedule_without_a_subvolume_is_refused() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+
+    let mut request = install_request(None);
+    request.snapshot_policy = Some(PolicyProvisioning {
+        keep_last: 1,
+        keep_daily: None,
+        keep_weekly: None,
+        keep_monthly: None,
+    });
+    let error = provisioning_filesystem(metadata, &params, &request, Some("tank"))
+        .expect_err("a policy needs a subvolume");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("requires subvolume.create: true")),
+        "{error:?}"
+    );
+
+    // The same for the schedule, and for the create:false spelling.
+    let mut request = provisioning_request(None);
+    request.subvolume.as_mut().unwrap().create = false;
+    request.scheduled_snapshot = Some(ScheduledSnapshotProvisioning {
+        schedule: "daily 03:30".to_string(),
+    });
+    let error = provisioning_filesystem(metadata, &params, &request, Some("tank"))
+        .expect_err("a schedule needs a subvolume");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("subvolume.create: true")),
+        "{error:?}"
+    );
+
+    // `create: false` on its own is simply not a provisioning request.
+    let mut request = provisioning_request(None);
+    request.subvolume.as_mut().unwrap().create = false;
+    assert!(!request.provisions_storage());
+    assert_eq!(
+        provisioning_filesystem(metadata, &params, &request, Some("tank")).unwrap(),
+        None
+    );
+}
+
+// ── Quota ─────────────────────────────────────────────────────────────
+
+#[test]
+fn a_quota_must_be_positive_and_within_the_storage_ceiling() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+
+    let plan_with_quota = |quota: Option<u64>| {
+        let mut request = provisioning_request(None);
+        request.subvolume.as_mut().unwrap().quota_bytes = quota;
+        plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[])
+    };
+
+    assert_eq!(
+        plan_with_quota(Some(10 * 1024 * 1024 * 1024))
+            .expect("a sensible quota")
+            .quota_bytes,
+        Some(10 * 1024 * 1024 * 1024)
+    );
+    assert!(plan_with_quota(Some(MAX_QUOTA_BYTES)).is_ok());
+    let error = plan_with_quota(Some(0)).expect_err("zero is not a quota");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("greater than zero")),
+        "{error:?}"
+    );
+    let error = plan_with_quota(Some(MAX_QUOTA_BYTES + 1)).expect_err("beyond the ceiling");
+    assert!(
+        error
+            .iter()
+            .any(|problem| problem.contains("exceeds the maximum")),
+        "{error:?}"
+    );
+    assert_eq!(plan_with_quota(None).expect("no quota").quota_bytes, None);
+}
+
+// ── The scheduled snapshot ────────────────────────────────────────────
+
+#[test]
+fn the_scheduled_snapshot_reuses_the_existing_schedule_grammar() {
+    let metadata = provisioning_metadata();
+    let template = loaded(&metadata, PROVISIONING_COMPOSE);
+    let metadata = template.metadata.as_ref().unwrap();
+    let params = resolved(&template);
+
+    let plan_with_schedule = |schedule: &str| {
+        let mut request = provisioning_request(None);
+        request.scheduled_snapshot = Some(ScheduledSnapshotProvisioning {
+            schedule: schedule.to_string(),
+        });
+        plan_provisioning(metadata, "sample", &params, &request, "tank", &[], &[])
+    };
+
+    for schedule in ["daily 03:30", "every 6h", "weekly sun 04:00"] {
+        let plan = plan_with_schedule(schedule).unwrap_or_else(|problems| {
+            panic!("{schedule:?} is valid scheduler grammar: {problems:?}")
+        });
+        let task = plan.schedule.expect("the task is part of the plan");
+        assert_eq!(task.schedule, schedule);
+        assert_eq!(task.name, "sample snapshots");
+        assert_eq!(
+            task.params,
+            json!({"filesystem": "tank", "subvolume": "app-sample", "prefix": "sample"})
+        );
+        // The task must satisfy the executor's own parameter validation.
+        crate::router::scheduler::Action::Snapshot
+            .validate_params(&task.params)
+            .expect("the generated task parameters are valid");
+    }
+
+    for schedule in ["", "daily 3:30", "every 0m", "monthly 01"] {
+        let error = plan_with_schedule(schedule)
+            .expect_err(&format!("{schedule:?} is not scheduler grammar"));
+        assert!(
+            error
+                .iter()
+                .any(|problem| problem.starts_with("scheduled snapshot:")),
+            "{error:?}"
+        );
+    }
+}
+
+// ── Rollback ──────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn a_failed_install_after_subvolume_creation_removes_the_subvolume() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let plan = sample_plan(true);
+    let removed = Arc::new(AtomicUsize::new(0));
+    let counter = removed.clone();
+    let failure = deploy_provisioned(
+        &plan,
+        || async {
+            Err::<(), InstallFailure>(InstallFailure::Deploy(
+                "docker compose up failed".to_string(),
+            ))
+        },
+        move || {
+            let counter = counter.clone();
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Ok::<(), String>(())
+            }
+        },
+    )
+    .await
+    .expect_err("the deploy failed");
+
+    assert_eq!(
+        removed.load(Ordering::SeqCst),
+        1,
+        "the subvolume must be removed exactly once"
+    );
+    assert_eq!(
+        failure.to_string(),
+        "docker compose up failed; the provisioned subvolume 'tank/app-sample' was removed again"
+    );
+    assert!(
+        matches!(failure, InstallFailure::Deploy(_)),
+        "a failed deploy stays a deploy failure"
+    );
+}
+
+#[tokio::test]
+async fn a_refusal_after_subvolume_creation_keeps_its_kind_and_reports_the_removal() {
+    let failure = deploy_provisioned(
+        &sample_plan(true),
+        || async {
+            Err::<(), InstallFailure>(InstallFailure::Refused(
+                "rendered compose rejected".to_string(),
+            ))
+        },
+        || async { Ok::<(), String>(()) },
+    )
+    .await
+    .expect_err("the render was refused");
+    assert!(matches!(failure, InstallFailure::Refused(_)));
+    assert!(failure.to_string().contains("was removed again"));
+}
+
+#[tokio::test]
+async fn a_reused_subvolume_is_never_removed_by_a_failed_install() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let plan = sample_plan(false);
+    let removed = Arc::new(AtomicUsize::new(0));
+    let counter = removed.clone();
+    let failure = deploy_provisioned(
+        &plan,
+        || async { Err::<(), InstallFailure>(InstallFailure::Deploy("boom".to_string())) },
+        move || {
+            let counter = counter.clone();
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Ok::<(), String>(())
+            }
+        },
+    )
+    .await
+    .expect_err("the deploy failed");
+    assert_eq!(
+        removed.load(Ordering::SeqCst),
+        0,
+        "a subvolume this install did not create must never be deleted"
+    );
+    assert!(failure.to_string().contains("was left in place"));
+}
+
+#[tokio::test]
+async fn a_failed_cleanup_reports_precisely_what_was_left_and_why() {
+    let failure = deploy_provisioned(
+        &sample_plan(true),
+        || async { Err::<(), InstallFailure>(InstallFailure::Deploy("boom".to_string())) },
+        || async { Err::<(), String>("bcachefs: subvolume is busy".to_string()) },
+    )
+    .await
+    .expect_err("the deploy failed");
+
+    let message = failure.to_string();
+    assert!(message.contains("could not be removed"), "{message}");
+    assert!(message.contains("was left in place"), "{message}");
+    assert!(message.contains("subvolume is busy"), "{message}");
+    assert!(
+        matches!(failure, InstallFailure::Deploy(_)),
+        "an appliance left in a half-provisioned state is not a caller-fixable refusal"
+    );
+}
+
+// ── The authorization gate ────────────────────────────────────────────
+
+#[test]
+fn the_provisioning_gate_is_the_strongest_of_the_two_registry_roles() {
+    // Compare the mirrors to the registry itself: the comment in the module
+    // claims these are `MethodRole::Operator`, and this is what makes that claim
+    // load-bearing.
+    let (_generator, groups) = crate::registry::build_full_registry();
+    let role = |name: &str| {
+        groups
+            .iter()
+            .flat_map(|(_group, methods)| methods.iter())
+            .find(|method| method.name == name)
+            .map(|method| method.role)
+    };
+    assert_eq!(role("subvolume.create"), Some(SUBVOLUME_CREATE_ROLE));
+    assert_eq!(role("snapshot_policy.set"), Some(SNAPSHOT_POLICY_SET_ROLE));
+    assert_eq!(
+        role("apps.compose.install"),
+        Some(MethodRole::Admin),
+        "the baseline gate is root-equivalent because compose install is Admin"
+    );
+    assert_eq!(role("apps.template.install"), Some(MethodRole::Admin));
+
+    // The "stronger of the two" rule, stated as arithmetic.
+    assert_eq!(storage_access(), EndpointAccess::Mutation);
+    assert_eq!(
+        strongest_access(EndpointAccess::Mutation, storage_access()),
+        EndpointAccess::Mutation,
+        "the storage half is Operator-level on its own"
+    );
+    assert_eq!(
+        strongest_access(EndpointAccess::RootEquivalent, storage_access()),
+        EndpointAccess::RootEquivalent,
+        "composed with the compose gate, provisioning can only raise the requirement"
+    );
+    assert_eq!(
+        strongest_access(EndpointAccess::Read, storage_access()),
+        EndpointAccess::Mutation
+    );
+    assert_eq!(
+        stronger_role(MethodRole::Operator, MethodRole::Admin),
+        MethodRole::Admin
+    );
+    assert_eq!(
+        stronger_role(MethodRole::Any, MethodRole::Operator),
+        MethodRole::Operator
+    );
+}
+
+#[test]
+fn a_caller_without_the_stronger_role_is_refused_when_provisioning_is_requested() {
+    use crate::auth::{Role, Session, authorize_session};
+
+    fn session(role: Role, scoped: bool) -> Session {
+        Session {
+            token: "token".into(),
+            username: "user".into(),
+            role,
+            file_principal: None,
+            filesystem: scoped.then(|| "tank".into()),
+            owner: None,
+            created_at: 0,
+            must_change_password: false,
+            client_ip: None,
+        }
+    }
+
+    let plain = install_request(None);
+    let provisioned = provisioning_request(None);
+    assert!(!plain.provisions_storage());
+    assert!(provisioned.provisions_storage());
+
+    // A plain install keeps exactly the gate it had before this change.
+    assert_eq!(
+        required_access(plain.provisions_storage()),
+        EndpointAccess::RootEquivalent
+    );
+    assert_eq!(
+        required_access(provisioned.provisions_storage()),
+        EndpointAccess::RootEquivalent,
+        "provisioning is composed with the compose gate, never substituted for it"
+    );
+
+    let operator = session(Role::Operator, false);
+    // An operator may create a subvolume and set a policy by hand — that is what
+    // `MethodRole::Operator` means for those two methods...
+    assert!(authorize_session(&operator, storage_access()).is_ok());
+    // ...but a template install that provisions them needs the composed gate.
+    assert!(
+        authorize_session(&operator, required_access(provisioned.provisions_storage())).is_err(),
+        "an operator must not provision storage through a template install"
+    );
+    // The plain install is unchanged: it was Admin-only before provisioning
+    // existed, so the new options cannot have lowered it.
+    assert!(authorize_session(&operator, required_access(plain.provisions_storage())).is_err());
+
+    // A read-only caller cannot even manage storage.
+    assert!(authorize_session(&session(Role::ReadOnly, false), storage_access()).is_err());
+
+    // An unscoped admin may do both.
+    let admin = session(Role::Admin, false);
+    assert!(authorize_session(&admin, required_access(provisioned.provisions_storage())).is_ok());
+    assert!(authorize_session(&admin, required_access(plain.provisions_storage())).is_ok());
+
+    // A scoped admin is refused either way: the deploy is host-root equivalent.
+    let scoped = session(Role::Admin, true);
+    assert!(authorize_session(&scoped, required_access(provisioned.provisions_storage())).is_err());
+    assert!(authorize_session(&scoped, required_access(plain.provisions_storage())).is_err());
+}
+
+#[test]
+fn the_raw_provisioning_peek_agrees_with_the_typed_request() {
+    // The gate is chosen before the payload is parsed, so the raw peek must
+    // agree with the typed `provisions_storage` on every well-formed request:
+    // a disagreement would gate one thing and install another.
+    let cases = [
+        (json!({"id": "sample"}), false),
+        (
+            json!({"id": "sample", "subvolume": {"create": false}}),
+            false,
+        ),
+        (json!({"id": "sample", "snapshot_policy": null}), false),
+        (json!({"id": "sample", "subvolume": {"create": true}}), true),
+        (
+            json!({"id": "sample", "snapshot_policy": {"keep_last": 7}}),
+            true,
+        ),
+        (
+            json!({"id": "sample", "scheduled_snapshot": {"schedule": "daily 03:30"}}),
+            true,
+        ),
+    ];
+    for (params, expected) in cases {
+        let typed: TemplateInstallRequest = serde_json::from_value(params.clone())
+            .unwrap_or_else(|error| panic!("{params} must parse: {error}"));
+        assert_eq!(typed.provisions_storage(), expected, "{params}");
+        let request: nasty_common::Request = serde_json::from_value(json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "apps.template.install",
+            "params": params,
+        }))
+        .expect("valid request");
+        assert_eq!(
+            request_provisions_storage(&request),
+            expected,
+            "raw peek disagrees for {params}"
+        );
+    }
+}
+
+// ── Wire shape ────────────────────────────────────────────────────────
+
+#[test]
+fn a_request_without_provisioning_parses_and_provisions_nothing() {
+    let parsed: TemplateInstallRequest =
+        serde_json::from_value(json!({"id": "jellyfin", "params": {}})).expect("parses");
+    assert!(!parsed.provisions_storage());
+    assert!(parsed.subvolume.is_none());
+    assert!(parsed.snapshot_policy.is_none());
+    assert!(parsed.scheduled_snapshot.is_none());
+
+    // The whole provisioning request round-trips.
+    let parsed: TemplateInstallRequest = serde_json::from_value(json!({
+        "id": "jellyfin",
+        "name": "cinema",
+        "params": {"http_port": 8096},
+        "subvolume": {"create": true, "name": "app-cinema", "quota_bytes": 5368709120u64},
+        "snapshot_policy": {"keep_last": 7, "keep_daily": 7},
+        "scheduled_snapshot": {"schedule": "daily 03:30"}
+    }))
+    .expect("parses");
+    assert!(parsed.provisions_storage());
+    let subvolume = parsed.subvolume.as_ref().expect("subvolume");
+    assert!(subvolume.create);
+    assert_eq!(subvolume.name.as_deref(), Some("app-cinema"));
+    assert_eq!(subvolume.quota_bytes, Some(5 * 1024 * 1024 * 1024));
+    assert!(!subvolume.reuse_existing, "reuse must be opt-in");
+    assert_eq!(parsed.snapshot_policy.as_ref().unwrap().keep_last, 7);
+    assert_eq!(
+        parsed.scheduled_snapshot.as_ref().unwrap().schedule,
+        "daily 03:30"
+    );
+}
+
+#[test]
+fn the_provisioning_blocks_reject_unknown_fields() {
+    for document in [
+        json!({"id": "x", "subvolume": {"create": true, "nope": 1}}),
+        json!({"id": "x", "snapshot_policy": {"keep_last": 1, "nope": 1}}),
+        json!({"id": "x", "scheduled_snapshot": {"schedule": "daily 03:30", "nope": 1}}),
+    ] {
+        assert!(
+            serde_json::from_value::<TemplateInstallRequest>(document.clone()).is_err(),
+            "{document} must be refused"
+        );
     }
 }

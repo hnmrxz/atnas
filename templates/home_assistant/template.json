@@ -1,0 +1,103 @@
+{
+  "id": "home_assistant",
+  "version": 1,
+  "name": {
+    "en": "Home Assistant",
+    "zh": "Home Assistant 智能家居中枢"
+  },
+  "description": {
+    "en": "Open-source smart home hub: local automations and dashboards for thousands of devices, with no cloud account required.",
+    "zh": "开源的智能家居中枢：为数千种设备提供本地自动化与面板，无需云端账号。"
+  },
+  "category": "home",
+  "icon": "homeassistant",
+  "upstream": "https://www.home-assistant.io",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "config_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "configuration.yaml, the .storage registry and the SQLite recorder database. Keep it on local storage — SQLite locking on SMB/NFS corrupts it.",
+        "zh": "configuration.yaml、.storage 注册表与 SQLite 记录数据库。必须放在本地存储：SMB/NFS 上的 SQLite 锁会把它写坏。"
+      },
+      "default": "{{appdata}}/home_assistant"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8123,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "hint": {
+        "en": "IANA name, e.g. Europe/Berlin or Asia/Shanghai. Automations and the logbook read this.",
+        "zh": "IANA 名称，例如 Europe/Berlin 或 Asia/Shanghai。自动化与日志按此时区记录。"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    },
+    {
+      "id": "usb",
+      "kind": "bool",
+      "default": false,
+      "label": {
+        "en": "Pass through a USB radio stick",
+        "zh": "直通 USB 无线网关"
+      },
+      "hint": {
+        "en": "Maps one Zigbee/Z-Wave stick into the container. Off by default because the stick may not be plugged in — the install refuses when the device path does not exist.",
+        "zh": "把一根 Zigbee/Z-Wave 网关映射进容器。默认关闭，因为网关可能还没插上：路径不存在时安装会直接拒绝。"
+      }
+    },
+    {
+      "id": "usb_device",
+      "kind": "text",
+      "default": "/dev/ttyUSB0",
+      "label": {
+        "en": "USB device path",
+        "zh": "USB 设备路径"
+      },
+      "hint": {
+        "en": "Most sticks are /dev/ttyUSB0, but many Zigbee sticks enumerate as /dev/ttyACM0 — check `ls /dev/tty*` before turning the switch on.",
+        "zh": "多数网关是 /dev/ttyUSB0，但不少 Zigbee 网关会枚举成 /dev/ttyACM0——开启开关前先用 `ls /dev/tty*` 确认。"
+      },
+      "pattern": "^/dev/(ttyUSB|ttyACM)[0-9]+$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 8123,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "config_dir",
+      "container": "/config"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official ghcr.io/home-assistant/home-assistant:stable image, the tag Home Assistant's own container documentation pulls. Upstream's documented setup runs it with host networking, --privileged and /run/dbus mounted; this template deliberately does none of that and publishes 8123 on a bridged network. The consequences are real: mDNS/SSDP discovery (Chromecast, HomeKit, printers, many integrations) does not cross the bridge, so add those devices by IP, and the Bluetooth integration is unavailable without /run/dbus. The USB switch maps one radio stick; it is off by default because the stick may not be present, and the install refuses when the device path does not exist — change the path if yours enumerates as /dev/ttyACM0. Home Assistant keeps a SQLite recorder database, so upstream's 60-second stop grace period is kept to let it close cleanly. There are no default credentials: the first visit onboards the owner account.",
+    "zh": "使用官方 ghcr.io/home-assistant/home-assistant:stable 镜像，这正是 Home Assistant 容器文档所拉取的标签。上游文档要求以 host 网络、--privileged 并挂载 /run/dbus 运行；本模板刻意都不做，只在桥接网络上发布 8123。代价是真实的：mDNS/SSDP 发现（Chromecast、HomeKit、打印机以及很多集成）无法跨过网桥，这些设备要按 IP 手动添加；没有 /run/dbus 也就没有蓝牙集成。USB 开关只映射一根无线网关，默认关闭，因为网关可能还没插上；路径不存在时安装会直接拒绝——如果你的设备枚举成 /dev/ttyACM0，请修改设备路径。Home Assistant 用 SQLite 记录历史，因此沿用上游的 60 秒停止宽限期，让它干净地关闭数据库。没有默认账号：首次访问即引导创建所有者账号。"
+  }
+}

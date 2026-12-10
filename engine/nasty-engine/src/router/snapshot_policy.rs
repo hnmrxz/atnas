@@ -637,7 +637,7 @@ fn newest_per_period(
         newest.insert(key(&candidate.instant), index);
     }
     let mut periods: Vec<(BucketKey, usize)> = newest.into_iter().collect();
-    periods.sort_by(|left, right| right.0.cmp(&left.0));
+    periods.sort_by_key(|left| std::cmp::Reverse(left.0));
     periods
         .into_iter()
         .take(usize::try_from(keep).unwrap_or(usize::MAX))

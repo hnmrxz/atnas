@@ -586,6 +586,70 @@ export const en: Catalog = {
 	'apps.templates.errPathOutside':
 		'Enter a path under /fs/ or /appdata/ — no "..", backslashes, host root or engine state.',
 
+	// ── Apps: dedicated storage provisioning (template create dialog) ──
+	// A template install can put the app's data in its own subvolume: its own
+	// quota, snapshot lineage and retention rule. Every label here is optional
+	// copy — a plain install never shows the block.
+	'apps.templates.provisioning.title': 'Dedicated storage',
+	'apps.templates.provisioning.help':
+		'Give this app its own bcachefs subvolume instead of a plain folder: its own quota, its own snapshots and its own retention rule, with the template’s data paths moved inside it.',
+	'apps.templates.provisioning.nameLabel': 'Subvolume name',
+	'apps.templates.provisioning.nameHint':
+		'Lowercase letters, digits, dots, hyphens and underscores. Leave empty to derive it from the app name.',
+	'apps.templates.provisioning.quotaLabel': 'Quota (GiB)',
+	'apps.templates.provisioning.quotaHint':
+		'Leave empty for no limit. The subvolume cannot grow past its quota.',
+	'apps.templates.provisioning.retentionTitle': 'Snapshot retention',
+	'apps.templates.provisioning.retentionHelp':
+		'Keep a rolling history of this subvolume. Setting the rule deletes nothing; a retention run applies it later.',
+	'apps.templates.provisioning.keepLast': 'Keep last',
+	'apps.templates.provisioning.keepDaily': 'Daily',
+	'apps.templates.provisioning.keepWeekly': 'Weekly',
+	'apps.templates.provisioning.keepMonthly': 'Monthly',
+	'apps.templates.provisioning.scheduleTitle': 'Scheduled snapshots',
+	'apps.templates.provisioning.scheduleHelp':
+		'Also create a scheduler task that snapshots this subvolume. Times are UTC, with the same grammar as the task scheduler.',
+	'apps.templates.provisioning.summarySubvolume': 'Subvolume',
+	'apps.templates.provisioning.summaryQuota': 'Quota',
+	'apps.templates.provisioning.summaryRetention': 'Retention',
+	'apps.templates.provisioning.summarySchedule': 'Snapshots',
+	'apps.templates.provisioning.summaryNoQuota': 'No limit',
+	'apps.templates.provisioning.retentionRule':
+		'{last} latest · {daily} daily · {weekly} weekly · {monthly} monthly',
+	'apps.templates.provisioning.errNameEmpty':
+		'Enter a name, or leave the field empty to derive one from the app name.',
+	'apps.templates.provisioning.errNameLong': 'Use at most 200 characters.',
+	'apps.templates.provisioning.errNameStart': 'Start with a lowercase letter or a digit.',
+	'apps.templates.provisioning.errNameCharacters':
+		'Use only lowercase letters, digits, dots, hyphens and underscores.',
+	'apps.templates.provisioning.errQuota':
+		'Enter a whole number of GiB between 1 and {max}, or leave the field empty.',
+	'apps.templates.provisioning.errRetention':
+		'Counts must be whole numbers between 0 and 1000.',
+	'apps.templates.provisioning.errRetentionNothing':
+		'A policy must keep at least one snapshot: keep a number of recent snapshots, or give one of the buckets a value.',
+	'apps.templates.toastProvisioned': 'Created {name} with its own subvolume {subvolume}.',
+
+	// ── Apps: template gallery search, counts and installed state ──
+	// Search matches both locales at once, so the placeholder promises the
+	// fields, not one language. The counts sit inside the filter chips.
+	'apps.templates.searchLabel': 'Search templates',
+	'apps.templates.searchPlaceholder': 'Search name, description or category',
+	'apps.templates.searchClear': 'Clear search',
+	'apps.templates.noMatchTitle': 'No template matches “{query}”',
+	'apps.templates.noMatchBody':
+		'Try another word, clear the search, or pick a different category.',
+	'apps.templates.emptyCategoryTitle': 'No template in this category',
+	'apps.templates.chipCount': '{label} {count}',
+	// Installed state is only shown when it is proven; otherwise the card says so
+	// instead of guessing. See matchInstalledApps() in $lib/app-templates.
+	'apps.templates.installedCount': 'Installed: {count}',
+	'apps.templates.installedAppsTitle': 'Apps created from this template: {names}',
+	'apps.templates.showInApps': 'Show in apps',
+	'apps.templates.linkUnknown': 'Link unknown',
+	'apps.templates.linkUnknownTitle':
+		'No installed app records this template as its source, so it is not marked installed. Apps installed before the engine started recording the link — or installed from a hand-written compose file — look the same.',
+
 	// ── Apps: networks section ──
 	'apps.networks': 'Networks',
 	'apps.createNetwork': '+ Create network',
@@ -1346,6 +1410,58 @@ export const zhCN: Catalog = {
 	'apps.templates.errPath': '请输入以 / 开头的绝对路径。',
 	'apps.templates.errPathOutside':
 		'请输入 /fs/ 或 /appdata/ 下的路径 —— 不能包含 ..、反斜杠、主机根目录或引擎状态目录。',
+
+	// ── Apps: dedicated storage provisioning (template create dialog) ──
+	'apps.templates.provisioning.title': '专属存储',
+	'apps.templates.provisioning.help':
+		'为该应用单独创建一个 bcachefs 子卷，而不是普通目录：它拥有独立的配额、快照与保留规则，模板的数据目录也会移入其中。',
+	'apps.templates.provisioning.nameLabel': '子卷名称',
+	'apps.templates.provisioning.nameHint':
+		'仅小写字母、数字、点、连字符与下划线。留空则根据应用名生成。',
+	'apps.templates.provisioning.quotaLabel': '配额（GiB）',
+	'apps.templates.provisioning.quotaHint': '留空表示不限制。该子卷的用量不会超过配额。',
+	'apps.templates.provisioning.retentionTitle': '快照保留',
+	'apps.templates.provisioning.retentionHelp':
+		'为该子卷保留滚动快照历史。设置规则本身不会删除任何快照，之后由保留任务执行。',
+	'apps.templates.provisioning.keepLast': '保留最近',
+	'apps.templates.provisioning.keepDaily': '每日',
+	'apps.templates.provisioning.keepWeekly': '每周',
+	'apps.templates.provisioning.keepMonthly': '每月',
+	'apps.templates.provisioning.scheduleTitle': '定时快照',
+	'apps.templates.provisioning.scheduleHelp':
+		'同时创建一个定时任务，为该子卷打快照。时间为 UTC，使用与任务计划相同的语法。',
+	'apps.templates.provisioning.summarySubvolume': '子卷',
+	'apps.templates.provisioning.summaryQuota': '配额',
+	'apps.templates.provisioning.summaryRetention': '保留规则',
+	'apps.templates.provisioning.summarySchedule': '快照计划',
+	'apps.templates.provisioning.summaryNoQuota': '不限制',
+	'apps.templates.provisioning.retentionRule':
+		'最近 {last} 份 · 每日 {daily} · 每周 {weekly} · 每月 {monthly}',
+	'apps.templates.provisioning.errNameEmpty': '请输入名称，或留空以根据应用名生成。',
+	'apps.templates.provisioning.errNameLong': '名称最长 200 个字符。',
+	'apps.templates.provisioning.errNameStart': '请以小写字母或数字开头。',
+	'apps.templates.provisioning.errNameCharacters':
+		'只能使用小写字母、数字、点、连字符与下划线。',
+	'apps.templates.provisioning.errQuota': '请输入 1 到 {max} 之间的整数 GiB，或留空。',
+	'apps.templates.provisioning.errRetention': '数量必须是 0 到 1000 之间的整数。',
+	'apps.templates.provisioning.errRetentionNothing':
+		'保留规则至少要保留一份快照：请设置保留最近数量，或为任一周期填写数值。',
+	'apps.templates.toastProvisioned': '已创建 {name}，并为其分配独立子卷 {subvolume}。',
+
+	// ── Apps: template gallery search, counts and installed state ──
+	'apps.templates.searchLabel': '搜索模板',
+	'apps.templates.searchPlaceholder': '搜索名称、描述或分类',
+	'apps.templates.searchClear': '清除搜索',
+	'apps.templates.noMatchTitle': '没有匹配“{query}”的模板',
+	'apps.templates.noMatchBody': '换个关键词、清除搜索，或选择其他分类。',
+	'apps.templates.emptyCategoryTitle': '该分类下没有模板',
+	'apps.templates.chipCount': '{label} {count}',
+	'apps.templates.installedCount': '已安装：{count}',
+	'apps.templates.installedAppsTitle': '由此模板创建的应用：{names}',
+	'apps.templates.showInApps': '在应用列表中显示',
+	'apps.templates.linkUnknown': '关联未知',
+	'apps.templates.linkUnknownTitle':
+		'没有已安装应用记录来源为本模板，因此不会标记为已安装。引擎开始记录关联之前安装的应用，以及手工编写的 compose 应用，看起来与此相同。',
 
 	// ── Apps: networks section ──
 	'apps.networks': '网络',

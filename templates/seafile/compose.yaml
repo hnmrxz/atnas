@@ -1,0 +1,62 @@
+# Seafile — official seafileltd/seafile-mc image, plus the database and cache
+# service it requires.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. The official
+# seafile-mc image contains only the Seafile server (nginx + seafile + seahub);
+# upstream documents MariaDB and Redis as separate services, so this is a
+# three-service compose. They reach each other by service name on the default
+# compose network, which is why no networks: block is needed here.
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "{{db_root_password}}"
+      MYSQL_LOG_CONSOLE: "true"
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - "{{db_dir}}:/var/lib/mysql"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh", "--connect", "--mariadbupgrade", "--innodb_initialized"]
+      interval: 20s
+      start_period: 30s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  seafile:
+    image: seafileltd/seafile-mc:13.0-latest
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:80"
+    environment:
+      SEAFILE_MYSQL_DB_HOST: db
+      SEAFILE_MYSQL_DB_PORT: "3306"
+      SEAFILE_MYSQL_DB_USER: seafile
+      SEAFILE_MYSQL_DB_PASSWORD: "{{db_password}}"
+      INIT_SEAFILE_MYSQL_ROOT_PASSWORD: "{{db_root_password}}"
+      INIT_SEAFILE_ADMIN_EMAIL: "{{admin_email}}"
+      INIT_SEAFILE_ADMIN_PASSWORD: "{{admin_password}}"
+      SEAFILE_SERVER_HOSTNAME: "{{server_hostname}}"
+      SEAFILE_SERVER_PROTOCOL: http
+      TIME_ZONE: "{{tz}}"
+      JWT_PRIVATE_KEY: "{{jwt_private_key}}"
+      CACHE_PROVIDER: redis
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      # SeaDoc needs a fourth service (upstream's seadoc.yml) that this
+      # template does not deploy; leaving it on would advertise a feature
+      # that answers 404.
+      ENABLE_SEADOC: "false"
+    volumes:
+      - "{{data_dir}}:/shared"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started

@@ -1,0 +1,16 @@
+# Vaultwarden — official image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. An empty
+# admin_token renders ADMIN_TOKEN: "" on purpose: Vaultwarden treats a blank
+# token as "admin page disabled".
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.37.5
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:80"
+    environment:
+      ADMIN_TOKEN: "{{admin_token}}"
+    volumes:
+      - "{{data_dir}}:/data"

@@ -1,0 +1,62 @@
+{
+  "id": "uptime_kuma",
+  "version": 1,
+  "name": {
+    "en": "Uptime Kuma",
+    "zh": "Uptime Kuma 监控"
+  },
+  "description": {
+    "en": "Self-hosted monitoring: HTTP, TCP and ping checks with status pages, certificate expiry and 90+ notification services.",
+    "zh": "自托管监控：HTTP、TCP 与 Ping 检测，带状态页、证书到期与 90 多种通知渠道。"
+  },
+  "category": "monitoring",
+  "icon": "uptime-kuma",
+  "upstream": "https://uptime.kuma.pet",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "The SQLite database: monitors, heartbeats, status pages and users. Keep it on local storage — upstream does not support NFS/SMB here.",
+        "zh": "SQLite 数据库：监控项、心跳、状态页与用户。必须放在本地存储，上游明确不支持 NFS/SMB。"
+      },
+      "default": "{{appdata}}/uptime_kuma"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 3001,
+      "label": {
+        "en": "Web UI port",
+        "zh": "网页端口"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 3001,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/app/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official louislam/uptime-kuma image on the :2 tag — the major line upstream's own compose.yaml pins (the older 1.x series is still published as :1). The first visit asks you to create the administrator account; there are no default credentials. Upstream explicitly does not support NFS/SMB for /app/data, so keep the data folder on local storage (the appdata default is local). Monitoring this host's Docker containers needs /var/run/docker.sock mounted into the container, which this template does not do — add it in the app's compose if you want it, remembering that the socket gives the container control of the host's Docker. Uptime Kuma sends its own notifications; the template does not wire an SMTP relay or any other channel, so configure those in the app after onboarding.",
+    "zh": "使用官方 louislam/uptime-kuma 镜像的 :2 标签——上游自己的 compose.yaml 固定的就是这条主版本线（旧的 1.x 系列仍以 :1 发布）。首次访问会让你创建管理员账号，没有默认凭据。上游明确说明 /app/data 不支持 NFS/SMB，请把数据目录放在本地存储（默认的 appdata 即为本地）。要监控本机的 Docker 容器，需要把 /var/run/docker.sock 挂载进容器，本模板没有这样做——需要的话请在应用的 compose 里加，但要清楚该 socket 等于把宿主机 Docker 的控制权交给容器。通知由 Uptime Kuma 自己发送，模板不会配置 SMTP 或其它通道，请在应用内自行设置。"
+  }
+}

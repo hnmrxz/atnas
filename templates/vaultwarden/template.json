@@ -1,0 +1,75 @@
+{
+  "id": "vaultwarden",
+  "version": 1,
+  "name": {
+    "en": "Vaultwarden",
+    "zh": "Vaultwarden 密码库"
+  },
+  "description": {
+    "en": "Bitwarden-compatible password manager server: the web vault plus every Bitwarden client, in one small container.",
+    "zh": "兼容 Bitwarden 的密码管理服务：网页版密码库与各平台 Bitwarden 客户端，单容器运行。"
+  },
+  "category": "security",
+  "icon": "vaultwarden",
+  "upstream": "https://github.com/dani-garcia/vaultwarden",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "SQLite database, attachments and the RSA keys. If it is lost, every vault entry is unrecoverable even with the master password.",
+        "zh": "SQLite 数据库、附件与 RSA 密钥。丢失后即使有主密码，也无法恢复任何条目。"
+      },
+      "default": "{{appdata}}/vaultwarden"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8222,
+      "label": {
+        "en": "Web port",
+        "zh": "网页端口"
+      }
+    },
+    {
+      "id": "admin_token",
+      "kind": "text",
+      "default": "",
+      "label": {
+        "en": "Admin token (optional)",
+        "zh": "管理令牌（可选）"
+      },
+      "hint": {
+        "en": "Optional. Leave it empty and the /admin page stays disabled. Set it to a long random string (openssl rand -base64 32), or to an argon2 PHC string from `docker exec <container> /vaultwarden hash`.",
+        "zh": "可选。留空则 /admin 管理页面保持关闭。可填一段长随机字符串（openssl rand -base64 32），或用 `docker exec <容器> /vaultwarden hash` 生成的 argon2 PHC 串。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 80,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official vaultwarden/server image. Upstream publishes only full x.y.z tags and latest (there is no major tag), so this is pinned to 1.37.5 — change the tag in the app's compose to upgrade. The admin page is off unless you supply the admin token: an empty ADMIN_TOKEN disables /admin (the container logs a warning and the page answers 404). If you use an argon2 PHC token ($argon2id$…), docker compose interpolates $, so every $ in the value must be doubled ($$) in the rendered compose or the token arrives corrupted; a plain random string contains no $. The web vault needs a secure context — browsers only expose the Web Crypto API over HTTPS or on localhost — so serve it through a subdomain (apps.ingress.set) with TLS, or the page will not work. Sign-ups are open by upstream default: after creating your own account, add SIGNUPS_ALLOWED=false to the app's compose and redeploy, otherwise anyone who reaches the port can register. All state is in the data folder and the RSA keys in it are what make existing clients trust the server, so back it up.",
+    "zh": "使用官方 vaultwarden/server 镜像。上游只发布完整的 x.y.z 版本号与 latest，没有主版本标签，因此这里固定为 1.37.5；升级时修改应用 compose 里的镜像标签即可。管理页面默认关闭：ADMIN_TOKEN 留空时 /admin 不可用（容器会打印一条警告，访问返回 404）。若用 argon2 PHC 串（$argon2id$…）作令牌，docker compose 会把 $ 当成变量插值，渲染出的文档里每个 $ 都必须写成 $$，否则令牌会损坏；普通随机串不含 $。网页版密码库需要安全上下文——浏览器只在 HTTPS 或 localhost 下提供 Web Crypto 接口——请通过带 TLS 的子域（apps.ingress.set）访问，否则页面无法工作。上游默认开放注册：创建好自己的账号后，请在应用的 compose 中加入 SIGNUPS_ALLOWED=false 并重新部署，否则任何能访问该端口的人都能注册。全部状态都在数据目录里，其中的 RSA 密钥决定了已有客户端是否信任这台服务器，请纳入备份。"
+  }
+}

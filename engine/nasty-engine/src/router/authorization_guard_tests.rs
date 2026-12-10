@@ -92,10 +92,10 @@ fn guarded_arms() -> BTreeMap<String, BTreeSet<String>> {
                 }
                 continue;
             }
-            if trimmed.contains("require_root_equivalent") {
-                if let Some(name) = arm.clone() {
-                    set.insert(name);
-                }
+            if trimmed.contains("require_root_equivalent")
+                && let Some(name) = arm.clone()
+            {
+                set.insert(name);
             }
         }
     }

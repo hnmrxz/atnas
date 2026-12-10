@@ -482,9 +482,7 @@ pub fn plan_extraction(
         }
 
         let is_dir = entry.is_dir;
-        let skip = if is_dir {
-            false
-        } else if overwrite {
+        let skip = if is_dir || overwrite {
             false
         } else {
             let candidate = join_components(destination, &safe.components);
@@ -1072,7 +1070,7 @@ async fn create_zip_inner(
 
 /// `async_zip` errors are not `std::io::Error`; map the display text.
 fn io_error(error: async_zip::error::ZipError) -> io::Error {
-    io::Error::new(io::ErrorKind::Other, error.to_string())
+    io::Error::other(error.to_string())
 }
 
 #[cfg(test)]
@@ -1447,9 +1445,14 @@ mod tests {
         std::os::unix::fs::symlink("/etc/passwd", source.join("escape")).unwrap();
 
         let temp_zip = tmp.path().join(".staging.zip");
-        let outcome = create_zip(&[source.clone()], &temp_zip, limits(), &mut |_| {})
-            .await
-            .unwrap();
+        let outcome = create_zip(
+            std::slice::from_ref(&source),
+            &temp_zip,
+            limits(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome.files, 2);
         assert!(outcome.warnings.iter().any(|w| w.contains("escape")));
 

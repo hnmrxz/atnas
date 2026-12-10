@@ -1,0 +1,24 @@
+# Home Assistant Container — official ghcr.io/home-assistant/home-assistant image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. Upstream's own
+# instructions use host networking and --privileged; this template publishes
+# 8123 on a bridge instead, and only maps a USB stick when the operator asks
+# for it — the radio stick may not exist on this host.
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    # Home Assistant needs longer than Docker's 10s default to close its
+    # recorder database (upstream documents 60s).
+    stop_grace_period: 60s
+    ports:
+      - "{{http_port}}:8123"
+    environment:
+      TZ: "{{tz}}"
+    volumes:
+      - "{{config_dir}}:/config"
+{{#if usb}}
+    devices:
+      - "{{usb_device}}:{{usb_device}}"
+{{/if}}

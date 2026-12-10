@@ -297,7 +297,7 @@ enum Scope {
     /// Whole-machine data: the arm never looks at the session's scope.
     WholeMachine,
     /// Only the session's own filesystem: the arm filters by it.
-    FilteredToOwnScope,
+    FilteredToOwnFilesystem,
     /// The method takes a filesystem name. The session's own name is served; any
     /// other name is refused by the pre-arm `filesystem_param` gate.
     OwnNameRefusedSibling,
@@ -558,7 +558,7 @@ const MACHINE_READS: &[MachineRead] = &[
         method: "system.operations.list",
         router: "system.rs",
         verdict: Verdict::Allowed,
-        scope: Scope::FilteredToOwnScope,
+        scope: Scope::FilteredToOwnFilesystem,
         enforcing: "system.rs `\"system.operations.list\"` arm passes \
                     `session.filesystem.as_deref()` into `build_operations()`, which filters \
                     every row through `filesystem_visible()`. Owner-scoped sessions are \
@@ -570,7 +570,7 @@ const MACHINE_READS: &[MachineRead] = &[
         method: "fs.locked_dependents",
         router: "fs.rs",
         verdict: Verdict::Allowed,
-        scope: Scope::FilteredToOwnScope,
+        scope: Scope::FilteredToOwnFilesystem,
         enforcing: "fs.rs `\"fs.locked_dependents\"` arm retains only entries whose \
                     `filesystem` equals `session.filesystem`; owner-scoped sessions are \
                     refused through `owner_scoped_fs_read`.",
@@ -921,7 +921,7 @@ fn every_rows_scope_claim_still_matches_the_arm_it_names() {
                 "`{}` is classified ALLOWED/whole-machine but an inventory gate names it",
                 read.method
             ),
-            (Verdict::Allowed, Scope::FilteredToOwnScope) => assert!(
+            (Verdict::Allowed, Scope::FilteredToOwnFilesystem) => assert!(
                 arm.contains("session.filesystem"),
                 "`{}` is classified as filtered to the session's filesystem, but its arm \
                  does not mention session.filesystem",

@@ -39,14 +39,18 @@
 //! shadows it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 
+use chrono::Utc;
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::AppState;
+use crate::auth::EndpointAccess;
+use crate::registry::MethodRole;
 
 /// Directory the engine reads the library from when `ATNAS_TEMPLATE_DIR` is
 /// unset. `environment.etc."atnas/templates"` in `nixos/modules/nasty.nix`
@@ -194,6 +198,80 @@ pub(crate) struct TemplateInstallRequest {
     /// to its default; a required parameter with neither is refused.
     #[serde(default)]
     pub params: BTreeMap<String, Value>,
+    /// Put the app's data in a dedicated bcachefs subvolume. Omitted means "keep
+    /// binding the host directories the parameters name", which is what every
+    /// template did before provisioning existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subvolume: Option<SubvolumeProvisioning>,
+    /// Bind a snapshot retention policy to the provisioned subvolume. Requires
+    /// `subvolume.create`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_policy: Option<PolicyProvisioning>,
+    /// Also snapshot the provisioned subvolume on a schedule. Requires
+    /// `subvolume.create`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheduled_snapshot: Option<ScheduledSnapshotProvisioning>,
+}
+
+impl TemplateInstallRequest {
+    /// Does this request ask for storage provisioning at all?
+    ///
+    /// Drives two decisions: whether the stronger authorization gate applies, and
+    /// whether the host is inspected for a target filesystem. A `subvolume` block
+    /// with `create: false` is not provisioning — it is the caller spelling out
+    /// "don't", and it leaves the plain install path untouched.
+    pub(crate) fn provisions_storage(&self) -> bool {
+        self.subvolume
+            .as_ref()
+            .is_some_and(|subvolume| subvolume.create)
+            || self.snapshot_policy.is_some()
+            || self.scheduled_snapshot.is_some()
+    }
+}
+
+/// `subvolume` — give the app its own subvolume.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SubvolumeProvisioning {
+    /// Create the dedicated subvolume and move the data parameters into it.
+    pub create: bool,
+    /// Subvolume name. Defaults to `app-<sanitised app name>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Hard quota for the subvolume, in bytes. Omitted means no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_bytes: Option<u64>,
+    /// Use an existing subvolume of that name instead of refusing it. Defaults to
+    /// `false`: silently adopting somebody's data would be the wrong default for
+    /// a one-click install.
+    #[serde(default)]
+    pub reuse_existing: bool,
+}
+
+/// `snapshot_policy` — the retention rule bound to the new subvolume.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PolicyProvisioning {
+    /// Keep the newest N snapshots unconditionally.
+    pub keep_last: u32,
+    /// Keep the newest snapshot of each of the N most recent days that have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_daily: Option<u32>,
+    /// Same, per ISO week.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_weekly: Option<u32>,
+    /// Same, per calendar month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_monthly: Option<u32>,
+}
+
+/// `scheduled_snapshot` — a scheduler task that snapshots the new subvolume.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScheduledSnapshotProvisioning {
+    /// Existing scheduler grammar: `every <N>m|h|d`, `daily HH:MM`,
+    /// `weekly <day> HH:MM` (UTC).
+    pub schedule: String,
 }
 
 /// One row of `apps.template.list`.
@@ -240,6 +318,57 @@ pub(crate) struct InstallTemplateResult {
     /// The exact compose document handed to the deploy pipeline. This is what
     /// the UI shows as "what got deployed" — it is not re-rendered on read.
     pub compose: String,
+    /// What was provisioned for this app, or absent for a plain install. The
+    /// WebUI renders it so the operator can see the subvolume path and the
+    /// retention rule the install actually bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provisioning: Option<ProvisionedStorage>,
+}
+
+/// The storage an install provisioned, exactly as it ended up on disk.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct ProvisionedStorage {
+    /// Filesystem that owns the subvolume.
+    pub filesystem: String,
+    /// Subvolume name.
+    pub subvolume: String,
+    /// Absolute path of the subvolume (`/fs/<filesystem>/<subvolume>`).
+    pub path: String,
+    /// Quota that was requested, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota_bytes: Option<u64>,
+    /// False when an existing subvolume was reused (`reuse_existing: true`).
+    pub created: bool,
+    /// Parameter id → the host path it was rewritten to inside the subvolume.
+    /// This is the record of where each data parameter now lives.
+    pub data_paths: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_policy: Option<ProvisionedPolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scheduled_snapshot: Option<ProvisionedSchedule>,
+}
+
+/// The retention rule that was stored for the new subvolume.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct ProvisionedPolicy {
+    pub keep_last: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_daily: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_weekly: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_monthly: Option<u32>,
+    /// The whole rule in one line (`keep_last=7,keep_daily=7,…`), so the UI can
+    /// show exactly what was bound without re-deriving it.
+    pub rule: String,
+}
+
+/// The scheduler task that was created for the new subvolume.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub(crate) struct ProvisionedSchedule {
+    pub task_id: String,
+    pub name: String,
+    pub schedule: String,
 }
 
 // ── Loaded library ────────────────────────────────────────────────────
@@ -658,7 +787,7 @@ fn validate_param(param: &TemplateParam) -> Result<(), String> {
             }
             if let Some(default) = default {
                 let text = scalar_text(default);
-                if !param.values.iter().any(|value| *value == text) {
+                if !param.values.contains(&text) {
                     return Err(format!(
                         "parameter '{}' default '{text}' is not one of its values",
                         param.id
@@ -882,7 +1011,7 @@ fn normalize_value(param: &TemplateParam, raw: &Value) -> Result<Value, String> 
         }
         "enum" => {
             let text = scalar_text(&raw);
-            if !param.values.iter().any(|value| *value == text) {
+            if !param.values.contains(&text) {
                 return Err(format!(
                     "parameter '{label}' must be one of {} (got '{text}')",
                     param.values.join(", ")
@@ -1224,7 +1353,7 @@ fn compose_references(compose: &str) -> Result<(Vec<String>, Vec<String>), Strin
                     "line {number}: malformed placeholder '{{{{{inner}}}}}' (expected a parameter id)"
                 ));
             }
-            if !placeholders.iter().any(|seen| *seen == inner) {
+            if !placeholders.contains(&inner) {
                 placeholders.push(inner);
             }
             cursor = end;
@@ -1327,6 +1456,639 @@ fn volume_refusal(mismatches: &[nasty_apps::VolumeMismatch]) -> Option<String> {
     ))
 }
 
+// ── Storage provisioning ──────────────────────────────────────────────
+//
+// A template install can optionally give the app a subvolume of its own instead
+// of a plain host directory. That is the thing a storage appliance can offer and
+// a Docker one-click page cannot: the app's data gets its own quota, its own
+// snapshot lineage and its own retention policy.
+//
+// Everything in this section up to [`plan_provisioning`] is pure: it is handed
+// the facts `install` read from the host and either refuses the whole request or
+// produces a plan the rest of the install follows mechanically.
+
+/// Prefix every derived subvolume name carries, so a subvolume created by a
+/// template install is recognisable as one.
+pub(crate) const SUBVOLUME_PREFIX: &str = "app-";
+
+/// Hard ceiling on a provisioned quota in bytes. `nasty-storage` enforces the
+/// same ceiling itself (a filesystem subvolume's quota is requested through
+/// `volsize_bytes`); checking it here turns "the subvolume was created and then
+/// the quota was refused" into "nothing was created".
+pub(crate) const MAX_QUOTA_BYTES: u64 = 256 * 1024 * 1024 * 1024 * 1024;
+
+/// Longest accepted subvolume name, matching `nasty-storage`'s own bound.
+const MAX_SUBVOLUME_NAME_BYTES: usize = 200;
+
+/// Registry roles of the two operations storage provisioning performs.
+///
+/// Mirrored here so the authorization requirement can be computed without
+/// building the whole registry (which walks every `JsonSchema` type in the
+/// workspace). The test `the_provisioning_gate_is_the_strongest_of_the_two_registry_roles`
+/// compares these constants to `registry::build_full_registry`, so the mirror
+/// cannot drift.
+const SUBVOLUME_CREATE_ROLE: MethodRole = MethodRole::Operator;
+const SNAPSHOT_POLICY_SET_ROLE: MethodRole = MethodRole::Operator;
+
+/// The access level a `MethodRole` implies for an RPC caller.
+fn access_for_role(role: MethodRole) -> EndpointAccess {
+    match role {
+        MethodRole::Any => EndpointAccess::Read,
+        MethodRole::Operator => EndpointAccess::Mutation,
+        MethodRole::Admin => EndpointAccess::RootEquivalent,
+    }
+}
+
+fn role_rank(role: MethodRole) -> u8 {
+    match role {
+        MethodRole::Any => 0,
+        MethodRole::Operator => 1,
+        MethodRole::Admin => 2,
+    }
+}
+
+fn access_rank(access: EndpointAccess) -> u8 {
+    match access {
+        EndpointAccess::Read => 0,
+        EndpointAccess::Mutation => 1,
+        EndpointAccess::UnscopedMutation => 2,
+        EndpointAccess::RootEquivalent => 3,
+        // A session-management rule, not a data-access level: it can never be the
+        // answer to "what does this operation need".
+        EndpointAccess::SelfService | EndpointAccess::PortalFiles => 0,
+    }
+}
+
+/// The stronger of two roles. `Any < Operator < Admin`.
+pub(crate) fn stronger_role(left: MethodRole, right: MethodRole) -> MethodRole {
+    if role_rank(left) >= role_rank(right) {
+        left
+    } else {
+        right
+    }
+}
+
+/// The stronger of two access levels, used to compose the plain install gate with
+/// the provisioning requirement. Never returns something weaker than either
+/// input.
+pub(crate) fn strongest_access(left: EndpointAccess, right: EndpointAccess) -> EndpointAccess {
+    if access_rank(left) >= access_rank(right) {
+        left
+    } else {
+        right
+    }
+}
+
+/// What `subvolume.create` and `snapshot_policy.set` together require — the
+/// storage half of a provisioning install, on its own.
+pub(crate) fn storage_access() -> EndpointAccess {
+    access_for_role(stronger_role(
+        SUBVOLUME_CREATE_ROLE,
+        SNAPSHOT_POLICY_SET_ROLE,
+    ))
+}
+
+/// The authorization a template install needs.
+///
+/// A request that provisions nothing keeps exactly the gate
+/// `apps.compose.install` takes (root-equivalent: the deploy writes host files,
+/// chowns mount sources and starts containers as root). A request that provisions
+/// storage must additionally satisfy [`storage_access`], composed with that gate
+/// — so provisioning can only ever raise the requirement, never lower it.
+pub(crate) fn required_access(provisions_storage: bool) -> EndpointAccess {
+    let compose_lifecycle = EndpointAccess::RootEquivalent;
+    if !provisions_storage {
+        return compose_lifecycle;
+    }
+    strongest_access(compose_lifecycle, storage_access())
+}
+
+/// Does this request ask for storage provisioning, read from the raw JSON?
+///
+/// The authorization gate is chosen *before* the payload is parsed, so a caller
+/// without the role gets a permission refusal rather than a parse diagnostic.
+/// This only selects the gate (and the audit reason); whether the install really
+/// provisions anything is decided by
+/// [`TemplateInstallRequest::provisions_storage`] after parsing, which is what
+/// `install` follows.
+pub(crate) fn request_provisions_storage(request: &nasty_common::Request) -> bool {
+    let Some(params) = request.params.as_ref() else {
+        return false;
+    };
+    let present = |key: &str| params.get(key).is_some_and(|value| !value.is_null());
+    params
+        .get("subvolume")
+        .and_then(|subvolume| subvolume.get("create"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || present("snapshot_policy")
+        || present("scheduled_snapshot")
+}
+
+// ── Provisioning plan (pure) ──────────────────────────────────────────
+
+/// The reason a provisioning plan exists: everything the install will do to the
+/// host's storage, decided before the first change.
+#[derive(Debug, Clone)]
+pub(crate) struct ProvisioningPlan {
+    /// Filesystem that owns the subvolume.
+    pub filesystem: String,
+    /// Subvolume name.
+    pub subvolume: String,
+    /// Absolute path of the subvolume (`/fs/<filesystem>/<subvolume>`).
+    pub path: String,
+    /// Quota to request, in bytes.
+    pub quota_bytes: Option<u64>,
+    /// False when an existing subvolume is reused; a reused subvolume is never
+    /// deleted if the install later fails.
+    pub create_subvolume: bool,
+    /// Parameter id → the path the compose will be rendered with.
+    pub data_paths: BTreeMap<String, String>,
+    /// The retention rule, already validated exactly as `snapshot_policy.set`
+    /// would validate it.
+    pub policy: Option<crate::router::snapshot_policy::SnapshotPolicy>,
+    /// The scheduler task to create.
+    pub schedule: Option<ScheduledSnapshotPlan>,
+}
+
+impl ProvisioningPlan {
+    /// `filesystem/subvolume`, for error messages.
+    pub(crate) fn label(&self) -> String {
+        format!("{}/{}", self.filesystem, self.subvolume)
+    }
+}
+
+/// The scheduler task a provisioning plan will create.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ScheduledSnapshotPlan {
+    /// Task name (the scheduler's own 100-character rule is applied here).
+    pub name: String,
+    /// Raw schedule string, validated against the existing grammar.
+    pub schedule: String,
+    /// `snapshot` action parameters (`filesystem`, `subvolume`, `prefix`).
+    pub params: Value,
+}
+
+/// The data parameters of a template, resolved: `(param id, host path)`.
+fn data_parameters<'a>(
+    metadata: &'a TemplateMetadata,
+    params: &'a BTreeMap<String, Value>,
+) -> Vec<(&'a str, &'a str)> {
+    metadata
+        .params
+        .iter()
+        .filter(|param| param.kind == "filesystem_path")
+        .filter_map(|param| {
+            params
+                .get(&param.id)
+                .and_then(Value::as_str)
+                .map(|path| (param.id.as_str(), path))
+        })
+        .collect()
+}
+
+/// `app-<slug>`: the default subvolume name for an app.
+///
+/// The app name is already restricted to `[a-z0-9][a-z0-9_-]*` for a *new* app,
+/// but the sanitising is kept anyway: it makes the derivation total (an older
+/// app name may carry dots or capitals) and it is what a caller sees when the
+/// engine picks the name for them.
+pub(crate) fn derive_subvolume_name(app_name: &str) -> String {
+    let slug = sanitize_name_component(app_name);
+    let slug = if slug.is_empty() {
+        "app".to_string()
+    } else {
+        slug
+    };
+    let mut name = format!("{SUBVOLUME_PREFIX}{slug}");
+    if name.len() > MAX_SUBVOLUME_NAME_BYTES {
+        name.truncate(MAX_SUBVOLUME_NAME_BYTES);
+        while name.ends_with('-') || name.ends_with('.') || name.ends_with('_') {
+            name.pop();
+        }
+    }
+    name
+}
+
+/// Lowercase ASCII, a single `-` per run of anything else, no leading or trailing
+/// `-`. Deliberately stricter than the storage layer: the result becomes a path
+/// component of a rendered YAML document.
+fn sanitize_name_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        let mapped = match character {
+            'a'..='z' | '0'..='9' | '_' => character,
+            'A'..='Z' => character.to_ascii_lowercase(),
+            other if other.is_ascii_alphanumeric() => other.to_ascii_lowercase(),
+            _ => '-',
+        };
+        if mapped == '-' && (out.is_empty() || out.ends_with('-')) {
+            continue;
+        }
+        out.push(mapped);
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
+/// The storage layer's own rules, plus the two this install adds because the name
+/// becomes a path component of a rendered YAML document: one path component, and
+/// a conservative alphabet.
+pub(crate) fn validate_provisioned_subvolume_name(name: &str) -> Result<(), String> {
+    if name.trim() != name {
+        return Err("must not have leading or trailing whitespace".to_string());
+    }
+    nasty_storage::subvolume::validate_subvolume_name(name).map_err(|error| error.to_string())?;
+    if name.contains('/') {
+        return Err("must be one path component (no '/')".to_string());
+    }
+    let mut characters = name.chars();
+    match characters.next() {
+        Some(first) if first.is_ascii_lowercase() || first.is_ascii_digit() => {}
+        _ => {
+            return Err(
+                "must start with a lowercase letter or a digit (no leading '.', '-', '_' or '@')"
+                    .to_string(),
+            );
+        }
+    }
+    if let Some(bad) = characters.find(|character| {
+        !(character.is_ascii_lowercase()
+            || character.is_ascii_digit()
+            || matches!(character, '-' | '_' | '.'))
+    }) {
+        return Err(format!(
+            "contains '{bad}'; only lowercase letters, digits, '-', '_' and '.' are allowed"
+        ));
+    }
+    Ok(())
+}
+
+/// The filesystem a data path lives on.
+///
+/// `/fs/<name>/…` names it directly. `/appdata/…` names the appdata subvolume,
+/// whose filesystem only the appliance's own symlink knows — `install` resolves it
+/// and passes it in, so this stays pure.
+fn data_filesystem(path: &str, appdata_filesystem: Option<&str>) -> Result<String, String> {
+    if path.strip_prefix("/appdata").is_some() {
+        return appdata_filesystem.map(str::to_string).ok_or_else(|| {
+            format!(
+                "'{path}' is on the /appdata link, which could not be resolved to a filesystem; \
+                 choose a path under /fs/<filesystem>/ instead"
+            )
+        });
+    }
+    let rest = path
+        .strip_prefix("/fs/")
+        .ok_or_else(|| format!("'{path}' is outside /fs"))?;
+    let name = rest.split('/').next().unwrap_or_default();
+    if name.is_empty() {
+        return Err(format!("'{path}' names no filesystem"));
+    }
+    Ok(name.to_string())
+}
+
+/// The part of `path` below its filesystem root, or `None` when the path *is* the
+/// root.
+fn path_below_filesystem_root(path: &str) -> Option<&str> {
+    if let Some(rest) = path.strip_prefix("/appdata") {
+        return Some(rest.trim_start_matches('/'));
+    }
+    let rest = path.strip_prefix("/fs/")?;
+    match rest.split_once('/') {
+        Some((_filesystem, tail)) => Some(tail),
+        None => Some(""),
+    }
+}
+
+/// Where a data parameter moves to: the same relative location inside the new
+/// subvolume.
+///
+/// `/fs/tank/nextcloud` becomes `/fs/tank/app-nextcloud/nextcloud`, and
+/// `/appdata/aria2/data` becomes `/fs/tank/app-aria2/aria2/data`. Keeping the
+/// relative path (rather than flattening to a basename) is what makes two data
+/// parameters stay two distinct directories instead of colliding.
+fn rewrite_data_path(old: &str, subvolume_root: &str) -> String {
+    match path_below_filesystem_root(old) {
+        Some("") | None => subvolume_root.to_string(),
+        Some(relative) => format!("{subvolume_root}/{relative}"),
+    }
+}
+
+/// Resolve which filesystem a provisioning request would use, refusing every
+/// incoherent request before any host lookup happens.
+///
+/// Returns `Ok(None)` when the request does not provision storage (including the
+/// explicit `subvolume: { create: false }` spelling), `Ok(Some(filesystem))` when
+/// it does, or every reason it cannot.
+pub(crate) fn provisioning_filesystem(
+    metadata: &TemplateMetadata,
+    params: &BTreeMap<String, Value>,
+    request: &TemplateInstallRequest,
+    appdata_filesystem: Option<&str>,
+) -> Result<Option<String>, Vec<String>> {
+    let mut problems = Vec::new();
+    let Some(subvolume) = request.subvolume.as_ref() else {
+        if request.snapshot_policy.is_some() {
+            problems.push(
+                "snapshot_policy requires subvolume.create: true — a retention policy needs a \
+                 subvolume to apply to"
+                    .to_string(),
+            );
+        }
+        if request.scheduled_snapshot.is_some() {
+            problems.push(
+                "scheduled_snapshot requires subvolume.create: true — there is no subvolume to \
+                 snapshot otherwise"
+                    .to_string(),
+            );
+        }
+        return if problems.is_empty() {
+            Ok(None)
+        } else {
+            Err(problems)
+        };
+    };
+    if !subvolume.create {
+        if request.snapshot_policy.is_some() || request.scheduled_snapshot.is_some() {
+            return Err(vec![
+                "snapshot_policy and scheduled_snapshot require subvolume.create: true".to_string(),
+            ]);
+        }
+        return Ok(None);
+    }
+
+    let data = data_parameters(metadata, params);
+    if data.is_empty() {
+        return Err(vec![format!(
+            "template '{}' declares no resolved filesystem_path parameter, so there is no data to \
+             put in a dedicated subvolume",
+            metadata.id
+        )]);
+    }
+
+    let mut filesystem: Option<String> = None;
+    for (id, path) in &data {
+        match data_filesystem(path, appdata_filesystem) {
+            Ok(found) => match &filesystem {
+                Some(existing) if existing != &found => problems.push(format!(
+                    "parameter '{id}' is on filesystem '{found}', but this app's other data is on \
+                     '{existing}'; one subvolume cannot hold both"
+                )),
+                Some(_) => {}
+                None => filesystem = Some(found),
+            },
+            Err(problem) => problems.push(format!("parameter '{id}': {problem}")),
+        }
+    }
+    if problems.is_empty() {
+        Ok(filesystem)
+    } else {
+        Err(problems)
+    }
+}
+
+/// Turn the request into a plan, given the filesystem [`provisioning_filesystem`]
+/// resolved and the state of that filesystem.
+///
+/// Refusals are collected rather than short-circuited: a form with a bad name and
+/// a quota of zero should name both. Nothing here writes, spawns or awaits.
+pub(crate) fn plan_provisioning(
+    metadata: &TemplateMetadata,
+    app_name: &str,
+    params: &BTreeMap<String, Value>,
+    request: &TemplateInstallRequest,
+    filesystem: &str,
+    existing_subvolumes: &[String],
+    existing_policy_subvolumes: &[String],
+) -> Result<ProvisioningPlan, Vec<String>> {
+    let mut problems = Vec::new();
+    let subvolume_request = request
+        .subvolume
+        .as_ref()
+        .expect("plan_provisioning is only called for a request with a subvolume block");
+
+    let name = subvolume_request
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| derive_subvolume_name(app_name));
+    if let Err(problem) = validate_provisioned_subvolume_name(&name) {
+        problems.push(format!("subvolume name '{name}': {problem}"));
+    }
+
+    if let Some(bytes) = subvolume_request.quota_bytes {
+        if bytes == 0 {
+            problems.push(
+                "quota_bytes must be greater than zero — omit it for an unlimited subvolume"
+                    .to_string(),
+            );
+        } else if bytes > MAX_QUOTA_BYTES {
+            problems.push(format!(
+                "quota_bytes {bytes} exceeds the maximum of {MAX_QUOTA_BYTES} bytes (256 TiB)"
+            ));
+        }
+    }
+
+    let exists = existing_subvolumes.contains(&name);
+    if exists && !subvolume_request.reuse_existing {
+        problems.push(format!(
+            "subvolume '{name}' already exists on filesystem '{filesystem}'; choose another name \
+             or set reuse_existing to true"
+        ));
+    }
+    if exists && subvolume_request.reuse_existing && subvolume_request.quota_bytes.is_some() {
+        problems.push(format!(
+            "quota_bytes cannot be applied to the reused subvolume '{name}'; change its quota from \
+             the Subvolumes page"
+        ));
+    }
+
+    let mut policy = None;
+    if let Some(requested) = &request.snapshot_policy {
+        let params = crate::router::snapshot_policy::SetPolicyParams {
+            filesystem: filesystem.to_string(),
+            subvolume: name.clone(),
+            keep_last: requested.keep_last,
+            keep_daily: requested.keep_daily,
+            keep_weekly: requested.keep_weekly,
+            keep_monthly: requested.keep_monthly,
+            // A policy that was just created for a new subvolume is armed for
+            // the scheduled run; it still deletes nothing until something applies
+            // it.
+            enabled: true,
+        };
+        match crate::router::snapshot_policy::prepare_policy(None, &params, Utc::now()) {
+            Ok(prepared) => {
+                if existing_policy_subvolumes.contains(&name) {
+                    problems.push(format!(
+                        "a snapshot retention policy already exists for '{filesystem}/{name}'; \
+                         refusing to overwrite it"
+                    ));
+                }
+                policy = Some(prepared);
+            }
+            Err(problem) => problems.push(format!("snapshot policy: {problem}")),
+        }
+    }
+
+    let mut schedule = None;
+    if let Some(requested) = &request.scheduled_snapshot {
+        match crate::router::scheduler::Schedule::parse(&requested.schedule) {
+            Ok(_) => {
+                let task_name = format!("{app_name} snapshots");
+                let task_params = json!({
+                    "filesystem": filesystem,
+                    "subvolume": name,
+                    "prefix": snapshot_prefix(app_name),
+                });
+                let valid = if task_name.chars().count() > 100 {
+                    Err("the derived task name is longer than 100 characters".to_string())
+                } else {
+                    crate::router::scheduler::Action::Snapshot.validate_params(&task_params)
+                };
+                match valid {
+                    Ok(()) => {
+                        schedule = Some(ScheduledSnapshotPlan {
+                            name: task_name,
+                            schedule: requested.schedule.trim().to_string(),
+                            params: task_params,
+                        })
+                    }
+                    Err(problem) => problems.push(format!("scheduled snapshot: {problem}")),
+                }
+            }
+            Err(problem) => problems.push(format!("scheduled snapshot: {problem}")),
+        }
+    }
+
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+
+    let root = format!("/fs/{filesystem}/{name}");
+    let data_paths: BTreeMap<String, String> = data_parameters(metadata, params)
+        .into_iter()
+        .map(|(id, path)| (id.to_string(), rewrite_data_path(path, &root)))
+        .collect();
+
+    Ok(ProvisioningPlan {
+        filesystem: filesystem.to_string(),
+        subvolume: name,
+        path: root,
+        quota_bytes: subvolume_request.quota_bytes,
+        create_subvolume: !exists,
+        data_paths,
+        policy,
+        schedule,
+    })
+}
+
+/// The snapshot prefix for a schedule task: the app name, sanitised to the
+/// snapshot-name rules (`validate_snapshot_prefix` adds the length and shape
+/// checks). App names are already one safe component, so this is a total
+/// function that only has to handle the empty case.
+fn snapshot_prefix(app_name: &str) -> String {
+    let trimmed = app_name.trim();
+    if trimmed.is_empty() {
+        "scheduled".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Resolve the filesystem behind the engine's `/appdata` link.
+///
+/// A template whose data parameter defaults to `{{appdata}}/…` names a subvolume,
+/// not a filesystem. `canonicalize` resolves the symlink (or confirms the
+/// directory) in one step; `read_link` is the fallback for a link that exists but
+/// cannot be followed.
+async fn appdata_filesystem() -> Option<String> {
+    let path = match tokio::fs::canonicalize(nasty_apps::APPDATA_LINK).await {
+        Ok(path) => path,
+        Err(_) => tokio::fs::read_link(nasty_apps::APPDATA_LINK).await.ok()?,
+    };
+    let text = path.to_string_lossy();
+    let rest = text.strip_prefix("/fs/")?;
+    let name = rest.split('/').next()?;
+    if name.is_empty() {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+/// Run the post-creation half of a provisioned install, removing the subvolume
+/// again when it fails.
+///
+/// Choice, stated explicitly: a subvolume this install created is **removed**. It
+/// was created seconds ago, nothing has been written into it (the deploy that
+/// would write is exactly what failed), and leaving an empty `app-…` subvolume
+/// behind would make a refused install look half-done in the Subvolumes page. A
+/// *reused* subvolume is never removed — it predates this request and may hold
+/// data. If the removal itself fails, the error says exactly what was left and
+/// why, and is classified as a deploy failure because the appliance is no longer
+/// in its pre-request state.
+pub(crate) async fn deploy_provisioned<T, D, FutD, R, FutR>(
+    plan: &ProvisioningPlan,
+    deploy: D,
+    remove: R,
+) -> Result<T, InstallFailure>
+where
+    D: FnOnce() -> FutD,
+    FutD: Future<Output = Result<T, InstallFailure>>,
+    R: FnOnce() -> FutR,
+    FutR: Future<Output = Result<(), String>>,
+{
+    match deploy().await {
+        Ok(value) => Ok(value),
+        Err(failure) if !plan.create_subvolume => Err(match failure {
+            InstallFailure::Refused(message) => InstallFailure::Refused(format!(
+                "{message}; the reused subvolume '{}' was left in place",
+                plan.label()
+            )),
+            InstallFailure::Deploy(message) => InstallFailure::Deploy(format!(
+                "{message}; the reused subvolume '{}' was left in place",
+                plan.label()
+            )),
+        }),
+        Err(failure) => Err(rollback_failure(plan, failure, remove().await)),
+    }
+}
+
+/// Combine "the install failed" with "the cleanup did or did not work" into the
+/// error the caller sees.
+pub(crate) fn rollback_failure(
+    plan: &ProvisioningPlan,
+    failure: InstallFailure,
+    cleanup: Result<(), String>,
+) -> InstallFailure {
+    let refused = matches!(failure, InstallFailure::Refused(_));
+    let message = failure.to_string();
+    match cleanup {
+        Ok(()) => {
+            let detail = format!(
+                "{message}; the provisioned subvolume '{}' was removed again",
+                plan.label()
+            );
+            if refused {
+                InstallFailure::Refused(detail)
+            } else {
+                InstallFailure::Deploy(detail)
+            }
+        }
+        Err(error) => InstallFailure::Deploy(format!(
+            "{message}; the provisioned subvolume '{}' could not be removed and was left in \
+             place: {error}",
+            plan.label()
+        )),
+    }
+}
+
 // ── Install ───────────────────────────────────────────────────────────
 
 /// Why an install did not happen.
@@ -1351,6 +2113,31 @@ impl std::fmt::Display for InstallFailure {
     }
 }
 
+/// The compose-install request a template install hands the deploy pipeline.
+///
+/// Both the plain and the provisioned install path build their request here, so
+/// there is exactly one place the engine-side template id enters `nasty-apps` —
+/// and one place that a test can assert it is not dropped again. The id is the
+/// same `prepared.template_id` the install reports back to the caller, so the
+/// install result and the persisted `App` record cannot disagree.
+///
+/// `env_file` / `registry_credential_ids` stay at their historical values: a
+/// template install has never sent them, and this change only adds the optional
+/// `template_id`.
+fn compose_install_request(
+    template_id: &str,
+    name: &str,
+    compose: String,
+) -> nasty_apps::InstallComposeRequest {
+    nasty_apps::InstallComposeRequest {
+        name: name.to_string(),
+        compose_file: compose,
+        env_file: None,
+        registry_credential_ids: None,
+        template_id: Some(template_id.to_string()),
+    }
+}
+
 /// Validate, render, check the host, and hand the document to the same deploy
 /// path `apps.compose.install` uses.
 ///
@@ -1358,6 +2145,18 @@ impl std::fmt::Display for InstallFailure {
 /// having: a port that is taken, a device that is not there, a bind source on
 /// an unmounted filesystem, and a compose document Docker would reject are all
 /// reported before anything is written or pulled.
+///
+/// # Ordering with storage provisioning
+///
+/// Every refusal — template, parameters, provisioning plan, ports, devices, bind
+/// sources — happens before the first change to the host. Only then, in this
+/// order: create the subvolume (a), render the compose against the rewritten
+/// paths (b), deploy the app (c), set the retention policy (d), create the
+/// scheduled-snapshot task (e). If (a) through (c) fail after the subvolume
+/// exists, the subvolume is removed again ([`deploy_provisioned`]); a failure in
+/// (d) or (e) leaves the installed app alone and reports exactly what was and was
+/// not provisioned, because tearing down a working app to undo one rule would be
+/// worse than saying so.
 pub(crate) async fn install(
     state: &AppState,
     request: &TemplateInstallRequest,
@@ -1383,6 +2182,14 @@ pub(crate) async fn install(
         .to_string();
     let prepared = prepare(template, &name, &request.params)
         .map_err(|problems| refused(problems.join("; ")))?;
+    let metadata = template
+        .metadata
+        .as_ref()
+        .expect("a valid template carries metadata");
+    let compose_template = template
+        .compose
+        .as_deref()
+        .expect("a valid template carries a compose body");
     // The values the document was rendered from are the only record of what a
     // one-click install actually chose; keep them in the journal next to the
     // deploy itself.
@@ -1392,6 +2199,54 @@ pub(crate) async fn install(
         params = ?prepared.params,
         "installing app from official template"
     );
+
+    // ── Storage provisioning: decide everything before changing anything ──
+    //
+    // `provisioning_filesystem` resolves the target filesystem purely; the two
+    // reads below are the only host interaction, and they only answer "does this
+    // name already exist" and "is a retention policy already bound". A refusal
+    // here leaves the appliance untouched.
+    let provisioning = if request.provisions_storage() {
+        let appdata = appdata_filesystem().await;
+        match provisioning_filesystem(metadata, &prepared.params, request, appdata.as_deref()) {
+            Err(problems) => return Err(refused(problems.join("; "))),
+            Ok(None) => None,
+            Ok(Some(filesystem)) => {
+                let existing: Vec<String> = state
+                    .subvolumes
+                    .list(&filesystem, None)
+                    .await
+                    .map_err(|error| {
+                        refused(format!(
+                            "cannot list the subvolumes of filesystem '{filesystem}': {error}"
+                        ))
+                    })?
+                    .into_iter()
+                    .map(|subvolume| subvolume.name)
+                    .collect();
+                let policies: Vec<String> = crate::router::snapshot_policy::service()
+                    .filtered(Some(&filesystem), None)
+                    .await
+                    .into_iter()
+                    .map(|policy| policy.subvolume)
+                    .collect();
+                Some(
+                    plan_provisioning(
+                        metadata,
+                        &prepared.name,
+                        &prepared.params,
+                        request,
+                        &filesystem,
+                        &existing,
+                        &policies,
+                    )
+                    .map_err(|problems| refused(problems.join("; ")))?,
+                )
+            }
+        }
+    } else {
+        None
+    };
 
     // Same security validator the `apps.compose.install` arm runs before it
     // delegates. `allow_unsafe` is true for the same reason it is there: the
@@ -1450,21 +2305,245 @@ pub(crate) async fn install(
         return Err(refused(refusal));
     }
 
-    let app = state
-        .apps
-        .compose_install(nasty_apps::InstallComposeRequest {
-            name: prepared.name.clone(),
-            compose_file: prepared.compose.clone(),
-            env_file: None,
-            registry_credential_ids: None,
-        })
-        .await
-        .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
+    let (app, compose, provisioned) = match provisioning {
+        None => {
+            let app = state
+                .apps
+                .compose_install(compose_install_request(
+                    &prepared.template_id,
+                    &prepared.name,
+                    prepared.compose.clone(),
+                ))
+                .await
+                .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
+            (app, prepared.compose.clone(), None)
+        }
+        Some(plan) => {
+            // (a) The subvolume, or the reuse check. Nothing has been written to
+            // the filesystem by this install yet.
+            if plan.create_subvolume {
+                let created = state
+                    .subvolumes
+                    .create(
+                        nasty_storage::subvolume::CreateSubvolumeRequest {
+                            filesystem: plan.filesystem.clone(),
+                            name: plan.subvolume.clone(),
+                            subvolume_type: nasty_storage::subvolume::SubvolumeType::Filesystem,
+                            // For a filesystem subvolume this is the project-quota
+                            // limit; `nasty-storage` rounds it to KiB and applies
+                            // it through the project quota it always assigns.
+                            volsize_bytes: plan.quota_bytes,
+                            compression: None,
+                            comments: Some(format!("ATNAS app: {}", prepared.name)),
+                            direct_io: None,
+                            foreground_target: None,
+                            background_target: None,
+                            promote_target: None,
+                            metadata_target: None,
+                            data_replicas: None,
+                            block_filesystem: None,
+                        },
+                        None,
+                    )
+                    .await
+                    .map_err(|error| {
+                        refused(format!(
+                            "cannot create the subvolume '{}': {error}",
+                            plan.label()
+                        ))
+                    })?;
+                if !created.created {
+                    // `create` is idempotent on an existing destination. If the
+                    // name appeared between the planning read and this call,
+                    // adopting it would put the app's data into somebody else's
+                    // subvolume — refuse, and do not remove it: it is not ours.
+                    return Err(refused(format!(
+                        "subvolume '{}' was created by another request while this install was \
+                         being planned; refusing to adopt it",
+                        plan.label()
+                    )));
+                }
+            } else {
+                match state
+                    .subvolumes
+                    .get(&plan.filesystem, &plan.subvolume, None)
+                    .await
+                {
+                    Ok(existing)
+                        if existing.subvolume_type
+                            == nasty_storage::subvolume::SubvolumeType::Filesystem => {}
+                    Ok(_) => {
+                        return Err(refused(format!(
+                            "subvolume '{}' exists but is not a filesystem subvolume, so it cannot \
+                             hold app data",
+                            plan.label()
+                        )));
+                    }
+                    Err(error) => {
+                        return Err(refused(format!(
+                            "cannot reuse subvolume '{}': {error}",
+                            plan.label()
+                        )));
+                    }
+                }
+            }
+
+            // (b) render against the rewritten paths, (c) deploy — and remove
+            // the subvolume again if either fails.
+            let (app, compose) = deploy_provisioned(
+                &plan,
+                || async {
+                    let mut params = prepared.params.clone();
+                    for (id, path) in &plan.data_paths {
+                        params.insert(id.clone(), Value::String(path.clone()));
+                    }
+                    let rendered = render(compose_template, &params).map_err(|error| {
+                        refused(format!(
+                            "rendering the compose inside subvolume '{}' failed: {error}",
+                            plan.label()
+                        ))
+                    })?;
+                    crate::app_deploy::validate_compose(&rendered, &prepared.name, true)
+                        .map_err(|error| refused(format!("rendered compose rejected: {error}")))?;
+                    let checked = state
+                        .apps
+                        .check_compose(nasty_apps::CheckComposeRequest {
+                            compose: rendered.clone(),
+                        })
+                        .await;
+                    if !checked.valid {
+                        let detail: Vec<String> = checked
+                            .diagnostics
+                            .iter()
+                            .take(5)
+                            .map(|diagnostic| diagnostic.message.clone())
+                            .collect();
+                        return Err(refused(format!(
+                            "rendered compose is not a valid compose file: {}",
+                            detail.join("; ")
+                        )));
+                    }
+                    let mismatches = state
+                        .apps
+                        .check_volumes(nasty_apps::CheckVolumesRequest {
+                            compose: rendered.clone(),
+                        })
+                        .await;
+                    if let Some(refusal) = volume_refusal(&mismatches) {
+                        return Err(refused(refusal));
+                    }
+                    let app = state
+                        .apps
+                        .compose_install(compose_install_request(
+                            &prepared.template_id,
+                            &prepared.name,
+                            rendered.clone(),
+                        ))
+                        .await
+                        .map_err(|error| InstallFailure::Deploy(error.to_string()))?;
+                    Ok((app, rendered))
+                },
+                || async {
+                    state
+                        .subvolumes
+                        .delete(
+                            nasty_storage::subvolume::DeleteSubvolumeRequest {
+                                filesystem: plan.filesystem.clone(),
+                                name: plan.subvolume.clone(),
+                            },
+                            None,
+                        )
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                },
+            )
+            .await?;
+
+            // (d) The retention policy. The app is installed by now, so a
+            // failure here reports rather than rolls anything back.
+            let snapshot_policy = match &plan.policy {
+                None => None,
+                Some(prepared_policy) => {
+                    let params = crate::router::snapshot_policy::SetPolicyParams {
+                        filesystem: plan.filesystem.clone(),
+                        subvolume: plan.subvolume.clone(),
+                        keep_last: prepared_policy.keep_last,
+                        keep_daily: prepared_policy.keep_daily,
+                        keep_weekly: prepared_policy.keep_weekly,
+                        keep_monthly: prepared_policy.keep_monthly,
+                        enabled: true,
+                    };
+                    let stored = crate::router::snapshot_policy::service()
+                        .set(&params)
+                        .await
+                        .map_err(|error| {
+                            InstallFailure::Deploy(format!(
+                                "app '{}' was installed, but the snapshot retention policy for '{}' \
+                                 could not be set: {error}",
+                                app.name,
+                                plan.label()
+                            ))
+                        })?;
+                    let _ = state.events.send("snapshot".to_string());
+                    Some(ProvisionedPolicy {
+                        keep_last: stored.keep_last,
+                        keep_daily: stored.keep_daily,
+                        keep_weekly: stored.keep_weekly,
+                        keep_monthly: stored.keep_monthly,
+                        rule: stored.describe(),
+                    })
+                }
+            };
+
+            // (e) The scheduled snapshot, on the existing scheduler grammar.
+            let scheduled_snapshot = match &plan.schedule {
+                None => None,
+                Some(schedule) => {
+                    let task = crate::router::scheduler::service()
+                        .create(&crate::router::scheduler::CreateTaskRequest {
+                            name: schedule.name.clone(),
+                            schedule: schedule.schedule.clone(),
+                            action: "snapshot".to_string(),
+                            params: Some(schedule.params.clone()),
+                            enabled: true,
+                        })
+                        .await
+                        .map_err(|error| {
+                            InstallFailure::Deploy(format!(
+                                "app '{}' was installed, but the scheduled snapshot for '{}' could \
+                                 not be created: {error}",
+                                app.name,
+                                plan.label()
+                            ))
+                        })?;
+                    Some(ProvisionedSchedule {
+                        task_id: task.id,
+                        name: task.name,
+                        schedule: task.schedule,
+                    })
+                }
+            };
+
+            let provisioned = ProvisionedStorage {
+                filesystem: plan.filesystem.clone(),
+                subvolume: plan.subvolume.clone(),
+                path: plan.path.clone(),
+                quota_bytes: plan.quota_bytes,
+                created: plan.create_subvolume,
+                data_paths: plan.data_paths.clone(),
+                snapshot_policy,
+                scheduled_snapshot,
+            };
+            (app, compose, Some(provisioned))
+        }
+    };
 
     Ok(InstallTemplateResult {
         name: app.name,
         template_id: prepared.template_id,
-        compose: prepared.compose,
+        compose,
+        provisioning: provisioned,
     })
 }
 

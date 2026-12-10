@@ -404,7 +404,40 @@ pub(super) async fn try_route(
             Err(r) => r,
         },
         "apps.template.install" => {
-            if let Some(response) = require_root_equivalent(req, session, "compose_lifecycle") {
+            // Authorization is chosen from the request before it is parsed, so a
+            // caller without the role gets a permission refusal instead of a
+            // parse diagnostic.
+            //
+            // A plain install needs exactly what `apps.compose.install` needs:
+            // the deploy writes host files, chowns mount sources and starts
+            // containers as root. A request that provisions storage is gated on
+            // the stronger of that and the registry roles of `subvolume.create`
+            // and `snapshot_policy.set` (`app_templates::required_access`), and
+            // the audit line names the provisioning reason. Both storage methods
+            // are declared `MethodRole::Operator`, so the computed requirement is
+            // still root-equivalent today — the composition is what keeps it from
+            // ever being weaker, and a unit test pins it against the registry.
+            let provisioning = crate::app_templates::request_provisions_storage(req);
+            let reason = if provisioning {
+                "template_storage_provisioning"
+            } else {
+                "compose_lifecycle"
+            };
+            let refusal = match crate::app_templates::required_access(provisioning) {
+                crate::auth::EndpointAccess::RootEquivalent => {
+                    require_root_equivalent(req, session, reason)
+                }
+                crate::auth::EndpointAccess::UnscopedMutation => {
+                    require_unscoped_mutation(req, session, reason)
+                }
+                // Operator-level mutation: the dispatcher's role gate already
+                // refuses everything below Operator for this method, and the
+                // install is host-root equivalent anyway, so no arm-level guard
+                // can add anything. Read levels cannot be reached because the
+                // compose lifecycle gate is part of the composition.
+                _ => None,
+            };
+            if let Some(response) = refusal {
                 return Some(response);
             }
             match parse_params::<crate::app_templates::TemplateInstallRequest>(req) {

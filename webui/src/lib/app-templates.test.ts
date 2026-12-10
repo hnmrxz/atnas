@@ -3,7 +3,9 @@ import {
 	PARAM_ERROR_KEYS,
 	categoriesOf,
 	coerceParamValue,
+	countTemplatesByCategory,
 	filterTemplatesByCategory,
+	filterTemplatesByQuery,
 	groupTemplatesByCategory,
 	hardwareAccelKey,
 	humanizeCategory,
@@ -11,6 +13,7 @@ import {
 	knownCategoryKey,
 	loadTemplateLibrary,
 	localized,
+	matchInstalledApps,
 	normalizeTemplate,
 	normalizeTemplateDetail,
 	renderComposePreview,
@@ -19,10 +22,13 @@ import {
 	suggestInstanceName,
 	summarizeTemplatePorts,
 	summarizeTemplateVolumes,
+	templateMatchesQuery,
+	templateSearchHaystack,
 	unresolvedComposePlaceholders,
 	validateParam,
 	validateTemplateParams,
 	type AppTemplate,
+	type TemplateInstallRecord,
 	type TemplateParam,
 } from './app-templates';
 import { catalogs } from './i18n/catalogs';
@@ -683,5 +689,340 @@ describe('loading the library without an error branch', () => {
 		const result = await loadTemplateLibrary(async () => [template({ id: 'real' }), null, 42, { name: 'no id' }]);
 		expect(result.state).toBe('ready');
 		expect(result.templates.map((t) => t.id)).toEqual(['real']);
+	});
+});
+
+// ── Search ───────────────────────────────────────────────────────────────
+//
+// The library is bilingual and the operator may read either language, so a
+// match is decided over both locales at once. These tests are the behaviour: the
+// gallery has no other filter logic.
+describe('cross-locale search', () => {
+	const library = [
+		template({
+			id: 'jellyfin',
+			category: 'media',
+			name: text('Jellyfin', 'Jellyfin 媒体服务器'),
+			description: text('Stream movies to every screen', '把电影串流到每一块屏幕'),
+		}),
+		template({
+			id: 'immich',
+			category: 'photos',
+			name: text('Immich', 'Immich 相册'),
+			description: text('Self-hosted photo and video backup', '自托管的照片与视频备份'),
+		}),
+		template({
+			id: 'nextcloud',
+			category: 'productivity',
+			name: text('Nextcloud', 'Nextcloud 私有云'),
+			description: text('Files, calendar and contacts', '文件、日历与通讯录'),
+		}),
+	];
+
+	it('returns everything for an empty or whitespace-only query', () => {
+		expect(filterTemplatesByQuery(library, '').map((t) => t.id)).toEqual([
+			'jellyfin',
+			'immich',
+			'nextcloud',
+		]);
+		expect(filterTemplatesByQuery(library, '   ')).toHaveLength(3);
+		expect(library.every((t) => templateMatchesQuery(t, ''))).toBe(true);
+	});
+
+	it('matches an English name from an English query', () => {
+		expect(filterTemplatesByQuery(library, 'jelly').map((t) => t.id)).toEqual(['jellyfin']);
+	});
+
+	it('matches a Chinese name from a Chinese query while the UI is English', () => {
+		// The active locale is irrelevant to the matcher: it is over both fields.
+		expect(filterTemplatesByQuery(library, '媒体服务器').map((t) => t.id)).toEqual(['jellyfin']);
+		expect(templateMatchesQuery(library[0], '相册')).toBe(false);
+		expect(templateMatchesQuery(library[1], '相册')).toBe(true);
+	});
+
+	it('matches descriptions in either locale', () => {
+		expect(filterTemplatesByQuery(library, '串流').map((t) => t.id)).toEqual(['jellyfin']);
+		expect(filterTemplatesByQuery(library, 'backup').map((t) => t.id)).toEqual(['immich']);
+	});
+
+	it('matches a category by its raw id, its English label and its Chinese label', () => {
+		// 'photos' is the engine id, 'Photos' the en chip label, '相册' the zh one.
+		for (const query of ['photos', 'Photos', '相册']) {
+			expect(filterTemplatesByQuery(library, query).map((t) => t.id), query).toEqual(['immich']);
+		}
+	});
+
+	it('is case-insensitive', () => {
+		expect(filterTemplatesByQuery(library, 'JELLYFIN').map((t) => t.id)).toEqual(['jellyfin']);
+		expect(filterTemplatesByQuery(library, 'ImMiCh').map((t) => t.id)).toEqual(['immich']);
+		expect(templateMatchesQuery(library[2], 'NEXTCLOUD')).toBe(true);
+	});
+
+	it('requires every word of a multi-word query, in any field', () => {
+		// "media" is the category and "movies" the English description.
+		expect(filterTemplatesByQuery(library, 'media movies').map((t) => t.id)).toEqual(['jellyfin']);
+		// "相册" is the category label and "备份" the Chinese description.
+		expect(filterTemplatesByQuery(library, '相册 备份').map((t) => t.id)).toEqual(['immich']);
+		// One word matching is not enough.
+		expect(filterTemplatesByQuery(library, 'media quantum')).toEqual([]);
+	});
+
+	it('finds a template that has no name by the id the card renders', () => {
+		const unnamed = template({ id: 'bare-template', name: text('', ''), description: text('', '') });
+		expect(templateMatchesQuery(unnamed, 'bare')).toBe(true);
+	});
+
+	it('humanizes an unknown category so its words are searchable too', () => {
+		const invented = template({ id: 'x', category: 'home_automation' });
+		expect(templateMatchesQuery(invented, 'automation')).toBe(true);
+		expect(templateSearchHaystack(invented)).toContain('Home automation');
+	});
+
+	it('returns nothing — not everything — when nothing matches', () => {
+		expect(filterTemplatesByQuery(library, 'zzzzzz')).toEqual([]);
+		expect(filterTemplatesByQuery(library, '量子引力')).toEqual([]);
+		expect(templateMatchesQuery(library[0], 'nextcloud')).toBe(false);
+	});
+});
+
+// ── Category counts ──────────────────────────────────────────────────────
+describe('category counts on the filter chips', () => {
+	const library = [
+		template({ id: 'jf', category: 'media', name: text('Jellyfin', 'Jellyfin') }),
+		template({ id: 'pl', category: 'media', name: text('Plex', 'Plex') }),
+		template({ id: 'nc', category: 'productivity', name: text('Nextcloud', 'Nextcloud') }),
+		template({ id: 'st', category: 'storage', name: text('Samba', 'Samba') }),
+		template({ id: 'ph', category: 'photos', name: text('Immich', 'Immich') }),
+		template({ id: 'none', category: '', name: text('Uncategorized', '未分类') }),
+	];
+
+	it('counts every category of the full library, in chip order', () => {
+		const counts = countTemplatesByCategory(library);
+		expect(counts.categories).toEqual(['media', 'photos', 'productivity', 'storage']);
+		expect(counts.byCategory).toEqual({ media: 2, photos: 1, productivity: 1, storage: 1 });
+		// The uncategorized template is only reachable through "All".
+		expect(counts.all).toBe(6);
+	});
+
+	it('follows the query, and keeps a category whose matches drop to zero', () => {
+		const counts = countTemplatesByCategory(library, 'jellyfin');
+		expect(counts.all).toBe(1);
+		expect(counts.byCategory.media).toBe(1);
+		// Still listed, with 0: the chip must not vanish while the user types.
+		expect(counts.categories).toContain('storage');
+		expect(counts.byCategory.storage).toBe(0);
+		expect(counts.byCategory.productivity).toBe(0);
+	});
+
+	it('reports zero everywhere for a query that matches nothing', () => {
+		const counts = countTemplatesByCategory(library, 'nothing-like-this');
+		expect(counts.all).toBe(0);
+		expect(counts.categories).toEqual(['media', 'photos', 'productivity', 'storage']);
+		expect(Object.values(counts.byCategory)).toEqual([0, 0, 0, 0]);
+	});
+
+	it('counts a query that matches a category label, in both locales', () => {
+		// The chip label is catalog copy: only the zh dict has 相册.
+		expect(countTemplatesByCategory(library, '相册').all).toBe(1);
+		expect(countTemplatesByCategory(library, '相册').byCategory.photos).toBe(1);
+		expect(countTemplatesByCategory(library, 'media').byCategory.media).toBe(2);
+	});
+});
+
+// ── Sort rule ────────────────────────────────────────────────────────────
+//
+// The stated rule: within a category, a template with a PROVEN installed app
+// sorts before the rest; each half is alphabetical by the localized name; the
+// id breaks a same-name tie. Category groups stay ordered by their raw id.
+describe('sort rule: installed first, then alphabetical', () => {
+	const alpha = (id: string, category = 'media', en = id) =>
+		template({ id, category, name: text(en, en) });
+
+	it('sorts alphabetically when nothing is proven installed', () => {
+		const groups = groupTemplatesByCategory(
+			[alpha('zulu'), alpha('alpha'), alpha('mike')],
+			'en',
+		);
+		expect(groups[0].templates.map((t) => t.id)).toEqual(['alpha', 'mike', 'zulu']);
+	});
+
+	it('puts a proven-installed template first inside its category', () => {
+		const groups = groupTemplatesByCategory(
+			[alpha('alpha'), alpha('mike'), alpha('zulu')],
+			'en',
+			{ isInstalled: (t) => t.id === 'zulu' },
+		);
+		expect(groups[0].templates.map((t) => t.id)).toEqual(['zulu', 'alpha', 'mike']);
+	});
+
+	it('keeps both halves alphabetical with several installed templates', () => {
+		const groups = groupTemplatesByCategory(
+			[alpha('alpha'), alpha('mike'), alpha('zulu'), alpha('bravo')],
+			'en',
+			{ isInstalled: (t) => t.id === 'zulu' || t.id === 'bravo' },
+		);
+		expect(groups[0].templates.map((t) => t.id)).toEqual(['bravo', 'zulu', 'alpha', 'mike']);
+	});
+
+	it('applies the rule per category, not across the whole gallery', () => {
+		const groups = groupTemplatesByCategory(
+			[alpha('a', 'media'), alpha('b', 'storage'), alpha('c', 'storage')],
+			'en',
+			{ isInstalled: (t) => t.id === 'c' },
+		);
+		expect(groups.map((g) => g.category)).toEqual(['media', 'storage']);
+		expect(groups[0].templates.map((t) => t.id)).toEqual(['a']);
+		expect(groups[1].templates.map((t) => t.id)).toEqual(['c', 'b']);
+	});
+
+	it('uses the localized name, so the same library sorts differently per locale', () => {
+		const split = [
+			template({ id: 'x', category: 'media', name: text('Alpha', 'Zulu') }),
+			template({ id: 'y', category: 'media', name: text('Zulu', 'Alpha') }),
+		];
+		expect(groupTemplatesByCategory(split, 'en')[0].templates.map((t) => t.id)).toEqual(['x', 'y']);
+		expect(groupTemplatesByCategory(split, 'zh-CN')[0].templates.map((t) => t.id)).toEqual(['y', 'x']);
+		// Installing one flips it in both locales, because installed beats name.
+		expect(
+			groupTemplatesByCategory(split, 'zh-CN', { isInstalled: (t) => t.id === 'x' })[0].templates.map(
+				(t) => t.id,
+			),
+		).toEqual(['x', 'y']);
+	});
+
+	it('breaks a same-name tie by id so the order is total and stable', () => {
+		const twins = [
+			template({ id: 'beta', category: 'media', name: text('Same', 'Same') }),
+			template({ id: 'alpha', category: 'media', name: text('Same', 'Same') }),
+		];
+		expect(groupTemplatesByCategory(twins, 'en')[0].templates.map((t) => t.id)).toEqual([
+			'alpha',
+			'beta',
+		]);
+	});
+});
+
+// ── Installed linkage ────────────────────────────────────────────────────
+//
+// What the gallery may claim about an installed app. The proof is the engine's
+// persisted `App.template_id` (it survives a restart), so the primary cases are
+// id comparisons against the live app list. The last group pins the honesty
+// rules: a name that merely looks like the template proves nothing, an app whose
+// link is unknown proves nothing, and a recorded app that has since been deleted
+// degrades to unknown.
+describe('installed matching predicate', () => {
+	/** The engine's app records, reduced to what the predicate reads. */
+	const apps = [
+		{ name: 'jellyfin', template_id: 'jellyfin' },
+		{ name: 'immich-backup', template_id: 'immich' },
+		{ name: 'hand-written', template_id: null },
+		{ name: 'legacy-app' },
+	];
+	const records: TemplateInstallRecord[] = [
+		{ template_id: 'jellyfin', name: 'jellyfin' },
+		{ template_id: 'immich', name: 'immich-backup' },
+	];
+
+	it('proves an app whose persisted template_id matches', () => {
+		expect(matchInstalledApps('jellyfin', apps, [])).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin'],
+		});
+	});
+
+	it('proves every app of a template installed twice, in list order', () => {
+		const twice = [
+			{ name: 'jellyfin', template_id: 'jellyfin' },
+			{ name: 'jellyfin-kids', template_id: 'jellyfin' },
+		];
+		expect(matchInstalledApps('jellyfin', twice, [])).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin', 'jellyfin-kids'],
+		});
+	});
+
+	it('stays neutral for a null template_id even when the name looks similar', () => {
+		// An app literally named "jellyfin" but with no persisted link: the
+		// instance name is operator-editable, so it is not proof.
+		const coincidences = [
+			{ name: 'jellyfin', template_id: null },
+			{ name: 'nextcloud', template_id: undefined },
+		];
+		expect(matchInstalledApps('jellyfin', coincidences, [])).toEqual({
+			kind: 'unknown',
+			apps: [],
+		});
+	});
+
+	it('is not installed when no live app carries this template_id', () => {
+		// The app that used to come from this template is gone from the list.
+		expect(matchInstalledApps('nextcloud', apps, [])).toEqual({
+			kind: 'unknown',
+			apps: [],
+		});
+	});
+
+	it('survives a "reload": the marker is derived from app data, not memory', () => {
+		// A reload throws away every in-memory install record. The predicate is
+		// still "installed" because the link comes from the app record the engine
+		// re-read from disk after the restart.
+		const afterReload = [
+			{ name: 'jellyfin', template_id: 'jellyfin' },
+			{ name: 'immich-backup', template_id: 'immich' },
+		];
+		expect(matchInstalledApps('jellyfin', afterReload, [])).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin'],
+		});
+		expect(matchInstalledApps('immich', afterReload, [])).toEqual({
+			kind: 'installed',
+			apps: ['immich-backup'],
+		});
+	});
+
+	it('keeps the install-result record as a fallback for an engine without App.template_id', () => {
+		// Older engine: the app record has no template_id, but this visit saw the
+		// install result. The app must be live for the record to count.
+		const legacy = [{ name: 'jellyfin' }, { name: 'immich-backup' }];
+		expect(matchInstalledApps('jellyfin', legacy, records)).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin'],
+		});
+		// The recorded app was deleted from the box: the record proves a past
+		// install, not a current one.
+		expect(matchInstalledApps('immich', [{ name: 'jellyfin' }], records)).toEqual({
+			kind: 'unknown',
+			apps: [],
+		});
+	});
+
+	it('does not duplicate an app the record and the app data both prove', () => {
+		expect(matchInstalledApps('jellyfin', apps, records)).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin'],
+		});
+	});
+
+	it('ignores records that belong to another template, blanks and duplicates', () => {
+		const dirty: TemplateInstallRecord[] = [
+			{ template_id: 'nextcloud', name: 'jellyfin' },
+			{ template_id: 'jellyfin', name: ' jellyfin ' },
+			{ template_id: 'jellyfin', name: '' },
+			{ template_id: 'jellyfin', name: 'jellyfin' },
+		];
+		const legacy = [{ name: 'jellyfin' }];
+		expect(matchInstalledApps('jellyfin', legacy, dirty)).toEqual({
+			kind: 'installed',
+			apps: ['jellyfin'],
+		});
+	});
+
+	it('survives missing/empty inputs without throwing', () => {
+		expect(matchInstalledApps('x', [], [])).toEqual({ kind: 'unknown', apps: [] });
+		expect(matchInstalledApps('', apps, records)).toEqual({ kind: 'unknown', apps: [] });
+		expect(matchInstalledApps('x', undefined as unknown as [], undefined)).toEqual({
+			kind: 'unknown',
+			apps: [],
+		});
 	});
 });

@@ -936,13 +936,13 @@ impl SchedulerService {
         let mut inner = self.inner.lock().await;
         if !inner.loaded {
             let mut file: SchedulerFile = nasty_common::load_singleton_or_recover(&self.path).await;
-            if normalize_after_load(&mut file, Utc::now()) {
-                if let Err(error) = save_file(&self.path, &file).await {
-                    tracing::warn!(
-                        "scheduler: could not persist the realigned schedule to {}: {error}",
-                        self.path.display()
-                    );
-                }
+            if normalize_after_load(&mut file, Utc::now())
+                && let Err(error) = save_file(&self.path, &file).await
+            {
+                tracing::warn!(
+                    "scheduler: could not persist the realigned schedule to {}: {error}",
+                    self.path.display()
+                );
             }
             inner.file = file;
             inner.loaded = true;

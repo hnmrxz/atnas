@@ -1,0 +1,115 @@
+{
+  "id": "adguard_home",
+  "version": 1,
+  "name": {
+    "en": "AdGuard Home",
+    "zh": "AdGuard Home 广告过滤 DNS"
+  },
+  "description": {
+    "en": "Network-wide DNS server that blocks ads and trackers for every device, with a web dashboard, query log and per-client rules.",
+    "zh": "全网 DNS 过滤服务：为所有设备拦截广告与跟踪，带网页控制台、查询日志与按客户端规则。"
+  },
+  "category": "networking",
+  "icon": "adguard",
+  "upstream": "https://github.com/AdguardTeam/AdGuardHome",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "work_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Working folder",
+        "zh": "工作目录"
+      },
+      "hint": {
+        "en": "Query log, statistics and filter caches, mounted at /opt/adguardhome/work.",
+        "zh": "查询日志、统计与过滤器缓存，挂载到 /opt/adguardhome/work。"
+      },
+      "default": "{{appdata}}/adguard_home/work"
+    },
+    {
+      "id": "conf_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Config folder",
+        "zh": "配置目录"
+      },
+      "hint": {
+        "en": "AdGuardHome.yaml — every setting, including the admin credentials. Mounted at /opt/adguardhome/conf.",
+        "zh": "AdGuardHome.yaml——全部设置，含管理员凭据。挂载到 /opt/adguardhome/conf。"
+      },
+      "default": "{{appdata}}/adguard_home/conf"
+    },
+    {
+      "id": "dns_port",
+      "kind": "port",
+      "default": 53,
+      "label": {
+        "en": "DNS port (TCP and UDP)",
+        "zh": "DNS 端口（TCP 与 UDP）"
+      },
+      "hint": {
+        "en": "Plain DNS on both protocols. Port 53 is almost certainly taken by systemd-resolved on the host — the install refuses instead of starting a container that cannot bind.",
+        "zh": "明文 DNS，TCP 与 UDP 共用。主机上的 53 端口几乎一定被 systemd-resolved 占用：安装会直接拒绝，而不是启动一个绑不上端口的容器。"
+      }
+    },
+    {
+      "id": "web_port",
+      "kind": "port",
+      "default": 3000,
+      "label": {
+        "en": "Web admin port",
+        "zh": "管理网页端口"
+      },
+      "hint": {
+        "en": "Both the first-run setup wizard and AdGuard's default admin UI listen on 3000 inside the container.",
+        "zh": "首次运行的设置向导与 AdGuard 默认管理界面在容器内都监听 3000。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "dns_port",
+      "container": 53,
+      "protocol": "tcp",
+      "label": {
+        "en": "DNS (TCP)",
+        "zh": "DNS（TCP）"
+      }
+    },
+    {
+      "param": "dns_port",
+      "container": 53,
+      "protocol": "udp",
+      "label": {
+        "en": "DNS (UDP)",
+        "zh": "DNS（UDP）"
+      }
+    },
+    {
+      "param": "web_port",
+      "container": 3000,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web admin",
+        "zh": "管理网页"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "work_dir",
+      "container": "/opt/adguardhome/work"
+    },
+    {
+      "param": "conf_dir",
+      "container": "/opt/adguardhome/conf"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official adguard/adguardhome image. Upstream's instructions pull the untagged image (i.e. latest) and AdGuard publishes no major tag, so that is what this template does. Expect a fight over port 53: on a normal Linux host systemd-resolved already listens on 127.0.0.53:53, so the install refuses with a port-conflict message before anything is deployed. The template cannot edit host configuration — on the host, create /etc/systemd/resolved.conf.d/adguardhome.conf containing '[Resolve]', 'DNS=127.0.0.1' and 'DNSStubListener=no', then reload-or-restart systemd-resolved (AdGuard Home's own Docker documentation describes these exact steps). Changing the DNS port parameter is the alternative, but then every client has to be pointed at the odd port. The setup wizard runs on 3000 and AdGuard's default admin port is also 3000, so keep the wizard's value at 3000 — pick another one and the published 3000 mapping no longer reaches the UI. Bridged networking means AdGuard sees the Docker bridge address instead of real client IPs, which breaks per-client statistics and client-specific rules; upstream recommends host networking for that, which this template deliberately does not use. DHCP (67/68), DNS-over-TLS and DNS-over-QUIC (853), DNSCrypt (5443) and the debug port (6060) are not published.",
+    "zh": "使用官方 adguard/adguardhome 镜像。上游文档拉取的是不带标签的镜像（即 latest），AdGuard 也没有主版本标签，因此本模板照此处理。53 端口几乎一定会冲突：常规 Linux 主机上 systemd-resolved 已经监听 127.0.0.53:53，安装会在部署前以端口冲突的提示直接拒绝。模板无法修改主机配置——请在主机上新建 /etc/systemd/resolved.conf.d/adguardhome.conf，写入 '[Resolve]'、'DNS=127.0.0.1' 与 'DNSStubListener=no'，然后 reload-or-restart systemd-resolved（AdGuard Home 的 Docker 官方文档就是这几步）。另一种办法是改 DNS 端口参数，但之后每台客户端都要指向这个非标准端口。设置向导运行在 3000，AdGuard 默认的管理端口也是 3000，因此向导里请保留 3000——换成别的端口后，已发布的 3000 映射就进不了管理界面了。桥接网络下 AdGuard 只看到 Docker 网桥地址而非真实客户端 IP，按客户端的统计与规则会失真；上游建议用 host 网络解决，本模板刻意不这么做。DHCP（67/68）、DNS-over-TLS 与 DNS-over-QUIC（853）、DNSCrypt（5443）以及调试端口（6060）均未发布。"
+  }
+}

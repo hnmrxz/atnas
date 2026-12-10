@@ -1,0 +1,17 @@
+# AdGuard Home — official adguard/adguardhome image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. Both DNS
+# protocols share one host port parameter; the web port is the setup wizard's
+# and AdGuard's default admin UI port (3000) inside the container.
+services:
+  adguardhome:
+    image: adguard/adguardhome:latest
+    restart: unless-stopped
+    ports:
+      - "{{dns_port}}:53/tcp"
+      - "{{dns_port}}:53/udp"
+      - "{{web_port}}:3000/tcp"
+    volumes:
+      - "{{work_dir}}:/opt/adguardhome/work"
+      - "{{conf_dir}}:/opt/adguardhome/conf"

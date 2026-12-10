@@ -1938,6 +1938,13 @@ export interface App {
 	network_ip?: string | null;
 	/** Opaque IDs of named registry credentials pinned to this app. */
 	registry_credential_ids?: string[];
+	/** Id of the official template this app was installed from, when it was
+	 * installed from one. Persisted with the app's project record, so the
+	 * template gallery can prove "installed" after a reload. Absent/null for a
+	 * hand-written compose stack, for a simple app, and for every app installed
+	 * before the engine started recording it — that is the gallery's neutral
+	 * "link unknown" state, not "not installed". */
+	template_id?: string | null;
 }
 
 export interface AppContainer {

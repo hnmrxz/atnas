@@ -157,7 +157,7 @@ pub fn search_directory(
                 outcome.stopped = "scanned";
                 break 'walk;
             }
-            if outcome.scanned % 256 == 0 && Instant::now() > deadline {
+            if outcome.scanned.is_multiple_of(256) && Instant::now() > deadline {
                 outcome.stopped = "time";
                 break 'walk;
             }

@@ -1,0 +1,178 @@
+{
+  "id": "seafile",
+  "version": 1,
+  "name": {
+    "en": "Seafile",
+    "zh": "Seafile 文件同步"
+  },
+  "description": {
+    "en": "Self-hosted file sync and share with desktop and mobile clients and library versioning, deployed as the upstream MariaDB + Redis + Seafile stack.",
+    "zh": "自托管的文件同步与共享，带桌面与手机客户端以及资料库版本历史；按上游的 MariaDB + Redis + Seafile 三服务结构部署。"
+  },
+  "category": "files",
+  "icon": "seafile",
+  "upstream": "https://www.seafile.com",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Seafile data folder",
+        "zh": "Seafile 数据目录"
+      },
+      "hint": {
+        "en": "Libraries, uploaded blocks, conf/ and logs, mounted at /shared. This is the part worth most of your backup effort.",
+        "zh": "资料库、上传的数据块、conf/ 与日志，挂载到 /shared。备份的重点在这里。"
+      },
+      "default": "{{appdata}}/seafile"
+    },
+    {
+      "id": "db_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Database folder",
+        "zh": "数据库目录"
+      },
+      "hint": {
+        "en": "MariaDB's /var/lib/mysql. Back it up together with the data folder — one without the other is useless.",
+        "zh": "MariaDB 的 /var/lib/mysql。要与数据目录一起备份——只有其中一个没有意义。"
+      },
+      "default": "{{appdata}}/seafile-mysql"
+    },
+    {
+      "id": "http_port",
+      "kind": "port",
+      "default": 8083,
+      "label": {
+        "en": "Web port",
+        "zh": "网页端口"
+      },
+      "hint": {
+        "en": "Seafile's nginx listens on 80 inside the container; this is the published port.",
+        "zh": "Seafile 的 nginx 在容器内监听 80，这里是发布到宿主机的端口。"
+      }
+    },
+    {
+      "id": "server_hostname",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "Server hostname",
+        "zh": "服务器域名"
+      },
+      "hint": {
+        "en": "The hostname or IP users will browse to. Seafile writes it into download and share URLs, so set it to the address you will actually serve.",
+        "zh": "用户访问时使用的域名或 IP。Seafile 会把它写进下载与分享链接，请填你实际提供服务的地址。"
+      },
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
+    },
+    {
+      "id": "admin_email",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "Admin email",
+        "zh": "管理员邮箱"
+      },
+      "hint": {
+        "en": "Login name of the first administrator account. Must be changed from the upstream example — this is a real account name.",
+        "zh": "第一个管理员账号的登录名。不要沿用上游示例值——这是真实的账号名。"
+      },
+      "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"
+    },
+    {
+      "id": "admin_password",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "Admin password",
+        "zh": "管理员密码"
+      },
+      "hint": {
+        "en": "Choose it yourself: upstream's default is the well-known 'asecret'. No quotes, backslashes or $ — see the notes.",
+        "zh": "请自行设置：上游默认值是众所周知的 'asecret'。不要包含引号、反斜杠或 $——见说明。"
+      },
+      "pattern": "^[A-Za-z0-9._~+=/@-]{8,64}$"
+    },
+    {
+      "id": "db_root_password",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "MariaDB root password",
+        "zh": "MariaDB root 密码"
+      },
+      "hint": {
+        "en": "Used to initialise the database on first start. There is no default on purpose.",
+        "zh": "用于首次启动时初始化数据库。刻意不提供默认值。"
+      },
+      "pattern": "^[A-Za-z0-9._~+=/@-]{8,64}$"
+    },
+    {
+      "id": "db_password",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "Seafile database password",
+        "zh": "Seafile 数据库密码"
+      },
+      "hint": {
+        "en": "Password of the 'seafile' database user that Seafile uses. Written into conf/seafile.conf.",
+        "zh": "Seafile 使用的 seafile 数据库用户密码，会写入 conf/seafile.conf。"
+      },
+      "pattern": "^[A-Za-z0-9._~+=/@-]{8,64}$"
+    },
+    {
+      "id": "jwt_private_key",
+      "kind": "text",
+      "required": true,
+      "label": {
+        "en": "JWT private key",
+        "zh": "JWT 私钥"
+      },
+      "hint": {
+        "en": "At least 32 characters; Seafile refuses to start without it. Generate one with pwgen -s 40 1 or openssl rand -base64 48.",
+        "zh": "至少 32 个字符，缺失时 Seafile 直接拒绝启动。可用 pwgen -s 40 1 或 openssl rand -base64 48 生成。"
+      },
+      "pattern": "^[A-Za-z0-9._~+=/@-]{32,64}$"
+    },
+    {
+      "id": "tz",
+      "kind": "text",
+      "default": "UTC",
+      "label": {
+        "en": "Timezone",
+        "zh": "时区"
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)?$"
+    }
+  ],
+  "ports": [
+    {
+      "param": "http_port",
+      "container": 80,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI",
+        "zh": "网页界面"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/shared"
+    },
+    {
+      "param": "db_dir",
+      "container": "/var/lib/mysql"
+    }
+  ],
+  "notes": {
+    "en": "Seafile is one of the cases where more than one service is genuinely required: the official seafileltd/seafile-mc image is only the Seafile server (nginx + seafile + seahub) and ships no database, so this template deploys upstream's three-service stack — MariaDB, Redis and Seafile — as a single compose document. MariaDB is pinned to 10.11 exactly as upstream pins it; a MariaDB major upgrade needs its own migration, so do not bump it casually. Redis is the cache Seafile 13 defaults to (CACHE_PROVIDER=redis) and is not published. Before installing you MUST replace all five secrets: db_root_password (MariaDB root, also used for the first-time initialisation), db_password (the seafile database user), jwt_private_key (Seafile refuses to start without a >=32-character key), admin_email and admin_password (the first administrator account) — upstream's documented defaults are me@example.com and asecret, which must not survive. server_hostname must be the hostname or IP users actually browse to, because Seafile writes it into download and share links; changing it later means editing conf/seahub_settings.py, so pick the final name now. None of these fields has a default on purpose: a shipped default would be a shared secret. Values may only contain letters, digits and . _ ~ + = / @ - — a quote, a backslash or a $ would be reinterpreted by YAML or by docker compose's variable interpolation. No TLS is terminated here and SEAFILE_SERVER_PROTOCOL is http, so put it behind the Caddy subdomain ingress (apps.ingress.set) and set server_hostname to that name. SeaDoc (the online document editor) is switched off with ENABLE_SEADOC=false because it needs a fourth service that upstream ships in a separate seadoc.yml; enable it and add that service if you need in-browser document editing. The image tag 13.0-latest is upstream's own moving tag on the 13.0 line.",
+    "zh": "Seafile 属于确实需要多个服务的情况：官方 seafileltd/seafile-mc 镜像只是 Seafile 服务端（nginx + seafile + seahub），不自带数据库，因此本模板按上游的三服务结构部署——MariaDB、Redis 与 Seafile——写在同一份 compose 文档里。MariaDB 与上游一致固定为 10.11：它的大版本升级需要单独迁移，不要随手改。Redis 是 Seafile 13 默认的缓存后端（CACHE_PROVIDER=redis），未对外发布。安装前必须替换全部五个密钥：db_root_password（MariaDB root，首次初始化时也要用）、db_password（seafile 数据库用户）、jwt_private_key（不足 32 字符时 Seafile 直接拒绝启动）、admin_email 与 admin_password（第一个管理员账号）——上游文档里的默认值是 me@example.com 和 asecret，绝不能留用。server_hostname 必须填用户实际访问的域名或 IP，因为 Seafile 会把它写进下载与分享链接；之后再改就得编辑 conf/seahub_settings.py，所以现在就定好最终名称。这些字段刻意都没有默认值：出厂默认值等于一个人人皆知的共享密钥。取值只能包含字母、数字以及 . _ ~ + = / @ -——引号、反斜杠或 $ 会被 YAML 或 docker compose 的变量插值改写。本模板不做 TLS 终止，SEAFILE_SERVER_PROTOCOL 为 http，请放在 Caddy 子域入口（apps.ingress.set）之后，并把 server_hostname 设为该域名。在线文档编辑器 SeaDoc 已用 ENABLE_SEADOC=false 关闭，因为它需要上游在单独 seadoc.yml 中提供的第四个服务；需要在浏览器里编辑文档时再打开并补上该服务。镜像标签 13.0-latest 是上游在 13.0 线上自己维护的滚动标签。"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "id": "portainer",
+  "version": 1,
+  "name": {
+    "en": "Portainer",
+    "zh": "Portainer 容器管理"
+  },
+  "description": {
+    "en": "Web UI for Docker: browse and control containers, images, volumes, networks and compose stacks.",
+    "zh": "Docker 的网页管理界面：查看并操作容器、镜像、卷、网络与 compose 编排栈。"
+  },
+  "category": "utilities",
+  "icon": "portainer",
+  "upstream": "https://www.portainer.io",
+  "hardware_accel": [],
+  "params": [
+    {
+      "id": "data_dir",
+      "kind": "filesystem_path",
+      "required": true,
+      "label": {
+        "en": "Data folder",
+        "zh": "数据目录"
+      },
+      "hint": {
+        "en": "Portainer's database, users, settings and TLS certificate, mounted at /data.",
+        "zh": "Portainer 的数据库、用户、设置与 TLS 证书，挂载到 /data。"
+      },
+      "default": "{{appdata}}/portainer"
+    },
+    {
+      "id": "https_port",
+      "kind": "port",
+      "default": 9443,
+      "label": {
+        "en": "HTTPS port",
+        "zh": "HTTPS 端口"
+      },
+      "hint": {
+        "en": "Portainer serves HTTPS on 9443 with a self-signed certificate, so the browser warns once.",
+        "zh": "Portainer 在 9443 上用自签名证书提供 HTTPS，浏览器会提示一次。"
+      }
+    },
+    {
+      "id": "docker_socket",
+      "kind": "bool",
+      "default": false,
+      "label": {
+        "en": "Mount the Docker socket (off by default)",
+        "zh": "挂载 Docker socket（默认关闭）"
+      },
+      "hint": {
+        "en": "Off: Portainer starts but cannot see or manage this host's Docker. On: /var/run/docker.sock is mounted, which gives this container root-equivalent control over the host's Docker daemon.",
+        "zh": "关闭：Portainer 能启动，但看不到也管不了本机的 Docker。开启：挂载 /var/run/docker.sock，这等于把这个容器的权限提升到可以控制宿主机 Docker 的 root 等效级别。"
+      }
+    }
+  ],
+  "ports": [
+    {
+      "param": "https_port",
+      "container": 9443,
+      "protocol": "tcp",
+      "label": {
+        "en": "Web UI (HTTPS)",
+        "zh": "网页界面（HTTPS）"
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "param": "data_dir",
+      "container": "/data"
+    }
+  ],
+  "notes": {
+    "en": "Uses the official portainer/portainer-ce:lts image, the tag Portainer's own Docker installation page pins. The Docker socket mapping is OFF by default because mounting /var/run/docker.sock is a serious capability: it lets this container start privileged containers, read every other app's volumes and replace the engine's own containers — root-equivalent control of the host's Docker. Be honest about the trade: with the switch off, Portainer still starts, but it has no environment to manage, will find no Docker endpoint, and cannot show, start or stop anything on this host — it is a UI with nothing behind it. Turn it on only if managing this host's Docker is what you want. Port 8000 (Edge agent tunnel) and 9000 (legacy HTTP) are not published; Portainer serves HTTPS on 9443 with a self-signed certificate, so the browser warns once. Recent Portainer versions (2.43 / 2.39.4 and later) require a one-time setup token to claim a fresh instance: read it from the container logs (search for setup_token=) and use it within the 5-minute window, or start the container with --admin-password/--no-setup-token yourself.",
+    "zh": "使用官方 portainer/portainer-ce:lts 镜像，也就是 Portainer 自己的 Docker 安装页所固定的标签。Docker socket 默认不挂载，因为挂载 /var/run/docker.sock 是相当危险的能力：这个容器可以启动特权容器、读取其他应用的卷、替换引擎自身的容器——等于拿到宿主机 Docker 的 root 级控制权。这里把取舍说清楚：开关关闭时 Portainer 仍能启动，但它没有任何可管理的环境，找不到 Docker 端点，也看不到、启不动、停不了本机的任何东西——只是一个背后空无一物的界面。只有确实想用它管理本机 Docker 时才打开。8000（Edge 隧道）与 9000（传统 HTTP）未发布；Portainer 在 9443 上用自签名证书提供 HTTPS，浏览器会提示一次。较新的 Portainer 版本（2.43 / 2.39.4 及以后）要求用一次性 setup token 认领全新实例：请从容器日志中读取（搜索 setup_token=），在 5 分钟窗口内使用；或者自行用 --admin-password/--no-setup-token 启动容器。"
+  }
+}

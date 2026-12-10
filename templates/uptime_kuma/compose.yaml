@@ -1,0 +1,13 @@
+# Uptime Kuma — official louislam/uptime-kuma image.
+#
+# Double-brace placeholders are filled from template.json before this document
+# is handed to the same deploy path apps.compose.install uses. The :2 tag is
+# the major line upstream's own compose.yaml pins.
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    restart: unless-stopped
+    ports:
+      - "{{http_port}}:3001"
+    volumes:
+      - "{{data_dir}}:/app/data"

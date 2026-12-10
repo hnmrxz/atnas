@@ -752,7 +752,7 @@ mod tests {
 
         let listing = list_trash(&bin, 10);
         assert!(listing.entries.is_empty(), "{:?}", listing.entries);
-        assert!(find_entry(&[bin.clone()], "20260101T000000Z-deadbeef").is_none());
+        assert!(find_entry(std::slice::from_ref(&bin), "20260101T000000Z-deadbeef").is_none());
 
         // Listing a bin that does not exist is empty, not an error.
         assert!(
