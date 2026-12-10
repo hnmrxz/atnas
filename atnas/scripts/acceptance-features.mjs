@@ -148,10 +148,17 @@ try {
 		void empty;
 		await raw(`/api/files?path=${encodeURIComponent(rel(`${FS}/${DIR}`))}&recursive=true`, { method: 'DELETE' });
 		const checkGone = await raw(`/api/files/browse?path=${encodeURIComponent(rel(FS))}`);
+		// Exact name match on the entries array, not a substring of the whole JSON.
+		// A substring check was a false positive once: snapshot directories are named
+		// `<subvol>@<snap>`, so a snapshot called atnas-acceptance-snap contains this
+		// directory's name inside a name that has nothing to do with it.
+		const entries = Array.isArray(checkGone.body)
+			? checkGone.body
+			: (checkGone.body?.entries ?? []);
 		check(
 			'the test directory is gone',
-			!JSON.stringify(checkGone.body).includes(DIR),
-			JSON.stringify(checkGone.body).slice(0, 200)
+			!entries.some((e) => e.name === DIR),
+			JSON.stringify(entries.map((e) => e.name)).slice(0, 200)
 		);
 	} catch (e) {
 		console.log(`  FAIL cleanup -> ${e.message}`);
