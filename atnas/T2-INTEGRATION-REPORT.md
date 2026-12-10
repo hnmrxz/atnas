@@ -22,6 +22,9 @@
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 1. Nix installation
 
 | item | value |
@@ -75,6 +78,9 @@ stalled-download-timeout = 600
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 2. Results
 
 All runs: `cwd=/root/atnas-nix` (or `/root/atnas-probe` for the diagnostic column), command
@@ -98,6 +104,9 @@ Aggregate on the unmodified clone: **4 pass / 3 fail**, all three failures ident
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 3. The single blocker (3 failures, one cause)
 
 ### What happens
@@ -144,6 +153,9 @@ package = pkgs.caddy.withPlugins {
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 4. What I did NOT manage to run
 
 * **`appliance-smoke`, `dhcp-relay`, `ad-dc` on the unmodified clone to a green result** — impossible while the hash is stale. Their unmodified-clone runs are reported as **FAIL** (§2), and their green results come from the corrected-hash probe copy, not the repo as-is.
@@ -158,6 +170,9 @@ No claim is made that the nine-hours-of-CI equivalent (cold cache, cold store, o
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 5. Cost / machine state (left clean)
 
 | item | value |
@@ -180,6 +195,9 @@ wsl -d Ubuntu-24.04 -u root -- bash -c '
 
 ---
 
+> **更新（2026-12-10，晚）**：`8fa1ebf6` 修掉 Caddy 插件 hash 与 nixpkgs pin 绑定后，
+> 三个失败项**全部通过**（dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，均 exit 0 且有 store path）。
+> **7 个 `checks.x86_64-linux.*` 首次全绿。** 下方表格保留原始失败记录以说明根因。
 ## 6. Bottom line for gate T2
 
 The Nix/WSL2/KVM half of T2 is **sound**: Nix 2.36.0 + flakes, nested KVM in use, 7 NixOS VM/drv checks reachable, and two full multi-VM NixOS tests (`recovery-material`, `bcachefs-smoke`) green on the clone exactly as committed. The remaining half is **one stale 44-character string** in `nixos/modules/nasty.nix:2473`. With that string updated, all 7 checks exit 0 with store paths — so the gate is currently blocked by a maintenance pin, not by the appliance itself or by the WSL2 environment.

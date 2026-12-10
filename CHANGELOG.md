@@ -45,6 +45,11 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **T2 集成门禁全绿：7/7** ✅
+  - 根因不是"hash 过时"而是"**hash 与 Go 补丁版本绑定**"：`withPlugins` 是固定输出派生，`go mod vendor` 把当前 Go 版本写进 `go.mod`；两个 pin 的 78 MB 产物只差这一行（`go 1.26.10` vs `go 1.26.8`）
+  - 修法：模块用 `builtins.fetchTarball` 自己钉 nixpkgs，Go/caddy/xcaddy/插件解析与 hash 一起冻结 → **一个 hash 在所有 pin 上有效**
+  - 三项实测：dhcp-relay 634s、ad-dc 112s、appliance-smoke 497s，全部 exit 0 + store path；caddy 从 cachix 替换，未编译
+  - 回退条件写进模块注释（验收测试：两个 Go 版本不同的 pin 必须产出相同 hash）
 - **中英双语框架（zh-CN / en）+ 设置内可选** ✅
   - 无新增 npm 依赖（避免 `npmDepsHash` 重算）；Svelte 5 runes 的 `$state` 类实例，模板读 `i18n.t()` 自动重渲染
   - 导航标签在 `resolveNavigation` 内部本地化，三个侧栏渲染器零改动
