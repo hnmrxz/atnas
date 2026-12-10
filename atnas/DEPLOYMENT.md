@@ -157,7 +157,27 @@ node atnas/scripts/smoke-e2e.mjs --base https://<host> --password <pw> --out rep
 
 不覆盖：只有 Chromium 内核；不做像素比对；不跑会改数据的路径（上传/下载），避免污染设备状态。
 
-### 5.2 人工核对（实测记录）
+### 5.2 功能性验收（会改动数据，务必会自清理）
+
+E2E 门禁只证明"界面渲染正确、没有异常"。它**不证明功能真的работает**。这个脚本补上那一步：
+
+```bash
+node atnas/scripts/acceptance-smoke.mjs --base https://<host> --password <pw> --path /fs/first
+```
+
+它会：登录 → 读引擎的 OpenAPI 文档（据此决定每个方法该用 GET/POST/PUT/DELETE，而不是靠猜）→ 确认目标文件系统存在 → **按需启用协议** → 建一个真实共享 → 校验字段确实保存 → 验证"同名重复创建是 upsert 而非重复" → 删除 → 确认列表干净 → **把协议恢复成原来的状态**。
+
+两个安全设计：
+
+1. **清理放在 `finally` 里，协议恢复再套一层 `finally`**。早期版本把恢复写在清理里，一条断言失败就足以让 SMB 停留在启用状态（这是我实际踩到的）。
+2. **只操作带唯一前缀（`atnas-acceptance-<时间戳>`）的对象**，所以一次失败不会留下模糊的残留。
+
+它已经抓到一个真 bug（issue **#19**：协议停用后无法删除该协议的共享），以及两个"看着像服务端错误、其实是调用方写错"的坑：
+
+- REST 网关按方法种类选 HTTP 动词（`list` → GET、`create` → POST、`update` → PUT、`delete` → DELETE）。硬编码猜会漂移，所以脚本从 `/api/openapi.json` 读。
+- **DELETE 带 JSON body 时必须发 `Content-Type: application/json`**。不发的话 axum 的 `Json` 提取器看不到 body，arm 返回 "Invalid params: missing params" —— 读起来像服务端 bug，实际是调用方的错。
+
+### 5.3 人工核对（实测记录）
 
 | 项 | 结果 |
 |---|---|
