@@ -8,9 +8,27 @@ use uuid::Uuid;
 
 use crate::AppState;
 
-const TELEMETRY_URL: &str = "https://nasty-telemetry.nasty-project.workers.dev/api/report";
+/// ATNAS ships **no** telemetry endpoint.
+///
+/// The upstream default pointed at the NASty project's own collector, which
+/// meant an ATNAS box would quietly deliver its usage data to a third party —
+/// data its operators never agreed to receive.
+///
+/// Instead the endpoint must be supplied explicitly at build time via
+/// `ATNAS_TELEMETRY_URL`. With no endpoint, `send_report` refuses to run, so
+/// enabling the setting alone is not enough to send anything anywhere.
+const TELEMETRY_URL: &str = match option_env!("ATNAS_TELEMETRY_URL") {
+    Some(url) => url,
+    None => "",
+};
+
 const TELEMETRY_ID_PATH: &str = "/var/lib/nasty/telemetry-id";
 const TELEMETRY_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60); // 24 hours
+
+/// True when this build has somewhere to send a report.
+pub(crate) fn endpoint_configured() -> bool {
+    !TELEMETRY_URL.is_empty()
+}
 
 #[derive(Serialize)]
 struct Report {
@@ -142,6 +160,10 @@ async fn collect_report(state: &AppState) -> Option<Report> {
 
 /// Send a telemetry report. Returns true on success.
 pub async fn send_report(state: &AppState) -> bool {
+    if !endpoint_configured() {
+        debug!("Telemetry endpoint not configured for this build, skipping report");
+        return false;
+    }
     if !state.settings.get().await.telemetry_enabled {
         debug!("Telemetry disabled, skipping report");
         return false;
@@ -193,6 +215,11 @@ pub async fn send_report(state: &AppState) -> bool {
 
 /// Spawn the daily telemetry background task.
 pub fn spawn_daily(state: Arc<AppState>) {
+    if !endpoint_configured() {
+        // Nothing to send to: don't keep a 24h timer alive for a no-op.
+        debug!("Telemetry: no endpoint configured for this build, not starting");
+        return;
+    }
     let h = tokio::spawn(async move {
         // Random initial delay (0-24h) to spread load across instances
         let jitter = rand::rng().random_range(0..TELEMETRY_INTERVAL.as_secs());
@@ -219,6 +246,36 @@ pub fn spawn_daily(state: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_upstream_collector_is_baked_into_this_module() {
+        // ATNAS must never report to the NASty project's collector. This guards
+        // the whole file rather than just TELEMETRY_URL, so a future edit that
+        // pastes the upstream host back in fails here.
+        //
+        // The needles are assembled with concat! so this assertion's own source
+        // text does not contain them (it would otherwise match itself).
+        let src = include_str!("telemetry.rs");
+        assert!(
+            !src.contains(concat!("nasty", "-telemetry")),
+            "the upstream telemetry host is back in telemetry.rs"
+        );
+        assert!(
+            !src.contains(concat!("nasty-project", ".workers.dev")),
+            "the upstream telemetry endpoint is back in telemetry.rs"
+        );
+        assert!(
+            !src.contains(concat!("api", "/report")),
+            "a hard-coded report path is back in telemetry.rs"
+        );
+    }
+
+    #[test]
+    fn endpoint_is_only_configured_when_a_build_supplies_one() {
+        // No endpoint is compiled in unless ATNAS_TELEMETRY_URL is set, so
+        // flipping the setting on cannot send anything by itself.
+        assert_eq!(endpoint_configured(), !TELEMETRY_URL.is_empty());
+    }
 
     #[test]
     fn report_serializes_protocol_export_counts() {

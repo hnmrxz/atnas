@@ -45,6 +45,12 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **遥测默认关闭 + 移除上游端点（发布阻断项 A2）** ✅
+  - `default_telemetry_enabled()` 改为 `false`
+  - `TELEMETRY_URL` 不再硬编码上游收集器，改为编译期 `ATNAS_TELEMETRY_URL`；未设置时为空，`send_report`/`spawn_daily` 直接返回
+  - **即使把设置打开也发不出去** —— 开启遥测不再等价于对外发送
+  - 新增 3 个单测，其中一个用 `include_str!` 扫描整个 `telemetry.rs`，禁止上游域名回归
+  - Rust 全仓 1518 → **1521 passed / 0 failed**
 - **Shell 级页面门**：`+layout.svelte` 对无权访问的路由渲染拒绝页，而非继续渲染（隐藏菜单≠访问控制）
 - **`filesystems` 页面级权限接线**：`createFs`/`destroyFs`/`forgetFs`/`removeDevice`/`removeMissingDevice`/`evacuateDevice`/`onlineDevice`/`offlineDevice` 全部前置 `deniedByRole()`，Create/Destroy/Forget 按钮 `disabled` + 原因 tooltip
 - **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写

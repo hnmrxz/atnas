@@ -549,8 +549,14 @@ fn default_smart_poll_minutes() -> u32 {
     5
 }
 
+/// ATNAS ships telemetry **off**.
+///
+/// Upstream defaulted this to `true` and its endpoint pointed at the NASty
+/// project's own collector, so an ATNAS box would have reported usage data to a
+/// third party by default. Turning this on now sends nothing unless the build
+/// also supplies `ATNAS_TELEMETRY_URL` (see `nasty-engine/src/telemetry.rs`).
 fn default_telemetry_enabled() -> bool {
-    true
+    false
 }
 
 impl Default for Settings {
@@ -2149,13 +2155,22 @@ mod tests {
         AcmeJournalState, DASHBOARD_MOTD_MAX_CHARS, DNS_CREDS_PLACEHOLDER, EncryptedBlob,
         OidcSettings, Settings, SettingsUpdate, apply_domain_updates, build_policy_set,
         caddy_acme_env, certificate_endpoint_allowed, certificate_expires_in_days,
-        certificate_state, classify_acme_journal_event, merge_host_lists, normalize_dashboard_motd,
-        redact_oidc_secret, redact_settings_secrets, resolve_dns_credentials, to_nix_string,
-        validate_files_domain, wildcard_covers_host,
+        certificate_state, classify_acme_journal_event, default_telemetry_enabled,
+        merge_host_lists, normalize_dashboard_motd, redact_oidc_secret, redact_settings_secrets,
+        resolve_dns_credentials, to_nix_string, validate_files_domain, wildcard_covers_host,
     };
 
     fn fake_blob() -> EncryptedBlob {
         serde_json::from_str("\"c2VhbGVkLWJsb2I=\"").unwrap()
+    }
+
+    #[test]
+    fn telemetry_defaults_to_off() {
+        // ATNAS ships telemetry off. Upstream defaulted it on and its collector
+        // belonged to the NASty project, so an ATNAS box would have delivered
+        // usage data to a third party out of the box (atnas/REBRAND.md A2).
+        assert!(!default_telemetry_enabled());
+        assert!(!Settings::default().telemetry_enabled);
     }
 
     #[test]

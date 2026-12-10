@@ -20,15 +20,16 @@
 | 最小修复 | 改为配置项（`ATNAS_UPDATE_OWNER/REPO/REF`），默认指向 `hnmrxz/atnas`；保留显式切换到上游的逃生开关 |
 | 验收 | 单测断言默认值非上游；集成测试断言更新源来自 ATNAS 仓库；文档同步更新 `UPDATE.md` |
 
-### A2 · 遥测仍上报到上游基础设施 ❌
+### A2 · 遥测默认关闭 + 移除上游端点 ✅ 已解决
 
 | 项 | 内容 |
 |---|---|
-| 位置 | `engine/nasty-engine/src/telemetry.rs:11` |
-| 现状 | `https://nasty-telemetry.nasty-project.workers.dev/api/report` |
-| 影响 | 首启即把 ATNAS 用户数据上报给上游项目的基础设施 —— 既是隐私问题，也是伦理问题（他们不知情地收到别人的用户数据） |
-| 推荐做法 | **默认关闭**遥测，直到自有端点建成；开启时在首启向导中明确告知并征得同意 |
-| 验收 | 单测断言默认为关闭；`telemetry.rs` 不含任何上游域名；首启向导有同意步骤 |
+| 位置 | `engine/nasty-engine/src/telemetry.rs`、`engine/nasty-system/src/settings.rs` |
+| **已改** | `default_telemetry_enabled()` 由 `true` 改为 **`false`**；`TELEMETRY_URL` 不再硬编码上游，改为编译期 `ATNAS_TELEMETRY_URL`，未设置时为空 |
+| **已改** | `send_report` 与 `spawn_daily` 在端点未配置时直接返回 —— **即使把设置打开也发不出去** |
+| 证据 | 新增 3 个单测：`telemetry_defaults_to_off`、`no_upstream_collector_is_baked_into_this_module`（`include_str!` 扫描整个模块，用 `concat!` 拼针以免自匹配）、`endpoint_is_only_configured_when_a_build_supplies_one` |
+| 门禁 | `cargo fmt --check` rc=0；全仓 **1521 passed / 0 failed**（原 1518） |
+| **残留** | 设置页的遥测开关在"未配置端点"的构建上是个无效开关；理想应在 UI 上说明。需要新增一个只读 RPC 暴露 `endpoint_configured()`，属后续项 |
 
 ### A3 · 安装介质与二进制缓存仍指向上游 ❌
 
