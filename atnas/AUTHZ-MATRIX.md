@@ -36,7 +36,7 @@ descriptions, because the Rust handlers carry that reasoning:
 |---|---:|
 | operations whose description mentions "unscoped" | **43** |
 | operations stating exactly "Requires an unscoped session" | **16** |
-| of those, contradicted by the contract (access says role_based) | **16** |
+| of those, contradicted by the contract (access says role_based) | **3** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
 R2 is therefore **not** to invent 353 new declarations: it is to have
@@ -80,8 +80,9 @@ not an automatic fix.
 
 | method | declared role | verb |
 |---|---|---|
-| `apps.container.logs` | `any` | GET |
-| `system.ssh.status` | `any` | GET |
+| `device.external.list` | `any` | GET |
+| `device.list` | `any` | GET |
+| `system.status` | `any` | GET |
 
 ## Full matrix
 

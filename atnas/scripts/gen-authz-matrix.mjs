@@ -75,18 +75,23 @@ for (const r of rows) {
 const byAccess = new Map();
 for (const r of rows) byAccess.set(r.access, (byAccess.get(r.access) ?? 0) + 1);
 
-// Genuine inconsistencies: an unconditional root-equivalent gate on a method the
-// registry does not declare Admin. (Conditional gates are NOT inconsistencies - an
-// Operator creating an ordinary share passes through them, which is exactly the
-// distinction the third access value exists to express.)
-const accessMismatch = rows.filter(
-	(r) => r.access === 'root_equivalent' && r.role !== 'admin'
-);
+// There is deliberately NO "root_equivalent but not admin" check here.
+//
+// That check existed and was wrong: root_equivalent means "the declared role, PLUS
+// an unscoped session", not "Admin". A read can legitimately be `any` and still
+// refuse a scoped session - backup.status is exactly that, and so are the alert
+// rules. Flagging them would push a reviewer toward raising roles that are correct.
+//
+// The actionable inconsistency is a description that contradicts the published
+// contract, because one of the two is then wrong and nobody can tell which.
 
 // Cross-check: the prose and the contract must agree. A description that demands an
 // unscoped session while the contract says role_based means one of the two is wrong.
 const proseSaysUnscoped = rows.filter((r) => /requires an unscoped session/i.test(r.detail));
 const proseContradictsContract = proseSaysUnscoped.filter((r) => r.access === 'role_based');
+
+// Alias kept so the report and the summary table read the same.
+const accessMismatch = proseContradictsContract;
 const contractAdmitsUnscoped = rows.filter(
 	(r) => r.access !== 'role_based' && !/requires an unscoped session/i.test(r.detail)
 );
@@ -196,5 +201,5 @@ console.log(
 	`access: ${[...byAccess.entries()].map(([k, v]) => `${k}=${v}`).join(", ")}; prose/contract disagreements: ${proseContradictsContract.length}`
 );
 if (accessMismatch.length) {
-	console.log(`contract flagged ${accessMismatch.length} root_equivalent method(s) not declared admin`);
+	console.log(`prose contradicts the published access on ${accessMismatch.length} method(s)`);
 }
