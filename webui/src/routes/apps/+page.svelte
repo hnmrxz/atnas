@@ -164,7 +164,7 @@
 	let showPasteDocker = $state(false);
 	let pasteDockerCmd = $state('');
 
-	/** Expand common shell variables in paths to NASty-appropriate defaults. */
+	/** Expand common shell variables in paths to ATNAS-appropriate defaults. */
 	function expandShellVars(s: string): string {
 		return s
 			.replace(/\$HOME|\$\{HOME\}|~/g, '/root')
@@ -247,7 +247,7 @@
 					// `-v src:dest`: src is a *bind mount* only when it's an
 					// absolute host path (Docker rule — anything else, like
 					// `haze-data:/var/lib/haze`, is a Docker named volume).
-					// For named volumes we want NASty's auto-managed storage
+					// For named volumes we want ATNAS's auto-managed storage
 					// instead — leave host_path empty, the install pipeline
 					// auto-creates a chowned dir under /fs/<x>/apps/<name>/.
 					// Without this branch the parser was stuffing the volume
@@ -522,7 +522,7 @@
 	/** Managed-network attachment in the simple-app install/edit form. */
 	let newNetwork = $state('');
 	let newStaticIp = $state('');
-	/** All NASty-manageable Docker networks (apps.networks.list). */
+	/** All ATNAS-manageable Docker networks (apps.networks.list). */
 	let appNetworks = $state<NetworkSummary[]>([]);
 	/** Host interfaces/bridges for the create-network parent picker. */
 	let netState = $state<NetworkState | null>(null);
@@ -631,14 +631,14 @@
 	}
 
 	async function removeNetwork(n: NetworkSummary) {
-		// External networks weren't created by NASty (left behind by an app that
-		// brings its own, or made outside NASty), so confirm before removing one.
+		// External networks weren't created by ATNAS (left behind by an app that
+		// brings its own, or made outside ATNAS), so confirm before removing one.
 		// Managed networks keep the existing one-click behaviour.
 		if (
 			!n.managed &&
 			!(await confirm(
 				`Remove external network "${n.name}"?`,
-				"NASty didn't create this network. Removing it only affects Docker networking; anything still attached would lose connectivity.",
+				"ATNAS didn't create this network. Removing it only affects Docker networking; anything still attached would lose connectivity.",
 			))
 		)
 			return;
@@ -2170,7 +2170,7 @@
 			<CardContent class="py-6">
 				<p class="mb-1 font-medium">Apps need the Docker runtime</p>
 				<p class="mb-4 text-sm text-muted-foreground">
-					Container apps run on a Docker daemon NASty manages as a service. Enabling creates an <code>apps</code> subvolume for Docker internals and default volumes, plus a separate <code>appdata</code> subvolume for persistent data exposed through <code>/appdata</code>. Appdata may remain empty until an app explicitly uses it.
+					Container apps run on a Docker daemon ATNAS manages as a service. Enabling creates an <code>apps</code> subvolume for Docker internals and default volumes, plus a separate <code>appdata</code> subvolume for persistent data exposed through <code>/appdata</code>. Appdata may remain empty until an app explicitly uses it.
 				</p>
 				{#if filesystems.length === 0}
 					<p class="mb-4 text-sm text-amber-400">You need at least one mounted filesystem before enabling Apps.</p>
@@ -2225,7 +2225,7 @@
 					{#if showPasteDocker}
 						<div class="mb-4 rounded-lg border border-border bg-secondary/20 p-3 space-y-2">
 							<div class="text-xs font-medium">Paste a <code class="font-mono">docker run</code> command</div>
-							<p class="text-xs text-muted-foreground">Paste a command from documentation or tutorials — NASty will fill in the form automatically.</p>
+							<p class="text-xs text-muted-foreground">Paste a command from documentation or tutorials — ATNAS will fill in the form automatically.</p>
 							<textarea
 								bind:value={pasteDockerCmd}
 								placeholder={"docker run -d --name signal-api -p 8080:8080 \\\n  -v /data:/home/.local/share/signal-cli \\\n  -e 'MODE=native' bbernhard/signal-cli-rest-api"}
@@ -2319,7 +2319,7 @@
 						</div>
 					{/if}
 					{#if installHostNet}
-						<p class="mt-1 text-xs text-amber-500">The app shares the NAS's network namespace — every port it binds is reachable directly on the NAS's IP, with no per-port mapping. It can bind any host port (including ones NASty's own services use), so only enable this for trusted apps. Published ports and reverse-proxy ingress don't apply and are hidden below.</p>
+						<p class="mt-1 text-xs text-amber-500">The app shares the NAS's network namespace — every port it binds is reachable directly on the NAS's IP, with no per-port mapping. It can bind any host port (including ones ATNAS's own services use), so only enable this for trusted apps. Published ports and reverse-proxy ingress don't apply and are hidden below.</p>
 					{/if}
 				</div>
 
@@ -2469,7 +2469,7 @@
 							Leave empty to serve under <code>/apps/{newName || '<name>'}/</code>.
 							Set an FQDN to serve at its own root — required for apps that emit
 							absolute paths (haze, jellyfin). Caddy uses the existing TLS/ACME
-							config; the operator points DNS at NASty.
+							config; the operator points DNS at ATNAS.
 						</p>
 					{/if}
 				</div>
@@ -2560,7 +2560,7 @@
 								class="mt-1 h-40 w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
 							></textarea>
 							<p class="mt-1 text-xs text-muted-foreground">
-								For stacks configured via a dotenv file (Immich, Nextcloud, …). Paste it here and Compose uses it for <code>${'{'}VAR{'}'}</code> substitution. NASty manages <code>COMPOSE_PROJECT_NAME</code> itself.
+								For stacks configured via a dotenv file (Immich, Nextcloud, …). Paste it here and Compose uses it for <code>${'{'}VAR{'}'}</code> substitution. ATNAS manages <code>COMPOSE_PROJECT_NAME</code> itself.
 							</p>
 						</div>
 						<!-- Allow unsafe — opt out of strict compose sandbox -->
@@ -2770,7 +2770,7 @@
 							<td class="p-2 text-right">
 								<div class="flex items-center justify-end gap-2">
 									{#if !n.managed}
-										<span class="text-xs text-muted-foreground" title="Not created by NASty">external</span>
+										<span class="text-xs text-muted-foreground" title="Not created by ATNAS">external</span>
 									{/if}
 									{#if n.name !== 'bridge'}
 										<Button size="xs" variant="ghost" disabled={n.attached_apps.length > 0} title={n.attached_apps.length > 0 ? 'Detach all apps first' : 'Remove network'} onclick={() => removeNetwork(n)}>Remove</Button>
@@ -2818,7 +2818,7 @@
 	{#if composeStacks.length > 0}
 		<h3 class="text-lg font-semibold mt-6 mb-1">Compose Startup Order</h3>
 		<p class="mb-3 max-w-3xl text-xs text-muted-foreground">
-			Let NASty bring compose stacks up at boot in a set order, waiting a few seconds after each
+			Let ATNAS bring compose stacks up at boot in a set order, waiting a few seconds after each
 			to let things settle (e.g. a stack that creates shared Docker networks before the stacks
 			that use them). Managed stacks are pinned to <code>restart: "no"</code> so Docker won't
 			race the engine — your compose files are left untouched.
@@ -3118,7 +3118,7 @@
 			<p class="mb-3 text-xs text-muted-foreground">
 				Empty = serve at <code>/apps/{subdomainDialog.appName}/</code> (path-prefix mode, the default).
 				Set a fully-qualified hostname to serve the app at its own root — works for apps that emit absolute paths (haze, jellyfin, etc.).
-				Caddy uses the existing TLS/ACME config; the operator needs DNS for the hostname to resolve to NASty.
+				Caddy uses the existing TLS/ACME config; the operator needs DNS for the hostname to resolve to ATNAS.
 			</p>
 			<Label class="text-xs">Subdomain</Label>
 			<Input
@@ -3129,7 +3129,7 @@
 			/>
 			{#if subdomainConflict}
 				<!-- Engine-side check: another engine app already claims this
-				     hostname, or it matches NASty's own WebUI hostname (would
+				     hostname, or it matches ATNAS's own WebUI hostname (would
 				     shadow the management interface). Save stays gated server-
 				     side too — this is just fast feedback so the operator
 				     doesn't get a surprise toast after clicking. -->

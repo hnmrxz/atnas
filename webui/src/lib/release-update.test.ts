@@ -26,7 +26,7 @@ describe('release update display', () => {
 		expect(releaseUpdateDisplay({ ...info, update_available: false }, 'ready')).toEqual({
 			kind: 'current',
 			label: 'current',
-			title: 'NASty 1.2.3 is current.',
+			title: 'ATNAS 1.2.3 is current.',
 		});
 	});
 
@@ -34,7 +34,7 @@ describe('release update display', () => {
 		expect(releaseUpdateDisplay({ ...info, update_available: true }, 'ready')).toEqual({
 			kind: 'available',
 			label: 'update',
-			title: 'NASty update 1.2.4 is available. Open the Update page.',
+			title: 'ATNAS update 1.2.4 is available. Open the Update page.',
 		});
 	});
 
@@ -43,7 +43,7 @@ describe('release update display', () => {
 		expect(releaseUpdateDisplay({ ...info, error: 'GitHub rate limited' }, 'ready')).toEqual({
 			kind: 'failed',
 			label: 'check failed',
-			title: 'NASty update check failed: GitHub rate limited',
+			title: 'ATNAS update check failed: GitHub rate limited',
 		});
 	});
 

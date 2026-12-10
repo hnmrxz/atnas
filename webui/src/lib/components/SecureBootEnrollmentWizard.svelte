@@ -65,7 +65,7 @@
 	async function begin() {
 		const ok = await confirm(
 			'Begin Secure Boot enrollment',
-			'This is highly experimental. NASty will write a Nix overlay that enables lanzaboote + auto-enrollment. Before you commit to firmware-level enrollment you can still abort by clicking Abort below. Continue?',
+			'This is highly experimental. ATNAS will write a Nix overlay that enables lanzaboote + auto-enrollment. Before you commit to firmware-level enrollment you can still abort by clicking Abort below. Continue?',
 			{ confirmLabel: 'Begin' },
 		);
 		if (!ok) return;
@@ -322,8 +322,8 @@
 						</div>
 					</li>
 					<li class:opacity-50={!rebuildSucceeded}>
-						<strong>Reboot back into NASty.</strong>
-						systemd-boot will auto-enroll the staged keys on this boot (Setup Mode is required for the firmware to accept them). NASty's engine detects the transition automatically; this wizard will advance to the post-enrollment step.
+						<strong>Reboot back into ATNAS.</strong>
+						systemd-boot will auto-enroll the staged keys on this boot (Setup Mode is required for the firmware to accept them). ATNAS's engine detects the transition automatically; this wizard will advance to the post-enrollment step.
 					</li>
 				</ol>
 
@@ -347,7 +347,7 @@
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
 						<strong>Secure Boot is now enforcing.</strong>
-						The firmware has accepted NASty's platform keys. Lanzaboote-signed kernel + initrd are loaded on every boot from here on; an unsigned boot artifact (memtest, rescue image, etc.) won't launch unless you disable SB in firmware again.
+						The firmware has accepted ATNAS's platform keys. Lanzaboote-signed kernel + initrd are loaded on every boot from here on; an unsigned boot artifact (memtest, rescue image, etc.) won't launch unless you disable SB in firmware again.
 					</div>
 				</div>
 

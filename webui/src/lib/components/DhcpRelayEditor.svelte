@@ -34,6 +34,6 @@
 				{/each}
 			</select>
 		</label>
-		<p class="text-xs text-muted-foreground">Requires a memberless bridge with one static IPv4 address and no host default gateway. Configure the guest DHCP pool, gateway, DNS, and a route back through NASty on your upstream router. NASty does not add NAT or security isolation.</p>
+		<p class="text-xs text-muted-foreground">Requires a memberless bridge with one static IPv4 address and no host default gateway. Configure the guest DHCP pool, gateway, DNS, and a route back through ATNAS on your upstream router. ATNAS does not add NAT or security isolation.</p>
 	{/if}
 </div>

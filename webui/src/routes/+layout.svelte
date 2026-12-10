@@ -288,7 +288,7 @@
 		get role() { return authInfo?.role; }
 	});
 	// bcachefs "update available": the pin differs from the version this
-	// NASty build ships, so a one-click sync is offered. Distinct from
+	// ATNAS build ships, so a one-click sync is offered. Distinct from
 	// "reboot pending" (bcachefs_is_custom), which the restart banner owns.
 	const bcachefsUpdateAvail = $derived.by(() => {
 		const rec = sysInfo?.bcachefs_recommended_ref;
@@ -578,7 +578,7 @@
 
 	// Public guest-share pages (/share/[token]) are the one route group that
 	// renders without a session: a recipient who was handed a link has no
-	// NASty account. We skip the auth probe + WebSocket entirely and render
+	// ATNAS account. We skip the auth probe + WebSocket entirely and render
 	// the page bare (no sidebar, no login gate) — it talks to the engine
 	// only through the unauthenticated /api/public/share/* endpoints.
 	const isPublicShare = $derived(page.url.pathname.startsWith('/share/'));

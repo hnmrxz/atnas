@@ -998,11 +998,11 @@
 					<p class="mb-4 text-sm text-muted-foreground">
 						Settings the WebUI doesn't expose go in
 						<code class="rounded bg-muted px-1 py-0.5 text-xs">/etc/nixos/custom.nix</code> — any NixOS
-						options, extra packages, or systemd units. NASty never overwrites this file, so it survives
+						options, extra packages, or systemd units. ATNAS never overwrites this file, so it survives
 						reboots and upgrades. Edit it from the terminal, then run
 						<code class="break-all rounded bg-muted px-1 py-0.5 text-xs">nixos-rebuild switch --flake /etc/nixos#nasty</code>.
 						A broken file fails the rebuild safely; use
-						<code class="rounded bg-muted px-1 py-0.5 text-xs">lib.mkForce</code> when overriding a value NASty already sets.
+						<code class="rounded bg-muted px-1 py-0.5 text-xs">lib.mkForce</code> when overriding a value ATNAS already sets.
 					</p>
 					{#if !customConfigLoaded}
 						<p class="text-xs text-muted-foreground">Loading custom configuration...</p>
@@ -1105,7 +1105,7 @@
 						checked={!uiPrefs.logoHidden}
 						onchange={(e) => uiPrefs.setLogoHidden(!(e.currentTarget as HTMLInputElement).checked)}
 					/>
-					Show the NASty logo in the sidebar
+					Show the ATNAS logo in the sidebar
 				</label>
 				<p class="mt-1 text-xs text-muted-foreground">Hiding the logo frees vertical space for the menu. You can also hide it from the small icon next to the logo.</p>
 
@@ -1301,7 +1301,7 @@
 				<div class="lg:border-l lg:border-border lg:pl-8">
 				<h3 class="mb-3 text-sm font-semibold">Host a new domain</h3>
 				<p class="mb-3 text-sm text-muted-foreground">
-					This NASty becomes the Active Directory domain controller — clients and other NASty boxes join the domain it hosts. One DC per domain; back it up from this panel. Clients should use this box as their DNS server. Advanced administration (OUs, GPOs) works with Windows RSAT.
+					This ATNAS becomes the Active Directory domain controller — clients and other ATNAS boxes join the domain it hosts. One DC per domain; back it up from this panel. Clients should use this box as their DNS server. Advanced administration (OUs, GPOs) works with Windows RSAT.
 				</p>
 				<div class="mb-4 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
 					Provisioning replaces any local SMB users — the domain's directory becomes the source of authentication for shares on this box.
@@ -1509,7 +1509,7 @@
 											<p class="mt-1 text-[0.65rem] text-muted-foreground">
 												VFs are created when this profile activates and reappear automatically at boot.
 												Each VF shows up as its own interface below — usable for host networking or VM passthrough (Hardware page).
-												Empty = NASty doesn't touch the VF count; 0 = remove all VFs.
+												Empty = ATNAS doesn't touch the VF count; 0 = remove all VFs.
 											</p>
 
 											<!-- Per-VF properties (#614 follow-up): VLAN / MAC / trust / spoof checking -->
@@ -1806,11 +1806,11 @@
 					{:else if notifAddType === 'telegram'}
 						<p class="text-xs text-muted-foreground">Send alerts to a Telegram chat. Create a bot via <a href="https://t.me/BotFather" target="_blank" rel="noopener" class="text-primary hover:underline">@BotFather</a>, copy the token. Then send a message to the bot and get your Chat ID from <code class="font-mono">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code>.</p>
 					{:else if notifAddType === 'webhook'}
-						<p class="text-xs text-muted-foreground">Send a JSON POST to any URL when alerts fire. The payload carries both human fields (<code class="font-mono">subject</code>, <code class="font-mono">body</code>) and typed fields (<code class="font-mono">event_type</code>, <code class="font-mono">event_id</code>, <code class="font-mono">data</code>) so integrations can match either way. Set a Signing Secret below to have NASty add an <code class="font-mono">X-NASty-Signature: sha256=&lt;hex&gt;</code> header that the receiver can verify with HMAC-SHA256.</p>
+						<p class="text-xs text-muted-foreground">Send a JSON POST to any URL when alerts fire. The payload carries both human fields (<code class="font-mono">subject</code>, <code class="font-mono">body</code>) and typed fields (<code class="font-mono">event_type</code>, <code class="font-mono">event_id</code>, <code class="font-mono">data</code>) so integrations can match either way. Set a Signing Secret below to have ATNAS add an <code class="font-mono">X-NASty-Signature: sha256=&lt;hex&gt;</code> header that the receiver can verify with HMAC-SHA256.</p>
 					{:else if notifAddType === 'ntfy'}
 						<p class="text-xs text-muted-foreground">Push notifications via <a href="https://ntfy.sh" target="_blank" rel="noopener" class="text-primary hover:underline">ntfy</a> — install the ntfy app on your phone, subscribe to your topic, and alerts arrive as push notifications. The free ntfy.sh server works without a token. Self-hosted servers may require one.</p>
 					{:else if notifAddType === 'signal'}
-						<p class="text-xs text-muted-foreground">Send alerts via Signal. Requires a <a href="https://github.com/bbernhard/signal-cli-rest-api" target="_blank" rel="noopener" class="text-primary hover:underline">signal-cli-rest-api</a> container running — deploy it as a NASty app, then point the API URL here. You'll need a registered phone number as the sender.</p>
+						<p class="text-xs text-muted-foreground">Send alerts via Signal. Requires a <a href="https://github.com/bbernhard/signal-cli-rest-api" target="_blank" rel="noopener" class="text-primary hover:underline">signal-cli-rest-api</a> container running — deploy it as an ATNAS app, then point the API URL here. You'll need a registered phone number as the sender.</p>
 					{/if}
 					<div>
 						<label for="nf-name" class="text-xs text-muted-foreground">Name</label>
@@ -1862,7 +1862,7 @@
 						<div>
 							<label for="nf-secret" class="text-xs text-muted-foreground">Signing Secret (optional)</label>
 							<input id="nf-secret" bind:value={nfSecret} type="password" placeholder="leave empty for unsigned" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono" />
-							<p class="mt-1 text-xs text-muted-foreground">If set, NASty signs each POST body with HMAC-SHA256 and sends the hex digest in <code class="font-mono">X-NASty-Signature</code>. Receivers in Python: <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> and compare. Discord / Slack webhooks ignore this header — only matters for custom endpoints.</p>
+							<p class="mt-1 text-xs text-muted-foreground">If set, ATNAS signs each POST body with HMAC-SHA256 and sends the hex digest in <code class="font-mono">X-NASty-Signature</code>. Receivers in Python: <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> and compare. Discord / Slack webhooks ignore this header — only matters for custom endpoints.</p>
 						</div>
 					{:else if notifAddType === 'ntfy'}
 						<div>

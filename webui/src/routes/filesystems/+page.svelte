@@ -933,9 +933,9 @@
 			);
 		} catch { /* The backend still validates dependents before forgetting. */ }
 
-		let message = `This removes only NASty's saved configuration for "${fs.name}" and stops its auto-mount attempts and alerts. It does not erase or modify any disks. If the member disks are reconnected, they retain their bcachefs data.`;
+		let message = `This removes only ATNAS's saved configuration for "${fs.name}" and stops its auto-mount attempts and alerts. It does not erase or modify any disks. If the member disks are reconnected, they retain their bcachefs data.`;
 		if (dependents) {
-			message += `\n\nNASty reports these dependents; the backend will block forgetting while they remain:\n\n${dependents}`;
+			message += `\n\nATNAS reports these dependents; the backend will block forgetting while they remain:\n\n${dependents}`;
 		}
 		message += `\n\nType the filesystem name to confirm.`;
 
@@ -1542,7 +1542,7 @@
 		     this catch the panel silently rendered blank (#503). -->
 		<div class="rounded-lg border border-border bg-card p-6 text-sm">
 			<p class="font-medium">Couldn't load the diagnostics panel.</p>
-			<p class="mt-1 text-muted-foreground">NASty was likely updated in the background — reload to pick up the new version.</p>
+			<p class="mt-1 text-muted-foreground">ATNAS was likely updated in the background — reload to pick up the new version.</p>
 			<Button size="sm" class="mt-3" onclick={() => location.reload()}>Reload</Button>
 		</div>
 	{/await}
@@ -2128,7 +2128,7 @@
 					</button>
 					{#if showCreateCommands}
 						{#if selectedPaths.some(path => devices.some(dev => dev.path === path && diskNeedsPreparation(dev)))}
-							<p class="mt-2 text-xs text-amber-400">Whole-disk preparation is not shown in this command preview. NASty will inspect, confirm, and revalidate selected disks before formatting.</p>
+							<p class="mt-2 text-xs text-amber-400">Whole-disk preparation is not shown in this command preview. ATNAS will inspect, confirm, and revalidate selected disks before formatting.</p>
 						{/if}
 						<pre class="mt-2 rounded-md border border-border bg-black/40 p-3 text-xs font-mono text-muted-foreground overflow-x-auto whitespace-pre-wrap">{formatCommandLines(buildFormatCommand())}
 

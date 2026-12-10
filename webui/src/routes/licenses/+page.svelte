@@ -17,7 +17,7 @@
 	<h1 class="text-xl font-semibold">Licenses</h1>
 
 	<section>
-		<h2 class="mb-3 text-base font-semibold">NASty License (GPL-3.0)</h2>
+		<h2 class="mb-3 text-base font-semibold">ATNAS License (GPL-3.0)</h2>
 		<pre class="max-h-96 overflow-auto rounded-lg border border-border bg-muted/30 p-4 text-xs leading-relaxed">{licenseText}</pre>
 	</section>
 

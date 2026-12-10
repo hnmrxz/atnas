@@ -134,7 +134,7 @@
 		if (webauthnIsLikelyIp) {
 			return webauthnConfig
 				? `WebAuthn cannot be used over an IP address. Visit https://${webauthnConfig.rp_id} to register security keys here.`
-				: 'WebAuthn cannot be used over an IP address — visit this NASty by hostname.';
+				: 'WebAuthn cannot be used over an IP address — visit this ATNAS by hostname.';
 		}
 		if (!webauthnIsSecureContext) {
 			return webauthnConfig
@@ -142,7 +142,7 @@
 				: 'WebAuthn requires HTTPS.';
 		}
 		if (!webauthnHostnameMatchesRp && webauthnConfig) {
-			return `You're on ${window.location.hostname}, but this NASty registers security keys under ${webauthnConfig.rp_id}. Visit https://${webauthnConfig.rp_id} to register here.`;
+			return `You're on ${window.location.hostname}, but this ATNAS registers security keys under ${webauthnConfig.rp_id}. Visit https://${webauthnConfig.rp_id} to register here.`;
 		}
 		return null;
 	});

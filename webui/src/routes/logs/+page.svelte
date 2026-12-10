@@ -139,7 +139,7 @@
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">View and stream systemd journal logs for NASty services.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">View and stream systemd journal logs for ATNAS services.</p>
 </div>
 
 <div class="mt-4 flex flex-wrap items-center gap-2">

@@ -106,7 +106,7 @@
 	}
 </script>
 
-<svelte:head><title>Ingress · NASty</title></svelte:head>
+<svelte:head><title>Ingress · ATNAS</title></svelte:head>
 
 <div class="mb-4">
 	<p class="mt-1 text-sm text-muted-foreground">

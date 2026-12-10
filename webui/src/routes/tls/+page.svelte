@@ -76,7 +76,7 @@
 		return null;
 	}
 
-	// DNS-01 plugins compiled into the Caddy binary shipped with NASty
+	// DNS-01 plugins compiled into the Caddy binary shipped with ATNAS
 	// (see `pkgs.caddy.withPlugins` in nixos/modules/nasty.nix). Picking
 	// anything outside this list will fail at Caddy reload time with an
 	// "unknown module" error, so we don't expose them.
@@ -261,7 +261,7 @@
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">Manage HTTPS certificates for the NASty web interface.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">Manage HTTPS certificates for the ATNAS web interface.</p>
 	{#if configuredFilesPortalUrl}
 		<p class="mt-1 text-sm">
 			Files portal:
@@ -294,7 +294,7 @@
 		{:else}
 		<!-- Full form -->
 		<p class="mb-5 text-sm text-muted-foreground">
-			NASty uses a self-signed certificate by default. Enable Let's Encrypt for a trusted certificate
+			ATNAS uses a self-signed certificate by default. Enable Let's Encrypt for a trusted certificate
 			that browsers accept without warnings.
 		</p>
 
@@ -363,7 +363,7 @@
 					class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 					placeholder="admin@example.com"
 				/>
-				<span class="mt-1 block text-xs text-muted-foreground">Used for ACME account registration and recovery. NASty alerts separately before certificates expire.</span>
+				<span class="mt-1 block text-xs text-muted-foreground">Used for ACME account registration and recovery. ATNAS alerts separately before certificates expire.</span>
 			</div>
 
 			<div class="mb-4">
@@ -419,7 +419,7 @@
 						<span id="tls-dns-provider-error" class="mt-1 block text-xs text-destructive">{dnsProviderError}</span>
 					{/if}
 					<span class="mt-1 block text-xs text-muted-foreground">
-						The provider must be one of the plugins compiled into NASty's Caddy build (the dropdown lists all of them).
+						The provider must be one of the plugins compiled into ATNAS's Caddy build (the dropdown lists all of them).
 						Additional providers require a compiled Caddy plugin and compatible credential configuration. Open an issue to request support.
 					</span>
 				</div>
@@ -677,14 +677,14 @@
 		<p class="text-sm text-muted-foreground mb-3">
 			Caddy serves a self-signed certificate (issued by Caddy's internal CA) for direct-IP access and any
 			hostname that doesn't have a managed Let's Encrypt cert. Browsers don't trust this CA by default —
-			import this root certificate into your OS or browser trust store once and every NASty service signed
+			import this root certificate into your OS or browser trust store once and every ATNAS service signed
 			by it stops triggering security warnings on this machine.
 		</p>
 		<Button size="sm" variant="secondary" onclick={downloadCaRoot} disabled={downloadingCaRoot}>
 			{downloadingCaRoot ? 'Preparing…' : 'Download root certificate (.crt)'}
 		</Button>
 		<p class="mt-2 text-xs text-muted-foreground">
-			Each NASty box has its own CA root, so you'll need to import one per box. The downloaded file is the
+			Each ATNAS box has its own CA root, so you'll need to import one per box. The downloaded file is the
 			PEM-encoded root cert; import via your OS keychain (macOS), <code>certmgr</code> / Group Policy
 			(Windows), <code>update-ca-certificates</code> (Linux), or your browser's Authorities tab.
 		</p>

@@ -48,7 +48,7 @@
 		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_45%)]"></div>
 		<div class="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
 			<div>
-				<p class="mb-2 font-mono text-[0.65rem] uppercase tracking-[0.28em] text-blue-400">NASty launcher</p>
+				<p class="mb-2 font-mono text-[0.65rem] uppercase tracking-[0.28em] text-blue-400">ATNAS launcher</p>
 				<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">Where do you want to go?</h1>
 				<p class="mt-2 max-w-2xl text-sm text-muted-foreground">Open a category to browse its tools, or search every available page.</p>
 			</div>

@@ -621,7 +621,7 @@
 		// Auto-open create form with config preset from ?create=config
 		if (page.url.searchParams.get('create') === 'config' && isAdmin) {
 			showCreate = true;
-			newName = 'NASty System Recovery';
+			newName = 'ATNAS System Recovery';
 			newSources = recoverySources.map(source => source.path).join(', ');
 			newSchedule = '0 3 * * *';
 			selectedSources = new Set(recoverySources.map(source => source.path));

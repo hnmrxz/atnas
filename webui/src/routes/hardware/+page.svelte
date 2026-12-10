@@ -790,7 +790,7 @@
 			<CardContent class="py-8 text-center">
 				<p class="mb-1 font-medium">No IOMMU groups found</p>
 				<p class="text-sm text-muted-foreground">
-					IOMMU is likely off in BIOS. Enable VT-d (Intel) or AMD-Vi (AMD) and reboot. NASty's
+					IOMMU is likely off in BIOS. Enable VT-d (Intel) or AMD-Vi (AMD) and reboot. ATNAS's
 					kernel params already pass
 					<code class="font-mono">intel_iommu=on amd_iommu=on iommu=pt</code>.
 				</p>

@@ -883,7 +883,7 @@
 {#if filesystemsLoaded && filesystems.length === 0}
 	<Card class="mb-4 border-primary/30 bg-primary/5">
 		<CardContent class="flex flex-wrap items-center gap-6 py-6">
-			<div class="min-w-0 flex-1"><h2 class="text-lg font-bold">Get started with NASty</h2><p class="mt-1 text-sm text-muted-foreground">Create your first filesystem to start storing and sharing data.</p></div>
+			<div class="min-w-0 flex-1"><h2 class="text-lg font-bold">Get started with ATNAS</h2><p class="mt-1 text-sm text-muted-foreground">Create your first filesystem to start storing and sharing data.</p></div>
 			<Button onclick={() => goto('/filesystems?create')}>Create filesystem</Button>
 		</CardContent>
 	</Card>

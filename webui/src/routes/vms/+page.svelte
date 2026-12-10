@@ -1182,7 +1182,7 @@
 			</div>
 			<div class="mb-4 flex items-center gap-2">
 				<input id="vm-autostart" type="checkbox" bind:checked={newAutostart} class="rounded border-input" />
-				<Label for="vm-autostart">Auto-start on NASty boot</Label>
+				<Label for="vm-autostart">Auto-start on ATNAS boot</Label>
 			</div>
 			<div class="flex gap-2">
 				<Button size="sm" onclick={() => { if (!newName) { vmNameTried = true; return; } vmNameTried = false; wizardStep = 2; }}>Next: System →</Button>
@@ -1378,7 +1378,7 @@
 					{:else if networkState.config.bridges.length === 0}
 						<div class="mt-1 rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
 							<p class="font-medium mb-1">No bridges configured</p>
-							<p class="text-muted-foreground mb-2">VMs in bridge mode need an existing host bridge — NASty does not auto-create one. Create one here without leaving the wizard.</p>
+							<p class="text-muted-foreground mb-2">VMs in bridge mode need an existing host bridge — ATNAS does not auto-create one. Create one here without leaving the wizard.</p>
 							<Button size="sm" variant="secondary" onclick={() => { showInlineBridgeForm = true; }}>+ Create bridge</Button>
 						</div>
 					{:else}

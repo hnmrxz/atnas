@@ -6,7 +6,7 @@
 
 export class EngineUnavailableError extends Error {
 	constructor(status: number) {
-		super(`NASty engine isn't accepting requests yet (HTTP ${status}). Retry in a moment.`);
+		super(`ATNAS engine isn't accepting requests yet (HTTP ${status}). Retry in a moment.`);
 		this.name = 'EngineUnavailableError';
 	}
 }
@@ -42,7 +42,7 @@ export async function login(username: string, password: string): Promise<void> {
 	}
 	if (res.status >= 500) {
 		throw new Error(
-			`NASty engine unavailable (HTTP ${res.status}). The backend isn't responding — check 'systemctl status nasty-engine' on the box.`
+			`ATNAS engine unavailable (HTTP ${res.status}). The backend isn't responding — check 'systemctl status nasty-engine' on the box.`
 		);
 	}
 

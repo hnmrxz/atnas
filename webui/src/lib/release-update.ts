@@ -94,33 +94,33 @@ export function releaseUpdateDisplay(
 	requestState: ReleaseUpdateRequestState,
 ): ReleaseUpdateDisplay {
 	if (requestState === 'loading') {
-		return { kind: 'loading', label: 'checking', title: 'Checking for NASty updates.' };
+		return { kind: 'loading', label: 'checking', title: 'Checking for ATNAS updates.' };
 	}
 	if (requestState === 'failed') {
-		return { kind: 'failed', label: 'check failed', title: 'NASty update status could not be loaded.' };
+		return { kind: 'failed', label: 'check failed', title: 'ATNAS update status could not be loaded.' };
 	}
 	if (info?.error) {
-		return { kind: 'failed', label: 'check failed', title: `NASty update check failed: ${info.error}` };
+		return { kind: 'failed', label: 'check failed', title: `ATNAS update check failed: ${info.error}` };
 	}
 	if (info?.update_available === true) {
 		return {
 			kind: 'available',
 			label: 'update',
 			title: info.latest_version
-				? `NASty update ${info.latest_version} is available. Open the Update page.`
-				: 'A NASty update is available. Open the Update page.',
+				? `ATNAS update ${info.latest_version} is available. Open the Update page.`
+				: 'An ATNAS update is available. Open the Update page.',
 		};
 	}
 	if (info?.update_available === false) {
 		return {
 			kind: 'current',
 			label: 'current',
-			title: `NASty ${info.current_version} is current.`,
+			title: `ATNAS ${info.current_version} is current.`,
 		};
 	}
 	return {
 		kind: 'unknown',
 		label: 'unchecked',
-		title: 'NASty update status has not been checked.',
+		title: 'ATNAS update status has not been checked.',
 	};
 }

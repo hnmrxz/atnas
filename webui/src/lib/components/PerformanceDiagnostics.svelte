@@ -75,7 +75,7 @@
 		<p class="text-sm text-muted-foreground">Stage totals overlap with backend totals; do not add them together. A browser timeout does not cancel server work. Late responses are included when this browser receives them.</p>
 		<details bind:open={expanded}><summary class="cursor-pointer text-sm">Review complete report</summary><pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(preview, null, 2)}</pre></details>
 		<button class="rounded border px-3 py-2 text-sm" onclick={download}>Download reviewed JSON report</button>
-		<p class="text-sm text-muted-foreground">Nothing is sent to NASty developers. Attach this file yourself if you choose to share it. Browser history is lost on reload. Engine history survives restart only when reboot capture is enabled.</p>
+		<p class="text-sm text-muted-foreground">Nothing is sent to ATNAS developers. Attach this file yourself if you choose to share it. Browser history is lost on reload. Engine history survives restart only when reboot capture is enabled.</p>
 	{/if}
 </section>
 {/if}

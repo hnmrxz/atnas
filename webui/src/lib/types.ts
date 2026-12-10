@@ -59,7 +59,7 @@ export interface SystemInfo {
 	bcachefs_version: string;
 	bcachefs_commit: string | null;
 	bcachefs_pinned_ref: string | null;
-	/** bcachefs-tools ref this NASty build ships with; the top-bar chip
+	/** bcachefs-tools ref this ATNAS build ships with; the top-bar chip
 	 * offers to switch the operator's pin to this when they differ. */
 	bcachefs_recommended_ref: string | null;
 	bcachefs_is_custom: boolean;
@@ -1176,7 +1176,7 @@ export interface VersionInputInfo {
 // filesystems, restart protocols, restore VMs/apps, etc.). Each
 // phase runs under a wall-clock budget; failures are logged but
 // don't take the engine down. The WebUI polls /api/boot_status
-// during connect so it can show a "NASty is starting up" overlay
+// during connect so it can show a "ATNAS is starting up" overlay
 // before READY and a "something didn't come up cleanly" banner
 // after. See #299.
 export type BootPhaseState = 'pending' | 'running' | 'ok' | 'failed';
@@ -1783,7 +1783,7 @@ export interface NotificationChannel {
 	/** Optional HMAC-SHA256 signing key. When set, every webhook POST
 	 * carries an `X-NASty-Signature: sha256=<hex>` header. Receivers
 	 * verify by recomputing HMAC-SHA256 of the raw body with the same
-	 * key — proves the request actually came from NASty. */
+	 * key — proves the request actually came from ATNAS. */
 	secret?: string;
 	// ntfy
 	server_url?: string;
@@ -1906,7 +1906,7 @@ export interface PruneResult {
 	space_reclaimed_bytes: number;
 }
 
-/** A compose stack's NASty-managed startup config (#437). */
+/** A compose stack's ATNAS-managed startup config (#437). */
 export interface ComposeStartupEntry {
 	name: string;
 	managed: boolean;
@@ -1932,7 +1932,7 @@ export interface App {
 	 * apps list shows a "Direct port only" badge with this as a tooltip
 	 * and hides the "Open" link. */
 	proxy_disabled_reason?: string | null;
-	/** NASty-managed Docker network the app is attached to, if any. */
+	/** ATNAS-managed Docker network the app is attached to, if any. */
 	network?: string | null;
 	/** The app's IP on that network, when known (LAN-IP apps). */
 	network_ip?: string | null;
@@ -1998,7 +1998,7 @@ export interface RegistryCredential {
 	has_secret: boolean;
 }
 
-/** A NASty-managed Docker network spec (apps.networks.create payload). */
+/** An ATNAS-managed Docker network spec (apps.networks.create payload). */
 export interface ManagedNetwork {
 	name: string;
 	driver: string; // "bridge" | "macvlan" | "ipvlan"

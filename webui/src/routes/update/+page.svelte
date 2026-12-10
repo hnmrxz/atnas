@@ -91,7 +91,7 @@
 	let startingDevUpgrade = $state(false);
 	let taggedReleaseBanner: TaggedReleaseBannerState = $state({ kind: 'loading' });
 	let versionRows: VersionRow[] = $state([]);
-	/** bcachefs-tools ref this NASty build ships with (system.info). When
+	/** bcachefs-tools ref this ATNAS build ships with (system.info). When
 	 * it differs from the pinned bcachefs row, we offer a one-click sync. */
 	let recommendedBcachefs = $state<string | null>(null);
 	let syncingBcachefs = $state(false);
@@ -428,7 +428,7 @@
 	}
 
 	// Offer a one-click bcachefs sync when the operator's pinned ref
-	// differs from the ref this NASty build ships with (#457-adjacent).
+	// differs from the ref this ATNAS build ships with (#457-adjacent).
 	const bcachefsRow = $derived(versionRows.find((r) => r.name === 'bcachefs-tools'));
 	const bcachefsSyncAvailable = $derived(
 		!!recommendedBcachefs &&
@@ -443,7 +443,7 @@
 		if (
 			!(await confirm(
 				`Switch bcachefs to ${recommendedBcachefs}?`,
-				`This re-pins bcachefs-tools to ${recommendedBcachefs} — the version bundled with this NASty release — and rebuilds immediately. You may need to reboot afterward to load the new kernel module.`,
+				`This re-pins bcachefs-tools to ${recommendedBcachefs} — the version bundled with this ATNAS release — and rebuilds immediately. You may need to reboot afterward to load the new kernel module.`,
 				{ confirmLabel: 'Switch', cancelLabel: 'Cancel' }
 			))
 		)
@@ -841,7 +841,7 @@
 										{/if}
 										{#if bcachefsSyncAvailable}
 											<Button size="sm" variant="secondary" onclick={syncBcachefsToBundled} disabled={syncingBcachefs || status?.state === 'running'}
-												title="Your bcachefs pin differs from the version bundled with this NASty release. Re-pin to it and rebuild.">
+												title="Your bcachefs pin differs from the version bundled with this ATNAS release. Re-pin to it and rebuild.">
 												{syncingBcachefs ? 'Switching...' : `Sync bcachefs → ${recommendedBcachefs}`}
 											</Button>
 										{/if}
@@ -1119,7 +1119,7 @@
 								<tr class="border-b border-border text-left text-xs text-muted-foreground">
 									<th class="pb-2 pr-4">#</th>
 									<th class="pb-2 pr-4">Date</th>
-									<th class="pb-2 pr-4">NASty</th>
+									<th class="pb-2 pr-4">ATNAS</th>
 									<th class="pb-2 pr-4">Kernel</th>
 									<th class="pb-2 pr-4">Status</th>
 									<th class="pb-2 pr-4">Label</th>
