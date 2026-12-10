@@ -410,7 +410,47 @@ fn collection_for_method(method: &str) -> Option<&'static str> {
     }
 }
 
+/// Hard upper bound on the byte length of an audit detail.
+///
+/// The audit log is append-only (only logrotate trims it), so a caller must not
+/// be able to inflate it by posting a huge parameter blob. 200 bytes fits a
+/// handful of `key=value` pairs, which is all an auditor needs.
+const AUDIT_DETAIL_MAX_BYTES: usize = 200;
+
+/// Appended to a detail that hit [`AUDIT_DETAIL_MAX_BYTES`], so a reader can
+/// tell a genuinely short request from a truncated one.
+const AUDIT_DETAIL_TRUNCATED: &str = "...[truncated]";
+
+/// Replacement for a parameter value that is credential material.
+const AUDIT_DETAIL_REDACTED: &str = "<redacted>";
+
+/// Fragments that mark a parameter name as credential material. Matched
+/// case-insensitively as substrings, so `password`, `new_password`,
+/// `client_secret`, `api_token`, `public_key` and `passphrase` all redact.
+const AUDIT_DETAIL_SECRET_FRAGMENTS: [&str; 6] = [
+    "password",
+    "secret",
+    "token",
+    "key",
+    "credential",
+    "passphrase",
+];
+
 /// Extract a human-readable summary from mutation params for audit logging.
+///
+/// Operations whose params carry one obvious identifier (a subvolume name, a
+/// filesystem, a path, ...) record just that identifier — that is what the
+/// existing events rely on. Everything else used to record an empty detail, so
+/// `system.network.update`, `system.firewall.custom.add/remove`,
+/// `system.settings.update` and friends left an audit line saying *that*
+/// something changed but not *what*. Those fall back to
+/// [`audit_param_summary`].
+///
+/// Known limit of the identifier fast-path: a method that carries both an
+/// identifier and the parameter naming the change (e.g. `fs.device.set_state`
+/// with `filesystem` + `state`) still records only the identifier. Capturing
+/// that needs a per-method field projection, which is a separate change from
+/// this generic fallback.
 fn audit_detail(request: &Request) -> String {
     let params = match request.params.as_ref() {
         Some(p) => p,
@@ -428,13 +468,13 @@ fn audit_detail(request: &Request) -> String {
         "host_path",
     ] {
         if let Some(val) = params.get(key).and_then(|v| v.as_str()) {
-            return val.to_string();
+            return truncate_audit_detail(val.to_string());
         }
     }
 
     // For device operations, show the device
     if let Some(val) = params.get("device").and_then(|v| v.as_str()) {
-        return val.to_string();
+        return truncate_audit_detail(val.to_string());
     }
 
     // SSH key material is credential material: record a fingerprint so the log
@@ -445,7 +485,103 @@ fn audit_detail(request: &Request) -> String {
         return format!("key_sha256:{}", short_sha256_hex(val));
     }
 
-    String::new()
+    // R4: no single identifier to project, so summarize the params instead of
+    // recording nothing.
+    audit_param_summary(params)
+}
+
+/// Compact, deterministic summary of every parameter in a mutation request.
+///
+/// Pairs are sorted by name, credential material is redacted, and the result is
+/// capped at [`AUDIT_DETAIL_MAX_BYTES`]. Returns an empty string when there is
+/// nothing to say (`params` absent, not an object, or an empty object), which
+/// preserves the previous "no meaningful detail" behaviour for those calls.
+fn audit_param_summary(params: &serde_json::Value) -> String {
+    let map = match params.as_object() {
+        Some(map) => map,
+        None => return String::new(),
+    };
+
+    let mut pairs: Vec<(String, String)> = map
+        .iter()
+        .map(|(key, value)| {
+            let rendered = if audit_key_is_secret(key) {
+                AUDIT_DETAIL_REDACTED.to_string()
+            } else {
+                audit_value_summary(value)
+            };
+            (key.clone(), rendered)
+        })
+        .collect();
+    // serde_json's default map is a BTreeMap, but sorting explicitly keeps the
+    // ordering independent of that (i.e. also correct if `preserve_order` is
+    // ever enabled) and guarantees identical requests produce identical lines.
+    pairs.sort_by(|left, right| left.0.cmp(&right.0));
+
+    let summary = pairs
+        .iter()
+        .map(|(key, rendered)| format!("{key}={rendered}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    truncate_audit_detail(summary)
+}
+
+/// Render one parameter value for the summary: plain strings stay unquoted,
+/// structured values go through [`sanitize_audit_json`] so nested secrets are
+/// redacted too.
+fn audit_value_summary(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => sanitize_audit_json(other).to_string(),
+    }
+}
+
+/// Recursively redact credential keys inside a structured value, so a nested
+/// `{"password": "..."}` cannot slip past the top-level key check.
+fn sanitize_audit_json(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => serde_json::Value::Object(
+            map.iter()
+                .map(|(key, inner)| {
+                    let rendered = if audit_key_is_secret(key) {
+                        serde_json::Value::String(AUDIT_DETAIL_REDACTED.to_string())
+                    } else {
+                        sanitize_audit_json(inner)
+                    };
+                    (key.clone(), rendered)
+                })
+                .collect(),
+        ),
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(sanitize_audit_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// Whether a parameter name looks like credential material. Over-redaction is
+/// intentional: a missing secret in the log is harmless, a leaked one is not.
+fn audit_key_is_secret(key: &str) -> bool {
+    let lowered = key.to_ascii_lowercase();
+    AUDIT_DETAIL_SECRET_FRAGMENTS
+        .iter()
+        .any(|fragment| lowered.contains(fragment))
+}
+
+/// Cap `text` at [`AUDIT_DETAIL_MAX_BYTES`], cutting on a UTF-8 boundary and
+/// appending an explicit marker.
+fn truncate_audit_detail(mut text: String) -> String {
+    if text.len() <= AUDIT_DETAIL_MAX_BYTES {
+        return text;
+    }
+    let keep = AUDIT_DETAIL_MAX_BYTES - AUDIT_DETAIL_TRUNCATED.len();
+    let cut = (0..=keep)
+        .rev()
+        .find(|&index| text.is_char_boundary(index))
+        .unwrap_or(0);
+    text.truncate(cut);
+    text.push_str(AUDIT_DETAIL_TRUNCATED);
+    text
 }
 
 /// First 16 hex characters of the SHA-256 of `value`, matching the `sha256:`
@@ -2120,10 +2256,11 @@ pub(super) async fn read_bcachefs_error_count(uuid: &str) -> (u64, bool) {
 #[cfg(test)]
 mod tests {
     use super::{
-        AlertCoverage, ReconcileProgress, ReconcileProgressSample, audit_detail,
-        clear_reconcile_tracker, collection_for_method, configured_apps_storage_role,
-        is_operator_allowed, is_read_only, is_universally_allowed, is_user_allowed,
-        reconcile_progress, reconcile_stall_check_at, runs_concurrently,
+        AUDIT_DETAIL_MAX_BYTES, AUDIT_DETAIL_REDACTED, AUDIT_DETAIL_TRUNCATED, AlertCoverage,
+        ReconcileProgress, ReconcileProgressSample, audit_detail, clear_reconcile_tracker,
+        collection_for_method, configured_apps_storage_role, is_operator_allowed, is_read_only,
+        is_universally_allowed, is_user_allowed, reconcile_progress, reconcile_stall_check_at,
+        runs_concurrently,
     };
 
     #[test]
@@ -2172,6 +2309,254 @@ mod tests {
             id: serde_json::json!(1),
         };
         assert_eq!(audit_detail(&req), "tank");
+    }
+
+    /// A request shaped the way the router receives it off the wire.
+    fn audit_request(method: &str, params: serde_json::Value) -> nasty_common::Request {
+        serde_json::from_value(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": method,
+            "params": params,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn mutation_audit_contains_change_summary() {
+        // R4 (A0.5-4): these methods change host state but carry no single
+        // identifier, so their audit detail used to be "". Now they summarize
+        // the params instead: sorted by key, compact, deterministic.
+        let cases = [
+            (
+                "system.network.update",
+                serde_json::json!({
+                    "iface": "eth0", "dhcp": true, "mtu": 9000, "dns": ["1.1.1.1"]
+                }),
+                "dhcp=true,dns=[\"1.1.1.1\"],iface=eth0,mtu=9000",
+            ),
+            (
+                "system.firewall.custom.add",
+                serde_json::json!({
+                    "label": "web", "transport": "tcp", "from": 80, "to": 80,
+                    "source": "10.0.0.0/8", "enabled": true
+                }),
+                "enabled=true,from=80,label=web,source=10.0.0.0/8,to=80,transport=tcp",
+            ),
+            (
+                "system.settings.update",
+                serde_json::json!({
+                    "hostname": "nas", "smb": { "workgroup": "HOME", "enabled": true }
+                }),
+                // Structured values are re-serialized with sorted keys.
+                "hostname=nas,smb={\"enabled\":true,\"workgroup\":\"HOME\"}",
+            ),
+        ];
+        for (method, params, expected) in cases {
+            let detail = audit_detail(&audit_request(method, params.clone()));
+            assert_eq!(detail, expected, "unexpected summary for {method}");
+            // Identical requests must produce byte-identical lines.
+            assert_eq!(audit_detail(&audit_request(method, params)), detail);
+        }
+    }
+
+    #[test]
+    fn audit_summary_order_ignores_request_key_order() {
+        let first = audit_detail(&audit_request(
+            "system.network.update",
+            serde_json::json!({ "iface": "eth0", "mtu": 9000 }),
+        ));
+        let second = audit_detail(&audit_request(
+            "system.network.update",
+            serde_json::json!({ "mtu": 9000, "iface": "eth0" }),
+        ));
+        assert_eq!(first, second);
+        assert_eq!(first, "iface=eth0,mtu=9000");
+    }
+
+    #[test]
+    fn audit_detail_redacts_secret_parameters() {
+        let secrets = [
+            ("password", "hunter2"),
+            ("new_password", "hunter2-new"),
+            ("token", "tok_live_123"),
+            ("client_secret", "cs_abc"),
+            ("passphrase", "correct horse battery staple"),
+            ("api_key", "sk_live_xyz"),
+        ];
+        for (key, secret) in secrets {
+            let mut params = serde_json::Map::new();
+            params.insert(key.to_string(), serde_json::json!(secret));
+            params.insert("hostname".to_string(), serde_json::json!("nas"));
+            let detail = audit_detail(&audit_request(
+                "system.settings.update",
+                serde_json::Value::Object(params),
+            ));
+            assert!(
+                detail.contains(&format!("{key}={AUDIT_DETAIL_REDACTED}")),
+                "{key} was not redacted: {detail:?}"
+            );
+            assert!(
+                !detail.contains(secret),
+                "the literal secret for {key} leaked: {detail:?}"
+            );
+        }
+
+        // Several sensitive keys at once, plus a nested object: everything
+        // redacts, and the summary stays sorted by key.
+        let detail = audit_detail(&audit_request(
+            "system.settings.update",
+            serde_json::json!({
+                "password": "hunter2",
+                "token": "tok_live_123",
+                "client_secret": "cs_abc",
+                "passphrase": "correct horse",
+                "label": "web",
+                "smb": { "password": "nested-secret", "user": "u" },
+            }),
+        ));
+        assert_eq!(
+            detail,
+            format!(
+                "client_secret={REDACTED},label=web,passphrase={REDACTED},password={REDACTED},\
+                 smb={{\"password\":\"{REDACTED}\",\"user\":\"u\"}},token={REDACTED}",
+                REDACTED = AUDIT_DETAIL_REDACTED
+            )
+        );
+        for secret in [
+            "hunter2",
+            "tok_live_123",
+            "cs_abc",
+            "correct horse",
+            "nested-secret",
+        ] {
+            assert!(
+                !detail.contains(secret),
+                "secret {secret:?} leaked: {detail:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn audit_detail_keeps_key_fingerprint_with_sibling_params() {
+        // R1b must survive R4: the generic summary must not turn the `key`
+        // fingerprint back into raw key material.
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyMaterial operator@laptop";
+        let detail = audit_detail(&audit_request(
+            "system.ssh.add_key",
+            serde_json::json!({ "key": key, "comment": "laptop" }),
+        ));
+        assert!(detail.starts_with("key_sha256:"), "{detail:?}");
+        assert_eq!(detail.len(), "key_sha256:".len() + 16);
+        assert!(!detail.contains("AAAAC3NzaC1lZDI1NTE5"), "{detail:?}");
+        assert!(!detail.contains("operator@laptop"), "{detail:?}");
+        assert!(!detail.contains("comment"), "{detail:?}");
+    }
+
+    #[test]
+    fn audit_detail_identifier_fields_are_unchanged() {
+        // The summary must not fire when one identifier answers "what changed":
+        // these shapes are what existing audit events rely on.
+        let cases = [
+            (
+                "system.network.update",
+                serde_json::json!({ "name": "eth0", "mtu": 9000 }),
+                "eth0",
+            ),
+            (
+                "fs.device.remove",
+                serde_json::json!({ "filesystem": "tank", "device": "/dev/sdb" }),
+                "tank",
+            ),
+            (
+                "apps.fix_volume_perms",
+                serde_json::json!({ "host_path": "/appdata/example", "uid": 1000, "gid": 1000 }),
+                "/appdata/example",
+            ),
+            (
+                "subvolume.delete",
+                serde_json::json!({ "path": "/fs/tank/data" }),
+                "/fs/tank/data",
+            ),
+        ];
+        for (method, params, expected) in cases {
+            assert_eq!(
+                audit_detail(&audit_request(method, params)),
+                expected,
+                "method {method}"
+            );
+        }
+    }
+
+    #[test]
+    fn audit_detail_truncates_oversized_params() {
+        // A caller must not be able to inflate the audit log with a huge blob.
+        let detail = audit_detail(&audit_request(
+            "system.firewall.custom.add",
+            serde_json::json!({ "label": "web", "payload": "x".repeat(10_000) }),
+        ));
+        assert!(detail.starts_with("label=web,payload="), "{detail:?}");
+        assert!(detail.ends_with(AUDIT_DETAIL_TRUNCATED), "{detail:?}");
+        assert!(
+            detail.len() <= AUDIT_DETAIL_MAX_BYTES,
+            "{} bytes",
+            detail.len()
+        );
+
+        // Truncation must cut on a UTF-8 boundary, not mid-codepoint. With a
+        // 5-byte prefix and 2-byte characters the cap does not land on a
+        // boundary, so this exercises the backtracking path.
+        let detail = audit_detail(&audit_request(
+            "system.settings.update",
+            serde_json::json!({ "note": "é".repeat(500) }),
+        ));
+        assert!(detail.ends_with(AUDIT_DETAIL_TRUNCATED), "{detail:?}");
+        assert!(
+            detail.len() <= AUDIT_DETAIL_MAX_BYTES,
+            "{} bytes",
+            detail.len()
+        );
+        let body = detail
+            .strip_suffix(AUDIT_DETAIL_TRUNCATED)
+            .expect("truncation marker");
+        assert!(body.starts_with("note=é"), "{body:?}");
+        assert!(
+            body.trim_start_matches("note=").chars().all(|c| c == 'é'),
+            "cut inside a multi-byte character: {body:?}"
+        );
+
+        // The identifier fast-path is bounded too: a huge `name` is also a huge
+        // param blob.
+        let detail = audit_detail(&audit_request(
+            "system.network.update",
+            serde_json::json!({ "name": "n".repeat(10_000) }),
+        ));
+        assert!(
+            detail.len() <= AUDIT_DETAIL_MAX_BYTES,
+            "{} bytes",
+            detail.len()
+        );
+        assert!(detail.ends_with(AUDIT_DETAIL_TRUNCATED), "{detail:?}");
+    }
+
+    #[test]
+    fn audit_detail_stays_empty_when_nothing_meaningful_changed() {
+        for params in [
+            serde_json::json!({}),
+            serde_json::json!(["not", "an", "object"]),
+        ] {
+            assert_eq!(
+                audit_detail(&audit_request("system.settings.update", params)),
+                ""
+            );
+        }
+        let no_params = nasty_common::Request {
+            jsonrpc: "2.0".into(),
+            method: "system.settings.update".into(),
+            params: None,
+            id: serde_json::json!(1),
+        };
+        assert_eq!(audit_detail(&no_params), "");
     }
 
     #[test]
