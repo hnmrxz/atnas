@@ -44,6 +44,11 @@ export const en: Catalog = {
 	'nav.menu': 'Launcher',
 	'nav.portal': 'Files Portal',
 
+	// ── top-bar menus (accessible names; the panels are labelled by their trigger) ──
+	'menu.help': 'Help & Community',
+	'menu.account': 'Account menu for {user}',
+	'menu.power': 'Power menu',
+
 	// ── common actions ──
 	// ── persistent shell banners (shown on every page) ──
 	'banner.sshPasswordAuth': 'SSH password authentication is enabled — disable it for better security.',
@@ -135,6 +140,11 @@ export const zhCN: Catalog = {
 	'nav.licenses': '许可',
 	'nav.menu': '启动器',
 	'nav.portal': '文件门户',
+
+	// ── top-bar menus (accessible names; the panels are labelled by their trigger) ──
+	'menu.help': '帮助与社区',
+	'menu.account': '{user} 的账号菜单',
+	'menu.power': '电源菜单',
 
 	// ── common actions ──
 	// ── persistent shell banners (shown on every page) ──

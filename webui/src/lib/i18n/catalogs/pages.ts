@@ -376,6 +376,19 @@ export const en: Catalog = {
 	'files.showHidden': 'Show hidden',
 	'files.folderName': 'Folder name',
 
+	// ── files › drag and drop (#16) ──
+	'files.drop.listAria': 'File list',
+	'files.drop.uploadHere': 'Drop files to upload to {path}',
+	'files.drop.moveHere': 'Drop to move into {folder}',
+	'files.drop.hint': 'or drag files here',
+	'files.drop.queueTitle': 'Upload queue ({count})',
+	'files.drop.busy': 'An upload is already in progress',
+	'files.drop.stateQueued': 'Queued',
+	'files.drop.stateUploading': 'Uploading',
+	'files.drop.stateDone': 'Done',
+	'files.drop.stateFailed': 'Failed',
+	'files.drop.stateSkipped': 'Skipped',
+
 	// ── files › read-only snapshot banner ──
 	'files.snapshot.lead': "You're viewing a ",
 	'files.snapshot.badge': 'read-only snapshot',
@@ -911,6 +924,19 @@ export const zhCN: Catalog = {
 	'files.newFolder': '新建文件夹',
 	'files.showHidden': '显示隐藏项',
 	'files.folderName': '文件夹名称',
+
+	// ── files › drag and drop (#16) ──
+	'files.drop.listAria': '文件列表',
+	'files.drop.uploadHere': '松开即可上传到 {path}',
+	'files.drop.moveHere': '松开即可移动到 {folder}',
+	'files.drop.hint': '或将文件拖到此处',
+	'files.drop.queueTitle': '上传队列（{count} 项）',
+	'files.drop.busy': '已有上传任务正在进行',
+	'files.drop.stateQueued': '排队中',
+	'files.drop.stateUploading': '正在上传',
+	'files.drop.stateDone': '已完成',
+	'files.drop.stateFailed': '失败',
+	'files.drop.stateSkipped': '已跳过',
 
 	// ── files › read-only snapshot banner ──
 	'files.snapshot.lead': '您正在查看',

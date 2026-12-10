@@ -543,6 +543,35 @@ describe('listenAddressOptions', () => {
 		);
 		expect(opts.map((o) => o.addr)).toEqual(['0.0.0.0', '::', '10.0.0.5', 'fd00::1']);
 	});
+
+	it('translates only the label once zh-CN is selected', () => {
+		// The picker renders these labels inside an already-translated form, so an
+		// English dropdown next to Chinese fields was the last visible gap. Shape,
+		// order, and every non-label field must stay identical: `key` is the
+		// <option value=...> and `addr` is what gets sent to the engine.
+		i18n.set('zh-CN');
+		const opts = listenAddressOptions(
+			[iface('eth0', ['10.0.0.5/24'], ['fd00::1/64'])],
+			true,
+		);
+		expect(opts.map((o) => o.label)).toEqual([
+			'所有 IPv4 接口（0.0.0.0）',
+			'所有 IPv6 接口（::）',
+			'eth0 — 10.0.0.5',
+			'eth0 — fd00::1',
+		]);
+		expect(opts.map((o) => o.key)).toEqual([
+			'wild:0.0.0.0',
+			'wild:::',
+			'if:eth0:v4:10.0.0.5',
+			'if:eth0:v6:fd00::1',
+		]);
+		expect(opts.map((o) => o.addr)).toEqual(['0.0.0.0', '::', '10.0.0.5', 'fd00::1']);
+		expect(opts.map((o) => o.family)).toEqual(['ipv4', 'ipv6', 'ipv4', 'ipv6']);
+		// The label is resolved per call, not frozen at import time.
+		i18n.set('en');
+		expect(listenAddressOptions([], true)[0].label).toBe('All IPv4 interfaces (0.0.0.0)');
+	});
 });
 
 describe('validation messages follow the selected locale', () => {

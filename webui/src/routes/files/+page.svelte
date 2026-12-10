@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import { getClient } from '$lib/client';
@@ -14,6 +14,16 @@
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import MediaPreview from '$lib/components/MediaPreview.svelte';
+	import {
+		ENTRY_DRAG_TYPE,
+		dragIntent,
+		dropZoneDragOver,
+		entryNamesFromDrag,
+		filesFromDataTransfer,
+		isFileDrag,
+		runSequentialUploads,
+		type UploadState
+	} from '$lib/files-dnd';
 
 	interface FileEntry {
 		name: string;
@@ -127,6 +137,23 @@
 	let uploading = $state(false);
 	let uploadProgress = $state(0);
 	let uploadName = $state('');
+
+	// Drag-and-drop (#16). The rules live in $lib/files-dnd so they are unit
+	// testable; this component only turns drag events into calls to them.
+	let dropZoneVisible = $state(false);
+	let draggedEntryNames: string[] | null = $state<string[] | null>(null);
+	let folderDropTarget = $state<string | null>(null);
+	let dndBusy = $state(false);
+	let dndQueue: DndUploadItem[] = $state([]);
+	let nextQueueId = 0;
+
+	interface DndUploadItem {
+		id: number;
+		name: string;
+		state: UploadState;
+		percent: number;
+		error?: string;
+	}
 
 	class FileUploadError extends Error {
 		status: number;
@@ -473,7 +500,17 @@
 				if (isAdmin) loadExternalDrives();
 			})
 			.catch(() => { canCreateGuestShares = false; });
-		return () => clearTimeout(copyJobsTimer);
+		// Suppress the browser's "navigate to the dropped file" default outside
+		// the listing while this page is mounted (see onDocumentDragOver).
+		document.addEventListener('dragover', onDocumentDragOver);
+		document.addEventListener('drop', onDocumentDrop);
+		document.addEventListener('dragend', resetDragState);
+		return () => {
+			clearTimeout(copyJobsTimer);
+			document.removeEventListener('dragover', onDocumentDragOver);
+			document.removeEventListener('drop', onDocumentDrop);
+			document.removeEventListener('dragend', resetDragState);
+		};
 	});
 
 	// External drives (#1080) mount read-only and browse as `@external/<name>`.
@@ -618,6 +655,14 @@
 	// True for top-level dirs (filesystems) — don't allow deleting them here
 	const isRoot = $derived(currentPath.split('/').filter(Boolean).length === 0);
 
+	// A dropped file may only be accepted where the Upload button is offered:
+	// not at the filesystem root (nothing to write into) and not on a read-only
+	// external drive.
+	const canDropFiles = $derived(!isRoot && !inExternal);
+	// Rows are draggable only where Move is offered (the same guards the Move
+	// button uses: snapshots and external drives are read-only).
+	const canMoveEntries = $derived(!isRoot && !inExternal && !inSnapshot);
+
 	function triggerUpload() {
 		const input = document.createElement('input');
 		input.type = 'file';
@@ -632,8 +677,16 @@
 		input.click();
 	}
 
-	function sendUpload(file: globalThis.File, path: string, overwrite: boolean): Promise<void> {
-		uploadProgress = 0;
+	function sendUpload(
+		file: globalThis.File,
+		path: string,
+		overwrite: boolean,
+		onProgress?: (percent: number) => void,
+	): Promise<void> {
+		// The button path reports into the single progress bar; the drag queue
+		// reports into its own per-file row instead.
+		const report = onProgress ?? ((percent: number) => { uploadProgress = percent; });
+		report(0);
 		const form = new FormData();
 		form.append('file', file);
 		const query = new URLSearchParams({ path });
@@ -644,7 +697,7 @@
 			xhr.open('POST', `/api/files/upload?${query}`);
 			// Cookie auth — XHR sends same-origin cookies automatically.
 			xhr.upload.onprogress = (e) => {
-				if (e.lengthComputable) uploadProgress = Math.round((e.loaded / e.total) * 100);
+				if (e.lengthComputable) report(Math.round((e.loaded / e.total) * 100));
 			};
 			xhr.onload = () => {
 				if (xhr.status >= 200 && xhr.status < 300) {
@@ -667,23 +720,39 @@
 		});
 	}
 
+	/**
+	 * Upload one file, asking before overwriting. Resolves `false` when the
+	 * operator kept the existing file; throws on every other failure so the drag
+	 * queue can attribute the error to that file (the button path alerts, as
+	 * before). This is the single upload helper both paths share.
+	 */
+	async function putFile(
+		file: globalThis.File,
+		uploadPath: string,
+		onProgress?: (percent: number) => void,
+	): Promise<boolean> {
+		try {
+			await sendUpload(file, uploadPath, false, onProgress);
+			return true;
+		} catch (e) {
+			if (!(e instanceof FileUploadError) || e.status !== 409 || !e.overwriteAllowed) throw e;
+			const approved = await confirm(
+				i18n.t('files.confirm.overwriteTitle', { name: file.name }),
+				i18n.t('files.confirm.overwriteBody'),
+				{ confirmLabel: i18n.t('files.confirm.overwriteAction'), cancelLabel: i18n.t('files.confirm.keepExisting') },
+			);
+			if (!approved) return false;
+			await sendUpload(file, uploadPath, true, onProgress);
+			return true;
+		}
+	}
+
 	async function uploadFile(file: globalThis.File, uploadPath: string) {
 		uploading = true;
 		uploadName = file.name;
 
 		try {
-			try {
-				await sendUpload(file, uploadPath, false);
-			} catch (e) {
-				if (!(e instanceof FileUploadError) || e.status !== 409 || !e.overwriteAllowed) throw e;
-				const approved = await confirm(
-					i18n.t('files.confirm.overwriteTitle', { name: file.name }),
-					i18n.t('files.confirm.overwriteBody'),
-					{ confirmLabel: i18n.t('files.confirm.overwriteAction'), cancelLabel: i18n.t('files.confirm.keepExisting') },
-				);
-				if (!approved) return;
-				await sendUpload(file, uploadPath, true);
-			}
+			await putFile(file, uploadPath, (percent) => { uploadProgress = percent; });
 		} catch (e: unknown) {
 			alert(e instanceof Error ? e.message : i18n.t('files.err.uploadFailed'));
 		} finally {
@@ -692,6 +761,185 @@
 			uploadName = '';
 			await browse(currentPath);
 		}
+	}
+
+	// ── Drag and drop (#16) ──────────────────────────────────────────────
+	function resetDragState() {
+		dropZoneVisible = false;
+		draggedEntryNames = null;
+		folderDropTarget = null;
+	}
+
+	function onListDragOver(e: DragEvent) {
+		const verdict = dropZoneDragOver(e.dataTransfer?.types, canDropFiles);
+		// Nothing recognised (text, link, image): leave the browser's own
+		// behaviour alone — no preventDefault, no drop zone.
+		if (!verdict.handled) return;
+		e.preventDefault();
+		if (verdict.intent === 'upload') {
+			if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+			dropZoneVisible = verdict.showZone;
+		} else if (e.dataTransfer) {
+			e.dataTransfer.dropEffect = 'move';
+		}
+	}
+
+	function onListDragLeave(e: DragEvent) {
+		const entered = e.relatedTarget as Node | null;
+		// relatedTarget is the element being entered. Staying inside the listing
+		// (moving over a row or cell) must not flicker the zone off.
+		if (!entered || !(e.currentTarget as Element).contains(entered)) dropZoneVisible = false;
+	}
+
+	async function onListDrop(e: DragEvent) {
+		const intent = dragIntent(e.dataTransfer?.types);
+		if (intent === 'ignore') return;
+		e.preventDefault();
+		// Keep the document-level fallback from also running: this drop is ours.
+		e.stopPropagation();
+		const droppedOn = folderDropTarget;
+		const names = draggedEntryNames ?? entryNamesFromDrag(e.dataTransfer);
+		resetDragState();
+		if (intent === 'move') {
+			if (droppedOn) await moveDraggedInto(droppedOn, names);
+			return;
+		}
+		if (!canDropFiles) return;
+		// Snapshot synchronously: DataTransfer.files is only guaranteed to be
+		// readable during the drop event, and the queue is async from here on.
+		const files = filesFromDataTransfer<globalThis.File>(e.dataTransfer);
+		if (files.length > 0) await enqueueUploads(files);
+	}
+
+	function onRowDragStart(e: DragEvent, entry: FileEntry) {
+		if (!canMoveEntries) return;
+		// A download link in the row is natively draggable and its dragstart
+		// bubbles here. Dragging a link out of the page must stay a link drag,
+		// not turn into a file move.
+		const origin = e.target;
+		if (origin instanceof Element && origin.closest('a')) return;
+		// Likewise, a drag that begins with text selected is a text drag, not a
+		// file move — leave it alone (it will simply be ignored by the drop
+		// zone, which only accepts file/entry drags).
+		const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+		if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+		// Dragging one of several selected rows moves the whole selection.
+		const names = selected.has(entry.name)
+			? selectedEntries().map((item) => item.name)
+			: [entry.name];
+		draggedEntryNames = names;
+		dropZoneVisible = false;
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData(ENTRY_DRAG_TYPE, JSON.stringify(names));
+		}
+	}
+
+	function onRowDragOver(e: DragEvent, entry: FileEntry) {
+		if (dragIntent(e.dataTransfer?.types) !== 'move' || !entry.is_dir) return;
+		e.preventDefault();
+		// The folder row owns this drop; the listing handler must not turn it
+		// into an upload.
+		e.stopPropagation();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+		folderDropTarget = entry.name;
+	}
+
+	function onRowDragLeave(e: DragEvent, entry: FileEntry) {
+		const entered = e.relatedTarget as Node | null;
+		if (entered && (e.currentTarget as Element).contains(entered)) return;
+		if (folderDropTarget === entry.name) folderDropTarget = null;
+	}
+
+	async function onRowDrop(e: DragEvent, entry: FileEntry) {
+		if (dragIntent(e.dataTransfer?.types) !== 'move' || !entry.is_dir) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const names = draggedEntryNames ?? entryNamesFromDrag(e.dataTransfer);
+		resetDragState();
+		await moveDraggedInto(entry.name, names);
+	}
+
+	/**
+	 * Drag-to-move reuses the existing move path (`/api/files/rename` via
+	 * runMove) — no second transport is introduced. Dropping a folder on itself
+	 * is filtered out; a folder dropped on its own descendant is left to the
+	 * server to reject, exactly like the Move-to… picker.
+	 */
+	async function moveDraggedInto(folder: string, names: string[]) {
+		const items = names
+			.filter((name) => name !== folder)
+			.map((name) => ({
+				name,
+				from: currentPath ? `${currentPath}/${name}` : name,
+				to: currentPath ? `${currentPath}/${folder}/${name}` : `${folder}/${name}`,
+			}));
+		if (items.length === 0) return;
+		await runMove(items);
+		clearSelection();
+		await browse(currentPath);
+	}
+
+	async function enqueueUploads(files: globalThis.File[]) {
+		if (uploading || dndBusy) {
+			toastError(i18n.t('files.drop.busy'));
+			return;
+		}
+		const targetPath = currentPath;
+		const base = nextQueueId;
+		nextQueueId += files.length;
+		dndQueue = files.map((file, index) => ({
+			id: base + index,
+			name: file.name,
+			state: 'queued' as const,
+			percent: 0,
+		}));
+		dndBusy = true;
+		try {
+			await runSequentialUploads(
+				files,
+				(file, index) =>
+					putFile(file, targetPath, (percent) => {
+						dndQueue = dndQueue.map((item, i) => (i === index ? { ...item, percent } : item));
+					}),
+				(index, state, error) => {
+					dndQueue = dndQueue.map((item, i) => (i === index ? { ...item, state, error } : item));
+				},
+			);
+		} finally {
+			dndBusy = false;
+			await browse(currentPath);
+		}
+	}
+
+	function dismissUploadQueue() {
+		if (dndBusy) return;
+		dndQueue = [];
+	}
+
+	function uploadStateLabel(state: UploadState): string {
+		switch (state) {
+			case 'queued': return i18n.t('files.drop.stateQueued');
+			case 'uploading': return i18n.t('files.drop.stateUploading');
+			case 'done': return i18n.t('files.drop.stateDone');
+			case 'failed': return i18n.t('files.drop.stateFailed');
+			case 'skipped': return i18n.t('files.drop.stateSkipped');
+		}
+	}
+
+	// A file dropped outside the listing must not navigate the browser to it
+	// (the default), which would discard the page. Only file drags are
+	// suppressed, only while this page is mounted, and the drop itself is still
+	// acted on solely by the listing zone — text and link drags keep the
+	// browser's native behaviour.
+	function onDocumentDragOver(e: DragEvent) {
+		if (isFileDrag(e.dataTransfer?.types)) e.preventDefault();
+	}
+
+	function onDocumentDrop(e: DragEvent) {
+		if (!isFileDrag(e.dataTransfer?.types)) return;
+		e.preventDefault();
+		resetDragState();
 	}
 
 	async function createDir() {
@@ -820,6 +1068,7 @@
 			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
 				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
 			</Button>
+			<span class="hidden text-xs text-muted-foreground md:inline">{i18n.t('files.drop.hint')}</span>
 		{/if}
 		{#if !isRoot && !inExternal}
 			<Button variant="outline" size="sm" onclick={() => { showMkdir = true; newDirName = ''; }}>
@@ -954,6 +1203,44 @@
 	</div>
 {/if}
 
+<!-- Drag-and-drop upload queue (per-file state, one file at a time) -->
+{#if dndQueue.length > 0}
+	<div class="mb-4 rounded-md border border-border p-3" role="status">
+		<div class="mb-2 flex items-center justify-between gap-2 text-sm">
+			<span class="font-medium">{i18n.t('files.drop.queueTitle', { count: dndQueue.length })}</span>
+			<Button size="sm" variant="ghost" onclick={dismissUploadQueue} disabled={dndBusy}>
+				{i18n.t('common.dismiss')}
+			</Button>
+		</div>
+		<ul class="space-y-1">
+			{#each dndQueue as item (item.id)}
+				<li class="flex items-center gap-2 text-sm">
+					{#if item.state === 'done'}
+						<Check size={14} class="shrink-0 text-primary" />
+					{:else if item.state === 'failed'}
+						<CircleAlert size={14} class="shrink-0 text-destructive" />
+					{:else if item.state === 'skipped'}
+						<CircleSlash size={14} class="shrink-0 text-muted-foreground" />
+					{:else if item.state === 'uploading'}
+						<Loader2 size={14} class="shrink-0 animate-spin" />
+					{:else}
+						<Clock size={14} class="shrink-0 text-muted-foreground" />
+					{/if}
+					<span class="min-w-0 flex-1 truncate font-mono" title={item.name}>{item.name}</span>
+					{#if item.state === 'uploading'}
+						<span class="shrink-0 tabular-nums text-xs text-muted-foreground">{item.percent}%</span>
+					{/if}
+					<span
+						class="shrink-0 text-xs {item.state === 'failed' ? 'text-destructive' : item.state === 'done' ? 'text-primary' : 'text-muted-foreground'}"
+						title={item.error ?? undefined}>
+						{uploadStateLabel(item.state)}
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
+
 <!-- New folder inline -->
 {#if showMkdir}
 	<div class="mb-4 flex items-center gap-2">
@@ -995,17 +1282,34 @@
 	</div>
 {/if}
 
-<!-- File listing -->
-{#if loading}
-	<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
-{:else if visibleEntries.length === 0}
-	<div class="flex flex-col items-center justify-center py-12 text-center">
-		<p class="text-muted-foreground">{currentPath ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
-		{#if !currentPath}
-			<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
-		{/if}
-	</div>
-{:else}
+<!-- File listing (also the drag-and-drop drop target) -->
+<div
+	class="relative min-h-24"
+	role="region"
+	aria-label={i18n.t('files.drop.listAria')}
+	ondragover={onListDragOver}
+	ondragleave={onListDragLeave}
+	ondrop={onListDrop}>
+	{#if dropZoneVisible}
+		<div
+			class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/80"
+			aria-hidden="true">
+			<div class="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm font-medium shadow-lg">
+				<Upload size={18} class="shrink-0 text-primary" />
+				<span>{i18n.t('files.drop.uploadHere', { path: currentPath || '/fs' })}</span>
+			</div>
+		</div>
+	{/if}
+	{#if loading}
+		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
+	{:else if visibleEntries.length === 0}
+		<div class="flex flex-col items-center justify-center py-12 text-center">
+			<p class="text-muted-foreground">{currentPath ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
+			{#if !currentPath}
+				<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
+			{/if}
+		</div>
+	{:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
@@ -1030,7 +1334,14 @@
 		</thead>
 		<tbody>
 			{#each visibleEntries as entry}
-				<tr class="border-b border-border hover:bg-muted/30 transition-colors group {isSelected(entry.name) ? 'bg-muted/20' : ''}">
+				<tr
+					class="border-b border-border hover:bg-muted/30 transition-colors group {isSelected(entry.name) ? 'bg-muted/20' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
+					draggable={canMoveEntries}
+					ondragstart={(e) => onRowDragStart(e, entry)}
+					ondragend={resetDragState}
+					ondragover={(e) => onRowDragOver(e, entry)}
+					ondragleave={(e) => onRowDragLeave(e, entry)}
+					ondrop={(e) => onRowDrop(e, entry)}>
 					{#if !isRoot}
 						<td class="p-3">
 							<input
@@ -1047,6 +1358,11 @@
 								<FolderOpen size={16} class="text-yellow-500 shrink-0" />
 								<span class="font-medium">{entry.name}</span>
 							</button>
+							{#if folderDropTarget === entry.name}
+								<span class="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+									{i18n.t('files.drop.moveHere', { folder: entry.name })}
+								</span>
+							{/if}
 						{:else}
 							{@const cat = fileCategory(entry.name)}
 							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" onclick={() => openPreview(entry)}>
@@ -1148,7 +1464,8 @@
 			{/each}
 		</tbody>
 	</table>
-{/if}
+	{/if}
+</div>
 
 <!-- Rename modal -->
 {#if renameTarget}

@@ -2,6 +2,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { getClient } from '$lib/client';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { listenAddressOptions } from '$lib/network';
 	import type { LiveInterface, NetworkState } from '$lib/types';
 
@@ -55,27 +56,27 @@
 </script>
 
 <div>
-	<Label class="text-xs">Listen Address</Label>
+	<Label class="text-xs">{i18n.t('components.listenAddress.label')}</Label>
 	<select
 		bind:value={selection}
 		onchange={onSelectionChange}
 		class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs"
 	>
-		<option value="custom">Custom address…</option>
+		<option value="custom">{i18n.t('components.listenAddress.custom')}</option>
 		{#each options as opt (opt.key)}
 			<option value={opt.key}>{opt.label}</option>
 		{/each}
 	</select>
 	{#if loaded && options.length === 0 && !allowWildcards}
 		<p class="mt-1 text-[0.7rem] text-muted-foreground">
-			No live interface addresses detected — fall back to a custom address below.
+			{i18n.t('components.listenAddress.noInterfaces')}
 		</p>
 	{/if}
 
 	{#if selection === 'custom'}
 		<div class="mt-2 flex items-end gap-2">
 			<div>
-				<Label class="text-[0.7rem] text-muted-foreground">Family</Label>
+				<Label class="text-[0.7rem] text-muted-foreground">{i18n.t('components.listenAddress.family')}</Label>
 				<select
 					bind:value={family}
 					class="mt-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs"
@@ -85,7 +86,7 @@
 				</select>
 			</div>
 			<div class="flex-1">
-				<Label class="text-[0.7rem] text-muted-foreground">Address</Label>
+				<Label class="text-[0.7rem] text-muted-foreground">{i18n.t('components.listenAddress.address')}</Label>
 				<Input
 					bind:value={address}
 					placeholder={family === 'ipv6' ? placeholderV6 : placeholderV4}
@@ -98,7 +99,7 @@
 		{/if}
 	{:else}
 		<p class="mt-1 text-[0.7rem] text-muted-foreground">
-			Listening on <code>{address}</code> ({family.toUpperCase()})
+			{i18n.t('components.listenAddress.listeningOn')} <code>{address}</code>{i18n.t('components.listenAddress.listeningOnFamily', { family: family.toUpperCase() })}
 		</p>
 	{/if}
 </div>

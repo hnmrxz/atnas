@@ -149,3 +149,42 @@
   0% { margin-left: -33%; }
   100% { margin-left: 100%; }
 }
+
+/* ── Accessibility ─────────────────────────────────────────────────────────
+ * Reduced motion (WCAG 2.3.3). The shell animates things the operator cannot
+ * turn off: the mobile drawer (`transition-transform`), the sidebar width
+ * (`transition-[width]`), the pulse on persistent reload/reboot banners, the
+ * indeterminate busy bar and every hover `transition-colors`. A global rule is
+ * deliberate — conditionals sprinkled through components drift as soon as a new
+ * transition is added, and asking each of them to remember is how the app ended
+ * up with zero `prefers-reduced-motion` handling in the first place.
+ *
+ * Durations are near-zero rather than `none` so code that waits for a
+ * `transitionend`/`animationend` still settles immediately instead of hanging.
+ * ------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Top-bar menus: keyboard focus must be visible. Their items are
+ * `role="menuitem"` buttons/links with `tabindex="-1"` that receive focus
+ * programmatically from Arrow/Home/End, so a hover-only highlight would leave a
+ * keyboard user with no idea which entry is active. The ring is drawn inset so
+ * it cannot be clipped by the panel's `overflow`/`shadow`.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  [role='menuitem']:focus-visible {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}

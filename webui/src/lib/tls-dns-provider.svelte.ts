@@ -1,3 +1,5 @@
+import { t } from './i18n/i18n.svelte';
+
 /** Keep the dropdown choice independent of the custom code being edited. */
 export class TlsDnsProviderForm {
 	selection = $state('');
@@ -16,6 +18,10 @@ export class TlsDnsProviderForm {
 
 	validationError(acmeEnabled: boolean, challengeType: string): string | null {
 		if (!acmeEnabled || challengeType !== 'dns' || this.provider) return null;
-		return this.selection === 'other' ? 'Enter a DNS provider code.' : 'Select a DNS provider.';
+		// Resolved on every call, not cached in a field: the locale can change
+		// between renders and the inline hint must follow it.
+		return this.selection === 'other'
+			? t('validation.dns.enterCode')
+			: t('validation.dns.selectProvider');
 	}
 }

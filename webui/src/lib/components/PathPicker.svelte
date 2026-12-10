@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { getClient } from '$lib/client';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { withToast } from '$lib/toast.svelte';
 	import { FolderOpen, FolderPlus, ArrowUp, Database } from '@lucide/svelte';
 
@@ -17,14 +18,19 @@
 		 * path under /fs ("first/foo"). Empty string lands on the FS
 		 * root listing (all mounted filesystems). */
 		initialPath?: string;
-		/** Title shown in the modal header. */
+		/** Title shown in the modal header. Omitted -> the component's own
+		 * translated default, so the picker is never English by itself. */
 		title?: string;
 		/** Called with the chosen absolute host path (e.g. /fs/tank/media). */
 		onPick: (path: string) => void;
 		onClose: () => void;
 	}
 
-	let { open, initialPath = '', title = 'Pick host path', onPick, onClose }: Props = $props();
+	let { open, initialPath = '', title, onPick, onClose }: Props = $props();
+
+	// $derived, not a default in the props destructuring: the fallback title must
+	// follow a locale switch while the dialog is open.
+	const heading = $derived(title || i18n.t('components.pathPicker.title'));
 
 	let currentPath = $state('');
 	let entries = $state<BrowseEntry[]>([]);
@@ -125,7 +131,7 @@
 		const name = mkdirName.trim();
 		if (!name) return;
 		if (name.includes('/')) {
-			alert('Folder name cannot contain slashes.');
+			alert(i18n.t('components.pathPicker.folderNameNoSlashes'));
 			return;
 		}
 		busy = true;
@@ -136,7 +142,9 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				alert(data.error || 'Failed to create folder');
+				// The engine's own error text is not ours to translate; only the
+				// fallback when it sends nothing.
+				alert(data.error || i18n.t('components.pathPicker.mkdirFailed'));
 				return;
 			}
 			mkdirOpen = false;
@@ -151,7 +159,7 @@
 		const name = subvolName.trim();
 		if (!name || !atFilesystemRoot) return;
 		if (name.includes('/')) {
-			alert('Subvolume name cannot contain slashes.');
+			alert(i18n.t('components.pathPicker.subvolumeNameNoSlashes'));
 			return;
 		}
 		busy = true;
@@ -163,7 +171,7 @@
 					name,
 					subvolume_type: 'filesystem',
 				}),
-				`Subvolume ${name} created`
+				i18n.t('components.pathPicker.subvolumeCreated', { name })
 			);
 			subvolOpen = false;
 			subvolName = '';
@@ -179,7 +187,7 @@
 		<div class="w-full max-w-xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
 			<Card>
 				<CardContent class="pt-6">
-					<h3 class="mb-3 text-lg font-semibold">{title}</h3>
+					<h3 class="mb-3 text-lg font-semibold">{heading}</h3>
 
 					<!-- Breadcrumb -->
 					<div class="mb-2 flex items-center gap-1 text-sm font-mono">
@@ -194,17 +202,17 @@
 					<div class="mb-3 flex items-center gap-2">
 						{#if currentPath}
 							<Button variant="outline" size="xs" onclick={goUp} disabled={loading || busy}>
-								<ArrowUp size={12} class="mr-1" /> Up
+								<ArrowUp size={12} class="mr-1" /> {i18n.t('components.pathPicker.up')}
 							</Button>
 						{/if}
 						{#if currentPath}
 							<Button variant="outline" size="xs" onclick={() => { mkdirOpen = !mkdirOpen; subvolOpen = false; }} disabled={busy}>
-								<FolderPlus size={12} class="mr-1" /> {mkdirOpen ? 'Cancel' : 'New folder'}
+								<FolderPlus size={12} class="mr-1" /> {mkdirOpen ? i18n.t('common.cancel') : i18n.t('components.pathPicker.newFolder')}
 							</Button>
 						{/if}
 						{#if atFilesystemRoot}
 							<Button variant="outline" size="xs" onclick={() => { subvolOpen = !subvolOpen; mkdirOpen = false; }} disabled={busy}>
-								<Database size={12} class="mr-1" /> {subvolOpen ? 'Cancel' : 'New subvolume'}
+								<Database size={12} class="mr-1" /> {subvolOpen ? i18n.t('common.cancel') : i18n.t('components.pathPicker.newSubvolume')}
 							</Button>
 						{/if}
 					</div>
@@ -213,31 +221,31 @@
 						<div class="mb-3 flex gap-2">
 							<Input
 								bind:value={mkdirName}
-								placeholder="New folder name"
+								placeholder={i18n.t('components.pathPicker.newFolderName')}
 								class="h-8 text-xs"
 								onkeydown={(e) => { if (e.key === 'Enter') createFolder(); if (e.key === 'Escape') mkdirOpen = false; }}
 							/>
-							<Button size="xs" onclick={createFolder} disabled={!mkdirName.trim() || busy}>Create</Button>
+							<Button size="xs" onclick={createFolder} disabled={!mkdirName.trim() || busy}>{i18n.t('common.create')}</Button>
 						</div>
 					{/if}
 					{#if subvolOpen}
 						<div class="mb-3 flex gap-2">
 							<Input
 								bind:value={subvolName}
-								placeholder="New subvolume name"
+								placeholder={i18n.t('components.pathPicker.newSubvolumeName')}
 								class="h-8 text-xs"
 								onkeydown={(e) => { if (e.key === 'Enter') createSubvolume(); if (e.key === 'Escape') subvolOpen = false; }}
 							/>
-							<Button size="xs" onclick={createSubvolume} disabled={!subvolName.trim() || busy}>Create</Button>
+							<Button size="xs" onclick={createSubvolume} disabled={!subvolName.trim() || busy}>{i18n.t('common.create')}</Button>
 						</div>
 					{/if}
 
 					<!-- Listing -->
 					<div class="mb-4 max-h-72 overflow-y-auto rounded-md border border-border">
 						{#if loading}
-							<p class="p-3 text-sm text-muted-foreground">Loading...</p>
+							<p class="p-3 text-sm text-muted-foreground">{i18n.t('components.pathPicker.loading')}</p>
 						{:else if entries.length === 0}
-							<p class="p-3 text-sm text-muted-foreground">No subfolders here.</p>
+							<p class="p-3 text-sm text-muted-foreground">{i18n.t('components.pathPicker.noSubfolders')}</p>
 						{:else}
 							{#each entries as entry}
 								<button
@@ -253,13 +261,13 @@
 					<!-- Footer -->
 					<div class="flex items-center justify-between gap-3">
 						<span class="text-xs text-muted-foreground truncate">
-							{currentPath ? absolute(currentPath) : 'Pick a folder under /fs'}
+							{currentPath ? absolute(currentPath) : i18n.t('components.pathPicker.pickFolderHint')}
 						</span>
 						<div class="flex gap-2 shrink-0">
 							<Button onclick={pickCurrent} disabled={!currentPath || busy}>
-								Use this path
+								{i18n.t('components.pathPicker.useThisPath')}
 							</Button>
-							<Button variant="secondary" onclick={onClose}>Cancel</Button>
+							<Button variant="secondary" onclick={onClose}>{i18n.t('common.cancel')}</Button>
 						</div>
 					</div>
 				</CardContent>

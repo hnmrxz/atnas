@@ -336,13 +336,13 @@ export function listenAddressOptions(
 	if (allowWildcards) {
 		opts.push({
 			key: 'wild:0.0.0.0',
-			label: 'All IPv4 interfaces (0.0.0.0)',
+			label: t('components.listenAddress.wildcardV4'),
 			addr: '0.0.0.0',
 			family: 'ipv4',
 		});
 		opts.push({
 			key: 'wild:::',
-			label: 'All IPv6 interfaces (::)',
+			label: t('components.listenAddress.wildcardV6'),
 			addr: '::',
 			family: 'ipv6',
 		});
@@ -355,7 +355,7 @@ export function listenAddressOptions(
 			if (bare === '127.0.0.1' || bare.startsWith('127.')) continue;
 			opts.push({
 				key: `if:${iface.name}:v4:${bare}`,
-				label: `${iface.name} — ${bare}`,
+				label: t('components.listenAddress.interfaceOption', { name: iface.name, addr: bare }),
 				addr: bare,
 				family: 'ipv4',
 			});
@@ -366,7 +366,7 @@ export function listenAddressOptions(
 			if (bare.toLowerCase().startsWith('fe80')) continue;
 			opts.push({
 				key: `if:${iface.name}:v6:${bare}`,
-				label: `${iface.name} — ${bare}`,
+				label: t('components.listenAddress.interfaceOption', { name: iface.name, addr: bare }),
 				addr: bare,
 				family: 'ipv6',
 			});

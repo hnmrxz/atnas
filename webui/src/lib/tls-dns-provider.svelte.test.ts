@@ -1,7 +1,15 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { TlsDnsProviderForm } from './tls-dns-provider.svelte';
+import { i18n } from './i18n/i18n.svelte';
 
 const providers = [{ code: 'cloudflare' }, { code: 'route53' }];
+
+// The validation messages come from the i18n catalog and this file quotes the
+// English wording. The locale is a module-level singleton, so pin it rather than
+// inheriting whatever another suite left behind (I18N.md §4.4).
+beforeEach(() => {
+	i18n.set('en');
+});
 
 describe('TLS DNS provider form', () => {
 	test('typing a custom code never changes the dropdown selection', () => {
@@ -63,5 +71,23 @@ describe('TLS DNS provider form', () => {
 		expect(form.validationError(false, 'dns')).toBeNull();
 		expect(form.validationError(true, 'http')).toBeNull();
 		expect(form.validationError(true, 'tls-alpn')).toBeNull();
+	});
+
+	test('validation messages follow the selected locale', () => {
+		const form = new TlsDnsProviderForm();
+		i18n.set('zh-CN');
+		expect(form.validationError(true, 'dns')).toBe('请选择 DNS 服务商。');
+		form.selection = 'other';
+		expect(form.validationError(true, 'dns')).toBe('请输入 DNS 服务商代码。');
+		// Filled in: no objection regardless of locale.
+		form.customCode = 'inwx';
+		expect(form.validationError(true, 'dns')).toBeNull();
+	});
+
+	test('the same instance re-renders its message after a locale switch', () => {
+		const form = new TlsDnsProviderForm();
+		expect(form.validationError(true, 'dns')).toBe('Select a DNS provider.');
+		i18n.set('zh-CN');
+		expect(form.validationError(true, 'dns')).toBe('请选择 DNS 服务商。');
 	});
 });

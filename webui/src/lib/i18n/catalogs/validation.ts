@@ -27,7 +27,11 @@ export const en: Catalog = {
 
 	// ── lib/network.ts › listen address for an explicit family ──
 	'validation.network.listenNoCidr': 'Listen address must be a bare address (no CIDR prefix)',
-	'validation.network.listenInvalidIPv6': "'{value}' is not a valid IPv6 address"
+	'validation.network.listenInvalidIPv6': "'{value}' is not a valid IPv6 address",
+
+	// ── lib/tls-dns-provider.svelte.ts › ACME DNS-01 provider ──
+	'validation.dns.selectProvider': 'Select a DNS provider.',
+	'validation.dns.enterCode': 'Enter a DNS provider code.'
 };
 
 export const zhCN: Catalog = {
@@ -46,5 +50,9 @@ export const zhCN: Catalog = {
 
 	// ── lib/network.ts › listen address for an explicit family ──
 	'validation.network.listenNoCidr': '监听地址必须是裸地址，不能带 CIDR 前缀',
-	'validation.network.listenInvalidIPv6': '“{value}” 不是有效的 IPv6 地址'
+	'validation.network.listenInvalidIPv6': '“{value}” 不是有效的 IPv6 地址',
+
+	// ── lib/tls-dns-provider.svelte.ts › ACME DNS-01 provider ──
+	'validation.dns.selectProvider': '请选择 DNS 服务商。',
+	'validation.dns.enterCode': '请输入 DNS 服务商代码。'
 };

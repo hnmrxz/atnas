@@ -1,6 +1,6 @@
 <script lang="ts">
 	import MaintenanceReboot from '$lib/components/MaintenanceReboot.svelte';
-	import { onMount, setContext } from 'svelte';
+	import { onMount, setContext, tick as nextTick } from 'svelte';
 	import { page } from '$app/state';
 	import { getClient, resetClient } from '$lib/client';
 	import { EngineUnavailableError, login as doLogin, logout as doLogout, loginWebauthn as doLoginWebauthn } from '$lib/auth';
@@ -39,6 +39,7 @@
 		pageIdForPath
 	} from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { isMenuNavKey, nextMenuIndex, type MenuNavKey } from '$lib/menu-nav';
 	import '../app.css';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -207,6 +208,141 @@
 	// Profile menu
 	let profileOpen = $state(false);
 	let helpOpen = $state(false);
+
+	// ── Top-bar menus: ARIA menu semantics + keyboard model ──
+	//
+	// The Help / Account / Power popovers are non-modal `role="menu"`s: the
+	// trigger owns aria-haspopup + aria-expanded, the panel owns role="menu" and
+	// is labelled by its trigger, and every entry is `role="menuitem"` with
+	// tabindex="-1" so Tab leaves the menu instead of walking each entry. Escape
+	// closes the panel and puts focus back on its trigger; Arrow Up/Down and
+	// Home/End move between entries (the index arithmetic lives in
+	// `$lib/menu-nav.ts`, which is unit-tested: this environment has no DOM, so
+	// the layout can only be checked structurally).
+	//
+	// Handlers are attached to the trigger and the panel rather than to a
+	// document-level keydown: the top bar must never intercept keys aimed at
+	// unrelated controls elsewhere on the page.
+	type TopbarMenu = 'help' | 'profile' | 'power';
+	let helpPanel = $state<HTMLDivElement | null>(null);
+	let profilePanel = $state<HTMLDivElement | null>(null);
+	let powerPanel = $state<HTMLDivElement | null>(null);
+	let helpTrigger = $state<HTMLButtonElement | null>(null);
+	let profileTrigger = $state<HTMLButtonElement | null>(null);
+	let powerTrigger = $state<HTMLButtonElement | null>(null);
+
+	function isTopbarMenuOpen(id: TopbarMenu): boolean {
+		return id === 'help' ? helpOpen : id === 'profile' ? profileOpen : powerOpen;
+	}
+	function setTopbarMenuOpen(id: TopbarMenu, open: boolean): void {
+		if (id === 'help') helpOpen = open;
+		else if (id === 'profile') profileOpen = open;
+		else powerOpen = open;
+	}
+	function topbarTrigger(id: TopbarMenu): HTMLButtonElement | null {
+		return id === 'help' ? helpTrigger : id === 'profile' ? profileTrigger : powerTrigger;
+	}
+	function topbarPanel(id: TopbarMenu): HTMLDivElement | null {
+		return id === 'help' ? helpPanel : id === 'profile' ? profilePanel : powerPanel;
+	}
+	function closeTopbarMenus(): void {
+		helpOpen = false;
+		profileOpen = false;
+		powerOpen = false;
+	}
+	function closeTopbarMenu(id: TopbarMenu): void {
+		// Focus before closing: the panel unmounts on the next render, and a
+		// focused node that disappears drops focus to <body>, losing the user's
+		// place in the tab order.
+		topbarTrigger(id)?.focus();
+		setTopbarMenuOpen(id, false);
+	}
+	function toggleTopbarMenu(id: TopbarMenu): void {
+		const open = !isTopbarMenuOpen(id);
+		// Opening one closes the others: the three popovers used to be closed
+		// independently, so opening the account menu left Help open underneath.
+		closeTopbarMenus();
+		if (open) setTopbarMenuOpen(id, true);
+	}
+	function menuItems(panel: HTMLDivElement | null): HTMLElement[] {
+		if (!panel) return [];
+		// `disabled` items are skipped so arrow keys never park focus on a
+		// control the user cannot activate.
+		return Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+	}
+	function focusMenuItem(panel: HTMLDivElement | null, index: number): void {
+		if (!panel || index < 0) return;
+		menuItems(panel)[index]?.focus();
+	}
+	function onTopbarTriggerKeydown(e: KeyboardEvent, id: TopbarMenu): void {
+		if (e.key === 'Escape') {
+			if (isTopbarMenuOpen(id)) {
+				e.preventDefault();
+				closeTopbarMenu(id);
+			}
+			return;
+		}
+		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+		e.preventDefault();
+		const key: MenuNavKey = e.key === 'ArrowUp' ? 'ArrowUp' : 'ArrowDown';
+		closeTopbarMenus();
+		setTopbarMenuOpen(id, true);
+		// The panel does not exist until this rune update renders, so the focus
+		// move waits for the next tick. (`tick` alone is taken by the clock
+		// counter below, hence the alias.)
+		void nextTick().then(() => {
+			const panel = topbarPanel(id);
+			focusMenuItem(panel, nextMenuIndex(-1, menuItems(panel).length, key));
+		});
+	}
+	function onTopbarPanelKeydown(e: KeyboardEvent, id: TopbarMenu): void {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			closeTopbarMenu(id);
+			return;
+		}
+		// Tab is deliberately NOT intercepted: a non-modal menu must not trap
+		// focus. The wrapper's focusout handler closes the panel once focus
+		// leaves it.
+		if (!isMenuNavKey(e.key)) return;
+		const panel = topbarPanel(id);
+		const items = menuItems(panel);
+		if (items.length === 0) return;
+		e.preventDefault();
+		const current = items.indexOf(document.activeElement as HTMLElement);
+		focusMenuItem(panel, nextMenuIndex(current, items.length, e.key));
+	}
+	function onTopbarWrapperFocusOut(e: FocusEvent, id: TopbarMenu): void {
+		// Tab (or a pointer press on a control outside) moved focus away from the
+		// trigger/panel pair: close, without stealing focus back.
+		const next = e.relatedTarget as Node | null;
+		if (next && (topbarPanel(id)?.contains(next) || topbarTrigger(id)?.contains(next))) return;
+		if (isTopbarMenuOpen(id)) setTopbarMenuOpen(id, false);
+	}
+	function onDocumentPointerDown(e: PointerEvent): void {
+		if (!(helpOpen || profileOpen || powerOpen)) return;
+		const target = e.target as Node | null;
+		if (!target) return;
+		const anchors: [HTMLDivElement | null, HTMLButtonElement | null][] = [
+			[helpPanel, helpTrigger],
+			[profilePanel, profileTrigger],
+			[powerPanel, powerTrigger]
+		];
+		for (const [panel, trigger] of anchors) {
+			// A press on the trigger's own panel/button is handled by the click
+			// handlers; closing here would make the following click re-open it.
+			if (panel?.contains(target) || trigger?.contains(target)) return;
+		}
+		closeTopbarMenus();
+	}
+	// One document listener dismisses any top-bar menu on a press outside it.
+	// There was no outside-click dismissal before (only `onmouseleave`, which
+	// closed a menu when the pointer merely passed over it: hostile to someone
+	// who opened it with the keyboard).
+	onMount(() => {
+		document.addEventListener('pointerdown', onDocumentPointerDown, true);
+		return () => document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+	});
 
 	// SSH password auth warning
 	const SSH_DISMISSED_KEY = 'nasty:ssh_password_auth_dismissed';
@@ -1184,7 +1320,7 @@
 				role="presentation"
 			></div>
 		{/if}
-		<aside class="fixed inset-y-0 left-0 z-40 flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}">
+		<aside class="fixed inset-y-0 left-0 z-40 flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}" id="app-sidebar">
 			<!-- Logo / collapse toggle -->
 			{#if sidebarCollapsed}
 				<div class="shrink-0 border-b border-border flex items-center justify-center py-3">
@@ -1362,6 +1498,7 @@
 				class="mr-1 md:hidden"
 				aria-label={i18n.t('nav.openMenu')}
 				aria-expanded={mobileSidebarOpen}
+				aria-controls="app-sidebar"
 				onclick={() => (mobileSidebarOpen = !mobileSidebarOpen)}
 			>
 				<Menu size={18} />
@@ -1484,55 +1621,69 @@
 					{/if}
 
 					<!-- Help menu -->
-					<div class="relative">
+					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'help')}>
 						<button
-							onclick={() => { helpOpen = !helpOpen; profileOpen = false; powerOpen = false; }}
+							type="button"
+							bind:this={helpTrigger}
+							id="topbar-help-trigger"
+							aria-haspopup="menu"
+							aria-expanded={helpOpen}
+							aria-controls="topbar-help-menu"
+							aria-label={i18n.t('menu.help')}
+							onclick={() => toggleTopbarMenu('help')}
+							onkeydown={(e) => onTopbarTriggerKeydown(e, 'help')}
 							class="flex items-center rounded-md border-2 border-blue-500/50 px-2.5 py-1.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none"
-							title="Help & Community"
+							title={i18n.t('menu.help')}
 						>
 							<CircleHelp size={15} />
 						</button>
 						{#if helpOpen}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div class="absolute right-0 top-full mt-2 z-50 w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
-								onmouseleave={() => helpOpen = false}>
-								<a href="/help" onclick={() => helpOpen = false}
+							<div
+								bind:this={helpPanel}
+								id="topbar-help-menu"
+								role="menu"
+								tabindex="-1"
+								aria-labelledby="topbar-help-trigger"
+								class="absolute right-0 top-full mt-2 z-50 w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
+								onkeydown={(e) => onTopbarPanelKeydown(e, 'help')}
+							>
+								<a href="/help" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<CircleHelp size={15} />
 									Glossary
 								</a>
-								<div class="my-1 border-t border-border"></div>
-								<a href="https://nasty-project.eu" target="_blank" rel="noopener noreferrer"
+								<div class="my-1 border-t border-border" role="separator"></div>
+								<a href="https://nasty-project.eu" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<Globe size={15} />
 									Website
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://github.com/nasty-project" target="_blank" rel="noopener noreferrer"
+								<a href="https://github.com/nasty-project" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<Code2 size={15} />
 									GitHub
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://webchat.oftc.net/?channels=#bcachefs" target="_blank" rel="noopener noreferrer"
+								<a href="https://webchat.oftc.net/?channels=#bcachefs" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<MessageCircle size={15} />
 									bcachefs IRC (OFTC)
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://matrix.to/#/#_oftc_%23bcache:matrix.org" target="_blank" rel="noopener noreferrer"
+								<a href="https://matrix.to/#/#_oftc_%23bcache:matrix.org" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<MessageCircle size={15} />
 									bcachefs Matrix
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://www.reddit.com/r/NAStyProject/" target="_blank" rel="noopener noreferrer"
+								<a href="https://www.reddit.com/r/NAStyProject/" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<MessageCircle size={15} />
 									r/NAStyProject
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://www.reddit.com/r/bcachefs/" target="_blank" rel="noopener noreferrer"
+								<a href="https://www.reddit.com/r/bcachefs/" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<MessageCircle size={15} />
 									r/bcachefs
@@ -1543,28 +1694,46 @@
 					</div>
 
 					<!-- Profile button -->
-					<div class="relative">
+					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'profile')}>
 						<button
-							onclick={() => { profileOpen = !profileOpen; powerOpen = false; }}
+							type="button"
+							bind:this={profileTrigger}
+							id="topbar-profile-trigger"
+							aria-haspopup="menu"
+							aria-expanded={profileOpen}
+							aria-controls="topbar-profile-menu"
+							aria-label={i18n.t('menu.account', { user: authInfo?.username ?? '' })}
+							onclick={() => toggleTopbarMenu('profile')}
+							onkeydown={(e) => onTopbarTriggerKeydown(e, 'profile')}
 							class="flex items-center gap-2 rounded-md border-2 border-blue-500/50 px-3 py-1.5 text-sm text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none"
 						>
 							<User size={15} />
 							{authInfo?.username ?? ''}
 						</button>
 						{#if profileOpen}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<div
+								bind:this={profilePanel}
+								id="topbar-profile-menu"
+								role="menu"
+								tabindex="-1"
+								aria-labelledby="topbar-profile-trigger"
 								class="absolute right-0 top-10 z-50 min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
-								onmouseleave={() => profileOpen = false}
+								onkeydown={(e) => onTopbarPanelKeydown(e, 'profile')}
 							>
 								{#if authInfo}
-									<div class="border-b border-border px-4 py-2.5">
+									<!-- Informational header, not an actionable entry: it sits
+									     inside the menu, so it is marked presentational rather
+									     than pretending to be a menuitem. -->
+									<div class="border-b border-border px-4 py-2.5" role="presentation">
 										<div class="text-sm font-medium">{authInfo.username}</div>
 										<div class="text-xs text-muted-foreground uppercase">{authInfo.role}</div>
 									</div>
 								{/if}
 								<button
-									onclick={() => theme.toggle()}
+									type="button"
+									role="menuitem"
+									tabindex="-1"
+									onclick={() => { theme.toggle(); closeTopbarMenu('profile'); }}
 									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground rounded-t-lg"
 								>
 									{#if theme.isDark}
@@ -1575,8 +1744,11 @@
 										Dark mode
 									{/if}
 								</button>
-								<div class="border-t border-border"></div>
+								<div class="border-t border-border" role="separator"></div>
 								<button
+									type="button"
+									role="menuitem"
+									tabindex="-1"
 									onclick={handleLogout}
 									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground rounded-b-lg"
 								>
@@ -1588,23 +1760,37 @@
 					</div>
 
 					<!-- Power button -->
-					<div class="relative">
+					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'power')}>
 						<button
-							onclick={() => { powerOpen = !powerOpen; profileOpen = false; }}
+							type="button"
+							bind:this={powerTrigger}
+							id="topbar-power-trigger"
+							aria-haspopup="menu"
+							aria-expanded={powerOpen}
+							aria-controls="topbar-power-menu"
+							aria-label={i18n.t('menu.power')}
+							onclick={() => toggleTopbarMenu('power')}
+							onkeydown={(e) => onTopbarTriggerKeydown(e, 'power')}
 							disabled={powering}
-							title="Power"
-							aria-label="Power"
+							title={i18n.t('menu.power')}
 							class="flex items-center rounded-md border-2 border-blue-500/50 px-2.5 py-1.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none disabled:opacity-50"
 						>
 							<Power size={15} />
 						</button>
 						{#if powerOpen}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<div
+								bind:this={powerPanel}
+								id="topbar-power-menu"
+								role="menu"
+								tabindex="-1"
+								aria-labelledby="topbar-power-trigger"
 								class="absolute right-0 top-10 z-50 min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
-								onmouseleave={() => powerOpen = false}
+								onkeydown={(e) => onTopbarPanelKeydown(e, 'power')}
 							>
 								<button
+									type="button"
+									role="menuitem"
+									tabindex="-1"
 									onclick={handleRestart}
 									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground rounded-t-lg"
 								>
@@ -1613,14 +1799,20 @@
 								</button>
 								{#if authInfo?.role === 'admin'}
 									<button
+										type="button"
+										role="menuitem"
+										tabindex="-1"
 										onclick={handleMaintenance}
 										class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
 									>
 										Storage maintenance
 									</button>
 								{/if}
-								<div class="border-t border-border"></div>
+								<div class="border-t border-border" role="separator"></div>
 								<button
+									type="button"
+									role="menuitem"
+									tabindex="-1"
 									onclick={handleShutdown}
 									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10 rounded-b-lg"
 								>
