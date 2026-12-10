@@ -199,3 +199,40 @@ WebUI 截图无需 Playwright，也无需改 `package.json`：
 真实登录、真实 RPC、真实页面渲染、真实截图，以及后续的升级/回滚演练。
 
 **注意**：它 2 核 3.8 GB 无 swap，**不要在上面直接编译**（Rust/npm 都会 OOM 风险）。构建一律在 WSL 做，再复制闭包。
+
+## 11. 宿主磁盘耗尽事故与恢复（2026-12-10，已修复）
+
+构建 NixOS VM 测试时把 Windows **C: 盘写满到 0 字节**，引发连锁故障。记录下来因为**它会再发生**。
+
+### 故障链
+
+| 阶段 | 现象 |
+|---|---|
+| 1 | C: 盘 0 字节 → WSL 的 ext4 收到 I/O 错误，挂载被打上 `emergency_ro` 标记 |
+| 2 | `/` 变只读，`cargo`/`nix` 无法写 target 与 store → 构建全部失败 |
+| 3 | `wsl --shutdown` 后发行版起不来：`Wsl/Service/CreateInstance/E_FAIL` |
+| 4 | fsck 发现 ENOSPC 造成的元数据损坏：空闲 inode 计数错误、目录计数错误、`orphan_present` 置位 |
+| 5 | **Nix store 的 SQLite 数据库同样损坏**：`database disk image is malformed`，评估阶段即失败（`nix build` 0 秒退出） |
+
+### 恢复步骤（实测有效）
+
+1. **腾空间**：删 npm/pip/Temp 缓存约 4.3 GB（**不要动 Downloads**）
+2. **搬家**：把 49.6 GB 的 `ext4.vhdx` 复制到 D:，`wsl --unregister` 后
+   `wsl --import-in-place Ubuntu-24.04 D:\wsl\ubuntu2404\ext4.vhdx`
+   → C: 从 4.3 GB 恢复到 **54 GB 空闲**
+   - 坑：`--import-in-place` 会因文件被占用报 `ERROR_SHARING_VIOLATION`；必须先停掉复制进程并结束 `wslservice`/`vmwp`
+3. **离线 fsck**：另装一个 Ubuntu-26.04 作宿主，
+   `wsl --mount --vhd D:\wsl\ubuntu2404\ext4.vhdx --bare` → 得到 `/dev/sdd`
+   → `e2fsck -f -D -y /dev/sdd`
+   - 坑：`wsl --mount --bare` 之后 e2fsck 仍可能报 `is in use`，先 `grep sdd /proc/mounts` 并 `umount -l`
+   - 结果：`FILE SYSTEM WAS MODIFIED`，无不可恢复错误
+4. **Nix store DB**：`sqlite3 <copy> .recover | sqlite3 new.sqlite`，校验后替换
+5. 验证：`/` 挂载为 `rw` 且**无 `emergency_ro`**，`touch` 成功，所有 `/root/*` 克隆完好
+
+### 预防
+
+- **C: 盘保持 ≥20 GB 空闲**。NixOS VM 测试单次可吃 5–8 GB。
+- WSL 的 vhdx 现在在 **D:**（147 GB 空闲），后续构建不会再把系统盘写满。
+- 构建前后各看一眼 `Get-PSDrive C`。若 `FreeGB` < 10，先腾空间再跑 nix。
+- 判断"磁盘满"的最快信号：WSL 里 `df` 正常但写入报 `Read-only file system`，且 `mount` 输出带 `emergency_ro`。此时**不要**反复重试构建，先修盘。
+- 单用户 nix 没有 `nix-daemon`，所以修 store DB 前只需确认没有 nix 进程在跑。
