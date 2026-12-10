@@ -1072,10 +1072,11 @@
 			<section class="rounded-lg border border-border p-5">
 				<h2 class="mb-2 text-base font-semibold">Usage Telemetry</h2>
 				<p class="mb-4 text-sm text-muted-foreground">
-					Help improve NASty by sending a random installation ID and daily totals for mounted storage,
-					configured VMs, apps, and sharing exports, software version, build, and CPU architecture. The report does not
-					include names, paths, file contents, hostnames, or hardware identifiers.
-					<a href="https://github.com/nasty-project/nasty-telemetry#what-is-collected" target="_blank" rel="noreferrer" class="text-blue-400 hover:underline">See exactly what is collected.</a>
+					ATNAS ships with telemetry <strong>off</strong> and no collector configured, so nothing is sent
+					regardless of this switch. If a build supplies an endpoint, it would send a random installation ID
+					and daily totals for mounted storage, configured VMs, apps, and sharing exports, plus software
+					version, build, and CPU architecture — never names, paths, file contents, hostnames, or hardware
+					identifiers.
 				</p>
 
 				<div class="mb-4">
