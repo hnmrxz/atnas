@@ -17,6 +17,7 @@
 	import type { TempUnit } from '$lib/types';
 	import type { alertRuleEditPatch } from '$lib/alert-rule-edit';
 	import { diskTypeLabels } from '$lib/alert-rule-edit';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let rules: AlertRule[] = $state([]);
 	let activeAlerts: ActiveAlert[] = $state([]);
@@ -46,32 +47,39 @@
 	// alerting semantics if the user toggles units), but we convert at
 	// the input/display boundary in `createRule` and the rules table.
 	const metricLabels: Record<AlertMetric, string> = $derived({
-		fs_usage_percent: 'Filesystem Usage (%)',
-		cpu_load_percent: 'CPU Load (%)',
-		memory_usage_percent: 'Memory Usage (%)',
-		disk_temperature: `Disk Temperature (${tempUnitLabel(tempUnit.current)})`,
-		smart_health: 'SMART Health Failure',
-		smart_attribute: 'SMART Critical Attribute',
-		swap_usage_percent: 'Swap Usage (%)',
-		bcachefs_degraded: 'bcachefs Degraded Mode',
-		bcachefs_device_error: 'bcachefs Device Errors',
-		bcachefs_device_state: 'bcachefs Device State',
-		bcachefs_io_errors: 'bcachefs IO Errors',
-		bcachefs_scrub_errors: 'bcachefs Scrub Corruption',
-		bcachefs_reconcile_stalled: 'bcachefs Reconcile Stalled',
-		root_disk_free_gb: 'Root Partition Free (GB)',
-		boot_disk_free_mb: '/boot (ESP) Free (MB)',
-		certificate_expiry_days: 'TLS Certificate Validity (days)',
-		certificate_renewal_failure: 'TLS Certificate Renewal Failure',
-		backup_failure: 'Backup Failure',
-		kernel_errors: 'Kernel Errors',
+		fs_usage_percent: i18n.t('alerts.metric.fsUsage'),
+		cpu_load_percent: i18n.t('alerts.metric.cpuLoad'),
+		memory_usage_percent: i18n.t('alerts.metric.memoryUsage'),
+		disk_temperature: i18n.t('alerts.metric.diskTemperature', { unit: tempUnitLabel(tempUnit.current) }),
+		smart_health: i18n.t('alerts.metric.smartHealth'),
+		smart_attribute: i18n.t('alerts.metric.smartAttribute'),
+		swap_usage_percent: i18n.t('alerts.metric.swapUsage'),
+		bcachefs_degraded: i18n.t('alerts.metric.bcachefsDegraded'),
+		bcachefs_device_error: i18n.t('alerts.metric.bcachefsDeviceError'),
+		bcachefs_device_state: i18n.t('alerts.metric.bcachefsDeviceState'),
+		bcachefs_io_errors: i18n.t('alerts.metric.bcachefsIoErrors'),
+		bcachefs_scrub_errors: i18n.t('alerts.metric.bcachefsScrubErrors'),
+		bcachefs_reconcile_stalled: i18n.t('alerts.metric.bcachefsReconcileStalled'),
+		root_disk_free_gb: i18n.t('alerts.metric.rootDiskFree'),
+		boot_disk_free_mb: i18n.t('alerts.metric.bootDiskFree'),
+		certificate_expiry_days: i18n.t('alerts.metric.certificateExpiry'),
+		certificate_renewal_failure: i18n.t('alerts.metric.certificateRenewal'),
+		backup_failure: i18n.t('alerts.metric.backupFailure'),
+		kernel_errors: i18n.t('alerts.metric.kernelErrors'),
 	});
 
-	const conditionLabels: Record<AlertCondition, string> = {
-		above: 'Above',
-		below: 'Below',
-		equals: 'Equals',
-	};
+	const conditionLabels: Record<AlertCondition, string> = $derived({
+		above: i18n.t('alerts.condition.above'),
+		below: i18n.t('alerts.condition.below'),
+		equals: i18n.t('alerts.condition.equals'),
+	});
+
+	/** Raw enum values are rendered as badges, so they need the same
+	 * locale awareness as the rest of the table. */
+	const severityLabels: Record<AlertSeverity, string> = $derived({
+		warning: i18n.t('alerts.severityWarning'),
+		critical: i18n.t('alerts.severityCritical'),
+	});
 
 	// ── Column sorting ──────────────────────────────────────────────────
 	type RuleSortKey = 'name' | 'metric' | 'severity' | 'status';
@@ -138,9 +146,9 @@
 
 	async function acknowledgeAlert(alert: ActiveAlert) {
 		if (!await confirm(
-			'Acknowledge this alert?',
-			'This occurrence will be hidden until its condition clears. A later recurrence, or a SMART error count that grows, will alert again.',
-			{ confirmLabel: 'Acknowledge' }
+			i18n.t('alerts.ackTitle'),
+			i18n.t('alerts.ackBody'),
+			{ confirmLabel: i18n.t('alerts.acknowledge') }
 		)) return;
 
 		acknowledging = alert.instance_id;
@@ -149,7 +157,7 @@
 				() => client.call<AlertAcknowledgement>('alert.acknowledge', {
 					instance_id: alert.instance_id,
 				}),
-				'Alert acknowledged'
+				i18n.t('alerts.acknowledged')
 			);
 			if (acknowledged !== undefined) {
 				activeAlerts = activeAlerts.filter((item) => item.instance_id !== alert.instance_id);
@@ -184,7 +192,7 @@
 				severity: newSeverity,
 				...(newMetric === 'disk_temperature' && newDiskType ? { disk_type: newDiskType } : {}),
 			}),
-			'Alert rule created'
+			i18n.t('alerts.ruleCreated')
 		);
 		if (ok !== undefined) {
 			showCreate = false;
@@ -200,7 +208,7 @@
 	async function toggleRule(rule: AlertRule) {
 		await withToast(
 			() => client.call('alert.rules.update', { id: rule.id, enabled: !rule.enabled }),
-			`Rule ${rule.enabled ? 'disabled' : 'enabled'}`
+			i18n.t(rule.enabled ? 'alerts.ruleDisabled' : 'alerts.ruleEnabled')
 		);
 		await refresh();
 	}
@@ -215,7 +223,7 @@
 		if (!canManageRules) return false;
 		const updated = await withToast(
 			() => client.call<AlertRule>('alert.rules.update', patch),
-			'Alert rule updated'
+			i18n.t('alerts.ruleUpdated')
 		);
 		if (updated === undefined) return false;
 		await refresh();
@@ -223,10 +231,10 @@
 	}
 
 	async function deleteRule(id: string) {
-		if (!await confirm('Delete this alert rule?')) return;
+		if (!await confirm(i18n.t('alerts.deleteConfirm'))) return;
 		await withToast(
 			() => client.call('alert.rules.delete', { id }),
-			'Alert rule deleted'
+			i18n.t('alerts.ruleDeleted')
 		);
 		await refresh();
 	}
@@ -235,9 +243,9 @@
 
 {#if activeAlerts.length > 0}
 	<div class="mb-6">
-		<h2 class="mb-3 text-base font-semibold">Active Alerts ({activeAlerts.length})</h2>
+		<h2 class="mb-3 text-base font-semibold">{i18n.t('alerts.activeAlerts', { count: activeAlerts.length })}</h2>
 		<p class="mb-3 text-sm text-muted-foreground">
-			Active alerts are conditions that currently match and have not been acknowledged.
+			{i18n.t('alerts.activeHelp')}
 		</p>
 		{#each activeAlerts as alert (alert.instance_id)}
 			<div class="mb-2 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm {
@@ -245,7 +253,7 @@
 			}">
 				<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
 					alert.severity === 'critical' ? 'bg-red-900 text-red-200' : 'bg-amber-900 text-amber-200'
-				}">{alert.severity}</span>
+				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
 				<span class="font-mono text-xs opacity-70">{alert.source}</span>
 				{#if canAcknowledge}
@@ -255,7 +263,7 @@
 						disabled={acknowledging === alert.instance_id}
 						onclick={() => acknowledgeAlert(alert)}
 					>
-						{acknowledging === alert.instance_id ? 'Acknowledging...' : 'Acknowledge'}
+						{i18n.t(acknowledging === alert.instance_id ? 'alerts.acknowledging' : 'alerts.acknowledge')}
 					</Button>
 				{/if}
 			</div>
@@ -263,14 +271,14 @@
 	</div>
 {:else if !loading}
 	<div class="mb-6 rounded-lg border border-green-900 bg-green-950 px-4 py-2.5 text-sm text-green-400">
-		No active alerts
+		{i18n.t('alerts.none')}
 	</div>
 {/if}
 
 {#if canManageRules}
 	<div class="mb-4 flex items-center gap-3">
 		<Button size="sm" disabled={editing !== null} onclick={() => showCreate = !showCreate}>
-			{showCreate ? 'Cancel' : 'Create Rule'}
+			{showCreate ? i18n.t('common.cancel') : i18n.t('alerts.createRule')}
 		</Button>
 	</div>
 {/if}
@@ -278,7 +286,7 @@
 {#if editing && canManageRules}
 	{#key editing.id}
 		<AlertRuleEditor rule={editing} unit={editingUnit}
-			metricLabel={editing.metric === 'disk_temperature' ? `Disk Temperature (${tempUnitLabel(editingUnit)})` : metricLabels[editing.metric]}
+			metricLabel={editing.metric === 'disk_temperature' ? i18n.t('alerts.metric.diskTemperature', { unit: tempUnitLabel(editingUnit) }) : metricLabels[editing.metric]}
 			conditionLabel={conditionLabels[editing.condition]} onSave={saveRule} onCancel={() => editing = null} />
 	{/key}
 {/if}
@@ -286,14 +294,14 @@
 {#if showCreate && canManageRules}
 	<Card class="mb-6 max-w-lg">
 		<CardContent class="pt-6">
-			<h3 class="mb-4 text-lg font-semibold">New Alert Rule</h3>
+			<h3 class="mb-4 text-lg font-semibold">{i18n.t('alerts.newRule')}</h3>
 			<div class="mb-4">
-				<Label for="rule-name">Name {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-				<Input id="rule-name" bind:value={newName} placeholder="My alert rule" class="mt-1 {requiredFieldCls(!newName, createTried)}" />
+				<Label for="rule-name">{i18n.t('alerts.name')} {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('alerts.required')}</span>{/if}</Label>
+				<Input id="rule-name" bind:value={newName} placeholder={i18n.t('alerts.namePlaceholder')} class="mt-1 {requiredFieldCls(!newName, createTried)}" />
 			</div>
 			<div class="mb-4 flex gap-4">
 				<div class="flex-1">
-					<Label for="rule-metric">Metric</Label>
+					<Label for="rule-metric">{i18n.t('alerts.metric')}</Label>
 					<select id="rule-metric" bind:value={newMetric} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
 						{#each Object.entries(metricLabels) as [val, label]}
 							<option value={val}>{label}</option>
@@ -302,7 +310,7 @@
 				</div>
 				{#if newMetric !== 'backup_failure'}
 					<div class="flex-1">
-						<Label for="rule-condition">Condition</Label>
+						<Label for="rule-condition">{i18n.t('alerts.condition')}</Label>
 						<select id="rule-condition" bind:value={newCondition} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
 							{#each Object.entries(conditionLabels) as [val, label]}
 								<option value={val}>{label}</option>
@@ -312,9 +320,9 @@
 				{/if}
 				{#if newMetric === 'disk_temperature'}
 					<div class="flex-1">
-						<Label for="rule-disk-type">Disk type</Label>
+						<Label for="rule-disk-type">{i18n.t('alerts.diskType')}</Label>
 						<select id="rule-disk-type" bind:value={newDiskType} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="">All disks</option>
+							<option value="">{i18n.t('alerts.allDisks')}</option>
 							{#each Object.entries(diskTypeLabels) as [val, label]}
 								<option value={val}>{label}</option>
 							{/each}
@@ -325,35 +333,35 @@
 			<div class="mb-4 flex gap-4">
 				{#if newMetric !== 'backup_failure'}
 					<div class="flex-1">
-						<Label for="rule-threshold">Threshold</Label>
+						<Label for="rule-threshold">{i18n.t('alerts.threshold')}</Label>
 						<Input id="rule-threshold" type="number" bind:value={newThreshold} class="mt-1" />
 					</div>
 				{/if}
 				<div class="flex-1">
-					<Label for="rule-severity">Severity</Label>
+					<Label for="rule-severity">{i18n.t('alerts.severity')}</Label>
 					<select id="rule-severity" bind:value={newSeverity} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-						<option value="warning">Warning</option>
-						<option value="critical">Critical</option>
+						<option value="warning">{i18n.t('alerts.severityWarning')}</option>
+						<option value="critical">{i18n.t('alerts.severityCritical')}</option>
 					</select>
 				</div>
 			</div>
-			<Button onclick={createRule}>Create</Button>
+			<Button onclick={createRule}>{i18n.t('common.create')}</Button>
 		</CardContent>
 	</Card>
 {/if}
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('alerts.loading')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<SortTh label="Name" active={ruleSortKey === 'name'} dir={ruleSortDir} onclick={() => toggleRuleSort('name')} />
-				<SortTh label="Metric" active={ruleSortKey === 'metric'} dir={ruleSortDir} onclick={() => toggleRuleSort('metric')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Condition</th>
-				<SortTh label="Severity" active={ruleSortKey === 'severity'} dir={ruleSortDir} onclick={() => toggleRuleSort('severity')} />
-				<SortTh label="Status" active={ruleSortKey === 'status'} dir={ruleSortDir} onclick={() => toggleRuleSort('status')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Actions</th>
+				<SortTh label={i18n.t('alerts.colName')} active={ruleSortKey === 'name'} dir={ruleSortDir} onclick={() => toggleRuleSort('name')} />
+				<SortTh label={i18n.t('alerts.colMetric')} active={ruleSortKey === 'metric'} dir={ruleSortDir} onclick={() => toggleRuleSort('metric')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('alerts.colCondition')}</th>
+				<SortTh label={i18n.t('alerts.colSeverity')} active={ruleSortKey === 'severity'} dir={ruleSortDir} onclick={() => toggleRuleSort('severity')} />
+				<SortTh label={i18n.t('alerts.colStatus')} active={ruleSortKey === 'status'} dir={ruleSortDir} onclick={() => toggleRuleSort('status')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('alerts.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -370,21 +378,21 @@
 					<td class="p-3">
 						<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
 							rule.severity === 'critical' ? 'bg-red-950 text-red-200' : 'bg-amber-950 text-amber-200'
-						}">{rule.severity}</span>
+						}">{severityLabels[rule.severity]}</span>
 					</td>
 					<td class="p-3">
 						<Badge variant={rule.enabled ? 'default' : 'secondary'}>
-							{rule.enabled ? 'Enabled' : 'Disabled'}
+							{rule.enabled ? i18n.t('alerts.enabled') : i18n.t('alerts.disabled')}
 						</Badge>
 					</td>
 					<td class="p-3">
 						{#if canManageRules}
 							<div class="flex gap-2">
-								<Button variant="secondary" size="xs" disabled={editing !== null} onclick={() => editRule(rule)}>Edit</Button>
+								<Button variant="secondary" size="xs" disabled={editing !== null} onclick={() => editRule(rule)}>{i18n.t('alerts.edit')}</Button>
 								<Button variant="secondary" size="xs" onclick={() => toggleRule(rule)}>
-									{rule.enabled ? 'Disable' : 'Enable'}
+									{rule.enabled ? i18n.t('alerts.disable') : i18n.t('alerts.enable')}
 								</Button>
-								<Button variant="destructive" size="xs" onclick={() => deleteRule(rule.id)}>Delete</Button>
+								<Button variant="destructive" size="xs" onclick={() => deleteRule(rule.id)}>{i18n.t('common.delete')}</Button>
 							</div>
 						{:else}
 							<span class="text-muted-foreground">—</span>

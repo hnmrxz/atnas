@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { i18n } from '$lib/i18n/i18n.svelte';
+
 	let licenseText = $state('');
 	let thirdPartyText = $state('');
 
 	async function load(path: string): Promise<string> {
 		const res = await fetch(path);
-		return res.ok ? await res.text() : 'Failed to load.';
+		return res.ok ? await res.text() : i18n.t('licenses.failedToLoad');
 	}
 
 	$effect(() => {
@@ -14,15 +16,15 @@
 </script>
 
 <div class="mx-auto max-w-4xl space-y-8 p-6">
-	<h1 class="text-xl font-semibold">Licenses</h1>
+	<h1 class="text-xl font-semibold">{i18n.t('licenses.title')}</h1>
 
 	<section>
-		<h2 class="mb-3 text-base font-semibold">ATNAS License (GPL-3.0)</h2>
+		<h2 class="mb-3 text-base font-semibold">{i18n.t('licenses.atnasLicense')}</h2>
 		<pre class="max-h-96 overflow-auto rounded-lg border border-border bg-muted/30 p-4 text-xs leading-relaxed">{licenseText}</pre>
 	</section>
 
 	<section>
-		<h2 class="mb-3 text-base font-semibold">Third-Party Licenses</h2>
+		<h2 class="mb-3 text-base font-semibold">{i18n.t('licenses.thirdParty')}</h2>
 		{#each thirdPartyText.split('\n## ') as section, i}
 			{#if i === 0}
 				<p class="mb-4 whitespace-pre-line text-sm text-muted-foreground">{section.replace(/^# .*\n+/, '')}</p>
@@ -36,8 +38,8 @@
 						<table class="w-full text-sm">
 							<thead>
 								<tr class="border-b border-border bg-muted/50">
-									<th class="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Package</th>
-									<th class="px-3 py-2 text-left text-xs font-medium text-muted-foreground">License</th>
+									<th class="px-3 py-2 text-left text-xs font-medium text-muted-foreground">{i18n.t('licenses.package')}</th>
+									<th class="px-3 py-2 text-left text-xs font-medium text-muted-foreground">{i18n.t('licenses.license')}</th>
 								</tr>
 							</thead>
 							<tbody>

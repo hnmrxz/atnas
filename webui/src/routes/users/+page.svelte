@@ -27,6 +27,7 @@
 	import SortTh from '$lib/components/SortTh.svelte';
 	import { Trash2, Plus } from '@lucide/svelte';
 	import { startRegistration } from '@simplewebauthn/browser';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let activeTab: 'users' | 'tokens' | 'sso' = $state('users');
 
@@ -65,17 +66,17 @@
 	let newRole = $state<UserRole>('readonly');
 	let newFilePrincipal = $state('');
 	const newRoleDescription = $derived(
-		newRole === 'admin' ? 'Full system management access.'
-		: newRole === 'operator' ? 'Can operate storage and services without full administrative access.'
-		: newRole === 'readonly' ? 'Can view management information without making changes.'
-		: 'Personal file portal only. Requires an existing SMB or domain user principal.'
+		newRole === 'admin' ? i18n.t('users.roleDesc.admin')
+		: newRole === 'operator' ? i18n.t('users.roleDesc.operator')
+		: newRole === 'readonly' ? i18n.t('users.roleDesc.readonly')
+		: i18n.t('users.roleDesc.user')
 	);
 	const newFilePrincipalError = $derived.by((): string | null => {
 		if (newRole !== 'user') return null;
 		const principal = newFilePrincipal.trim();
-		if (!principal) return 'A file principal is required.';
+		if (!principal) return i18n.t('users.filePrincipal.required');
 		if (principal.length > 256 || [...principal].some((character) => character.charCodeAt(0) < 32)) {
-			return 'Principal must be 256 characters or fewer and contain no control characters.';
+			return i18n.t('users.filePrincipal.invalid');
 		}
 		return null;
 	});
@@ -133,16 +134,16 @@
 	const webauthnOriginBlocker = $derived.by((): string | null => {
 		if (webauthnIsLikelyIp) {
 			return webauthnConfig
-				? `WebAuthn cannot be used over an IP address. Visit https://${webauthnConfig.rp_id} to register security keys here.`
-				: 'WebAuthn cannot be used over an IP address — visit this ATNAS by hostname.';
+				? i18n.t('users.webauthn.ipWithRp', { rp: webauthnConfig.rp_id })
+				: i18n.t('users.webauthn.ipNoRp');
 		}
 		if (!webauthnIsSecureContext) {
 			return webauthnConfig
-				? `WebAuthn requires HTTPS. Visit https://${webauthnConfig.rp_id} to register security keys.`
-				: 'WebAuthn requires HTTPS.';
+				? i18n.t('users.webauthn.httpsWithRp', { rp: webauthnConfig.rp_id })
+				: i18n.t('users.webauthn.httpsNoRp');
 		}
 		if (!webauthnHostnameMatchesRp && webauthnConfig) {
-			return `You're on ${window.location.hostname}, but this ATNAS registers security keys under ${webauthnConfig.rp_id}. Visit https://${webauthnConfig.rp_id} to register here.`;
+			return i18n.t('users.webauthn.hostMismatch', { host: window.location.hostname, rp: webauthnConfig.rp_id });
 		}
 		return null;
 	});
@@ -213,7 +214,7 @@
 				// engine keeps the previous value.
 				client_secret: oidcSecretInput.length > 0 ? oidcSecretInput : SECRET_PLACEHOLDER,
 			};
-			await withToast(() => client.call('auth.oidc.update_config', payload), 'OIDC configuration saved');
+			await withToast(() => client.call('auth.oidc.update_config', payload), i18n.t('users.oidc.saved'));
 			oidcSecretInput = '';
 			await loadOidc();
 		} finally {
@@ -227,9 +228,9 @@
 		try {
 			const claims = JSON.parse(oidcTestSampleClaims);
 			const res = await client.call<{ role: string | null }>('auth.oidc.test', { claims });
-			oidcTestResult = res.role ? `Mapped role: ${res.role}` : 'No role would be assigned (login would be denied).';
+			oidcTestResult = res.role ? i18n.t('users.oidc.mappedRole', { role: res.role }) : i18n.t('users.oidc.noRole');
 		} catch (e) {
-			oidcTestResult = `Error: ${e instanceof Error ? e.message : String(e)}`;
+			oidcTestResult = i18n.t('users.oidc.error', { message: e instanceof Error ? e.message : String(e) });
 		} finally {
 			oidcTesting = false;
 		}
@@ -301,7 +302,7 @@
 					registration_id: start.registration_id,
 					response,
 				}),
-				`Security key "${label}" registered`,
+				i18n.t('users.webauthn.registered', { label: label }),
 			);
 			webauthnLabel = '';
 			webauthnShowAdd = false;
@@ -320,9 +321,9 @@
 
 	async function webauthnResetForUser(target: UserInfo) {
 		const ok = await confirm(
-			'Reset security keys',
-			`Remove every registered security key for "${target.username}"? They'll need to sign in via password or SSO and re-register a key.`,
-			{ confirmLabel: 'Reset' },
+			i18n.t('users.webauthn.resetTitle'),
+			i18n.t('users.webauthn.resetConfirm', { username: target.username }),
+			{ confirmLabel: i18n.t('users.webauthn.reset') },
 		);
 		if (!ok) return;
 		webauthnResetting = target.username;
@@ -331,7 +332,7 @@
 				() => client.call<{ removed: number }>('auth.webauthn.reset_for_user', {
 					username: target.username,
 				}),
-				`Security keys for "${target.username}" reset`,
+				i18n.t('users.webauthn.resetDone', { username: target.username }),
 			);
 			if (result !== undefined) {
 				await refresh();
@@ -343,9 +344,9 @@
 
 	async function webauthnDelete(cred: WebauthnCredentialSummary) {
 		const ok = await confirm(
-			'Delete security key',
-			`Delete "${cred.label}"? You won't be able to use it to sign in again.`,
-			{ confirmLabel: 'Delete' },
+			i18n.t('users.webauthn.deleteTitle'),
+			i18n.t('users.webauthn.deleteConfirm', { label: cred.label }),
+			{ confirmLabel: i18n.t('common.delete') },
 		);
 		if (!ok) return;
 		webauthnDeleting = cred.credential_id;
@@ -354,7 +355,7 @@
 				() => client.call('auth.webauthn.delete', {
 					credential_id: cred.credential_id,
 				}),
-				`Security key "${cred.label}" deleted`,
+				i18n.t('users.webauthn.deleted', { label: cred.label }),
 			);
 			await refresh();
 		} finally {
@@ -379,7 +380,7 @@
 				role: newRole,
 				...(newRole === 'user' ? { file_principal: newFilePrincipal.trim() } : {}),
 			}),
-			`User "${newUsername}" created`
+			i18n.t('users.toast.userCreated', { username: newUsername })
 		);
 		if (ok !== undefined) {
 			showCreate = false;
@@ -394,10 +395,10 @@
 	}
 
 	async function deleteUser(username: string) {
-		if (!await confirm(`Delete user "${username}"?`, 'All their sessions will be revoked.')) return;
+		if (!await confirm(i18n.t('users.confirm.deleteUserTitle', { username: username }), i18n.t('users.confirm.deleteUserBody'))) return;
 		await withToast(
 			() => client.call('auth.delete_user', { username }),
-			`User "${username}" deleted`
+			i18n.t('users.toast.userDeleted', { username: username })
 		);
 		await refresh();
 	}
@@ -413,7 +414,7 @@
 				username: pwUser,
 				new_password: pwNew,
 			}),
-			`Password changed for "${pwUser}"`
+			i18n.t('users.toast.passwordChanged', { username: pwUser })
 		);
 		if (ok !== undefined) {
 			pwUser = null;
@@ -438,7 +439,7 @@
 				expires_in_secs,
 				allowed_ips,
 			}),
-			`API token "${newTokenName}" created`
+			i18n.t('users.toast.tokenCreated', { name: newTokenName })
 		);
 		if (result !== undefined) {
 			createdToken = result;
@@ -454,10 +455,10 @@
 	}
 
 	async function deleteToken(id: string, name: string) {
-		if (!await confirm(`Revoke token "${name}"?`)) return;
+		if (!await confirm(i18n.t('users.confirm.revokeToken', { name: name }))) return;
 		await withToast(
 			() => client.call('auth.token.delete', { id }),
-			`API token "${name}" revoked`
+			i18n.t('users.toast.tokenRevoked', { name: name })
 		);
 		await refresh();
 	}
@@ -474,7 +475,7 @@
 		newGroupTried = false;
 		const ok = await withToast(
 			() => client.call('smb.group.create', { name: newGroupName.trim() }),
-			`Group "${newGroupName}" created`
+			i18n.t('users.toast.groupCreated', { name: newGroupName })
 		);
 		if (ok !== undefined) {
 			showCreateGroup = false;
@@ -485,10 +486,10 @@
 	}
 
 	async function deleteGroup(name: string) {
-		if (!await confirm(`Delete group "${name}"?`, 'Users in this group will lose access to shares that reference it.')) return;
+		if (!await confirm(i18n.t('users.confirm.deleteGroupTitle', { name: name }), i18n.t('users.confirm.deleteGroupBody'))) return;
 		await withToast(
 			() => client.call('smb.group.delete', { name }),
-			`Group "${name}" deleted`
+			i18n.t('users.toast.groupDeleted', { name: name })
 		);
 		await refresh();
 	}
@@ -497,7 +498,7 @@
 		if (!addMemberGroup || !addMemberUser) return;
 		await withToast(
 			() => client.call('smb.group.add_member', { group: addMemberGroup, user: addMemberUser }),
-			`Added "${addMemberUser}" to "${addMemberGroup}"`
+			i18n.t('users.toast.memberAdded', { user: addMemberUser, group: addMemberGroup })
 		);
 		addMemberUser = '';
 		addMemberGroup = null;
@@ -507,7 +508,7 @@
 	async function removeMember(group: string, user: string) {
 		await withToast(
 			() => client.call('smb.group.remove_member', { group, user }),
-			`Removed "${user}" from "${group}"`
+			i18n.t('users.toast.memberRemoved', { user: user, group: group })
 		);
 		await refresh();
 	}
@@ -517,7 +518,7 @@
 		creatingSysUser = true;
 		const ok = await withToast(
 			() => client.call('smb.user.create', { username: newSysUsername, password: newSysPassword }),
-			`System user "${newSysUsername}" created`
+			i18n.t('users.toast.sysUserCreated', { username: newSysUsername })
 		);
 		if (ok !== undefined) {
 			// Add to selected groups
@@ -536,8 +537,8 @@
 	}
 
 	async function deleteSystemUser(username: string) {
-		if (!await confirm(`Delete system user "${username}"?`, 'The user will lose access to all protocol shares.')) return;
-		await withToast(() => client.call('smb.user.delete', { username }), `System user "${username}" deleted`);
+		if (!await confirm(i18n.t('users.confirm.deleteSysUserTitle', { username: username }), i18n.t('users.confirm.deleteSysUserBody'))) return;
+		await withToast(() => client.call('smb.user.delete', { username }), i18n.t('users.toast.sysUserDeleted', { username: username }));
 		await refresh();
 	}
 
@@ -548,7 +549,7 @@
 		sysPwTried = false;
 		await withToast(
 			() => client.call('smb.user.set_password', { username: sysPwUser, password: sysPwNew }),
-			`Password changed for "${sysPwUser}"`
+			i18n.t('users.toast.passwordChanged', { username: sysPwUser })
 		);
 		sysPwUser = null;
 		sysPwNew = '';
@@ -569,104 +570,104 @@
 		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'users'
 			? 'border-b-2 border-primary text-foreground'
 			: 'text-muted-foreground hover:text-foreground'}"
-	>Users &amp; Groups</button>
+	>{i18n.t('users.tab.users')}</button>
 	<button
 		onclick={() => activeTab = 'tokens'}
 		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'tokens'
 			? 'border-b-2 border-primary text-foreground'
 			: 'text-muted-foreground hover:text-foreground'}"
-	>Tokens &amp; Keys</button>
+	>{i18n.t('users.tab.tokens')}</button>
 	<button
 		onclick={() => activeTab = 'sso'}
 		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'sso'
 			? 'border-b-2 border-primary text-foreground'
 			: 'text-muted-foreground hover:text-foreground'}"
-	>Single Sign-On</button>
+	>{i18n.t('users.tab.sso')}</button>
 </div>
 
 {#if activeTab === 'users'}
 
-<h2 class="mb-3 text-xl font-semibold">WebUI Users</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.webuiUsers.title')}</h2>
 <p class="mb-4 text-sm text-muted-foreground">
-	Login accounts for system management or the personal file portal. File portal accounts must be bound explicitly to an existing SMB or domain principal.
+	{i18n.t('users.webuiUsers.help')}
 </p>
 
 <div class="mb-4">
 	<Button size="sm" onclick={() => showCreate = !showCreate}>
-		{showCreate ? 'Cancel' : 'Create User'}
+		{showCreate ? i18n.t('common.cancel') : i18n.t('users.webuiUsers.create')}
 	</Button>
 </div>
 
 {#if showCreate}
 	<Card class="mb-6 max-w-md">
 		<CardContent class="pt-6">
-			<h3 class="mb-4 text-lg font-semibold">New User</h3>
+			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.newUser.title')}</h3>
 			{@const newUserPwTooShort = !!newPassword && newPassword.length < 8}
 			{@const newUserPwMismatch = !!newPasswordConfirm && newPassword !== newPasswordConfirm}
 			<div class="mb-4">
-				<Label for="new-username">Username {#if !newUsername && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+				<Label for="new-username">{i18n.t('login.username')} {#if !newUsername && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-username" bind:value={newUsername} placeholder="johndoe" autocomplete="off" class="mt-1 {requiredFieldCls(!newUsername, createUserTried)}" />
 			</div>
 			<div class="mb-4">
-				<Label for="new-password">Password {#if !newPassword && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-				<Input id="new-password" type="password" bind:value={newPassword} placeholder="Min 8 characters" autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPassword, createUserTried) || requiredFieldCls(newUserPwTooShort)}" />
+				<Label for="new-password">{i18n.t('login.password')} {#if !newPassword && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Input id="new-password" type="password" bind:value={newPassword} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPassword, createUserTried) || requiredFieldCls(newUserPwTooShort)}" />
 				{#if newUserPwTooShort}
-					<span class="mt-1 block text-xs text-destructive">At least 8 characters required</span>
+					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label for="new-password-confirm">Confirm Password {#if !newPasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+				<Label for="new-password-confirm">{i18n.t('users.confirmPassword')} {#if !newPasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-password-confirm" type="password" bind:value={newPasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPasswordConfirm, createUserTried) || requiredFieldCls(newUserPwMismatch)}" />
 				{#if newUserPwMismatch}
-					<span class="mt-1 block text-xs text-destructive">Passwords do not match</span>
+					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label for="new-role">Role</Label>
+				<Label for="new-role">{i18n.t('users.role')}</Label>
 				<select id="new-role" bind:value={newRole} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="readonly">Read Only</option>
-					<option value="admin">Admin</option>
-					<option value="operator">Operator</option>
-					<option value="user">User (Files Portal)</option>
+					<option value="readonly">{i18n.t('users.role.readonly')}</option>
+					<option value="admin">{i18n.t('users.role.admin')}</option>
+					<option value="operator">{i18n.t('users.role.operator')}</option>
+					<option value="user">{i18n.t('users.role.userPortal')}</option>
 				</select>
 				<span class="mt-1 block text-xs text-muted-foreground">{newRoleDescription}</span>
 			</div>
 			{#if newRole === 'user'}
 				<div class="mb-4">
-					<Label for="new-file-principal">File Principal {#if !newFilePrincipal.trim() && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-					<Input id="new-file-principal" list="file-principal-options" bind:value={newFilePrincipal} placeholder="Select an SMB user or enter DOMAIN\\user" autocomplete="off" aria-invalid={!!newFilePrincipalError && (!!newFilePrincipal.trim() || createUserTried) ? 'true' : undefined} aria-describedby="new-file-principal-help" class="mt-1 {requiredFieldCls(!newFilePrincipal.trim(), createUserTried) || requiredFieldCls(!!newFilePrincipal.trim() && !!newFilePrincipalError)}" />
+					<Label for="new-file-principal">{i18n.t('users.filePrincipal')} {#if !newFilePrincipal.trim() && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+					<Input id="new-file-principal" list="file-principal-options" bind:value={newFilePrincipal} placeholder={i18n.t('users.filePrincipal.placeholder')} autocomplete="off" aria-invalid={!!newFilePrincipalError && (!!newFilePrincipal.trim() || createUserTried) ? 'true' : undefined} aria-describedby="new-file-principal-help" class="mt-1 {requiredFieldCls(!newFilePrincipal.trim(), createUserTried) || requiredFieldCls(!!newFilePrincipal.trim() && !!newFilePrincipalError)}" />
 					<datalist id="file-principal-options">
 						{#each systemUsers as systemUser (systemUser.username)}
-							<option value={systemUser.username}>{systemUser.username} (local SMB user)</option>
+							<option value={systemUser.username}>{i18n.t('users.filePrincipal.localSmbUser', { name: systemUser.username })}</option>
 						{/each}
 					</datalist>
 					{#if newFilePrincipalError && (newFilePrincipal.trim() || createUserTried)}
 						<span id="new-file-principal-help" class="mt-1 block text-xs text-destructive">{newFilePrincipalError}</span>
 					{:else}
-						<span id="new-file-principal-help" class="mt-1 block text-xs text-muted-foreground">Choose a local SMB user above, or enter the exact existing domain principal. The username is never inferred.</span>
+						<span id="new-file-principal-help" class="mt-1 block text-xs text-muted-foreground">{i18n.t('users.filePrincipal.help')}</span>
 					{/if}
 				</div>
 			{/if}
 			<!-- Stays enabled; createUser validates and triggers the amber
 			     decoration on a missing-field click. -->
-			<Button onclick={createUser}>Create</Button>
+			<Button onclick={createUser}>{i18n.t('common.create')}</Button>
 		</CardContent>
 	</Card>
 {/if}
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('users.loading')}</p>
 {:else if users.length === 0}
-	<p class="text-muted-foreground">No users configured.</p>
+	<p class="text-muted-foreground">{i18n.t('users.emptyUsers')}</p>
 {:else}
 	<div class="mb-10 overflow-x-auto">
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<SortTh label="Username" active={userSortKey === 'username'} dir={userSortDir} onclick={() => toggleUserSort('username')} />
-				<SortTh label="Role" active={userSortKey === 'role'} dir={userSortDir} onclick={() => toggleUserSort('role')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">File Principal</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<SortTh label={i18n.t('login.username')} active={userSortKey === 'username'} dir={userSortDir} onclick={() => toggleUserSort('username')} />
+				<SortTh label={i18n.t('users.role')} active={userSortKey === 'role'} dir={userSortDir} onclick={() => toggleUserSort('role')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.filePrincipal')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -679,14 +680,14 @@
 							user.role === 'operator' ? 'bg-amber-950 text-amber-400' :
 							user.role === 'user' ? 'bg-emerald-950 text-emerald-400' : ''
 						}>
-							{user.role === 'admin' ? 'Admin' : user.role === 'operator' ? 'Operator' : user.role === 'user' ? 'User' : 'Read Only'}
+							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
 					</td>
-					<td class="p-3 font-mono text-xs text-muted-foreground">{user.role === 'user' ? (user.file_principal ?? 'Missing') : '-'}</td>
+					<td class="p-3 font-mono text-xs text-muted-foreground">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
 					<td class="p-3">
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => { pwUser = user.username; pwNew = ''; pwConfirm = ''; }}>
-								Change Password
+								{i18n.t('users.changePassword')}
 							</Button>
 							{#if (user.webauthn_credential_count ?? 0) > 0}
 								<!-- Admin recovery for the "lost every security key"
@@ -699,13 +700,13 @@
 									size="xs"
 									disabled={webauthnResetting === user.username}
 									onclick={() => webauthnResetForUser(user)}
-									title="Remove all WebAuthn credentials for this user"
+									title={i18n.t('users.webauthn.resetTitleAttr')}
 								>
-									{webauthnResetting === user.username ? 'Resetting…' : `Reset Keys (${user.webauthn_credential_count})`}
+									{webauthnResetting === user.username ? i18n.t('users.webauthn.resetting') : i18n.t('users.webauthn.resetKeys', { count: user.webauthn_credential_count ?? 0 })}
 								</Button>
 							{/if}
 							{#if !(user.role === 'admin' && users.filter(u => u.role === 'admin').length === 1)}
-								<Button variant="destructive" size="xs" onclick={() => deleteUser(user.username)}>Delete</Button>
+								<Button variant="destructive" size="xs" onclick={() => deleteUser(user.username)}>{i18n.t('common.delete')}</Button>
 							{/if}
 						</div>
 					</td>
@@ -718,42 +719,42 @@
 
 
 <!-- System Users -->
-<h2 class="mb-3 text-xl font-semibold">System Users</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.systemUsers.title')}</h2>
 <p class="mb-4 text-sm text-muted-foreground">
-	Linux users for protocol access (SMB). Create users here, then reference them in share "Valid Users" for authenticated access.
+	{i18n.t('users.systemUsers.help')}
 </p>
 {#if !canMutateSmbIdentities}
-	<p class="mb-4 text-sm text-amber-500">An unscoped Operator or Admin session is required to change SMB identities.</p>
+	<p class="mb-4 text-sm text-amber-500">{i18n.t('users.systemUsers.noPermission')}</p>
 {/if}
 
 <div class="mb-4">
 	<Button size="sm" onclick={() => showCreateSystemUser = !showCreateSystemUser} disabled={!canMutateSmbIdentities}>
-		{showCreateSystemUser ? 'Cancel' : 'Create System User'}
+		{showCreateSystemUser ? i18n.t('common.cancel') : i18n.t('users.systemUsers.create')}
 	</Button>
 </div>
 
 {#if showCreateSystemUser}
 	<Card class="mb-6 max-w-md">
 		<CardContent class="pt-6">
-			<h3 class="mb-4 text-lg font-semibold">New System User</h3>
+			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.systemUsers.newTitle')}</h3>
 			<div class="mb-4">
-				<Label for="sys-username">Username</Label>
+				<Label for="sys-username">{i18n.t('login.username')}</Label>
 				<Input id="sys-username" bind:value={newSysUsername} placeholder="nasty-csi" autocomplete="off" class="mt-1" />
 			</div>
 			<div class="mb-4">
-				<Label for="sys-password">Password</Label>
+				<Label for="sys-password">{i18n.t('login.password')}</Label>
 				<Input id="sys-password" type="password" bind:value={newSysPassword} autocomplete="new-password" class="mt-1" />
 			</div>
 			<div class="mb-4">
-				<Label for="sys-password-confirm">Confirm Password</Label>
+				<Label for="sys-password-confirm">{i18n.t('users.confirmPassword')}</Label>
 				<Input id="sys-password-confirm" type="password" bind:value={newSysPasswordConfirm} autocomplete="new-password" class="mt-1" />
 				{#if newSysPasswordConfirm && newSysPassword !== newSysPasswordConfirm}
-					<span class="mt-1 block text-xs text-destructive">Passwords do not match</span>
+					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
 				{/if}
 			</div>
 			{#if groups.length > 0}
 				<div class="mb-4">
-					<h4 class="mb-2 text-sm font-medium">Add to Groups</h4>
+					<h4 class="mb-2 text-sm font-medium">{i18n.t('users.systemUsers.addToGroups')}</h4>
 					<div class="flex flex-wrap gap-2">
 						{#each groups as group}
 							<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border border-border px-2 py-1 hover:bg-muted/30">
@@ -772,7 +773,7 @@
 				</div>
 			{/if}
 			<Button onclick={createSystemUser} disabled={!canMutateSmbIdentities || creatingSysUser || !newSysUsername || !newSysPassword || newSysPassword !== newSysPasswordConfirm}>
-				{creatingSysUser ? 'Creating…' : 'Create'}
+				{creatingSysUser ? i18n.t('users.creating') : i18n.t('common.create')}
 			</Button>
 		</CardContent>
 	</Card>
@@ -780,15 +781,15 @@
 
 {#if !loading}
 	{#if systemUsers.length === 0}
-		<p class="text-sm text-muted-foreground">No system users configured.</p>
+		<p class="text-sm text-muted-foreground">{i18n.t('users.systemUsers.empty')}</p>
 	{:else}
 		<table class="w-full text-sm">
 			<thead>
 				<tr>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Username</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">UID</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Access</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('login.username')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.uid')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.access')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -806,16 +807,16 @@
 						<td class="p-3" onclick={(e) => e.stopPropagation()}>
 							<div class="flex gap-2">
 								<Button variant="secondary" size="xs" onclick={() => { sysPwUser = user.username; sysPwNew = ''; sysPwConfirm = ''; }} disabled={!canMutateSmbIdentities}>
-									Change Password
+									{i18n.t('users.changePassword')}
 								</Button>
-								<Button variant="destructive" size="xs" onclick={() => deleteSystemUser(user.username)} disabled={!canMutateSmbIdentities}>Delete</Button>
+								<Button variant="destructive" size="xs" onclick={() => deleteSystemUser(user.username)} disabled={!canMutateSmbIdentities}>{i18n.t('common.delete')}</Button>
 							</div>
 						</td>
 					</tr>
 					{#if expandedUser === user.username && groups.length > 0}
 						<tr class="border-b border-border bg-muted/20">
 							<td colspan="4" class="p-3">
-								<span class="text-xs font-medium text-muted-foreground">Groups:</span>
+								<span class="text-xs font-medium text-muted-foreground">{i18n.t('users.groupsLabel')}</span>
 								<div class="mt-1 flex flex-wrap gap-2">
 									{#each groups as group}
 										{@const isMember = group.members.includes(user.username)}
@@ -831,17 +832,17 @@
 														// share's valid_users list, this can sever
 														// their access entirely.
 														if (!await confirm(
-															`Remove ${user.username} from ${group.name}?`,
-															`Any SMB shares that restrict access to the ${group.name} group will become unreachable for this user until they're re-added.`,
+															i18n.t('users.confirm.removeMemberTitle', { user: user.username, group: group.name }),
+															i18n.t('users.confirm.removeMemberBody', { group: group.name }),
 														)) {
 															// Operator canceled — revert the checkbox
 															// (Svelte's onchange already flipped it).
 															(e.currentTarget as HTMLInputElement).checked = true;
 															return;
 														}
-														await withToast(() => client.call('smb.group.remove_member', { group: group.name, user: user.username }), `Removed from ${group.name}`);
+														await withToast(() => client.call('smb.group.remove_member', { group: group.name, user: user.username }), i18n.t('users.toast.removedFromGroup', { group: group.name }));
 													} else {
-														await withToast(() => client.call('smb.group.add_member', { group: group.name, user: user.username }), `Added to ${group.name}`);
+														await withToast(() => client.call('smb.group.add_member', { group: group.name, user: user.username }), i18n.t('users.toast.addedToGroup', { group: group.name }));
 													}
 													await refresh();
 												}}
@@ -863,38 +864,38 @@
 <Dialog.Root open={sysPwUser !== null} onOpenChange={(open) => { if (!open) sysPwUser = null; }}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Change Password for "{sysPwUser}"</Dialog.Title>
+			<Dialog.Title>{i18n.t('users.changePasswordFor', { username: sysPwUser ?? '' })}</Dialog.Title>
 		</Dialog.Header>
 		{@const sysPwMismatch = !!sysPwConfirm && sysPwNew !== sysPwConfirm}
 		<div class="mb-4">
-			<Label for="sys-pw-new">New Password {#if !sysPwNew && sysPwTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+			<Label for="sys-pw-new">{i18n.t('users.newPassword')} {#if !sysPwNew && sysPwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="sys-pw-new" type="password" bind:value={sysPwNew} autocomplete="new-password" class="mt-1 {requiredFieldCls(!sysPwNew, sysPwTried)}" />
 		</div>
 		<div class="mb-4">
-			<Label for="sys-pw-confirm">Confirm Password {#if !sysPwConfirm && sysPwTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+			<Label for="sys-pw-confirm">{i18n.t('users.confirmPassword')} {#if !sysPwConfirm && sysPwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="sys-pw-confirm" type="password" bind:value={sysPwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!sysPwConfirm, sysPwTried) || requiredFieldCls(sysPwMismatch)}" />
 			{#if sysPwMismatch}
-				<span class="mt-1 block text-xs text-destructive">Passwords do not match</span>
+				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
 			{/if}
 		</div>
 		<Dialog.Footer>
 			<Button size="sm" onclick={changeSysPassword} disabled={!canMutateSmbIdentities}>
-				Change Password
+				{i18n.t('users.changePassword')}
 			</Button>
-			<Button variant="secondary" size="sm" onclick={() => sysPwUser = null}>Cancel</Button>
+			<Button variant="secondary" size="sm" onclick={() => sysPwUser = null}>{i18n.t('common.cancel')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
 
 <!-- Groups -->
-<h2 class="mb-3 text-xl font-semibold">Groups</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.groups.title')}</h2>
 <p class="mb-4 text-sm text-muted-foreground">
-	Groups for share access control. Add system users to a group, then reference <code>@groupname</code> in share "Valid Users".
+	{i18n.t('users.groups.helpBefore')} <code>@groupname</code> {i18n.t('users.groups.helpAfter')}
 </p>
 
 <div class="mb-4">
 	<Button size="sm" onclick={() => showCreateGroup = !showCreateGroup} disabled={!canMutateSmbIdentities}>
-		{showCreateGroup ? 'Cancel' : 'Create Group'}
+		{showCreateGroup ? i18n.t('common.cancel') : i18n.t('users.groups.create')}
 	</Button>
 </div>
 
@@ -902,24 +903,24 @@
 	<Card class="mb-4 max-w-md">
 		<CardContent class="pt-4 space-y-3">
 			<div>
-				<Label for="group-name">Group Name {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-				<Input id="group-name" bind:value={newGroupName} placeholder="e.g. engineering" class="mt-1 {requiredFieldCls(!newGroupName.trim(), newGroupTried)}" />
+				<Label for="group-name">{i18n.t('users.groups.name')} {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Input id="group-name" bind:value={newGroupName} placeholder={i18n.t('users.groups.namePlaceholder')} class="mt-1 {requiredFieldCls(!newGroupName.trim(), newGroupTried)}" />
 			</div>
-			<Button size="sm" onclick={createGroup} disabled={!canMutateSmbIdentities}>Create</Button>
+			<Button size="sm" onclick={createGroup} disabled={!canMutateSmbIdentities}>{i18n.t('common.create')}</Button>
 		</CardContent>
 	</Card>
 {/if}
 
 {#if groups.length === 0 && !showCreateGroup}
-	<p class="mb-6 text-sm text-muted-foreground">No groups configured.</p>
+	<p class="mb-6 text-sm text-muted-foreground">{i18n.t('users.groups.empty')}</p>
 {:else if groups.length > 0}
 	<table class="mb-6 w-full text-sm">
 		<thead>
 			<tr>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Group Name</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">GID</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Members</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.groups.name')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.groups.gid')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.groups.members')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -933,42 +934,42 @@
 								<Badge variant="secondary" class="mr-1 text-[0.6rem]">{member}</Badge>
 							{/each}
 						{:else}
-							<span class="text-xs text-muted-foreground">No members</span>
+							<span class="text-xs text-muted-foreground">{i18n.t('users.groups.noMembers')}</span>
 						{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
-						<Button variant="destructive" size="xs" onclick={() => deleteGroup(group.name)} disabled={!canMutateSmbIdentities}>Delete</Button>
+						<Button variant="destructive" size="xs" onclick={() => deleteGroup(group.name)} disabled={!canMutateSmbIdentities}>{i18n.t('common.delete')}</Button>
 					</td>
 				</tr>
 				{#if expandedGroup === group.name}
 					<tr class="border-b border-border bg-muted/20">
 						<td colspan="4" class="p-3">
-							<span class="text-xs font-medium text-muted-foreground">Members:</span>
+							<span class="text-xs font-medium text-muted-foreground">{i18n.t('users.groups.membersLabel')}</span>
 							{#if group.members.length > 0}
 								<div class="mt-1 flex flex-wrap gap-2 mb-3">
 									{#each group.members as member}
 										<span class="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
 											{member}
-											<button class="ml-1 text-muted-foreground hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50" onclick={() => removeMember(group.name, member)} title="Remove" disabled={!canMutateSmbIdentities}>&times;</button>
+											<button class="ml-1 text-muted-foreground hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50" onclick={() => removeMember(group.name, member)} title={i18n.t('common.remove')} disabled={!canMutateSmbIdentities}>&times;</button>
 										</span>
 									{/each}
 								</div>
 							{:else}
-								<p class="mt-1 mb-3 text-xs text-muted-foreground">No members yet.</p>
+								<p class="mt-1 mb-3 text-xs text-muted-foreground">{i18n.t('users.groups.noMembersYet')}</p>
 							{/if}
 							{#if addMemberGroup === group.name}
 								<div class="flex items-center gap-2">
 									<select bind:value={addMemberUser} class="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
-										<option value="">Select user...</option>
+										<option value="">{i18n.t('users.groups.selectUser')}</option>
 										{#each systemUsers.filter(u => !group.members.includes(u.username)) as user}
 											<option value={user.username}>{user.username}</option>
 										{/each}
 									</select>
-									<Button size="xs" onclick={addMember} disabled={!canMutateSmbIdentities || !addMemberUser}>Add</Button>
-									<Button size="xs" variant="secondary" onclick={() => addMemberGroup = null}>Cancel</Button>
+									<Button size="xs" onclick={addMember} disabled={!canMutateSmbIdentities || !addMemberUser}>{i18n.t('users.action.add')}</Button>
+									<Button size="xs" variant="secondary" onclick={() => addMemberGroup = null}>{i18n.t('common.cancel')}</Button>
 								</div>
 							{:else}
-								<Button size="xs" variant="secondary" onclick={() => addMemberGroup = group.name} disabled={!canMutateSmbIdentities}>Add Member</Button>
+								<Button size="xs" variant="secondary" onclick={() => addMemberGroup = group.name} disabled={!canMutateSmbIdentities}>{i18n.t('users.groups.addMember')}</Button>
 							{/if}
 						</td>
 					</tr>
@@ -982,29 +983,29 @@
 <Dialog.Root open={pwUser !== null} onOpenChange={(open) => { if (!open) pwUser = null; }}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Change Password for "{pwUser}"</Dialog.Title>
+			<Dialog.Title>{i18n.t('users.changePasswordFor', { username: pwUser ?? '' })}</Dialog.Title>
 		</Dialog.Header>
 		{@const pwTooShort = !!pwNew && pwNew.length < 8}
 		{@const pwMismatch = !!pwConfirm && pwNew !== pwConfirm}
 		<div class="mb-4">
-			<Label for="pw-new">New Password {#if !pwNew && changePwTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-			<Input id="pw-new" type="password" bind:value={pwNew} placeholder="Min 8 characters" autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwNew, changePwTried) || requiredFieldCls(pwTooShort)}" />
+			<Label for="pw-new">{i18n.t('users.newPassword')} {#if !pwNew && changePwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+			<Input id="pw-new" type="password" bind:value={pwNew} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwNew, changePwTried) || requiredFieldCls(pwTooShort)}" />
 			{#if pwTooShort}
-				<span class="mt-1 block text-xs text-destructive">At least 8 characters required</span>
+				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
 			{/if}
 		</div>
 		<div class="mb-4">
-			<Label for="pw-confirm">Confirm Password {#if !pwConfirm && changePwTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+			<Label for="pw-confirm">{i18n.t('users.confirmPassword')} {#if !pwConfirm && changePwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="pw-confirm" type="password" bind:value={pwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwConfirm, changePwTried) || requiredFieldCls(pwMismatch)}" />
 			{#if pwMismatch}
-				<span class="mt-1 block text-xs text-destructive">Passwords do not match</span>
+				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
 			{/if}
 		</div>
 		<Dialog.Footer>
 			<Button size="sm" onclick={changePassword}>
-				Change Password
+				{i18n.t('users.changePassword')}
 			</Button>
-			<Button variant="secondary" size="sm" onclick={() => pwUser = null}>Cancel</Button>
+			<Button variant="secondary" size="sm" onclick={() => pwUser = null}>{i18n.t('common.cancel')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
@@ -1012,75 +1013,75 @@
 {:else if activeTab === 'tokens'}
 
 <!-- API Tokens (admin-managed long-lived credentials) -->
-<h2 class="mb-3 text-xl font-semibold">API Tokens</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.tokens.title')}</h2>
 <div class="mb-4 flex items-center gap-3">
 	<Button size="sm" onclick={() => showCreateToken = !showCreateToken}>
-		{showCreateToken ? 'Cancel' : 'Create Token'}
+		{showCreateToken ? i18n.t('common.cancel') : i18n.t('users.tokens.create')}
 	</Button>
 </div>
-<p class="mb-4 text-sm text-muted-foreground">Long-lived tokens for programmatic access (e.g. k8s CSI driver). Tokens do not expire and are not tied to a user session.</p>
+<p class="mb-4 text-sm text-muted-foreground">{i18n.t('users.tokens.help')}</p>
 
 {#if showCreateToken}
 	<Card class="mb-6 max-w-md">
 		<CardContent class="pt-6">
-			<h3 class="mb-4 text-lg font-semibold">New API Token</h3>
+			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.tokens.newTitle')}</h3>
 			<div class="mb-4">
-				<Label for="token-name">Name {#if !newTokenName && newTokenTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-				<Input id="token-name" bind:value={newTokenName} placeholder="e.g. k8s-cluster" autocomplete="off" class="mt-1 {requiredFieldCls(!newTokenName, newTokenTried)}" />
+				<Label for="token-name">{i18n.t('users.tokens.name')} {#if !newTokenName && newTokenTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Input id="token-name" bind:value={newTokenName} placeholder={i18n.t('users.tokens.namePlaceholder')} autocomplete="off" class="mt-1 {requiredFieldCls(!newTokenName, newTokenTried)}" />
 			</div>
 			<div class="mb-4">
-				<Label for="token-role">Role</Label>
+				<Label for="token-role">{i18n.t('users.role')}</Label>
 				<select id="token-role" bind:value={newTokenRole} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="operator">Operator (subvolumes &amp; snapshots only)</option>
-					<option value="readonly">Read Only</option>
-					<option value="admin">Admin</option>
+					<option value="operator">{i18n.t('users.tokens.roleOperator')}</option>
+					<option value="readonly">{i18n.t('users.role.readonly')}</option>
+					<option value="admin">{i18n.t('users.role.admin')}</option>
 				</select>
 			</div>
 			<div class="mb-4">
-				<Label for="token-fs">Filesystem Restriction</Label>
+				<Label for="token-fs">{i18n.t('users.tokens.fsRestriction')}</Label>
 				<select id="token-fs" bind:value={newTokenFs} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="">All filesystems</option>
+					<option value="">{i18n.t('users.tokens.allFilesystems')}</option>
 					{#each filesystems as fs}
 						<option value={fs.name}>{fs.name}</option>
 					{/each}
 				</select>
-				<span class="mt-1 block text-xs text-muted-foreground">Restrict this token to a single filesystem's subvolumes</span>
+				<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('users.tokens.fsHelp')}</span>
 			</div>
 			<div class="mb-4">
-				<Label for="token-expiry">Expiration</Label>
+				<Label for="token-expiry">{i18n.t('users.tokens.expiration')}</Label>
 				<select id="token-expiry" bind:value={newTokenExpiry} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="">Never</option>
-					<option value="86400">1 day</option>
-					<option value="604800">7 days</option>
-					<option value="2592000">30 days</option>
-					<option value="7776000">90 days</option>
-					<option value="31536000">1 year</option>
+					<option value="">{i18n.t('users.tokens.never')}</option>
+					<option value="86400">{i18n.t('users.tokens.oneDay')}</option>
+					<option value="604800">{i18n.t('users.tokens.sevenDays')}</option>
+					<option value="2592000">{i18n.t('users.tokens.thirtyDays')}</option>
+					<option value="7776000">{i18n.t('users.tokens.ninetyDays')}</option>
+					<option value="31536000">{i18n.t('users.tokens.oneYear')}</option>
 				</select>
 			</div>
 			<div class="mb-4">
-				<Label for="token-ips">Allowed IPs</Label>
-				<Input id="token-ips" bind:value={newTokenAllowedIPs} placeholder="e.g. 10.10.10.100, 192.168.1.50" autocomplete="off" class="mt-1" />
-				<span class="mt-1 block text-xs text-muted-foreground">Comma-separated. Leave empty to allow any IP.</span>
+				<Label for="token-ips">{i18n.t('users.tokens.allowedIps')}</Label>
+				<Input id="token-ips" bind:value={newTokenAllowedIPs} placeholder={i18n.t('users.tokens.allowedIpsPlaceholder')} autocomplete="off" class="mt-1" />
+				<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('users.tokens.allowedIpsHelp')}</span>
 			</div>
-			<Button onclick={createToken}>Create Token</Button>
+			<Button onclick={createToken}>{i18n.t('users.tokens.create')}</Button>
 		</CardContent>
 	</Card>
 {/if}
 
 {#if !loading}
 	{#if apiTokens.length === 0}
-		<p class="mb-10 text-sm text-muted-foreground">No API tokens configured.</p>
+		<p class="mb-10 text-sm text-muted-foreground">{i18n.t('users.tokens.empty')}</p>
 	{:else}
 		<table class="mb-10 w-full text-sm">
 			<thead>
 				<tr>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Name</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Role</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Filesystem</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Created</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Expires</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Allowed IPs</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.name')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.role')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.filesystem')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.created')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.expires')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.allowedIps')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -1092,7 +1093,7 @@
 								token.role === 'admin' ? 'bg-blue-950 text-blue-400' :
 								token.role === 'operator' ? 'bg-amber-950 text-amber-400' : ''
 							}>
-								{token.role === 'admin' ? 'Admin' : token.role === 'operator' ? 'Operator' : 'Read Only'}
+								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">{token.filesystem ?? '—'}</td>
@@ -1101,10 +1102,10 @@
 							{token.expires_at ? formatDate(token.expires_at) : '—'}
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">
-							{token.allowed_ips?.length ? token.allowed_ips.join(', ') : 'Any'}
+							{token.allowed_ips?.length ? token.allowed_ips.join(', ') : i18n.t('users.tokens.anyIp')}
 						</td>
 						<td class="p-3">
-							<Button variant="destructive" size="xs" onclick={() => deleteToken(token.id, token.name)}>Revoke</Button>
+							<Button variant="destructive" size="xs" onclick={() => deleteToken(token.id, token.name)}>{i18n.t('users.tokens.revoke')}</Button>
 						</td>
 					</tr>
 				{/each}
@@ -1117,37 +1118,33 @@
 <Dialog.Root open={createdToken !== null} onOpenChange={(open) => { if (!open) createdToken = null; }}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>API Token Created</Dialog.Title>
+			<Dialog.Title>{i18n.t('users.tokens.createdTitle')}</Dialog.Title>
 		</Dialog.Header>
 		<p class="mb-3 text-sm text-muted-foreground">
-			Copy this token now — it will not be shown again.
+			{i18n.t('users.tokens.createdHelp')}
 		</p>
 		{#if createdToken}
 			<div class="mb-4 rounded-lg border border-border bg-secondary p-3">
-				<p class="mb-1 text-xs text-muted-foreground">Token for <strong>{createdToken.name}</strong></p>
+				<p class="mb-1 text-xs text-muted-foreground">{i18n.t('users.tokens.tokenFor', { name: createdToken.name })}</p>
 				<code class="break-all text-xs">{createdToken.token}</code>
 			</div>
 		{/if}
 		<Dialog.Footer>
-			<Button size="sm" onclick={copyToken}>{tokenCopied ? 'Copied!' : 'Copy to Clipboard'}</Button>
-			<Button variant="secondary" size="sm" onclick={() => createdToken = null}>Close</Button>
+			<Button size="sm" onclick={copyToken}>{tokenCopied ? i18n.t('users.tokens.copied') : i18n.t('users.tokens.copy')}</Button>
+			<Button variant="secondary" size="sm" onclick={() => createdToken = null}>{i18n.t('common.close')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
 
 <!-- Security Keys (current user, self-managed WebAuthn credentials) -->
-<h2 class="mb-3 text-xl font-semibold">Security Keys</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.webauthn.title')}</h2>
 <p class="mb-4 text-sm text-muted-foreground">
-	Register a hardware key (YubiKey, Solo 2, Trezor), a platform
-	authenticator (Touch ID, Windows Hello), or a syncable passkey.
-	Sign-in via security key arrives in a follow-up; for now,
-	registration only.
+	{i18n.t('users.webauthn.help')}
 </p>
 
 {#if !webauthnBrowserSupported}
 	<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
-		This browser doesn't expose the WebAuthn API. Use an up-to-date
-		browser served over HTTPS to register security keys.
+		{i18n.t('users.webauthn.browserUnsupported')}
 	</div>
 {:else if webauthnOriginBlocker}
 	<!-- Origin precheck — browser refuses `credentials.create` on
@@ -1156,7 +1153,7 @@
 		 inline so the operator switches origins instead of typing
 		 a label and hitting a cryptic toast. -->
 	<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
-		<strong>Can't register security keys on this origin.</strong>
+		<strong>{i18n.t('users.webauthn.originBlocked')}</strong>
 		<div class="mt-1">{webauthnOriginBlocker}</div>
 	</div>
 {/if}
@@ -1165,7 +1162,7 @@
 	{#if !webauthnShowAdd && webauthnCanRegister}
 		<Button size="sm" onclick={() => (webauthnShowAdd = true)}>
 			<Plus size={14} />
-			Add security key
+			{i18n.t('users.webauthn.add')}
 		</Button>
 	{/if}
 </div>
@@ -1173,12 +1170,12 @@
 {#if webauthnShowAdd}
 	<form onsubmit={webauthnRegister} class="mb-4 rounded border border-border bg-muted/20 p-4">
 		<Label class="block text-xs font-medium" for="webauthn-label">
-			Label (so you can recognise this key in the list)
+			{i18n.t('users.webauthn.labelField')}
 		</Label>
 		<Input
 			id="webauthn-label"
 			bind:value={webauthnLabel}
-			placeholder="e.g. Personal YubiKey, Laptop Touch ID"
+			placeholder={i18n.t('users.webauthn.labelPlaceholder')}
 			class="mt-1"
 			disabled={webauthnRegistering}
 			maxlength={128}
@@ -1195,7 +1192,7 @@
 		{/if}
 		<div class="mt-3 flex gap-2">
 			<Button type="submit" size="sm" disabled={webauthnRegistering || !webauthnLabel.trim()}>
-				{#if webauthnRegistering}Tap your key…{:else}Register{/if}
+				{#if webauthnRegistering}{i18n.t('users.webauthn.tapKey')}{:else}{i18n.t('users.webauthn.register')}{/if}
 			</Button>
 			<Button
 				type="button"
@@ -1208,21 +1205,21 @@
 					webauthnRegisterError = null;
 				}}
 			>
-				Cancel
+				{i18n.t('common.cancel')}
 			</Button>
 		</div>
 	</form>
 {/if}
 
 {#if webauthnCreds.length === 0}
-	<p class="text-sm text-muted-foreground">No security keys registered.</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('users.webauthn.empty')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr class="text-left text-xs uppercase tracking-wide text-muted-foreground">
-				<th class="pb-2 font-medium">Label</th>
-				<th class="pb-2 font-medium">Added</th>
-				<th class="pb-2 text-right font-medium">Actions</th>
+				<th class="pb-2 font-medium">{i18n.t('users.webauthn.labelColumn')}</th>
+				<th class="pb-2 font-medium">{i18n.t('users.webauthn.addedColumn')}</th>
+				<th class="pb-2 text-right font-medium">{i18n.t('users.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -1236,7 +1233,7 @@
 							variant="ghost"
 							disabled={webauthnDeleting === cred.credential_id}
 							onclick={() => webauthnDelete(cred)}
-							title="Delete this security key"
+							title={i18n.t('users.webauthn.deleteTitleAttr')}
 						>
 							<Trash2 size={14} />
 						</Button>
@@ -1249,24 +1246,22 @@
 
 {:else if activeTab === 'sso'}
 
-<h2 class="mb-3 text-xl font-semibold">Single Sign-On (OIDC)</h2>
+<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.oidc.title')}</h2>
 <p class="mb-4 text-sm text-muted-foreground">
-	Authenticate WebUI users against an external OpenID Connect provider
-	(Authelia, Keycloak, Pocket-ID, …). Local password login remains available
-	as a breakglass path.
+	{i18n.t('users.oidc.help')}
 </p>
 
 {#if !oidc}
-	<p class="text-sm text-muted-foreground">Loading…</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('users.loading')}</p>
 {:else}
 	<div class="max-w-3xl space-y-4 rounded-lg border border-border p-5">
 		<label class="flex items-center gap-3">
 			<input type="checkbox" bind:checked={oidc.enabled} />
-			<span class="text-sm font-medium">Enable OIDC sign-in</span>
+			<span class="text-sm font-medium">{i18n.t('users.oidc.enable')}</span>
 		</label>
 
 		<div>
-			<label class="block text-xs font-medium text-muted-foreground" for="oidc-issuer">Issuer URL</label>
+			<label class="block text-xs font-medium text-muted-foreground" for="oidc-issuer">{i18n.t('users.oidc.issuer')}</label>
 			<input
 				id="oidc-issuer"
 				type="url"
@@ -1278,7 +1273,7 @@
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<div>
-				<label class="block text-xs font-medium text-muted-foreground" for="oidc-cid">Client ID</label>
+				<label class="block text-xs font-medium text-muted-foreground" for="oidc-cid">{i18n.t('users.oidc.clientId')}</label>
 				<input
 					id="oidc-cid"
 					type="text"
@@ -1288,12 +1283,12 @@
 			</div>
 			<div>
 				<label class="block text-xs font-medium text-muted-foreground" for="oidc-csec">
-					Client Secret {#if oidcSecretSet}<span class="text-emerald-500">(stored)</span>{:else}<span class="text-amber-500">(unset)</span>{/if}
+					{i18n.t('users.oidc.clientSecret')} {#if oidcSecretSet}<span class="text-emerald-500">{i18n.t('users.oidc.stored')}</span>{:else}<span class="text-amber-500">{i18n.t('users.oidc.unset')}</span>{/if}
 				</label>
 				<input
 					id="oidc-csec"
 					type="password"
-					placeholder={oidcSecretSet ? 'Leave blank to keep existing' : ''}
+					placeholder={oidcSecretSet ? i18n.t('users.oidc.secretPlaceholder') : ''}
 					class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
 					bind:value={oidcSecretInput}
 				/>
@@ -1301,7 +1296,7 @@
 		</div>
 
 		<div>
-			<label class="block text-xs font-medium text-muted-foreground" for="oidc-redir">Redirect URI</label>
+			<label class="block text-xs font-medium text-muted-foreground" for="oidc-redir">{i18n.t('users.oidc.redirectUri')}</label>
 			<div class="mt-1 flex gap-2">
 				<input
 					id="oidc-redir"
@@ -1310,15 +1305,15 @@
 					bind:value={oidc.redirect_uri}
 				/>
 				<Button size="sm" variant="outline" onclick={() => { if (oidc) oidc.redirect_uri = suggestedRedirectUri(); }}>
-					Use this origin
+					{i18n.t('users.oidc.useOrigin')}
 				</Button>
 			</div>
-			<p class="mt-1 text-xs text-muted-foreground">Register this exact URI with your IdP.</p>
+			<p class="mt-1 text-xs text-muted-foreground">{i18n.t('users.oidc.redirectHelp')}</p>
 		</div>
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<div>
-				<label class="block text-xs font-medium text-muted-foreground" for="oidc-scopes">Scopes (space-separated)</label>
+				<label class="block text-xs font-medium text-muted-foreground" for="oidc-scopes">{i18n.t('users.oidc.scopes')}</label>
 				<input
 					id="oidc-scopes"
 					type="text"
@@ -1328,28 +1323,28 @@
 				/>
 			</div>
 			<div>
-				<label class="block text-xs font-medium text-muted-foreground" for="oidc-gclaim">Groups claim</label>
+				<label class="block text-xs font-medium text-muted-foreground" for="oidc-gclaim">{i18n.t('users.oidc.groupsClaim')}</label>
 				<input
 					id="oidc-gclaim"
 					type="text"
 					class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
 					bind:value={oidc.groups_claim}
 				/>
-				<p class="mt-1 text-xs text-muted-foreground">Use dotted path for nested claims (e.g. <code>realm_access.roles</code>).</p>
+				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('users.oidc.groupsClaimBefore')} <code>realm_access.roles</code>{i18n.t('users.oidc.groupsClaimAfter')}</p>
 			</div>
 		</div>
 
 		<div>
 			<div class="mb-2 flex items-center justify-between">
-				<label class="text-xs font-medium text-muted-foreground" for="oidc-rolemap">Role mappings (first match wins)</label>
-				<Button size="xs" variant="outline" onclick={addRoleMapping}>+ Add</Button>
+				<label class="text-xs font-medium text-muted-foreground" for="oidc-rolemap">{i18n.t('users.oidc.roleMappings')}</label>
+				<Button size="xs" variant="outline" onclick={addRoleMapping}>{i18n.t('users.oidc.addMapping')}</Button>
 			</div>
 			<div id="oidc-rolemap" class="space-y-2">
 				{#each oidc.role_mappings as mapping, i}
 					<div class="flex gap-2">
 						<input
 							type="text"
-							placeholder="group name from IdP"
+							placeholder={i18n.t('users.oidc.groupPlaceholder')}
 							class="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
 							bind:value={mapping.group}
 						/>
@@ -1357,52 +1352,51 @@
 							class="rounded-md border border-border bg-background px-3 py-2 text-sm"
 							bind:value={mapping.role}
 						>
-							<option value="admin">admin</option>
-							<option value="operator">operator</option>
-							<option value="readonly">readonly</option>
+							<option value="admin">{i18n.t('users.roleValue.admin')}</option>
+							<option value="operator">{i18n.t('users.roleValue.operator')}</option>
+							<option value="readonly">{i18n.t('users.roleValue.readonly')}</option>
 						</select>
 						<Button size="sm" variant="ghost" onclick={() => removeRoleMapping(i)}>×</Button>
 					</div>
 				{/each}
 				{#if oidc.role_mappings.length === 0}
-					<p class="text-xs text-muted-foreground italic">No mappings — every login will fall through to the default role.</p>
+					<p class="text-xs text-muted-foreground italic">{i18n.t('users.oidc.noMappings')}</p>
 				{/if}
 			</div>
 		</div>
 
 		<div>
-			<label class="block text-xs font-medium text-muted-foreground" for="oidc-default">Default role (no mapping match)</label>
+			<label class="block text-xs font-medium text-muted-foreground" for="oidc-default">{i18n.t('users.oidc.defaultRole')}</label>
 			<select
 				id="oidc-default"
 				class="mt-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
 				value={oidc.default_role ?? ''}
 				onchange={(e) => { if (oidc) oidc.default_role = (e.currentTarget as HTMLSelectElement).value || null; }}
 			>
-				<option value="">— deny login —</option>
-				<option value="readonly">readonly</option>
-				<option value="operator">operator</option>
-				<option value="admin">admin</option>
+				<option value="">{i18n.t('users.oidc.denyLogin')}</option>
+				<option value="readonly">{i18n.t('users.roleValue.readonly')}</option>
+				<option value="operator">{i18n.t('users.roleValue.operator')}</option>
+				<option value="admin">{i18n.t('users.roleValue.admin')}</option>
 			</select>
 		</div>
 
 		<label class="flex items-center gap-3">
 			<input type="checkbox" bind:checked={oidc.auto_provision} />
-			<span class="text-sm">Auto-provision unknown users on first login</span>
+			<span class="text-sm">{i18n.t('users.oidc.autoProvision')}</span>
 		</label>
 
 		<div class="flex gap-2 pt-2">
 			<Button onclick={saveOidc} disabled={oidcSavingConfig}>
-				{oidcSavingConfig ? 'Saving…' : 'Save'}
+				{oidcSavingConfig ? i18n.t('users.saving') : i18n.t('common.save')}
 			</Button>
-			<Button variant="outline" onclick={loadOidc} disabled={oidcSavingConfig}>Reset</Button>
+			<Button variant="outline" onclick={loadOidc} disabled={oidcSavingConfig}>{i18n.t('users.oidc.reset')}</Button>
 		</div>
 	</div>
 
 	<div class="mt-6 max-w-3xl rounded-lg border border-border p-5">
-		<h3 class="mb-2 text-sm font-semibold">Test claim → role mapping</h3>
+		<h3 class="mb-2 text-sm font-semibold">{i18n.t('users.oidc.testTitle')}</h3>
 		<p class="mb-2 text-xs text-muted-foreground">
-			Paste a sample ID-token claim payload to dry-run the role derivation
-			against the saved configuration. No IdP traffic.
+			{i18n.t('users.oidc.testHelp')}
 		</p>
 		<textarea
 			class="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
@@ -1411,7 +1405,7 @@
 		></textarea>
 		<div class="mt-2 flex items-center gap-3">
 			<Button size="sm" variant="outline" onclick={testOidcMapping} disabled={oidcTesting}>
-				{oidcTesting ? 'Testing…' : 'Run test'}
+				{oidcTesting ? i18n.t('users.oidc.testing') : i18n.t('users.oidc.runTest')}
 			</Button>
 			{#if oidcTestResult}
 				<span class="text-xs">{oidcTestResult}</span>

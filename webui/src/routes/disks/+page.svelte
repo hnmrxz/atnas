@@ -8,6 +8,7 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthMe, BlockDevice, DiskPreparation, DiskHealth, ProtocolStatus, SmartAttribute } from '$lib/types';
 	import { ataAttributeMetadata } from '$lib/smart_attribute_metadata';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -97,7 +98,7 @@
 		const action = smartProtocol.enabled ? 'disable' : 'enable';
 		const ok = await withToast(
 			() => client.call(`service.protocol.${action}`, { name: 'smart' }),
-			`SMART monitoring ${smartProtocol.enabled ? 'disabled' : 'enabled'}`
+			i18n.t(smartProtocol.enabled ? 'disks.smartDisabled' : 'disks.smartEnabled')
 		);
 		if (ok !== undefined) {
 			await loadSmartProtocol();
@@ -121,16 +122,16 @@
 				? await withToast(() => client.call<DiskPreparation[]>('device.prepare.inspect', { paths: [dev.path] }))
 				: undefined;
 			if (dev.dev_type === 'disk' && !expected?.[0]) return;
-			const identity = [current.path, current.model, current.serial && `SN ${current.serial}`, formatBytes(current.size_bytes)].filter(Boolean).join(' · ');
+			const identity = [current.path, current.model, current.serial && i18n.t('disks.serialShort', { serial: current.serial }), formatBytes(current.size_bytes)].filter(Boolean).join(' · ');
 			const partitions = expected?.[0].children.map(([path, , fsType]) => `${path}${fsType ? ` (${fsType})` : ''}`).join(', ');
 			const description = dev.dev_type === 'disk'
-				? `${identity}\nAffected partitions: ${partitions || 'none'}\n\nThis removes all partitions and filesystem signatures, making existing data inaccessible. This is not a secure erase.`
-				: `Clear filesystem signatures on ${dev.path}? The partition itself remains; this is not a secure erase.`;
-			if (!await confirm(dev.dev_type === 'disk' ? 'Wipe disk?' : 'Clear filesystem signatures?', description, { confirmLabel: dev.dev_type === 'disk' ? 'Wipe disk' : 'Clear signatures' })) return;
+				? i18n.t('disks.wipeDiskBody', { identity, partitions: partitions || i18n.t('disks.none') })
+				: i18n.t('disks.clearSignaturesBody', { path: dev.path });
+			if (!await confirm(dev.dev_type === 'disk' ? i18n.t('disks.wipeDiskConfirm') : i18n.t('disks.clearSignaturesConfirm'), description, { confirmLabel: dev.dev_type === 'disk' ? i18n.t('disks.wipeDisk') : i18n.t('disks.clearSignatures') })) return;
 			attempted = true;
 			await withToast(
 				() => client.call('device.wipe', { path: dev.path, expected: expected?.[0] }),
-				`${dev.path} prepared`
+				i18n.t('disks.prepared', { path: dev.path })
 			);
 		} finally {
 			delete wipePending[dev.path];
@@ -144,8 +145,8 @@
 		const ok = await withToast(
 			() => client.call('device.set_type', { path: dev.path, device_class: deviceClass }),
 			deviceClass === 'auto'
-				? `${dev.path} type reset to auto-detect`
-				: `${dev.path} type set to ${deviceClass.toUpperCase()}`
+				? i18n.t('disks.typeReset', { path: dev.path })
+				: i18n.t('disks.typeSet', { path: dev.path, type: deviceClass.toUpperCase() })
 		);
 		if (ok !== undefined) await loadBlockDevices();
 	}
@@ -161,8 +162,8 @@
 					scheduler: scheduler || null,
 				}),
 				scheduler
-					? `${dev.path} I/O scheduler set to ${scheduler}`
-					: `${dev.path} I/O scheduler is no longer managed; the active scheduler was left unchanged`
+					? i18n.t('disks.ioSchedulerSet', { path: dev.path, scheduler })
+					: i18n.t('disks.ioSchedulerUnmanagedToast', { path: dev.path })
 			);
 			if (ok === undefined) {
 				schedulerValues[dev.path] = previous;
@@ -175,9 +176,9 @@
 
 	// Human note about how durable an override on this disk is.
 	function idKindNote(kind: string | undefined): string {
-		if (kind === 'hardware') return 'Anchored to a stable hardware ID — survives reboots and disk re-slotting.';
-		if (kind === 'slot') return 'Anchored to the disk\'s bus slot (no hardware ID on this disk) — survives reboots, but re-applies if you move the disk to another controller/slot in the VM.';
-		return 'No stable ID on this disk — the override is tied to the /dev name and may not survive a reboot.';
+		if (kind === 'hardware') return i18n.t('disks.idKindHardware');
+		if (kind === 'slot') return i18n.t('disks.idKindSlot');
+		return i18n.t('disks.idKindVolatile');
 	}
 
 	function formatHours(hours: number): string {
@@ -270,7 +271,7 @@
 		const groups = new Map<string, ControllerGroup>();
 		for (const disk of diskList) {
 			const pci = disk.controller_pci ?? 'unknown';
-			const name = disk.controller_name ?? 'Unknown Controller';
+			const name = disk.controller_name ?? i18n.t('disks.unknownController');
 			if (!groups.has(pci)) {
 				// PCIe link state is per-controller; every disk on the
 				// same controller carries the same value, so the first
@@ -327,11 +328,11 @@
 
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('disks.loading')}</p>
 {:else}
 	<!-- Tab bar -->
 	<div class="mb-6 flex items-center border-b border-border">
-		{#each [['devices', 'Devices'], ['smart', 'SMART Health'], ['topology', 'Topology']] as [tab, label]}
+		{#each [['devices', 'disks.tabDevices'], ['smart', 'disks.tabSmart'], ['topology', 'disks.tabTopology']] as [tab, key]}
 			<button
 				onclick={() => { activeTab = tab as DisksTab; }}
 				class="px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px
@@ -339,11 +340,11 @@
 						? 'border-primary text-foreground'
 						: 'border-transparent text-muted-foreground hover:text-foreground'}"
 			>
-				{label}
+				{i18n.t(key)}
 			</button>
 		{/each}
 		<div class="ml-auto pb-1">
-			<Button size="sm" variant="secondary" onclick={refresh}>Refresh</Button>
+			<Button size="sm" variant="secondary" onclick={refresh}>{i18n.t('common.reload')}</Button>
 		</div>
 	</div>
 
@@ -353,14 +354,14 @@
 		<table class="min-w-[900px] w-full text-sm">
 			<thead>
 				<tr>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Device</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Size</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Media</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Interface</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Scheduler</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Filesystem</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Status</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colDevice')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colSize')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colMedia')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colInterface')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colScheduler')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colFilesystem')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colStatus')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('disks.colActions')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -376,23 +377,23 @@
 						<td class="p-3">
 							{#if dev.dev_type === 'disk'}
 								<div class="flex items-center gap-2">
-									<span class="rounded px-1.5 py-0.5 text-xs font-semibold {deviceClassBadge(dev.media ?? '')}" title={`Media source: ${dev.media_source}`}>
-										{dev.media?.toUpperCase() ?? 'Unknown'}
+									<span class="rounded px-1.5 py-0.5 text-xs font-semibold {deviceClassBadge(dev.media ?? '')}" title={i18n.t('disks.mediaSource', { source: String(dev.media_source ?? '') })}>
+										{dev.media?.toUpperCase() ?? i18n.t('disks.unknown')}
 									</span>
 									<select
 										class="rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground"
 										value={dev.type_source === 'manual' ? dev.media ?? 'auto' : 'auto'}
-										title="Override detected media (for VMs where it's wrong); interface is unchanged"
+										title={i18n.t('disks.mediaOverrideTitle')}
 										onchange={(e) => setDiskType(dev, e.currentTarget.value)}
 										disabled={schedulerPending[dev.path]}
 									>
-										<option value="auto">Auto</option>
+										<option value="auto">{i18n.t('disks.auto')}</option>
 										<option value="ssd">SSD</option>
 										<option value="hdd">HDD</option>
 									</select>
 									{#if dev.type_source === 'manual'}
 										<span class="text-xs text-amber-400" title={idKindNote(dev.id_kind)}>
-											manual{dev.id_kind === 'volatile' ? ' ⚠' : ''}
+											{i18n.t('disks.manualLabel')}{dev.id_kind === 'volatile' ? ' ⚠' : ''}
 										</span>
 									{/if}
 								</div>
@@ -400,9 +401,9 @@
 						</td>
 						<td class="p-3 text-xs">
 							{#if dev.dev_type === 'disk'}
-								<span class="font-semibold uppercase" title={`Interface source: ${dev.interface_source}`}>{dev.native_interface ?? 'Unknown'}</span>
+								<span class="font-semibold uppercase" title={i18n.t('disks.interfaceSource', { source: String(dev.interface_source ?? '') })}>{dev.native_interface ?? i18n.t('disks.unknown')}</span>
 								{#if dev.transport && dev.transport.toLowerCase() !== dev.native_interface}
-									<span class="ml-1 text-muted-foreground">via {dev.transport.toUpperCase()}</span>
+									<span class="ml-1 text-muted-foreground">{i18n.t('disks.via', { transport: dev.transport.toUpperCase() })}</span>
 								{/if}
 							{/if}
 						</td>
@@ -413,18 +414,18 @@
 									value={schedulerValues[dev.path] ?? dev.io_scheduler.configured ?? ''}
 									onchange={(e) => setIoScheduler(dev, e.currentTarget.value)}
 									disabled={schedulerPending[dev.path] || !hasRootAccess}
-									aria-label={`I/O scheduler for ${dev.path}`}
-									title={hasRootAccess ? 'Persist an I/O scheduler for this disk' : 'Administrator access is required to change the I/O scheduler'}
+									aria-label={i18n.t('disks.ioSchedulerAria', { path: dev.path })}
+									title={hasRootAccess ? i18n.t('disks.ioSchedulerPersistTitle') : i18n.t('disks.ioSchedulerDeniedTitle')}
 								>
-									<option value="">Unmanaged (leave active unchanged)</option>
+									<option value="">{i18n.t('disks.ioSchedulerUnmanaged')}</option>
 									{#if dev.io_scheduler.configured && !dev.io_scheduler.available.includes(dev.io_scheduler.configured)}
-										<option value={dev.io_scheduler.configured} disabled>{dev.io_scheduler.configured} (unavailable)</option>
+										<option value={dev.io_scheduler.configured} disabled>{i18n.t('disks.unavailableScheduler', { scheduler: dev.io_scheduler.configured })}</option>
 									{/if}
 									{#each dev.io_scheduler.available as scheduler (scheduler)}
 										<option value={scheduler}>{scheduler}</option>
 									{/each}
 								</select>
-								<div class="mt-1 text-xs text-muted-foreground">Active: {dev.io_scheduler.active}</div>
+								<div class="mt-1 text-xs text-muted-foreground">{i18n.t('disks.activeScheduler', { scheduler: dev.io_scheduler.active })}</div>
 							{:else}
 								<span class="text-muted-foreground">—</span>
 							{/if}
@@ -432,18 +433,18 @@
 						<td class="p-3 font-mono text-xs text-muted-foreground">{dev.fs_type ?? '—'}</td>
 						<td class="p-3">
 							{#if dev.in_use}
-								<Badge variant="default">In use</Badge>
+								<Badge variant="default">{i18n.t('disks.inUse')}</Badge>
 							{:else}
-								<Badge variant="secondary">{needsPreparation ? 'Needs preparation' : 'Free'}</Badge>
+								<Badge variant="secondary">{needsPreparation ? i18n.t('disks.needsPreparation') : i18n.t('disks.free')}</Badge>
 								{#if dev.fs_type && !needsPreparation}
-									<Badge variant="outline" class="ml-1 border-amber-700 text-amber-400">Has signatures</Badge>
+									<Badge variant="outline" class="ml-1 border-amber-700 text-amber-400">{i18n.t('disks.hasSignatures')}</Badge>
 								{/if}
 							{/if}
 						</td>
 						<td class="p-3 w-px whitespace-nowrap">
 							{#if !dev.in_use && (needsPreparation || (dev.dev_type === 'part' && dev.fs_type))}
 								<Button variant="destructive" size="xs" onclick={() => wipe(dev)} disabled={schedulerPending[dev.path] || wipePending[dev.path] || !hasRootAccess}>
-									{wipePending[dev.path] ? 'Working...' : dev.dev_type === 'disk' ? 'Wipe disk' : 'Clear filesystem signatures'}
+									{wipePending[dev.path] ? i18n.t('disks.working') : dev.dev_type === 'disk' ? i18n.t('disks.wipeDisk') : i18n.t('disks.clearSignatures')}
 								</Button>
 							{/if}
 						</td>
@@ -456,23 +457,23 @@
 	<!-- SMART Health tab -->
 	{:else if activeTab === 'smart'}
 		{#if isVirtual}
-			<p class="mb-4 text-sm text-muted-foreground">Virtual disks usually do not expose SMART data. Monitoring can still work for disks or controllers passed through from the host.</p>
+			<p class="mb-4 text-sm text-muted-foreground">{i18n.t('disks.virtualNote')}</p>
 		{/if}
 		<div class="mb-4 flex items-center gap-4">
 			{#if smartProtocol}
 				<Badge variant={smartProtocol.enabled ? 'default' : 'secondary'}>
-					{smartProtocol.enabled ? 'Enabled' : 'Disabled'}
+					{smartProtocol.enabled ? i18n.t('disks.enabled') : i18n.t('disks.disabled')}
 				</Badge>
-				<Button variant="secondary" size="xs" onclick={toggleSmart} disabled={!hasRootAccess} title={hasRootAccess ? `${smartProtocol.enabled ? 'Disable' : 'Enable'} SMART monitoring` : 'Administrator access is required to manage SMART monitoring'}>
-					{smartProtocol.enabled ? 'Disable' : 'Enable'}
+				<Button variant="secondary" size="xs" onclick={toggleSmart} disabled={!hasRootAccess} title={hasRootAccess ? i18n.t('disks.smartToggleTitle', { action: smartProtocol.enabled ? i18n.t('disks.disable') : i18n.t('disks.enable') }) : i18n.t('disks.smartToggleDeniedTitle')}>
+					{smartProtocol.enabled ? i18n.t('disks.disable') : i18n.t('disks.enable')}
 				</Button>
 			{/if}
 		</div>
 
 		{#if !smartProtocol?.enabled}
-			<p class="text-sm text-muted-foreground">Enable SMART monitoring above to see disk health data.</p>
+			<p class="text-sm text-muted-foreground">{i18n.t('disks.smartEnableHint')}</p>
 		{:else if disks.length === 0}
-			<p class="text-sm text-muted-foreground">No disks detected or smartctl not available.</p>
+			<p class="text-sm text-muted-foreground">{i18n.t('disks.noDisks')}</p>
 		{:else}
 			{#each disks as disk (diskKey(disk))}
 				{@const unavailable = disk.smart_status === 'UNAVAILABLE'}
@@ -491,7 +492,7 @@
 							<div class="flex flex-1 items-baseline gap-3">
 								<strong class="font-mono">{disk.device}</strong>
 								{#if disk.transport}
-									<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-muted-foreground" title="smartctl transport flag — physical drive behind a RAID controller">{disk.transport}</span>
+									<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-muted-foreground" title={i18n.t('disks.transportTitle')}>{disk.transport}</span>
 								{/if}
 								{#if disk.ata_port}
 									<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-muted-foreground">{disk.ata_port}</span>
@@ -499,26 +500,26 @@
 								<span class="text-sm text-muted-foreground">{disk.model}</span>
 							</div>
 							<Button variant="secondary" size="xs" onclick={() => expandedDisk = expandedDisk === key ? null : key}>
-								{expandedDisk === key ? 'Hide' : 'Details'}
+								{expandedDisk === key ? i18n.t('disks.hide') : i18n.t('common.details')}
 							</Button>
 						</div>
 
 						<div class="flex flex-wrap gap-6">
 							<div class="flex flex-col">
-								<span class="text-[0.7rem] uppercase text-muted-foreground">Capacity</span>
+								<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.capacity')}</span>
 								<span class="text-sm font-semibold">{formatBytes(disk.capacity_bytes)}</span>
 							</div>
 							<div class="flex flex-col">
-								<span class="text-[0.7rem] uppercase text-muted-foreground">Serial</span>
+								<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.serial')}</span>
 								<span class="font-mono text-sm font-semibold">{disk.serial}</span>
 							</div>
 							<div class="flex flex-col">
-								<span class="text-[0.7rem] uppercase text-muted-foreground">Firmware</span>
+								<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.firmware')}</span>
 								<span class="font-mono text-sm font-semibold">{disk.firmware}</span>
 							</div>
 							{#if disk.temperature_c != null}
 								<div class="flex flex-col">
-									<span class="text-[0.7rem] uppercase text-muted-foreground">Temperature</span>
+									<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.temperature')}</span>
 									<span class="text-sm font-semibold {disk.temperature_c > 55 ? 'text-red-400' : disk.temperature_c > 45 ? 'text-amber-500' : ''}">
 										{formatTemp(disk.temperature_c)}
 									</span>
@@ -526,7 +527,7 @@
 							{/if}
 							{#if disk.power_on_hours != null}
 								<div class="flex flex-col">
-									<span class="text-[0.7rem] uppercase text-muted-foreground">Power On</span>
+									<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.powerOn')}</span>
 									<span class="text-sm font-semibold">{formatHours(disk.power_on_hours)}</span>
 								</div>
 							{/if}
@@ -543,59 +544,59 @@
 								&& disk.ata?.interface_speed_max
 								&& disk.ata.interface_speed_current !== disk.ata.interface_speed_max}
 							<div class="mt-5 border-t border-border pt-4">
-								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">ATA / SATA Health</h4>
+								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('disks.ataHealth')}</h4>
 								<div class="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-4">
 									{#if disk.ata?.interface_speed_current}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Interface Speed</span>
-											<span class="text-sm font-semibold {speedDowngraded ? 'text-amber-500' : ''}" title={speedDowngraded ? 'Link trained below max — often a cable, backplane, or controller-port issue' : ''}>
-												{disk.ata.interface_speed_current}{#if disk.ata.interface_speed_max && speedDowngraded}<span class="text-xs text-muted-foreground"> / max {disk.ata.interface_speed_max}</span>{/if}
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.interfaceSpeed')}</span>
+											<span class="text-sm font-semibold {speedDowngraded ? 'text-amber-500' : ''}" title={speedDowngraded ? i18n.t('disks.speedDowngradedTitle') : ''}>
+												{disk.ata.interface_speed_current}{#if disk.ata.interface_speed_max && speedDowngraded}<span class="text-xs text-muted-foreground">  / {i18n.t('disks.maxValue', { value: disk.ata.interface_speed_max })}</span>{/if}
 											</span>
 										</div>
 									{/if}
 									{#if disk.ata?.endurance_used_percent != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Endurance Used</span>
-											<span class="text-sm font-semibold {disk.ata.endurance_used_percent >= 100 ? 'text-red-400' : disk.ata.endurance_used_percent >= 80 ? 'text-amber-500' : ''}" title="0 = new, 100 = nominal end of life. Computed by smartctl from the drive's wear-leveling attribute.">
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.enduranceUsed')}</span>
+											<span class="text-sm font-semibold {disk.ata.endurance_used_percent >= 100 ? 'text-red-400' : disk.ata.endurance_used_percent >= 80 ? 'text-amber-500' : ''}" title={i18n.t('disks.enduranceTitle')}>
 												{disk.ata.endurance_used_percent}%
 											</span>
 										</div>
 									{/if}
 									{#if reallocated}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Reallocated Sectors</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.reallocated')}</span>
 											<span class="text-sm font-semibold {reallocated.raw_value > 0 ? 'text-red-400' : ''}">{reallocated.raw_value.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if pending}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Pending Sectors</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.pendingSectors')}</span>
 											<span class="text-sm font-semibold {pending.raw_value > 0 ? 'text-amber-500' : ''}">{pending.raw_value.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if offlineUnc}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Offline Uncorrectable</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.offlineUncorrectable')}</span>
 											<span class="text-sm font-semibold {offlineUnc.raw_value > 0 ? 'text-red-400' : ''}">{offlineUnc.raw_value.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if crc}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">CRC Errors</span>
-											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-amber-500' : ''}" title="Transport-level errors on the SATA link — often cable / port issue">{crc.raw_value.toLocaleString()}</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.crcErrors')}</span>
+											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.crcTitle')}>{crc.raw_value.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if spinRetry && spinRetry.raw_value > 0}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Spin Retry Count</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.spinRetry')}</span>
 											<span class="text-sm font-semibold text-amber-500">{spinRetry.raw_value.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if helium}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Helium Level</span>
-											<span class="text-sm font-semibold {helium.value < helium.threshold ? 'text-red-400' : helium.value < helium.threshold * 1.5 ? 'text-amber-500' : ''}" title="Internal helium pressure as a normalized percentage. Drive fails when this drops below its threshold.">
-												{helium.value}% <span class="text-xs text-muted-foreground">(threshold {helium.threshold}%)</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.heliumLevel')}</span>
+											<span class="text-sm font-semibold {helium.value < helium.threshold ? 'text-red-400' : helium.value < helium.threshold * 1.5 ? 'text-amber-500' : ''}" title={i18n.t('disks.heliumTitle')}>
+												{helium.value}% <span class="text-xs text-muted-foreground">{i18n.t('disks.threshold', { value: helium.threshold })}</span>
 											</span>
 										</div>
 									{/if}
@@ -603,23 +604,23 @@
 							</div>
 
 							<div class="mt-5 border-t border-border pt-4">
-								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">SMART Attributes</h4>
+								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('disks.smartAttributes')}</h4>
 								<table class="w-full text-xs">
 									<thead>
 										<tr>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">ID</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Attribute</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Value</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Worst</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Thresh</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Raw</th>
-											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">Status</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colId')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colAttribute')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colValue')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colWorst')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colThresh')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colRaw')}</th>
+											<th class="p-2 text-left text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.colStatus')}</th>
 										</tr>
 									</thead>
 									<tbody>
 										{#each disk.attributes as attr}
 											{@const meta = ataAttributeMetadata(attr.id, attr.name)}
-											{@const tooltip = meta.description + (meta.ideal === 'low' ? '\n\nHigher raw values indicate degradation.' : meta.ideal === 'high' ? '\n\nLower raw values indicate degradation.' : '')}
+											{@const tooltip = meta.description + (meta.ideal === 'low' ? i18n.t('disks.attributeHigher') : meta.ideal === 'high' ? i18n.t('disks.attributeLower') : '')}
 											<tr class="{meta.critical ? 'bg-amber-500/5' : ''} {attr.failing ? 'bg-red-400/10' : ''}">
 												<td class="p-2 font-mono">{attr.id}</td>
 												<td class="p-2" title={tooltip}>{meta.name}</td>
@@ -627,15 +628,15 @@
 												<td class="p-2">{attr.worst}</td>
 												<td class="p-2">{attr.threshold}</td>
 												<td class="p-2 font-mono">
-													{attr.raw_value}{#if meta.ideal === 'low'}<span class="ml-1 text-[0.65rem] text-muted-foreground" title="Higher values indicate degradation">↑✗</span>{:else if meta.ideal === 'high'}<span class="ml-1 text-[0.65rem] text-muted-foreground" title="Lower values indicate degradation">↓✗</span>{/if}
+													{attr.raw_value}{#if meta.ideal === 'low'}<span class="ml-1 text-[0.65rem] text-muted-foreground" title={i18n.t('disks.higherDegradation')}>↑✗</span>{:else if meta.ideal === 'high'}<span class="ml-1 text-[0.65rem] text-muted-foreground" title={i18n.t('disks.lowerDegradation')}>↓✗</span>{/if}
 												</td>
 												<td class="p-2">
 													{#if attr.failing}
-														<span class="rounded bg-red-950 px-1.5 py-0.5 text-[0.7rem] font-bold text-red-400">FAIL</span>
+														<span class="rounded bg-red-950 px-1.5 py-0.5 text-[0.7rem] font-bold text-red-400">{i18n.t('disks.fail')}</span>
 													{:else if attr.value <= attr.threshold && attr.threshold > 0}
-														<span class="text-[0.7rem] font-semibold text-amber-500">WARN</span>
+														<span class="text-[0.7rem] font-semibold text-amber-500">{i18n.t('disks.warn')}</span>
 													{:else}
-														<span class="text-[0.7rem] font-semibold text-green-400">OK</span>
+														<span class="text-[0.7rem] font-semibold text-green-400">{i18n.t('disks.ok')}</span>
 													{/if}
 												</td>
 											</tr>
@@ -647,72 +648,72 @@
 							{@const n = disk.nvme}
 							{@const spareLow = n.available_spare_percent <= n.available_spare_threshold_percent}
 							<div class="mt-5 border-t border-border pt-4">
-								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">NVMe Health</h4>
+								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('disks.nvmeHealth')}</h4>
 								<div class="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-4">
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Endurance Used</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.enduranceUsed')}</span>
 										<span class="text-sm font-semibold {n.percentage_used >= 100 ? 'text-red-400' : n.percentage_used >= 80 ? 'text-amber-500' : ''}">
 											{n.percentage_used}%
 										</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Available Spare</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.availableSpare')}</span>
 										<span class="text-sm font-semibold {spareLow ? 'text-red-400' : ''}">
-											{n.available_spare_percent}% <span class="text-xs text-muted-foreground">(threshold {n.available_spare_threshold_percent}%)</span>
+											{n.available_spare_percent}% <span class="text-xs text-muted-foreground">{i18n.t('disks.threshold', { value: n.available_spare_threshold_percent })}</span>
 										</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Critical Warning</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.criticalWarning')}</span>
 										<span class="text-sm font-semibold {n.critical_warning !== 0 ? 'text-red-400' : 'text-green-400'}">
-											{n.critical_warning === 0 ? 'None' : `0x${n.critical_warning.toString(16).padStart(2, '0')}`}
+											{n.critical_warning === 0 ? i18n.t('disks.none') : `0x${n.critical_warning.toString(16).padStart(2, '0')}`}
 										</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Media Errors</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.mediaErrors')}</span>
 										<span class="text-sm font-semibold {n.media_errors > 0 ? 'text-red-400' : ''}">{n.media_errors}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Data Written</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.dataWritten')}</span>
 										<span class="text-sm font-semibold">{formatNvmeDataUnits(n.data_units_written)}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Data Read</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.dataRead')}</span>
 										<span class="text-sm font-semibold">{formatNvmeDataUnits(n.data_units_read)}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Power Cycles</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.powerCycles')}</span>
 										<span class="text-sm font-semibold">{n.power_cycles.toLocaleString()}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Unsafe Shutdowns</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.unsafeShutdowns')}</span>
 										<span class="text-sm font-semibold">{n.unsafe_shutdowns.toLocaleString()}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Controller Busy</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.controllerBusy')}</span>
 										<span class="text-sm font-semibold">{formatMinutes(n.controller_busy_minutes)}</span>
 									</div>
 									<div class="flex flex-col">
-										<span class="text-[0.7rem] uppercase text-muted-foreground">Error Log Entries</span>
+										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.errorLogEntries')}</span>
 										<span class="text-sm font-semibold {n.num_err_log_entries > 0 ? 'text-amber-500' : ''}">{n.num_err_log_entries.toLocaleString()}</span>
 										{#if n.most_recent_error}
-											<span class="text-xs text-muted-foreground" title="Status of the most recent entry in the NVMe error information log">{n.most_recent_error}</span>
+											<span class="text-xs text-muted-foreground" title={i18n.t('disks.errorLogTitle')}>{n.most_recent_error}</span>
 										{/if}
 									</div>
 									{#if n.warning_temp_minutes > 0}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Above Warning Temp</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.aboveWarningTemp')}</span>
 											<span class="text-sm font-semibold text-amber-500">{formatMinutes(n.warning_temp_minutes)}</span>
 										</div>
 									{/if}
 									{#if n.critical_comp_minutes > 0}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Above Critical Temp</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.aboveCriticalTemp')}</span>
 											<span class="text-sm font-semibold text-red-400">{formatMinutes(n.critical_comp_minutes)}</span>
 										</div>
 									{/if}
 									{#if n.temperature_sensors_c.length > 1}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Sensors</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.sensors')}</span>
 											<span class="text-sm font-semibold">
 												{n.temperature_sensors_c.map((t, i) => t == null ? `S${i + 1}: —` : `S${i + 1}: ${formatTemp(t)}`).join('  ')}
 											</span>
@@ -724,59 +725,59 @@
 							{@const s = disk.scsi}
 							{@const anyUncorrected = s.read_errors.uncorrected_total + s.write_errors.uncorrected_total + s.verify_errors.uncorrected_total > 0}
 							<div class="mt-5 border-t border-border pt-4">
-								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">SAS / SCSI Health</h4>
+								<h4 class="mb-3 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('disks.scsiHealth')}</h4>
 								<div class="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-4">
 									{#if s.transport_protocol}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Transport</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.transport')}</span>
 											<span class="text-sm font-semibold">{s.transport_protocol}</span>
 										</div>
 									{/if}
 									{#if s.scsi_version}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">SCSI Version</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.scsiVersion')}</span>
 											<span class="text-sm font-semibold">{s.scsi_version}</span>
 										</div>
 									{/if}
 									{#if s.rotation_rate != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Rotation</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.rotation')}</span>
 											<span class="text-sm font-semibold">{s.rotation_rate === 0 ? 'SSD' : `${s.rotation_rate.toLocaleString()} RPM`}</span>
 										</div>
 									{/if}
 									{#if s.form_factor}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Form Factor</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.formFactor')}</span>
 											<span class="text-sm font-semibold">{s.form_factor}</span>
 										</div>
 									{/if}
 									{#if s.drive_trip_temp_c != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Drive Trip Temp</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.driveTripTemp')}</span>
 											<span class="text-sm font-semibold">{formatTemp(s.drive_trip_temp_c)}</span>
 										</div>
 									{/if}
 									{#if s.year_of_manufacture}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Manufactured</span>
-											<span class="text-sm font-semibold">{s.year_of_manufacture}{s.week_of_manufacture ? ` w${s.week_of_manufacture}` : ''}</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.manufactured')}</span>
+											<span class="text-sm font-semibold">{s.year_of_manufacture}{s.week_of_manufacture ? ` ${i18n.t('disks.manufactureWeek', { week: s.week_of_manufacture })}` : ''}</span>
 										</div>
 									{/if}
 									{#if s.grown_defect_list != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Grown Defects</span>
-											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-red-400' : s.grown_defect_list > 0 ? 'text-amber-500' : ''}" title="Sectors moved to spare blocks since manufacture. Non-zero is normal on aging drives; sudden growth indicates wear.">{s.grown_defect_list.toLocaleString()}</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.grownDefects')}</span>
+											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-red-400' : s.grown_defect_list > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.grownDefectsTitle')}>{s.grown_defect_list.toLocaleString()}</span>
 										</div>
 									{/if}
 									{#if s.power_on_minutes_since_format != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Hours Since Format</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.hoursSinceFormat')}</span>
 											<span class="text-sm font-semibold">{Math.floor(s.power_on_minutes_since_format / 60).toLocaleString()}h</span>
 										</div>
 									{/if}
 									{#if s.start_stop_cycles != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Start/Stop Cycles</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.startStopCycles')}</span>
 											<span class="text-sm font-semibold">
 												{s.start_stop_cycles.toLocaleString()}{#if s.start_stop_cycles_designed}<span class="text-xs text-muted-foreground"> / {s.start_stop_cycles_designed.toLocaleString()}</span>{/if}
 											</span>
@@ -784,7 +785,7 @@
 									{/if}
 									{#if s.load_unload_cycles != null}
 										<div class="flex flex-col">
-											<span class="text-[0.7rem] uppercase text-muted-foreground">Load/Unload Cycles</span>
+											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.loadUnloadCycles')}</span>
 											<span class="text-sm font-semibold">
 												{s.load_unload_cycles.toLocaleString()}{#if s.load_unload_cycles_designed}<span class="text-xs text-muted-foreground"> / {s.load_unload_cycles_designed.toLocaleString()}</span>{/if}
 											</span>
@@ -792,18 +793,18 @@
 									{/if}
 								</div>
 
-								<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">I/O Error Counters {#if anyUncorrected}<span class="ml-2 rounded bg-red-950 px-1.5 py-0.5 text-[0.65rem] font-bold text-red-400">UNCORRECTED ERRORS</span>{/if}</h5>
+								<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">{i18n.t('disks.ioErrorCounters')} {#if anyUncorrected}<span class="ml-2 rounded bg-red-950 px-1.5 py-0.5 text-[0.65rem] font-bold text-red-400">{i18n.t('disks.uncorrectedErrors')}</span>{/if}</h5>
 								<table class="w-full text-xs">
 									<thead>
 										<tr>
 											<th class="p-2 text-left text-[0.65rem] uppercase text-muted-foreground"></th>
-											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">Uncorrected</th>
-											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">Corrected</th>
-											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">GB Processed</th>
+											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">{i18n.t('disks.colUncorrected')}</th>
+											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">{i18n.t('disks.colCorrected')}</th>
+											<th class="p-2 text-right text-[0.65rem] uppercase text-muted-foreground">{i18n.t('disks.colGbProcessed')}</th>
 										</tr>
 									</thead>
 									<tbody>
-										{#each [{ label: 'Read', e: s.read_errors }, { label: 'Write', e: s.write_errors }, { label: 'Verify', e: s.verify_errors }] as row}
+										{#each [{ label: i18n.t('disks.read'), e: s.read_errors }, { label: i18n.t('disks.write'), e: s.write_errors }, { label: i18n.t('disks.verify'), e: s.verify_errors }] as row}
 											<tr class="border-t border-border/30">
 												<td class="p-2 font-semibold">{row.label}</td>
 												<td class="p-2 text-right font-mono {row.e.uncorrected_total > 0 ? 'font-bold text-red-400' : ''}">{row.e.uncorrected_total.toLocaleString()}</td>
@@ -816,23 +817,23 @@
 
 								{#if s.last_self_test}
 									{@const t = s.last_self_test}
-									<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">Self-Test History ({s.self_test_count} recorded)</h5>
+									<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">{i18n.t('disks.selfTestHistory', { count: s.self_test_count })}</h5>
 									<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
 										<span class="font-semibold">{t.code}</span>
 										<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-bold {t.in_progress ? 'bg-blue-950 text-blue-400' : t.passed ? 'bg-green-950 text-green-400' : 'bg-amber-950 text-amber-400'}">
-											{t.in_progress ? 'IN PROGRESS' : t.passed ? 'PASSED' : 'ABORTED'}
+											{t.in_progress ? i18n.t('disks.inProgress') : t.passed ? i18n.t('disks.passed') : i18n.t('disks.aborted')}
 										</span>
 										<span class="text-xs text-muted-foreground">{t.result}</span>
 										{#if t.power_on_hours != null && disk.power_on_hours != null}
 											<span class="text-xs text-muted-foreground">
-												— {(disk.power_on_hours - t.power_on_hours).toLocaleString()} hours ago
+												— {i18n.t('disks.hoursAgo', { hours: (disk.power_on_hours - t.power_on_hours).toLocaleString() })}
 											</span>
 										{/if}
 									</div>
 								{/if}
 							</div>
 						{:else if expandedDisk === key}
-							<p class="mt-4 text-sm text-muted-foreground">No detailed SMART data available for this drive.</p>
+							<p class="mt-4 text-sm text-muted-foreground">{i18n.t('disks.noSmartDetail')}</p>
 						{/if}
 					</CardContent>
 				</Card>
@@ -855,30 +856,30 @@
 							<span
 								class="rounded px-2 py-0.5 font-mono text-xs {linkDowngraded ? 'bg-amber-950 text-amber-400' : 'bg-muted text-muted-foreground'}"
 								title={linkDowngraded
-									? `Link trained down — max ${link.max_speed} x${link.max_width}. Common causes: PCIe ASPM power saving, broken backplane bifurcation, riser cable issue, or slot wired narrower than physically advertised.`
-									: 'Upstream PCIe link to the host CPU. Total bandwidth = per-lane MB/s × width.'}
+									? i18n.t('disks.linkDowngradedTitle', { speed: link.max_speed, width: link.max_width })
+									: i18n.t('disks.linkTitle')}
 							>
 								{formatPcieLink(link)}{#if linkMbps != null} ({linkMbps.toLocaleString()} MB/s){/if}
 							</span>
 						{:else if chipsetIntegrated}
 							<span
 								class="rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground italic"
-								title={'The kernel exposes no individual PCIe link for this controller — it\'s a chipset-integrated function (Intel PCH / AMD FCH), wired into the chipset\'s internal fabric rather than a discrete PCIe link. Aggregate bandwidth is the chipset\'s upstream DMI link, shared with every other chipset function (USB, integrated NICs, audio). Look up the chipset spec for the actual number.'}
+								title={i18n.t('disks.chipsetTitle')}
 							>
-								chipset-integrated
-							</span>
+															{i18n.t('disks.chipsetIntegrated')}
+						</span>
 						{/if}
 					</div>
 					<table class="w-full text-sm">
 						<thead>
 							<tr>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Port</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Device</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Model</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Serial</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Capacity</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Temp</th>
-								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Health</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colPort')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colDevice')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colModel')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colSerial')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.capacity')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colTemp')}</th>
+								<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colHealth')}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -912,25 +913,25 @@
 			<!-- Show basic topology from block devices (no SMART needed) -->
 			{@const wholeDiskDevices = blockDevices.filter(d => !d.path.match(/\d+$/) || d.dev_type === 'disk')}
 			{#if wholeDiskDevices.length === 0}
-				<p class="text-sm text-muted-foreground">No disk devices detected.</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('disks.noDiskDevices')}</p>
 			{:else}
 				<table class="w-full text-sm">
 					<thead>
 						<tr>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Device</th>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Media</th>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Interface</th>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Capacity</th>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Filesystem</th>
-							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Mount</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colDevice')}</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colMedia')}</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colInterface')}</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.capacity')}</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colFilesystem')}</th>
+							<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.mount')}</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each blockDevices as dev}
 							<tr class="border-b border-border">
 								<td class="p-3 font-mono text-sm">{dev.path}</td>
-								<td class="p-3">{#if dev.dev_type === 'disk'}<Badge variant="secondary" class={deviceClassBadge(dev.media ?? '')}>{dev.media?.toUpperCase() ?? 'Unknown'}</Badge>{/if}</td>
-								<td class="p-3 text-xs">{#if dev.dev_type === 'disk'}{dev.native_interface?.toUpperCase() ?? 'Unknown'}{#if dev.transport && dev.transport.toLowerCase() !== dev.native_interface}<span class="ml-1 text-muted-foreground">via {dev.transport.toUpperCase()}</span>{/if}{/if}</td>
+								<td class="p-3">{#if dev.dev_type === 'disk'}<Badge variant="secondary" class={deviceClassBadge(dev.media ?? '')}>{dev.media?.toUpperCase() ?? i18n.t('disks.unknown')}</Badge>{/if}</td>
+								<td class="p-3 text-xs">{#if dev.dev_type === 'disk'}{dev.native_interface?.toUpperCase() ?? 'Unknown'}{#if dev.transport && dev.transport.toLowerCase() !== dev.native_interface}<span class="ml-1 text-muted-foreground">{i18n.t('disks.via', { transport: dev.transport.toUpperCase() })}</span>{/if}{/if}</td>
 								<td class="p-3 text-sm">{formatBytes(dev.size_bytes)}</td>
 								<td class="p-3 font-mono text-xs text-muted-foreground">{dev.fs_type ?? '—'}</td>
 								<td class="p-3 font-mono text-xs text-muted-foreground">{dev.mount_point ?? '—'}</td>
@@ -939,7 +940,7 @@
 					</tbody>
 				</table>
 				{#if !smartProtocol?.enabled}
-					<p class="mt-3 text-xs text-muted-foreground">Enable SMART monitoring for detailed topology with controller, model, serial, and health info.</p>
+					<p class="mt-3 text-xs text-muted-foreground">{i18n.t('disks.topologyHint')}</p>
 				{/if}
 			{/if}
 		{/if}

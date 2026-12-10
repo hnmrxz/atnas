@@ -15,6 +15,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import { CORE_RECOVERY_SOURCES, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { FolderOpen } from '@lucide/svelte';
 
 	const client = getClient();
@@ -379,8 +380,8 @@
 		// scheduler / Run Now path auto-inits on next use.
 		if (targetChanged && profile.repo_initialized) {
 			const ok = await confirm(
-				'Change backup target?',
-				'The repository at the OLD target stays where it is — this engine no longer knows about it. The NEW target will need to be initialized before the next backup runs (the Init Repo button will appear after save).',
+				i18n.t('backups.changeTargetTitle'),
+				i18n.t('backups.changeTargetBody'),
 			);
 			if (!ok) return;
 		}
@@ -423,7 +424,7 @@
 
 		const result = await withToast(
 			() => client.call<BackupProfile>('backup.profile.update', updated),
-			'Profile updated'
+			i18n.t('backups.profileUpdated')
 		);
 		if (result === undefined) return;
 		editId = null;
@@ -524,7 +525,7 @@
 					stopJobPoll(profileId);
 					if (updated.state === 'failed') {
 						await withToast(
-							() => Promise.reject({ message: updated.error ?? 'backup job failed' }),
+							() => Promise.reject({ message: updated.error ?? i18n.t('backups.jobFailed') }),
 							'',
 						);
 					}
@@ -575,7 +576,7 @@
 				dest,
 				allow_overwrite: allow,
 			}),
-			'Restore started',
+			i18n.t('backups.restoreStarted'),
 		);
 		if (!job) return;
 		attachJobPoll(profileId, job, refresh);
@@ -705,7 +706,7 @@
 
 		const created = await withToast(
 			() => client.call('backup.profile.create', profile),
-			'Backup profile created'
+			i18n.t('backups.profileCreated')
 		);
 		if (created === undefined) return;
 		showCreate = false;
@@ -714,21 +715,21 @@
 	}
 
 	async function deleteProfile(id: string) {
-		if (!await confirm('Delete backup profile?', 'The backup repository and its data will NOT be deleted.')) return;
-		await withToast(() => client.call('backup.profile.delete', { id }), 'Profile deleted');
+		if (!await confirm(i18n.t('backups.deleteTitle'), i18n.t('backups.deleteBody'))) return;
+		await withToast(() => client.call('backup.profile.delete', { id }), i18n.t('backups.profileDeleted'));
 		await refresh();
 	}
 
 	async function initRepo(id: string) {
-		await startBackupJob(id, 'backup.repo.init', 'Initializing repository…', refresh);
+		await startBackupJob(id, 'backup.repo.init', i18n.t('backups.initStarted'), refresh);
 	}
 
 	async function runBackup(id: string) {
-		await startBackupJob(id, 'backup.run', 'Backup started', refresh);
+		await startBackupJob(id, 'backup.run', i18n.t('backups.backupStarted'), refresh);
 	}
 
 	async function checkRepo(id: string) {
-		await startBackupJob(id, 'backup.repo.check', 'Repository check started');
+		await startBackupJob(id, 'backup.repo.check', i18n.t('backups.checkStarted'));
 	}
 
 	async function loadSnapshots(id: string) {
@@ -740,26 +741,38 @@
 		snapshotsLoading = false;
 	}
 
+	/** Day-name keys, indexed like `getDay()`; an unknown weekday falls back
+	 * to the raw cron field, which is what the operator typed. */
+	const WEEKDAY_KEYS = [
+		'backups.weekday.sunday',
+		'backups.weekday.monday',
+		'backups.weekday.tuesday',
+		'backups.weekday.wednesday',
+		'backups.weekday.thursday',
+		'backups.weekday.friday',
+		'backups.weekday.saturday',
+	];
+
 	function describeSchedule(cron: string): string {
 		const parts = cron.trim().split(/\s+/);
-		if (parts.length !== 5) return `Cron: ${cron} (UTC)`;
+		if (parts.length !== 5) return i18n.t('backups.cronRaw', { cron });
 		const [min, hour, dom, mon, dow] = parts;
 		const scalar = (value: string) => /^\d+$/.test(value);
 		const time = `${hour.padStart(2, '0')}:${min.padStart(2, '0')}`;
-		const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 		if (dom === '*' && mon === '*' && dow === '*' && scalar(min)) {
-			if (hour === '*') return `Every hour at :${min.padStart(2, '0')} UTC`;
-			if (!scalar(hour)) return `Cron: ${cron} (UTC)`;
-			return `Daily at ${time} UTC`;
+			if (hour === '*') return i18n.t('backups.everyHour', { minute: min.padStart(2, '0') });
+			if (!scalar(hour)) return i18n.t('backups.cronRaw', { cron });
+			return i18n.t('backups.dailyAt', { time });
 		}
 		if (dom === '*' && mon === '*' && scalar(dow) && scalar(hour) && scalar(min)) {
 			const d = parseInt(dow);
-			return `Weekly on ${days[d === 7 ? 0 : d] ?? dow} at ${time} UTC`;
+			const day = WEEKDAY_KEYS[d === 7 ? 0 : d] ?? dow;
+			return i18n.t('backups.weeklyAt', { day: i18n.t(day), time });
 		}
 		if (scalar(dom) && mon === '*' && dow === '*' && scalar(hour) && scalar(min)) {
-			return `Monthly on day ${dom} at ${time} UTC`;
+			return i18n.t('backups.monthlyAt', { day: dom, time });
 		}
-		return `Cron: ${cron} (UTC)`;
+		return i18n.t('backups.cronRaw', { cron });
 	}
 
 	function formatScheduleTimestamp(timestamp: string): string {
@@ -822,6 +835,16 @@
 		}
 	}
 
+	/** The last-run block shared by the read-only and the journal paths. */
+	function recordedResult(profile: BackupProfile): string {
+		return profile.last_run
+			? i18n.t('backups.latestRecorded', {
+				time: formatRunTimestamp(profile.last_run.timestamp),
+				message: profile.last_run.message,
+			})
+			: i18n.t('backups.noRecordedRun');
+	}
+
 	async function loadRunLogs() {
 		if (!viewRunLogProfile || runLogLoading) return;
 		if (runLogPoll) {
@@ -831,9 +854,7 @@
 		const current = profiles.find(profile => profile.id === viewRunLogProfile?.id) ?? viewRunLogProfile;
 		if (!isAdmin) {
 			viewRunLogProfile = current;
-			runLogOutput = current.last_run
-				? `Latest recorded result (${formatRunTimestamp(current.last_run.timestamp)}):\n${current.last_run.message}`
-				: 'No completed run has been recorded yet.';
+			runLogOutput = recordedResult(current);
 			return;
 		}
 		const wasRunning = activeJobs[current.id]?.kind === 'run_backup'
@@ -851,20 +872,15 @@
 			if (request !== runLogRequest || viewRunLogProfile?.id !== current.id) return;
 			const latest = profiles.find(profile => profile.id === current.id) ?? current;
 			viewRunLogProfile = latest;
-			const recorded = latest.last_run
-				? `Latest recorded result (${formatRunTimestamp(latest.last_run.timestamp)}):\n${latest.last_run.message}`
-				: 'No completed run has been recorded yet.';
+			const recorded = recordedResult(latest);
 			runLogOutput = journal.trim()
 				? `${journal.trimEnd()}\n\n${recorded}`
-				: `No matching journal entries are available.\n\n${recorded}`;
+				: i18n.t('backups.noMatchingJournal', { recorded });
 		} catch {
 			if (request !== runLogRequest || viewRunLogProfile?.id !== current.id) return;
 			const latest = profiles.find(profile => profile.id === current.id) ?? current;
 			viewRunLogProfile = latest;
-			const recorded = latest.last_run
-				? `Latest recorded result (${formatRunTimestamp(latest.last_run.timestamp)}):\n${latest.last_run.message}`
-				: 'No completed run has been recorded yet.';
-			runLogOutput = `Unable to load the engine journal.\n\n${recorded}`;
+			runLogOutput = i18n.t('backups.journalUnavailable', { recorded: recordedResult(latest) });
 		} finally {
 			if (request === runLogRequest) {
 				runLogLoading = false;
@@ -895,6 +911,23 @@
 		});
 	}
 
+	/** Recovery-source labels live in $lib/recoveryBackup as English defaults;
+	 * map the known paths to catalog keys so the checkbox list translates while
+	 * the shared module stays locale-agnostic. An unknown path keeps its label. */
+	const RECOVERY_SOURCE_KEYS: Record<string, string> = {
+		'/var/lib/nasty': 'backups.recoverySource.atnasSettings',
+		'/etc/nixos': 'backups.recoverySource.nixosConfig',
+		'/var/lib/caddy': 'backups.recoverySource.caddy',
+		'/var/lib/systemd/credential.secret': 'backups.recoverySource.credentialSecret',
+		'/etc/machine-id': 'backups.recoverySource.machineId',
+		'/var/lib/sbctl': 'backups.recoverySource.sbctl',
+	};
+
+	function recoverySourceLabel(source: { path: string; label: string }): string {
+		const key = RECOVERY_SOURCE_KEYS[source.path];
+		return key ? i18n.t(key) : source.label;
+	}
+
 	function hasRecoverySource(rawSources: string): boolean {
 		const sources = new Set(rawSources.split(',').map(source => source.trim()).filter(Boolean));
 		return recoverySources.some(source => sources.has(source.path));
@@ -903,30 +936,30 @@
 
 <div class="space-y-4">
 	<div>
-		<p class="text-sm text-muted-foreground mt-0.5">Deduplicating, encrypted backups with retention policies.</p>
+		<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('backups.subtitle')}</p>
 	</div>
 
 	<div class="mb-4 flex items-center gap-3">
 		{#if canOperateBackups}
 		<Button size="sm" onclick={() => { showCreate = !showCreate; if (showCreate) loadSourceData(); }}>
-			{showCreate ? 'Cancel' : 'Create Backup'}
+			{showCreate ? i18n.t('common.cancel') : i18n.t('backups.createBackup')}
 		</Button>
 		{/if}
 		{#if secretsStatus}
 			{#if secretsStatus.status === 'available' && secretsStatus.backend === 'tpm-and-host'}
 				<Badge variant="default" class="text-[0.65rem]"
-					title="Backup passwords + cloud secrets are encrypted at rest with systemd-creds, sealed against both the TPM and the host secret. A stolen disk without TPM access reveals nothing.">
-					Secrets: TPM-protected
+					title={i18n.t('backups.secretsTpmTitle')}>
+					{i18n.t('backups.secretsTpm')}
 				</Badge>
 			{:else if secretsStatus.status === 'available' && secretsStatus.backend === 'host-only'}
 				<Badge variant="secondary" class="text-[0.65rem]"
-					title="Backup passwords + cloud secrets are encrypted at rest with systemd-creds, sealed against the host secret only (no TPM enrolled). Defense against leaked state files / support tarballs; offers no protection against a root-capable attacker.">
-					Secrets: encrypted at rest
+					title={i18n.t('backups.secretsEncryptedTitle')}>
+					{i18n.t('backups.secretsEncrypted')}
 				</Badge>
 			{:else if secretsStatus.status === 'unavailable'}
 				<Badge variant="destructive" class="text-[0.65rem]"
-					title={`systemd-creds is not usable on this host: ${secretsStatus.reason}. New backup profiles will fall back to storing secrets in plaintext until this is fixed.`}>
-					Secrets: plaintext (encryption unavailable)
+					title={i18n.t('backups.secretsPlaintextTitle', { reason: secretsStatus.reason })}>
+					{i18n.t('backups.secretsPlaintext')}
 				</Badge>
 			{/if}
 		{/if}
@@ -936,22 +969,22 @@
 	{#if backupStatus?.running}
 		<div class="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-blue-400">
 			<div class="h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent"></div>
-			Backup in progress...
+			{i18n.t('backups.inProgress')}
 		</div>
 	{/if}
 
 	{#if showCreate}
 		<Card>
 			<CardContent class="pt-6 space-y-4">
-				<h3 class="text-lg font-semibold">New Backup Profile</h3>
+				<h3 class="text-lg font-semibold">{i18n.t('backups.newProfile')}</h3>
 
 				<div>
-					<Label for="bk-name">Name {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-					<Input id="bk-name" bind:value={newName} placeholder="Daily offsite" class="mt-1 max-w-sm {requiredFieldCls(!newName, createTried)}" />
+					<Label for="bk-name">{i18n.t('backups.name')} {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
+					<Input id="bk-name" bind:value={newName} placeholder={i18n.t('backups.namePlaceholder')} class="mt-1 max-w-sm {requiredFieldCls(!newName, createTried)}" />
 				</div>
 
 				<div>
-					<Label>Sources {#if !newSources && createTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+					<Label>{i18n.t('backups.sources')} {#if !newSources && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
 					<div class="mt-1 space-y-1">
 						{#if isAdmin}
 							<!-- Recovery-sensitive host state is Admin-only. The backend
@@ -960,7 +993,7 @@
 								<label class="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/30 {selectedSources.has(source.path) ? 'bg-muted/20' : ''}">
 									<input type="checkbox" checked={selectedSources.has(source.path)} onchange={() => toggleSource(source.path)} class="rounded border-input" />
 									<span class="font-mono text-xs">{source.path}</span>
-									<span class="text-xs text-muted-foreground">{source.label}</span>
+									<span class="text-xs text-muted-foreground">{recoverySourceLabel(source)}</span>
 								</label>
 							{/each}
 						{/if}
@@ -972,7 +1005,7 @@
 							<label class="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/30 {selectedSources.has(path) ? 'bg-muted/20' : ''}">
 								<input type="checkbox" checked={selectedSources.has(path)} onchange={() => toggleSource(path)} class="rounded border-input" />
 								<span class="font-mono text-xs">{path}</span>
-								<span class="text-xs text-muted-foreground">whole filesystem</span>
+								<span class="text-xs text-muted-foreground">{i18n.t('backups.wholeFilesystem')}</span>
 							</label>
 						{/each}
 						<!-- Subvolumes -->
@@ -985,20 +1018,20 @@
 						{/each}
 					</div>
 					<div class="mt-2 flex gap-2">
-						<Input bind:value={newSources} placeholder={isAdmin ? 'Additional paths (comma-separated)' : 'Additional /fs paths (comma-separated)'} class="font-mono text-xs" />
-						<Button variant="outline" size="sm" onclick={() => { createPickerOpen = true; }} title="Browse for a folder under /fs">
-							<FolderOpen size={14} class="mr-1" /> Browse
+						<Input bind:value={newSources} placeholder={i18n.t(isAdmin ? 'backups.additionalPathsAdmin' : 'backups.additionalPaths')} class="font-mono text-xs" />
+						<Button variant="outline" size="sm" onclick={() => { createPickerOpen = true; }} title={i18n.t('backups.browseTitle')}>
+							<FolderOpen size={14} class="mr-1" /> {i18n.t('backups.browse')}
 						</Button>
 					</div>
 					{#if hasRecoverySource(newSources)}
 						<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-							This recovery snapshot contains appliance authentication state, filesystem recovery keys, TLS private keys, the host credential key, and possibly Secure Boot signing keys. Anyone with the repository password can recover this material. Use a strong, separately stored password. TPM-sealed credentials can still require the original TPM. Samba/AD databases are not included because they require a transaction-safe domain backup.
+							{i18n.t('backups.recoveryWarning')}
 						</div>
 					{/if}
 				</div>
 
 				<div>
-					<Label>Target</Label>
+					<Label>{i18n.t('backups.target')}</Label>
 					<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
 						{#each ['local', 's3', 'sftp', 'rest', 'b2'] as t}
 							<button onclick={() => newTargetType = t as typeof newTargetType}
@@ -1010,7 +1043,7 @@
 
 				{#if newTargetType === 'local'}
 					<div>
-						<Label for="bk-local-path">Path</Label>
+						<Label for="bk-local-path">{i18n.t('backups.path')}</Label>
 						<div class="mt-1 flex gap-2">
 							<Input id="bk-local-path" bind:value={newLocalPath} placeholder="/fs/first/backups" class="font-mono" />
 							{#if newLocalPath && newLocalPath.match(/^\/fs\/\w+\//)}
@@ -1019,9 +1052,9 @@
 									<Button size="sm" variant="secondary" onclick={async () => {
 										await withToast(
 											() => client.call('subvolume.create', { filesystem: parts[1], name: parts[2] }),
-											`Subvolume "${parts[2]}" created on ${parts[1]}`
+											i18n.t('backups.subvolumeCreated', { name: parts[2], fs: parts[1] })
 										);
-									}}>Create subvolume</Button>
+									}}>{i18n.t('backups.createSubvolume')}</Button>
 								{/if}
 							{/if}
 						</div>
@@ -1037,98 +1070,98 @@
 					</div>
 				{:else if newTargetType === 's3'}
 					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-s3-ep">Endpoint</Label><Input id="bk-s3-ep" bind:value={newS3Endpoint} placeholder="s3.amazonaws.com" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-rg">Region</Label><Input id="bk-s3-rg" bind:value={newS3Region} placeholder="us-east-1" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-bk">Bucket</Label><Input id="bk-s3-bk" bind:value={newS3Bucket} placeholder="my-backups" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-key">Access Key</Label><Input id="bk-s3-key" bind:value={newS3Key} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-sec">Secret Key</Label><Input id="bk-s3-sec" type="password" bind:value={newS3Secret} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-s3-ep">{i18n.t('backups.endpoint')}</Label><Input id="bk-s3-ep" bind:value={newS3Endpoint} placeholder="s3.amazonaws.com" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-s3-rg">{i18n.t('backups.region')}</Label><Input id="bk-s3-rg" bind:value={newS3Region} placeholder="us-east-1" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-s3-bk">{i18n.t('backups.bucket')}</Label><Input id="bk-s3-bk" bind:value={newS3Bucket} placeholder="my-backups" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-s3-key">{i18n.t('backups.accessKey')}</Label><Input id="bk-s3-key" bind:value={newS3Key} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-s3-sec">{i18n.t('backups.secretKey')}</Label><Input id="bk-s3-sec" type="password" bind:value={newS3Secret} class="mt-1 font-mono" /></div>
 					</div>
 				{:else if newTargetType === 'sftp'}
 					<div class="grid grid-cols-4 gap-3">
-						<div><Label for="bk-sftp-h">Host</Label><Input id="bk-sftp-h" bind:value={newSftpHost} placeholder="backup.example.com" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-port">Port</Label><Input id="bk-sftp-port" type="number" bind:value={newSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-u">User</Label><Input id="bk-sftp-u" bind:value={newSftpUser} placeholder="backup" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-p">Path</Label><Input id="bk-sftp-p" bind:value={newSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-sftp-h">{i18n.t('backups.host')}</Label><Input id="bk-sftp-h" bind:value={newSftpHost} placeholder="backup.example.com" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-sftp-port">{i18n.t('backups.port')}</Label><Input id="bk-sftp-port" type="number" bind:value={newSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-sftp-u">{i18n.t('backups.user')}</Label><Input id="bk-sftp-u" bind:value={newSftpUser} placeholder="backup" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-sftp-p">{i18n.t('backups.path')}</Label><Input id="bk-sftp-p" bind:value={newSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
 					</div>
 				{:else if newTargetType === 'rest'}
 					<div>
-						<Label for="bk-rest">REST URL</Label>
+						<Label for="bk-rest">{i18n.t('backups.restUrl')}</Label>
 						<Input id="bk-rest" bind:value={newRestUrl} placeholder="https://rest-server:8000/nasty" class="mt-1 font-mono" />
-						<p class="mt-1 text-xs text-muted-foreground">Don't include user:password@ in the URL — use the fields below.</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restUrlHelp')}</p>
 					</div>
 					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-rest-user">Username</Label><Input id="bk-rest-user" bind:value={newRestUser} placeholder="nasty-backup" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-rest-pass">Password</Label><Input id="bk-rest-pass" type="password" bind:value={newRestPassword} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-rest-user">{i18n.t('backups.username')}</Label><Input id="bk-rest-user" bind:value={newRestUser} placeholder="nasty-backup" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-rest-pass">{i18n.t('backups.password')}</Label><Input id="bk-rest-pass" type="password" bind:value={newRestPassword} class="mt-1 font-mono" /></div>
 					</div>
 				{:else if newTargetType === 'b2'}
 					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-b2-bk">Bucket Name</Label><Input id="bk-b2-bk" bind:value={newB2Bucket} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-bkid">Bucket ID</Label><Input id="bk-b2-bkid" bind:value={newB2BucketId} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-id">Application Key ID</Label><Input id="bk-b2-id" bind:value={newB2Id} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-key">Application Key</Label><Input id="bk-b2-key" type="password" bind:value={newB2Key} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-b2-bk">{i18n.t('backups.bucketName')}</Label><Input id="bk-b2-bk" bind:value={newB2Bucket} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-b2-bkid">{i18n.t('backups.bucketId')}</Label><Input id="bk-b2-bkid" bind:value={newB2BucketId} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-b2-id">{i18n.t('backups.applicationKeyId')}</Label><Input id="bk-b2-id" bind:value={newB2Id} class="mt-1 font-mono" /></div>
+						<div><Label for="bk-b2-key">{i18n.t('backups.applicationKey')}</Label><Input id="bk-b2-key" type="password" bind:value={newB2Key} class="mt-1 font-mono" /></div>
 					</div>
-					<p class="text-xs text-muted-foreground">Find the bucket name and bucket ID on Backblaze's Buckets page. Use the key ID and application key from Application Keys.</p>
+					<p class="text-xs text-muted-foreground">{i18n.t('backups.b2Help')}</p>
 				{/if}
 
 				{#if newTargetType === 'rest' || newTargetType === 's3' || newTargetType === 'b2'}
 					<div>
-						<Label for="bk-cacert">Trusted CA Certificate <span class="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+						<Label for="bk-cacert">{i18n.t('backups.trustedCa')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
 						<textarea id="bk-cacert" bind:value={newTrustedCacert}
 							placeholder={'-----BEGIN CERTIFICATE-----\nMIID…\n-----END CERTIFICATE-----'}
 							rows="5"
 							class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"></textarea>
-						<p class="mt-1 text-xs text-muted-foreground">Paste a PEM-encoded CA certificate to trust this destination's self-signed (or private-CA) TLS chain. Leave empty when the destination uses a publicly-trusted certificate.</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.trustedCaHelp')}</p>
 					</div>
 				{/if}
 
 				<div>
-					<Label for="bk-pass">Encryption Password {#if !newPassword && createTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
-					<Input id="bk-pass" type="password" bind:value={newPassword} placeholder="strong-password" class="mt-1 {requiredFieldCls(!newPassword, createTried)}" />
-					<p class="mt-1 text-xs text-muted-foreground">Used to encrypt the backup repository. Store this safely — losing it means losing access to backups.</p>
+					<Label for="bk-pass">{i18n.t('backups.encryptionPassword')} {#if !newPassword && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
+					<Input id="bk-pass" type="password" bind:value={newPassword} placeholder={i18n.t('backups.encryptionPasswordPlaceholder')} class="mt-1 {requiredFieldCls(!newPassword, createTried)}" />
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.encryptionPasswordHelp')}</p>
 				</div>
 
 				<div>
-					<Label>Schedule</Label>
+					<Label>{i18n.t('backups.schedule')}</Label>
 					<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-						{#each [['hourly', 'Hourly'], ['daily', 'Daily (03:00 UTC)'], ['weekly', 'Weekly (Sun 02:00 UTC)'], ['custom', 'Custom']] as [val, label]}
+						{#each [['hourly', 'backups.schedHourly'], ['daily', 'backups.schedDaily'], ['weekly', 'backups.schedWeekly'], ['custom', 'backups.schedCustom']] as [val, labelKey]}
 							<button onclick={() => applySchedulePreset(val as typeof schedulePreset)}
 								class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {schedulePreset === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>{label}</button>
+							>{i18n.t(labelKey)}</button>
 						{/each}
 					</div>
 					{#if schedulePreset === 'custom'}
-						<Input bind:value={newSchedule} placeholder="Leave empty for manual only" class="mt-2 max-w-md font-mono" />
-						<p class="mt-1 text-xs text-muted-foreground">Cron format: minute hour day month weekday, evaluated in UTC. Empty = manual only (use "Run Now").</p>
+						<Input bind:value={newSchedule} placeholder={i18n.t('backups.schedulePlaceholder')} class="mt-2 max-w-md font-mono" />
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.scheduleHelp')}</p>
 					{:else if newSchedule}
 						<p class="mt-2 text-xs text-muted-foreground font-mono">{newSchedule}</p>
 					{/if}
 				</div>
 
 				<div>
-					<Label>Retention</Label>
+					<Label>{i18n.t('backups.retention')}</Label>
 					<div class="mt-1 grid grid-cols-5 gap-3">
-						<div><label for="bk-kl" class="text-xs text-muted-foreground">Keep Last</label><Input id="bk-kl" type="number" bind:value={newKeepLast} class="mt-1" /></div>
-						<div><label for="bk-kd" class="text-xs text-muted-foreground">Keep Daily</label><Input id="bk-kd" type="number" bind:value={newKeepDaily} class="mt-1" /></div>
-						<div><label for="bk-kw" class="text-xs text-muted-foreground">Keep Weekly</label><Input id="bk-kw" type="number" bind:value={newKeepWeekly} class="mt-1" /></div>
-						<div><label for="bk-km" class="text-xs text-muted-foreground">Keep Monthly</label><Input id="bk-km" type="number" bind:value={newKeepMonthly} class="mt-1" /></div>
-						<div><label for="bk-ky" class="text-xs text-muted-foreground">Keep Yearly</label><Input id="bk-ky" type="number" bind:value={newKeepYearly} class="mt-1" /></div>
+						<div><label for="bk-kl" class="text-xs text-muted-foreground">{i18n.t('backups.keepLast')}</label><Input id="bk-kl" type="number" bind:value={newKeepLast} class="mt-1" /></div>
+						<div><label for="bk-kd" class="text-xs text-muted-foreground">{i18n.t('backups.keepDaily')}</label><Input id="bk-kd" type="number" bind:value={newKeepDaily} class="mt-1" /></div>
+						<div><label for="bk-kw" class="text-xs text-muted-foreground">{i18n.t('backups.keepWeekly')}</label><Input id="bk-kw" type="number" bind:value={newKeepWeekly} class="mt-1" /></div>
+						<div><label for="bk-km" class="text-xs text-muted-foreground">{i18n.t('backups.keepMonthly')}</label><Input id="bk-km" type="number" bind:value={newKeepMonthly} class="mt-1" /></div>
+						<div><label for="bk-ky" class="text-xs text-muted-foreground">{i18n.t('backups.keepYearly')}</label><Input id="bk-ky" type="number" bind:value={newKeepYearly} class="mt-1" /></div>
 					</div>
 				</div>
 
 				<!-- Stays enabled so clicking Create triggers the amber decoration
 				     on whichever required field is missing. The handler validates
 				     before calling the server. -->
-				<Button onclick={createProfile}>Create</Button>
+				<Button onclick={createProfile}>{i18n.t('common.create')}</Button>
 			</CardContent>
 		</Card>
 	{/if}
 
 	{#if loading}
-		<p class="text-muted-foreground">Loading...</p>
+		<p class="text-muted-foreground">{i18n.t('backups.loading')}</p>
 	{:else if profiles.length === 0 && !showCreate}
 		<div class="flex flex-col items-center justify-center py-12 text-center">
-			<p class="text-muted-foreground">No backup profiles configured.</p>
-			<p class="mt-1 text-sm text-muted-foreground">Create a backup profile to start protecting your data.</p>
+			<p class="text-muted-foreground">{i18n.t('backups.empty')}</p>
+			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('backups.emptyHelp')}</p>
 		</div>
 	{:else}
 		<div class="space-y-3">
@@ -1142,12 +1175,12 @@
 								<div class="flex items-center gap-2">
 									<span class="font-semibold">{profile.name}</span>
 									<Badge variant={profile.repo_initialized ? 'default' : 'secondary'} class="text-[0.6rem]">
-										{profile.repo_initialized ? 'Ready' : 'Not initialized'}
+										{profile.repo_initialized ? i18n.t('backups.ready') : i18n.t('backups.notInitialized')}
 									</Badge>
 									{#if activeJobs[profile.id]}
 										{@const job = activeJobs[profile.id]}
 										<Badge variant="outline" class="text-[0.6rem] animate-pulse">
-											{job.kind === 'init_repo' ? 'Initializing…' : job.kind === 'run_backup' ? 'Backing up…' : job.kind === 'restore' ? 'Restoring…' : 'Checking…'}
+											{job.kind === 'init_repo' ? i18n.t('backups.jobInitializing') : job.kind === 'run_backup' ? i18n.t('backups.jobBackingUp') : job.kind === 'restore' ? i18n.t('backups.jobRestoring') : i18n.t('backups.jobChecking')}
 										</Badge>
 										{#if job.kind === 'restore' && job.progress_fraction != null}
 											<div class="bg-muted h-1.5 w-24 overflow-hidden rounded">
@@ -1159,30 +1192,34 @@
 										{@const scheduleEntry = scheduleEntries[profile.id]}
 										<Badge variant="outline" class="text-[0.6rem]">{describeSchedule(profileSchedule)}</Badge>
 										{#if scheduleEntry?.next_run_at}
-											<span class="text-[0.6rem] text-muted-foreground">Next: {formatScheduleTimestamp(scheduleEntry.next_run_at)}</span>
+											<span class="text-[0.6rem] text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
 										{:else if scheduleEntry?.schedule_error}
-											<span class="text-[0.6rem] text-destructive">Invalid schedule</span>
+											<span class="text-[0.6rem] text-destructive">{i18n.t('backups.invalidSchedule')}</span>
 										{/if}
 									{:else}
-										<Badge variant="secondary" class="text-[0.6rem]">Manual</Badge>
+										<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.manual')}</Badge>
 									{/if}
 								</div>
 								<div class="mt-1 text-xs text-muted-foreground font-mono">{targetSummary(profile.target)}</div>
 								<div class="mt-0.5 text-xs text-muted-foreground">{profile.sources.join(', ')}</div>
 								<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
 									{#if snapshotCounts[profile.id] != null}
-										<span>{snapshotCounts[profile.id]} snapshot{snapshotCounts[profile.id] !== 1 ? 's' : ''}</span>
+										<span>{i18n.t(snapshotCounts[profile.id] === 1 ? 'backups.snapshotOne' : 'backups.snapshotMany', { count: snapshotCounts[profile.id] })}</span>
 									{/if}
 									{#if profile.last_run?.bytes_added != null}
-										<span>Last added: {formatBytes(profile.last_run.bytes_added)}</span>
+										<span>{i18n.t('backups.lastAdded', { bytes: formatBytes(profile.last_run.bytes_added) })}</span>
 									{/if}
 									{#if profile.last_run?.files_new != null || profile.last_run?.files_changed != null}
-										<span>{profile.last_run.files_new ?? 0} new, {profile.last_run.files_changed ?? 0} changed</span>
+										<span>{i18n.t('backups.changes', { filesNew: profile.last_run.files_new ?? 0, filesChanged: profile.last_run.files_changed ?? 0 })}</span>
 									{/if}
 								</div>
 								{#if profile.last_run}
 									<div class="mt-1 text-xs {profile.last_run.success ? 'text-green-400' : 'text-red-400'}">
-										Last: {profile.last_run.success ? 'Success' : 'Failed'} — {formatRunTimestamp(profile.last_run.timestamp)} ({profile.last_run.duration_secs}s)
+										{i18n.t('backups.lastRun', {
+											status: i18n.t(profile.last_run.success ? 'backups.statusSuccess' : 'backups.statusFailed'),
+											time: formatRunTimestamp(profile.last_run.timestamp),
+											secs: profile.last_run.duration_secs,
+										})}
 									</div>
 									{#if !profile.last_run.success}
 										<div class="mt-1 max-w-3xl break-words text-xs text-red-300">{backupFailureSummary(profile.last_run.message)}</div>
@@ -1191,27 +1228,27 @@
 							</div>
 							<div class="flex flex-wrap justify-end gap-2">
 								{#if profile.last_run || activeJobs[profile.id]?.kind === 'run_backup'}
-									<Button size="xs" variant="outline" onclick={() => openRunLogs(profile)}>Logs</Button>
+									<Button size="xs" variant="outline" onclick={() => openRunLogs(profile)}>{i18n.t('backups.logs')}</Button>
 								{/if}
 								{#if canManageProfile}
 								{#if !profile.repo_initialized}
 									<Button size="xs" onclick={() => initRepo(profile.id)} disabled={activeJobs[profile.id] !== undefined}>
-										{activeJobs[profile.id] ? 'Init Repo…' : 'Init Repo'}
+										{i18n.t(activeJobs[profile.id] ? 'backups.initRepoBusy' : 'backups.initRepo')}
 									</Button>
 								{:else}
 									<Button size="xs" variant="secondary" onclick={() => runBackup(profile.id)}
 										disabled={activeJobs[profile.id] !== undefined}>
-										{activeJobs[profile.id]?.kind === 'run_backup' ? 'Running…' : 'Run Now'}
+										{i18n.t(activeJobs[profile.id]?.kind === 'run_backup' ? 'backups.running' : 'backups.runNow')}
 									</Button>
-									<Button size="xs" variant="secondary" onclick={() => loadSnapshots(profile.id)}>Snapshots</Button>
+									<Button size="xs" variant="secondary" onclick={() => loadSnapshots(profile.id)}>{i18n.t('backups.snapshots')}</Button>
 									<Button size="xs" variant="secondary" onclick={() => checkRepo(profile.id)} disabled={activeJobs[profile.id] !== undefined}>
-										{activeJobs[profile.id]?.kind === 'check_repo' ? 'Checking…' : 'Check'}
+										{i18n.t(activeJobs[profile.id]?.kind === 'check_repo' ? 'backups.jobChecking' : 'backups.check')}
 									</Button>
 								{/if}
-				<Button size="xs" variant="secondary" onclick={() => startEdit(profile)} disabled={activeJobs[profile.id] !== undefined}>Edit</Button>
-				<Button size="xs" variant="destructive" onclick={() => deleteProfile(profile.id)} disabled={activeJobs[profile.id] !== undefined}>Delete</Button>
+				<Button size="xs" variant="secondary" onclick={() => startEdit(profile)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('backups.edit')}</Button>
+				<Button size="xs" variant="destructive" onclick={() => deleteProfile(profile.id)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.delete')}</Button>
 								{:else if profileHasSystemSources(profile)}
-									<Badge variant="secondary" class="text-[0.6rem]">Admin required</Badge>
+									<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.adminRequired')}</Badge>
 								{/if}
 							</div>
 						</div>
@@ -1219,14 +1256,14 @@
 							<div class="mt-4 border-t border-border pt-4 space-y-3">
 								<div class="grid grid-cols-2 gap-3">
 									<div>
-										<Label>Name</Label>
+										<Label>{i18n.t('backups.name')}</Label>
 										<Input bind:value={editName} class="mt-1" />
 									</div>
 									<div>
-										<Label>Sources (comma-separated)</Label>
+										<Label>{i18n.t('backups.sourcesCommaSep')}</Label>
 										<div class="mt-1 flex gap-2">
 											<Input bind:value={editSources} class="font-mono" />
-											<Button variant="outline" size="sm" onclick={() => { editPickerOpen = true; }} title="Browse for a folder under /fs">
+											<Button variant="outline" size="sm" onclick={() => { editPickerOpen = true; }} title={i18n.t('backups.browseTitle')}>
 												<FolderOpen size={14} />
 											</Button>
 										</div>
@@ -1234,7 +1271,7 @@
 								</div>
 
 								<div>
-									<Label>Target</Label>
+									<Label>{i18n.t('backups.target')}</Label>
 									<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
 										{#each ['local', 's3', 'sftp', 'rest', 'b2'] as t}
 											<button onclick={() => editTargetType = t as typeof editTargetType}
@@ -1243,102 +1280,102 @@
 										{/each}
 									</div>
 									{#if profile.repo_initialized}
-										<p class="mt-1 text-xs text-muted-foreground">Repository is already initialized at the current target. Changing the destination here will require a fresh Init Repo on the new target.</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.repoInitializedNotice')}</p>
 									{/if}
 								</div>
 
 								{#if editTargetType === 'local'}
 									<div>
-										<Label for="ed-local-path">Path</Label>
+										<Label for="ed-local-path">{i18n.t('backups.path')}</Label>
 										<Input id="ed-local-path" bind:value={editLocalPath} placeholder="/fs/first/backups" class="mt-1 font-mono" />
 									</div>
 								{:else if editTargetType === 's3'}
 									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-s3-ep">Endpoint</Label><Input id="ed-s3-ep" bind:value={editS3Endpoint} placeholder="s3.amazonaws.com" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-rg">Region</Label><Input id="ed-s3-rg" bind:value={editS3Region} placeholder="us-east-1" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-bk">Bucket</Label><Input id="ed-s3-bk" bind:value={editS3Bucket} placeholder="my-backups" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-key">Access Key</Label><Input id="ed-s3-key" bind:value={editS3Key} class="mt-1 font-mono" /></div>
+										<div><Label for="ed-s3-ep">{i18n.t('backups.endpoint')}</Label><Input id="ed-s3-ep" bind:value={editS3Endpoint} placeholder="s3.amazonaws.com" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-s3-rg">{i18n.t('backups.region')}</Label><Input id="ed-s3-rg" bind:value={editS3Region} placeholder="us-east-1" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-s3-bk">{i18n.t('backups.bucket')}</Label><Input id="ed-s3-bk" bind:value={editS3Bucket} placeholder="my-backups" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-s3-key">{i18n.t('backups.accessKey')}</Label><Input id="ed-s3-key" bind:value={editS3Key} class="mt-1 font-mono" /></div>
 										<div class="col-span-2">
-											<Label for="ed-s3-sec">Secret Key</Label>
-											<Input id="ed-s3-sec" type="password" bind:value={editS3Secret} placeholder="Leave blank to keep existing" class="mt-1 font-mono" />
+											<Label for="ed-s3-sec">{i18n.t('backups.secretKey')}</Label>
+											<Input id="ed-s3-sec" type="password" bind:value={editS3Secret} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
 										</div>
 									</div>
 								{:else if editTargetType === 'sftp'}
 									<div class="grid grid-cols-4 gap-3">
-										<div><Label for="ed-sftp-h">Host</Label><Input id="ed-sftp-h" bind:value={editSftpHost} placeholder="backup.example.com" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-port">Port</Label><Input id="ed-sftp-port" type="number" bind:value={editSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-u">User</Label><Input id="ed-sftp-u" bind:value={editSftpUser} placeholder="backup" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-p">Path</Label><Input id="ed-sftp-p" bind:value={editSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-sftp-h">{i18n.t('backups.host')}</Label><Input id="ed-sftp-h" bind:value={editSftpHost} placeholder="backup.example.com" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-sftp-port">{i18n.t('backups.port')}</Label><Input id="ed-sftp-port" type="number" bind:value={editSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-sftp-u">{i18n.t('backups.user')}</Label><Input id="ed-sftp-u" bind:value={editSftpUser} placeholder="backup" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-sftp-p">{i18n.t('backups.path')}</Label><Input id="ed-sftp-p" bind:value={editSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
 									</div>
 								{:else if editTargetType === 'rest'}
 									<div>
-										<Label for="ed-rest">REST URL</Label>
+										<Label for="ed-rest">{i18n.t('backups.restUrl')}</Label>
 										<Input id="ed-rest" bind:value={editRestUrl} placeholder="https://rest-server:8000/nasty" class="mt-1 font-mono" />
 									</div>
 									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-rest-user">Username</Label><Input id="ed-rest-user" bind:value={editRestUser} placeholder="nasty-backup" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-rest-user">{i18n.t('backups.username')}</Label><Input id="ed-rest-user" bind:value={editRestUser} placeholder="nasty-backup" class="mt-1 font-mono" /></div>
 										<div>
-											<Label for="ed-rest-pass">Password</Label>
-											<Input id="ed-rest-pass" type="password" bind:value={editRestPassword} placeholder="Leave blank to keep existing" class="mt-1 font-mono" />
+											<Label for="ed-rest-pass">{i18n.t('backups.password')}</Label>
+											<Input id="ed-rest-pass" type="password" bind:value={editRestPassword} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
 										</div>
 									</div>
 								{:else if editTargetType === 'b2'}
 									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-b2-bk">Bucket Name</Label><Input id="ed-b2-bk" bind:value={editB2Bucket} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-b2-bkid">Bucket ID</Label><Input id="ed-b2-bkid" bind:value={editB2BucketId} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-b2-id">Application Key ID</Label><Input id="ed-b2-id" bind:value={editB2Id} class="mt-1 font-mono" /></div>
+										<div><Label for="ed-b2-bk">{i18n.t('backups.bucketName')}</Label><Input id="ed-b2-bk" bind:value={editB2Bucket} class="mt-1 font-mono" /></div>
+										<div><Label for="ed-b2-bkid">{i18n.t('backups.bucketId')}</Label><Input id="ed-b2-bkid" bind:value={editB2BucketId} class="mt-1 font-mono" /></div>
+										<div><Label for="ed-b2-id">{i18n.t('backups.applicationKeyId')}</Label><Input id="ed-b2-id" bind:value={editB2Id} class="mt-1 font-mono" /></div>
 										<div>
-											<Label for="ed-b2-key">Application Key</Label>
-											<Input id="ed-b2-key" type="password" bind:value={editB2Key} placeholder="Leave blank to keep existing" class="mt-1 font-mono" />
+											<Label for="ed-b2-key">{i18n.t('backups.applicationKey')}</Label>
+											<Input id="ed-b2-key" type="password" bind:value={editB2Key} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
 										</div>
 									</div>
-									<p class="mt-1 text-xs text-muted-foreground">Older B2 profiles need a bucket ID. If you entered your account ID, replace it with the application key ID. Leave the application key blank to keep the saved key.</p>
+									<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.b2EditHelp')}</p>
 								{/if}
 
 								{#if editTargetType === 'rest' || editTargetType === 's3' || editTargetType === 'b2'}
 									<div>
-										<Label for="ed-cacert">Trusted CA Certificate <span class="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+										<Label for="ed-cacert">{i18n.t('backups.trustedCa')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
 										<textarea id="ed-cacert" bind:value={editTrustedCacert}
 											placeholder={'-----BEGIN CERTIFICATE-----\nMIID…\n-----END CERTIFICATE-----'}
 											rows="5"
 											class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"></textarea>
-										<p class="mt-1 text-xs text-muted-foreground">PEM-encoded CA certificate to trust for this destination's TLS chain. Empty = use system roots only.</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.trustedCaEditHelp')}</p>
 									</div>
 								{/if}
 
 								<div>
-									<Label>Schedule</Label>
+									<Label>{i18n.t('backups.schedule')}</Label>
 									<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-									{#each [['hourly', 'Hourly'], ['daily', 'Daily (03:00 UTC)'], ['weekly', 'Weekly (Sun 02:00 UTC)'], ['custom', 'Custom']] as [val, label]}
+									{#each [['hourly', 'backups.schedHourly'], ['daily', 'backups.schedDaily'], ['weekly', 'backups.schedWeekly'], ['custom', 'backups.schedCustom']] as [val, labelKey]}
 											<button onclick={() => applyEditSchedulePreset(val as SchedulePreset)}
 												class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {editSchedulePreset === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-											>{label}</button>
+											>{i18n.t(labelKey)}</button>
 										{/each}
 									</div>
 									{#if editSchedulePreset === 'custom'}
-										<Input bind:value={editSchedule} placeholder="Leave empty for manual only" class="mt-2 max-w-md font-mono" />
-										<p class="mt-1 text-xs text-muted-foreground">Cron format: minute hour day month weekday, evaluated in UTC. Empty = manual only (use "Run Now").</p>
+										<Input bind:value={editSchedule} placeholder={i18n.t('backups.schedulePlaceholder')} class="mt-2 max-w-md font-mono" />
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.scheduleHelp')}</p>
 									{:else if editSchedule}
 										<p class="mt-2 text-xs text-muted-foreground font-mono">{editSchedule}</p>
 									{/if}
 								</div>
 								<div>
-									<Label>Encryption Password</Label>
-									<Input type="password" bind:value={editPassword} placeholder="Leave blank to keep existing" class="mt-1 max-w-md" />
+									<Label>{i18n.t('backups.encryptionPassword')}</Label>
+									<Input type="password" bind:value={editPassword} placeholder={i18n.t('backups.keepExisting')} class="mt-1 max-w-md" />
 								</div>
 								<div>
-									<Label>Retention</Label>
+									<Label>{i18n.t('backups.retention')}</Label>
 									<div class="mt-1 grid grid-cols-5 gap-3">
-										<div><label for="ed-kl" class="text-xs text-muted-foreground">Keep Last</label><Input id="ed-kl" type="number" bind:value={editKeepLast} class="mt-1" /></div>
-										<div><label for="ed-kd" class="text-xs text-muted-foreground">Keep Daily</label><Input id="ed-kd" type="number" bind:value={editKeepDaily} class="mt-1" /></div>
-										<div><label for="ed-kw" class="text-xs text-muted-foreground">Keep Weekly</label><Input id="ed-kw" type="number" bind:value={editKeepWeekly} class="mt-1" /></div>
-										<div><label for="ed-km" class="text-xs text-muted-foreground">Keep Monthly</label><Input id="ed-km" type="number" bind:value={editKeepMonthly} class="mt-1" /></div>
-										<div><label for="ed-ky" class="text-xs text-muted-foreground">Keep Yearly</label><Input id="ed-ky" type="number" bind:value={editKeepYearly} class="mt-1" /></div>
+										<div><label for="ed-kl" class="text-xs text-muted-foreground">{i18n.t('backups.keepLast')}</label><Input id="ed-kl" type="number" bind:value={editKeepLast} class="mt-1" /></div>
+										<div><label for="ed-kd" class="text-xs text-muted-foreground">{i18n.t('backups.keepDaily')}</label><Input id="ed-kd" type="number" bind:value={editKeepDaily} class="mt-1" /></div>
+										<div><label for="ed-kw" class="text-xs text-muted-foreground">{i18n.t('backups.keepWeekly')}</label><Input id="ed-kw" type="number" bind:value={editKeepWeekly} class="mt-1" /></div>
+										<div><label for="ed-km" class="text-xs text-muted-foreground">{i18n.t('backups.keepMonthly')}</label><Input id="ed-km" type="number" bind:value={editKeepMonthly} class="mt-1" /></div>
+										<div><label for="ed-ky" class="text-xs text-muted-foreground">{i18n.t('backups.keepYearly')}</label><Input id="ed-ky" type="number" bind:value={editKeepYearly} class="mt-1" /></div>
 									</div>
 								</div>
 								<div class="flex gap-2">
-									<Button size="sm" onclick={saveEdit} disabled={activeJobs[profile.id] !== undefined}>Save</Button>
-									<Button size="sm" variant="secondary" onclick={() => editId = null}>Cancel</Button>
+									<Button size="sm" onclick={saveEdit} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.save')}</Button>
+									<Button size="sm" variant="secondary" onclick={() => editId = null}>{i18n.t('common.cancel')}</Button>
 								</div>
 							</div>
 						{/if}
@@ -1353,23 +1390,28 @@
 <Dialog.Root open={viewRunLogProfile !== null} onOpenChange={(open) => { if (!open) closeRunLogs(); }}>
 	<Dialog.Content class="flex max-h-[75vh] w-[92vw] max-w-4xl flex-col gap-0 bg-card p-0">
 		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">Backup profile history</Dialog.Title>
+			<Dialog.Title class="text-sm">{i18n.t('backups.historyTitle')}</Dialog.Title>
 			<Dialog.Description class="text-xs">
 				{#if viewRunLogProfile && activeJobs[viewRunLogProfile.id]?.kind === 'run_backup'}
-					{viewRunLogProfile.name} — backup currently in progress
+					{i18n.t('backups.historyInProgress', { name: viewRunLogProfile.name })}
 				{:else if viewRunLogProfile?.last_run}
-					{viewRunLogProfile.name} — {formatRunTimestamp(viewRunLogProfile.last_run.timestamp)} — {viewRunLogProfile.last_run.success ? 'Succeeded' : 'Failed'} in {viewRunLogProfile.last_run.duration_secs}s
+					{i18n.t('backups.historyFinished', {
+						name: viewRunLogProfile.name,
+						time: formatRunTimestamp(viewRunLogProfile.last_run.timestamp),
+						status: i18n.t(viewRunLogProfile.last_run.success ? 'backups.statusSucceeded' : 'backups.statusFailed'),
+						secs: viewRunLogProfile.last_run.duration_secs,
+					})}
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 overflow-auto p-4">
 			<div class="mb-3 flex justify-end">
 				<Button size="xs" variant="secondary" disabled={runLogLoading} onclick={loadRunLogs}>
-					{runLogLoading ? 'Loading…' : 'Refresh'}
+					{runLogLoading ? i18n.t('backups.loading') : i18n.t('backups.refresh')}
 				</Button>
 			</div>
 			{#if runLogLoading && !runLogOutput}
-				<p class="text-sm text-muted-foreground">Loading backup logs...</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('backups.loadingLogs')}</p>
 			{:else}
 				<pre class="min-h-32 whitespace-pre-wrap break-words rounded-md bg-black/40 p-4 font-mono text-xs leading-relaxed text-foreground">{runLogOutput}</pre>
 			{/if}
@@ -1381,21 +1423,21 @@
 <Dialog.Root open={viewSnapshotsId !== null} onOpenChange={(open) => { if (!open) viewSnapshotsId = null; }}>
 	<Dialog.Content class="flex max-h-[70vh] w-[90vw] max-w-3xl flex-col gap-0 bg-card p-0">
 		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">Snapshots</Dialog.Title>
+			<Dialog.Title class="text-sm">{i18n.t('backups.snapshots')}</Dialog.Title>
 		</Dialog.Header>
 		<div class="flex-1 overflow-auto p-4">
 			{#if snapshotsLoading}
-				<p class="text-sm text-muted-foreground">Loading...</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('backups.loading')}</p>
 			{:else if snapshots.length === 0}
-				<p class="text-sm text-muted-foreground">No snapshots yet.</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>
 			{:else}
 				<table class="w-full text-sm">
 					<thead>
 						<tr class="border-b border-border text-xs text-muted-foreground">
-							<th class="p-2 text-left">ID</th>
-							<th class="p-2 text-left">Time</th>
-							<th class="p-2 text-left">Host</th>
-							<th class="p-2 text-left">Paths</th>
+							<th class="p-2 text-left">{i18n.t('backups.colId')}</th>
+							<th class="p-2 text-left">{i18n.t('backups.colTime')}</th>
+							<th class="p-2 text-left">{i18n.t('backups.colHost')}</th>
+							<th class="p-2 text-left">{i18n.t('backups.colPaths')}</th>
 							<th class="p-2 text-left"></th>
 						</tr>
 					</thead>
@@ -1413,7 +1455,7 @@
 										disabled={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined}
 										onclick={() => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }}
 									>
-										Restore
+										{i18n.t('backups.restore')}
 									</Button>
 								</td>
 							</tr>
@@ -1429,18 +1471,19 @@
 <Dialog.Root open={restoreSnapshot !== null} onOpenChange={(open) => { if (!open) closeRestore(); }}>
 	<Dialog.Content class="max-w-[32rem]">
 		<Dialog.Header>
-			<Dialog.Title>Restore snapshot</Dialog.Title>
+			<Dialog.Title>{i18n.t('backups.restoreTitle')}</Dialog.Title>
 			<Dialog.Description class="text-xs">
 				{#if restoreSnapshot}
-					Restoring snapshot {restoreSnapshot.id.slice(0, 8)} from {restoreSnapshot.time.slice(0, 19).replace('T', ' ')}.
-					Files are written into the chosen filesystem; existing files are only replaced
-					when overwrite is enabled, and nothing else is deleted.
+					{i18n.t('backups.restoreBody', {
+						id: restoreSnapshot.id.slice(0, 8),
+						time: restoreSnapshot.time.slice(0, 19).replace('T', ' '),
+					})}
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
 
 		<div>
-			<Label for="restore-fs">Destination filesystem</Label>
+			<Label for="restore-fs">{i18n.t('backups.destinationFilesystem')}</Label>
 			<select id="restore-fs" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" bind:value={restoreFs}>
 				{#each filesystems.filter(f => f.mounted) as fs}
 					<option value={fs.name}>{fs.name}</option>
@@ -1449,30 +1492,29 @@
 		</div>
 
 		<div>
-			<Label for="restore-subpath">Subfolder <span class="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+			<Label for="restore-subpath">{i18n.t('backups.subfolder')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
 			<Input id="restore-subpath" bind:value={restoreSubpath} placeholder="restored/2026-07-09" class="mt-1 font-mono" />
 			<p class="mt-1 text-xs text-muted-foreground font-mono">
-				Destination: /fs/{restoreFs || '<fs>'}{restoreSubpath ? '/' + restoreSubpath.replace(/^\/+/, '') : ''}
+				{i18n.t('backups.destinationPath', { path: `/fs/${restoreFs || '<fs>'}${restoreSubpath ? '/' + restoreSubpath.replace(/^\/+/, '') : ''}` })}
 			</p>
 		</div>
 
 		<label class="flex items-center gap-2 text-sm">
 			<input type="checkbox" bind:checked={restoreAllowOverwrite} class="rounded border-input" />
-			Overwrite existing files (allow restoring into a non-empty folder)
+			{i18n.t('backups.overwrite')}
 		</label>
 
 		<Dialog.Footer>
-			<Button variant="secondary" size="sm" onclick={closeRestore}>Cancel</Button>
-			<Button size="sm" disabled={!restoreFs} onclick={startRestore}>Restore</Button>
+			<Button variant="secondary" size="sm" onclick={closeRestore}>{i18n.t('common.cancel')}</Button>
+			<Button size="sm" disabled={!restoreFs} onclick={startRestore}>{i18n.t('backups.restore')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
 
-<!-- Path picker shared by the create form and per-profile edit form.
-     Only one is ever open at a time. -->
+<!-- Path picker shared by the create form and per-profile edit form. Only one is ever open at a time. -->
 <PathPicker
 	open={createPickerOpen}
-	title="Pick a backup source"
+	title={i18n.t('backups.pickSourceTitle')}
 	onPick={(path) => {
 		newSources = appendPath(newSources, path);
 		createPickerOpen = false;
@@ -1481,7 +1523,7 @@
 />
 <PathPicker
 	open={editPickerOpen}
-	title="Pick a backup source"
+	title={i18n.t('backups.pickSourceTitle')}
 	onPick={(path) => {
 		editSources = appendPath(editSources, path);
 		editPickerOpen = false;

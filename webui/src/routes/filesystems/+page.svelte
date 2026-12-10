@@ -9,6 +9,7 @@
 		formatPercent
 	} from '$lib/format';
 	import { withToast, success as toastSuccess, error as toastError, info as toastInfo } from '$lib/toast.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let pageTab = $state<'manage' | 'diagnostics'>(
 		typeof window !== 'undefined' && window.location.hash === '#diagnostics' ? 'diagnostics' : 'manage'
@@ -71,7 +72,7 @@
 	// UI cannot invite an action the engine will reject.
 	function deniedByRole(): boolean {
 		if (canMutate) return false;
-		toastError(mutateReason ?? 'Your account cannot change filesystems.');
+		toastError(mutateReason ?? i18n.t('filesystems.cannotChange'));
 		return true;
 	}	let wizardStep: 0 | 1 | 2 | 3 = $state(0); // 0=hidden, 1=name+devices, 2=profile, 3=review
 	let loading = $state(true);
@@ -158,7 +159,7 @@
 		const label = editLabelValue.trim();
 		await withToast(
 			() => client.call('fs.device.set_label', { filesystem: fsName, device: devicePath, label }),
-			`Label updated for ${devicePath}`
+			i18n.t('filesystems.labelUpdated', { path: devicePath })
 		);
 		await refresh();
 	}
@@ -215,7 +216,7 @@
 	async function startScrubInline(fsName: string) {
 		await withToast(
 			() => client.call('fs.scrub.start', { name: fsName }),
-			`Scrub started on "${fsName}"`
+			i18n.t('filesystems.scrubStarted', { name: fsName })
 		);
 		try {
 			const s = await client.call<ScrubStatus>('fs.scrub.status', { name: fsName });
@@ -230,22 +231,26 @@
 	 * are noisy at a glance. Operators wanting precision can click
 	 * through to the Diagnostics tab. */
 	function scrubChip(s: ScrubStatus | undefined): { label: string; cls: string; title: string } {
-		if (!s) return { label: 'scrub: —', cls: 'text-muted-foreground', title: 'No scrub data' };
+		if (!s) return { label: i18n.t('filesystems.scrubChipNone'), cls: 'text-muted-foreground', title: i18n.t('filesystems.scrubChipNoData') };
 		if (s.running) {
 			if (s.cancel_requested) {
-				return { label: 'cancelling scrub', cls: 'text-amber-500', title: 'Scrub cancellation requested' };
+				return { label: i18n.t('filesystems.scrubCancelling'), cls: 'text-amber-500', title: i18n.t('filesystems.scrubCancelRequested') };
 			}
 			// Prefer the parsed bcachefs percent when we have one;
 			// fall back to elapsed time so a tools build that doesn't
 			// print percent (or hasn't yet) still shows motion.
-			const since = s.started_at ? humanAgo(s.started_at) : 'now';
-			const label = s.progress_percent != null
-				? `scrubbing ${s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1)}% (${since})`
-				: `scrubbing (${since})`;
-			return { label, cls: 'text-blue-400', title: 'Scrub in progress' };
+			const since = s.started_at ? humanAgo(s.started_at) : i18n.t('filesystems.now');
+			const label =
+				s.progress_percent != null
+					? i18n.t('filesystems.scrubbingProgress', {
+							pct: s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1),
+							since
+						})
+					: i18n.t('filesystems.scrubbingSince', { since });
+			return { label, cls: 'text-blue-400', title: i18n.t('filesystems.scrubInProgress') };
 		}
 		if (!s.last_run_at) {
-			return { label: 'never scrubbed', cls: 'text-muted-foreground', title: 'This filesystem has not been scrubbed since the engine started tracking.' };
+			return { label: i18n.t('filesystems.neverScrubbed'), cls: 'text-muted-foreground', title: i18n.t('filesystems.neverScrubbedTitle') };
 		}
 		const ago = humanAgo(s.last_run_at);
 		const outcome = s.last_outcome ?? 'ok';
@@ -256,30 +261,35 @@
 			outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-amber-500' :
 			outcome === 'cancelled' ? 'text-muted-foreground' :
 			'text-red-500';
-		const label = outcome === 'ok'
-			? `scrubbed ${ago}, ok`
-			: outcome === 'errors' && errorKind === 'corrected'
-			? `scrubbed ${ago}, corrected errors`
-			: outcome === 'errors' && errorKind === 'uncorrected'
-			? `scrubbed ${ago}, uncorrected errors`
-			: outcome === 'errors'
-			? `scrubbed ${ago}, errors`
-			: outcome === 'failed' && errorKind === 'corrected'
-			? `scrub failed ${ago}, corrected errors`
-			: outcome === 'failed' && errorKind === 'uncorrected'
-			? `scrub failed ${ago}, uncorrected errors`
-			: outcome === 'cancelled'
-			? `scrub cancelled ${ago}`
-			: `scrub failed ${ago}`;
-		return { label, cls, title: `${dur ? `Took ${dur}. ` : ''}Click Diagnostics for full output.` };
+		const label =
+			outcome === 'ok'
+				? i18n.t('filesystems.scrubbedOk', { ago })
+				: outcome === 'errors' && errorKind === 'corrected'
+					? i18n.t('filesystems.scrubbedCorrected', { ago })
+					: outcome === 'errors' && errorKind === 'uncorrected'
+						? i18n.t('filesystems.scrubbedUncorrected', { ago })
+						: outcome === 'errors'
+							? i18n.t('filesystems.scrubbedErrors', { ago })
+							: outcome === 'failed' && errorKind === 'corrected'
+								? i18n.t('filesystems.scrubFailedCorrected', { ago })
+								: outcome === 'failed' && errorKind === 'uncorrected'
+									? i18n.t('filesystems.scrubFailedUncorrected', { ago })
+									: outcome === 'cancelled'
+										? i18n.t('filesystems.scrubCancelled', { ago })
+										: i18n.t('filesystems.scrubFailed', { ago });
+		return {
+			label,
+			cls,
+			title: `${dur ? `${i18n.t('filesystems.scrubTook', { dur })} ` : ''}${i18n.t('filesystems.scrubClickDiagnostics')}`
+		};
 	}
 
 	function humanAgo(unixSecs: number): string {
 		const delta = Math.max(0, Math.floor(Date.now() / 1000) - unixSecs);
-		if (delta < 60) return `${delta}s ago`;
-		if (delta < 3600) return `${Math.floor(delta / 60)}m ago`;
-		if (delta < 86400) return `${Math.floor(delta / 3600)}h ago`;
-		return `${Math.floor(delta / 86400)}d ago`;
+		if (delta < 60) return i18n.t('filesystems.agoSeconds', { n: delta });
+		if (delta < 3600) return i18n.t('filesystems.agoMinutes', { n: Math.floor(delta / 60) });
+		if (delta < 86400) return i18n.t('filesystems.agoHours', { n: Math.floor(delta / 3600) });
+		return i18n.t('filesystems.agoDays', { n: Math.floor(delta / 86400) });
 	}
 
 	function humanDuration(secs: number): string {
@@ -323,12 +333,12 @@
 
 	async function startFsckInline(fsName: string, repair: boolean) {
 		if (repair && !await confirm(
-			`Repair "${fsName}" with fsck?`,
-			`This runs "bcachefs fsck -y" and will modify the filesystem to correct errors it finds. Run a dry run first if you're unsure. Make sure you have backups of irreplaceable data.`
+			i18n.t('filesystems.fsckRepairConfirm', { name: fsName }),
+			i18n.t('filesystems.fsckRepairBody')
 		)) return;
 		const ok = await withToast(
 			() => client.call('fs.fsck.start', { name: fsName, repair }),
-			`fsck ${repair ? '(repair)' : '(dry run)'} started on "${fsName}"`
+			i18n.t(repair ? 'filesystems.fsckRepairStarted' : 'filesystems.fsckDryRunStarted', { name: fsName })
 		);
 		if (ok === undefined) return;
 		fsckOutputShown = fsName;
@@ -341,23 +351,26 @@
 
 	function fsckChip(s: FsckStatus | undefined): { label: string; cls: string } {
 		if (!s || (!s.running && !s.last_run_at)) {
-			return { label: 'not checked', cls: 'text-muted-foreground' };
+			return { label: i18n.t('filesystems.fsckNotChecked'), cls: 'text-muted-foreground' };
 		}
 		if (s.running) {
-			const since = s.started_at ? humanAgo(s.started_at) : 'now';
-			const verb = s.repair ? 'repairing' : 'checking';
+			const since = s.started_at ? humanAgo(s.started_at) : i18n.t('filesystems.now');
+			const verb = s.repair ? i18n.t('filesystems.fsckRepairing') : i18n.t('filesystems.fsckChecking');
+			const pct = s.progress_percent != null ? s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1) : '';
 			const label = s.progress_percent != null
-				? `${verb} ${s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1)}% (${since})`
-				: `${verb} (${since})`;
+				? i18n.t('filesystems.fsckProgress', { verb, pct, since })
+				: i18n.t('filesystems.fsckProgressSince', { verb, since });
 			return { label, cls: 'text-blue-400' };
 		}
 		const ago = humanAgo(s.last_run_at!);
-		const dur = s.last_duration_secs ? ` in ${humanDuration(s.last_duration_secs)}` : '';
-		const kind = s.last_repair ? 'repair' : 'check';
+		const dur = s.last_duration_secs
+			? i18n.t('filesystems.fsckInDuration', { dur: humanDuration(s.last_duration_secs) })
+			: '';
+		const kind = s.last_repair ? i18n.t('filesystems.fsckKindRepair') : i18n.t('filesystems.fsckKindCheck');
 		const outcome = s.last_outcome ?? 'clean';
-		if (outcome === 'clean') return { label: `${kind} ${ago}: clean${dur}`, cls: 'text-green-500' };
-		if (outcome === 'errors') return { label: `${kind} ${ago}: errors${dur}`, cls: 'text-amber-500' };
-		return { label: `${kind} failed ${ago}`, cls: 'text-red-500' };
+		if (outcome === 'clean') return { label: i18n.t('filesystems.fsckClean', { kind, ago, dur }), cls: 'text-green-500' };
+		if (outcome === 'errors') return { label: i18n.t('filesystems.fsckErrors', { kind, ago, dur }), cls: 'text-amber-500' };
+		return { label: i18n.t('filesystems.fsckFailed', { kind, ago }), cls: 'text-red-500' };
 	}
 
 	function startEvacuationPolling() {
@@ -514,7 +527,7 @@
 		const nextRemovals: Record<string, Job[]> = {};
 		for (const r of removalResults) if (r) nextRemovals[r[0]] = r[1];
 		for (const job of Object.values(nextRemovals).flat()) {
-			if (job.state === 'succeeded' && wasRunning.has(job.id)) toastSuccess(`Removed ${job.target} from "${job.filesystem}"`);
+			if (job.state === 'succeeded' && wasRunning.has(job.id)) toastSuccess(i18n.t('filesystems.removedDevice', { device: job.target, fs: job.filesystem }));
 		}
 		removals = nextRemovals;
 
@@ -555,28 +568,28 @@
 
 	async function bindTpm(fs: Filesystem) {
 		const ok = await confirm(
-			`Bind "${fs.name}" to TPM2`,
-			`The stored encryption key will be sealed against this host's TPM2 and bound to PCR 7 (Secure Boot state). Auto-unlock at boot will prefer the sealed copy. The plaintext key file is kept as a recovery path; remove it explicitly with Export Key → Destroy Key later if desired.\n\nContinue?`,
-			{ confirmLabel: 'Bind' }
+			i18n.t('filesystems.bindConfirmTitle', { name: fs.name }),
+			i18n.t('filesystems.bindConfirmBody'),
+			{ confirmLabel: i18n.t('filesystems.bind') }
 		);
 		if (!ok) return;
 		await withToast(
 			() => client.call<TpmBindStatus>('fs.tpm.bind', { name: fs.name }),
-			`Filesystem "${fs.name}" sealed to TPM2.`
+			i18n.t('filesystems.sealedToTpm', { name: fs.name })
 		);
 		await refresh();
 	}
 
 	async function unbindTpm(fs: Filesystem) {
 		const ok = await confirm(
-			`Unbind "${fs.name}" from TPM2`,
-			`The sealed TPM blob will be removed. Auto-unlock will fall back to the plaintext .key file (if present) or require a passphrase.\n\nContinue?`,
-			{ confirmLabel: 'Unbind' }
+			i18n.t('filesystems.unbindConfirmTitle', { name: fs.name }),
+			i18n.t('filesystems.unbindConfirmBody'),
+			{ confirmLabel: i18n.t('filesystems.unbind') }
 		);
 		if (!ok) return;
 		await withToast(
 			() => client.call<TpmBindStatus>('fs.tpm.unbind', { name: fs.name }),
-			`TPM seal removed for "${fs.name}".`
+			i18n.t('filesystems.tpmSealRemoved', { name: fs.name })
 		);
 		await refresh();
 	}
@@ -626,9 +639,9 @@
 		return [
 			{
 				id: 'single',
-				name: 'Single Tier',
-				tagline: 'Simple — all devices in one filesystem',
-				description: 'All devices are treated as equal peers. bcachefs stripes data across them based on capacity. No performance tiers.',
+				name: i18n.t('filesystems.profileSingleName'),
+				tagline: i18n.t('filesystems.profileSingleTagline'),
+				description: i18n.t('filesystems.profileSingleDesc'),
 				available: true,
 				recommended: recommended === 'single',
 				foreground_target: null,
@@ -639,9 +652,9 @@
 			},
 			{
 				id: 'write_cache',
-				name: 'Write Cache + Cold Storage',
-				tagline: 'Writes land on fast devices, cold data migrates to slow',
-				description: 'Writes go to the fast tier first (NVMe/SSD). Over time, background I/O migrates cold data to the slow tier (HDD), freeing fast space for new writes.',
+				name: i18n.t('filesystems.profileWriteCacheName'),
+				tagline: i18n.t('filesystems.profileWriteCacheTagline'),
+				description: i18n.t('filesystems.profileWriteCacheDesc'),
 
 				available: hasFast && hasSlow,
 				recommended: recommended === 'write_cache',
@@ -653,9 +666,11 @@
 			},
 			{
 				id: 'full_tiering',
-				name: 'Full Tiering',
-				tagline: 'NVMe writes, SSD read cache, HDD cold storage',
-				description: `NVMe handles all writes and metadata. Hot reads are served from the SSD read cache. Cold data moves to HDD in the background. Maximum performance with large capacity.${!has3Tiers ? ' (You can add SSD devices later to enable the read-cache tier.)' : ''}`,
+				name: i18n.t('filesystems.profileFullTieringName'),
+				tagline: i18n.t('filesystems.profileFullTieringTagline'),
+				description:
+					i18n.t('filesystems.profileFullTieringDesc') +
+					(!has3Tiers ? i18n.t('filesystems.profileFullTieringDescSuffix') : ''),
 				available: has3Tiers,
 				recommended: recommended === 'full_tiering',
 				foreground_target: ftFg,
@@ -666,9 +681,9 @@
 			},
 			{
 				id: 'none',
-				name: 'No Tiering',
-				tagline: 'No labels or targets — bcachefs default behavior',
-				description: 'No device labels or IO targets are set. bcachefs will distribute data evenly across all devices using its built-in balancing. Useful when all devices are equivalent and you want the simplest possible setup.',
+				name: i18n.t('filesystems.profileNoneName'),
+				tagline: i18n.t('filesystems.profileNoneTagline'),
+				description: i18n.t('filesystems.profileNoneDesc'),
 				available: true,
 				recommended: false,
 				foreground_target: null,
@@ -679,9 +694,9 @@
 			},
 			{
 				id: 'manual',
-				name: 'Manual',
-				tagline: 'Set device labels and IO targets manually',
-				description: 'Assign custom labels to each device and configure foreground, metadata, background, and promote targets manually. For advanced users who want full control over tiering behavior.',
+				name: i18n.t('filesystems.profileManualName'),
+				tagline: i18n.t('filesystems.profileManualTagline'),
+				description: i18n.t('filesystems.profileManualDesc'),
 				available: true,
 				recommended: false,
 				foreground_target: manualFgTarget || null,
@@ -793,7 +808,7 @@
 			creating = false;
 			wizardStep = 1;
 			selectedPaths = [];
-			toastError('A selected device changed or became busy. Review the refreshed list and select devices again.');
+			toastError(i18n.t('filesystems.deviceChanged'));
 			return;
 		}
 		const paths = selectedPaths.filter(path => {
@@ -811,9 +826,11 @@
 				const children = disk.children.map(([path, , fsType]) => `  ${path}${fsType ? ` (${fsType})` : ''}`).join('\n');
 				return `${identity}${children ? `\n${children}` : ''}`;
 			});
-			const approved = await confirm('Erase selected disks and create filesystem?',
-				`These selected whole disks contain partitions or signatures:\n\n${descriptions.join('\n\n')}\n\nAll partitions and filesystem signatures on these disks will be removed. Existing data will become inaccessible. This is not a secure erase. Selected partitions and blank disks are not prepared.`,
-				{ confirmLabel: 'Erase disks and create filesystem' });
+			const approved = await confirm(
+				i18n.t('filesystems.eraseDisksConfirm'),
+				i18n.t('filesystems.eraseDisksBody', { description: descriptions.join('\n\n') }),
+				{ confirmLabel: i18n.t('filesystems.eraseDisksConfirmLabel') }
+			);
 			if (!approved) { creating = false; return; }
 		}
 		const ok = await withToast(
@@ -842,7 +859,7 @@
 				version_upgrade: versionUpgrade || undefined,
 				journal_flush_delay: journalFlushDelay ? parseInt(journalFlushDelay) : undefined,
 			}, 300_000),
-			`Filesystem "${newName}" created`
+			i18n.t('filesystems.created', { name: newName })
 		);
 		creating = false;
 		if (ok === undefined && prepareDisks.length) {
@@ -913,13 +930,13 @@
 	async function destroyFs(name: string) {
 		if (deniedByRole()) return;
 		if (!await confirmDangerous(
-			`Destroy Filesystem "${name}"`,
-			`This will unmount the filesystem and wipe all device superblocks. Type the filesystem name to confirm.`,
+			i18n.t('filesystems.destroyConfirmTitle', { name }),
+			i18n.t('filesystems.destroyConfirmBody'),
 			name,
 		)) return;
 		await withToast(
 			() => client.call('fs.destroy', { name, confirm_name: name }),
-			`Filesystem "${name}" destroyed`
+			i18n.t('filesystems.destroyed', { name })
 		);
 		await refresh();
 	}
@@ -933,17 +950,17 @@
 			);
 		} catch { /* The backend still validates dependents before forgetting. */ }
 
-		let message = `This removes only ATNAS's saved configuration for "${fs.name}" and stops its auto-mount attempts and alerts. It does not erase or modify any disks. If the member disks are reconnected, they retain their bcachefs data.`;
+		let message = i18n.t('filesystems.forgetBodyIntro', { name: fs.name });
 		if (dependents) {
-			message += `\n\nATNAS reports these dependents; the backend will block forgetting while they remain:\n\n${dependents}`;
+			message += i18n.t('filesystems.forgetBodyDependents', { dependents });
 		}
-		message += `\n\nType the filesystem name to confirm.`;
+		message += i18n.t('filesystems.confirmTypeName');
 
 		if (!await confirmDangerous(
-			`Forget Filesystem "${fs.name}"`,
+			i18n.t('filesystems.forgetConfirmTitle', { name: fs.name }),
 			message,
 			fs.name,
-			{ confirmLabel: 'Forget filesystem' },
+			{ confirmLabel: i18n.t('filesystems.forgetConfirmLabel') },
 		)) return;
 
 		await withToast(
@@ -952,7 +969,7 @@
 				expected_uuid: fs.uuid,
 				confirm_name: fs.name,
 			}),
-			`Filesystem "${fs.name}" forgotten`,
+			i18n.t('filesystems.forgotten', { name: fs.name }),
 		);
 		await refresh();
 	}
@@ -965,13 +982,13 @@
 	// mount-failure banner. Persists the degraded flag for subsequent boots.
 	async function mountDegraded(fs: Filesystem) {
 		if (!await confirm(
-			`Mount "${fs.name}" degraded?`,
-			`The pool will mount without its missing member device(s). This is safe only if enough replicas remain; writes made while degraded reduce redundancy. The pool will keep mounting degraded until you restore the device and turn it off in Options.`
+			i18n.t('filesystems.mountDegradedConfirm', { name: fs.name }),
+			i18n.t('filesystems.mountDegradedBody')
 		)) return;
 		mountingFs = fs.name;
 		await withToast(
 			() => client.call('fs.mount', { name: fs.name, degraded: true }, 120000),
-			`Filesystem "${fs.name}" mounted (degraded)`
+			i18n.t('filesystems.mountedDegraded', { name: fs.name })
 		);
 		mountingFs = null;
 		await refresh();
@@ -979,7 +996,13 @@
 
 	async function toggleMount(fs: Filesystem) {
 		if (fs.mounted) {
-			if (!await confirm(`Unmount Filesystem "${fs.name}"`, `Any active NFS, SMB, iSCSI, and NVMe-oF shares on this filesystem will be stopped first.`)) return;
+			if (
+				!await confirm(
+					i18n.t('filesystems.unmountConfirm', { name: fs.name }),
+					i18n.t('filesystems.unmountBody')
+				)
+			)
+				return;
 		}
 		const action = fs.mounted ? 'unmount' : 'mount';
 		mountingFs = fs.name;
@@ -987,7 +1010,10 @@
 			() => fs.mounted
 				? client.call('fs.unmount', { name: fs.name }, 120000)
 				: client.call('fs.mount', { name: fs.name }, 120000),
-			`Filesystem "${fs.name}" ${action}ed`
+			i18n.t(
+				action === 'unmount' ? 'filesystems.unmountedToast' : 'filesystems.mountedToast',
+				{ name: fs.name }
+			)
 		);
 		mountingFs = null;
 		await refresh();
@@ -1027,7 +1053,7 @@
 						durability: addDeviceDurability !== '' ? parseInt(addDeviceDurability) : undefined,
 					},
 				}),
-				`Device ${addDevicePath} added to "${fsName}"`
+				i18n.t('filesystems.deviceAdded', { device: addDevicePath, fs: fsName })
 			);
 			if (ok !== undefined) {
 				addDeviceFs = null;
@@ -1043,7 +1069,7 @@
 	 * one. Its outcome arrives through `fs.device.remove.status`. */
 	async function startRemoval(fsName: string, device: string, force: boolean) {
 		const job = await withToast(() => client.call<Job>('fs.device.remove', { filesystem: fsName, device, force }));
-		if (job) toastInfo(`Removing ${device} from "${fsName}". Follow it on the Operations page.`);
+		if (job) toastInfo(i18n.t('filesystems.removalStarted', { device, fs: fsName }));
 		await refresh();
 	}
 
@@ -1060,7 +1086,13 @@
 
 	async function removeDevice(fsName: string, devicePath: string) {
 		if (deniedByRole()) return;
-		if (!await confirm(`Remove ${devicePath}?`, `Data will be evacuated from filesystem "${fsName}" first.`)) return;
+		if (
+			!await confirm(
+				i18n.t('filesystems.removeConfirm', { device: devicePath }),
+				i18n.t('filesystems.removeBody', { fs: fsName })
+			)
+		)
+			return;
 		await runDeviceAction(devicePath, () => startRemoval(fsName, devicePath, false));
 	}
 
@@ -1072,8 +1104,11 @@
 	async function forceRemoveDevice(fsName: string, job: Job) {
 		const devicePath = job.target;
 		const forced = await confirmDangerous(
-			`Force-remove ${devicePath}?`,
-			`bcachefs refused to remove ${devicePath} safely:\n\n${job.error ?? ''}\n\nForce-remove pulls the device out anyway, skipping the migrate-off and redundancy checks. If the pool no longer has enough replicas on the remaining devices, this loses data. Type the device path below to confirm you understand.`,
+			i18n.t('filesystems.forceRemoveConfirm', { device: devicePath }),
+			i18n.t('filesystems.forceRemoveBody', {
+				device: devicePath,
+				error: job.error ?? ''
+			}),
 			devicePath
 		);
 		if (!forced) return;
@@ -1087,17 +1122,23 @@
 		if (deniedByRole()) return;
 		const idx = dev.member_index;
 		if (idx == null) return;
-		if (!await confirm(
-			`Force-remove dead member (slot ${idx})?`,
-			`Removes the missing device from "${fsName}". Its data can't be migrated (the disk is gone), so this relies on the replicas still present on the remaining devices. Don't do this if the pool is already at minimum redundancy.`,
-			{ confirmLabel: 'Force remove', cancelLabel: 'Cancel' }
-		)) return;
+		if (
+			!await confirm(
+				i18n.t('filesystems.forceRemoveMissingConfirm', { slot: idx }),
+				i18n.t('filesystems.forceRemoveMissingBody', { fs: fsName }),
+				{
+					confirmLabel: i18n.t('filesystems.forceRemove'),
+					cancelLabel: i18n.t('common.cancel')
+				}
+			)
+		)
+			return;
 		await runDeviceAction(dev.path, () => startRemoval(fsName, String(idx), true));
 	}
 
 	async function evacuateDevice(fsName: string, devicePath: string) {
 		if (deniedByRole()) return;
-		if (!await confirm(`Evacuate all data from ${devicePath}?`)) return;
+		if (!await confirm(i18n.t('filesystems.evacuateConfirm', { device: devicePath }))) return;
 		await runDeviceAction(devicePath, async () => {
 			let started = false;
 			await withToast(
@@ -1105,7 +1146,7 @@
 					await client.call('fs.device.evacuate', { filesystem: fsName, device: devicePath });
 					started = true;
 				},
-				`Evacuating ${devicePath} — this may take several minutes`
+				i18n.t('filesystems.evacuating', { device: devicePath })
 			);
 			if (started) pendingEvacuation[devicePath] = Date.now();
 			await refresh();
@@ -1115,12 +1156,18 @@
 
 	async function setDeviceState(fsName: string, devicePath: string, state: DeviceState) {
 		if (state === 'ro') {
-			if (!await confirm(`Set ${devicePath} read-only?`, `The device will stop accepting writes. Use Set RW to revert.`)) return;
+			if (
+				!await confirm(
+					i18n.t('filesystems.setRoConfirm', { device: devicePath }),
+					i18n.t('filesystems.setRoBody')
+				)
+			)
+				return;
 		}
 		await runDeviceAction(devicePath, async () => {
 			await withToast(
 				() => client.call('fs.device.set_state', { filesystem: fsName, device: devicePath, state }),
-				`Device ${devicePath} set to ${state}`
+				i18n.t('filesystems.deviceStateSet', { device: devicePath, state })
 			);
 			await refresh();
 		});
@@ -1131,7 +1178,7 @@
 		await runDeviceAction(devicePath, async () => {
 			await withToast(
 				() => client.call('fs.device.online', { filesystem: fsName, device: devicePath }),
-				`Device ${devicePath} online`
+				i18n.t('filesystems.deviceOnline', { device: devicePath })
 			);
 			await refresh();
 		});
@@ -1139,11 +1186,11 @@
 
 	async function offlineDevice(fsName: string, devicePath: string) {
 		if (deniedByRole()) return;
-		if (!await confirm(`Take ${devicePath} offline?`)) return;
+		if (!await confirm(i18n.t('filesystems.offlineConfirm', { device: devicePath }))) return;
 		await runDeviceAction(devicePath, async () => {
 			await withToast(
 				() => client.call('fs.device.offline', { filesystem: fsName, device: devicePath }),
-				`Device ${devicePath} offline`
+				i18n.t('filesystems.deviceOffline', { device: devicePath })
 			);
 			await refresh();
 		});
@@ -1196,15 +1243,15 @@
 
 		let message: string;
 		if (detail && willStop) {
-			message = `Locking will stop the following apps and VMs, then unmount the filesystem and revoke its encryption key from the kernel:\n\n${detail}\n\nApps stop immediately. VMs are asked to shut down gracefully (up to 60s) before being force-killed. They will not be restarted automatically when you unlock the filesystem.\n\nContinue?`;
+			message = i18n.t('filesystems.lockBodyStops', { detail });
 		} else if (detail) {
-			message = `Locking will unmount the filesystem and revoke its encryption key from the kernel. The following will see I/O errors until you unlock and remount:\n\n${detail}\n\nContinue?`;
+			message = i18n.t('filesystems.lockBodyDeps', { detail });
 		} else {
-			message = `This will unmount the filesystem and revoke the encryption key from the kernel. Any NFS, SMB, iSCSI, or NVMe-oF shares, apps, or VMs running on this filesystem will stop immediately and stay broken until you unlock it again with the passphrase.`;
+			message = i18n.t('filesystems.lockBodyGeneric');
 		}
 
-		const ok = await confirm(`Lock Filesystem "${fs.name}"`, message, {
-			confirmLabel: willStop ? 'Stop and Lock' : 'Lock',
+		const ok = await confirm(i18n.t('filesystems.lockConfirmTitle', { name: fs.name }), message, {
+			confirmLabel: willStop ? i18n.t('filesystems.stopAndLock') : i18n.t('filesystems.lock')
 		});
 		if (!ok) return;
 		// Bumped timeout: the engine cascade can take up to ~60s if a VM
@@ -1212,7 +1259,7 @@
 		// long unmounts; this comment is just to document expectations.
 		await withToast(
 			() => client.call('fs.lock', { name: fs.name }, 120000),
-			`Filesystem "${fs.name}" locked`,
+			i18n.t('filesystems.lockedToast', { name: fs.name }),
 		);
 		await refresh();
 	}
@@ -1249,7 +1296,7 @@
 				journal_flush_disabled: editJournalFlushDisabled || undefined,
 				journal_flush_delay: editJournalFlushDelay ? parseInt(editJournalFlushDelay) : undefined,
 			}, 60_000),
-			`Options updated for "${fsName}"`
+			i18n.t('filesystems.optionsUpdated', { fs: fsName })
 		);
 		editOptionsFs = null;
 		await refresh();
@@ -1284,7 +1331,7 @@
 	async function startScrub(fsName: string) {
 		await withToast(
 			() => client.call('fs.scrub.start', { name: fsName }),
-			`Scrub started on "${fsName}"`
+			i18n.t('filesystems.scrubStarted', { name: fsName })
 		);
 		await refreshHealth(fsName);
 	}
@@ -1418,22 +1465,41 @@
 	// the BlockDevice list (device.list); Clean + error counts come from
 	// the per-device bcachefs IO error counters.
 	const DEVICE_COLUMNS = [
-		{ id: 'slot', label: 'Slot' },
-		{ id: 'uuid', label: 'UUID' },
-		{ id: 'size', label: 'Size' },
-		{ id: 'type', label: 'Type' },
-		{ id: 'rotational', label: 'Rotational' },
-		{ id: 'model', label: 'Model' },
-		{ id: 'serial', label: 'Serial' },
-		{ id: 'clean', label: 'Clean' },
-		{ id: 'read_err', label: 'Read err' },
-		{ id: 'write_err', label: 'Write err' },
-		{ id: 'csum_err', label: 'Cksum err' },
-		{ id: 'data_allowed', label: 'Data allowed' },
-		{ id: 'has_data', label: 'Has data' }
+		{ id: 'slot' },
+		{ id: 'uuid' },
+		{ id: 'size' },
+		{ id: 'type' },
+		{ id: 'rotational' },
+		{ id: 'model' },
+		{ id: 'serial' },
+		{ id: 'clean' },
+		{ id: 'read_err' },
+		{ id: 'write_err' },
+		{ id: 'csum_err' },
+		{ id: 'data_allowed' },
+		{ id: 'has_data' }
 	] as const;
 	const DEFAULT_DEVICE_COLS = ['slot', 'size', 'type', 'clean', 'has_data'];
 	let visibleDeviceCols = $state<string[]>([...DEFAULT_DEVICE_COLS]);
+
+	function colLabel(id: string): string {
+		const keys: Record<string, string> = {
+			slot: 'filesystems.colSlot',
+			uuid: 'filesystems.colUuid',
+			size: 'filesystems.colSize',
+			type: 'filesystems.colType',
+			rotational: 'filesystems.colRotational',
+			model: 'filesystems.colModel',
+			serial: 'filesystems.colSerial',
+			clean: 'filesystems.colClean',
+			read_err: 'filesystems.colReadErr',
+			write_err: 'filesystems.colWriteErr',
+			csum_err: 'filesystems.colCsumErr',
+			data_allowed: 'filesystems.colDataAllowed',
+			has_data: 'filesystems.colHasData'
+		};
+		return keys[id] ? i18n.t(keys[id]) : id;
+	}
 
 	function colOn(id: string): boolean {
 		return visibleDeviceCols.includes(id);
@@ -1522,17 +1588,17 @@
 		onclick={() => { pageTab = 'manage'; history.replaceState(null, '', '#manage'); }}
 		class="px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px
 			{pageTab === 'manage' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
-	>Manage</button>
+	>{i18n.t('filesystems.tabManage')}</button>
 	<button
 		onclick={() => { pageTab = 'diagnostics'; history.replaceState(null, '', '#diagnostics'); }}
 		class="px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px
 			{pageTab === 'diagnostics' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
-	>Diagnostics</button>
+	>{i18n.t('filesystems.tabDiagnostics')}</button>
 </div>
 
 {#if pageTab === 'diagnostics'}
 	{#await import('$lib/components/BcachefsDiagnostics.svelte')}
-		<p class="p-6 text-sm text-muted-foreground">Loading diagnostics…</p>
+		<p class="p-6 text-sm text-muted-foreground">{i18n.t('filesystems.loadingDiagnostics')}</p>
 	{:then module}
 		<module.default />
 	{:catch}
@@ -1541,9 +1607,9 @@
 		     filenames that no longer exist, so the chunk 404s. Without
 		     this catch the panel silently rendered blank (#503). -->
 		<div class="rounded-lg border border-border bg-card p-6 text-sm">
-			<p class="font-medium">Couldn't load the diagnostics panel.</p>
-			<p class="mt-1 text-muted-foreground">ATNAS was likely updated in the background — reload to pick up the new version.</p>
-			<Button size="sm" class="mt-3" onclick={() => location.reload()}>Reload</Button>
+			<p class="font-medium">{i18n.t('filesystems.diagnosticsLoadFailed')}</p>
+			<p class="mt-1 text-muted-foreground">{i18n.t('filesystems.diagnosticsReloadHint')}</p>
+			<Button size="sm" class="mt-3" onclick={() => location.reload()}>{i18n.t('common.reload')}</Button>
 		</div>
 	{/await}
 {:else}
@@ -1553,7 +1619,7 @@
 {#if wizardStep !== 0 || !(loading || (fsListError && filesystems.length === 0 && unavailableFilesystems.length === 0))}
 <div class="mb-4">
 	<Button size="sm" onclick={() => wizardStep === 0 ? openWizard() : (wizardStep = 0)}>
-		{wizardStep !== 0 ? 'Cancel' : 'Create Filesystem'}
+		{wizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('filesystems.create')}
 	</Button>
 </div>
 {/if}
@@ -1563,7 +1629,7 @@
 		<CardContent class="pt-6">
 			<!-- Step indicator -->
 			<div class="mb-6 flex items-center gap-0">
-				{#each [['1', 'Devices'], ['2', 'Tiering'], ['3', 'Review']] as [num, label], i}
+				{#each [['1', 'filesystems.stepDevices'], ['2', 'filesystems.stepTiering'], ['3', 'filesystems.stepReview']] as [num, label], i}
 					<div class="flex items-center">
 						<div class="flex items-center gap-2">
 							<div class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold
@@ -1572,7 +1638,7 @@
 								 'bg-secondary text-muted-foreground'}">
 								{num}
 							</div>
-							<span class="text-xs {wizardStep === i + 1 ? 'text-foreground font-medium' : 'text-muted-foreground'}">{label}</span>
+							<span class="text-xs {wizardStep === i + 1 ? 'text-foreground font-medium' : 'text-muted-foreground'}">{i18n.t(label)}</span>
 						</div>
 						{#if i < 2}
 							<div class="mx-3 h-px w-8 bg-border"></div>
@@ -1584,26 +1650,26 @@
 			<!-- Step 1: Name + Devices -->
 			{#if wizardStep === 1}
 				<div class="mb-4">
-					<Label for="fs-name">Filesystem Name</Label>
+					<Label for="fs-name">{i18n.t('filesystems.name')}</Label>
 					<Input id="fs-name" bind:value={newName} class="mt-1 max-w-xs" />
 				</div>
 				<div class="mb-4">
 					<div class="mb-2 flex items-center justify-between gap-3">
-						<Label>Select Devices</Label>
+						<Label>{i18n.t('filesystems.selectDevices')}</Label>
 						<div class="flex items-center gap-4">
 							<div class="flex items-center gap-2 text-xs text-muted-foreground">
-								<span>Need more devices?</span>
-								<Button size="xs" onclick={() => goto('/disks')}>Disks</Button>
+								<span>{i18n.t('filesystems.needMoreDevices')}</span>
+								<Button size="xs" onclick={() => goto('/disks')}>{i18n.t('nav.disks')}</Button>
 							</div>
 							<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
 								<input type="checkbox" bind:checked={showPartitions} class="h-3.5 w-3.5" />
-								Show partitions
+								{i18n.t('filesystems.showPartitions')}
 							</label>
 						</div>
 					</div>
 					{#if availableDevices().length === 0}
-						<p class="text-sm text-muted-foreground">No available devices. You may need to wipe or prepare disks first.</p>
-						<Button size="sm" class="mt-2" onclick={() => goto('/disks')}>Disks</Button>
+						<p class="text-sm text-muted-foreground">{i18n.t('filesystems.noAvailableDevices')}</p>
+						<Button size="sm" class="mt-2" onclick={() => goto('/disks')}>{i18n.t('nav.disks')}</Button>
 					{:else}
 						<div class="space-y-1.5">
 							{#each availableDevices() as dev}
@@ -1617,16 +1683,16 @@
 												<input type="checkbox" checked={selectedPaths.includes(dev.path)}
 													onchange={() => toggleDevice(dev.path)} class="h-4 w-4 shrink-0" />
 												<span class="font-mono text-xs shrink-0">{diskPath}</span>
-												<span class="rounded bg-green-900 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-300">free space</span>
+												<span class="rounded bg-green-900 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.freeSpace')}</span>
 												<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
-												<span class="text-xs text-muted-foreground">(new partition will be created)</span>
+												<span class="text-xs text-muted-foreground">{i18n.t('filesystems.newPartitionHint')}</span>
 											</div>
 											{#if dev.model || dev.vendor || dev.transport || dev.serial}
 												<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground/80">
 													{#if dev.model}<span>{dev.model}</span>{/if}
 													{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 													{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
-													{#if dev.serial}<span class="font-mono opacity-70">SN: {dev.serial}</span>{/if}
+													{#if dev.serial}<span class="font-mono opacity-70">{i18n.t('filesystems.serialShort', { serial: dev.serial })}</span>{/if}
 												</div>
 											{/if}
 										</label>
@@ -1636,9 +1702,9 @@
 													<div class="flex items-center gap-2 text-xs text-muted-foreground/60 py-0.5">
 														<span class="font-mono">{part.path}</span>
 														<span>{formatBytes(part.size_bytes)}</span>
-														{#if part.mount_point}<span>mounted at {part.mount_point}</span>{/if}
+														{#if part.mount_point}<span>{i18n.t('filesystems.mountedAt', { path: part.mount_point })}</span>{/if}
 														{#if part.fs_type}<span class="font-mono">{part.fs_type}</span>{/if}
-														<span class="italic">not touched</span>
+														<span class="italic">{i18n.t('filesystems.notTouched')}</span>
 													</div>
 												{/each}
 											</div>
@@ -1656,9 +1722,9 @@
 											</span>
 											<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 											{#if diskNeedsPreparation(dev)}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">needs preparation · confirmation required</span>
+												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">{i18n.t('filesystems.needsPreparationBadge')}</span>
 											{:else if dev.fs_type}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">has signatures · clear first</span>
+												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">{i18n.t('filesystems.hasSignaturesBadge')}</span>
 											{/if}
 										</div>
 										{#if dev.model || dev.vendor || dev.transport || dev.serial}
@@ -1666,7 +1732,7 @@
 												{#if dev.model}<span>{dev.model}</span>{/if}
 												{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 												{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
-												{#if dev.serial}<span class="font-mono opacity-70">SN: {dev.serial}</span>{/if}
+												{#if dev.serial}<span class="font-mono opacity-70">{i18n.t('filesystems.serialShort', { serial: dev.serial })}</span>{/if}
 											</div>
 										{/if}
 									</label>
@@ -1677,7 +1743,7 @@
 				</div>
 				<div class="flex gap-2">
 					<Button size="sm" onclick={wizardNext} disabled={!newName || selectedPaths.length === 0}>
-						Next: Choose Tiering →
+						{i18n.t('filesystems.nextTiering')}
 					</Button>
 				</div>
 
@@ -1703,7 +1769,7 @@
 									</div>
 									<span class="font-semibold text-sm">{profile.name}</span>
 									{#if profile.recommended && profile.available}
-										<span class="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary uppercase">recommended</span>
+										<span class="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary uppercase">{i18n.t('filesystems.recommended')}</span>
 									{/if}
 								</div>
 							</div>
@@ -1724,7 +1790,7 @@
 									{:else if profile.id === 'write_cache'}
 										<div class="flex items-start gap-6">
 											<div>
-												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">Fast (writes + metadata)</div>
+												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.fastWritesMetadata')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class !== 'hdd') as dev}
 														<div class="flex items-center gap-1.5 rounded border border-blue-800/50 bg-blue-950/30 px-2 py-1">
@@ -1736,7 +1802,7 @@
 											</div>
 											<div class="mt-4 text-muted-foreground">→</div>
 											<div>
-												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">Slow (cold data)</div>
+												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.slowColdData')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class === 'hdd') as dev}
 														<div class="flex items-center gap-1.5 rounded border border-amber-800/50 bg-amber-950/30 px-2 py-1">
@@ -1749,9 +1815,9 @@
 										</div>
 									{:else if profile.id === 'full_tiering'}
 										<div class="flex items-start gap-4">
-											{#each [['nvme', 'Writes + Metadata', 'border-violet-800/50 bg-violet-950/30'],
-											         ['ssd', 'Read Cache', 'border-blue-800/50 bg-blue-950/30'],
-											         ['hdd', 'Cold Storage', 'border-amber-800/50 bg-amber-950/30']] as [cls, role, colors]}
+											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-violet-800/50 bg-violet-950/30'],
+											         ['ssd', i18n.t('filesystems.readCache'), 'border-blue-800/50 bg-blue-950/30'],
+											         ['hdd', i18n.t('filesystems.coldStorage'), 'border-amber-800/50 bg-amber-950/30']] as [cls, role, colors]}
 												{@const devs = selectedDeviceObjects().filter(d => d.device_class === cls)}
 												{#if devs.length > 0}
 													<div>
@@ -1780,7 +1846,7 @@
 								{:else if profile.id === 'manual'}
 									<div class="space-y-3">
 										<div>
-											<div class="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">Device Labels</div>
+											<div class="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.deviceLabels')}</div>
 											<div class="space-y-1.5">
 												{#each selectedDeviceObjects() as dev}
 													<div class="flex items-center gap-2">
@@ -1790,7 +1856,7 @@
 															type="text"
 															value={manualLabels[dev.path] ?? ''}
 															oninput={(e) => { manualLabels = { ...manualLabels, [dev.path]: (e.target as HTMLInputElement).value }; }}
-															placeholder="label (e.g. fast, slow)"
+															placeholder={i18n.t('filesystems.labelPlaceholder')}
 															class="h-7 flex-1 rounded border border-input bg-transparent px-2 text-xs"
 														/>
 													</div>
@@ -1799,20 +1865,20 @@
 										</div>
 										<div class="grid grid-cols-2 gap-2">
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Foreground Target</div>
-												<input type="text" bind:value={manualFgTarget} placeholder="label or empty" class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
+												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.foregroundTarget')}</div>
+												<input type="text" bind:value={manualFgTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Metadata Target</div>
-												<input type="text" bind:value={manualMetaTarget} placeholder="label or empty" class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
+												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.metadataTarget')}</div>
+												<input type="text" bind:value={manualMetaTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Background Target</div>
-												<input type="text" bind:value={manualBgTarget} placeholder="label or empty" class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
+												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundTarget')}</div>
+												<input type="text" bind:value={manualBgTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Promote Target</div>
-												<input type="text" bind:value={manualPromoteTarget} placeholder="label or empty" class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
+												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.promoteTarget')}</div>
+												<input type="text" bind:value={manualPromoteTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 										</div>
 									</div>
@@ -1823,23 +1889,23 @@
 					{/each}
 				</div>
 				<div class="flex gap-2">
-					<Button variant="secondary" size="sm" onclick={() => wizardStep = 1}>← Back</Button>
-					<Button size="sm" onclick={wizardNext}>Next: Review →</Button>
+					<Button variant="secondary" size="sm" onclick={() => wizardStep = 1}>← {i18n.t('common.back')}</Button>
+					<Button size="sm" onclick={wizardNext}>{i18n.t('filesystems.nextReview')}</Button>
 				</div>
 
 			<!-- Step 3: Review + Options -->
 			{:else if wizardStep === 3}
 				{@const profile = activeProfile()}
 				<div class="mb-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-					<span class="text-muted-foreground">Name</span>
+					<span class="text-muted-foreground">{i18n.t('filesystems.fieldName')}</span>
 					<span class="font-mono">{newName}</span>
-					<span class="text-muted-foreground">Devices</span>
+					<span class="text-muted-foreground">{i18n.t('filesystems.reviewDevices')}</span>
 					<div class="flex flex-wrap gap-1.5">
 						{#each selectedDeviceObjects() as dev}
 							<span class="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs">
 								{#if dev.dev_type === 'free'}
-									<span class="rounded bg-green-900 px-1 py-0.5 text-[10px] font-semibold uppercase text-green-300">free</span>
-									<span class="font-mono">{dev.path.replace(':free', '')} (new partition)</span>
+									<span class="rounded bg-green-900 px-1 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.free')}</span>
+									<span class="font-mono">{dev.path.replace(':free', '')} {i18n.t('filesystems.newPartition')}</span>
 								{:else}
 									<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
 									<span class="font-mono">{dev.path}</span>
@@ -1850,48 +1916,48 @@
 							</span>
 						{/each}
 					</div>
-					<span class="text-muted-foreground">Tiering</span>
+					<span class="text-muted-foreground">{i18n.t('filesystems.reviewTiering')}</span>
 					<span>{profile.name}</span>
 					{#if profile.foreground_target}
-						<span class="text-muted-foreground">Foreground Target</span><span>{profile.foreground_target}</span>
+						<span class="text-muted-foreground">{i18n.t('filesystems.foregroundTarget')}</span><span>{profile.foreground_target}</span>
 					{/if}
 					{#if profile.metadata_target}
-						<span class="text-muted-foreground">Metadata Target</span><span>{profile.metadata_target}</span>
+						<span class="text-muted-foreground">{i18n.t('filesystems.metadataTarget')}</span><span>{profile.metadata_target}</span>
 					{/if}
 					{#if profile.background_target}
-						<span class="text-muted-foreground">Background Target</span><span>{profile.background_target}</span>
+						<span class="text-muted-foreground">{i18n.t('filesystems.backgroundTarget')}</span><span>{profile.background_target}</span>
 					{/if}
 					{#if profile.promote_target}
-						<span class="text-muted-foreground">Promote Target</span><span>{profile.promote_target}</span>
+						<span class="text-muted-foreground">{i18n.t('filesystems.promoteTarget')}</span><span>{profile.promote_target}</span>
 					{/if}
 					</div>
 
 				<div class="mb-5 grid grid-cols-2 gap-4">
 					<div>
-						<Label for="replicas">Replicas</Label>
+						<Label for="replicas">{i18n.t('filesystems.replicas')}</Label>
 						<select id="replicas" bind:value={replicas} disabled={selectedPaths.length <= 1 || erasureCode}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
 							{#if !erasureCode}
-								<option value={1}>1 (no redundancy)</option>
+								<option value={1}>{i18n.t('filesystems.replicas1')}</option>
 							{/if}
-							<option value={2}>2{erasureCode ? ' (RAID-5)' : ' (mirrored)'}</option>
+							<option value={2}>{erasureCode ? i18n.t('filesystems.replicas2Raid5') : i18n.t('filesystems.replicas2Mirrored')}</option>
 							{#if selectedPaths.length >= 4 || !erasureCode}
-								<option value={3}>3{erasureCode ? ' (RAID-6)' : ''}</option>
+								<option value={3}>{erasureCode ? i18n.t('filesystems.replicas3Raid6') : '3'}</option>
 							{/if}
 						</select>
 						{#if selectedPaths.length <= 1}
-							<span class="text-xs text-muted-foreground">Requires multiple devices</span>
+							<span class="text-xs text-muted-foreground">{i18n.t('filesystems.requiresMultipleDevices')}</span>
 						{:else if erasureCode}
-							<span class="text-xs text-muted-foreground">Set by erasure coding</span>
+							<span class="text-xs text-muted-foreground">{i18n.t('filesystems.setByErasureCoding')}</span>
 						{/if}
 					</div>
 					<div>
-						<Label for="compression">Compression</Label>
+						<Label for="compression">{i18n.t('filesystems.compression')}</Label>
 						<div class="mt-1 flex gap-2">
 							<select id="compression" bind:value={compression}
 								onchange={() => compressionLevel = ''}
 								class="h-9 flex-1 rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">None</option>
+								<option value="">{i18n.t('filesystems.none')}</option>
 								<option value="lz4">LZ4</option>
 								<option value="zstd">Zstd</option>
 								<option value="gzip">Gzip</option>
@@ -1899,8 +1965,8 @@
 							{#if compressionMaxLevel(compression) !== null}
 								<input type="number" bind:value={compressionLevel}
 									min="1" max={compressionMaxLevel(compression)}
-									placeholder="level"
-									title="Optional {compression} level (1–{compressionMaxLevel(compression)}). Leave blank for the default."
+									placeholder={i18n.t('filesystems.levelPlaceholder')}
+									title={i18n.t('filesystems.levelTitle', { algo: compression, max: compressionMaxLevel(compression) ?? '' })}
 									class="h-9 w-24 rounded-md border border-input bg-transparent px-3 text-sm" />
 							{/if}
 						</div>
@@ -1911,17 +1977,17 @@
 				<div class="mb-5">
 					<label class="flex cursor-pointer items-center gap-2 text-sm">
 						<input type="checkbox" bind:checked={erasureCode} disabled={selectedPaths.length < 3} class="h-4 w-4" />
-						<span class="font-medium">Erasure Coding</span>
+						<span class="font-medium">{i18n.t('filesystems.erasureCoding')}</span>
 						{#if erasureCode}
-							<span class="text-xs text-amber-400">({replicas === 2 ? 'RAID-5' : 'RAID-6'}, {replicas}+1 across {selectedPaths.length} devices)</span>
+							<span class="text-xs text-amber-400">{i18n.t('filesystems.ecLayout', { level: replicas === 2 ? 'RAID-5' : 'RAID-6', data: replicas, devices: selectedPaths.length })}</span>
 						{:else}
-							<span class="text-xs text-muted-foreground">(Reed-Solomon parity, requires 3+ devices)</span>
+							<span class="text-xs text-muted-foreground">{i18n.t('filesystems.ecHint')}</span>
 						{/if}
 					</label>
 					{#if erasureCode}
-						<p class="mt-1 ml-6 text-xs text-muted-foreground">Data is written as {replicas} replicas, then converted to parity stripes in the background. Needs {replicas + 1}+ devices.</p>
+						<p class="mt-1 ml-6 text-xs text-muted-foreground">{i18n.t('filesystems.ecExplain', { replicas, need: replicas + 1 })}</p>
 						{#if selectedPaths.length < replicas + 1}
-							<p class="mt-1 ml-6 text-xs text-destructive">Not enough devices: need at least {replicas + 1} for {replicas === 2 ? 'RAID-5' : 'RAID-6'} (have {selectedPaths.length}).</p>
+							<p class="mt-1 ml-6 text-xs text-destructive">{i18n.t('filesystems.ecNotEnough', { need: replicas + 1, level: replicas === 2 ? 'RAID-5' : 'RAID-6', have: selectedPaths.length })}</p>
 						{/if}
 					{/if}
 				</div>
@@ -1941,29 +2007,29 @@
 					)}
 					<div class="mb-5 rounded-lg border border-border bg-secondary/20 p-4 text-sm">
 						<div class="mb-2 flex items-center gap-2">
-							<span class="font-medium">Storage estimate</span>
-							<span class="text-xs text-muted-foreground">approximate</span>
+							<span class="font-medium">{i18n.t('filesystems.storageEstimate')}</span>
+							<span class="text-xs text-muted-foreground">{i18n.t('filesystems.approximate')}</span>
 						</div>
 						<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-							<span class="text-muted-foreground">Raw selected</span>
-							<span class="font-mono">{formatBytes(rawTotal)} across {selectedPaths.length} device{selectedPaths.length === 1 ? '' : 's'}</span>
-							<span class="text-muted-foreground">After bcachefs overhead</span>
-							<span class="font-mono">~{formatBytes(fsCapacity)} <span class="text-muted-foreground">(metadata, journal, gc reserve)</span></span>
-							<span class="text-muted-foreground">Layout</span>
+							<span class="text-muted-foreground">{i18n.t('filesystems.rawSelected')}</span>
+							<span class="font-mono">{i18n.t('filesystems.sizeAcrossDevices', { size: formatBytes(rawTotal), n: selectedPaths.length })}</span>
+							<span class="text-muted-foreground">{i18n.t('filesystems.afterOverhead')}</span>
+							<span class="font-mono">~{formatBytes(fsCapacity)} <span class="text-muted-foreground">{i18n.t('filesystems.overheadDetail')}</span></span>
+							<span class="text-muted-foreground">{i18n.t('filesystems.layout')}</span>
 							<span>
 								{#if erasureCode}
-									Erasure code · {replicas === 2 ? 'RAID-5' : 'RAID-6'} ({replicas - 1} parity per stripe)
+									{i18n.t('filesystems.ecLayoutLine', { level: replicas === 2 ? 'RAID-5' : 'RAID-6', parity: replicas - 1 })}
 								{:else if replicas === 1}
-									No redundancy
+									{i18n.t('filesystems.noRedundancy')}
 								{:else}
-									{replicas}× mirror
+									{i18n.t('filesystems.mirror', { n: replicas })}
 								{/if}
 							</span>
-							<span class="text-muted-foreground">Estimated usable</span>
+							<span class="text-muted-foreground">{i18n.t('filesystems.estimatedUsable')}</span>
 							<span class="font-mono font-semibold">~{formatBytes(usable)}</span>
 						</div>
 						<p class="mt-2 text-[11px] text-muted-foreground/80">
-							Overhead varies a couple of points by filesystem size and bcachefs version. Subvolumes can also override replica counts per file, so this is a rough number for the simple-case configuration.
+							{i18n.t('filesystems.estimateNote')}
 						</p>
 					</div>
 				{/if}
@@ -1972,53 +2038,53 @@
 				<div class="mb-5 rounded-lg border border-border p-4">
 					<label class="flex cursor-pointer items-center gap-2 text-sm font-medium">
 						<input type="checkbox" bind:checked={encryption} class="h-4 w-4" />
-						Encrypt filesystem
+						{i18n.t('filesystems.encryptFilesystem')}
 					</label>
 					{#if encryption}
 						<div class="mt-3 grid grid-cols-2 gap-4">
 							<div>
-								<Label for="passphrase">Passphrase</Label>
+								<Label for="passphrase">{i18n.t('filesystems.passphrase')}</Label>
 								<input id="passphrase" type="password" bind:value={passphrase}
 									class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-									placeholder="Enter passphrase" />
+									placeholder={i18n.t('filesystems.enterPassphrase')} />
 							</div>
 							<div>
-								<Label for="passphrase-confirm">Confirm</Label>
+								<Label for="passphrase-confirm">{i18n.t('common.confirm')}</Label>
 								<input id="passphrase-confirm" type="password" bind:value={passphraseConfirm}
 									class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-									placeholder="Confirm passphrase" />
+									placeholder={i18n.t('filesystems.confirmPassphrase')} />
 							</div>
 						</div>
 						{#if passphrase && passphraseConfirm && passphrase !== passphraseConfirm}
-							<p class="mt-1 text-xs text-destructive">Passphrases do not match.</p>
+							<p class="mt-1 text-xs text-destructive">{i18n.t('filesystems.passphraseMismatch')}</p>
 						{/if}
 						<label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={storeKey} class="h-4 w-4" />
-							Store key for auto-unlock on boot
+							{i18n.t('filesystems.storeKey')}
 						</label>
 						<p class="mt-1 text-xs text-muted-foreground">
 							{#if storeKey}
-								Key stored on boot drive. Filesystem auto-unlocks on boot. Protects data at rest against drive theft.
+								{i18n.t('filesystems.storeKeyOn')}
 							{:else}
-								Passphrase required after every reboot via WebUI. More secure but requires manual intervention.
+								{i18n.t('filesystems.storeKeyOff')}
 							{/if}
 						</p>
-						<p class="mt-2 text-xs text-amber-400">Warning: losing the passphrase with no stored key means permanent data loss.</p>
+						<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.passphraseWarning')}</p>
 						{#if hostTpmAvailable && storeKey}
 							<label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
 								<input type="checkbox" bind:checked={bindToTpm} class="h-4 w-4" />
-								Seal key to TPM2 (PCR-7 bound)
+								{i18n.t('filesystems.sealToTpm')}
 							</label>
 							<p class="mt-1 text-xs text-muted-foreground">
 								{#if bindToTpm}
-									Key is sealed to this host's TPM right after creation. Auto-unlock on boot prefers the sealed copy; the plaintext key file stays as a recovery fallback (remove later via Export Key → Destroy Key if you want pure TPM-only).
+									{i18n.t('filesystems.sealOn')}
 								{:else}
-									Key stays plaintext on the boot drive. You can still bind it to the TPM later via the row's "Bind to TPM" button on the Filesystems page.
+									{i18n.t('filesystems.sealOff')}
 								{/if}
 							</p>
 						{/if}
 					{:else}
-						<p class="mt-1 text-xs text-muted-foreground">Data at rest will not be encrypted.</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('filesystems.notEncryptedNote')}</p>
 					{/if}
 				</div>
 
@@ -2030,47 +2096,46 @@
 						class="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
 					>
 						<span class="inline-block w-3 text-xs">{showCreateAdvanced ? '▾' : '▸'}</span>
-						Advanced format options
-					</button>
+						{i18n.t('filesystems.advancedFormatOptions')} </button>
 				{#if showCreateAdvanced}
-					<p class="mt-2 text-xs text-amber-400">Defaults are recommended for most setups. Only change these if you understand their impact.</p>
+					<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.advancedWarning')}</p>
 					<div class="mt-3 flex flex-wrap gap-4">
 						<div class="flex-1 min-w-[140px]">
-							<Label for="version-upgrade">Version Upgrade</Label>
+							<Label for="version-upgrade">{i18n.t('filesystems.versionUpgrade')}</Label>
 							<select id="version-upgrade" bind:value={versionUpgrade}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">None (don't upgrade)</option>
-								<option value="compatible">Compatible</option>
-								<option value="incompatible">Incompatible (latest)</option>
+								<option value="">{i18n.t('filesystems.versionNone')}</option>
+								<option value="compatible">{i18n.t('filesystems.versionCompatible')}</option>
+								<option value="incompatible">{i18n.t('filesystems.versionIncompatible')}</option>
 							</select>
 						</div>
 						<div class="flex-1 min-w-[140px]">
-							<Label for="data-checksum">Data Checksum</Label>
+							<Label for="data-checksum">{i18n.t('filesystems.dataChecksum')}</Label>
 							<select id="data-checksum" bind:value={dataChecksum}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">Default (crc32c)</option>
+								<option value="">{i18n.t('filesystems.defaultCrc32c')}</option>
 								<option value="crc32c">CRC32C</option>
 								<option value="crc64">CRC64</option>
 								<option value="xxhash">xxHash</option>
-								<option value="none">None</option>
+								<option value="none">{i18n.t('filesystems.none')}</option>
 							</select>
 						</div>
 						<div class="flex-1 min-w-[140px]">
-							<Label for="meta-checksum">Metadata Checksum</Label>
+							<Label for="meta-checksum">{i18n.t('filesystems.metadataChecksum')}</Label>
 							<select id="meta-checksum" bind:value={metadataChecksum}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">Default (crc32c)</option>
+								<option value="">{i18n.t('filesystems.defaultCrc32c')}</option>
 								<option value="crc32c">CRC32C</option>
 								<option value="crc64">CRC64</option>
 								<option value="xxhash">xxHash</option>
-								<option value="none">None</option>
+								<option value="none">{i18n.t('filesystems.none')}</option>
 							</select>
 						</div>
 						<div class="flex-1 min-w-[140px]">
-							<Label for="bucket-size">Bucket Size</Label>
+							<Label for="bucket-size">{i18n.t('filesystems.bucketSize')}</Label>
 							<select id="bucket-size" bind:value={bucketSize}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">Default</option>
+								<option value="">{i18n.t('filesystems.default')}</option>
 								<option value="256k">256 KiB</option>
 								<option value="512k">512 KiB</option>
 								<option value="1M">1 MiB</option>
@@ -2078,10 +2143,10 @@
 							</select>
 						</div>
 						<div class="flex-1 min-w-[140px]">
-							<Label for="extent-max">Max Encoded Extent</Label>
+							<Label for="extent-max">{i18n.t('filesystems.maxEncodedExtent')}</Label>
 							<select id="extent-max" bind:value={encodedExtentMax}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">Default</option>
+								<option value="">{i18n.t('filesystems.default')}</option>
 								<option value="64k">64 KiB</option>
 								<option value="128k">128 KiB</option>
 								<option value="256k">256 KiB</option>
@@ -2092,28 +2157,27 @@
 					<div class="mt-3 flex flex-wrap gap-4">
 						<label class="flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={degraded} class="h-4 w-4" />
-							Degraded mode
+							{i18n.t('filesystems.degradedMode')}
 						</label>
 						<label class="flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={mountFsck} class="h-4 w-4" />
-							Fsck on mount
+							{i18n.t('filesystems.fsckOnMount')}
 						</label>
 						<label class="flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={verbose} class="h-4 w-4" />
-							Verbose
-						</label>
+							{i18n.t('filesystems.verbose')} </label>
 						<label class="flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={journalFlushDisabled} class="h-4 w-4" />
-							Disable journal flush
+							{i18n.t('filesystems.disableJournalFlush')}
 						</label>
 					</div>
 					<div class="mt-3 max-w-xs">
 						<div>
-							<Label class="text-xs">Journal flush delay (µs)</Label>
+							<Label class="text-xs">{i18n.t('filesystems.journalFlushDelay')}</Label>
 							<Input type="number" bind:value={journalFlushDelay} placeholder="1000" class="mt-1 h-8 text-xs" />
 						</div>
 					</div>
-					<p class="mt-2 text-xs text-muted-foreground">Checksum and bucket size are set at format time. Mount options can be changed later via Edit Options.</p>
+					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('filesystems.formatOptionsNote')}</p>
 				{/if}
 				</div>
 
@@ -2124,11 +2188,11 @@
 						class="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
 					>
 						<span class="inline-block w-3 text-xs">{showCreateCommands ? '▾' : '▸'}</span>
-						Show format / mount commands
+						{i18n.t('filesystems.showCommands')}
 					</button>
 					{#if showCreateCommands}
 						{#if selectedPaths.some(path => devices.some(dev => dev.path === path && diskNeedsPreparation(dev)))}
-							<p class="mt-2 text-xs text-amber-400">Whole-disk preparation is not shown in this command preview. ATNAS will inspect, confirm, and revalidate selected disks before formatting.</p>
+							<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.prepareNotInPreview')}</p>
 						{/if}
 						<pre class="mt-2 rounded-md border border-border bg-black/40 p-3 text-xs font-mono text-muted-foreground overflow-x-auto whitespace-pre-wrap">{formatCommandLines(buildFormatCommand())}
 
@@ -2137,9 +2201,9 @@
 				</div>
 
 				<div class="flex gap-2">
-					<Button variant="secondary" size="sm" onclick={() => wizardStep = 2}>← Back</Button>
+					<Button variant="secondary" size="sm" onclick={() => wizardStep = 2}>← {i18n.t('common.back')}</Button>
 					<Button size="sm" onclick={createFs} disabled={!canMutate || creating || (erasureCode && selectedPaths.length < replicas + 1) || (encryption && (!passphrase || passphrase !== passphraseConfirm))} title={mutateReason}>
-						{creating ? 'Creating...' : 'Create Filesystem'}
+						{creating ? i18n.t('filesystems.creating') : i18n.t('filesystems.create')}
 					</Button>
 				</div>
 			{/if}
@@ -2149,21 +2213,21 @@
 
 {#if fsListError && !loading && (filesystems.length > 0 || unavailableFilesystems.length > 0)}
 	<p class="mb-4 rounded-md border border-amber-700/50 bg-amber-950/20 px-3 py-2 text-sm text-amber-300" role="status">
-		Showing the last known state. Couldn't refresh filesystems ({fsListError}); retrying…
+		{i18n.t('filesystems.lastKnownState', { error: fsListError ?? '' })}
 	</p>
 {/if}
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('filesystems.loading')}</p>
 {:else if fsListError && filesystems.length === 0 && unavailableFilesystems.length === 0}
 	<div class="flex flex-col items-center justify-center py-12 text-center" role="status">
-		<p class="text-muted-foreground">Couldn't load filesystems ({fsListError}).</p>
-		<p class="mt-1 text-sm text-muted-foreground">The system may be busy. Retrying…</p>
+		<p class="text-muted-foreground">{i18n.t('filesystems.loadError', { error: fsListError ?? '' })}</p>
+		<p class="mt-1 text-sm text-muted-foreground">{i18n.t('filesystems.systemBusyRetrying')}</p>
 	</div>
 {:else if filesystems.length === 0 && unavailableFilesystems.length === 0}
 	<div class="flex flex-col items-center justify-center py-12 text-center">
-		<p class="text-muted-foreground">No filesystems configured yet.</p>
-		<p class="mt-1 text-sm text-muted-foreground">Use the <strong>Create Filesystem</strong> button above to get started.</p>
+		<p class="text-muted-foreground">{i18n.t('filesystems.empty')}</p>
+		<p class="mt-1 text-sm text-muted-foreground">{i18n.t('filesystems.emptyHintBefore')}<strong>{i18n.t('filesystems.create')}</strong>{i18n.t('filesystems.emptyHintAfter')}</p>
 	</div>
 {:else}
 	{#each unavailableFilesystems as fs (fs.uuid)}
@@ -2173,20 +2237,20 @@
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-2">
 							<strong class="text-lg">{fs.name}</strong>
-							<Badge variant="destructive">Unavailable</Badge>
+							<Badge variant="destructive">{i18n.t('filesystems.unavailable')}</Badge>
 						</div>
-						<p class="mt-1 text-sm text-muted-foreground">No member of this saved filesystem is currently discoverable.</p>
+						<p class="mt-1 text-sm text-muted-foreground">{i18n.t('filesystems.unavailableNote')}</p>
 					</div>
-					<Button variant="destructive" size="xs" onclick={() => forgetFs(fs)} disabled={!canMutate} title={mutateReason}>Forget</Button>
+					<Button variant="destructive" size="xs" onclick={() => forgetFs(fs)} disabled={!canMutate} title={mutateReason}>{i18n.t('filesystems.forget')}</Button>
 				</div>
 
 				<dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 					<div class="min-w-0 sm:col-span-2">
-						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">UUID</dt>
+						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.uuid')}</dt>
 						<dd class="mt-0.5 break-all font-mono text-xs">{fs.uuid}</dd>
 					</div>
 					<div class="min-w-0">
-						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Last-known members</dt>
+						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.lastKnownMembers')}</dt>
 						<dd class="mt-1">
 							{#if fs.devices.length}
 								<ul class="space-y-0.5">
@@ -2195,19 +2259,19 @@
 									{/each}
 								</ul>
 							{:else}
-								<span class="text-xs text-muted-foreground">No paths recorded</span>
+								<span class="text-xs text-muted-foreground">{i18n.t('filesystems.noPathsRecorded')}</span>
 							{/if}
 						</dd>
 					</div>
 					<div>
-						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Auto-mount configured</dt>
-						<dd class="mt-0.5">{fs.auto_mount ? 'Yes' : 'No'}</dd>
+						<dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.autoMountConfigured')}</dt>
+						<dd class="mt-0.5">{fs.auto_mount ? i18n.t('filesystems.yes') : i18n.t('filesystems.no')}</dd>
 					</div>
 				</dl>
 
 				{#if fs.last_mount_error?.message}
 					<div class="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
-						<span class="font-medium text-destructive">Last mount failure:</span>
+						<span class="font-medium text-destructive">{i18n.t('filesystems.lastMountFailure')}</span>
 						<span class="ml-1">{fs.last_mount_error.message}</span>
 					</div>
 				{/if}
@@ -2224,7 +2288,7 @@
 						onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') expandedFs = expandedFs === fs.name ? null : fs.name; }}>
 						<strong class="text-lg">{fs.name}</strong>
 						<Badge variant={fs.mounted ? 'default' : 'destructive'}>
-							{fs.mounted ? 'Mounted' : fs.options.locked ? 'Locked' : 'Unmounted'}
+							{fs.mounted ? i18n.t('filesystems.mounted') : fs.options.locked ? i18n.t('filesystems.locked') : i18n.t('filesystems.unmounted')}
 						</Badge>
 						{#if fs.mounted && fs.mount_point}
 							<span class="font-mono text-xs text-muted-foreground">{fs.mount_point}</span>
@@ -2232,25 +2296,23 @@
 					</div>
 					<div class="flex gap-2">
 						<Button variant="secondary" size="xs" onclick={() => expandedFs = expandedFs === fs.name ? null : fs.name}>
-							{expandedFs === fs.name ? 'Hide Details' : 'Details'}
+							{expandedFs === fs.name ? i18n.t('filesystems.hideDetails') : i18n.t('common.details')}
 						</Button>
 						{#if fs.mounted}
 							<Button variant="secondary" size="xs" onclick={() => openEditOptions(fs)}>
-								{editOptionsFs === fs.name ? 'Hide Options' : 'Options'}
+								{editOptionsFs === fs.name ? i18n.t('filesystems.hideOptions') : i18n.t('common.options')}
 							</Button>
 						{/if}
 						{#if fs.options.encrypted && fs.options.locked}
 							<Button variant="default" size="xs" onclick={() => doUnlock(fs.name)}>
-								Unlock
-							</Button>
+								{i18n.t('filesystems.unlock')} </Button>
 						{:else if fs.options.encrypted}
 							<Button variant="secondary" size="xs" onclick={() => lockFs(fs)}>
-								Lock
-							</Button>
+								{i18n.t('filesystems.lock')} </Button>
 						{/if}
 						<Button variant="secondary" size="xs" onclick={() => toggleMount(fs)}
 							disabled={mountingFs === fs.name || (fs.options.encrypted && fs.options.locked && !fs.mounted)}>
-							{mountingFs === fs.name ? (fs.mounted ? 'Unmounting...' : 'Mounting...') : (fs.mounted ? 'Unmount' : 'Mount')}
+							{mountingFs === fs.name ? (fs.mounted ? i18n.t('filesystems.unmounting') : i18n.t('filesystems.mounting')) : (fs.mounted ? i18n.t('filesystems.unmount') : i18n.t('filesystems.mount'))}
 						</Button>
 						{#if fs.options.encrypted && fs.options.key_stored}
 							<Button variant="secondary" size="xs" onclick={async () => {
@@ -2261,14 +2323,12 @@
 								a.download = `${fs.name}.key`;
 								a.click();
 							}}>
-								Export Key
-							</Button>
+								{i18n.t('filesystems.exportKey')} </Button>
 						{/if}
 						{#if fs.options.encrypted && tpmStatus[fs.name]?.tpm_available}
 							{#if tpmStatus[fs.name].bound}
 								<Button variant="secondary" size="xs" onclick={() => unbindTpm(fs)}>
-									Unbind TPM
-								</Button>
+									{i18n.t('filesystems.unbindTpm')} </Button>
 							{:else}
 								<Button
 									variant="secondary"
@@ -2276,10 +2336,9 @@
 									onclick={() => bindTpm(fs)}
 									disabled={!fs.options.key_stored}
 									title={fs.options.key_stored
-										? 'Seal the stored encryption key with this host\'s TPM2 (PCR-7 bound).'
-										: 'No stored key — binding to TPM requires a key file. Recreate the filesystem with “store key” enabled or restore the key first.'}>
-									Bind to TPM
-								</Button>
+										? i18n.t('filesystems.bindToTpmTitle')
+										: i18n.t('filesystems.bindToTpmNoKey')}>
+									{i18n.t('filesystems.bindToTpm')} </Button>
 							{/if}
 						{/if}
 						{#if fs.mounted}
@@ -2290,26 +2349,28 @@
 								onclick={() => startScrubInline(fs.name)}
 								disabled={sc?.running}
 								title={sc?.running
-									? `Scrub in progress${sc.started_at ? ` (started ${humanAgo(sc.started_at)})` : ''}.`
-									: 'Run a full data scrub on this filesystem. Takes hours on multi-TB pools; runs in the background.'}
+									? sc.started_at
+										? i18n.t('filesystems.scrubRunningSinceTitle', { ago: humanAgo(sc.started_at) })
+										: i18n.t('filesystems.scrubRunningTitle')
+									: i18n.t('filesystems.scrubTitle')}
 							>
-								{sc?.running ? 'Scrubbing…' : 'Scrub'}
+								{sc?.running ? i18n.t('filesystems.scrubbing') : i18n.t('filesystems.scrub')}
 							</Button>
 						{/if}
-						<Button variant="destructive" size="xs" onclick={() => destroyFs(fs.name)} disabled={!canMutate} title={mutateReason}>Destroy</Button>
+						<Button variant="destructive" size="xs" onclick={() => destroyFs(fs.name)} disabled={!canMutate} title={mutateReason}>{i18n.t('filesystems.destroy')}</Button>
 					</div>
 				</div>
 
 				{#if !fs.mounted && fs.last_mount_error}
 					{@const e = fs.last_mount_error}
 					<div class="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
-						<p class="font-medium text-destructive">Last mount failed</p>
+						<p class="font-medium text-destructive">{i18n.t('filesystems.lastMountFailed')}</p>
 						<p class="mt-0.5 text-foreground">{e.message}</p>
 						{#if e.missing_devices.length}
 							<ul class="mt-1.5 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
 								{#each e.missing_devices as d}
 									<li>
-										<span class="font-mono">{d.path}</span>{#if d.member_index != null} · member {d.member_index}{/if}{#if d.label} · <span class="font-mono">{d.label}</span>{/if}
+										<span class="font-mono">{d.path}</span>{#if d.member_index != null} · {i18n.t('filesystems.member', { index: d.member_index })}{/if}{#if d.label} · <span class="font-mono">{d.label}</span>{/if}
 									</li>
 								{/each}
 							</ul>
@@ -2318,23 +2379,23 @@
 							{#if e.reason === 'missing_device'}
 								<Button variant="default" size="xs" onclick={() => mountDegraded(fs)}
 									disabled={mountingFs === fs.name}>
-									{mountingFs === fs.name ? 'Mounting…' : 'Mount degraded'}
+									{mountingFs === fs.name ? i18n.t('filesystems.mountingShort') : i18n.t('filesystems.mountDegraded')}
 								</Button>
 							{/if}
 							{#if e.reason === 'needs_unlock' && fs.options.encrypted && fs.options.locked}
-								<Button variant="default" size="xs" onclick={() => doUnlock(fs.name)}>Unlock</Button>
+								<Button variant="default" size="xs" onclick={() => doUnlock(fs.name)}>{i18n.t('filesystems.unlock')}</Button>
 							{/if}
 							{#if e.reason === 'needs_check'}
 								<Button variant="default" size="xs" onclick={() => startFsckInline(fs.name, false)}
 									disabled={fsckStatuses[fs.name]?.running}>
-									{fsckStatuses[fs.name]?.running ? 'Checking…' : 'Run check (fsck)'}
+									{fsckStatuses[fs.name]?.running ? i18n.t('filesystems.checking') : i18n.t('filesystems.runCheck')}
 								</Button>
 							{/if}
 							<button type="button" class="text-xs text-muted-foreground underline underline-offset-2"
 								onclick={() => rawErrShown = rawErrShown === fs.name ? null : fs.name}>
-								{rawErrShown === fs.name ? 'Hide bcachefs output' : 'Show bcachefs output'}
+								{rawErrShown === fs.name ? i18n.t('filesystems.hideBcachefsOutput') : i18n.t('filesystems.showBcachefsOutput')}
 							</button>
-							<span class="ml-auto text-[0.65rem] text-muted-foreground">attempted {humanAgo(e.attempted_at)}</span>
+							<span class="ml-auto text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.attempted', { ago: humanAgo(e.attempted_at) })}</span>
 						</div>
 						{#if rawErrShown === fs.name}
 							<pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[0.7rem] font-mono">{e.raw}</pre>
@@ -2347,7 +2408,7 @@
 					{@const locked = fs.options.encrypted && fs.options.locked}
 					<div class="mt-3 rounded-md border border-border p-3">
 						<div class="flex flex-wrap items-center gap-2">
-							<span class="text-xs font-medium">Filesystem check (fsck)</span>
+							<span class="text-xs font-medium">{i18n.t('filesystems.fsckTitle')}</span>
 							<span class="text-xs {fsckChip(fsck).cls}">· {fsckChip(fsck).label}</span>
 							{#if fsck?.running && fsck.progress_percent != null}
 								<div class="ml-1 h-1.5 w-24 overflow-hidden rounded-full bg-secondary">
@@ -2358,24 +2419,24 @@
 								<Button variant="secondary" size="xs"
 									onclick={() => startFsckInline(fs.name, false)}
 									disabled={fsck?.running || locked}
-									title={locked ? 'Unlock the filesystem before checking it.' : 'Read-only check (bcachefs fsck -n) — reports problems without changing anything.'}>
-									{fsck?.running && !fsck.repair ? 'Checking…' : 'Dry run'}
+									title={locked ? i18n.t('filesystems.fsckLockedTitle') : i18n.t('filesystems.dryRunTitle')}>
+									{fsck?.running && !fsck.repair ? i18n.t('filesystems.checking') : i18n.t('filesystems.dryRun')}
 								</Button>
 								<Button variant="secondary" size="xs"
 									onclick={() => startFsckInline(fs.name, true)}
 									disabled={fsck?.running || locked}
-									title={locked ? 'Unlock the filesystem before checking it.' : 'Check and repair (bcachefs fsck -y) — modifies the filesystem to correct errors.'}>
-									{fsck?.running && fsck.repair ? 'Repairing…' : 'Run & repair'}
+									title={locked ? i18n.t('filesystems.fsckLockedTitle') : i18n.t('filesystems.repairTitle')}>
+									{fsck?.running && fsck.repair ? i18n.t('filesystems.repairing') : i18n.t('filesystems.runAndRepair')}
 								</Button>
 							</div>
 						</div>
 						{#if locked}
-							<p class="mt-1 text-[0.65rem] text-muted-foreground">Encrypted &amp; locked — unlock before running a check.</p>
+							<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.lockedBeforeCheck')}</p>
 						{/if}
 						{#if fsck?.last_output}
 							<button type="button" class="mt-2 text-xs text-muted-foreground underline underline-offset-2"
 								onclick={() => fsckOutputShown = fsckOutputShown === fs.name ? null : fs.name}>
-								{fsckOutputShown === fs.name ? 'Hide output' : 'Show output'}
+								{fsckOutputShown === fs.name ? i18n.t('filesystems.hideOutput') : i18n.t('filesystems.showOutput')}
 							</button>
 							{#if fsckOutputShown === fs.name}
 								<pre class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[0.7rem] font-mono">{fsck.last_output}</pre>
@@ -2399,12 +2460,12 @@
 						</div>
 						<span class="text-xs text-muted-foreground">
 							{formatBytes(fs.used_bytes)} / {formatBytes(fs.total_bytes)} ({formatPercent(fs.used_bytes, fs.total_bytes)})
-							{#if showUsable} · <span title="Estimate. bcachefs reports raw capacity; this is total ÷ replicas (or × (n-parity)/n with EC). Subvolumes can override replica counts.">~{formatBytes(fsUsable)} usable</span>{/if}
-							· {deviceCount} {deviceCount === 1 ? 'device' : 'devices'}
-							{#if fsReplicas > 1} · {fsReplicas} replicas{/if}
-							{#if fsEc} · <span title="Erasure coding (Reed-Solomon parity). At {fsReplicas} replicas this is a {fsReplicas === 2 ? 'RAID-5' : 'RAID-6'}-style layout.">erasure code</span>{/if}
-							{#if fs.options.encrypted} · <span title={fs.options.locked ? 'Encrypted, currently locked — unlock to mount.' : 'Encrypted.'}>encrypted{fs.options.locked ? ' · locked' : ''}</span>{/if}
-							{#if fs.options.encrypted && tpmStatus[fs.name]?.bound} · <span title="Encryption key is sealed to this host's TPM2, bound to PCR 7. Auto-unlock prefers the sealed copy and falls back to the plaintext .key on unseal failure.">TPM-bound</span>{/if}
+							{#if showUsable} · <span title={i18n.t('filesystems.usableTitle')}>{i18n.t('filesystems.usable', { size: formatBytes(fsUsable) })}</span>{/if}
+							· {i18n.t(deviceCount === 1 ? 'filesystems.deviceCountOne' : 'filesystems.deviceCountMany', { n: deviceCount })}
+							{#if fsReplicas > 1} · {i18n.t('filesystems.replicaCount', { n: fsReplicas })}{/if}
+							{#if fsEc} · <span title={i18n.t('filesystems.ecSuffixTitle', { replicas: fsReplicas, level: fsReplicas === 2 ? 'RAID-5' : 'RAID-6' })}>{i18n.t('filesystems.erasureCode')}</span>{/if}
+							{#if fs.options.encrypted} · <span title={fs.options.locked ? i18n.t('filesystems.encryptedLockedTitle') : i18n.t('filesystems.encryptedTitle')}>{i18n.t('filesystems.encrypted')}{fs.options.locked ? i18n.t('filesystems.lockedSuffix') : ''}</span>{/if}
+							{#if fs.options.encrypted && tpmStatus[fs.name]?.bound} · <span title={i18n.t('filesystems.tpmBoundTitle')}>{i18n.t('filesystems.tpmBound')}</span>{/if}
 							{#if fs.options.compression} · {fs.options.compression}{/if}
 							· <span class={chip.cls} title={chip.title}>{chip.label}</span>
 						</span>
@@ -2413,17 +2474,17 @@
 
 				{#if editOptionsFs === fs.name}
 				<div class="mt-4 border-t border-border pt-4">
-					<h4 class="mb-4 text-xs uppercase tracking-wide text-muted-foreground">Edit Options</h4>
+					<h4 class="mb-4 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.editOptions')}</h4>
 					<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
 						<!-- Compression -->
 						<fieldset class="rounded-md border border-border p-3">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Compression</legend>
+							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.compression')}</legend>
 							<div class="grid grid-cols-2 gap-3">
 								<div>
-									<label for="edit-compression-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Foreground</label>
+									<label for="edit-compression-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.foreground')}</label>
 									<div class="flex gap-2">
 										<select id="edit-compression-{fs.name}" bind:value={editCompression} onchange={() => editCompressionLevel = ''} class="h-8 flex-1 rounded-md border border-input bg-transparent px-2 text-sm">
-											<option value="">None</option>
+											<option value="">{i18n.t('filesystems.none')}</option>
 											<option value="lz4">LZ4</option>
 											<option value="zstd">Zstd</option>
 											<option value="gzip">Gzip</option>
@@ -2434,10 +2495,10 @@
 									</div>
 								</div>
 								<div>
-									<label for="edit-bg-compression-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Background</label>
+									<label for="edit-bg-compression-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.background')}</label>
 									<div class="flex gap-2">
 										<select id="edit-bg-compression-{fs.name}" bind:value={editBgCompression} onchange={() => editBgCompressionLevel = ''} class="h-8 flex-1 rounded-md border border-input bg-transparent px-2 text-sm">
-											<option value="">None</option>
+											<option value="">{i18n.t('filesystems.none')}</option>
 											<option value="lz4">LZ4</option>
 											<option value="zstd">Zstd</option>
 											<option value="gzip">Gzip</option>
@@ -2451,54 +2512,54 @@
 						</fieldset>
 						<!-- Data Protection (basic) -->
 						<fieldset class="rounded-md border border-border p-3">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Data Protection</legend>
+							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataProtection')}</legend>
 							<div>
-								<label for="edit-data-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Data Replicas</label>
+								<label for="edit-data-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.dataReplicas')}</label>
 								<input id="edit-data-replicas-{fs.name}" type="number" min="1" max="4" bind:value={editDataReplicas} class="h-8 w-32 rounded-md border border-input bg-transparent px-2 text-sm" />
 							</div>
 							<label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
 								<input id="edit-erasure-{fs.name}" type="checkbox" bind:checked={editErasureCode} class="h-4 w-4" />
-								<span class="text-xs">Erasure coding</span>
+								<span class="text-xs">{i18n.t('filesystems.erasureCodingShort')}</span>
 							</label>
 						</fieldset>
 						<!-- Data Targets (#434): route each data class to a device-label tier -->
 						<fieldset class="rounded-md border border-border p-3 sm:col-span-2">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Data Targets</legend>
+							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataTargets')}</legend>
 							{#if targetOptions(fs).length === 0}
-								<p class="text-xs text-muted-foreground">No device labels set. Label devices (e.g. <span class="font-mono">ssd.fast</span>, <span class="font-mono">hdd.bulk</span>) in the device table above, then point targets at them here.</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('filesystems.noLabelsBefore')}<span class="font-mono">ssd.fast</span>{i18n.t('filesystems.noLabelsMiddle')}<span class="font-mono">hdd.bulk</span>{i18n.t('filesystems.noLabelsAfter')}</p>
 							{:else}
 								{@const targets = targetOptions(fs)}
 								{#snippet targetOpts()}
-									<option value="">none</option>
-									{#each targets as t}<option value={t.value}>{t.value}{t.group ? ` — group (${t.count})` : ''}</option>{/each}
+									<option value="">{i18n.t('filesystems.noneTarget')}</option>
+									{#each targets as t}<option value={t.value}>{t.value}{t.group ? i18n.t('filesystems.groupSuffix', { n: t.count }) : ''}</option>{/each}
 								{/snippet}
 								<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 									<div>
-										<label for="edit-fg-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Foreground</label>
+										<label for="edit-fg-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.foreground')}</label>
 										<select id="edit-fg-target-{fs.name}" bind:value={editForegroundTarget} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
 											{@render targetOpts()}
 										</select>
 									</div>
 									<div>
-										<label for="edit-bg-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Background</label>
+										<label for="edit-bg-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.background')}</label>
 										<select id="edit-bg-target-{fs.name}" bind:value={editBackgroundTarget} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
 											{@render targetOpts()}
 										</select>
 									</div>
 									<div>
-										<label for="edit-meta-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Metadata</label>
+										<label for="edit-meta-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.metadata')}</label>
 										<select id="edit-meta-target-{fs.name}" bind:value={editMetadataTarget} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
 											{@render targetOpts()}
 										</select>
 									</div>
 									<div>
-										<label for="edit-promote-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Promote</label>
+										<label for="edit-promote-target-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.promote')}</label>
 										<select id="edit-promote-target-{fs.name}" bind:value={editPromoteTarget} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
 											{@render targetOpts()}
 										</select>
 									</div>
 								</div>
-								<p class="mt-1.5 text-[0.6rem] text-muted-foreground">Foreground/metadata = where new writes land; background = where the rebalance thread migrates; promote = read cache tier. A <strong>group</strong> (e.g. <span class="font-mono">hdd</span>) targets every device under it.</p>
+								<p class="mt-1.5 text-[0.6rem] text-muted-foreground">{i18n.t('filesystems.targetsNoteBefore')}<strong>{i18n.t('filesystems.targetsNoteGroup')}</strong>{i18n.t('filesystems.targetsNoteMiddle')}<span class="font-mono">hdd</span>{i18n.t('filesystems.targetsNoteAfter')}</p>
 							{/if}
 						</fieldset>
 					</div>
@@ -2511,31 +2572,30 @@
 							class="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
 						>
 							<span class="inline-block w-3 text-xs">{showEditAdvanced ? '▾' : '▸'}</span>
-							Advanced options
-						</button>
+							{i18n.t('filesystems.advancedOptions')} </button>
 						{#if showEditAdvanced}
 							<div class="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2">
 								<!-- Checksums + Metadata Replicas -->
 								<fieldset class="rounded-md border border-border p-3">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Checksums &amp; Metadata</legend>
+									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.checksumsMetadata')}</legend>
 									<div>
-										<label for="edit-meta-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Metadata Replicas</label>
+										<label for="edit-meta-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.metadataReplicas')}</label>
 										<input id="edit-meta-replicas-{fs.name}" type="number" min="1" max="4" bind:value={editMetadataReplicas} class="h-8 w-32 rounded-md border border-input bg-transparent px-2 text-sm" />
 									</div>
 									<div class="mt-3 grid grid-cols-2 gap-3">
 										<div>
-											<label for="edit-data-checksum-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Data Checksum</label>
+											<label for="edit-data-checksum-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.dataChecksum')}</label>
 											<select id="edit-data-checksum-{fs.name}" bind:value={editDataChecksum} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
-												<option value="none">None</option>
+												<option value="none">{i18n.t('filesystems.none')}</option>
 												<option value="crc32c">CRC32C</option>
 												<option value="crc64">CRC64</option>
 												<option value="xxhash">xxHash</option>
 											</select>
 										</div>
 										<div>
-											<label for="edit-meta-checksum-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Metadata Checksum</label>
+											<label for="edit-meta-checksum-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.metadataChecksum')}</label>
 											<select id="edit-meta-checksum-{fs.name}" bind:value={editMetadataChecksum} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
-												<option value="none">None</option>
+												<option value="none">{i18n.t('filesystems.none')}</option>
 												<option value="crc32c">CRC32C</option>
 												<option value="crc64">CRC64</option>
 												<option value="xxhash">xxHash</option>
@@ -2545,62 +2605,62 @@
 								</fieldset>
 								<!-- Background Mover -->
 								<fieldset class="rounded-md border border-border p-3">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Background Mover</legend>
+									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundMover')}</legend>
 									<div class="grid grid-cols-2 gap-3">
 										<div>
-											<label for="edit-move-ios-{fs.name}" class="mb-1 block text-xs text-muted-foreground">IOs in Flight</label>
+											<label for="edit-move-ios-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.iosInFlight')}</label>
 											<input id="edit-move-ios-{fs.name}" type="number" min="1" max="256" bind:value={editMoveIos} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm" />
 										</div>
 										<div>
-											<label for="edit-move-bytes-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Bytes in Flight</label>
-											<input id="edit-move-bytes-{fs.name}" type="text" placeholder="e.g. 8.0M" bind:value={editMoveBytes} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm" />
+											<label for="edit-move-bytes-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.bytesInFlight')}</label>
+											<input id="edit-move-bytes-{fs.name}" type="text" placeholder={i18n.t('filesystems.bytesInFlightPlaceholder')} bind:value={editMoveBytes} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm" />
 										</div>
 									</div>
 								</fieldset>
 								<!-- Mount Options -->
 								<fieldset class="rounded-md border border-border p-3 sm:col-span-2">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">Mount Options</legend>
+									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.mountOptions')}</legend>
 									<div>
-										<label for="edit-vu-{fs.name}" class="mb-1 block text-xs text-muted-foreground">Version Upgrade</label>
+										<label for="edit-vu-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.versionUpgrade')}</label>
 										<select id="edit-vu-{fs.name}" bind:value={editVersionUpgrade} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
-											<option value="">None</option>
-											<option value="compatible">Compatible</option>
-											<option value="incompatible">Incompatible</option>
+											<option value="">{i18n.t('filesystems.none')}</option>
+											<option value="compatible">{i18n.t('filesystems.versionCompatible')}</option>
+											<option value="incompatible">{i18n.t('filesystems.versionIncompatibleShort')}</option>
 										</select>
 									</div>
 									<div class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
 										<label class="flex cursor-pointer items-center gap-2">
 											<input type="checkbox" bind:checked={editDegraded} class="h-3.5 w-3.5" />
-											<span class="text-xs">Degraded mode</span>
+											<span class="text-xs">{i18n.t('filesystems.degradedMode')}</span>
 										</label>
 										<label class="flex cursor-pointer items-center gap-2">
 											<input type="checkbox" bind:checked={editFsck} class="h-3.5 w-3.5" />
-											<span class="text-xs">Fsck on mount</span>
+											<span class="text-xs">{i18n.t('filesystems.fsckOnMount')}</span>
 										</label>
 										<label class="flex cursor-pointer items-center gap-2">
 											<input type="checkbox" bind:checked={editVerbose} class="h-3.5 w-3.5" />
-											<span class="text-xs">Verbose</span>
+											<span class="text-xs">{i18n.t('filesystems.verbose')}</span>
 										</label>
 										<label class="flex cursor-pointer items-center gap-2">
 											<input type="checkbox" bind:checked={editJournalFlushDisabled} class="h-3.5 w-3.5" />
-											<span class="text-xs">Disable journal flush</span>
+											<span class="text-xs">{i18n.t('filesystems.disableJournalFlush')}</span>
 										</label>
 									</div>
 									<div class="mt-2 max-w-xs">
 										<div>
-											<Label class="text-[0.65rem]">Journal flush delay (µs)</Label>
+											<Label class="text-[0.65rem]">{i18n.t('filesystems.journalFlushDelay')}</Label>
 											<Input type="number" bind:value={editJournalFlushDelay} placeholder="1000" class="mt-0.5 h-7 text-xs" />
 										</div>
 									</div>
-									<p class="mt-1.5 text-[0.6rem] text-muted-foreground">This requires a remount to take effect.</p>
+									<p class="mt-1.5 text-[0.6rem] text-muted-foreground">{i18n.t('filesystems.remountNote')}</p>
 								</fieldset>
 							</div>
 						{/if}
 					</div>
 
 					<div class="mt-4 flex gap-2">
-						<Button size="xs" onclick={() => saveOptions(fs.name)}>Save</Button>
-						<Button variant="secondary" size="xs" onclick={() => editOptionsFs = null}>Cancel</Button>
+						<Button size="xs" onclick={() => saveOptions(fs.name)}>{i18n.t('common.save')}</Button>
+						<Button variant="secondary" size="xs" onclick={() => editOptionsFs = null}>{i18n.t('common.cancel')}</Button>
 					</div>
 				</div>
 			{/if}
@@ -2610,62 +2670,62 @@
 						<div class="mb-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
 							<!-- Properties -->
 							<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs self-start">
-								<span class="text-muted-foreground">Replicas</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.replicas')}</span>
 								<span>{fs.options.data_replicas ?? 1}</span>
-								<span class="text-muted-foreground">Checksum</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.checksum')}</span>
 								<span>{fs.options.data_checksum ?? '—'}</span>
-								<span class="text-muted-foreground">Compression</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.compression')}</span>
 								<span>{fs.options.compression ?? 'none'}{#if fs.options.background_compression} / bg: {fs.options.background_compression}{/if}</span>
-								<span class="text-muted-foreground">Erasure Code</span>
-								<span>{fs.options.erasure_code ? 'Enabled' : 'No'}</span>
-								<span class="text-muted-foreground">Encrypted</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.erasureCodeLabel')}</span>
+								<span>{fs.options.erasure_code ? i18n.t('filesystems.enabled') : i18n.t('filesystems.no')}</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.encryptedLabel')}</span>
 								<span>
 									{#if fs.options.encrypted}
 										Yes
 										{#if fs.options.locked}
-											<Badge variant="destructive" class="ml-1 text-[0.6rem]">Locked</Badge>
+											<Badge variant="destructive" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.locked')}</Badge>
 										{:else}
-											<Badge variant="default" class="ml-1 text-[0.6rem]">Unlocked</Badge>
+											<Badge variant="default" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.unlocked')}</Badge>
 										{/if}
 										{#if fs.options.key_stored}
-											<Badge variant="secondary" class="ml-1 text-[0.6rem]">Auto-unlock</Badge>
+											<Badge variant="secondary" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.autoUnlock')}</Badge>
 										{/if}
 									{:else}
 										No
 									{/if}
 								</span>
 								{#if fs.options.error_action}
-									<span class="text-muted-foreground">Error Action</span>
+									<span class="text-muted-foreground">{i18n.t('filesystems.errorAction')}</span>
 									<span>{fs.options.error_action}</span>
 								{/if}
 								{#if fs.options.journal_flush_delay}
-									<span class="text-muted-foreground">Journal Flush Delay</span>
+									<span class="text-muted-foreground">{i18n.t('filesystems.journalFlushDelayLabel')}</span>
 									<span>{fs.options.journal_flush_delay} µs</span>
 								{/if}
 							</div>
 
 							<!-- Targets -->
 							<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs self-start">
-								<span class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground col-span-2 mb-1">Data Targets</span>
-								<span class="text-muted-foreground">Foreground</span>
+								<span class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground col-span-2 mb-1">{i18n.t('filesystems.dataTargets')}</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.foreground')}</span>
 								<span>{fs.options.foreground_target ?? '—'}</span>
-								<span class="text-muted-foreground">Background</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.background')}</span>
 								<span>{fs.options.background_target ?? '—'}</span>
-								<span class="text-muted-foreground">Metadata</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.metadata')}</span>
 								<span>{fs.options.metadata_target ?? '—'}</span>
-								<span class="text-muted-foreground">Promote</span>
+								<span class="text-muted-foreground">{i18n.t('filesystems.promote')}</span>
 								<span>{fs.options.promote_target ?? '—'}</span>
 							</div>
 						</div>
 
 						<div class="mb-1 flex justify-end">
 							<details class="relative text-xs">
-								<summary class="cursor-pointer list-none rounded border border-border px-2 py-0.5 text-muted-foreground hover:bg-secondary">Columns ▾</summary>
+								<summary class="cursor-pointer list-none rounded border border-border px-2 py-0.5 text-muted-foreground hover:bg-secondary">{i18n.t('filesystems.columns')}</summary>
 								<div class="absolute right-0 z-10 mt-1 w-40 rounded-md border border-border bg-popover p-2 shadow-md">
 									{#each DEVICE_COLUMNS as col}
 										<label class="flex cursor-pointer items-center gap-2 py-0.5">
 											<input type="checkbox" checked={colOn(col.id)} onchange={() => toggleCol(col.id)} class="h-3.5 w-3.5" />
-											<span>{col.label}</span>
+											<span>{colLabel(col.id)}</span>
 										</label>
 									{/each}
 								</div>
@@ -2674,23 +2734,23 @@
 						<table class="w-full text-sm">
 							<thead>
 								<tr>
-									<SortTh label="Device" active={devSortKey === 'path'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('path')} />
-									<SortTh label="Label" active={devSortKey === 'label'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('label')} />
-									<SortTh label="State" active={devSortKey === 'state'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('state')} />
-									{#if colOn('slot')}<SortTh label="Slot" active={devSortKey === 'slot'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('slot')} />{/if}
-									{#if colOn('uuid')}<SortTh label="UUID" active={devSortKey === 'uuid'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('uuid')} />{/if}
-									{#if colOn('size')}<SortTh label="Size" active={devSortKey === 'size'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('size')} />{/if}
-									{#if colOn('type')}<SortTh label="Type" active={devSortKey === 'type'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('type')} />{/if}
-									{#if colOn('rotational')}<SortTh label="Rotational" active={devSortKey === 'rotational'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('rotational')} />{/if}
-									{#if colOn('model')}<SortTh label="Model" active={devSortKey === 'model'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('model')} />{/if}
-									{#if colOn('serial')}<SortTh label="Serial" active={devSortKey === 'serial'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('serial')} />{/if}
-									{#if colOn('clean')}<SortTh label="Clean" active={devSortKey === 'clean'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('clean')} />{/if}
-									{#if colOn('read_err')}<SortTh label="Read err" active={devSortKey === 'read_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('read_err')} />{/if}
-									{#if colOn('write_err')}<SortTh label="Write err" active={devSortKey === 'write_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('write_err')} />{/if}
-									{#if colOn('csum_err')}<SortTh label="Cksum err" active={devSortKey === 'csum_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('csum_err')} />{/if}
-									{#if colOn('data_allowed')}<SortTh label="Data Allowed" active={devSortKey === 'data_allowed'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('data_allowed')} />{/if}
-									{#if colOn('has_data')}<SortTh label="Has Data" active={devSortKey === 'has_data'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('has_data')} />{/if}
-									<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+									<SortTh label={i18n.t('filesystems.colDevice')} active={devSortKey === 'path'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('path')} />
+									<SortTh label={i18n.t('filesystems.colLabel')} active={devSortKey === 'label'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('label')} />
+									<SortTh label={i18n.t('filesystems.colState')} active={devSortKey === 'state'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('state')} />
+									{#if colOn('slot')}<SortTh label={i18n.t('filesystems.colSlot')} active={devSortKey === 'slot'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('slot')} />{/if}
+									{#if colOn('uuid')}<SortTh label={i18n.t('filesystems.colUuid')} active={devSortKey === 'uuid'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('uuid')} />{/if}
+									{#if colOn('size')}<SortTh label={i18n.t('filesystems.colSize')} active={devSortKey === 'size'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('size')} />{/if}
+									{#if colOn('type')}<SortTh label={i18n.t('filesystems.colType')} active={devSortKey === 'type'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('type')} />{/if}
+									{#if colOn('rotational')}<SortTh label={i18n.t('filesystems.colRotational')} active={devSortKey === 'rotational'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('rotational')} />{/if}
+									{#if colOn('model')}<SortTh label={i18n.t('filesystems.colModel')} active={devSortKey === 'model'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('model')} />{/if}
+									{#if colOn('serial')}<SortTh label={i18n.t('filesystems.colSerial')} active={devSortKey === 'serial'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('serial')} />{/if}
+									{#if colOn('clean')}<SortTh label={i18n.t('filesystems.colClean')} active={devSortKey === 'clean'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('clean')} />{/if}
+									{#if colOn('read_err')}<SortTh label={i18n.t('filesystems.colReadErr')} active={devSortKey === 'read_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('read_err')} />{/if}
+									{#if colOn('write_err')}<SortTh label={i18n.t('filesystems.colWriteErr')} active={devSortKey === 'write_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('write_err')} />{/if}
+									{#if colOn('csum_err')}<SortTh label={i18n.t('filesystems.colCsumErr')} active={devSortKey === 'csum_err'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('csum_err')} />{/if}
+									{#if colOn('data_allowed')}<SortTh label={i18n.t('filesystems.colDataAllowedTitle')} active={devSortKey === 'data_allowed'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('data_allowed')} />{/if}
+									{#if colOn('has_data')}<SortTh label={i18n.t('filesystems.colHasDataTitle')} active={devSortKey === 'has_data'} dir={devSortDir} thClass="p-2" onclick={() => toggleDevSort('has_data')} />{/if}
+									<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('filesystems.colActions')}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -2719,7 +2779,7 @@
 											<button
 												class="group inline-flex items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary {dev.label ? '' : 'text-muted-foreground'} {fs.mounted ? 'cursor-text' : 'cursor-default'}"
 												onclick={() => { if (fs.mounted && !dev.missing) startEditLabel(fs.name, dev); }}
-												title={fs.mounted ? 'Click to edit label' : ''}
+												title={fs.mounted ? i18n.t('filesystems.editLabelTitle') : ''}
 											>
 												<span>{dev.label ?? '—'}</span>
 												{#if fs.mounted}
@@ -2730,7 +2790,7 @@
 									</td>
 										<td class="p-2">
 											{#if dev.missing}
-												<span class="rounded bg-red-950 px-2 py-0.5 text-xs font-semibold text-red-400" title="Member device is gone — force-remove it from the pool">missing</span>
+												<span class="rounded bg-red-950 px-2 py-0.5 text-xs font-semibold text-red-400" title={i18n.t('filesystems.missingTitle')}>{i18n.t('filesystems.missing')}</span>
 											{:else if dev.state !== null}
 												{@const ds = devDisplayState(dev)}
 												<span class="rounded px-2 py-0.5 text-xs font-semibold {stateColor(ds)}">
@@ -2761,9 +2821,9 @@
 												{#if dev.rotational == null}
 													<span class="text-muted-foreground">—</span>
 												{:else if mismatch}
-													<span class="text-amber-500" title="bcachefs has this device marked rotational, but the hardware is solid-state — likely a mis-latched superblock flag (bcachefs-tools #594).">yes ⚠</span>
+													<span class="text-amber-500" title={i18n.t('filesystems.hwMismatchTitle')}>{i18n.t('filesystems.rotationalYesWarn')}</span>
 												{:else}
-													<span class="text-muted-foreground">{dev.rotational ? 'yes' : 'no'}</span>
+													<span class="text-muted-foreground">{dev.rotational ? i18n.t('filesystems.rotationalYes') : i18n.t('filesystems.rotationalNo')}</span>
 												{/if}
 											</td>
 										{/if}
@@ -2781,9 +2841,9 @@
 												{#if errTotal === null}
 													<span class="text-muted-foreground">—</span>
 												{:else if errTotal === 0}
-													<span class="text-green-500" title="No read/write/checksum errors since creation">✓</span>
+													<span class="text-green-500" title={i18n.t('filesystems.cleanTitle')}>✓</span>
 												{:else}
-													<span class="text-red-500" title="read {dev.read_errors ?? 0}, write {dev.write_errors ?? 0}, checksum {dev.checksum_errors ?? 0}">{errTotal} ✗</span>
+													<span class="text-red-500" title={i18n.t('filesystems.errBreakdownTitle', { read: dev.read_errors ?? 0, write: dev.write_errors ?? 0, csum: dev.checksum_errors ?? 0 })}>{errTotal} ✗</span>
 												{/if}
 											</td>
 										{/if}
@@ -2808,31 +2868,31 @@
 												{@const reattach = reattachPath(fs, dev)}
 												{@const busy = !!busyDevices[dev.path] || (reattach != null && !!busyDevices[reattach])}
 												{#if reattach}
-													<Button size="xs" disabled={busy} onclick={() => onlineDevice(fs.name, reattach)} title="Re-attach {reattach} to this pool with its data intact">Bring online</Button>
+													<Button size="xs" disabled={busy} onclick={() => onlineDevice(fs.name, reattach)} title={i18n.t('filesystems.reattachTitle', { path: reattach })}>{i18n.t('filesystems.bringOnline')}</Button>
 												{:else}
-													<span class="text-xs italic text-muted-foreground" title="The disk for this member slot is not currently detected. Reconnect it — it may reappear under a different name, in which case Bring online and Add Device will offer to re-attach it.">disk not detected</span>
+													<span class="text-xs italic text-muted-foreground" title={i18n.t('filesystems.diskNotDetectedTitle')}>{i18n.t('filesystems.diskNotDetected')}</span>
 												{/if}
 												{#if runningRemoval(fs.name, String(dev.member_index))}
-													<span class="text-xs text-muted-foreground">Removing…</span>
+													<span class="text-xs text-muted-foreground">{i18n.t('filesystems.removing')}</span>
 												{:else}
-													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeMissingDevice(fs.name, dev)}>Remove (force)</Button>
+													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeMissingDevice(fs.name, dev)}>{i18n.t('filesystems.removeForce')}</Button>
 												{/if}
 											{:else if fs.mounted}
 												{@const ds = devDisplayState(dev)}
 												{@const busy = !!busyDevices[dev.path]}
 												{#if runningRemoval(fs.name, dev.path)}
-													<span class="text-xs text-muted-foreground">Removing…</span>
+													<span class="text-xs text-muted-foreground">{i18n.t('filesystems.removing')}</span>
 												{:else if ds === 'evacuating'}
-													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeDevice(fs.name, dev.path)}>Remove</Button>
+													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeDevice(fs.name, dev.path)}>{i18n.t('filesystems.remove')}</Button>
 												{:else}
 													{#if ds === 'rw'}
-														<Button variant="secondary" size="xs" disabled={busy} onclick={() => setDeviceState(fs.name, dev.path, 'ro')}>Set RO</Button>
-														<Button variant="secondary" size="xs" disabled={busy} onclick={() => offlineDevice(fs.name, dev.path)}>Offline</Button>
+														<Button variant="secondary" size="xs" disabled={busy} onclick={() => setDeviceState(fs.name, dev.path, 'ro')}>{i18n.t('filesystems.setRo')}</Button>
+														<Button variant="secondary" size="xs" disabled={busy} onclick={() => offlineDevice(fs.name, dev.path)}>{i18n.t('filesystems.offline')}</Button>
 													{:else if ds === 'ro'}
-														<Button variant="secondary" size="xs" disabled={busy} onclick={() => setDeviceState(fs.name, dev.path, 'rw')}>Set RW</Button>
+														<Button variant="secondary" size="xs" disabled={busy} onclick={() => setDeviceState(fs.name, dev.path, 'rw')}>{i18n.t('filesystems.setRw')}</Button>
 													{/if}
-													<Button variant="secondary" size="xs" disabled={busy} onclick={() => evacuateDevice(fs.name, dev.path)}>Evacuate</Button>
-													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeDevice(fs.name, dev.path)}>Remove</Button>
+													<Button variant="secondary" size="xs" disabled={busy} onclick={() => evacuateDevice(fs.name, dev.path)}>{i18n.t('filesystems.evacuate')}</Button>
+													<Button variant="destructive" size="xs" disabled={busy} onclick={() => removeDevice(fs.name, dev.path)}>{i18n.t('filesystems.remove')}</Button>
 												{/if}
 											{/if}
 											</div>
@@ -2847,8 +2907,10 @@
 								<div class="min-w-0">
 									<div class="font-medium">
 										{job.state === 'refused'
-											? job.forced ? `bcachefs refused to force-remove ${job.target} too` : `bcachefs refused to remove ${job.target}`
-											: `Removing ${job.target} failed`}
+											? job.forced
+												? i18n.t('filesystems.refusedForceRemove', { target: job.target })
+												: i18n.t('filesystems.refusedRemove', { target: job.target })
+											: i18n.t('filesystems.removeFailed', { target: job.target })}
 									</div>
 									{#if job.error}
 										<pre class="mt-1 whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">{job.error}</pre>
@@ -2856,9 +2918,9 @@
 								</div>
 								<div class="flex shrink-0 gap-1.5">
 									{#if job.state === 'refused' && !job.forced && fs.devices.some((d) => d.path === job.target && !d.missing)}
-										<Button variant="destructive" size="xs" disabled={!!busyDevices[job.target]} onclick={() => forceRemoveDevice(fs.name, job)}>Force remove</Button>
+										<Button variant="destructive" size="xs" disabled={!!busyDevices[job.target]} onclick={() => forceRemoveDevice(fs.name, job)}>{i18n.t('filesystems.forceRemove')}</Button>
 									{/if}
-									<Button variant="secondary" size="xs" onclick={() => (dismissedRemovals[job.id] = true)}>Dismiss</Button>
+									<Button variant="secondary" size="xs" onclick={() => (dismissedRemovals[job.id] = true)}>{i18n.t('common.dismiss')}</Button>
 								</div>
 							</div>
 						{/each}
@@ -2867,14 +2929,14 @@
 							{#if addDeviceFs === fs.name}
 								<div class="mt-3 rounded-lg bg-secondary p-3">
 									<div class="mb-2 flex items-center justify-between">
-										<Label>Add Device</Label>
+										<Label>{i18n.t('filesystems.addDevice')}</Label>
 										<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
 											<input type="checkbox" bind:checked={showAddPartitions} class="h-3.5 w-3.5" />
-											Show partitions
+											{i18n.t('filesystems.showPartitions')}
 										</label>
 									</div>
 									{#if availableDevicesForAdd().length === 0}
-										<p class="text-sm text-muted-foreground">No available devices. Wipe or prepare them in <Button size="xs" onclick={() => goto('/disks')}>Disks</Button></p>
+										<p class="text-sm text-muted-foreground">{i18n.t('filesystems.noDevicesWipeBefore')}<Button size="xs" onclick={() => goto('/disks')}>{i18n.t('nav.disks')}</Button></p>
 									{:else}
 										{#each availableDevicesForAdd() as dev}
 											{@const smart = smartFor(dev.path)}
@@ -2887,29 +2949,29 @@
 														<span class="font-mono">{dev.path}</span>
 														<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 														<span class="rounded bg-secondary px-1 py-0.5 text-[10px] uppercase text-muted-foreground">{dev.device_class}</span>
-														{#if dev.dev_type === 'part'}<span class="rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">part</span>{/if}
+														{#if dev.dev_type === 'part'}<span class="rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">{i18n.t('filesystems.part')}</span>{/if}
 														{#if kind === 'offline_member'}
-															<span class="rounded bg-sky-950 px-1.5 py-0.5 text-[10px] text-sky-400" title="This disk's superblock belongs to this filesystem and a member slot is offline — bring it back online with its data intact. Do not wipe it.">offline member of this pool</span>
+															<span class="rounded bg-sky-950 px-1.5 py-0.5 text-[10px] text-sky-400" title={i18n.t('filesystems.offlineMemberTitle')}>{i18n.t('filesystems.offlineMember')}</span>
 														{:else if kind === 'former_member'}
-															<span class="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] text-amber-400" title="This disk used to belong to this filesystem but its member slot was removed (data evacuated). Wipe it in Disks before re-adding it as a new device.">former member of this pool · wipe to re-add</span>
+															<span class="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] text-amber-400" title={i18n.t('filesystems.formerMemberTitle')}>{i18n.t('filesystems.formerMember')}</span>
 														{:else if dev.fs_type}
-															<span class="rounded bg-amber-950 px-1 py-0.5 text-[10px] text-amber-400" title="Already has a filesystem — wipe it in Disks first">{dev.fs_type}</span>
+															<span class="rounded bg-amber-950 px-1 py-0.5 text-[10px] text-amber-400" title={i18n.t('filesystems.hasFilesystemTitle')}>{dev.fs_type}</span>
 														{/if}
 													</span>
 													<span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.7rem] text-muted-foreground">
 														{#if dev.model}<span class="font-mono">{dev.model}</span>{/if}
 														{#if dev.serial}<span class="font-mono">SN {dev.serial}</span>{/if}
 														{#if smart}
-															<span class="font-medium {smart.health_passed ? 'text-green-500' : 'text-red-500'}" title="SMART overall health">SMART {smart.health_passed ? 'OK' : smart.smart_status}</span>
-															{#if smart.power_on_hours != null}<span title="Power-on hours">· {smart.power_on_hours.toLocaleString()}h</span>{/if}
-															{#if smart.temperature_c != null}<span title="Temperature">· {smart.temperature_c}°C</span>{/if}
+															<span class="font-medium {smart.health_passed ? 'text-green-500' : 'text-red-500'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
+															{#if smart.power_on_hours != null}<span title={i18n.t('filesystems.powerOnHoursTitle')}>{i18n.t('filesystems.powerOnHoursValue', { n: smart.power_on_hours.toLocaleString() })}</span>{/if}
+															{#if smart.temperature_c != null}<span title={i18n.t('filesystems.temperatureTitle')}>{i18n.t('filesystems.temperatureValue', { temp: smart.temperature_c })}</span>{/if}
 														{:else}
-															<span class="italic" title="No SMART data — virtual disk, USB bridge, or SMART service off">no SMART</span>
+															<span class="italic" title={i18n.t('filesystems.noSmartTitle')}>{i18n.t('filesystems.noSmart')}</span>
 														{/if}
 													</span>
 												</span>
 												{#if kind === 'offline_member'}
-													<Button size="xs" class="shrink-0" disabled={!!busyDevices[dev.path]} onclick={() => onlineDevice(fs.name, dev.path)}>Bring online</Button>
+													<Button size="xs" class="shrink-0" disabled={!!busyDevices[dev.path]} onclick={() => onlineDevice(fs.name, dev.path)}>{i18n.t('filesystems.bringOnline')}</Button>
 												{/if}
 											</label>
 										{/each}
@@ -2917,32 +2979,32 @@
 									{#if addDevicePath}
 										<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
 											<div>
-												<Label for="add-dev-label">Label (optional)</Label>
-												<Input id="add-dev-label" bind:value={addDeviceLabel} placeholder="e.g. ssd.fast" class="mt-1" />
-												<p class="mt-1 text-[0.65rem] text-muted-foreground">Tiering group — point Data Targets at it in Options.</p>
+												<Label for="add-dev-label">{i18n.t('filesystems.labelOptional')}</Label>
+												<Input id="add-dev-label" bind:value={addDeviceLabel} placeholder={i18n.t('filesystems.labelExamplePlaceholder')} class="mt-1" />
+												<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.labelTieringNote')}</p>
 											</div>
 											<div>
-												<Label for="add-dev-durability">Durability</Label>
+												<Label for="add-dev-durability">{i18n.t('filesystems.durability')}</Label>
 												<select id="add-dev-durability" bind:value={addDeviceDurability} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm">
-													<option value="1">Normal (1) — counts as one replica</option>
-													<option value="0">Cache (0) — no replica, evictable</option>
-													<option value="2">Hardware RAID (2) — counts as two</option>
+													<option value="1">{i18n.t('filesystems.durabilityNormal')}</option>
+													<option value="0">{i18n.t('filesystems.durabilityCache')}</option>
+													<option value="2">{i18n.t('filesystems.durabilityRaid')}</option>
 												</select>
-												<p class="mt-1 text-[0.65rem] text-muted-foreground">How many replicas a copy here counts for.</p>
+												<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.durabilityNote')}</p>
 											</div>
 										</div>
 									{/if}
 									<div class="mt-2 flex items-center gap-2">
-										<Button size="xs" onclick={() => addDevice(fs.name)} disabled={!addDevicePath || !!busyDevices[addDevicePath]}>Add</Button>
-										<Button variant="secondary" size="xs" onclick={() => { addDeviceFs = null; addDevicePath = ''; addDeviceLabel = ''; }}>Cancel</Button>
+										<Button size="xs" onclick={() => addDevice(fs.name)} disabled={!addDevicePath || !!busyDevices[addDevicePath]}>{i18n.t('filesystems.add')}</Button>
+										<Button variant="secondary" size="xs" onclick={() => { addDeviceFs = null; addDevicePath = ''; addDeviceLabel = ''; }}>{i18n.t('common.cancel')}</Button>
 										{#if availableDevicesForAdd().length > 0}
-											<span class="ml-auto text-xs text-muted-foreground">Need to wipe a disk first?</span>
-											<Button size="xs" variant="secondary" onclick={() => goto('/disks')}>Disks</Button>
+											<span class="ml-auto text-xs text-muted-foreground">{i18n.t('filesystems.needWipeFirst')}</span>
+											<Button size="xs" variant="secondary" onclick={() => goto('/disks')}>{i18n.t('nav.disks')}</Button>
 										{/if}
 									</div>
 								</div>
 							{:else}
-								<Button variant="secondary" size="xs" class="mt-3" onclick={() => addDeviceFs = fs.name}>+ Add Device</Button>
+								<Button variant="secondary" size="xs" class="mt-3" onclick={() => addDeviceFs = fs.name}>{i18n.t('filesystems.addDeviceAction')}</Button>
 							{/if}
 						{/if}
 					</div>

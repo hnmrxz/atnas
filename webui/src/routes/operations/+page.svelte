@@ -15,6 +15,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { RefreshCw } from '@lucide/svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let operations: Operation[] = $state([]);
 	let loading = $state(true);
@@ -77,7 +78,14 @@
 
 	function kindLabel(kind: string): string {
 		return (
-			{ scrub: 'Scrub', evacuate: 'Evacuate', remove: 'Remove', reconcile: 'Reconcile', copygc: 'Copygc', copy: 'File copy' }[kind] ??
+			{
+			scrub: i18n.t('operations.kindScrub'),
+			evacuate: i18n.t('operations.kindEvacuate'),
+			remove: i18n.t('operations.kindRemove'),
+			reconcile: i18n.t('operations.kindReconcile'),
+			copygc: i18n.t('operations.kindCopygc'),
+			copy: i18n.t('operations.kindCopy')
+		}[kind] ??
 			kind
 		);
 	}
@@ -93,18 +101,33 @@
 		);
 	}
 
+	function stateLabel(state: string): string {
+		const keys: Record<string, string> = {
+			running: 'operations.stateRunning',
+			active: 'operations.stateActive',
+			idle: 'operations.stateIdle',
+			paused: 'operations.statePaused'
+		};
+		return keys[state] ? i18n.t(keys[state]) : state;
+	}
+
 	async function act(op: Operation) {
 		const key = opKey(op);
 		if (op.control === 'cancel') {
-			const what =
+			const title =
 				op.kind === 'scrub'
-					? `the scrub on ${op.fs}`
-					: `${op.kind === 'remove' ? 'removal' : 'evacuation'} of ${op.target} on ${op.fs}`;
+					? i18n.t('operations.confirmCancelScrub', { fs: op.fs })
+					: i18n.t(
+							op.kind === 'remove'
+								? 'operations.confirmCancelRemove'
+								: 'operations.confirmCancelEvacuate',
+							{ target: String(op.target ?? ''), fs: op.fs }
+						);
 			const body =
 				op.kind === 'scrub'
-					? 'The scrub stops where it is; already-checked data stays verified. You can start a fresh scrub later.'
-					: 'The device stops draining, stays in the pool and returns to read-write. Data already moved off stays moved; the device keeps what is left.';
-			if (!(await confirm(`Cancel ${what}?`, body))) return;
+					? i18n.t('operations.cancelScrubBody')
+					: i18n.t('operations.cancelDeviceBody');
+			if (!(await confirm(title, body))) return;
 		}
 
 		busy = key;
@@ -131,15 +154,15 @@
 
 		const verb =
 			op.control === 'start'
-				? 'started'
+				? i18n.t('operations.verbStarted')
 				: op.control === 'cancel'
-					? 'cancelled'
+					? i18n.t('operations.verbCancelled')
 					: op.control === 'resume'
-						? 'resumed'
-						: 'paused';
+						? i18n.t('operations.verbResumed')
+						: i18n.t('operations.verbPaused');
 		const ok = await withToast(
 			() => client.call(method, params),
-			`${kindLabel(op.kind)} on ${op.fs} ${verb}`
+			i18n.t('operations.toastResult', { kind: kindLabel(op.kind), fs: op.fs, verb })
 		);
 		if (ok !== undefined) await load();
 		busy = null;
@@ -147,7 +170,12 @@
 
 	function actionLabel(op: Operation): string {
 		return (
-			{ start: 'Start', cancel: 'Cancel', pause: 'Pause', resume: 'Resume' }[op.control] ?? ''
+			{
+				start: i18n.t('operations.actionStart'),
+				cancel: i18n.t('operations.actionCancel'),
+				pause: i18n.t('operations.actionPause'),
+				resume: i18n.t('operations.actionResume')
+			}[op.control] ?? ''
 		);
 	}
 
@@ -181,7 +209,7 @@
 				name: op.fs,
 				schedule,
 			}),
-			`Scrub schedule on ${op.fs} updated`
+			i18n.t('operations.scheduleUpdated', { fs: op.fs })
 		);
 		savingSchedule = false;
 		if (updated === undefined) return;
@@ -192,8 +220,7 @@
 
 <div class="mx-auto max-w-4xl p-4 sm:p-6">
 	<p class="mb-6 flex items-center gap-2 text-muted-foreground">
-		<span>Live array operations across your pools — start or cancel a scrub, pause or resume
-		background reconcile and copy-GC, and watch evacuations in progress.</span>
+		<span>{i18n.t('operations.subtitle')}</span>
 		{#if loading}
 			<RefreshCw class="h-4 w-4 animate-spin text-muted-foreground" />
 		{/if}
@@ -202,15 +229,14 @@
 	{#if !loading && operations.length === 0 && loadError}
 		<Card>
 			<CardContent class="flex flex-col items-center py-10 text-center text-muted-foreground" role="status">
-				Couldn't load operations ({loadError}). The system may be busy.
-				<Button size="sm" class="mt-2" onclick={() => void load()}>Retry</Button>
+				{i18n.t('operations.loadError', { error: loadError ?? '' })}
+				<Button size="sm" class="mt-2" onclick={() => void load()}>{i18n.t('common.retry')}</Button>
 			</CardContent>
 		</Card>
 	{:else if !loading && operations.length === 0}
 		<Card>
 			<CardContent class="py-10 text-center text-muted-foreground">
-				Nothing running. Scrubs and evacuations appear here while in progress; reconcile and
-				copy-GC appear when a pool exposes them.
+				{i18n.t('operations.empty')}
 			</CardContent>
 		</Card>
 	{:else}
@@ -234,11 +260,11 @@
 										? new Date(op.last_run_at * 1000).toLocaleString()
 										: undefined}
 								>{operationDetail(op)}</div>
-								<div class="text-xs {stateClass(op.state)}">{op.state}</div>
+								<div class="text-xs {stateClass(op.state)}">{stateLabel(op.state)}</div>
 								{#if op.kind === 'scrub'}
 									{#if op.schedule_error}
 										<div class="mt-1 break-words text-xs text-red-400" role="status">
-											{op.schedule ? 'Invalid schedule' : 'Schedule unavailable'}: {op.schedule_error}
+											{op.schedule ? i18n.t('operations.invalidSchedule') : i18n.t('operations.scheduleUnavailable')}: {op.schedule_error}
 										</div>
 									{:else}
 										<div class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
@@ -246,7 +272,7 @@
 												{scrubScheduleSummary(op.schedule)}
 											</span>
 											{#if op.next_run_at}
-												<span>Next cron: {formatUtcTimestamp(op.next_run_at)}</span>
+												<span>{i18n.t('operations.nextCron', { when: formatUtcTimestamp(op.next_run_at) })}</span>
 											{/if}
 										</div>
 									{/if}
@@ -266,12 +292,12 @@
 										variant="ghost-border"
 										size="xs"
 										disabled={hasVisibleScheduleEditor || savingSchedule}
-										aria-label={`Schedule scrub for ${op.fs}`}
+										aria-label={i18n.t('operations.scheduleAria', { fs: op.fs })}
 										aria-expanded={editingSchedule === opKey(op)}
 										aria-controls={editingSchedule === opKey(op) ? scheduleEditorId(op) : undefined}
 										onclick={(event) => openScheduleEditor(op, event.currentTarget)}
 									>
-										Schedule
+																				{i18n.t('operations.schedule')}
 									</Button>
 								{/if}
 								{#if op.control !== 'none'}
@@ -291,23 +317,23 @@
 							<div id={scheduleEditorId(op)} class="mt-3 border-t border-border pt-3">
 								<div class="grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
 									<label class="text-xs font-medium">
-										Schedule
+										{i18n.t('operations.schedule')}
 										<select
 											bind:this={scheduleSelect}
 											bind:value={schedulePreset}
 											disabled={savingSchedule}
 											class="mt-1 h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
 										>
-											<option value="manual">Manual only</option>
-											<option value="daily">Daily (02:00 UTC)</option>
-											<option value="weekly">Weekly (Sun 02:00 UTC)</option>
-											<option value="monthly">Monthly (day 1, 02:00 UTC)</option>
-											<option value="custom">Custom</option>
+											<option value="manual">{i18n.t('operations.manualOnly')}</option>
+											<option value="daily">{i18n.t('operations.daily')}</option>
+											<option value="weekly">{i18n.t('operations.weekly')}</option>
+											<option value="monthly">{i18n.t('operations.monthly')}</option>
+											<option value="custom">{i18n.t('operations.custom')}</option>
 										</select>
 									</label>
 									{#if schedulePreset === 'custom'}
 										<label class="text-xs font-medium">
-											Cron expression
+											{i18n.t('operations.cronExpression')}
 											<input
 												type="text"
 												bind:value={customSchedule}
@@ -321,18 +347,18 @@
 												placeholder="0 2 * * *"
 												class="mt-1 h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-sm"
 											/>
-											<span id={`${scheduleEditorId(op)}-custom-help`} class="mt-1 block font-normal text-muted-foreground">Five-field POSIX cron, evaluated in UTC.</span>
+											<span id={`${scheduleEditorId(op)}-custom-help`} class="mt-1 block font-normal text-muted-foreground">{i18n.t('operations.cronHelp')}</span>
 											{#if customScheduleInvalid}
-												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-red-400" role="alert">Enter a cron expression or choose Manual only.</span>
+												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-red-400" role="alert">{i18n.t('operations.cronError')}</span>
 											{/if}
 										</label>
 									{/if}
 								</div>
 								<div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-									<p class="text-xs text-muted-foreground">Changes affect future runs only; a running scrub continues.</p>
+									<p class="text-xs text-muted-foreground">{i18n.t('operations.scheduleNote')}</p>
 									<div class="flex justify-end gap-2">
-										<Button variant="secondary" size="xs" disabled={savingSchedule} onclick={closeScheduleEditor}>Cancel</Button>
-										<Button size="xs" disabled={savingSchedule || customScheduleInvalid} onclick={() => saveSchedule(op)}>{savingSchedule ? 'Saving...' : 'Save'}</Button>
+										<Button variant="secondary" size="xs" disabled={savingSchedule} onclick={closeScheduleEditor}>{i18n.t('common.cancel')}</Button>
+										<Button size="xs" disabled={savingSchedule || customScheduleInvalid} onclick={() => saveSchedule(op)}>{savingSchedule ? i18n.t('operations.saving') : i18n.t('common.save')}</Button>
 									</div>
 								</div>
 							</div>

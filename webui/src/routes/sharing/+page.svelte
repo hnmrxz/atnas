@@ -52,6 +52,7 @@
 		nvmeLoadBaseNqn,
 	} from '$lib/sharing/nvmeof.svelte';
 	import { domainRefresh } from '$lib/domain.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	// Guest shares are public web links (managed in their own panel), a peer
 	// of the network protocols but with no create-wizard / protocol service.
@@ -123,7 +124,7 @@
 		try {
 			await withToast(
 				() => client.call('subvolume.create', params),
-				'Subvolume created'
+				i18n.t('sharing.subvolumeCreated')
 			);
 			await loadShareSubvolumes();
 			// Auto-select the newly created subvolume
@@ -199,7 +200,7 @@
 				path: sv.path,
 				clients: [{ host: shareNfsHost || '*', options: shareNfsOptions }],
 			}),
-			'NFS share created',
+			i18n.t('sharing.nfsShareCreated'),
 		),
 		smb: (sv) => withToast(
 			() => client.call('share.smb.create', {
@@ -211,14 +212,14 @@
 				time_machine: shareSmbTimeMachine,
 				time_machine_max_size_gib: shareSmbTmMaxSize ?? undefined,
 			}),
-			'SMB share created',
+			i18n.t('sharing.smbShareCreated'),
 		),
 		iscsi: (sv) => withToast(
 			() => client.call('share.iscsi.create', {
 				name: shareIscsiName || sv.name,
 				device_path: sv.block_device,
 			}),
-			'iSCSI target created',
+			i18n.t('sharing.iscsiTargetCreated'),
 		),
 		nvmeof: (sv) => withToast(
 			() => client.call('share.nvmeof.create', {
@@ -227,7 +228,7 @@
 				addr: shareNvmeofAddr,
 				port: parseInt(shareNvmeofPort) || 4420,
 			}),
-			'NVMe-oF subsystem created',
+			i18n.t('sharing.nvmeofSubsystemCreated'),
 		),
 	};
 
@@ -242,13 +243,14 @@
 	}
 
 	// ── Tab state ────────────────────────────────────────
-	const TABS: { key: Tab; label: string; hash: string }[] = [
+	// Labels run through i18n, so the derived re-evaluates on a locale switch.
+	const TABS: { key: Tab; label: string; hash: string }[] = $derived([
 		{ key: 'smb',    label: 'SMB',          hash: '#smb' },
 		{ key: 'nfs',    label: 'NFS',          hash: '#nfs' },
 		{ key: 'iscsi',  label: 'iSCSI',        hash: '#iscsi' },
 		{ key: 'nvmeof', label: 'NVMe-oF',      hash: '#nvmeof' },
-		{ key: 'guest',  label: 'Guest Shares', hash: '#guest' },
-	];
+		{ key: 'guest',  label: i18n.t('sharing.guestShares'), hash: '#guest' },
+	]);
 
 	function tabFromHash(): Tab {
 		if (typeof window === 'undefined') return 'smb';
@@ -305,7 +307,7 @@
 		const action = currentlyEnabled ? 'disable' : 'enable';
 		await withToast(
 			() => client.call(`service.protocol.${action}`, { name }),
-			`${name} ${action}d`
+			i18n.t(action === 'enable' ? 'sharing.protocolEnabled' : 'sharing.protocolDisabled', { name })
 		);
 	}
 
@@ -362,7 +364,7 @@
 	<Card class="mb-6 max-w-2xl">
 		<CardContent class="pt-6">
 			<div class="mb-6 flex items-center gap-0">
-				{#each [['1', 'Protocol'], ['2', 'Source'], ['3', 'Access'], ['4', 'Review']] as [num, label], i}
+				{#each [['1', 'sharing.wizardStep.protocol'], ['2', 'sharing.wizardStep.source'], ['3', 'sharing.wizardStep.access'], ['4', 'sharing.wizardStep.review']] as [num, labelKey], i}
 					<div class="flex items-center">
 						<div class="flex items-center gap-2">
 							<div class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold
@@ -371,7 +373,7 @@
 								 'bg-secondary text-muted-foreground'}">
 								{num}
 							</div>
-							<span class="text-xs {shareWizardStep === i + 1 ? 'text-foreground font-medium' : 'text-muted-foreground'}">{label}</span>
+							<span class="text-xs {shareWizardStep === i + 1 ? 'text-foreground font-medium' : 'text-muted-foreground'}">{i18n.t(labelKey)}</span>
 						</div>
 						{#if i < 3}
 							<div class="mx-3 h-px w-8 bg-border"></div>
@@ -384,36 +386,36 @@
 			{#if shareWizardStep === 1}
 			{@const selectedProto = ({ nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol })[shareProtocol]}
 			<div class="mb-4">
-				<Label>Protocol</Label>
+				<Label>{i18n.t('sharing.protocol')}</Label>
 				<select bind:value={shareProtocol} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="smb">SMB — Windows/Samba File Sharing</option>
-					<option value="nfs">NFS — Network File System</option>
-					<option value="iscsi">iSCSI — Block Storage over TCP</option>
-					<option value="nvmeof">NVMe-oF — NVMe over Fabrics (TCP)</option>
+					<option value="smb">{i18n.t('sharing.proto.smb')}</option>
+					<option value="nfs">{i18n.t('sharing.proto.nfs')}</option>
+					<option value="iscsi">{i18n.t('sharing.proto.iscsi')}</option>
+					<option value="nvmeof">{i18n.t('sharing.proto.nvmeof')}</option>
 				</select>
 			</div>
 			{#if selectedProto && !selectedProto.enabled}
 				<div class="mb-4 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
 					<AlertTriangle size={16} class="shrink-0 text-amber-500" />
-					<span class="flex-1 text-sm">{selectedProto.display_name} service is not enabled.</span>
-					<Button size="xs" onclick={async () => { await toggleProtocol(shareProtocol === 'nvmeof' ? 'nvmeof' : shareProtocol, false); await ({ nfs: nfsLoadProtocol, smb: smbLoadProtocol, iscsi: iscsiLoadProtocol, nvmeof: nvmeLoadProtocol })[shareProtocol](); }} disabled={!canMutateShareProtocols} title={canMutateShareProtocols ? `Enable ${selectedProto.display_name}` : 'Unscoped operator access is required to enable this protocol'}>
-						Enable
+					<span class="flex-1 text-sm">{i18n.t('sharing.serviceNotEnabled', { name: selectedProto.display_name })}</span>
+					<Button size="xs" onclick={async () => { await toggleProtocol(shareProtocol === 'nvmeof' ? 'nvmeof' : shareProtocol, false); await ({ nfs: nfsLoadProtocol, smb: smbLoadProtocol, iscsi: iscsiLoadProtocol, nvmeof: nvmeLoadProtocol })[shareProtocol](); }} disabled={!canMutateShareProtocols} title={canMutateShareProtocols ? i18n.t('sharing.enableService', { name: selectedProto.display_name }) : i18n.t('sharing.enableNeedsUnscoped')}>
+						{i18n.t('sharing.enable')}
 					</Button>
 				</div>
 			{/if}
 			<div class="flex gap-2">
-				<Button size="sm" onclick={() => shareWizardStep = 2} disabled={selectedProto != null && !selectedProto.enabled}>Next: Source →</Button>
+				<Button size="sm" onclick={() => shareWizardStep = 2} disabled={selectedProto != null && !selectedProto.enabled}>{i18n.t('sharing.nextSource')}</Button>
 			</div>
 
 			<!-- Step 2: Source -->
 			{:else if shareWizardStep === 2}
 			<div class="mb-4">
-				<Label>{isBlock ? 'Subvolume' : 'Subvolume or folder'}</Label>
+				<Label>{i18n.t(isBlock ? 'sharing.subvolume' : 'sharing.subvolumeOrFolder')}</Label>
 				<div class="mt-1 flex gap-2">
 				<select bind:value={shareSubvolume} class="h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="">Select a subvolume...</option>
+					<option value="">{i18n.t('sharing.selectSubvolume')}</option>
 					{#if shareFolder}
-						<option value={shareFolder}>Folder: {shareFolder}</option>
+						<option value={shareFolder}>{i18n.t('sharing.folderOption', { path: shareFolder })}</option>
 					{/if}
 					{#each filteredShareSubvolumes as sv}
 						{#if isBlock}
@@ -425,27 +427,27 @@
 				</select>
 				{#if !isBlock}
 					<Button variant="secondary" size="sm" class="h-9" onclick={() => sharePickerOpen = true}>
-						<FolderOpen size={14} class="mr-1" /> Browse…
+						<FolderOpen size={14} class="mr-1" /> {i18n.t('sharing.browse')}
 					</Button>
 				{/if}
 				</div>
 				{#if !isBlock}
-					<p class="mt-1 text-xs text-muted-foreground">Share a whole subvolume, or browse to a folder inside one.</p>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('sharing.sourceHelp')}</p>
 				{/if}
 				{#if filteredShareSubvolumes.length === 0 && !showInlineCreate}
 					<p class="mt-1 text-xs text-muted-foreground">
-						No {isBlock ? 'block' : 'filesystem'} subvolumes available.
+						{i18n.t(isBlock ? 'sharing.noBlockSubvolumes' : 'sharing.noFilesystemSubvolumes')}
 					</p>
-					<Button size="sm" class="mt-2" onclick={() => { showInlineCreate = true; loadInlineFilesystems(); }}>Create Subvolume</Button>
+					<Button size="sm" class="mt-2" onclick={() => { showInlineCreate = true; loadInlineFilesystems(); }}>{i18n.t('sharing.createSubvolume')}</Button>
 				{:else if !showInlineCreate}
-					<Button size="sm" class="mt-2" onclick={() => { showInlineCreate = true; loadInlineFilesystems(); }}>Create Subvolume</Button>
+					<Button size="sm" class="mt-2" onclick={() => { showInlineCreate = true; loadInlineFilesystems(); }}>{i18n.t('sharing.createSubvolume')}</Button>
 				{/if}
 				{#if showInlineCreate}
 					<div class="mt-3 rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
-						<p class="text-xs font-medium">New {isBlock ? 'block' : 'filesystem'} subvolume</p>
+						<p class="text-xs font-medium">{i18n.t(isBlock ? 'sharing.newBlockSubvolume' : 'sharing.newFilesystemSubvolume')}</p>
 						{#if inlineSvFilesystems.length > 1}
 							<div>
-								<Label class="text-xs">Filesystem</Label>
+								<Label class="text-xs">{i18n.t('sharing.filesystem')}</Label>
 								<select bind:value={inlineSvFs} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
 									{#each inlineSvFilesystems as fs}
 										<option value={fs}>{fs}</option>
@@ -454,25 +456,25 @@
 							</div>
 						{/if}
 						<div>
-							<Label class="text-xs">Name</Label>
-							<Input bind:value={inlineSvName} placeholder="e.g. media" class="mt-1 h-8 text-sm" />
+							<Label class="text-xs">{i18n.t('sharing.name')}</Label>
+							<Input bind:value={inlineSvName} placeholder={i18n.t('sharing.namePlaceholder')} class="mt-1 h-8 text-sm" />
 						</div>
 						<div>
-							<Label class="text-xs">Quota (GiB) <span class="text-muted-foreground font-normal">{isBlock ? '— required for block' : '— optional'}</span></Label>
-							<Input bind:value={inlineSvQuota} type="number" placeholder="e.g. 100" class="mt-1 h-8 text-sm" />
+							<Label class="text-xs">{i18n.t('sharing.quotaGib')} <span class="text-muted-foreground font-normal">{i18n.t(isBlock ? 'sharing.quotaRequiredBlock' : 'sharing.quotaOptional')}</span></Label>
+							<Input bind:value={inlineSvQuota} type="number" placeholder={i18n.t('sharing.quotaPlaceholder')} class="mt-1 h-8 text-sm" />
 						</div>
 						<div class="flex gap-2">
 							<Button size="sm" onclick={inlineCreateSubvolume}
 								disabled={!inlineSvName || !inlineSvFs || inlineSvCreating || (isBlock && !inlineSvQuota)}>
-								{inlineSvCreating ? 'Creating...' : 'Create'}
+								{i18n.t(inlineSvCreating ? 'sharing.creating' : 'common.create')}
 							</Button>
-							<Button variant="secondary" size="sm" onclick={() => showInlineCreate = false}>Cancel</Button>
+							<Button variant="secondary" size="sm" onclick={() => showInlineCreate = false}>{i18n.t('common.cancel')}</Button>
 						</div>
 					</div>
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 1}>← Back</Button>
+				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 1}>← {i18n.t('common.back')}</Button>
 				<Button size="sm" onclick={() => {
 					// Auto-fill names from the subvolume or folder
 					const sv = shareSource();
@@ -485,7 +487,7 @@
 					if (shareProtocol === 'smb') {
 						smbEnsureSystemUsers();
 					}
-				}} disabled={!shareSubvolume}>Next: Access →</Button>
+				}} disabled={!shareSubvolume}>{i18n.t('sharing.nextAccess')}</Button>
 			</div>
 
 			<!-- Step 3: Access (protocol-specific) -->
@@ -513,17 +515,17 @@
 				/>
 			{/if}
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 2}>← Back</Button>
-				<Button size="sm" onclick={() => shareWizardStep = 4}>Next: Review →</Button>
+				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 2}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={() => shareWizardStep = 4}>{i18n.t('sharing.nextReview')}</Button>
 			</div>
 
 			<!-- Step 4: Review -->
 			{:else if shareWizardStep === 4}
 			{@const sv = shareSubvolumes.find(s => s.path === shareSubvolume || s.block_device === shareSubvolume)}
 			<div class="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-				<span class="text-muted-foreground">Protocol</span>
+				<span class="text-muted-foreground">{i18n.t('sharing.protocol')}</span>
 				<span class="uppercase">{shareProtocol}</span>
-				<span class="text-muted-foreground">Source</span>
+				<span class="text-muted-foreground">{i18n.t('sharing.source')}</span>
 				<span class="font-mono text-xs">{sv ? `${sv.filesystem}/${sv.name}` : shareSubvolume}</span>
 				{#if shareProtocol === 'nfs'}
 					<NfsWizardReview host={shareNfsHost} options={shareNfsOptions} />
@@ -550,8 +552,8 @@
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 3}>← Back</Button>
-				<Button size="sm" onclick={createShare}>Create Share</Button>
+				<Button variant="secondary" size="sm" onclick={() => shareWizardStep = 3}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={createShare}>{i18n.t('sharing.createShare')}</Button>
 			</div>
 			{/if}
 		</CardContent>
@@ -585,7 +587,7 @@
 {#if activeTab !== 'guest'}
 	<div class="mb-4">
 		<Button size="sm" onclick={() => shareWizardStep === 0 ? openShareWizard() : (shareWizardStep = 0)}>
-			{shareWizardStep !== 0 ? 'Cancel' : 'Create Share'}
+			{shareWizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('sharing.createShare')}
 		</Button>
 	</div>
 {/if}
@@ -627,21 +629,21 @@
 		<div class="flex items-center gap-3">
 			<div class="flex-1">
 				<div class="flex items-center gap-2">
-					<span class="text-sm font-semibold">RDMA transports</span>
+					<span class="text-sm font-semibold">{i18n.t('sharing.rdmaTransports')}</span>
 					{#each rdma.status.devices as d (d.name)}
 						<Badge variant="outline" class="text-[0.65rem]">{d.name} · {d.link_layer}{d.netdevs.length ? ` · ${d.netdevs.join(', ')}` : ''}</Badge>
 					{/each}
 					{#if rdma.status.enabled && rdma.status.nfs_rdma_active}
-						<Badge variant="secondary" class="text-[0.65rem]">NFS listener active</Badge>
+						<Badge variant="secondary" class="text-[0.65rem]">{i18n.t('sharing.nfsListenerActive')}</Badge>
 					{/if}
 				</div>
 				<p class="mt-1 text-xs text-muted-foreground">
 					{#if !rdma.status.capable}
 						{rdma.status.blocker}
 					{:else if rdma.status.enabled}
-						iSER portals, NFS-over-RDMA (mount with <code class="font-mono">-o rdma,port=20049,vers=4.2</code>) and NVMe-oF RDMA ports are available.
+						{i18n.t('sharing.rdmaEnabledPrefix')} <code class="font-mono">-o rdma,port=20049,vers=4.2</code>{i18n.t('sharing.rdmaEnabledSuffix')}
 					{:else}
-						RDMA-capable hardware detected. Enable to offer iSER, NFS-over-RDMA and NVMe-oF RDMA transports on this box.
+						{i18n.t('sharing.rdmaCapableHelp')}
 					{/if}
 				</p>
 			</div>
@@ -651,7 +653,7 @@
 				disabled={!rdma.status.capable}
 				onclick={() => rdmaSet(!rdma.status!.enabled)}
 			>
-				{rdma.status.enabled ? 'Disable' : 'Enable'}
+				{i18n.t(rdma.status.enabled ? 'sharing.disable' : 'sharing.enable')}
 			</Button>
 		</div>
 	</div>
@@ -660,7 +662,7 @@
 <PathPicker
 	open={sharePickerOpen}
 	initialPath={shareSubvolume}
-	title="Pick a folder to share"
+	title={i18n.t('sharing.pickFolderTitle')}
 	onPick={(path) => {
 		shareSubvolume = path;
 		sharePickerOpen = false;
