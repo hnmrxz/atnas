@@ -227,49 +227,49 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.info",
-                    desc: "Return hostname, OS version, uptime, bcachefs-tools version info.",
+                    desc: "Return hostname, OS version, uptime, bcachefs-tools version info. Available to filesystem-scoped sessions; the payload identifies the host, not the caller's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<SystemInfo>(generator)),
                 },
                 Method {
                     name: "system.health",
-                    desc: "Return health status of all systemd services.",
+                    desc: "Return health status of all systemd services. Available to filesystem-scoped sessions; this covers every unit on the host, not the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<SystemHealth>(generator)),
                 },
                 Method {
                     name: "system.status",
-                    desc: "Aggregated system status for the sidebar band (#528): one level (healthy / activity / critical), a headline, the in-progress array operations (device evacuation, scrub, reconcile), and active alert counts. Cached ~10s. Requires an unscoped session.",
+                    desc: "Aggregated system status for the sidebar band (#528): one level (healthy / activity / critical), a headline, the in-progress array operations (device evacuation, scrub, reconcile), and active alert counts. Cached ~10s. Requires an unscoped session; the withheld payload is the machine-wide aggregate built from every filesystem, not one filesystem's view.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<SystemStatus>(generator)),
                 },
                 Method {
                     name: "system.operations.list",
-                    desc: "List controllable data operations across mounted filesystems for the Operations panel (#553): per-pool scrubs (start when idle, cancel when running), device evacuations (cancel while draining, with an idle acknowledgement when none run), and the pausable background jobs reconcile and copygc, each with the action the UI can take. Filesystem-scoped sessions see only their assigned filesystem; owner-scoped sessions are denied.",
+                    desc: "List controllable data operations across mounted filesystems for the Operations panel (#553): per-pool scrubs (start when idle, cancel when running), device evacuations (cancel while draining, with an idle acknowledgement when none run), and the pausable background jobs reconcile and copygc, each with the action the UI can take. Filesystem-scoped sessions see only their assigned filesystem (rows for other filesystems are omitted); owner-scoped sessions are denied.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<Operation>>(generator)),
                 },
                 Method {
                     name: "system.custom_config.get",
-                    desc: "Read /etc/nixos/custom.nix — the operator's own NixOS overlay (advanced, edited from the terminal). Returns whether the file exists and its contents for a read-only WebUI view; NASty never writes this file, so anything in it survives upgrades.",
+                    desc: "Read /etc/nixos/custom.nix — the operator's own NixOS overlay (advanced, edited from the terminal). Returns whether the file exists and its contents for a read-only WebUI view; NASty never writes this file, so anything in it survives upgrades. Available to filesystem-scoped administrators; the file is machine configuration, not filesystem data.",
                     role: MethodRole::Admin,
                     params: MethodParams::None,
                     result: Some(gen_schema::<nasty_system::CustomConfig>(generator)),
                 },
                 Method {
                     name: "system.stats",
-                    desc: "Return current CPU, memory, network interface, and disk I/O statistics.",
+                    desc: "Return current CPU, memory, network interface, and disk I/O statistics. Available to filesystem-scoped sessions; the figures are machine totals and per-disk I/O for every block device, not data about the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<SystemStats>(generator)),
                 },
                 Method {
                     name: "system.disks",
-                    desc: "Return S.M.A.R.T. health data for all drives. Requires SMART protocol to be enabled.",
+                    desc: "Return S.M.A.R.T. health data for all drives. Requires SMART protocol to be enabled. Available to filesystem-scoped sessions; this is the whole machine's drive inventory, including drives in pools the session cannot otherwise see.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<DiskHealth>>(generator)),
@@ -514,7 +514,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.network.get",
-                    desc: "Return current network configuration including live interface state.",
+                    desc: "Return current network configuration including live interface state. Available to filesystem-scoped sessions; every interface's address and link state is machine-wide, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<NetworkConfig>(generator)),
@@ -533,7 +533,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "service.protocol.list",
-                    desc: "List all protocols and their current status.",
+                    desc: "List all protocols and their current status. Available to filesystem-scoped sessions; which sharing protocols the machine runs is machine state, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<ProtocolStatus>>(generator)),
@@ -608,7 +608,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "device.list",
-                    desc: "List all block devices and partitions visible to the system. Requires an unscoped session.",
+                    desc: "List all block devices and partitions visible to the system. Requires an unscoped session; the withheld payload is the machine's pool and partition layout.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<BlockDevice>>(generator)),
@@ -642,7 +642,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "device.external.list",
-                    desc: "List drives outside any pool that can be mounted read-only for copying (#1080): exFAT, FAT, NTFS or ext on a disk with nothing else in use. Requires an unscoped session.",
+                    desc: "List drives outside any pool that can be mounted read-only for copying (#1080): exFAT, FAT, NTFS or ext on a disk with nothing else in use. Requires an unscoped session; the withheld payload is the machine's external drive layout, not the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<nasty_storage::external::ExternalDrive>>(
@@ -1583,14 +1583,14 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.hardware.iommu",
-                    desc: "Return IOMMU groups with their PCI device members (for passthrough planning).",
+                    desc: "Return IOMMU groups with their PCI device members (for passthrough planning). Available to filesystem-scoped sessions; enumerates the host's PCI devices, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<IommuGroup>>(generator)),
                 },
                 Method {
                     name: "system.hardware.summary",
-                    desc: "Return a host hardware summary (DMI system/BIOS, CPU, memory DIMMs, USB devices, TPM, Secure Boot state).",
+                    desc: "Return a host hardware summary (DMI system/BIOS, CPU, memory DIMMs, USB devices, TPM, Secure Boot state). Available to filesystem-scoped sessions; this is host hardware inventory, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<HardwareSummary>(generator)),
@@ -1654,7 +1654,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.metrics.history",
-                    desc: "Proxy historical metrics samples (CPU/net/disk/etc.) from the nasty-metrics sidecar.",
+                    desc: "Proxy historical metrics samples (CPU/net/disk/etc.) from the nasty-metrics sidecar. Available to filesystem-scoped sessions; samples are keyed by machine resource name and can cover other filesystems' pools and NICs.",
                     role: MethodRole::Any,
                     params: MethodParams::AdHoc(serde_json::json!({
                         "type": "object",
@@ -1672,7 +1672,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "system.metrics.prometheus",
-                    desc: "Proxy the raw Prometheus-formatted scrape from the nasty-metrics sidecar.",
+                    desc: "Proxy the raw Prometheus-formatted scrape from the nasty-metrics sidecar. Available to filesystem-scoped sessions; the scrape covers the whole machine, not just the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(
@@ -1790,7 +1790,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.rdma.status",
-                    desc: "Return RDMA capability and opt-in state: detected RDMA devices (InfiniBand/RoCE), transport-module availability, and whether nfsd has an RDMA listener.",
+                    desc: "Return RDMA capability and opt-in state: detected RDMA devices (InfiniBand/RoCE), transport-module availability, and whether nfsd has an RDMA listener. Available to filesystem-scoped sessions; it describes the host's RDMA devices and listeners, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<RdmaStatus>(generator)),
@@ -1810,7 +1810,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "system.passthrough.get",
-                    desc: "Return the persisted PCI vfio-pci passthrough configuration (per-device BDF claims applied at boot).",
+                    desc: "Return the persisted PCI vfio-pci passthrough configuration (per-device BDF claims applied at boot). Available to filesystem-scoped sessions; the host PCI claims are machine-wide, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<PassthroughConfig>(generator)),
@@ -2284,7 +2284,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "firmware.devices",
-                    desc: "List every device known to `fwupdmgr` with its name, vendor, device ID, and currently installed firmware version (no update check).",
+                    desc: "List every device known to `fwupdmgr` with its name, vendor, device ID, and currently installed firmware version (no update check). Available to filesystem-scoped sessions; this is machine firmware inventory, not filesystem data.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<FirmwareDevice>>(generator)),
@@ -2401,14 +2401,14 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "fs.dependents",
-                    desc: "Return all downstream entities (subvolumes, apps, VMs, backup jobs, NFS/SMB/iSCSI/NVMe-oF shares) that reference a given filesystem, used to preview impact before destructive operations like lock. Filesystem-scoped sessions may read only their assigned filesystem; owner-scoped sessions are denied.",
+                    desc: "Return all downstream entities (subvolumes, apps, VMs, backup jobs, NFS/SMB/iSCSI/NVMe-oF shares) that reference a given filesystem, used to preview impact before destructive operations like lock. Filesystem-scoped sessions may read only their assigned filesystem; a request naming another filesystem is refused, and owner-scoped sessions are denied.",
                     role: MethodRole::Any,
                     params: MethodParams::AdHoc(ad_hoc_one("name", "Filesystem name.")),
                     result: Some(gen_schema::<FsDependents>(generator)),
                 },
                 Method {
                     name: "fs.locked_dependents",
-                    desc: "Return the reverse-index of currently locked encrypted filesystems mapped to their app/VM dependents (for the WebUI's \"locked on FS\" badges). Filesystem-scoped sessions see only their assigned filesystem; owner-scoped sessions are denied.",
+                    desc: "Return the reverse-index of currently locked encrypted filesystems mapped to their app/VM dependents (for the WebUI's \"locked on FS\" badges). Filesystem-scoped sessions see only their assigned filesystem (entries for other filesystems are omitted); owner-scoped sessions are denied.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<FsDependents>>(generator)),
@@ -3069,21 +3069,21 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "apps.status",
-                    desc: "Return runtime status of the apps subsystem (enabled flag, Docker running, app count, memory usage, storage path/health, Docker version, total disk usage).",
+                    desc: "Return runtime status of the apps subsystem (enabled flag, Docker running, app count, memory usage, storage path/health, Docker version, total disk usage). Available to filesystem-scoped sessions; it describes the machine-wide Docker/apps subsystem, not the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<AppsStatus>(generator)),
                 },
                 Method {
                     name: "apps.list",
-                    desc: "List every NASty-managed app (both simple and compose), returning each one's high-level App record.",
+                    desc: "List every NASty-managed app (both simple and compose), returning each one's high-level App record. Available to filesystem-scoped sessions; every app on the machine is listed, including host paths and ports, not only apps on the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<App>>(generator)),
                 },
                 Method {
                     name: "apps.get",
-                    desc: "Return the high-level App record (name, image, status, kind, containers, ports, unsafe_mode, proxy_disabled_reason) for a single named app.",
+                    desc: "Return the high-level App record (name, image, status, kind, containers, ports, unsafe_mode, proxy_disabled_reason) for a single named app. Available to filesystem-scoped sessions; any app can be read by name, not only apps on the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::AdHoc(ad_hoc_one("name", "App name.")),
                     result: Some(gen_schema::<App>(generator)),
@@ -3097,7 +3097,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "apps.stats",
-                    desc: "Return live CPU / memory / network / block-IO stats for every NASty-managed app, summed across containers for compose apps.",
+                    desc: "Return live CPU / memory / network / block-IO stats for every NASty-managed app, summed across containers for compose apps. Available to filesystem-scoped sessions; usage is reported for every app on the machine, not only apps on the session's filesystem.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<AppStats>>(generator)),

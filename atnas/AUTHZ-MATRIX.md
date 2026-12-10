@@ -15,12 +15,12 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 | role | methods |
 |---|---:|
 | `admin` | 142 |
-| `any` | 129 |
+| `any` | 131 |
 | `operator` | 82 |
-| **total** | **353** |
+| **total** | **355** |
 
-- Methods carrying `x-nasty-role`: **353 / 353**
-- Methods carrying `x-nasty-access`: **353 / 353**
+- Methods carrying `x-nasty-role`: **355 / 355**
+- Methods carrying `x-nasty-access`: **355 / 355**
 
 ## The session-scoping gap, measured
 
@@ -36,7 +36,7 @@ descriptions, because the Rust handlers carry that reasoning:
 |---|---:|
 | operations whose description mentions "unscoped" | **43** |
 | operations stating exactly "Requires an unscoped session" | **16** |
-| of those, contradicted by the contract (access says role_based) | **3** |
+| of those, contradicted by the contract (access says role_based) | **0** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
 R2 is therefore **not** to invent 353 new declarations: it is to have
@@ -56,6 +56,7 @@ side, verifiable by regenerating this file.
 | `auth` | 18 | admin 8, any 10 |
 | `backup` | 15 | any 8, operator 7 |
 | `bcachefs` | 3 | any 3 |
+| `dashboard` | 2 | any 2 |
 | `dc` | 16 | admin 15, any 1 |
 | `device` | 8 | admin 6, any 2 |
 | `domain` | 5 | admin 4, any 1 |
@@ -78,11 +79,7 @@ Methods whose name suggests host-level or credential-level reach but which are
 **not** declared `admin`. This is a heuristic — each row needs a human decision,
 not an automatic fix.
 
-| method | declared role | verb |
-|---|---|---|
-| `device.external.list` | `any` | GET |
-| `device.list` | `any` | GET |
-| `system.status` | `any` | GET |
+_None found by the heuristic._
 
 ## Full matrix
 
@@ -177,6 +174,8 @@ not an automatic fix.
 | `bcachefs.timestats` | `any` | GET | Run `bcachefs fs timestats --json --once` against the named filesystem's mount point and r |
 | `bcachefs.top` | `any` | GET | Capture ~2 seconds of `bcachefs fs top` output for the named filesystem via a PTY, strip A |
 | `bcachefs.usage` | `any` | GET | Return raw `bcachefs fs usage` output for a filesystem. Filesystem-scoped sessions may rea |
+| `dashboard.layout.get` | `any` | GET | Return the signed-in user's saved dashboard layout, or null when they have never saved one |
+| `dashboard.layout.set` | `any` | PUT | Persist the signed-in user's dashboard layout (widget visibility, order, density, and name |
 | `dc.backup` | `admin` | POST | Run `samba-tool domain backup offline` into a /fs-jailed directory and return the tarball  |
 | `dc.computer.list` | `admin` | GET | List joined computers (Admin — enumerates the hosted directory). |
 | `dc.demote` | `admin` | POST | Demote the DC — DESTROYS the hosted domain (typed-realm confirmation required). Takes a fi |
@@ -196,7 +195,7 @@ not an automatic fix.
 | `device.external.list` | `any` | GET | List drives outside any pool that can be mounted read-only for copying (#1080): exFAT, FAT |
 | `device.external.mount` | `admin` | POST | Mount an external drive read-only under /run/nasty/external; the Files page shows it as @e |
 | `device.external.unmount` | `admin` | POST | Eject an external drive: unmount it so it can be unplugged. Takes the device or the drive' |
-| `device.list` | `any` | GET | List all block devices and partitions visible to the system. Requires an unscoped session. |
+| `device.list` | `any` | GET | List all block devices and partitions visible to the system. Requires an unscoped session; |
 | `device.prepare.inspect` | `admin` | POST | Inspect whole disks for explicit confirmation before destructive preparation. Rejects in-u |
 | `device.set_io_scheduler` | `admin` | PUT | Set and persist the I/O scheduler on the physical whole disk owning a queue, or stop manag |
 | `device.set_type` | `admin` | PUT | Manually override a disk's type (ssd/hdd/nvme), or 'auto' to clear. For VMs where lsblk's  |
@@ -264,7 +263,7 @@ not an automatic fix.
 | `service.base_names.update` | `admin` | PUT | Persist user-supplied iSCSI IQN and/or NVMe-oF NQN base name prefixes so future target/sub |
 | `service.protocol.disable` | `operator` | POST | Disable a protocol or system service. Share protocols require an unscoped Operator; system |
 | `service.protocol.enable` | `operator` | POST | Enable a protocol or system service. Share protocols (`nfs`, `smb`, `iscsi`, `nvmeof`) req |
-| `service.protocol.list` | `any` | GET | List all protocols and their current status. |
+| `service.protocol.list` | `any` | GET | List all protocols and their current status. Available to filesystem-scoped sessions; whic |
 | `service.rest_server.config` | `any` | GET | Return the configured filesystem path used by the embedded `nasty-rest-server` (restic RES |
 | `service.rest_server.configure` | `admin` | POST | Set the rest-server storage path, auto-creating a subvolume under `/fs/<name>/...` if need |
 | `service.rest_server.credentials` | `admin` | POST | Return the basic-auth username + password the rest-server requires. Source-side backup pro |
@@ -340,7 +339,7 @@ not an automatic fix.
 | `system.diagnostics.capture_reboot` | `admin` | POST | Opt in to OS-disk timing checkpoints for 30 minutes across reboot. Retain up to 3 engine s |
 | `system.diagnostics.clear` | `admin` | POST | Clear local performance history. Unscoped admin only. |
 | `system.diagnostics.report` | `admin` | POST | Preview bounded local performance timings without raw logs or identifiers. Unscoped admin  |
-| `system.disks` | `any` | GET | Return S.M.A.R.T. health data for all drives. Requires SMART protocol to be enabled. |
+| `system.disks` | `any` | GET | Return S.M.A.R.T. health data for all drives. Requires SMART protocol to be enabled. Avail |
 | `system.firewall.custom.add` | `admin` | POST | Open a user-managed TCP/UDP port or contiguous range on the host firewall (issue #620). Re |
 | `system.firewall.custom.remove` | `admin` | DELETE | Remove a user-managed custom firewall port rule by id and rebuild the nftables ruleset. |
 | `system.firewall.custom.update` | `admin` | PUT | Update a custom firewall port rule by id (full replace of its fields, including the enable |
@@ -352,19 +351,19 @@ not an automatic fix.
 | `system.generations.switch` | `admin` | POST | Switch the active system to a specific NixOS generation (rebuild-switch into it). Returns  |
 | `system.guest_tools.set` | `admin` | PUT | Enable/disable the per-box VM guest integrations (VMware open-vm-tools / Hyper-V), regener |
 | `system.guest_tools.status` | `any` | GET | Return VM guest-tools state: opt-in flag, detected hypervisor, and the live rebuild state. |
-| `system.hardware.iommu` | `any` | GET | Return IOMMU groups with their PCI device members (for passthrough planning). |
+| `system.hardware.iommu` | `any` | GET | Return IOMMU groups with their PCI device members (for passthrough planning). Available to |
 | `system.hardware.summary` | `any` | GET | Return a host hardware summary (DMI system/BIOS, CPU, memory DIMMs, USB devices, TPM, Secu |
-| `system.health` | `any` | GET | Return health status of all systemd services. |
-| `system.info` | `any` | GET | Return hostname, OS version, uptime, bcachefs-tools version info. |
+| `system.health` | `any` | GET | Return health status of all systemd services. Available to filesystem-scoped sessions; thi |
+| `system.info` | `any` | GET | Return hostname, OS version, uptime, bcachefs-tools version info. Available to filesystem- |
 | `system.log.level` | `any` | GET | Return the engine's currently-active tracing/log filter string. |
 | `system.log.set_level` | `admin` | PUT | Hot-reload the engine's tracing log filter without restart. |
 | `system.logs` | `admin` | GET | Return the tail of a systemd unit's journal. Requires an unscoped Admin session because jo |
 | `system.logs.units` | `any` | POST | Return the list of well-known systemd units that exist on this host (for the log-viewer un |
 | `system.maintenance.enter` | `admin` | POST | Persist storage maintenance mode and reboot. Data pools and consumers, including the engin |
-| `system.metrics.history` | `any` | GET | Proxy historical metrics samples (CPU/net/disk/etc.) from the nasty-metrics sidecar. |
-| `system.metrics.prometheus` | `any` | GET | Proxy the raw Prometheus-formatted scrape from the nasty-metrics sidecar. |
+| `system.metrics.history` | `any` | GET | Proxy historical metrics samples (CPU/net/disk/etc.) from the nasty-metrics sidecar. Avail |
+| `system.metrics.prometheus` | `any` | GET | Proxy the raw Prometheus-formatted scrape from the nasty-metrics sidecar. Available to fil |
 | `system.network.confirm` | `admin` | POST | Confirm a pending network-change rollback transaction so the new config sticks. |
-| `system.network.get` | `any` | GET | Return current network configuration including live interface state. |
+| `system.network.get` | `any` | GET | Return current network configuration including live interface state. Available to filesyst |
 | `system.network.nm_apply` | `admin` | POST | Apply the desired NetworkManager profile set (add/update/delete + activate) to the live sy |
 | `system.network.nm_preview` | `any` | POST | Compute the diff between desired NetworkManager profiles and NM's current state without ap |
 | `system.network.pending` | `any` | GET | Return the list of network-update transactions still awaiting confirm-or-rollback. |
@@ -394,7 +393,7 @@ not an automatic fix.
 | `system.ssh.remove_key` | `admin` | DELETE | Remove a matching SSH public key line from `/root/.ssh/authorized_keys`. |
 | `system.ssh.set_password_auth` | `admin` | PUT | Toggle sshd `PasswordAuthentication` via the engine-managed override file and reload sshd. |
 | `system.ssh.status` | `any` | GET | Return whether sshd password auth is enabled and the list of authorized SSH keys. |
-| `system.stats` | `any` | GET | Return current CPU, memory, network interface, and disk I/O statistics. |
+| `system.stats` | `any` | GET | Return current CPU, memory, network interface, and disk I/O statistics. Available to files |
 | `system.status` | `any` | GET | Aggregated system status for the sidebar band (#528): one level (healthy / activity / crit |
 | `system.tailscale.connect` | `admin` | POST | Start the Tailscale daemon and authenticate with the supplied auth key (falling back to th |
 | `system.tailscale.disconnect` | `admin` | POST | Stop the Tailscale daemon, persist `enabled=false`, and clean up NVMe-oF ports on the 100. |
