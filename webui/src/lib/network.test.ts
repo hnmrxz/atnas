@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	findOrphanInterfaces,
 	listenAddressOptions,
@@ -12,6 +12,7 @@ import {
 	validateIpv6Cidr,
 	validateNfsHost,
 } from './network';
+import { i18n } from './i18n/i18n.svelte';
 import type {
 	BondConfig,
 	BridgeConfig,
@@ -19,6 +20,15 @@ import type {
 	LiveInterface,
 	NetworkConfig,
 } from './types';
+
+// The validators return translated text, and the message assertions below quote
+// English. The locale is a module-level singleton, so without pinning it this
+// file would inherit whatever another suite left behind (I18N.md §4.4 — the same
+// reason navigation.test.ts pins it). Each individual test that wants Chinese
+// sets it explicitly.
+beforeEach(() => {
+	i18n.set('en');
+});
 
 function liveIface(name: string): LiveInterface {
 	return {
@@ -532,5 +542,50 @@ describe('listenAddressOptions', () => {
 			true,
 		);
 		expect(opts.map((o) => o.addr)).toEqual(['0.0.0.0', '::', '10.0.0.5', 'fd00::1']);
+	});
+});
+
+describe('validation messages follow the selected locale', () => {
+	// The whole point of the translation pass: these strings render inside
+	// already-translated forms, so a Chinese operator must not get English.
+	it('emits Simplified Chinese hints once zh-CN is selected', () => {
+		i18n.set('zh-CN');
+		expect(validateIpv4Cidr('192.168.1.10')).toBe('缺少 CIDR 前缀，例如 “192.168.1.10/24”');
+		expect(validateIpv4Address('192.168.1.1/24')).toBe('此处只能填写裸地址，不能带 CIDR 前缀');
+		expect(validateNfsHost('host;evil')).toBe(
+			'包含无效字符（空白、引号、括号、分号、逗号、反斜杠）',
+		);
+		expect(validateAddressForFamily('ipv6', 'fd00::/64')).toBe(
+			'监听地址必须是裸地址，不能带 CIDR 前缀',
+		);
+		expect(validateIpv6Cidr('fd00::1/129')).toBe('CIDR 前缀超出范围（0-128）');
+		i18n.set('en');
+	});
+
+	it('keeps protocol names and the offending value in Latin', () => {
+		i18n.set('zh-CN');
+		expect(validateDnsServer('not.a.v4')).toBe('不是有效的 IPv4 地址');
+		// Interpolated, not concatenated: the operator's own input stays verbatim.
+		expect(validateAddressForFamily('ipv6', '192.168.1.10')).toBe(
+			'“192.168.1.10” 不是有效的 IPv6 地址',
+		);
+		i18n.set('en');
+	});
+
+	it('preserves the string | null contract in Chinese too', () => {
+		i18n.set('zh-CN');
+		expect(validateIpv4Cidr('192.168.1.10/24')).toBeNull();
+		expect(validateIpv6Address('')).toBeNull();
+		expect(validateNfsHost('client.example.com')).toBeNull();
+		i18n.set('en');
+	});
+
+	it('returns the English wording once the locale is switched back', () => {
+		expect(validateIpv4Cidr('192.168.1.10')).toBe(
+			'Missing CIDR prefix — try "192.168.1.10/24"',
+		);
+		expect(validateAddressForFamily('ipv6', '192.168.1.10')).toBe(
+			"'192.168.1.10' is not a valid IPv6 address",
+		);
 	});
 });

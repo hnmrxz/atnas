@@ -55,6 +55,7 @@
 		Moon,
 		PanelLeftClose,
 		PanelLeftOpen,
+		Menu,
 		Bug,
 		CircleHelp,
 		ExternalLink,
@@ -125,6 +126,14 @@
 	/// Dismiss flag for the post-login "boot had errors" banner so
 	/// it doesn't reappear every page load until manually fixed.
 	const BOOT_BANNER_DISMISSED_KEY = 'nasty:boot_errors_dismissed';
+	// Mobile drawer. Below `md` the sidebar is off-canvas: kept in flow it left
+	// main only 200px wide at a 400px viewport, which is unusable. Both products we
+	// benchmark (fnOS, ZimaOS) use an overlay drawer at this width.
+	let mobileSidebarOpen = $state(false);
+	function closeMobileSidebar() {
+		mobileSidebarOpen = false;
+	}
+
 	let bootBannerDismissed = $state(
 		typeof localStorage !== 'undefined'
 			&& localStorage.getItem(BOOT_BANNER_DISMISSED_KEY) === '1'
@@ -1166,7 +1175,16 @@
 {:else}
 	<div class="relative flex h-screen overflow-hidden">
 		<!-- Sidebar -->
-		<aside class="flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200">
+		<!-- Backdrop only exists while the drawer is open, and only below md. -->
+		{#if mobileSidebarOpen}
+			<div
+				class="fixed inset-0 z-30 bg-foreground/40 md:hidden"
+				onclick={closeMobileSidebar}
+				onkeydown={(e) => e.key === 'Escape' && closeMobileSidebar()}
+				role="presentation"
+			></div>
+		{/if}
+		<aside class="fixed inset-y-0 left-0 z-40 flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}">
 			<!-- Logo / collapse toggle -->
 			{#if sidebarCollapsed}
 				<div class="shrink-0 border-b border-border flex items-center justify-center py-3">
@@ -1276,7 +1294,7 @@
 					collapsed={sidebarCollapsed}
 					{isSearching}
 					{searchMatches}
-					onNavigate={() => { sidebarSearch = ''; }}
+					onNavigate={() => { sidebarSearch = ''; closeMobileSidebar(); }}
 				/>
 			{:else}
 				<ClassicSidebarNav
@@ -1288,7 +1306,7 @@
 					{isSearching}
 					{searchMatches}
 					onToggleGroup={toggleGroup}
-					onNavigate={() => { sidebarSearch = ''; }}
+					onNavigate={() => { sidebarSearch = ''; closeMobileSidebar(); }}
 				/>
 			{/if}
 
@@ -1337,7 +1355,17 @@
 		<!-- Right side: top bar + content -->
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
-			<header class="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-6">
+			<header class="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 md:px-6">
+			<Button
+				variant="ghost"
+				size="icon"
+				class="mr-1 md:hidden"
+				aria-label={i18n.t('nav.openMenu')}
+				aria-expanded={mobileSidebarOpen}
+				onclick={() => (mobileSidebarOpen = !mobileSidebarOpen)}
+			>
+				<Menu size={18} />
+			</Button>
 				<div class="flex items-center gap-2 text-base">
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={17} class="text-muted-foreground" />{/if}
 					<span class="font-medium">{currentNav.label}</span>
@@ -1606,7 +1634,7 @@
 			</header>
 
 			<!-- Page content -->
-			<main class="flex-1 overflow-y-auto {currentNav.href === '/terminal' ? 'p-2' : 'p-6'}">
+			<main class="flex-1 overflow-y-auto {currentNav.href === '/terminal' ? 'p-2' : 'p-4 sm:p-6'}">
 				{#if isBusy()}
 					<div class="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/20">
 						<div class="h-full w-1/3 bg-primary animate-[indeterminate_1.5s_ease-in-out_infinite]"></div>

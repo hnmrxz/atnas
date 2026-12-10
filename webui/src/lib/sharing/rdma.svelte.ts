@@ -1,5 +1,6 @@
 import { getClient, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { RdmaStatus } from '$lib/types';
 
 function initialRdmaState() {
@@ -29,7 +30,7 @@ export async function rdmaLoad() {
 export async function rdmaSet(enabled: boolean) {
 	const res = await withToast(
 		() => getClient().call<RdmaStatus>('system.rdma.set', { enabled }),
-		enabled ? 'RDMA transports enabled' : 'RDMA transports disabled',
+		i18n.t(enabled ? 'sharing.toast.rdmaEnabled' : 'sharing.toast.rdmaDisabled'),
 	);
 	if (res) rdma.status = res;
 }

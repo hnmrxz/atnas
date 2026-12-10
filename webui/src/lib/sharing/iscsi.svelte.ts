@@ -9,6 +9,7 @@
 import { getClient, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { IscsiTarget, Subvolume, ProtocolStatus } from '$lib/types';
 
 function initialIscsiState() {
@@ -83,8 +84,14 @@ export async function iscsiLoadSubvolumes() {
 }
 
 export async function iscsiRemove(id: string) {
-	if (!await confirm('Delete this iSCSI target?', 'All its LUNs will also be removed.')) return;
-	await withToast(() => getClient().call('share.iscsi.delete', { id }), 'iSCSI target deleted');
+	if (!await confirm(
+		i18n.t('sharing.confirm.deleteIscsiTarget'),
+		i18n.t('sharing.confirm.deleteIscsiTargetBody'),
+	)) return;
+	await withToast(
+		() => getClient().call('share.iscsi.delete', { id }),
+		i18n.t('sharing.toast.iscsiTargetDeleted')
+	);
 	await iscsiRefresh();
 }
 
@@ -92,7 +99,10 @@ export async function iscsiAddLun() {
 	if (!iscsi.addLunTarget || !iscsi.addLunPath) return;
 	const params: Record<string, unknown> = { target_id: iscsi.addLunTarget, backstore_path: iscsi.addLunPath };
 	if (iscsi.addLunType) params.backstore_type = iscsi.addLunType;
-	await withToast(() => getClient().call('share.iscsi.add_lun', params), 'LUN added');
+	await withToast(
+		() => getClient().call('share.iscsi.add_lun', params),
+		i18n.t('sharing.toast.iscsiLunAdded')
+	);
 	iscsi.addLunTarget = '';
 	iscsi.addLunPath = '';
 	iscsi.addLunType = '';
@@ -100,16 +110,19 @@ export async function iscsiAddLun() {
 }
 
 export async function iscsiRemoveLun(targetId: string, lunId: number) {
-	if (!await confirm(`Remove LUN ${lunId}?`)) return;
-	await withToast(() => getClient().call('share.iscsi.remove_lun', { target_id: targetId, lun_id: lunId }), 'LUN removed');
+	if (!await confirm(i18n.t('sharing.confirm.removeLun', { lun: lunId }))) return;
+	await withToast(
+		() => getClient().call('share.iscsi.remove_lun', { target_id: targetId, lun_id: lunId }),
+		i18n.t('sharing.toast.iscsiLunRemoved')
+	);
 	await iscsiRefresh();
 }
 
 export async function iscsiRepairLun() {
 	if (!iscsi.repairLunTarget || !iscsi.repairLunDevice) return;
 	if (!await confirm(
-		'Reconnect this LUN?',
-		'Only select the original block subvolume. Choosing a different volume would expose its data through this target.',
+		i18n.t('sharing.confirm.reconnectLun'),
+		i18n.t('sharing.confirm.reconnectLunBody'),
 	)) return;
 	const repaired = await withToast(
 		() => getClient().call('share.iscsi.repair_lun', {
@@ -117,7 +130,7 @@ export async function iscsiRepairLun() {
 			lun_id: iscsi.repairLunId,
 			device_path: iscsi.repairLunDevice,
 		}),
-		'LUN backing volume reconnected',
+		i18n.t('sharing.toast.iscsiLunReconnected'),
 	);
 	if (repaired !== undefined) {
 		iscsi.repairLunTarget = '';
@@ -131,7 +144,10 @@ export async function iscsiAddAcl() {
 	const params: Record<string, unknown> = { target_id: iscsi.addAclTarget, initiator_iqn: iscsi.addAclIqn };
 	if (iscsi.addAclUser) params.userid = iscsi.addAclUser;
 	if (iscsi.addAclPass) params.password = iscsi.addAclPass;
-	await withToast(() => getClient().call('share.iscsi.add_acl', params), 'ACL added');
+	await withToast(
+		() => getClient().call('share.iscsi.add_acl', params),
+		i18n.t('sharing.toast.iscsiAclAdded')
+	);
 	iscsi.addAclTarget = '';
 	iscsi.addAclIqn = '';
 	iscsi.addAclUser = '';
@@ -140,10 +156,10 @@ export async function iscsiAddAcl() {
 }
 
 export async function iscsiRemoveAcl(targetId: string, initiatorIqn: string) {
-	if (!await confirm(`Remove ACL for ${initiatorIqn}?`)) return;
+	if (!await confirm(i18n.t('sharing.confirm.removeAcl', { iqn: initiatorIqn }))) return;
 	await withToast(
 		() => getClient().call('share.iscsi.remove_acl', { target_id: targetId, initiator_iqn: initiatorIqn }),
-		'ACL removed'
+		i18n.t('sharing.toast.iscsiAclRemoved')
 	);
 	await iscsiRefresh();
 }
@@ -157,7 +173,7 @@ export async function iscsiAddPortal() {
 			port: iscsi.addPortalPort,
 			iser: iscsi.addPortalIser,
 		}),
-		'Portal added',
+		i18n.t('sharing.toast.iscsiPortalAdded'),
 	);
 	if (ok !== undefined) {
 		iscsi.addPortalTarget = '';
@@ -184,7 +200,7 @@ export async function iscsiReplacePortal() {
 	);
 	const ok = await withToast(
 		() => getClient().call('share.iscsi.set_portals', { target_id: iscsi.editPortalTarget, portals }),
-		'Portal updated',
+		i18n.t('sharing.toast.iscsiPortalUpdated'),
 	);
 	if (ok !== undefined) {
 		iscsi.editPortalTarget = '';
@@ -199,10 +215,10 @@ export async function iscsiReplacePortal() {
 }
 
 export async function iscsiRemovePortal(targetId: string, ip: string, port: number) {
-	if (!await confirm(`Remove portal ${ip}:${port}?`)) return;
+	if (!await confirm(i18n.t('sharing.confirm.removePortal', { ip, port }))) return;
 	await withToast(
 		() => getClient().call('share.iscsi.remove_portal', { target_id: targetId, ip, port }),
-		'Portal removed',
+		i18n.t('sharing.toast.iscsiPortalRemoved'),
 	);
 	await iscsiRefresh();
 }

@@ -8,6 +8,7 @@
 import { getClient, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { NvmeofSubsystem, Subvolume, ProtocolStatus } from '$lib/types';
 
 function initialNvmeState() {
@@ -73,8 +74,11 @@ export async function nvmeLoadSubvolumes() {
 }
 
 export async function nvmeRemove(id: string) {
-	if (!await confirm('Delete this NVMe-oF share?')) return;
-	await withToast(() => getClient().call('share.nvmeof.delete', { id }), 'NVMe-oF share deleted');
+	if (!await confirm(i18n.t('sharing.confirm.deleteNvmeofShare'))) return;
+	await withToast(
+		() => getClient().call('share.nvmeof.delete', { id }),
+		i18n.t('sharing.toast.nvmeofShareDeleted')
+	);
 	await nvmeRefresh();
 }
 
@@ -82,7 +86,7 @@ export async function nvmeAddNamespace() {
 	if (!nvme.addNsSubsys || !nvme.addNsDevice) return;
 	await withToast(
 		() => getClient().call('share.nvmeof.add_namespace', { subsystem_id: nvme.addNsSubsys, device_path: nvme.addNsDevice }),
-		'Namespace added'
+		i18n.t('sharing.toast.nvmeofNamespaceAdded')
 	);
 	nvme.addNsSubsys = '';
 	nvme.addNsDevice = '';
@@ -90,10 +94,10 @@ export async function nvmeAddNamespace() {
 }
 
 export async function nvmeRemoveNamespace(subsystemId: string, nsid: number) {
-	if (!await confirm(`Remove namespace ${nsid}?`)) return;
+	if (!await confirm(i18n.t('sharing.confirm.removeNamespace', { nsid }))) return;
 	await withToast(
 		() => getClient().call('share.nvmeof.remove_namespace', { subsystem_id: subsystemId, nsid }),
-		'Namespace removed'
+		i18n.t('sharing.toast.nvmeofNamespaceRemoved')
 	);
 	await nvmeRefresh();
 }
@@ -101,8 +105,8 @@ export async function nvmeRemoveNamespace(subsystemId: string, nsid: number) {
 export async function nvmeRepairNamespace() {
 	if (!nvme.repairNsSubsys || !nvme.repairNsDevice) return;
 	if (!await confirm(
-		'Reconnect this namespace?',
-		'Only select the original block subvolume. Choosing a different volume would expose its data through this subsystem.',
+		i18n.t('sharing.confirm.reconnectNamespace'),
+		i18n.t('sharing.confirm.reconnectNamespaceBody'),
 	)) return;
 	const repaired = await withToast(
 		() => getClient().call('share.nvmeof.repair_namespace', {
@@ -110,7 +114,7 @@ export async function nvmeRepairNamespace() {
 			nsid: nvme.repairNsId,
 			device_path: nvme.repairNsDevice,
 		}),
-		'Namespace backing volume reconnected',
+		i18n.t('sharing.toast.nvmeofNamespaceReconnected'),
 	);
 	if (repaired !== undefined) {
 		nvme.repairNsSubsys = '';
@@ -129,7 +133,7 @@ export async function nvmeAddPort() {
 			service_id: nvme.addPortSvcId,
 			addr_family: nvme.addPortFamily,
 		}),
-		'Port added'
+		i18n.t('sharing.toast.nvmeofPortAdded')
 	);
 	nvme.addPortSubsys = '';
 	nvme.addPortTransport = 'tcp';
@@ -140,10 +144,10 @@ export async function nvmeAddPort() {
 }
 
 export async function nvmeRemovePort(subsystemId: string, portId: number) {
-	if (!await confirm(`Remove port ${portId}?`)) return;
+	if (!await confirm(i18n.t('sharing.confirm.removeNvmeofPort', { port: portId }))) return;
 	await withToast(
 		() => getClient().call('share.nvmeof.remove_port', { subsystem_id: subsystemId, port_id: portId }),
-		'Port removed'
+		i18n.t('sharing.toast.nvmeofPortRemoved')
 	);
 	await nvmeRefresh();
 }
@@ -152,7 +156,7 @@ export async function nvmeAddHost() {
 	if (!nvme.addHostSubsys || !nvme.addHostNqn) return;
 	await withToast(
 		() => getClient().call('share.nvmeof.add_host', { subsystem_id: nvme.addHostSubsys, host_nqn: nvme.addHostNqn }),
-		'Allowed host added'
+		i18n.t('sharing.toast.nvmeofHostAdded')
 	);
 	nvme.addHostSubsys = '';
 	nvme.addHostNqn = '';
@@ -160,10 +164,10 @@ export async function nvmeAddHost() {
 }
 
 export async function nvmeRemoveHost(subsystemId: string, hostNqn: string) {
-	if (!await confirm(`Remove access for ${hostNqn}?`)) return;
+	if (!await confirm(i18n.t('sharing.confirm.removeNvmeofHost', { nqn: hostNqn }))) return;
 	await withToast(
 		() => getClient().call('share.nvmeof.remove_host', { subsystem_id: subsystemId, host_nqn: hostNqn }),
-		'Allowed host removed'
+		i18n.t('sharing.toast.nvmeofHostRemoved')
 	);
 	await nvmeRefresh();
 }

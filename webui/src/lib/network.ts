@@ -1,4 +1,5 @@
 import type { InterfaceConfig, IpConfig, LiveInterface, NetworkConfig } from './types';
+import { t } from './i18n/i18n.svelte';
 
 export function bridgeIpv4(method: 'inherit' | 'static', address: string, gateway: string): IpConfig {
 	return {
@@ -124,6 +125,12 @@ export function stripInterfaces(
 // failure after submit. The engine still validates everything via
 // NetworkManager, so these helpers are belt-not-suspenders: catch the
 // obvious mistakes early, defer the obscure ones to NM.
+//
+// The messages are translated: these validators are called from UI forms, so an
+// English objection inside an otherwise Chinese form is the bug this fixes. The
+// message is produced at call time (not cached in a module constant) so a locale
+// switch re-renders the inline hint — callers use `$derived`. Callers keep the
+// `string | null` contract, so a caller that only tests truthiness is unaffected.
 
 function validIpv4Octets(addr: string): boolean {
 	const parts = addr.split('.');
@@ -173,19 +180,19 @@ export function validateIpv4Cidr(s: string): string | null {
 	if (!value) return null; // empty = caller decides whether required
 	const slash = value.indexOf('/');
 	if (slash < 0) {
-		return 'Missing CIDR prefix — try "192.168.1.10/24"';
+		return t('validation.network.cidr.missingPrefix', { value: '192.168.1.10/24' });
 	}
 	const addr = value.slice(0, slash);
 	const prefix = value.slice(slash + 1);
 	if (!validIpv4Octets(addr)) {
-		return 'Not a valid IPv4 address';
+		return t('validation.network.invalidIPv4');
 	}
 	if (!/^\d{1,2}$/.test(prefix)) {
-		return 'CIDR prefix must be a number 0-32';
+		return t('validation.network.cidr.prefixNotNumberV4');
 	}
 	const p = parseInt(prefix, 10);
 	if (p < 0 || p > 32) {
-		return 'CIDR prefix out of range (0-32)';
+		return t('validation.network.cidr.prefixOutOfRangeV4');
 	}
 	return null;
 }
@@ -196,19 +203,19 @@ export function validateIpv6Cidr(s: string): string | null {
 	if (!value) return null;
 	const slash = value.indexOf('/');
 	if (slash < 0) {
-		return 'Missing CIDR prefix — try "fd00::1/64"';
+		return t('validation.network.cidr.missingPrefix', { value: 'fd00::1/64' });
 	}
 	const addr = value.slice(0, slash);
 	const prefix = value.slice(slash + 1);
 	if (!validIpv6Body(addr)) {
-		return 'Not a valid IPv6 address';
+		return t('validation.network.invalidIPv6');
 	}
 	if (!/^\d{1,3}$/.test(prefix)) {
-		return 'CIDR prefix must be a number 0-128';
+		return t('validation.network.cidr.prefixNotNumberV6');
 	}
 	const p = parseInt(prefix, 10);
 	if (p < 0 || p > 128) {
-		return 'CIDR prefix out of range (0-128)';
+		return t('validation.network.cidr.prefixOutOfRangeV6');
 	}
 	return null;
 }
@@ -218,10 +225,10 @@ export function validateIpv4Address(s: string): string | null {
 	const value = s.trim();
 	if (!value) return null;
 	if (value.includes('/')) {
-		return 'Plain address only — no CIDR prefix here';
+		return t('validation.network.bareNoCidr');
 	}
 	if (!validIpv4Octets(value)) {
-		return 'Not a valid IPv4 address';
+		return t('validation.network.invalidIPv4');
 	}
 	return null;
 }
@@ -231,10 +238,10 @@ export function validateIpv6Address(s: string): string | null {
 	const value = s.trim();
 	if (!value) return null;
 	if (value.includes('/')) {
-		return 'Plain address only — no CIDR prefix here';
+		return t('validation.network.bareNoCidr');
 	}
 	if (!validIpv6Body(value)) {
-		return 'Not a valid IPv6 address';
+		return t('validation.network.invalidIPv6');
 	}
 	return null;
 }
@@ -265,7 +272,7 @@ export function validateNfsHost(s: string): string | null {
 	const value = s.trim();
 	if (!value) return null;
 	if (/[\s\x00-\x1f()"';,\\]/.test(value)) {
-		return 'Contains invalid characters (whitespace, quotes, parentheses, semicolons, commas, backslashes)';
+		return t('validation.network.nfsHostInvalidChars');
 	}
 	return null;
 }
@@ -286,10 +293,10 @@ export function validateAddressForFamily(
 		// Accept literal v6 with or without zone id (`fe80::1%eth0`),
 		// reject CIDR — the listen address is a single host.
 		if (value.includes('/')) {
-			return 'Listen address must be a bare address (no CIDR prefix)';
+			return t('validation.network.listenNoCidr');
 		}
 		if (!validIpv6Body(value.split('%')[0])) {
-			return `'${value}' is not a valid IPv6 address`;
+			return t('validation.network.listenInvalidIPv6', { value });
 		}
 		return null;
 	}

@@ -12,6 +12,7 @@
 import { getClient, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { SmbShare, SmbGroup, ProtocolStatus } from '$lib/types';
 
 export type SmbSortKey = 'name' | 'path' | 'status';
@@ -75,28 +76,34 @@ export async function smbLoadProtocol() {
 export async function smbToggleEnabled(share: SmbShare) {
 	await withToast(
 		() => getClient().call('share.smb.update', { id: share.id, enabled: !share.enabled }),
-		`Share ${share.enabled ? 'disabled' : 'enabled'}`
+		i18n.t(share.enabled ? 'sharing.toast.shareDisabled' : 'sharing.toast.shareEnabled')
 	);
 	await smbRefresh();
 }
 
 export async function smbRemove(id: string) {
-	if (!await confirm('Delete this SMB share?')) return;
-	await withToast(() => getClient().call('share.smb.delete', { id }), 'SMB share deleted');
+	if (!await confirm(i18n.t('sharing.confirm.deleteSmbShare'))) return;
+	await withToast(
+		() => getClient().call('share.smb.delete', { id }),
+		i18n.t('sharing.toast.smbShareDeleted')
+	);
 	await smbRefresh();
 }
 
 export async function smbToggleField(share: SmbShare, field: 'read_only' | 'browseable' | 'guest_ok') {
 	await withToast(
 		() => getClient().call('share.smb.update', { id: share.id, [field]: !share[field] }),
-		'Share updated'
+		i18n.t('sharing.toast.shareUpdated')
 	);
 	await smbRefresh();
 }
 
 export async function smbRemoveUser(share: SmbShare, username: string) {
 	const valid_users = share.valid_users.filter(u => u !== username);
-	await withToast(() => getClient().call('share.smb.update', { id: share.id, valid_users }), 'User removed');
+	await withToast(
+		() => getClient().call('share.smb.update', { id: share.id, valid_users }),
+		i18n.t('sharing.toast.smbUserRemoved')
+	);
 	await smbRefresh();
 }
 

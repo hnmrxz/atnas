@@ -14,6 +14,7 @@
 import { getClient, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { NfsShare, ProtocolStatus } from '$lib/types';
 
 export type NfsSortKey = 'path' | 'status';
@@ -64,20 +65,26 @@ export async function nfsLoadProtocol() {
 export async function nfsToggleEnabled(share: NfsShare) {
 	await withToast(
 		() => getClient().call('share.nfs.update', { id: share.id, enabled: !share.enabled }),
-		`Share ${share.enabled ? 'disabled' : 'enabled'}`
+		i18n.t(share.enabled ? 'sharing.toast.shareDisabled' : 'sharing.toast.shareEnabled')
 	);
 	await nfsRefresh();
 }
 
 export async function nfsRemove(id: string) {
-	if (!await confirm('Delete this NFS share?')) return;
-	await withToast(() => getClient().call('share.nfs.delete', { id }), 'NFS share deleted');
+	if (!await confirm(i18n.t('sharing.confirm.deleteNfsShare'))) return;
+	await withToast(
+		() => getClient().call('share.nfs.delete', { id }),
+		i18n.t('sharing.toast.nfsShareDeleted')
+	);
 	await nfsRefresh();
 }
 
 export async function nfsRemoveClient(share: NfsShare, host: string) {
 	const clients = share.clients.filter(c => c.host !== host);
-	await withToast(() => getClient().call('share.nfs.update', { id: share.id, clients }), 'Client removed');
+	await withToast(
+		() => getClient().call('share.nfs.update', { id: share.id, clients }),
+		i18n.t('sharing.toast.nfsClientRemoved')
+	);
 	await nfsRefresh();
 }
 
@@ -86,7 +93,7 @@ export async function nfsAddClient(share: NfsShare) {
 	const clients = [...share.clients, { host: nfs.addClientHost, options: nfs.addClientOptions }];
 	const ok = await withToast(
 		() => getClient().call('share.nfs.update', { id: share.id, clients }),
-		'Client added'
+		i18n.t('sharing.toast.nfsClientAdded')
 	);
 	if (ok !== undefined) {
 		nfs.addClientShare = null;
