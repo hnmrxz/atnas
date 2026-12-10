@@ -46,9 +46,11 @@ for (const [route, item] of Object.entries(paths)) {
 		if (op['x-nasty-access']) withAccess++;
 
 		const detail = `${op.summary ?? ''} ${op.description ?? ''}`;
+		const access = op['x-nasty-access'] ?? '(undeclared)';
 		rows.push({
 			method,
 			role,
+			access,
 			verb: verb.toUpperCase(),
 			summary: (op.summary ?? op.description ?? '').split('\n')[0].slice(0, 90),
 			detail
@@ -68,16 +70,26 @@ for (const r of rows) {
 	byDomain.get(domain).push(r);
 }
 
-// Host-level or credential-level reach that is NOT declared admin.
-const ROOT_EQUIVALENT_HINTS =
-	/^(system\.ssh\.|system\.firmware|system\.passthrough|system\.secure_boot|terminal\.|vm_console|system\.nut\.config\.update|system\.watchdog|fs\.key\.|fs\.tpm\.|system\.update\.|system\.webui\.)/;
+// The contract, not a guess. x-nasty-access is published by the engine and asserted
+// by the Rust guard tests, so the matrix reports it directly.
+const byAccess = new Map();
+for (const r of rows) byAccess.set(r.access, (byAccess.get(r.access) ?? 0) + 1);
 
-const suspicious = rows.filter((r) => ROOT_EQUIVALENT_HINTS.test(r.method) && r.role !== 'admin');
+// Genuine inconsistencies: an unconditional root-equivalent gate on a method the
+// registry does not declare Admin. (Conditional gates are NOT inconsistencies - an
+// Operator creating an ordinary share passes through them, which is exactly the
+// distinction the third access value exists to express.)
+const accessMismatch = rows.filter(
+	(r) => r.access === 'root_equivalent' && r.role !== 'admin'
+);
 
-// Prose already states the session requirement; it just is not machine readable.
-const proseAny = rows.filter((r) => /unscoped/i.test(r.detail));
-const proseStrict = rows.filter((r) => /requires an unscoped session/i.test(r.detail));
-const proseButNotAdmin = proseStrict.filter((r) => r.role !== 'admin');
+// Cross-check: the prose and the contract must agree. A description that demands an
+// unscoped session while the contract says role_based means one of the two is wrong.
+const proseSaysUnscoped = rows.filter((r) => /requires an unscoped session/i.test(r.detail));
+const proseContradictsContract = proseSaysUnscoped.filter((r) => r.access === 'role_based');
+const contractAdmitsUnscoped = rows.filter(
+	(r) => r.access !== 'role_based' && !/requires an unscoped session/i.test(r.detail)
+);
 
 const roleTotals = [...byRole.entries()]
 	.sort((a, b) => b[1] - a[1])
@@ -131,9 +143,9 @@ descriptions, because the Rust handlers carry that reasoning:
 
 | measurement | count |
 |---|---:|
-| operations whose description mentions "unscoped" | **${proseAny.length}** |
-| operations stating exactly "Requires an unscoped session" | **${proseStrict.length}** |
-| of those, declared something other than \`admin\` | **${proseButNotAdmin.length}** |
+| operations whose description mentions "unscoped" | **${rows.filter((r) => /unscoped/i.test(r.detail)).length}** |
+| operations stating exactly "Requires an unscoped session" | **${proseSaysUnscoped.length}** |
+| of those, contradicted by the contract (access says role_based) | **${proseContradictsContract.length}** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
 R2 is therefore **not** to invent 353 new declarations: it is to have
@@ -156,9 +168,9 @@ Methods whose name suggests host-level or credential-level reach but which are
 not an automatic fix.
 
 ${
-	suspicious.length === 0
+	accessMismatch.length === 0
 		? '_None found by the heuristic._'
-		: `| method | declared role | verb |\n|---|---|---|\n${suspicious
+		: `| method | declared role | verb |\n|---|---|---|\n${accessMismatch
 				.map((r) => `| \`${r.method}\` | \`${r.role}\` | ${r.verb} |`)
 				.join('\n')}`
 }
@@ -181,8 +193,8 @@ console.log(
 	`${rows.length} methods, roles: ${[...byRole.entries()].map(([k, v]) => `${k}=${v}`).join(' ')}`
 );
 console.log(
-	`prose scoping: ${proseAny.length} mention "unscoped", ${proseStrict.length} state "Requires an unscoped session", ${proseButNotAdmin.length} of those are not admin`
+	`access: ${[...byAccess.entries()].map(([k, v]) => `${k}=${v}`).join(", ")}; prose/contract disagreements: ${proseContradictsContract.length}`
 );
-if (suspicious.length) {
-	console.log(`heuristic flagged ${suspicious.length} possibly-misclassified method(s)`);
+if (accessMismatch.length) {
+	console.log(`contract flagged ${accessMismatch.length} root_equivalent method(s) not declared admin`);
 }

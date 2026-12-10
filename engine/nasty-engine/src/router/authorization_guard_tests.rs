@@ -377,3 +377,64 @@ fn every_conditionally_root_equivalent_method_is_also_gated() {
         "the conditional list is empty - if that is genuinely true, delete this test"
     );
 }
+
+/// The two routers that enforce "requires an unscoped session" with their own
+/// helpers must agree with the published list.
+///
+/// Why this test exists: `x-nasty-access` promised `role_based` for twelve methods
+/// that a scoped session cannot call at all. The scan behind
+/// `ROOT_EQUIVALENT_METHODS` only looks for `require_root_equivalent`, so the
+/// requirement enforced by `alert_requires_unscoped` and
+/// `backup_read_requires_unscoped` was invisible to it. The discrepancy was found by
+/// comparing the engine's own prose against the published value, and this test makes
+/// that comparison unnecessary next time: the helpers are the source of truth.
+#[test]
+fn the_unscoped_only_methods_match_the_helpers_that_enforce_them() {
+    fn methods_in(file: &str, helper: &str) -> BTreeSet<String> {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let source = std::fs::read_to_string(format!("{root}/src/router/{file}"))
+            .expect("router source must be readable");
+        let start = source
+            .find(&format!("fn {helper}("))
+            .unwrap_or_else(|| panic!("{helper} not found in {file}"));
+        // The helper body ends at the first line that is exactly "}" after the start.
+        let body = source[start..]
+            .split('\n')
+            .skip(1)
+            .take_while(|line| line.trim() != "}")
+            .collect::<Vec<_>>()
+            .join("\n");
+        body.split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|token| token.contains('.'))
+            .map(|token| token.to_string())
+            .collect()
+    }
+
+    let mut enforced: BTreeSet<String> = BTreeSet::new();
+    enforced.extend(methods_in("alerts.rs", "alert_requires_unscoped"));
+    enforced.extend(methods_in("backup.rs", "backup_read_requires_unscoped"));
+
+    let published: BTreeSet<String> = crate::registry::UNSCOPED_SESSION_REQUIRED_METHODS
+        .iter()
+        .map(|m| m.to_string())
+        .collect();
+
+    assert!(
+        !enforced.is_empty(),
+        "the helper scan found no methods - the parser probably broke"
+    );
+    assert_eq!(
+        enforced, published,
+        "the helpers and registry::UNSCOPED_SESSION_REQUIRED_METHODS disagree"
+    );
+
+    for name in &published {
+        assert_eq!(
+            crate::registry::endpoint_access_for(name),
+            "root_equivalent",
+            "{name} refuses a scoped session, so it must not be published as role_based"
+        );
+    }
+}

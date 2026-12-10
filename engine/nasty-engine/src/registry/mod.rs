@@ -222,8 +222,45 @@ pub(crate) const CONDITIONALLY_ROOT_EQUIVALENT_METHODS: &[&str] = &[
 ///
 /// Publishing all six `EndpointAccess` variants would still overclaim: only these
 /// three distinctions are enforced consistently across every router arm today.
+/// Methods that require an UNSCOPED session but are NOT gated by
+/// `require_root_equivalent`.
+///
+/// The scan behind `ROOT_EQUIVALENT_METHODS` looks for one specific call. Two
+/// routers enforce the same requirement with their own helpers:
+///
+/// | helper | file | methods |
+/// |---|---|---|
+/// | `alert_requires_unscoped` | `router/alerts.rs` | alert.acknowledge, alert.rules.{list,create,update,delete}, system.alerts |
+/// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.jobs.{list,get}, backup.profile.{list,get}, backup.schedule.list, backup.snapshots, backup.status |
+///
+/// A scoped session calling any of these is refused with "requires unscoped
+/// credentials". Publishing them as `role_based` - which is what happened until this
+/// list existed - told consumers the opposite of the truth.
+///
+/// Found by cross-checking every description that states "Requires an unscoped
+/// session" against the published access value; the guard test asserts this list
+/// equals the two helpers' own method lists, so the discovery cannot regress into a
+/// guess.
+pub(crate) const UNSCOPED_SESSION_REQUIRED_METHODS: &[&str] = &[
+    "alert.acknowledge",
+    "alert.rules.create",
+    "alert.rules.delete",
+    "alert.rules.list",
+    "alert.rules.update",
+    "backup.jobs.get",
+    "backup.jobs.list",
+    "backup.profile.get",
+    "backup.profile.list",
+    "backup.schedule.list",
+    "backup.snapshots",
+    "backup.status",
+    "system.alerts",
+];
+
 pub(crate) fn endpoint_access_for(method: &str) -> &'static str {
-    if CONDITIONALLY_ROOT_EQUIVALENT_METHODS.contains(&method) {
+    if UNSCOPED_SESSION_REQUIRED_METHODS.contains(&method) {
+        "root_equivalent"
+    } else if CONDITIONALLY_ROOT_EQUIVALENT_METHODS.contains(&method) {
         "conditionally_root_equivalent"
     } else if ROOT_EQUIVALENT_METHODS.contains(&method) {
         "root_equivalent"
