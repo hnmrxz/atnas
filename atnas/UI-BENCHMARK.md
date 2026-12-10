@@ -468,7 +468,7 @@ ATNAS 今日【代码】：
 |---|---|---|
 | #1 | 文件页拖拽上传 + 拖拽移动 | ✅ 已实现（`lib/files-dnd.ts` + 15 个单测；移动复用 `/api/files/rename`，未新增 RPC） |
 | #2 | 移动端内边距 | ✅ `p-4 sm:p-6`（底部动作栏仍未做） |
-| #5 | 顶栏菜单语义 + Esc + 快捷键 + `prefers-reduced-motion` | ✅ `role="menu"`/`menuitem`、方向键/Home/End、Esc（含文档级兜底）、全局 reduced-motion 规则 |
+| #5 | 顶栏菜单语义 + Esc + 快捷键 + `prefers-reduced-motion` | ✅ 全部完成：`role="menu"`/`menuitem`、方向键/Home/End、Esc（含文档级兜底）、全局 reduced-motion 规则，以及 **Ctrl/Cmd+K 命令面板**（`/` 打开、`?` 快捷键表、中英双语过滤、复用 `resolveNavigation` 因此看不到角色不可见的页面） |
 | #2 剩余 | 移动端底部动作栏 | ✅ 文件页 `< lg` 显示（选择全部 / 新建文件夹 / 上传；选中态换成复制/移动/删除）；用**同一个 CSS 变量**同时设定栏高与预留空间，最后一行不会被挡 |
 | #3 | 上传/任务进度 ARIA + 可点跳转 | ✅ 单一 `ProgressBar` 组件（无名字就不渲染）、纯函数 `diffOperationSnapshots()` 只在**状态跃迁**时播报（进度 42→43 不触发）、"查看运维"变成真链接（带链接的 toast 存活 12s 而非 5s） |
 | #4 | 设置页保存模型统一 | ✅ 18 行清单 + 4 条规则；只改真正混合的「日期与时间」一节（时区改为选择即生效 + 内联 已保存/保存中/未保存）；网络/域/调优等**刻意保留**显式保存并记为豁免。**RPC 名集合、`system.settings.update` 字段集合、调用点数三者前后完全一致** |
