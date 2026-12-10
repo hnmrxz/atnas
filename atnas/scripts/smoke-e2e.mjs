@@ -326,8 +326,19 @@ try {
 		deviceScaleFactor: 1,
 		mobile: true
 	});
+
+	// At /fs root there is no primary action, so the bar is deliberately NOT
+	// rendered. Assert that rule first, then enter a real directory.
 	await send('Page.navigate', { url: `${BASE}/files` });
 	await sleep(3000);
+	const rootBar = await evalJs(
+		`[...document.querySelectorAll('nav[aria-label]')].some((n) => getComputedStyle(n).position === 'fixed')`
+	);
+	check('no action bar at the /fs root (no primary action there)', rootBar === false);
+
+	// The page takes the directory from ?path=, so this is a real listing.
+	await send('Page.navigate', { url: `${BASE}/files?path=/fs/first` });
+	await sleep(3200);
 	const bar375 = JSON.parse(
 		await evalJs(`(() => {
       const bar = document.querySelector('nav[aria-label]');
