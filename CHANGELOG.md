@@ -45,6 +45,13 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **中英双语：10 个页面 + 壳层横幅已汉化，真机实拍验证** ✅
+  - 3 个子代理并行翻译互不冲突的页面（目录按域拆分，`merge()` 遇重复键直接抛错）
+  - 约 **1,480** 个键/语言；`catalogs.test.ts` 断言两套键集一致、无空值、占位符一致
+  - 覆盖率棘轮 162 → **106**（只降不升）
+  - 真机验证：`html lang = zh-CN`，截图见 `images/atnas-*-zh.png`
+  - **修掉一个只有真机才能发现的 bug**：`i18n.init()` 被插进了两个函数内，导致登录页永远英文；改为模块加载时初始化，并补了 5 个能抓住它的测试
+  - 未汉化且已记录：`/sharing` 的 5 个面板组件、`$lib` 里的 3 个文案模块、**引擎返回的英文**（如侧栏 `Healthy` 来自 `systemStatus.headline`）
 - **T2 集成门禁全绿：7/7** ✅
   - 根因不是"hash 过时"而是"**hash 与 Go 补丁版本绑定**"：`withPlugins` 是固定输出派生，`go mod vendor` 把当前 Go 版本写进 `go.mod`；两个 pin 的 78 MB 产物只差这一行（`go 1.26.10` vs `go 1.26.8`）
   - 修法：模块用 `builtins.fetchTarball` 自己钉 nixpkgs，Go/caddy/xcaddy/插件解析与 hash 一起冻结 → **一个 hash 在所有 pin 上有效**

@@ -37,6 +37,20 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 > 以上截图来自一台实际部署了本仓库代码的设备（见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md)），非设计稿、非上游截图。
 
+### 中文界面（设置 → 外观 → 语言）
+
+<p align="center">
+  <img src="images/atnas-filesystems-zh.png" width="820" alt="中文界面的文件系统页" />
+</p>
+<p align="center"><em>中文界面 · 文件系统页（含顶部告警横幅）</em></p>
+
+| | |
+|---|---|
+| ![中文登录](images/atnas-login-zh.png) | ![中文设置](images/atnas-settings-zh.png) |
+| ![中文磁盘](images/atnas-disks-zh.png) | ![中文访问控制](images/atnas-users-zh.png) |
+
+> 语言在**设置 → 外观 → 语言**切换，立即生效、无需刷新，选择会保存在本浏览器。
+
 能力对标：**Proxmox VE**（虚拟化与直通）、**Synology DSM**（数据保护纵深）、**飞牛 fnOS**（易用性）、**ZimaOS**（界面与容器体验）。
 
 > **项目铁律：所有对标能力以验收测试通过为准，不以功能菜单存在为准。**
