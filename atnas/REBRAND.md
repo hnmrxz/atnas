@@ -106,7 +106,7 @@ WebUI 现在引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`
 
 **已改**：启动/登录页标题（`ATNAS is starting up…`）、三处 `alt="NASty"`、侧栏 footer 品牌字（`ATNAS`）、页面 `<title>`。
 
-**未改**：`+layout.svelte` 内仍有多处 "NASty" 正文（如 bcachefs 重新固定提示、账号相关文案），以及指向 `nasty-project.eu` 与 `github.com/nasty-project` 的外部链接约 3 处 —— 这些指向的确实是上游项目，属**合理引用**，是否替换取决于是否要保留上游生态指引。
+**未改**：仅剩侧栏的一个外链指向 `https://www.reddit.com/r/NAStyProject/`（标签写作 `r/NAStyProject`）。这是上游社区资源而非我们的品牌字符串——保留可用于求助，删除更干净。其余曾指向 `nasty-project.eu` / `github.com/nasty-project` 的 UI 链接已随更新源改造移出。
 
 **验证**：`grep -c 'NASty' webui/src/routes/+layout.svelte` 应随改造递减；截图脚本可复验。
 
