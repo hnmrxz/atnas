@@ -45,6 +45,16 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **中英双语框架（zh-CN / en）+ 设置内可选** ✅
+  - 无新增 npm 依赖（避免 `npmDepsHash` 重算）；Svelte 5 runes 的 `$state` 类实例，模板读 `i18n.t()` 自动重渲染
+  - 导航标签在 `resolveNavigation` 内部本地化，三个侧栏渲染器零改动
+  - 登录/启动页、访问拒绝面板、设置「外观」区块已双语；语言选择器用 `Button` 原语实现，不触设计棘轮
+  - 5 个新测：键集一致、无空值、占位符一致、zh-CN 确为中文；外加"未翻译英文句子数只降不升"的棘轮（基线 900）
+  - 后续：29 个页面正文逐步翻译（由棘轮盯住）
+- **R4 完成：任意变更的审计可取证（中）** ✅
+  - `audit_detail` 无标识字段时回落到参数摘要：键排序确定、敏感键（password/secret/token/key/credential/passphrase）递归脱敏、200 字节硬上限并按 UTF-8 边界截断
+  - 7 个新测；Rust 全仓 1540 → **1547 passed / 0 failed**
+- **宿主事故与修复**：C: 盘 0 字节导致 WSL ext4 `emergency_ro`、元数据损坏 → 清理缓存 4.3 GB、把 WSL 迁到 D:（C: 恢复到 54 GB 空闲）、用 Ubuntu-26.04 作宿主 `e2fsck -f -D -y` 修复（仅元数据计数与孤儿文件，无不可恢复错误）
 - **首次部署到真实设备并实拍截图** ✅
   - `192.168.118.128`（2 vCPU / 3.8 GB VM）从上游 NASty v0.1.2 切换到本仓库代码
   - 实测：`x-nasty-access` **353/353**（部署前 **0/349**）、`root_equivalent` 40、登录页 ATNAS 品牌、管理员登录保持、旧 generation 可回滚
