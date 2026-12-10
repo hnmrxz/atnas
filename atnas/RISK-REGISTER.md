@@ -12,11 +12,13 @@
 
 ---
 
-## A. 阻断级风险（必须先修，再谈相位推进）
+## A. 阻断级风险
 
-### R1 · scoped Admin 可写入 root SSH 授信 → 持久化 root 后门 —— **高**
+> **状态更新（2026-12-10，第 3 轮）**：R1 与 R1b 已修复并验证。R2 仍开放。
 
-**已复核。** 位置：`engine/nasty-engine/src/router/system.rs:424-454`。
+### R1 · scoped Admin 可写入 root SSH 授信 → 持久化 root 后门 —— ✅ **已修复**
+
+**原状（已复核）**：`engine/nasty-engine/src/router/system.rs` 的四个 `system.ssh.*` arm **完全没有 root 等价门**：
 
 ```rust
 "system.ssh.add_key" => {
@@ -26,17 +28,26 @@
 
 - **触发**：Admin 可自建 **filesystem-scoped** API token（`auth.rs:729-794`，指定 `filesystem: "tank"`）。该 token 通过中央角色门（role == Admin），但 `system.ssh.add_key` 既不在 `EndpointAccess::RootEquivalent` 集合内，也没有任何 scope 断言。
 - **影响**：一个"只能管 tank 这个文件系统"的凭据，可向 `/root/.ssh/authorized_keys` 追加攻击者公钥 → **跨越作用域，取得宿主机持久 root 登录**。这是本机唯一安全边界（引擎以 root 运行、`ProtectSystem` 全部关闭，`nixos/modules/nasty.nix:1976-2021`）上的完全逃逸。
-- **同族**：`system.ssh.remove_key`(:455)、`system.ssh.set_password_auth`(:473) 同样无门。`system.ssh.status`(:395) 会把 `/root/.ssh/authorized_keys` 全文回给任何通过 Admin 角色门的作用域凭据。
-- **最小修复**：三个写方法及 status 前置 `require_root_equivalent(req, session, "root_ssh_key")`。
-- **验证（待执行，需 Linux+cargo）**：新测 `scoped_admin_cannot_add_root_ssh_key` —— 构造 `Session{ role: Admin, filesystem: Some("tank") }` 调 `system.ssh.add_key`，断言返回 `Scoped credentials cannot access this endpoint` 且 `/root/.ssh/authorized_keys` 未被修改。
+- **同族**：`remove_key`、`set_password_auth` 同样无门；`status` 会把 `/root/.ssh/authorized_keys` 全文回给任何通过 Admin 角色门的作用域凭据。
 
-### R1b · 授予 root 访问的操作，审计无法取证 —— **高**
+**修复**：四个 arm 全部前置门 —— 三个写方法用 `require_root_equivalent(req, session, "root_ssh_key_write")`，`status` 用 `require_root_equivalent_read(req, session, "root_ssh_key_read")`。
 
-**已复核。** `router/mod.rs:411-438` `audit_detail` 只从白名单 `[name, username, filesystem, target, id, path, host_path, device]` 取**第一个命中字段**返回一个字符串。`system.ssh.add_key` 的 params 只有 `key` → 审计只留 `event=system.ssh.add_key, detail=""`。
+**证据（6 个新测，全部通过）**：
+- `scoped_admin_cannot_add_root_ssh_key` —— `Session{role: Admin, filesystem: Some("tank")}` 被拒，返回 JSON-RPC error
+- `unscoped_admin_passes_the_gate`
+- `operator_is_refused` / `readonly_is_refused`
+- `reading_root_keys_is_root_equivalent_too` —— status 对 scoped admin 拒绝、对 unscoped admin 放行
+- `every_ssh_endpoint_is_gated_in_the_source` —— `include_str!` 扫描 `system.rs`，**每个 `system.ssh.*` arm 体内必须出现 `require_root_equivalent`**，新增未加门的 arm 会直接失败
 
-- **影响**：**无法回答"谁在何时加了哪把钥匙"**。对授予 root 访问的操作，这使审计失去取证价值，直接否掉宪章 P1"审计可查"的验收主张。
-- **最小修复**：`audit_detail` 增加 `key` → 指纹投影（`sha256:` 前 16 hex），**不落全文**。
-- **验证**：新测 `ssh_key_add_audits_fingerprint_not_key` —— 断言 detail 含指纹前缀且**不含**完整公钥。
+### R1b · 授予 root 访问的操作，审计无法取证 —— ✅ **已修复（R4 剩余部分仍开放）**
+
+**原状（已复核）**：`router/mod.rs` 的 `audit_detail` 只从白名单 `[name, username, filesystem, target, id, path, host_path, device]` 取**第一个命中字段**。`system.ssh.add_key` 的 params 只有 `key` → 审计只留 `event=system.ssh.add_key, detail=""`。**无法回答"谁在何时加了哪把钥匙"**。
+
+**修复**：`audit_detail` 增加 `key` 分支，返回 `key_sha256:<16 hex>` 指纹（前 8 字节 SHA-256），**不落全文**。
+
+**证据（2 个新测）**：
+- `ssh_key_add_audits_a_fingerprint_not_the_key` —— 断言 detail 以 `key_sha256:` 开头、长度固定 27、**不含**公钥片段与注释、同输入同指纹、异输入异指纹
+- `audit_detail_still_prefers_identifier_fields` —— 保证新分支不改动既有事件的字段优先级
 
 ### R2 · 授权裁决无集合级断言，"已登记"与"实际生效"之间靠人工 —— **高**
 

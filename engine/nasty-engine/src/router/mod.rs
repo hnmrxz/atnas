@@ -434,7 +434,30 @@ fn audit_detail(request: &Request) -> String {
         return val.to_string();
     }
 
+    // SSH key material is credential material: record a fingerprint so the log
+    // can answer "which key was installed" without storing the key itself.
+    // R1b: `system.ssh.add_key` used to audit an empty detail, so an operator
+    // granting host access left no usable trail.
+    if let Some(val) = params.get("key").and_then(|v| v.as_str()) {
+        return format!("key_sha256:{}", short_sha256_hex(val));
+    }
+
     String::new()
+}
+
+/// First 16 hex characters of the SHA-256 of `value`, matching the `sha256:`
+/// prefix style used for API tokens in `auth.rs`.
+fn short_sha256_hex(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(value.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(16);
+    for byte in digest.iter().take(8) {
+        use std::fmt::Write;
+        write!(&mut out, "{byte:02x}").unwrap();
+    }
+    out
 }
 
 /// Route a JSON-RPC request to the appropriate handler
@@ -2099,6 +2122,54 @@ mod tests {
         is_operator_allowed, is_read_only, is_universally_allowed, is_user_allowed,
         reconcile_progress, reconcile_stall_check_at, runs_concurrently,
     };
+
+    #[test]
+    fn ssh_key_add_audits_a_fingerprint_not_the_key() {
+        // R1b: installing a root SSH key must leave an identifiable trail. The
+        // audit detail carries a hash prefix so the log answers "which key was
+        // installed" without storing credential material.
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyMaterial operator@laptop";
+        let req = nasty_common::Request {
+            jsonrpc: "2.0".into(),
+            method: "system.ssh.add_key".into(),
+            params: Some(serde_json::json!({ "key": key })),
+            id: serde_json::json!(1),
+        };
+        let detail = audit_detail(&req);
+        assert!(
+            detail.starts_with("key_sha256:"),
+            "expected a fingerprint, got {detail:?}"
+        );
+        assert_eq!(detail.len(), "key_sha256:".len() + 16);
+        assert!(
+            !detail.contains("AAAAC3NzaC1lZDI1NTE5"),
+            "the audit detail must not leak key material: {detail:?}"
+        );
+        assert!(!detail.contains("operator@laptop"));
+        // Same input hashes to the same fingerprint, so repeats are detectable.
+        assert_eq!(audit_detail(&req), detail);
+        // And a different key is distinguishable.
+        let other = nasty_common::Request {
+            jsonrpc: "2.0".into(),
+            method: "system.ssh.add_key".into(),
+            params: Some(serde_json::json!({ "key": "ssh-rsa AAAAB3other" })),
+            id: serde_json::json!(2),
+        };
+        assert_ne!(audit_detail(&other), detail);
+    }
+
+    #[test]
+    fn audit_detail_still_prefers_identifier_fields() {
+        // Guard the ordering: adding the `key` branch must not shadow the fields
+        // that existing events rely on.
+        let req = nasty_common::Request {
+            jsonrpc: "2.0".into(),
+            method: "fs.device.remove".into(),
+            params: Some(serde_json::json!({ "filesystem": "tank", "device": "/dev/sdb" })),
+            id: serde_json::json!(1),
+        };
+        assert_eq!(audit_detail(&req), "tank");
+    }
 
     #[test]
     fn configured_apps_storage_paths_are_protected() {

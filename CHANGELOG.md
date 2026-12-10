@@ -45,6 +45,14 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **R1 修复：`system.ssh.*` 纳入 root 等价门（高危）** ✅
+  - 四个 arm 全部前置门：`add_key`/`remove_key`/`set_password_auth` 用 `require_root_equivalent`，`status` 用 `require_root_equivalent_read`
+  - 闭合漏洞：filesystem-scoped Admin token 此前可写 `/root/.ssh/authorized_keys`，取得宿主机持久 root
+  - 6 个新测，含 `include_str!` 源码守卫（新增未加门的 ssh arm 会直接失败）
+- **R1b 修复：root 操作审计可取证（高危）** ✅
+  - `audit_detail` 增加 `key` → `key_sha256:<16 hex>` 指纹，不落全文
+  - 2 个新测：断言指纹格式/不泄漏/可区分，且不改变既有字段优先级
+  - Rust 全仓 1522 → **1530 passed / 0 failed**
 - **更新源改指 ATNAS（发布阻断项 A1）** ✅
   - `DEFAULT_NASTY_OWNER/REPO` → `hnmrxz` / `atnas`；release 与 commits 的 GitHub API URL 不再写死上游
   - wrapper 模板 `nasty.url`、`nasty-sync` 的 grep/sed 正则、`INSTALL.md` 的安装器 ref 与 release 链接同步
@@ -69,7 +77,7 @@
 ### 已验证
 
 - `cargo fmt --all -- --check` → rc=0
-- `cargo test --workspace --all-targets --no-fail-fast` → **1522 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
+- `cargo test --workspace --all-targets --no-fail-fast` → **1530 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
 - `npm run check` → `svelte-check found 0 errors and 0 warnings`
 - `npx vitest run` → **51 files / 436 tests passed**
 
@@ -82,13 +90,15 @@
 
 详见 [atnas/REBRAND.md](atnas/REBRAND.md)。
 
-### 已识别但未修复的安全问题
+### 安全风险状态
 
-| 编号 | 严重度 | 摘要 |
-|---|---|---|
-| R1 | 高 | `system.ssh.add_key` 缺 root 等价门 —— scoped Admin token 可写入 `/root/.ssh/authorized_keys` |
-| R1b | 高 | 授予 root 访问的操作，审计只留一个字段，无法取证 |
-| R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） |
+| 编号 | 严重度 | 摘要 | 状态 |
+|---|---|---|---|
+| R1 | 高 | `system.ssh.*` 缺 root 等价门 —— scoped Admin token 可写入 `/root/.ssh/authorized_keys` | ✅ 已修复（6 个新测） |
+| R1b | 高 | 授予 root 访问的操作，审计只留一个字段，无法取证 | ✅ 已修复（2 个新测） |
+| R2 | 高 | 授权裁决无集合级断言（内层手工 if，无 `include_str!` 级守卫） | 开放 |
+| R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） | 开放 |
+| R4 | 中 | 变更审计只留一个字段（R1b 之外的通用情况：网络/防火墙/设置变更） | 开放 |
 
 详见 [atnas/RISK-REGISTER.md](atnas/RISK-REGISTER.md)。
 

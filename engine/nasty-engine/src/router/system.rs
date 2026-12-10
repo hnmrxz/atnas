@@ -393,6 +393,12 @@ pub(super) async fn try_route(
             ok(req, available)
         }
         "system.ssh.status" => {
+            // Root-authorised-keys inventory is host-credential material: a
+            // filesystem-scoped admin token must not be able to read it.
+            if let Some(response) = require_root_equivalent_read(req, session, "root_ssh_key_read")
+            {
+                return Some(response);
+            }
             // Report what sshd actually enforces, not what the override file
             // asks for: a value earlier in sshd_config wins over the Include.
             let effective = nasty_common::cmd::run_ok("sshd", &["-T"]).await;
@@ -422,6 +428,12 @@ pub(super) async fn try_route(
             )
         }
         "system.ssh.add_key" => {
+            // R1: this writes /root/.ssh/authorized_keys. Without this gate a
+            // filesystem-scoped admin token could append its own public key and
+            // obtain persistent root SSH on the host.
+            if let Some(response) = require_root_equivalent(req, session, "root_ssh_key_write") {
+                return Some(response);
+            }
             let key = match require_str(req, "key") {
                 Ok(k) => k.trim().to_string(),
                 Err(r) => return Some(r),
@@ -453,6 +465,9 @@ pub(super) async fn try_route(
             ok(req, "Key added")
         }
         "system.ssh.remove_key" => {
+            if let Some(response) = require_root_equivalent(req, session, "root_ssh_key_write") {
+                return Some(response);
+            }
             let key = match require_str(req, "key") {
                 Ok(k) => k.trim().to_string(),
                 Err(r) => return Some(r),
@@ -471,6 +486,9 @@ pub(super) async fn try_route(
             ok(req, "Key removed")
         }
         "system.ssh.set_password_auth" => {
+            if let Some(response) = require_root_equivalent(req, session, "root_ssh_key_write") {
+                return Some(response);
+            }
             let enabled = req
                 .params
                 .as_ref()
@@ -2017,5 +2035,118 @@ mod operations_tests {
         assert!(r.next_run_at.is_none());
         assert!(r.schedule_error.is_none());
         assert_eq!(r.detail, "No evacuation in progress");
+    }
+}
+
+#[cfg(test)]
+mod ssh_root_equivalent_tests {
+    //! R1: `system.ssh.*` writes /root/.ssh/authorized_keys, which is host
+    //! credential material. These arms had no root-equivalent gate, so a
+    //! filesystem-scoped admin token could append its own key and obtain
+    //! persistent root SSH.
+
+    use crate::auth::{Role, Session};
+    use crate::router::{require_root_equivalent, require_root_equivalent_read};
+    use nasty_common::Request;
+
+    fn session(role: Role, scoped: bool) -> Session {
+        Session {
+            token: "token".into(),
+            username: "user".into(),
+            role,
+            file_principal: None,
+            filesystem: scoped.then(|| "tank".into()),
+            owner: None,
+            created_at: 0,
+            must_change_password: false,
+            client_ip: Some("192.0.2.1".into()),
+        }
+    }
+
+    fn request(method: &str) -> Request {
+        Request {
+            jsonrpc: "2.0".into(),
+            method: method.into(),
+            params: Some(serde_json::json!({ "key": "ssh-ed25519 AAAAC3Nza test" })),
+            id: serde_json::json!(1),
+        }
+    }
+
+    #[test]
+    fn scoped_admin_cannot_add_root_ssh_key() {
+        let req = request("system.ssh.add_key");
+        let denied =
+            require_root_equivalent(&req, &session(Role::Admin, true), "root_ssh_key_write");
+        let response = denied.expect("a scoped admin session must be refused");
+        let body = serde_json::to_value(response).unwrap();
+        assert!(
+            body.get("error").is_some(),
+            "expected a JSON-RPC error, got {body}"
+        );
+    }
+
+    #[test]
+    fn unscoped_admin_passes_the_gate() {
+        let req = request("system.ssh.add_key");
+        assert!(
+            require_root_equivalent(&req, &session(Role::Admin, false), "root_ssh_key_write")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn operator_is_refused() {
+        let req = request("system.ssh.add_key");
+        assert!(
+            require_root_equivalent(&req, &session(Role::Operator, false), "root_ssh_key_write")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn readonly_is_refused() {
+        let req = request("system.ssh.add_key");
+        assert!(
+            require_root_equivalent(&req, &session(Role::ReadOnly, false), "root_ssh_key_write")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn reading_root_keys_is_root_equivalent_too() {
+        let req = request("system.ssh.status");
+        assert!(
+            require_root_equivalent_read(&req, &session(Role::Admin, true), "root_ssh_key_read")
+                .is_some(),
+            "a scoped admin must not read the root authorised_keys inventory"
+        );
+        assert!(
+            require_root_equivalent_read(&req, &session(Role::Admin, false), "root_ssh_key_read")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn every_ssh_endpoint_is_gated_in_the_source() {
+        // Guard the arms themselves, not just the helper: a new system.ssh.* arm
+        // added without a gate fails here.
+        let src = include_str!("system.rs");
+        for arm in [
+            "\"system.ssh.status\" => {",
+            "\"system.ssh.add_key\" => {",
+            "\"system.ssh.remove_key\" => {",
+            "\"system.ssh.set_password_auth\" => {",
+        ] {
+            let start = src
+                .find(arm)
+                .unwrap_or_else(|| panic!("arm not found in system.rs: {arm}"));
+            let after = &src[start + arm.len()..];
+            let end = after.find("\"system.").unwrap_or(after.len());
+            let body = &after[..end];
+            assert!(
+                body.contains("require_root_equivalent"),
+                "arm {arm} has no root-equivalent gate"
+            );
+        }
     }
 }
