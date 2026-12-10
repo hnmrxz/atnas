@@ -69,9 +69,11 @@ ATNAS 处于 **A0 阶段（基线评估与硬件验证）**。当前进度与证
 
 | 门禁 | 结果 | 环境 |
 |---|---|---|
-| 引擎单元/集成测试 | ✅ **1540 passed / 0 failed** | WSL2 Ubuntu 24.04 |
-| WebUI 类型检查 + 单测 | ✅ **0 错误 / 436 passed** | Windows + WSL2 |
-| NixOS VM 集成测试（7 项） | ⬜ 未执行 | 需 nix（`/dev/kvm` 已确认可用） |
+| 引擎单元/集成测试 | ✅ **1562 passed / 0 failed** | WSL2 Ubuntu 24.04 |
+| WebUI 类型检查 + 单测 | ✅ **0 错误 / 787 passed** | Windows + WSL2 |
+| NixOS VM 集成测试（7 项） | ✅ **7/7 通过** | WSL2 嵌套 KVM，`checks.x86_64-linux.*` 全部有 store path |
+| 真机部署 | ✅ **`192.168.118.128` 运行本仓库代码** | 见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md) |
+| E2E 冒烟门禁 | ✅ **51 条断言全过** | `atnas/scripts/smoke-e2e.mjs`，真机实跑 |
 | 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 | 无实机，仅 WSL2 + VMware |
 
 ### 产品化状态
@@ -89,6 +91,16 @@ ATNAS 处于 **A0 阶段（基线评估与硬件验证）**。当前进度与证
 
 详见 [atnas/REBRAND.md](atnas/REBRAND.md) 与 issue #9–#12。
 
+### 当前进度一览（2026-12-10）
+
+| 领域 | 状态 |
+|---|---|
+| 授权契约 | `x-nasty-access` 三值：`root_equivalent` 47 / `conditionally_root_equivalent` 6 / `role_based` 300；守卫测试直接解析 Rust 源码做集合断言 |
+| 审计 | 任意变更都可取证（键排序、递归脱敏、200 字节上限） |
+| 中英双语 | 全站页面 + 库层文案 + **142 条引擎错误** + **63 条 HTTP 错误**精确映射，均有"漂移测试"保证字面量不被悄悄改掉 |
+| UI 交互 | 移动端抽屉与底部动作栏、拖拽上传/移动、网格视图、首跑清单、可访问的进度播报、键盘可用的顶栏菜单 |
+| 状态保持 | 仪表盘布局按用户存在服务端 |
+| 已知风险 | [#17](https://github.com/hnmrxz/atnas/issues/17) 三个只读方法可能让限定会话看到整机状态，待决策 |
 ## 能力
 
 > 下列能力**已在基线代码中存在**。是否已达到"验收通过"，以 [atnas/BASELINE.md](atnas/BASELINE.md) 的能力矩阵与 [atnas/ACCEPTANCE-A0.5.md](atnas/ACCEPTANCE-A0.5.md) 的门禁为准。
