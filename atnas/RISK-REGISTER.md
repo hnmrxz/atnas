@@ -75,10 +75,28 @@
 
 **第 7 处经查不是角色错误**：`system.ssh.status` 确实是纯读，`is_read_only` 必须保持为真（否则会被当作变更去审计/广播），而 arm 因其载荷是宿主机凭据而收窄为 root 等价——这正是 R-ARCH-2 指出的"同一个谓词同时决定授权与审计分类"的气味，因此记录为气味而非用改角色来掩盖。
 
+#### 已落地（第二轮）：`x-nasty-access` 机器可读
+
+原判断"需要给 353 个方法逐条声明六值、盲推会产假安全"**方向正确但结论过重**。实测活体引擎的公开 spec 后发现：引擎自己的操作描述里已经写着 "Requires an unscoped session"（42 处提到 unscoped，15 处为固定句式）——**信息在，只是写成了英文散文**。
+
+于是只声明一个**二值、可执行**的区分：
+
+- `registry::ROOT_EQUIVALENT_METHODS`：**40 条**（33 条来自逐 arm `require_root_equivalent` 调用 + 7 条来自 `router/fs.rs` 匹配表）
+- `registry::endpoint_access_for()` → `root_equivalent` / `role_based`
+- `registry/openapi.rs` 输出 `x-nasty-access`
+
+**只发布二值而不是六值是刻意的**：发布六个 `EndpointAccess` 变体会暗示 UI 能兑现全部区分，而实际上目前跨所有 router arm 一致执行的只有"是否 root 等价"这一层。
+
+**双向断言使这份手工清单不会腐化**：`the_declared_root_equivalent_list_matches_the_dispatch_sites` 断言清单 **等于**"扫描 router 得到的守卫集合 ∪ fs.rs 匹配表"——多一条（有声明无门）或少一条（有门无声明）都会失败。
+
+**端到端实测**（用本仓库二进制 `--dump-docs` 生成）：
+- `x-nasty-role` 覆盖 **353/353**，`x-nasty-access` 覆盖 **353/353**
+- `root_equivalent` **40** 条，`role_based` **313** 条
+- 对照：上游 0.1.2 的公开 spec 是 `x-nasty-access` **0/349**
+
 #### 仍开放
 
-- **`Method.access: EndpointAccess` 声明字段**未做。真要做需要给 353 个方法逐条声明六值之一，其中大量值无法从现有信息机械推导（`Admin` 不等于 `UnscopedMutation`），盲推会产出"看起来有声明、实际不执行"的假安全。
-- 守卫能证明"**已被收窄的方法声明正确**"，**不能**证明"**未被收窄的方法本应收窄**"——后者仍是设计判断。
+守卫能证明"**已被收窄的方法声明正确**"，**不能**证明"**未被收窄的方法本应收窄**"——后者仍是设计判断。另有 6 处角色声明与实际门不符，见 `KNOWN_ROLE_MISMATCHES`，属产品决策。
 
 **验证**：全仓 **1536 passed / 0 failed**（原 1532）
 

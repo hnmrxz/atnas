@@ -45,6 +45,13 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **R2 完成：`x-nasty-access` 让访问级别机器可读（高）** ✅
+  - `registry::ROOT_EQUIVALENT_METHODS`（40 条）+ `endpoint_access_for()`，由 `openapi.rs` 输出为 `x-nasty-access`
+  - 只发布二值 `root_equivalent` / `role_based`，不发布六值——避免暗示 UI 能兑现未一致执行的区分
+  - 双向断言：清单必须**等于**"router 扫描到的守卫集合 ∪ fs.rs 匹配表"，多一条少一条都失败
+  - 端到端实测（本仓库二进制 `--dump-docs`）：`x-nasty-role` 与 `x-nasty-access` 均覆盖 **353/353**，`root_equivalent` 40 / `role_based` 313
+  - 新增 `atnas/scripts/gen-authz-matrix.mjs` + `atnas/AUTHZ-MATRIX.md`（生成物，禁止手改）
+  - Rust 全仓 1536 → **1540 passed / 0 failed**
 - **R2 部分缓解：内层授权门有了集合级一致性守卫（高）** 🟡
   - 新增 `router/authorization_guard_tests.rs`：注册表侧扫 `(name, MethodRole)`、执行侧扫每个 arm 的 `require_root_equivalent*`，双向交叉校验
   - 4 条断言：inner gate 收窄的方法必须声明 Admin；守卫不得指向未声明方法；注册表无重名；`fs.rs` 匹配表与注册表一致
@@ -87,7 +94,7 @@
 ### 已验证
 
 - `cargo fmt --all -- --check` → rc=0
-- `cargo test --workspace --all-targets --no-fail-fast` → **1536 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
+- `cargo test --workspace --all-targets --no-fail-fast` → **1540 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
 - `npm run check` → `svelte-check found 0 errors and 0 warnings`
 - `npx vitest run` → **51 files / 436 tests passed**
 
@@ -106,7 +113,7 @@
 |---|---|---|---|
 | R1 | 高 | `system.ssh.*` 缺 root 等价门 —— scoped Admin token 可写入 `/root/.ssh/authorized_keys` | ✅ 已修复（6 个新测） |
 | R1b | 高 | 授予 root 访问的操作，审计只留一个字段，无法取证 | ✅ 已修复（2 个新测） |
-| R2 | 高 | 授权裁决无集合级断言 | 🟡 部分缓解（集合级守卫已落地，`access` 声明字段未做） |
+| R2 | 高 | 授权裁决无集合级断言 | ✅ 已修复（集合级守卫 + `x-nasty-access` 机器可读访问级别） |
 | R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） | ✅ 已修复（2 个新测） |
 | R4 | 中 | 变更审计只留一个字段（R1b 之外的通用情况：网络/防火墙/设置变更） | 开放 |
 

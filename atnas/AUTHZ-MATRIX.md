@@ -3,7 +3,7 @@
 > **Generated — do not edit by hand.** Regenerate with
 > `node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md`
 >
-> Source document: `live-openapi.json`
+> Source document: `atnas-openapi.json`
 > Engine: NASty JSON-RPC API (REST gateway) version 0.1.2
 
 This file exists because `docs/api-role-review.md` carried hand-transcribed
@@ -14,13 +14,13 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 
 | role | methods |
 |---|---:|
-| `admin` | 140 |
-| `any` | 127 |
+| `admin` | 142 |
+| `any` | 129 |
 | `operator` | 82 |
-| **total** | **349** |
+| **total** | **353** |
 
-- Methods carrying `x-nasty-role`: **349 / 349**
-- Methods carrying `x-nasty-access`: **0 / 349**
+- Methods carrying `x-nasty-role`: **353 / 353**
+- Methods carrying `x-nasty-access`: **353 / 353**
 
 ## The session-scoping gap, measured
 
@@ -34,9 +34,9 @@ descriptions, because the Rust handlers carry that reasoning:
 
 | measurement | count |
 |---|---:|
-| operations whose description mentions "unscoped" | **42** |
-| operations stating exactly "Requires an unscoped session" | **15** |
-| of those, declared something other than `admin` | **12** |
+| operations whose description mentions "unscoped" | **43** |
+| operations stating exactly "Requires an unscoped session" | **16** |
+| of those, declared something other than `admin` | **13** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
 R2 is therefore **not** to invent 353 new declarations: it is to have
@@ -44,7 +44,7 @@ R2 is therefore **not** to invent 353 new declarations: it is to have
 applies, as `x-nasty-access`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
 
-> ⚠️ `x-nasty-access` is currently absent.
+> `x-nasty-access` is present.
 
 ## Per domain
 
@@ -57,10 +57,10 @@ side, verifiable by regenerating this file.
 | `backup` | 15 | any 8, operator 7 |
 | `bcachefs` | 3 | any 3 |
 | `dc` | 16 | admin 15, any 1 |
-| `device` | 5 | admin 4, any 1 |
+| `device` | 8 | admin 6, any 2 |
 | `domain` | 5 | admin 4, any 1 |
 | `firmware` | 5 | admin 2, any 3 |
-| `fs` | 39 | admin 28, any 11 |
+| `fs` | 40 | admin 28, any 12 |
 | `guestshare` | 5 | operator 5 |
 | `notifications` | 4 | admin 4 |
 | `service` | 9 | admin 4, any 3, operator 2 |
@@ -202,6 +202,9 @@ not an automatic fix.
 | `dc.user.enable` | `admin` | POST | Enable a previously disabled domain user account via `samba-tool user enable`. |
 | `dc.user.list` | `admin` | GET | List domain users (Admin — enumerates the hosted directory). |
 | `dc.user.set_password` | `admin` | PUT | Reset a domain user's password via `samba-tool user setpassword`. Sent over stdin — never  |
+| `device.external.list` | `any` | GET | List drives outside any pool that can be mounted read-only for copying (#1080): exFAT, FAT |
+| `device.external.mount` | `admin` | POST | Mount an external drive read-only under /run/nasty/external; the Files page shows it as @e |
+| `device.external.unmount` | `admin` | POST | Eject an external drive: unmount it so it can be unplugged. Takes the device or the drive' |
 | `device.list` | `any` | GET | List all block devices and partitions visible to the system. Requires an unscoped session. |
 | `device.prepare.inspect` | `admin` | POST | Inspect whole disks for explicit confirmation before destructive preparation. Rejects in-u |
 | `device.set_io_scheduler` | `admin` | PUT | Set and persist the I/O scheduler on the physical whole disk owning a queue, or stop manag |
@@ -227,7 +230,8 @@ not an automatic fix.
 | `fs.device.evacuate.cancel` | `admin` | POST | Cancel a running device evacuation: terminate the bcachefs process and return the device t |
 | `fs.device.offline` | `admin` | POST | Take a device offline. |
 | `fs.device.online` | `admin` | POST | Bring a device back online. |
-| `fs.device.remove` | `admin` | DELETE | Remove a device from a filesystem. The device should be fully evacuated first. |
+| `fs.device.remove` | `admin` | DELETE | Start removing a device from a filesystem. bcachefs migrates its data off first, which can |
+| `fs.device.remove.status` | `any` | GET | List running and recently finished device removals on a filesystem (the last 20 finished,  |
 | `fs.device.set_label` | `admin` | PUT | Set or update the hierarchical label on a device in a mounted filesystem. Written live via |
 | `fs.device.set_state` | `admin` | PUT | Set persistent device state (`rw`, `ro`, `failed`, `spare`). |
 | `fs.forget` | `admin` | DELETE | Forget an unavailable filesystem's host-side registration and operation history without mo |
