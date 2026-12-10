@@ -2625,6 +2625,18 @@ in {
         (nasty_webui_routes) {
           root * ${cfg.webui.package}/share/nasty-webui
 
+          # Web-app manifest MIME type. Caddy's file_server resolves
+          # Content-Type through Go's mime.TypeByExtension, and Go's built-in
+          # table has no `.webmanifest` entry — when the extension is unknown
+          # Caddy sends no Content-Type at all (it deliberately does not sniff).
+          # Chromium is lenient about that and logs a warning, but the manifest
+          # spec requires a JSON MIME type and not every engine is lenient, so
+          # pin it explicitly. Everything else the PWA needs is already known:
+          # .png/.svg icons, .html for the offline page, and the worker itself
+          # at /service-worker.js (scope `/`, so no Service-Worker-Allowed
+          # header is required).
+          header /manifest.webmanifest Content-Type "application/manifest+json"
+
           # Security headers on every response.  CSP keeps
           # 'unsafe-inline' for now because SvelteKit emits inline
           # bootstrap + theme-detection scripts in index.html;

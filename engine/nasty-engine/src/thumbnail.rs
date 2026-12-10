@@ -21,10 +21,20 @@
 //!   [`JPEG_QUALITY`] — a thumbnail wall wants uniform tiles, and a fixed set of
 //!   sizes keeps the cache key space small.
 //! * Supported inputs are JPEG, PNG, GIF (first frame) and WebP (first frame),
-//!   detected by content with `image::guess_format`, not by extension. Anything
-//!   else — including SVG, BMP, TIFF, HEIC and AVIF — is refused with 415.
-//!   EXIF orientation (JPEG/WebP) is applied with `DynamicImage::apply_orientation`
-//!   so phone photos are not sideways. ICC profiles are not applied.
+//!   detected by content, not by extension. Anything else — SVG, BMP, TIFF — is
+//!   refused with 415. HEIC and AVIF are refused with 415 **by name**, because
+//!   they are what a phone library is made of and a bare "unsupported format"
+//!   reads like a bug: this build has no HEIC decoder at all, and `image`'s
+//!   `avif` feature is an *encoder* (its AVIF decoding needs libdav1d, and its
+//!   decoder allocates the whole picture inside `new()` — before `dimensions()`
+//!   is available — which would defeat the header-first pixel guard below).
+//!   Those files are not blank to the rest of the engine: `photo_meta.rs` reads
+//!   the capture date and the stored pixel size out of the ISOBMFF container, so
+//!   a HEIC/AVIF photo's date and dimensions are still known to the wall even
+//!   though it has no tile.
+//! * EXIF orientation (JPEG/WebP) is applied with
+//!   `DynamicImage::apply_orientation` so phone photos are not sideways. ICC
+//!   profiles are not applied.
 //! * `v` is an optional cache-busting hint (the listing's mtime). The server
 //!   never trusts it for correctness — the real stat is in the cache key — but
 //!   its presence tells the HTTP cache the URL is versioned, which is what makes
@@ -150,10 +160,25 @@ pub(crate) enum ThumbnailError {
     NotFound,
     Forbidden,
     NotAFile,
-    SourceTooLarge { bytes: u64, limit: u64 },
-    TooManyPixels { width: u32, height: u32, limit: u64 },
-    DimensionTooLarge { limit: u32 },
+    SourceTooLarge {
+        bytes: u64,
+        limit: u64,
+    },
+    TooManyPixels {
+        width: u32,
+        height: u32,
+        limit: u64,
+    },
+    DimensionTooLarge {
+        limit: u32,
+    },
     UnsupportedFormat,
+    /// A recognised container this build has no decoder for (HEIC, HEIF, AVIF).
+    /// Named in the refusal so the answer is "we know what this is", not a
+    /// generic "unsupported".
+    UnsupportedContainer {
+        format: &'static str,
+    },
     DecodeTimedOut,
     DecodeFailed(String),
     Internal(String),
@@ -170,6 +195,7 @@ impl ThumbnailError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Self::UnsupportedFormat => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::UnsupportedContainer { .. } => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::DecodeTimedOut => StatusCode::GATEWAY_TIMEOUT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -196,6 +222,11 @@ impl ThumbnailError {
             Self::UnsupportedFormat => {
                 "Unsupported image format (JPEG, PNG, GIF and WebP are supported)".to_string()
             }
+            Self::UnsupportedContainer { format } => format!(
+                "{format} cannot be thumbnailed by this build: no decoder for it is compiled in \
+                 (JPEG, PNG, GIF and WebP are). Its capture date and stored size are still read \
+                 from the file, so the photos wall can group it by when it was taken."
+            ),
             Self::DecodeTimedOut => "Thumbnail generation took too long".to_string(),
             Self::DecodeFailed(reason) => format!("The image could not be decoded: {reason}"),
             Self::Internal(reason) => reason.clone(),
@@ -711,6 +742,9 @@ fn collect_entries(root: &Path, out: &mut Vec<(PathBuf, u64, SystemTime)>) {
 // ── Decoding ────────────────────────────────────────────────────────────────
 
 /// Formats this module decodes. Everything else is 415.
+///
+/// Kept as the single place that says "yes, decode this": the HEIC/AVIF refusal
+/// above it is about naming a *known* format, not a second decoder list.
 fn supported(format: ImageFormat) -> bool {
     matches!(
         format,
@@ -726,6 +760,16 @@ fn supported(format: ImageFormat) -> bool {
 /// `image::Limits`, so both a 100 KB header bomb and a decoder that allocates
 /// from its header are refused.
 pub(crate) fn render(source: &[u8], size: u32, max_pixels: u64) -> Result<Vec<u8>, ThumbnailError> {
+    // Known formats with no decoder here are named first. HEIC, HEIF and AVIF
+    // share the ISOBMFF `ftyp` header and `image::guess_format` does not
+    // recognise HEIC at all, so without this a `.heic` would be answered with a
+    // generic "unsupported format". The decision is made from the header alone:
+    // no decoder is constructed, so a HEIC/AVIF file cannot allocate through
+    // this route at all. If a decoder is ever wired in, this check has to be
+    // narrowed to only the formats that decoder handles.
+    if let Some(format) = crate::photo_meta::container_format(source) {
+        return Err(ThumbnailError::UnsupportedContainer { format });
+    }
     let format = image::guess_format(source).map_err(|_| ThumbnailError::UnsupportedFormat)?;
     if !supported(format) {
         return Err(ThumbnailError::UnsupportedFormat);
@@ -1160,6 +1204,119 @@ mod tests {
         out.extend_from_slice(&payload);
         out.extend_from_slice(&jpeg[2..]);
         out
+    }
+
+    // ── HEIC / AVIF: named refusals, no decoder, nothing allocated ───────
+
+    /// An ISOBMFF file: a `ftyp` box naming `major` plus compatible brands,
+    /// then `body`. Every phone photo container starts exactly like this.
+    fn isobmff(major: &[u8; 4], compatible: &[&[u8; 4]], body: &[u8]) -> Vec<u8> {
+        let mut brands = Vec::new();
+        for brand in compatible {
+            brands.extend_from_slice(*brand);
+        }
+        let size = 8 + 8 + brands.len();
+        let mut out = Vec::new();
+        out.extend_from_slice(&(size as u32).to_be_bytes());
+        out.extend_from_slice(b"ftyp");
+        out.extend_from_slice(major);
+        out.extend_from_slice(&0u32.to_be_bytes()); // minor version
+        out.extend_from_slice(&brands);
+        out.extend_from_slice(body);
+        out
+    }
+
+    #[test]
+    fn a_heic_is_refused_by_name_and_never_reaches_a_decoder() {
+        let dir = tempfile::tempdir().unwrap();
+        // A real iPhone brand with no decodable data at all: the refusal must
+        // come from the `ftyp` box, not from an attempted decode.
+        let source = write(
+            dir.path(),
+            "IMG_0001.HEIC",
+            &isobmff(b"heic", &[b"mif1", b"heic"], b"\x00\x00\x00\x08free"),
+        );
+        let cache = dir.path().join("cache");
+        let service = service(&cache, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let error = runtime.block_on(service.get(&source, 128)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        let message = error.message();
+        assert!(
+            message.contains("HEIC"),
+            "the refusal has to name the format, got {message:?}"
+        );
+        assert_eq!(
+            service.decodes(),
+            0,
+            "no decoder may run for a HEIC file, so no pixel guard is needed"
+        );
+        assert_eq!(service.cache_hits(), 0);
+        assert!(walk(&cache).is_empty(), "nothing may be cached");
+    }
+
+    #[test]
+    fn an_avif_is_refused_by_name_and_the_major_brand_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        // `avif` major brand with `mif1` among the compatible brands: the answer
+        // has to say AVIF, not the generic HEIF the compatible list would give.
+        let source = write(
+            dir.path(),
+            "photo.avif",
+            &isobmff(b"avif", &[b"mif1", b"miaf"], b"\x00\x00\x00\x08free"),
+        );
+        let service = service(&dir.path().join("cache"), Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let error = runtime.block_on(service.get(&source, 128)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(
+            error.message().contains("AVIF"),
+            "got {:?}",
+            error.message()
+        );
+        assert_eq!(service.decodes(), 0);
+    }
+
+    #[test]
+    fn a_malformed_heic_is_refused_cleanly_never_a_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let service = service(&cache, Bounds::default());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        // A `ftyp` that declares 64 bytes but ends after the brand: the size is
+        // clamped to what is really there, so the brand is still named and
+        // nothing past the buffer is read.
+        let mut lying = isobmff(b"heic", &[b"mif1"], b"");
+        lying.truncate(12);
+        lying[0..4].copy_from_slice(&64u32.to_be_bytes());
+        let path = write(dir.path(), "lying.heic", &lying);
+        let error = runtime.block_on(service.get(&path, 128)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(error.message().contains("HEIC"));
+
+        // Truncated inside the box header: still a refusal, still no decoder.
+        let path = write(dir.path(), "stub.heic", b"\x00\x00\x00\x18ftyp");
+        let error = runtime.block_on(service.get(&path, 128)).unwrap_err();
+        assert!(
+            matches!(
+                error.status(),
+                StatusCode::UNSUPPORTED_MEDIA_TYPE | StatusCode::UNPROCESSABLE_ENTITY
+            ),
+            "a truncated container is refused, not a 500: {:?}",
+            error.status()
+        );
+
+        // A `.heic` name over bytes that are not a container: refused as an
+        // unknown format, proving the answer never comes from the extension.
+        let path = write(dir.path(), "fake.heic", b"this is not a container");
+        let error = runtime.block_on(service.get(&path, 128)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+        assert_eq!(service.decodes(), 0, "no decoder may run");
+        assert!(walk(&cache).is_empty(), "nothing may be cached");
     }
 
     #[test]

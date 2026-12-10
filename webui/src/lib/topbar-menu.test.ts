@@ -87,10 +87,15 @@ describe('top-bar menu semantics (source guard)', () => {
 		// The role must not leak onto controls outside the panel: a menuitem that
 		// is not inside a menu is worse than no role at all (screen readers then
 		// advertise an application-menu item that does not exist).
+		//
+		// `<Button>` is the design-system primitive; it renders a real
+		// `<button role="menuitem">`. Counting it here is the point — adopting the
+		// primitive must not let an entry escape the menu semantics, and the
+		// native-<button> ratchet forbids writing another bare `<button>`.
 		let inPanel = 0;
 		for (const { start, end } of menuPanels) {
 			const body = layoutLines.slice(start, end + 1).join('\n');
-			const entries = (body.match(/<(?:button|a)\b/g) ?? []).length;
+			const entries = (body.match(/<(?:button|a|Button)\b/g) ?? []).length;
 			const items = (body.match(/role="menuitem"/g) ?? []).length;
 			expect(entries, `panel at line ${start + 1} has no entries`).toBeGreaterThan(0);
 			expect(items, `panel at line ${start + 1}: ${entries} entries, ${items} menuitems`).toBe(entries);
@@ -111,7 +116,9 @@ describe('top-bar menu semantics (source guard)', () => {
 		for (const { start, end } of menuPanels) {
 			const body = layoutLines.slice(start, end + 1).join('\n');
 			const items = (body.match(/role="menuitem"/g) ?? []).length;
-			const tabbable = (body.match(/tabindex="-1"/g) ?? []).length;
+			// `<Button tabindex={-1}>` is the same attribute as `tabindex="-1"`;
+			// Svelte's typed props spell it as a number.
+			const tabbable = (body.match(/tabindex=(?:"-1"|\{-1\})/g) ?? []).length;
 			expect(tabbable, `panel at line ${start + 1}: ${items} items, ${tabbable} tabindex="-1"`).toBe(items + 1);
 		}
 	});

@@ -36,6 +36,15 @@ const IMAGE_EXT: ReadonlySet<string> = new Set([
 	'svg',
 	'bmp',
 	'avif',
+	// HEIC/HEIF are what an iPhone library is made of. The engine cannot DECODE them
+	// (no licence-compatible, sandbox-clean HEVC decoder exists - see
+	// THIRD-PARTY-LICENSES.md), but it does read their capture date and stored size from
+	// the container. They belong in this set: the wall and the Files page can then show
+	// them with their real date and fall back to an icon where a thumbnail cannot exist.
+	// Leaving them out made every iPhone photo invisible, which is worse than a tile that
+	// honestly says it cannot be previewed.
+	'heic',
+	'heif',
 	'ico'
 ]);
 

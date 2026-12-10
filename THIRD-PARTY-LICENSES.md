@@ -5,6 +5,22 @@ third-party components used by NASty.
 
 All dependencies use licenses compatible with GPL-3.0.
 
+## Evaluated and deliberately not used (image decoders)
+
+The Photos wall reads EXIF from JPEG, PNG (`eXIf` chunk), WebP (`EXIF` chunk)
+and the HEIC/HEIF/AVIF `Exif` item, but it does **not decode** HEIC or AVIF.
+The candidate decoders were checked and rejected, so that nobody re-adds one
+without re-checking these terms:
+
+| Candidate | License | Why it is not a dependency |
+|---|---|---|
+| `heic` 0.2.1 (Imazen) | AGPL-3.0-only OR LicenseRef-Imazen-Commercial | AGPL would force the whole engine and appliance to AGPL-3.0 instead of GPL-3.0-only; the alternative is a paid commercial license. `engine/deny.toml` allows neither, so `cargo deny check licenses` would fail. |
+| `libheif-rs` 3.0.0 → `libheif-sys` 5.3.1 | MIT (the wrapper); libheif itself LGPL-3.0-or-later | Licenses are compatible, but it is a `-sys` crate: the engine would only build on hosts with libheif 1.23 headers plus pkg-config, and Ubuntu 24.04 (the CI runner) ships libheif 1.17.6. It also grows the appliance's native closure (libde265, x265, aom). |
+| `image` feature `avif-native` | MIT OR Apache-2.0 | Needs libdav1d (C). Its `AvifDecoder::new` decodes the whole picture before `dimensions()` is available, so the header-first pixel-bomb guard in `thumbnail.rs` (`MAX_PIXELS` before any allocation) could not be applied to it. |
+
+`image`'s `avif` feature was also tried: it is an *encoder* (`ravif`/`rav1e`)
+and adds no decoding capability, so it is not enabled.
+
 ## Rust Engine Dependencies
 
 | Crate | License |

@@ -30,8 +30,8 @@ function page(): string {
 	return render(PhotosPage).body;
 }
 
-function image(dir: string, name: string, modified: number): PhotoImage {
-	return { name, dir, is_dir: false, size: 2048, modified };
+function image(dir: string, name: string, modified: number, size = 2048): PhotoImage {
+	return { name, dir, is_dir: false, size, modified };
 }
 
 /** A March photo, a February photo and a December one, all with timestamps. */
@@ -56,6 +56,24 @@ function buttonTags(body: string): string[] {
 	return body.match(/<button\b(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? [];
 }
 
+/**
+ * Only the markup a browser acts on: SSR keeps template comments in dev, and a
+ * comment that mentions `<img>` or `poster` must not be mistaken for an element
+ * or an attribute by a negative assertion.
+ */
+function elements(body: string): string {
+	return body.replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function imgTags(body: string): string[] {
+	return elements(body).match(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? [];
+}
+
+/** The opening `<video …>` tag, or undefined when the page rendered none. */
+function videoTag(body: string): string | undefined {
+	return elements(body).match(/<video\b(?:[^>"']|"[^"]*"|'[^']*')*>/)?.[0];
+}
+
 function buttonLabelled(body: string, ariaLabel: string): string | undefined {
 	return buttonTags(body).find((tag) => tag.includes(`aria-label="${ariaLabel}"`));
 }
@@ -76,25 +94,30 @@ describe('photos page: first paint, both locales', () => {
 		const body = page();
 		expect(body).toContain('<h1');
 		expect(body).toContain('Photos');
-		expect(body).toContain('Every image under one folder, on a single wall.');
+		// The wall holds photos AND videos now, and the copy says so.
+		expect(body).toContain('Every photo and video under one folder, on a single wall.');
 		expect(body).toContain('Choose folder');
-		expect(body).toContain('Scanning for images…');
+		expect(body).toContain('Scanning for photos and videos…');
 		// It starts on /fs (all storage) and offers the picker.
 		expect(body).toContain('/fs');
 		// What is still not thumbnailed is on the page, not only in a report.
 		expect(body).toContain('Tiles are 256 px thumbnails the engine decodes');
+		// ...and why a video tile has no still frame, and which containers it offers.
+		expect(body).toContain('Video tiles show the file name and size instead of a still frame');
+		expect(body).toContain('MP4, M4V, WebM, MOV');
 	});
 
 	it('renders Simplified Chinese once the locale is zh-CN', () => {
 		i18n.set('zh-CN');
 		const body = page();
 		expect(body).toContain('照片');
-		expect(body).toContain('把同一个文件夹下的所有图片集中到一面墙上。');
+		expect(body).toContain('把同一个文件夹下的照片和视频集中到一面墙上。');
 		expect(body).toContain('选择文件夹');
-		expect(body).toContain('正在扫描图片…');
+		expect(body).toContain('正在扫描照片和视频…');
 		expect(body).toContain('缩略图由引擎生成');
+		expect(body).toContain('视频方块显示文件名和大小');
 		expect(body).not.toContain('Choose folder');
-		expect(body).not.toContain('Scanning for images');
+		expect(body).not.toContain('Scanning for ');
 	});
 
 	it('points tiles at the real thumbnail endpoint, never an invented one', () => {
@@ -141,7 +164,7 @@ describe('photos wall: grouping and ordering', () => {
 		}).body;
 		expect(body).not.toContain('<h2');
 		// It says WHY there are no month headings instead of silently going flat.
-		expect(body).toContain('Some images have no readable capture date or modification time');
+		expect(body).toContain('Some photos or videos have no readable capture date or modification time');
 		expect(body).toContain('Photo dated.jpg');
 		expect(body).toContain('Photo undated.jpg');
 	});
@@ -229,7 +252,7 @@ describe('photos wall: capture-date grouping and the timeline', () => {
 
 	it('says how many photos in a month use the file time instead of EXIF', () => {
 		const body = wallBody();
-		expect(body).toContain('1 of 2 photos here use the file time, not EXIF.');
+		expect(body).toContain('1 of 2 files here use the file time, not EXIF.');
 	});
 
 	it('shows no rail for a single month, where there is nothing to navigate', () => {
@@ -271,6 +294,164 @@ describe('photos wall: capture-date grouping and the timeline', () => {
 		expect(body).toContain('Date source');
 		expect(body).toContain('modification time');
 		expect(body).not.toContain('EXIF (what the camera recorded)');
+	});
+});
+
+// ── Video ───────────────────────────────────────────────────────────────────
+//
+// A phone library is half video, and the wall used to drop that half. What is
+// asserted here: a video reaches the wall as a tile with a named play affordance
+// and no picture at all, it groups under its file-time month beside the photos,
+// and the lightbox mounts ONE native player on demand — no autoplay, no fake
+// poster, no second player implementation.
+
+describe('photos wall: videos', () => {
+	const marchLate = Math.floor(new Date(2024, 2, 20, 12).getTime() / 1000);
+	const marchEarly = Math.floor(new Date(2024, 2, 8, 12).getTime() / 1000);
+	const february = Math.floor(new Date(2024, 1, 10, 12).getTime() / 1000);
+
+	const photo = image('tank', 'sunset.jpg', marchLate);
+	const clip = image('tank', 'beach clip.mp4', marchEarly, 2 * 1024 * 1024);
+	const olderClip = image('tank', 'snow.mov', february, 1024);
+
+	it('shows a video tile with a named play affordance and no picture', () => {
+		const body = render(PhotoWall, {
+			props: { wall: buildPhotoTimeline([clip], null), onOpen: () => {} }
+		}).body;
+
+		// The affordance is named for a screen reader and for the pointer.
+		expect(buttonLabelled(elements(body), 'Play video beach clip.mp4')).toBeTruthy();
+		// There is no poster frame, so there is no <img> at all.
+		expect(imgTags(body)).toEqual([]);
+		// ...and no per-tile player either: metadata preloading stays out of the wall.
+		expect(videoTag(body)).toBeUndefined();
+		// What the tile says instead: the file name and its size.
+		expect(body).toContain('beach clip.mp4');
+		expect(body).toContain('2.0 MiB');
+	});
+
+	it('never sets an image src to a video path', () => {
+		// The fake-poster mistake, asserted three ways: no <img> at all in a
+		// video-only wall, no thumbnail request for the video path, and — in a
+		// mixed wall — every rendered <img> pointing at the image, never the video.
+		const videoOnly = elements(
+			render(PhotoWall, {
+				props: { wall: buildPhotoTimeline([clip, olderClip], null), onOpen: () => {} }
+			}).body
+		);
+		expect(videoOnly).not.toContain('<img');
+		expect(videoOnly).not.toContain('/api/files/thumbnail');
+		expect(videoOnly).not.toContain(encodeURIComponent(photoPath(clip)));
+
+		const mixed = imgTags(
+			render(PhotoWall, {
+				props: { wall: buildPhotoTimeline([photo, clip], null), onOpen: () => {} }
+			}).body
+		);
+		expect(mixed.length).toBe(1);
+		expect(mixed[0]).toContain('/api/files/thumbnail');
+		expect(mixed[0]).toContain(encodeURIComponent(photoPath(photo)));
+		for (const path of [photoPath(clip), photoPath(olderClip)]) {
+			expect(mixed[0], path).not.toContain(encodeURIComponent(path));
+		}
+	});
+
+	it('groups a video under its file-time month, with the photos', () => {
+		const body = render(PhotoWall, {
+			props: { wall: buildPhotoTimeline([photo, clip, olderClip], null), onOpen: () => {} }
+		}).body;
+		expect(body).toContain('March 2024');
+		expect(body).toContain('February 2024');
+		expect(body.indexOf('March 2024')).toBeLessThan(body.indexOf('February 2024'));
+		// The March clip sits in the March section, after the later-timestamped photo.
+		expect(body.indexOf('sunset.jpg')).toBeLessThan(body.indexOf('beach clip.mp4'));
+		expect(body.indexOf('beach clip.mp4')).toBeLessThan(body.indexOf('id="photos-month-2024-02"'));
+		// The month heading counts both kinds, and says how many used the file time.
+		expect(body).toContain('2 of 2 files here use the file time, not EXIF.');
+	});
+
+	it('labels the play affordance in Chinese', () => {
+		i18n.set('zh-CN');
+		const body = render(PhotoWall, {
+			props: { wall: buildPhotoTimeline([clip], null), onOpen: () => {} }
+		}).body;
+		expect(buttonLabelled(elements(body), '播放视频 beach clip.mp4')).toBeTruthy();
+		expect(body).toContain('2.0 MiB');
+	});
+
+	it('keeps the wall motionless with videos present', () => {
+		const body = render(PhotoWall, {
+			props: { wall: buildPhotoTimeline([photo, clip], null), onOpen: () => {} }
+		}).body;
+		expect(body).not.toMatch(/animate-/);
+	});
+});
+
+describe('photos lightbox: video playback', () => {
+	const clip = image('tank', 'beach clip.mp4', 1700000000, 2 * 1024 * 1024);
+	const photo = image('tank', 'sunset.jpg', 1700000000);
+
+	function lightboxFor(items: PhotoImage[], index: number): string {
+		return render(PhotoLightbox, {
+			props: { images: items, index, onClose: () => {}, onIndexChange: () => {} }
+		}).body;
+	}
+
+	it('mounts one native player with real controls and no autoplay', () => {
+		const body = lightboxFor([clip], 0);
+		const tag = videoTag(body);
+		expect(tag, 'no <video> rendered').toBeTruthy();
+		// The original bytes, from the endpoint that already honours HTTP Range:
+		// seeking needs no engine work and no second player.
+		expect(tag).toContain(
+			`src="/api/files/content?path=${encodeURIComponent(photoPath(clip))}"`
+		);
+		expect(tag).toMatch(/\scontrols(?:="")?(?=[\s>])/);
+		expect(tag).toMatch(/\splaysinline(?:="")?(?=[\s>])/);
+		// Metadata for THIS one file is worth reading; the wall's tiles never do it.
+		expect(tag).toContain('preload="metadata"');
+		// No autoplay, muted or otherwise, and no invented poster frame.
+		expect(tag).not.toContain('autoplay');
+		expect(tag).not.toContain('poster');
+		// The player is labelled, not just a nameless black rectangle.
+		expect(tag).toContain('aria-label="Video player: beach clip.mp4"');
+	});
+
+	it('offers a labelled play control and says how to use the keyboard', () => {
+		const body = lightboxFor([clip], 0);
+		expect(buttonLabelled(elements(body), 'Play'), 'no play control').toBeTruthy();
+		expect(body).toContain('Space or K plays and pauses');
+		// The photo hint stays, so the arrow/Home/End/Escape keys stay documented.
+		expect(body).toContain('Arrow keys move, Home and End jump, Escape closes.');
+	});
+
+	it('keeps the capture metadata rows on a video too', () => {
+		const body = lightboxFor([clip], 0);
+		expect(body).toContain('Date source');
+		expect(body).toContain('modification time');
+		// Duration and size are only known after loadedmetadata, which never runs
+		// server-side: the rows appear once the browser reports them, not before.
+		expect(body).not.toContain('>Duration<');
+	});
+
+	it('does not turn a photo into a video, or the reverse', () => {
+		const asPhoto = lightboxFor([photo], 0);
+		expect(videoTag(asPhoto)).toBeUndefined();
+		expect(imgTags(asPhoto).length).toBe(1);
+		expect(asPhoto).not.toContain('Video player:');
+
+		const asVideo = lightboxFor([photo, clip], 1);
+		expect(videoTag(asVideo)).toBeTruthy();
+		expect(imgTags(asVideo)).toEqual([]);
+	});
+
+	it('names the player and the control in Chinese', () => {
+		i18n.set('zh-CN');
+		const body = lightboxFor([clip], 0);
+		expect(videoTag(body)).toContain('aria-label="视频播放器：beach clip.mp4"');
+		expect(buttonLabelled(elements(body), '播放'), 'no play control').toBeTruthy();
+		expect(body).toContain('按空格或 K 播放/暂停');
+		expect(body).not.toContain('Video player:');
 	});
 });
 
@@ -362,14 +543,22 @@ const LIGHTBOX = readFileSync(
 const LOGIC = readFileSync(join(process.cwd(), 'src', 'lib', 'photos.ts'), 'utf8');
 const TIMELINE = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-timeline.ts'), 'utf8');
 const THUMBS = readFileSync(join(process.cwd(), 'src', 'lib', 'thumbnails.ts'), 'utf8');
+const MEDIA = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-media.ts'), 'utf8');
 const FILES_PAGE = readFileSync(
 	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
 	'utf8'
 );
 
-/** Markup only: comments and code in the <script> block cannot fake a control. */
+/**
+ * Markup only: comments and code in the <script> block cannot fake a control, and
+ * a template comment cannot fake the absence of one either. SSR keeps template
+ * comments in dev builds, so they are stripped here too — a comment that explains
+ * why there is no `preload=` must not count as one.
+ */
 function markup(source: string): string {
-	return source.replace(/<script[\s\S]*?<\/script>/g, '');
+	return source
+		.replace(/<script[\s\S]*?<\/script>/g, '')
+		.replace(/<!--[\s\S]*?-->/g, '');
 }
 
 describe('photos source guards (not behaviour proof)', () => {
@@ -442,13 +631,59 @@ describe('photos source guards (not behaviour proof)', () => {
 
 	it('routes every lightbox key through the tested index arithmetic', () => {
 		expect(LIGHTBOX).toContain('<svelte:window onkeydown={handleKeydown}');
-		expect(LIGHTBOX).toContain('Escape');
-		expect(LIGHTBOX).toContain('ArrowLeft');
-		expect(LIGHTBOX).toContain('ArrowRight');
+		// The key map itself (including the video's Space/K) is a pure function in
+		// the tested media module; the component only routes its answer.
+		expect(LIGHTBOX).toContain('lightboxKeyAction(');
+		expect(MEDIA).toContain('export function lightboxKeyAction');
+		expect(MEDIA).toContain("'Escape'");
+		expect(MEDIA).toContain("'ArrowLeft'");
+		expect(MEDIA).toContain("'ArrowRight'");
+		expect(MEDIA).toContain("'togglePlayback'");
 		expect(LIGHTBOX).toContain('lightboxStep(');
 		expect(LIGHTBOX).toContain('clampLightboxIndex(');
 		// No animation anywhere: nothing to gate behind prefers-reduced-motion.
 		expect(markup(LIGHTBOX)).not.toMatch(/animate-|transition/);
+	});
+
+	it('keeps the video decisions in the tested media module', () => {
+		// Panel/tile policy lives in `photo-media.ts`, not in a template...
+		expect(PAGE).toContain('isMediaEntry(');
+		expect(PAGE).not.toContain('isImageEntry(');
+		expect(WALL).toContain('photoTilePlan(');
+		expect(WALL).toContain('photoMediaKind(');
+		expect(MEDIA).toContain('export function photoTilePlan');
+		expect(MEDIA).toContain('export function photoMediaKind');
+		expect(MEDIA).toContain('PLAYABLE_VIDEO_EXTS');
+		// ...the wall admits exactly the extensions the module lists, and the image
+		// predicate stays where it was for the Files page and its own tests.
+		expect(MEDIA).toContain("new Set(['mp4', 'm4v', 'webm', 'mov'])");
+		expect(LOGIC).toContain('export function isImageEntry');
+	});
+
+	it('never mounts a player per tile — metadata preload is the lightbox\'s job', () => {
+		// A `<video preload="metadata">` in the wall would open a Range request for
+		// every one of the up-to-200 tiles. The tile is a Button with a badge.
+		expect(markup(WALL)).not.toMatch(/<video\b/);
+		expect(markup(WALL)).not.toContain('preload=');
+		// The one player lives in the lightbox, on demand, with native controls.
+		expect(markup(LIGHTBOX)).toMatch(/<video\b/);
+		expect(markup(LIGHTBOX)).toContain('preload="metadata"');
+		expect(markup(LIGHTBOX)).toMatch(/\scontrols(?:="")?(?=[\s>])/);
+		// No autoplay, muted or otherwise.
+		expect(markup(LIGHTBOX)).not.toContain('autoplay');
+		// Duration/dimensions come from loadedmetadata, never from a per-tile probe.
+		expect(LIGHTBOX).toContain('videoMetadataFrom(');
+		expect(LIGHTBOX).toContain('onloadedmetadata');
+		expect(MEDIA).toContain('export function videoMetadataFrom');
+		expect(MEDIA).toContain('export function formatVideoDuration');
+		// The player is the existing content route (which already honours Range) —
+		// no transcoding, streaming or video-thumbnail endpoint was invented.
+		expect(markup(LIGHTBOX)).toContain('photoContentUrl(');
+		for (const [name, source] of Object.entries({ PAGE, WALL, LIGHTBOX, MEDIA })) {
+			expect(source, name).not.toMatch(
+				/\/api\/files\/(?:video|transcode|stream|hls|frame)s?\b/
+			);
+		}
 	});
 
 	it('carries a page heading and the empty, loading and error states', () => {

@@ -17,6 +17,13 @@
 		}
 	},
 	"include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "*.ts", "*.js"],
-	"exclude": ["node_modules", "build"]
+	// `src/service-worker.ts` runs in a WebWorker scope, which needs the
+	// `webworker` lib and the `$app/manifest` / `$app/env` worker modules. It
+	// cannot be type-checked under this project's DOM lib, and Kit's config
+	// validation requires the entry to be listed here. Its policy half lives in
+	// src/lib/pwa/ and is checked + unit-tested there; the worker file itself is
+	// asserted to transpile without diagnostics and to follow the cache policy
+	// by src/lib/pwa/service-worker.test.ts.
+	"exclude": ["node_modules", "build", "src/service-worker.ts"]
 	// Keep $lib in sync with the explicit aliases in Vite and Vitest.
 }

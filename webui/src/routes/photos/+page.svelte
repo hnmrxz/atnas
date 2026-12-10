@@ -12,13 +12,13 @@
 		PHOTO_SCAN_BUDGET,
 		clampLightboxIndex,
 		dedupeImages,
-		isImageEntry,
 		photoPath,
 		scanBatchSize,
 		scanCanDescend,
 		scanEntersDirectory,
 		type PhotoImage
 	} from '$lib/photos';
+	import { isMediaEntry } from '$lib/photo-media';
 	import {
 		CAPTURE_BATCH_ENDPOINT,
 		buildPhotoTimeline,
@@ -48,9 +48,18 @@
 	// to 200 dates, and each one is a header read on the engine. The batch route
 	// takes the whole list (200 maximum), reads a bounded prefix per file and
 	// answers in one response; a tile never triggers a lookup of its own.
+	//
+	// VIDEO: the scan admits playable video files too (`isMediaEntry`, see
+	// `$lib/photo-media.ts`), because a phone library's videos are part of the same
+	// folder. A video has no EXIF, so the engine answers the metadata call with
+	// `source: 'mtime'` and the video lands under its file time's month — the exact
+	// fallback rule an image without EXIF already follows. The tile and the player
+	// are described in `PhotoWall.svelte` / `PhotoLightbox.svelte`; `PhotoImage` is
+	// the wall's "one media tile" type, and a video is structurally identical.
 
 	/** Chosen scan root, relative to /fs ('' = every mounted filesystem). */
 	let root = $state('');
+	/** Media tiles collected by the scan: images, and videos the browser can play. */
 	let images = $state<PhotoImage[]>([]);
 	/** Listings issued in the current scan — shown to the operator, see above. */
 	let dirsListed = $state(0);
@@ -114,7 +123,7 @@
 	}
 
 	/**
-	 * One directory listing, split into images and subdirectories.
+	 * One directory listing, split into media files and subdirectories.
 	 * Throws with the engine's own message on failure, because the page must be
 	 * able to show it rather than a generic "something went wrong".
 	 */
@@ -130,7 +139,7 @@
 		const dirs: string[] = [];
 		for (const entry of browseEntries(payload)) {
 			if (entry.is_dir) dirs.push(entry.name);
-			else if (isImageEntry(entry)) found.push({ ...entry, dir: path });
+			else if (isMediaEntry(entry)) found.push({ ...entry, dir: path });
 		}
 		return { images: found, dirs };
 	}
@@ -387,9 +396,12 @@
 	{/if}
 
 	<!-- The grouping rule, in the operator's words: which clock decides a month,
-	     and what happens to a photo whose camera recorded nothing. -->
+	     and what happens to a photo — or a video — whose camera recorded nothing. -->
 	<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
 	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
+	<!-- Why a video tile has no picture, and which containers are offered: the
+	     limit is the browser's decoder, not the engine. -->
+	<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
 </div>
 
 <PathPicker

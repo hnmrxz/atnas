@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex" />
+		<title>ATNAS — offline</title>
+		<!--
+			Served by the service worker (src/service-worker.ts) when a navigation
+			cannot reach the appliance. Deliberately a static file: it must render
+			with no engine, no network and no JavaScript beyond the locale switch
+			below, and it carries no data of any kind — only an explanation.
+
+			Both languages are in the document because this file ships outside the
+			i18n catalog the SPA loads; the visitor's stored locale picks one.
+		-->
+		<style>
+			:root {
+				color-scheme: dark;
+				--background: #09090b;
+				--card: #18181b;
+				--foreground: #fafafa;
+				--muted: #a1a1aa;
+				--border: rgba(255, 255, 255, 0.1);
+				--accent: #2f6feb;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 1.5rem;
+				background: var(--background);
+				color: var(--foreground);
+				font-family: 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif;
+				line-height: 1.5;
+			}
+			main {
+				width: 100%;
+				max-width: 26rem;
+				border: 1px solid var(--border);
+				border-radius: 0.75rem;
+				background: var(--card);
+				padding: 2rem;
+				text-align: center;
+			}
+			svg {
+				width: 3.5rem;
+				height: 3.5rem;
+				margin-bottom: 1rem;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 1.125rem;
+				font-weight: 600;
+			}
+			p {
+				margin: 0 0 0.75rem;
+				font-size: 0.875rem;
+				color: var(--muted);
+			}
+			.hint {
+				font-size: 0.8125rem;
+			}
+			button {
+				margin-top: 1rem;
+				width: 100%;
+				padding: 0.5rem 1rem;
+				border: 1px solid var(--accent);
+				border-radius: 0.375rem;
+				background: transparent;
+				color: var(--foreground);
+				font: inherit;
+				font-size: 0.875rem;
+				cursor: pointer;
+			}
+			button:hover {
+				background: rgba(47, 111, 235, 0.15);
+			}
+			footer {
+				margin-top: 1.25rem;
+				font-size: 0.6875rem;
+				color: var(--muted);
+				opacity: 0.75;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<svg viewBox="0 0 96 96" aria-hidden="true">
+				<path
+					d="M22 74 L46 22 L70 74 M32 58 L60 58"
+					fill="none"
+					stroke="#2f6feb"
+					stroke-width="7"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+
+			<div data-locale="en">
+				<h1>ATNAS is unreachable</h1>
+				<p>
+					This page is the offline copy of the ATNAS WebUI. The appliance is not answering — it may
+					be rebooting, updating, or your network connection is down.
+				</p>
+				<p class="hint">
+					Everything is still on the appliance; nothing was changed while you were offline.
+					Reconnect to the appliance's network and try again.
+				</p>
+				<button type="button" onclick="location.reload()">Try again</button>
+			</div>
+
+			<div data-locale="zh-CN" hidden>
+				<h1>无法连接到 ATNAS</h1>
+				<p>
+					这是 ATNAS 网页界面的离线页面。设备没有响应——它可能正在重启、升级，或者你的网络连接已断开。
+				</p>
+				<p class="hint">
+					数据仍然保存在设备上，离线期间没有发生任何改动。请重新连接到设备所在的网络后再试。
+				</p>
+				<button type="button" onclick="location.reload()">重试</button>
+			</div>
+
+			<footer>
+				<span data-locale="en">Served from the offline cache by the ATNAS service worker.</span>
+				<span data-locale="zh-CN" hidden>由 ATNAS 服务工作线程从离线缓存提供。</span>
+			</footer>
+		</main>
+
+		<script>
+			(function () {
+				var stored = null;
+				try {
+					stored = localStorage.getItem('atnas:locale');
+				} catch (e) {
+					/* storage blocked: fall back to the browser language */
+				}
+				var nav = (navigator.language || '').toLowerCase();
+				var locale = stored === 'zh-CN' || stored === 'en' ? stored : nav.indexOf('zh') === 0 ? 'zh-CN' : 'en';
+				document.documentElement.lang = locale;
+				var nodes = document.querySelectorAll('[data-locale]');
+				for (var i = 0; i < nodes.length; i++) {
+					nodes[i].hidden = nodes[i].getAttribute('data-locale') !== locale;
+				}
+			})();
+		</script>
+	</body>
+</html>

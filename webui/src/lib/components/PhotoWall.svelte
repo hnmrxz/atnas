@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { Image as ImageIcon } from '@lucide/svelte';
+	import { formatSize } from '$lib/files-view';
+	import { Image as ImageIcon, Play } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { photoMediaKind, photoTilePlan } from '$lib/photo-media';
 	import { photoContentUrl, photoMonthLabel, photoPath, type PhotoImage } from '$lib/photos';
 	import { timelineRail, type PhotoTimeline } from '$lib/photo-timeline';
 	import {
@@ -37,6 +39,16 @@
 	// month fell back to the file's modification time. A wall that silently mixed
 	// camera dates and file dates would look factual while being two-thirds
 	// guesswork.
+	//
+	// VIDEO: a month can hold videos as well as images. A video tile draws no
+	// picture at all — there is no server-side frame decoder, and the two ways to
+	// fake one (an `<img>` pointed at the video, or a `<video preload="metadata">`
+	// per tile) are respectively broken and expensive; `$lib/photo-media.ts`
+	// decides that and the tests assert a video tile carries no `<img>`. What it
+	// shows instead: a centred play affordance whose accessible name is
+	// "Play video <name>", and the file name and size on a strip over the neutral
+	// tile. A video's month comes from its file time, because a video has no EXIF;
+	// that is the same fallback an image without EXIF already uses.
 
 	interface Props {
 		/** What `buildPhotoTimeline` produced: order, month groups, rail, tally. */
@@ -81,17 +93,34 @@
 
 {#snippet tile(image: PhotoImage, at: number)}
 	{@const key = photoPath(image)}
-	{@const thumbnail = thumbnailUrl(key, THUMBNAIL_SIZE, image.modified)}
+	{@const plan = photoTilePlan(photoMediaKind(image.name))}
+	{@const thumbnail = plan.usesThumbnail ? thumbnailUrl(key, THUMBNAIL_SIZE, image.modified) : null}
 	{@const stage = stageFor(key)}
-	{@const src = tileImageSource(stage, thumbnail, photoContentUrl(image))}
+	<!-- `src` exists ONLY for a kind that may be an image. A video path must never
+	     reach an `<img>`: that is the fake-poster mistake, and it would download
+	     part of the video to render a broken image. -->
+	{@const src = plan.usesThumbnail
+		? tileImageSource(stage, thumbnail, photoContentUrl(image))
+		: null}
 	<Button
 		variant="ghost"
 		class="h-auto w-full flex-col items-stretch justify-start gap-0 rounded-lg border border-border p-0 text-left font-normal whitespace-normal"
 		title={image.name}
+		aria-label={plan.showsPlayAffordance
+			? i18n.t('photos.video.tileAria', { name: image.name })
+			: undefined}
 		onclick={() => onOpen(at)}>
 		<span
-			class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
-			{#if src === null}
+			class="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
+			{#if plan.showsPlayAffordance}
+				<!-- No poster frame exists; the badge is the whole affordance and the
+				     button's accessible name already says "Play video …", so the icon
+				     itself is decoration. -->
+				<span
+					class="flex size-11 items-center justify-center rounded-full border border-border bg-background/80">
+					<Play class="size-5 text-foreground" fill="currentColor" aria-hidden="true" />
+				</span>
+			{:else if src === null}
 				<ImageIcon class="size-8 text-muted-foreground" />
 			{:else}
 				<img
@@ -101,6 +130,17 @@
 					decoding="async"
 					class="h-full w-full object-cover"
 					onerror={() => advance(key)} />
+			{/if}
+			{#if plan.showsFileLine}
+				<!-- Nothing to look at in the picture, so the tile states what the file
+				     is: its name and its size. The strip is an overlay, so a video tile
+				     keeps the same square as every image tile. -->
+				<span class="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-background/85 px-2 py-1">
+					<span class="truncate text-xs font-medium">{image.name}</span>
+					<span class="text-xs tabular-nums text-muted-foreground">
+						{formatSize(image.size)}
+					</span>
+				</span>
 			{/if}
 		</span>
 	</Button>

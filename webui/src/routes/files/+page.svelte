@@ -191,6 +191,9 @@
 
 	// Preview state
 	let previewFile: ListEntry | null = $state(null);
+	/** Set when the preview image cannot be decoded (HEIC/HEIF today) so the dialog can
+	 *  offer the file instead of a broken image. Reset whenever a new file is opened. */
+	let previewImageFailed = $state(false);
 
 	// ── Shared request-failure copy ──────────────────────────────────────
 	/**
@@ -265,6 +268,7 @@
 
 	function openPreview(entry: ListEntry) {
 		if (isPreviewable(entry)) {
+			previewImageFailed = false;
 			previewFile = entry;
 		} else {
 			// Non-previewable files — trigger download
@@ -3914,7 +3918,29 @@
 			<!-- Tall media properties must start at the scroll origin, not above it. -->
 			<div class="flex-1 overflow-auto p-4 {cat === 'video' || cat === 'audio' ? 'min-h-0' : 'flex items-center justify-center min-h-[200px]'}">
 				{#if cat === 'image'}
-					<img src={contentUrl(previewFile)} alt={previewFile.name} class="max-w-full max-h-[80vh] object-contain" />
+					{#if previewImageFailed}
+						<!-- HEIC/HEIF arrive here today: the engine reads their capture date
+						     but cannot decode them (no licence-compatible HEVC decoder), so an
+						     <img> can only fail. Say so and offer the file, rather than
+						     showing a broken image. -->
+						<div class="text-center" role="status">
+							<p class="text-sm text-muted-foreground">{i18n.t('files.preview.cannotPreview')}</p>
+							<a
+								class="mt-2 inline-block text-sm underline"
+								href={contentUrl(previewFile)}
+								download={previewFile.name}
+							>
+								{i18n.t('files.preview.download')}
+							</a>
+						</div>
+					{:else}
+						<img
+							src={contentUrl(previewFile)}
+							alt={previewFile.name}
+							class="max-w-full max-h-[80vh] object-contain"
+							onerror={() => (previewImageFailed = true)}
+						/>
+					{/if}
 				{:else if cat === 'video' || cat === 'audio'}
 					{#key contentUrl(previewFile)}
 						<div class="dark w-[80vw] max-w-4xl text-foreground"><MediaPreview url={contentUrl(previewFile)} name={previewFile.name} mediaKind={cat} /></div>

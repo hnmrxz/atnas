@@ -55,6 +55,19 @@
 		pageIdForPath
 	} from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	// PWA: install affordance + service-worker lifecycle. The decisions
+	// themselves are pure functions in $lib/pwa (unit-tested there); this
+	// layout only feeds them browser facts.
+	import {
+		canInstallFromMenu,
+		installState,
+		isStandaloneDisplayMode,
+		persistInstallDismissed,
+		readInstallDismissed,
+		showInstallBanner,
+		type InstallPromptEvent
+	} from '$lib/pwa/install-prompt';
+	import { applyServiceWorkerUpdate, registerServiceWorker } from '$lib/pwa/register';
 	import { formatTime } from '$lib/format';
 	import {
 		SETUP_SESSION_CONTEXT,
@@ -93,6 +106,7 @@
 		AlertTriangle,
 		EyeOff,
 		ListChecks,
+		Download,
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { refreshState } from '$lib/refresh.svelte';
@@ -1499,6 +1513,89 @@
 		closeMobileSidebar();
 		void goto(href);
 	}
+	// ── PWA: install affordance + service-worker update prompt ─────────────
+	//
+	// The browser fires `beforeinstallprompt` once, on its own schedule, and
+	// only when the app is genuinely installable (manifest + icons + https +
+	// a registered worker). We hold the event so the offer happens on the
+	// operator's terms instead of Chromium's mini-infobar: a dismissible
+	// banner, plus a permanent entry in Help so "not now" never strands
+	// someone who changes their mind.
+	//
+	// `installState()` is pure and unit-tested ($lib/pwa/install-prompt);
+	// this block only gathers the three facts it needs.
+	let installPrompt = $state<InstallPromptEvent | null>(null);
+	let standalone = $state(false);
+	let installDismissed = $state(
+		typeof localStorage !== 'undefined' && readInstallDismissed(localStorage)
+	);
+	const pwaInstall = $derived(
+		installState({
+			standalone,
+			promptAvailable: installPrompt !== null,
+			dismissed: installDismissed
+		})
+	);
+	// Dismissal only silences the banner (the nag); the Help entry stays.
+	const canInstall = $derived(canInstallFromMenu(pwaInstall));
+	const showInstall = $derived(showInstallBanner(pwaInstall));
+
+	function dismissInstall() {
+		installDismissed = true;
+		if (typeof localStorage !== 'undefined') persistInstallDismissed(localStorage);
+	}
+
+	async function promptInstall() {
+		const event = installPrompt;
+		if (!event) return;
+		// The event is single-use: clear it before awaiting so a double click
+		// cannot call prompt() twice (which throws).
+		installPrompt = null;
+		try {
+			await event.prompt();
+			await event.userChoice;
+		} catch {
+			/* the browser declined the prompt; the Help entry is back on next load */
+		}
+	}
+
+	/**
+	 * A new shell build is installed and waiting. We never reload on our own —
+	 * the operator may have a dialog open, a terminal session running or a form
+	 * half typed — so the banner asks, and `applyServiceWorkerUpdate()` posts
+	 * SKIP_WAITING and lets `controllerchange` do one reload.
+	 */
+	let pwaUpdateReady = $state(false);
+
+	onMount(() => {
+		standalone = isStandaloneDisplayMode(
+			typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches,
+			(navigator as Navigator & { standalone?: boolean }).standalone
+		);
+		const onBeforeInstallPrompt = (event: Event) => {
+			// Without preventDefault Chromium shows its own mini-infobar; the
+			// offer should wait for a deliberate click instead.
+			event.preventDefault();
+			installPrompt = event as InstallPromptEvent;
+		};
+		const onInstalled = () => {
+			installPrompt = null;
+			standalone = true;
+		};
+		window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+		window.addEventListener('appinstalled', onInstalled);
+		// Production-only registration lives in $lib/pwa/register.ts; in dev it
+		// is a no-op, so `vite dev` never gets a cache in front of it.
+		void registerServiceWorker({
+			onUpdateReady: () => {
+				pwaUpdateReady = true;
+			}
+		});
+		return () => {
+			window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+			window.removeEventListener('appinstalled', onInstalled);
+		};
+	});
 </script>
 
 <svelte:head>
@@ -2043,6 +2140,21 @@
 									<CircleHelp size={15} />
 									Glossary
 								</a>
+								{#if canInstall}
+									<!-- Passive half of the install affordance: the banner is
+									     dismissible, this entry is not, so a "not now" never
+									     makes the app impossible to install. -->
+									<Button
+										role="menuitem"
+										tabindex={-1}
+										variant="ghost"
+										class="w-full justify-start gap-2 px-3 text-sm font-normal text-popover-foreground"
+										onclick={() => { closeTopbarMenu('help'); void promptInstall(); }}
+									>
+										<Download size={15} />
+										{i18n.t('pwa.install')}
+									</Button>
+								{/if}
 								{#if authInfo?.role === 'admin'}
 									<!-- Re-runnable setup: the wizard remembers its own step
 									     server-side, so this link resumes or starts over. -->
@@ -2236,6 +2348,26 @@
 						indeterminateClass="animate-[indeterminate_1.5s_ease-in-out_infinite]"
 						indeterminateWidthClass="w-1/3"
 					/>
+				{/if}
+				<!-- PWA: offer to install the shell as an app. Dismissible, and the
+				     dismissal persists; the same action stays reachable from Help. -->
+				{#if showInstall}
+					<div class="mb-4 flex items-center gap-3 rounded-md border border-border bg-accent/60 px-4 py-2 text-sm" role="status">
+						<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
+						<Button size="sm" onclick={promptInstall}>
+							<Download size={14} />
+							{i18n.t('pwa.install')}
+						</Button>
+						<Button variant="ghost" size="sm" onclick={dismissInstall}>{i18n.t('pwa.notNow')}</Button>
+					</div>
+				{/if}
+				<!-- PWA: a new shell build finished installing and is waiting. It
+				     never applies itself — the operator decides when to reload. -->
+				{#if pwaUpdateReady}
+					<div class="mb-4 flex items-center gap-3 rounded-md border border-border bg-accent/60 px-4 py-2 text-sm" role="status">
+						<span class="flex-1">{i18n.t('pwa.updateReady')}</span>
+						<Button size="sm" onclick={applyServiceWorkerUpdate}>{i18n.t('common.reload')}</Button>
+					</div>
 				{/if}
 				{#if sshPasswordAuth}
 					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">

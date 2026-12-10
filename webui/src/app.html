@@ -3,6 +3,18 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!--
+			PWA. The manifest is the install identity; `theme-color` matches its
+			`theme_color` (the dark shell's --card token) so the installed app's
+			window chrome and the browser tab agree. Icons live in static/icons/
+			and are precached by src/service-worker.ts; iOS ignores manifest icons
+			for "Add to Home Screen", hence the explicit apple-touch-icon.
+		-->
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<meta name="theme-color" content="#18181b" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="ATNAS" />
 		<!-- Apply theme before first paint to avoid flash -->
 		<script>
 			(function() {

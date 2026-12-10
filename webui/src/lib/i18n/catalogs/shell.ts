@@ -63,6 +63,14 @@ export const en: Catalog = {
 	'banner.activity': 'Activity',
 	'banner.critical': 'Critical',
 
+	// ── installable app (PWA) ──
+	// The banner is dismissible and the dismissal persists; the Help entry uses
+	// the same label so a dismissal never makes installing unreachable.
+	'pwa.install': 'Install app',
+	'pwa.installBanner': 'Install ATNAS as an app for a full-window view and offline access.',
+	'pwa.notNow': 'Not now',
+	'pwa.updateReady': 'A new version of ATNAS is ready.',
+
 	// ── accessibility: busy / long-operation announcements ──
 	// Read by one polite live region in the shell. Keep these short: they are
 	// spoken, not read.
@@ -248,6 +256,12 @@ export const zhCN: Catalog = {
 	'banner.healthy': '健康',
 	'banner.activity': '活动',
 	'banner.critical': '严重',
+
+	// ── 可安装应用（PWA）──
+	'pwa.install': '安装应用',
+	'pwa.installBanner': '将 ATNAS 安装为应用，获得独立窗口与离线访问。',
+	'pwa.notNow': '暂不安装',
+	'pwa.updateReady': 'ATNAS 新版本已就绪。',
 
 	// ── accessibility: busy / long-operation announcements ──
 	'a11y.busyLabel': '正在处理…',

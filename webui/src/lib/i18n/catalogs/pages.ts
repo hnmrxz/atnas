@@ -592,6 +592,8 @@ export const en: Catalog = {
 
 	// ── files › preview modal ──
 	'files.preview.editing': ' (editing)',
+	'files.preview.cannotPreview': 'This image cannot be shown in the browser (HEIC/HEIF is not decoded). Download it to open it.',
+	'files.preview.download': 'Download the file',
 	'files.preview.saving': 'Saving…',
 	'files.preview.editTitle': 'Edit this file in the browser',
 	'files.preview.edit': 'Edit',
@@ -837,24 +839,29 @@ export const en: Catalog = {
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// The wall is a bounded sample of a folder, and the copy says so: `summary`
 	// spells out the caps the scan actually applied. `thumbnailNote` states the
-	// one remaining hole — HEIC/AVIF and video have no server-side thumbnail —
-	// rather than claiming the wall is complete or that nothing is resized.
+	// one remaining hole — HEIC/AVIF have no server-side thumbnail, though their
+	// capture date and stored size *are* read from the container — rather than
+	// claiming the wall is complete or that nothing is resized, and `videoNote`
+	// says why a video tile has no still frame and which containers are offered.
+	// "photos and videos" is deliberate everywhere a count used to say "images":
+	// as of video support the wall really does hold both.
 	'photos.title': 'Photos',
-	'photos.subtitle': 'Every image under one folder, on a single wall.',
+	'photos.subtitle': 'Every photo and video under one folder, on a single wall.',
 	'photos.chooseFolder': 'Choose folder',
 	'photos.scanAll': 'Scan all storage',
-	'photos.loading': 'Scanning for images…',
+	'photos.loading': 'Scanning for photos and videos…',
 	'photos.flatNotice':
-		'Some images have no readable capture date or modification time, so the wall is not grouped by month.',
-	'photos.scanning': 'Scanning… {dirs} folders read, {images} images so far',
+		'Some photos or videos have no readable capture date or modification time, so the wall is not grouped by month.',
+	'photos.scanning': 'Scanning… {dirs} folders read, {images} photos and videos so far',
 	'photos.summary':
-		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} images (limit {maxImages}).',
-	'photos.empty.title': 'No images here',
+		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} photos and videos (limit {maxImages}).',
+	'photos.empty.title': 'No photos or videos here',
 	'photos.empty.body':
-		'No images were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
+		'No photos or videos were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
 	'photos.error.title': 'The scan could not start',
 	'photos.error.listFailed': 'The engine refused to list this folder',
 	'photos.error.partial': '{count} folders could not be read: {message}',
+	'photos.imageUnsupported': 'This HEIC/HEIF image cannot be decoded for display. Its capture date and size are still readable - download it to view.',
 	'photos.imageAlt': 'Photo {name}',
 	'photos.wall.label': 'Photo wall',
 	'photos.lightbox.label': 'Photo viewer',
@@ -862,19 +869,37 @@ export const en: Catalog = {
 	'photos.lightbox.next': 'Next photo',
 	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
 	'photos.thumbnailNote':
-		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC/AVIF photos and video previews are not thumbnailed.',
+		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC and AVIF are not decoded: an AVIF tile shows the original image instead, and HEIC files are not listed on this wall at all. Their capture date and stored size are still read from the file, so their date is the camera’s rather than the file time.',
+	// Video copy. The three sentences that matter: what a video tile shows instead
+	// of a picture (name and size), why (the engine has no video decoder, and
+	// fetching a frame would mean downloading part of every file), and which
+	// containers are listed (the ones browsers decode).
+	'photos.video.tileAria': 'Play video {name}',
+	'photos.video.playerAria': 'Video player: {name}',
+	'photos.video.play': 'Play',
+	'photos.video.pause': 'Pause',
+	'photos.video.duration': 'Duration',
+	'photos.video.playbackFailed':
+		'This browser could not play this file. It may use a container or codec the browser does not decode; download it from the Files page instead.',
+	'photos.video.hint':
+		'Space or K plays and pauses. Click the video for the browser’s own controls, including seeking.',
+	'photos.videoNote':
+		'Video tiles show the file name and size instead of a still frame: the engine has no video decoder, and pulling a frame would mean downloading part of every video. Only containers browsers decode are listed (MP4, M4V, WebM, MOV), and videos are counted with the photos.',
 	// The grouping rule, stated where the operator can read it: the month comes
 	// from the camera when the camera recorded one, and the file time is the
-	// fallback — never presented as if the camera had said it.
+	// fallback — never presented as if the camera had said it. A video never has
+	// EXIF, so it always takes that fallback.
 	'photos.captureNote':
-		'Months come from each photo’s EXIF capture time. A photo with no EXIF date is grouped under the month of its file time, and the viewer says which one it used.',
+		'Months come from each photo’s EXIF capture time. A photo with no EXIF date — and every video — is grouped under the month of its file time, and the viewer says which one it used.',
 	'photos.capture.loading': 'Reading capture dates…',
 	'photos.capture.truncated':
 		'{count} photos were not looked up (the engine reads up to {limit} per request).',
 	'photos.capture.error': 'Capture dates could not be read: {message}',
 	'photos.timeline.label': 'Photo timeline',
 	'photos.timeline.jump': 'Jump to {month}',
-	'photos.group.mtimeNote': '{count} of {total} photos here use the file time, not EXIF.',
+	// "files", not "photos": a month can now hold videos, and a video always takes
+	// the file-time fallback, so it counts here too.
+	'photos.group.mtimeNote': '{count} of {total} files here use the file time, not EXIF.',
 	'photos.metadata.date': 'Captured',
 	'photos.metadata.source': 'Date source',
 	'photos.metadata.fromExif': 'EXIF (what the camera recorded)',
@@ -1439,6 +1464,8 @@ export const zhCN: Catalog = {
 
 	// ── files › preview modal ──
 	'files.preview.editing': '（编辑中）',
+	'files.preview.cannotPreview': '这张图片无法在浏览器中显示（HEIC/HEIF 不做解码）。请下载后用本地应用打开。',
+	'files.preview.download': '下载该文件',
 	'files.preview.saving': '正在保存…',
 	'files.preview.editTitle': '在浏览器中编辑此文件',
 	'files.preview.edit': '编辑',
@@ -1660,22 +1687,25 @@ export const zhCN: Catalog = {
 
 	// ── photos / media (routes/photos/+page.svelte) ──
 	// 照片墙只是某个文件夹的有限采样，文案据实说明：`summary` 写明本次扫描实际
-	// 生效的上限；`thumbnailNote` 说明剩下的空缺——HEIC/AVIF 与视频没有服务端
-	// 缩略图——而不是宣称这面墙已经完整。
+	// 生效的上限；`thumbnailNote` 说明剩下的空缺——HEIC/AVIF 没有服务端缩略图
+	// （但会从容器里读出拍摄时间与尺寸）——而不是宣称这面墙已经完整；`videoNote`
+	// 说明视频方块为什么没有封面帧、以及支持哪些封装格式。凡是原来只说“图片”的
+	// 地方都改成了“照片和视频”：支持视频之后，这面墙上确实两者都有。
 	'photos.title': '照片',
-	'photos.subtitle': '把同一个文件夹下的所有图片集中到一面墙上。',
+	'photos.subtitle': '把同一个文件夹下的照片和视频集中到一面墙上。',
 	'photos.chooseFolder': '选择文件夹',
 	'photos.scanAll': '扫描全部存储',
-	'photos.loading': '正在扫描图片…',
-	'photos.flatNotice': '部分图片既没有可读取的拍摄时间，也没有修改时间，因此这面墙不按月分组。',
-	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 张图片',
+	'photos.loading': '正在扫描照片和视频…',
+	'photos.flatNotice': '部分照片或视频既没有可读取的拍摄时间，也没有修改时间，因此这面墙不按月分组。',
+	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 个照片和视频',
 	'photos.summary':
-		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 张图片（上限 {maxImages} 张）。',
-	'photos.empty.title': '这里还没有图片',
-	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到图片。可以换一个文件夹，或到“文件”页面上传照片。',
+		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 个照片和视频（上限 {maxImages} 个）。',
+	'photos.empty.title': '这里还没有照片或视频',
+	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到照片或视频。可以换一个文件夹，或到“文件”页面上传照片。',
 	'photos.error.title': '扫描未能开始',
 	'photos.error.listFailed': '引擎拒绝列出这个文件夹',
 	'photos.error.partial': '有 {count} 个文件夹无法读取：{message}',
+	'photos.imageUnsupported': 'HEIC/HEIF 图片无法在此解码显示。它的拍摄时间与尺寸仍可读取，请下载后查看。',
 	'photos.imageAlt': '照片 {name}',
 	'photos.wall.label': '照片墙',
 	'photos.lightbox.label': '照片查看器',
@@ -1683,17 +1713,30 @@ export const zhCN: Catalog = {
 	'photos.lightbox.next': '下一张照片',
 	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
 	'photos.thumbnailNote':
-		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC/AVIF 照片和视频暂不生成缩略图。',
+		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC 与 AVIF 都不做解码：AVIF 方块改为显示原图，HEIC 文件则不会出现在这面墙上。两者的拍摄时间与尺寸仍会从文件里读取，因此显示的是相机记录的时间，而不是文件时间。',
+	// 视频文案。三句关键信息：视频方块用什么代替画面（文件名和大小）、为什么（引擎
+	// 没有视频解码器，取一帧就得下载每个视频的一部分）、以及列出哪些封装格式
+	// （浏览器能解码的那些）。
+	'photos.video.tileAria': '播放视频 {name}',
+	'photos.video.playerAria': '视频播放器：{name}',
+	'photos.video.play': '播放',
+	'photos.video.pause': '暂停',
+	'photos.video.duration': '时长',
+	'photos.video.playbackFailed':
+		'这个浏览器无法播放该文件，可能是它不支持这种封装格式或编码；可以到“文件”页面下载后播放。',
+	'photos.video.hint': '按空格或 K 播放/暂停。点击视频本身可以使用浏览器的原生控件，包括拖动进度。',
+	'photos.videoNote':
+		'视频方块显示文件名和大小，而不显示封面帧：引擎没有视频解码器，取一帧就得下载每个视频的一部分。只有浏览器能解码的封装格式会被列出（MP4、M4V、WebM、MOV），并且视频和照片一起计数。',
 	// 分组规则对用户可见：有 EXIF 就用相机记录的时间，没有才退回文件时间，
-	// 并且从不把文件时间说成相机记录的时间。
+	// 并且从不把文件时间说成相机记录的时间。视频没有 EXIF，因此总是走这条退路。
 	'photos.captureNote':
-		'月份来自每张照片 EXIF 里的拍摄时间。没有 EXIF 时间的照片，按文件修改时间所在的月份归组，查看器会注明用的是哪一个。',
+		'月份来自照片 EXIF 里的拍摄时间。没有 EXIF 时间的照片以及所有视频，按文件修改时间所在的月份归组，查看器会注明用的是哪一个。',
 	'photos.capture.loading': '正在读取拍摄时间…',
 	'photos.capture.truncated': '有 {count} 张照片没有查询（每次最多读取 {limit} 张）。',
 	'photos.capture.error': '无法读取拍摄时间：{message}',
 	'photos.timeline.label': '照片时间线',
 	'photos.timeline.jump': '跳到 {month}',
-	'photos.group.mtimeNote': '这里 {total} 张照片中有 {count} 张用的是文件时间，不是 EXIF。',
+	'photos.group.mtimeNote': '这里 {total} 个文件中有 {count} 个用的是文件时间，不是 EXIF。',
 	'photos.metadata.date': '拍摄时间',
 	'photos.metadata.source': '时间来源',
 	'photos.metadata.fromExif': 'EXIF（相机记录的时间）',

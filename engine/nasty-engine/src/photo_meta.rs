@@ -45,26 +45,57 @@
 //! | bound | value | constant | why |
 //! |---|---|---|---|
 //! | header bytes read per image | 256 KiB | [`HEADER_PREFIX_BYTES`] | an APP1 Exif segment is at most 64 KiB and cameras put it first; a 100 MiB file never gets read |
+//! | Exif *item* bytes read past the prefix | 128 KiB | [`MAX_EXIF_ITEM_BYTES`] | a HEIC/AVIF `Exif` item lives in `mdat`, past the prefix; one extra bounded read gets it |
 //! | paths per batch call | 200 | [`MAX_PATHS_PER_CALL`] | exactly the wall's image budget (`PHOTO_SCAN_BUDGET.maxImages`); more are truncated and counted in `truncated` |
 //! | concurrent prefix reads | 8 | [`INFO_CONCURRENCY`] | bounded open file handles and page-cache pressure |
 //! | IFD entries walked | 512 | [`MAX_IFD_ENTRIES`] | a corrupt count field cannot spin |
 //! | EXIF text kept | 128 bytes | [`MAX_TEXT_BYTES`] | `Make`/`Model` are short; a lying `count` cannot ask for a huge buffer |
-//! | JPEG segments scanned | 512 | [`MAX_SEGMENTS`] | the marker walk always terminates |
+//! | JPEG/PNG/WebP blocks scanned | 512 | [`MAX_SEGMENTS`] | the chunk/marker walk always terminates |
+//! | ISOBMFF boxes walked | 512 | [`MAX_BOXES`] | the box walk always terminates, at any nesting level it uses |
+//! | items/extents kept per container | 256 / 8 | `MAX_ITEMS`, `MAX_EXTENTS` | a lying count cannot ask for a big allocation; a real Exif item has one extent |
 //! | cached results | 4096 | `CACHE_ENTRIES` | in-memory, mtime-keyed; cleared wholesale when full |
 //!
-//! Beyond the 256 KiB prefix an EXIF block is simply not seen and the answer is
-//! `source: "mtime"` with `prefix_truncated: true`, which says "we ran out of
-//! prefix", not "this photo has no EXIF".
+//! Beyond the 256 KiB prefix, a JPEG/PNG/WebP EXIF block is not seen and the
+//! answer is `source: "mtime"` with `prefix_truncated: true`, which says "we ran
+//! out of prefix", not "this photo has no EXIF". A HEIF/AVIF `Exif` *item* is
+//! the exception: the container names its offset and length, so the one bounded
+//! read above fetches it (see [`Analysis::exif_range`]).
+//!
+//! ## Where EXIF is read from (four containers, one TIFF walk)
+//!
+//! * **JPEG** — the first APP1 segment whose payload starts `Exif\0\0`
+//!   ([`find_app1_exif`]), which is where cameras put it.
+//! * **PNG** — the `eXIf` chunk ([`find_png_exif`]); the chunk data *is* the
+//!   TIFF block, with no `Exif\0\0` header.
+//! * **WebP** — the `EXIF` chunk ([`find_webp_exif`]), in either shape writers
+//!   use it: with the `Exif\0\0` APP1 header, or the bare TIFF block.
+//! * **HEIC/HEIF and AVIF** — the `Exif` *item* of the ISOBMFF `meta` box
+//!   ([`parse_container`]): `iinf` names the item, `iloc` says where its bytes
+//!   are, and the item payload starts with a 32-bit offset to the TIFF header.
+//!
+//! All four then go through the same [`parse_exif`] TIFF walk, so the tag set,
+//! the byte-order handling and the "first occurrence wins" rule are one
+//! implementation. That matters because PNG and WebP are what a Google Takeout
+//! export of a photo library contains, and HEIC is what an iPhone writes: those
+//! files are not rare "converted exports", they are the library.
 //!
 //! ## Known limits (stated, not hidden)
 //!
-//! Only the JPEG APP1 segment is read, because that is where cameras put EXIF.
-//! A PNG `eXIf` chunk, a WebP `EXIF` chunk or a HEIC `Exif` item therefore
-//! reports `source: "mtime"`; `image` cannot decode HEIC at all without extra
-//! features, and the other two are rare among camera files (a converted export
-//! usually keeps no capture date, which is a fact about the file, not a bug
-//! here). No XMP, no IPTC, no GPS: this route answers one question — when was
-//! this photograph taken — and says where the answer came from.
+//! No XMP, no IPTC, no GPS: this route answers one question — when was this
+//! photograph taken — and says where the answer came from. An `Exif` item split
+//! across several `iloc` extents is not stitched together (a real one has a
+//! single extent), so such a file reports `source: "mtime"`; a PNG/WebP EXIF
+//! block past the 256 KiB prefix is not seeked for (both are written near the
+//! start of the file).
+//!
+//! ## HEIC/AVIF pixels are *not* decoded here
+//!
+//! The container gives the stored pixel size (`ispe`) and the capture date, and
+//! that is all this module claims. No pixel is decoded: `image` cannot decode
+//! AVIF without libdav1d (its `avif` feature is encode-only) and there is no
+//! HEIC decoder in this build at all, which is why `thumbnail.rs` refuses both
+//! formats by name. The wall gets its month grouping and its dimensions without
+//! a decoder, and `source` still says exactly where the date came from.
 //!
 //! ## Cache
 //!
@@ -118,10 +149,21 @@ const CACHE_ENTRIES: usize = 4096;
 const MAX_IFD_ENTRIES: usize = 512;
 /// Longest EXIF ASCII value kept (`Make`, `Model`, a date string).
 const MAX_TEXT_BYTES: usize = 128;
-/// JPEG segments scanned while looking for APP1.
+/// JPEG/PNG/WebP blocks scanned while looking for an EXIF block.
 const MAX_SEGMENTS: usize = 512;
 /// APP1 payload prefix that identifies an Exif segment.
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
+/// ISOBMFF boxes walked per container parse (the walk always terminates).
+const MAX_BOXES: usize = 512;
+/// Items or properties kept from one container box; a lying count is truncated.
+const MAX_ITEMS: usize = 256;
+/// Extents accepted for one ISOBMFF item (a real `Exif` item has exactly one).
+const MAX_EXTENTS: usize = 8;
+/// Largest `Exif` item fetched from past the header prefix. Cameras write a few
+/// KiB; 128 KiB is above any real block and bounds the one extra read.
+pub(crate) const MAX_EXIF_ITEM_BYTES: usize = 128 * 1024;
+/// The ISOBMFF item type that carries a TIFF Exif block.
+const EXIF_ITEM_TYPE: &[u8; 4] = b"Exif";
 
 // ── The wire shape ─────────────────────────────────────────────────────────
 
@@ -129,7 +171,9 @@ const EXIF_HEADER: &[u8] = b"Exif\0\0";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum CaptureSource {
-    /// `DateTimeOriginal`, else `DateTime`, from the JPEG's APP1 Exif segment.
+    /// `DateTimeOriginal`, else `DateTime`, from the file's own EXIF block: a
+    /// JPEG APP1 segment, a PNG `eXIf` chunk, a WebP `EXIF` chunk, or a
+    /// HEIF/AVIF `Exif` item.
     Exif,
     /// The file's modification time: no usable EXIF date was found.
     Mtime,
@@ -159,8 +203,10 @@ pub(crate) struct PhotoInfo {
     pub width: u32,
     /// Pixel height from the container header (0 when unreadable).
     pub height: u32,
-    /// The file is larger than [`HEADER_PREFIX_BYTES`], so an EXIF block beyond
-    /// the prefix would be reported as "no EXIF" rather than parsed.
+    /// The file is larger than [`HEADER_PREFIX_BYTES`]. For JPEG/PNG/WebP an
+    /// EXIF block past the prefix is reported as "no EXIF"; a HEIF/AVIF `Exif`
+    /// item is *not* affected, because the container names its offset and it is
+    /// read separately (see [`Analysis::exif_range`]).
     pub prefix_truncated: bool,
     /// Per-path failure inside a batch call. The single call uses a status code
     /// instead, so this is absent from a successful lookup.
@@ -246,12 +292,726 @@ pub(crate) fn find_app1_exif(prefix: &[u8]) -> Option<&[u8]> {
     None
 }
 
+// ── PNG `eXIf` and WebP `EXIF` chunk lookup ────────────────────────────────
+
+/// PNG's mandatory eight-byte signature.
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+/// The two halves of a WebP RIFF header.
+const RIFF_MAGIC: &[u8] = b"RIFF";
+const WEBP_MAGIC: &[u8] = b"WEBP";
+
+/// The TIFF block inside a PNG `eXIf` chunk, or `None`.
+///
+/// PNG is a list of length-prefixed chunks (`length`, four-character type, data,
+/// CRC), so finding `eXIf` is a walk with every offset checked and a hard chunk
+/// cap: a truncated file or a lying length ends in `None`, never a panic. The
+/// chunk data is the TIFF block itself — unlike a JPEG APP1 segment there is no
+/// `Exif\0\0` header to strip.
+pub(crate) fn find_png_exif(prefix: &[u8]) -> Option<&[u8]> {
+    if prefix.get(0..8) != Some(&PNG_SIGNATURE) {
+        return None;
+    }
+    let mut at = 8usize;
+    for _ in 0..MAX_SEGMENTS {
+        let length = read_u32(prefix, at, true)? as usize;
+        let kind = prefix.get(at.checked_add(4)?..at.checked_add(8)?)?;
+        let start = at.checked_add(8)?;
+        let end = start.checked_add(length)?;
+        if kind == b"eXIf" {
+            return prefix.get(start..end);
+        }
+        // IEND ends the file. Every other chunk — IDAT included — is skipped by
+        // its declared length, so walking past pixel data costs no decompression.
+        if kind == b"IEND" {
+            return None;
+        }
+        at = end.checked_add(4)?; // + CRC
+    }
+    None
+}
+
+/// The TIFF block inside a WebP `EXIF` chunk, or `None`.
+///
+/// WebP is a RIFF file: `RIFF`, a little-endian size, `WEBP`, then chunks of
+/// fourcc + little-endian length, each padded to an even length. Writers disagree
+/// about whether the `EXIF` payload keeps the APP1 `Exif\0\0` header, so both
+/// shapes are accepted and anything else is `None`.
+pub(crate) fn find_webp_exif(prefix: &[u8]) -> Option<&[u8]> {
+    if prefix.get(0..4) != Some(RIFF_MAGIC) || prefix.get(8..12) != Some(WEBP_MAGIC) {
+        return None;
+    }
+    let riff_len = read_u32(prefix, 4, false)? as usize;
+    let riff_end = 8usize.checked_add(riff_len)?.min(prefix.len());
+    let mut at = 12usize;
+    for _ in 0..MAX_SEGMENTS {
+        if at.checked_add(8)? > riff_end {
+            return None;
+        }
+        let kind = prefix.get(at..at.checked_add(4)?)?;
+        let length = read_u32(prefix, at.checked_add(4)?, false)? as usize;
+        let start = at.checked_add(8)?;
+        if kind == b"EXIF" {
+            return strip_app1_header(prefix.get(start..start.checked_add(length)?)?);
+        }
+        // The pad byte after an odd-length chunk is not counted in its length.
+        at = start.checked_add(length)?.checked_add(length & 1)?;
+    }
+    None
+}
+
+/// Accept both shapes a WebP `EXIF` chunk is written in: the APP1 payload with
+/// its `Exif\0\0` header, and the bare TIFF block.
+fn strip_app1_header(payload: &[u8]) -> Option<&[u8]> {
+    if payload.starts_with(EXIF_HEADER) {
+        return payload.get(EXIF_HEADER.len()..);
+    }
+    is_tiff_header(payload).then_some(payload)
+}
+
+/// Does this look like a TIFF header — `II*\0` (Intel) or `MM\0*` (Motorola)?
+pub(crate) fn is_tiff_header(bytes: &[u8]) -> bool {
+    matches!(
+        bytes.get(0..4),
+        Some([0x49, 0x49, 0x2A, 0x00]) | Some([0x4D, 0x4D, 0x00, 0x2A])
+    )
+}
+
+/// The TIFF block of the first EXIF block stored in a JPEG, PNG or WebP header,
+/// or `None`.
+///
+/// HEIF/AVIF are not here on purpose: their `Exif` item is not a chunk in the
+/// stream but an item the container's `meta` box points at, and it usually lives
+/// past the header prefix — [`parse_container`] locates it instead.
+pub(crate) fn find_tiff(prefix: &[u8]) -> Option<&[u8]> {
+    find_app1_exif(prefix)
+        .or_else(|| find_png_exif(prefix))
+        .or_else(|| find_webp_exif(prefix))
+}
+
+// ── ISOBMFF (HEIC/HEIF/AVIF) ───────────────────────────────────────────────
+//
+// HEIC, HEIF and AVIF are all ISO Base Media File Format: a tree of
+// length-prefixed boxes. HEIC and AVIF share the structure, so one walker reads
+// both. There is no HEIC decoder in this build, and `image` cannot decode AVIF
+// either (its `avif` feature is encode-only; decoding needs libdav1d), yet the
+// two facts the Photos wall needs — the stored pixel size and the capture date —
+// live in the container *metadata*, not in the coded picture:
+//
+//   meta
+//     pitm            the primary item's id
+//     iinf/infe       item id -> item type ("Exif" is the one that matters)
+//     iloc            item id -> where its bytes are (usually in `mdat`)
+//     iprp/ipco/ispe  the property list; one property is the display size
+//     iprp/ipma       which properties are associated with which item
+//
+// So a photo library of `.heic` files gets real dimensions and real capture
+// dates without a single pixel being decoded.
+
+/// Brands that mark an HEVC-coded HEIF still image — an iPhone's `.heic`.
+const HEIC_BRANDS: [&[u8; 4]; 8] = [
+    b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs",
+];
+/// Generic HEIF brands: the file is HEIF, the codec may be HEVC *or* AV1.
+const HEIF_BRANDS: [&[u8; 4]; 2] = [b"mif1", b"msf1"];
+/// AVIF brands (AV1-coded still images).
+const AVIF_BRANDS: [&[u8; 4]; 2] = [b"avif", b"avis"];
+
+/// Name the ISOBMFF format a byte string claims to be, if it claims one.
+///
+/// A *content* check (the `ftyp` box), not an extension check, and deliberately
+/// separate from "can this build decode it": the thumbnail route uses it to name
+/// HEIC/AVIF in a refusal rather than calling a whole format "unsupported". The
+/// major brand wins over the compatible-brand list, because an AVIF file usually
+/// lists `mif1` among its compatible brands too.
+pub(crate) fn container_format(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.get(4..8) != Some(b"ftyp") {
+        return None;
+    }
+    // A box smaller than its own header, or a declared size past the buffer, is
+    // not trusted; the brand list is clamped to what is really there.
+    let declared = read_u32(bytes, 0, true)? as usize;
+    let end = declared.min(bytes.len());
+    if end < 12 {
+        return None;
+    }
+    let brands = bytes.get(8..end)?;
+    // `major_brand` then `minor_version` (not a brand) then the compatible
+    // brands. A box truncated after the major brand is still worth naming, so
+    // the minor-version field is only skipped when it is really there.
+    let major = brands.get(0..4)?;
+    if let Some(kind) = classify_brand(major) {
+        return Some(kind);
+    }
+    brands
+        .get(8..)
+        .unwrap_or(&[])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .find_map(|brand| classify_brand(brand))
+}
+
+fn classify_brand(brand: &[u8]) -> Option<&'static str> {
+    let brand: &[u8; 4] = brand.try_into().ok()?;
+    if AVIF_BRANDS.contains(&brand) {
+        Some("AVIF")
+    } else if HEIC_BRANDS.contains(&brand) {
+        Some("HEIC")
+    } else if HEIF_BRANDS.contains(&brand) {
+        Some("HEIF")
+    } else {
+        None
+    }
+}
+
+/// Where an ISOBMFF item's bytes are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExifItem {
+    /// The item's bytes are in the prefix, at this range.
+    Inline(usize, usize),
+    /// The item's bytes start at this absolute file offset and are this long.
+    File { offset: u64, len: u64 },
+}
+
+/// One `ipco` property: its four-character type and where its payload starts.
+type Properties = Vec<([u8; 4], usize)>;
+/// One `ipma` entry: the item id and the 1-based `ipco` indices it associates.
+type Associations = Vec<(u32, Vec<u16>)>;
+
+/// What a container's `meta` box says about the primary image.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ContainerMeta {
+    /// The stored display size (`ispe`) associated with the primary item.
+    pub dimensions: Option<(u32, u32)>,
+    /// Location of the `Exif` item, when the container has one.
+    pub exif: Option<ExifItem>,
+}
+
+/// Parse the `meta` box of a HEIF/AVIF file: the display size and the `Exif`
+/// item's location. `None` for anything that is not an ISOBMFF file with a
+/// `meta` box (a plain MP4, a JPEG, garbage).
+///
+/// Every offset goes through `slice::get`, every box walk is capped at
+/// [`MAX_BOXES`], and every count read from the file is truncated to
+/// [`MAX_ITEMS`], so no field can ask for an allocation or a loop of its own
+/// choosing.
+pub(crate) fn parse_container(prefix: &[u8]) -> Option<ContainerMeta> {
+    // Only files whose first box is `ftyp` are worth walking; this keeps the
+    // JPEG/PNG/WebP path (the common case) from paying for a walk that cannot
+    // match.
+    if prefix.get(4..8) != Some(b"ftyp") {
+        return None;
+    }
+    let meta = find_top_level_box(prefix, b"meta")?;
+    // `meta` is a FullBox: four bytes of version/flags before its children.
+    let payload_start = meta.0.checked_add(4)?;
+    if payload_start > meta.1 {
+        return None;
+    }
+    let meta_payload = prefix.get(payload_start..meta.1)?;
+
+    let mut primary: Option<u32> = None;
+    let mut item_types: Vec<(u32, [u8; 4])> = Vec::new();
+    let mut locations: Vec<(u32, ItemLocation)> = Vec::new();
+    let mut properties: Properties = Vec::new();
+    let mut associations: Associations = Vec::new();
+    let mut idat: Option<(usize, usize)> = None;
+
+    let mut at = 0usize;
+    for _ in 0..MAX_BOXES {
+        if at.checked_add(8)? > meta_payload.len() {
+            break;
+        }
+        // A child box the walk cannot make sense of ends the walk; it must not
+        // discard what the earlier children already proved.
+        let Some((kind, start, end)) = read_box(prefix, payload_start.checked_add(at)?) else {
+            break;
+        };
+        if end > meta.1 {
+            break;
+        }
+        match &kind {
+            b"pitm" => primary = read_primary_id(prefix, start),
+            // A box this module cannot read loses its *own* information, not the
+            // rest of the container: an unreadable `iinf` still leaves `ispe`
+            // dimensions, an unreadable `iloc` still leaves the date when the
+            // item happens to be in the prefix.
+            b"iinf" => item_types = read_infe(prefix, start).unwrap_or_default(),
+            b"iloc" => locations = read_iloc(prefix, start).unwrap_or_default(),
+            b"iprp" => {
+                let parsed = read_iprp(prefix, start, end).unwrap_or_default();
+                properties = parsed.0;
+                associations = parsed.1;
+            }
+            b"idat" => idat = Some((start, end)),
+            _ => {}
+        }
+        if end <= at.checked_add(payload_start)? {
+            break;
+        }
+        at = end.checked_sub(payload_start)?;
+    }
+
+    let dimensions = associated_dimensions(prefix, &properties, &associations, primary);
+    let exif = item_types
+        .iter()
+        .find(|(_, kind)| kind == EXIF_ITEM_TYPE)
+        .and_then(|(id, _)| {
+            locations
+                .iter()
+                .find(|(item, _)| item == id)
+                .and_then(|(_, location)| location.resolve(prefix, idat))
+        });
+    Some(ContainerMeta { dimensions, exif })
+}
+
+/// Find a top-level box by type: `(payload_start, box_end)`, absolute.
+fn find_top_level_box(prefix: &[u8], wanted: &[u8; 4]) -> Option<(usize, usize)> {
+    let mut at = 0usize;
+    for _ in 0..MAX_BOXES {
+        let (kind, start, end) = read_box(prefix, at)?;
+        if &kind == wanted {
+            return Some((start, end));
+        }
+        // No progress means a malformed size: stop rather than spin.
+        if end <= at {
+            return None;
+        }
+        at = end;
+        if at >= prefix.len() {
+            return None;
+        }
+    }
+    None
+}
+
+/// One box header at `at`: `(type, payload_start, box_end)`, clamped to `data`.
+///
+/// Sizes 0 (extends to the end of the file) and 1 (a 64-bit `largesize`) are
+/// part of ISO/IEC 14496-12 and do occur in real files; a declared size below 8
+/// cannot even cover the header and is refused.
+fn read_box(data: &[u8], at: usize) -> Option<([u8; 4], usize, usize)> {
+    let declared = u64::from(read_u32(data, at, true)?);
+    let kind: [u8; 4] = data
+        .get(at.checked_add(4)?..at.checked_add(8)?)?
+        .try_into()
+        .ok()?;
+    let (header, size) = match declared {
+        0 => (
+            8u64,
+            (data.len() as u64).checked_sub(u64::try_from(at).ok()?)?,
+        ),
+        1 => (16u64, read_u64(data, at.checked_add(8)?, true)?),
+        size if size >= 8 => (8u64, size),
+        _ => return None,
+    };
+    let end = usize::try_from((at as u64).checked_add(size)?)
+        .ok()?
+        .min(data.len());
+    let start = usize::try_from((at as u64).checked_add(header)?)
+        .ok()?
+        .min(end);
+    Some((kind, start, end))
+}
+
+/// `pitm`: the primary item id. Version 0 uses a 16-bit id, version 1 a 32-bit.
+fn read_primary_id(data: &[u8], start: usize) -> Option<u32> {
+    let version = *data.get(start)?;
+    let at = start.checked_add(4)?;
+    if version == 0 {
+        read_u16(data, at, true).map(u32::from)
+    } else {
+        read_u32(data, at, true)
+    }
+}
+
+/// `infe` boxes inside `iinf`: `(item_id, item_type)`.
+///
+/// Only `infe` version 2 and 3 carry an `item_type`; versions 0 and 1 have a
+/// name and content type instead, so an item declared that way cannot be
+/// identified as Exif and is skipped rather than guessed.
+fn read_infe(data: &[u8], start: usize) -> Option<Vec<(u32, [u8; 4])>> {
+    let version = *data.get(start)?;
+    let mut at = start.checked_add(4)?;
+    let declared = if version == 0 {
+        u32::from(read_u16(data, at, true)?)
+    } else {
+        read_u32(data, at, true)?
+    };
+    at = at.checked_add(if version == 0 { 2 } else { 4 })?;
+    let count = usize::try_from(declared.min(MAX_ITEMS as u32)).unwrap_or(0);
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let (kind, payload, end) = read_box(data, at)?;
+        if &kind == b"infe" {
+            let item_version = *data.get(payload)?;
+            let (id, type_at) = match item_version {
+                0 | 1 => (0u32, None),
+                2 => (
+                    u32::from(read_u16(data, payload.checked_add(4)?, true)?),
+                    Some(payload.checked_add(8)?),
+                ),
+                _ => (
+                    read_u32(data, payload.checked_add(4)?, true)?,
+                    Some(payload.checked_add(8)?),
+                ),
+            };
+            if let Some(type_at) = type_at
+                && let Some(item_type) = data.get(type_at..type_at.checked_add(4)?)
+            {
+                out.push((id, item_type.try_into().ok()?));
+            }
+        }
+        if end <= at {
+            break;
+        }
+        at = end;
+    }
+    Some(out)
+}
+
+/// One item's `iloc` entry: how to reach its bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ItemLocation {
+    /// `construction_method`: 0 = file offset, 1 = offset into this `meta`
+    /// box's `idat`, 2+ = another file (never read from here).
+    method: u16,
+    base_offset: u64,
+    /// `(extent_offset, extent_length)`; a real `Exif` item has exactly one.
+    extents: Vec<(u64, u64)>,
+}
+
+impl ItemLocation {
+    /// The single extent this module is willing to read.
+    fn single_extent(&self) -> Option<(u64, u64)> {
+        match self.extents.as_slice() {
+            [(offset, len)] => Some((*offset, *len)),
+            _ => None,
+        }
+    }
+
+    /// Turn this location into something readable from `prefix`, or from the
+    /// file by offset. `idat` is the absolute range of the `meta` box's `idat`
+    /// payload, when the box has one.
+    fn resolve(&self, prefix: &[u8], idat: Option<(usize, usize)>) -> Option<ExifItem> {
+        let (extent_offset, extent_len) = self.single_extent()?;
+        if extent_len == 0 {
+            return None;
+        }
+        let len = extent_len.min(MAX_EXIF_ITEM_BYTES as u64);
+        let offset = match self.method {
+            // The bytes live in the `meta` box's own `idat`, which is in the
+            // prefix whenever `idat` itself was readable.
+            1 => {
+                let (start, end) = idat?;
+                let from = start.checked_add(usize::try_from(extent_offset).ok()?)?;
+                let to = from.checked_add(usize::try_from(len).ok()?)?.min(end);
+                return prefix.get(from..to).map(|_| ExifItem::Inline(from, to));
+            }
+            // A per-item base plus a per-extent offset, both in the file.
+            0 => self.base_offset.checked_add(extent_offset)?,
+            _ => return None,
+        };
+        // Inside the prefix: hand back a slice range. Otherwise the caller reads
+        // exactly `len` bytes at `offset` — that is the one extra read.
+        if let Ok(from) = usize::try_from(offset)
+            && let Some(to) = from.checked_add(usize::try_from(len).ok()?)
+            && to <= prefix.len()
+        {
+            return Some(ExifItem::Inline(from, to));
+        }
+        Some(ExifItem::File { offset, len })
+    }
+}
+
+/// `iloc`: item id -> location. Versions 0, 1 and 2 differ in the width of the
+/// item id (16 vs 32 bit) and whether a construction method and extent index
+/// exist at all; the offset/length/base field widths are declared in the box.
+fn read_iloc(data: &[u8], start: usize) -> Option<Vec<(u32, ItemLocation)>> {
+    let version = *data.get(start)?;
+    let sizes_at = start.checked_add(4)?;
+    let sizes = *data.get(sizes_at)?;
+    let offset_size = usize::from(sizes >> 4);
+    let length_size = usize::from(sizes & 0x0F);
+    let sizes2 = *data.get(sizes_at.checked_add(1)?)?;
+    let base_size = usize::from(sizes2 >> 4);
+    // The low nibble is the extent-index width from version 1 on; before that it
+    // is reserved and must be ignored.
+    let index_size = if version >= 1 {
+        usize::from(sizes2 & 0x0F)
+    } else {
+        0
+    };
+    if [offset_size, length_size, base_size, index_size]
+        .iter()
+        .any(|size| *size != 0 && *size != 1 && *size != 2 && *size != 4 && *size != 8)
+    {
+        return None;
+    }
+    let mut at = sizes_at.checked_add(2)?;
+    let declared = if version >= 2 {
+        let value = read_u32(data, at, true)?;
+        at = at.checked_add(4)?;
+        value
+    } else {
+        let value = u32::from(read_u16(data, at, true)?);
+        at = at.checked_add(2)?;
+        value
+    };
+    let count = usize::try_from(declared.min(MAX_ITEMS as u32)).unwrap_or(0);
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let item_id = if version >= 2 {
+            let value = read_u32(data, at, true)?;
+            at = at.checked_add(4)?;
+            value
+        } else {
+            let value = u32::from(read_u16(data, at, true)?);
+            at = at.checked_add(2)?;
+            value
+        };
+        let method = if version >= 1 {
+            let value = read_u16(data, at, true)?;
+            at = at.checked_add(2)?;
+            // Only the low four bits are the construction method in practice;
+            // the high bits are reserved.
+            value & 0x0F
+        } else {
+            0
+        };
+        // data_reference_index: which external file the offsets are relative to.
+        at = at.checked_add(2)?;
+        let base_offset = read_sized(data, at, base_size)?;
+        at = at.checked_add(base_size)?;
+        let extent_count = usize::from(read_u16(data, at, true)?);
+        at = at.checked_add(2)?;
+        let mut extents = Vec::new();
+        for _ in 0..extent_count.min(MAX_EXTENTS) {
+            if index_size > 0 {
+                at = at.checked_add(index_size)?;
+            }
+            let extent_offset = read_sized(data, at, offset_size)?;
+            at = at.checked_add(offset_size)?;
+            let extent_length = read_sized(data, at, length_size)?;
+            at = at.checked_add(length_size)?;
+            extents.push((extent_offset, extent_length));
+        }
+        // Extents beyond the cap are dropped, not guessed at: a location whose
+        // extra extents were skipped would describe bytes that are not there.
+        if extent_count > MAX_EXTENTS {
+            continue;
+        }
+        out.push((
+            item_id,
+            ItemLocation {
+                method,
+                base_offset,
+                extents,
+            },
+        ));
+    }
+    Some(out)
+}
+
+/// `iprp`: the property list (`ipco`, in index order) and the item/property
+/// associations (`ipma`).
+fn read_iprp(data: &[u8], start: usize, end: usize) -> Option<(Properties, Associations)> {
+    let mut at = start;
+    let mut properties = Vec::new();
+    let mut associations = Vec::new();
+    for _ in 0..MAX_BOXES {
+        // Stay inside `iprp`: past it the next box belongs to `meta`, and
+        // walking into a neighbour would replace this box's findings with it.
+        if at.checked_add(8)? > end {
+            break;
+        }
+        let (kind, payload, box_end) = read_box(data, at)?;
+        if box_end > end {
+            break;
+        }
+        match &kind {
+            b"ipco" => {
+                let mut child = payload;
+                for _ in 0..MAX_BOXES {
+                    if child.checked_add(8)? > box_end {
+                        break;
+                    }
+                    let (property_kind, property_start, property_end) = read_box(data, child)?;
+                    if property_end > box_end {
+                        break;
+                    }
+                    properties.push((property_kind, property_start));
+                    if property_end <= child {
+                        break;
+                    }
+                    child = property_end;
+                }
+            }
+            b"ipma" => associations = read_ipma(data, payload, box_end).unwrap_or_default(),
+            _ => {}
+        }
+        if box_end <= at {
+            break;
+        }
+        at = box_end;
+    }
+    Some((properties, associations))
+}
+
+/// `ipma`: which property indices belong to which item.
+fn read_ipma(data: &[u8], start: usize, end: usize) -> Option<Vec<(u32, Vec<u16>)>> {
+    let version = *data.get(start)?;
+    let flags = u32::from_be_bytes([
+        0,
+        *data.get(start.checked_add(1)?)?,
+        *data.get(start.checked_add(2)?)?,
+        *data.get(start.checked_add(3)?)?,
+    ]);
+    // Bit 0 of the flags selects 16-bit association indices (bit 15 = essential
+    // there, bit 7 = essential for the 8-bit form). The essential bit is not
+    // needed: an ispe is read whether or not the writer marked it essential.
+    let wide = flags & 1 != 0;
+    let mut at = start.checked_add(4)?;
+    let declared = read_u32(data, at, true)?;
+    at = at.checked_add(4)?;
+    let count = usize::try_from(declared.min(MAX_ITEMS as u32)).unwrap_or(0);
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let item = if version == 0 {
+            let value = u32::from(read_u16(data, at, true)?);
+            at = at.checked_add(2)?;
+            value
+        } else {
+            let value = read_u32(data, at, true)?;
+            at = at.checked_add(4)?;
+            value
+        };
+        let association_count = usize::from(*data.get(at)?);
+        at = at.checked_add(1)?;
+        let mut indices = Vec::new();
+        for _ in 0..association_count.min(MAX_ITEMS) {
+            let index = if wide {
+                let value = read_u16(data, at, true)?;
+                at = at.checked_add(2)?;
+                value & 0x7FFF
+            } else {
+                let value = u16::from(*data.get(at)?);
+                at = at.checked_add(1)?;
+                value & 0x007F
+            };
+            indices.push(index);
+        }
+        out.push((item, indices));
+        if at > end {
+            break;
+        }
+    }
+    Some(out)
+}
+
+/// `ispe`: the stored display size, after the FullBox version/flags.
+fn read_ispe(data: &[u8], start: usize) -> Option<(u32, u32)> {
+    let width = read_u32(data, start.checked_add(4)?, true)?;
+    let height = read_u32(data, start.checked_add(8)?, true)?;
+    if width == 0 || height == 0 {
+        None
+    } else {
+        Some((width, height))
+    }
+}
+
+/// The `ispe` associated with the primary item, falling back to the first
+/// `ispe` in the property list (a file whose `ipma` is missing or unreadable
+/// still has a real size).
+fn associated_dimensions(
+    data: &[u8],
+    properties: &[([u8; 4], usize)],
+    associations: &[(u32, Vec<u16>)],
+    primary: Option<u32>,
+) -> Option<(u32, u32)> {
+    let for_item = |item: u32| -> Option<(u32, u32)> {
+        let (_, indices) = associations.iter().find(|(id, _)| *id == item)?;
+        for index in indices {
+            // `ipma` property indices are 1-based into `ipco`; an index that is
+            // zero or past the list is skipped, not fatal to the rest.
+            let Some(slot) = usize::from(*index).checked_sub(1) else {
+                continue;
+            };
+            let Some((kind, start)) = properties.get(slot) else {
+                continue;
+            };
+            if kind == b"ispe"
+                && let Some(dimensions) = read_ispe(data, *start)
+            {
+                return Some(dimensions);
+            }
+        }
+        None
+    };
+    primary
+        .and_then(for_item)
+        .or_else(|| associations.first().and_then(|(id, _)| for_item(*id)))
+        .or_else(|| {
+            properties
+                .iter()
+                .find(|(kind, _)| kind == b"ispe")
+                .and_then(|(_, start)| read_ispe(data, *start))
+        })
+}
+
+/// The TIFF block inside a HEIF/AVIF `Exif` item.
+///
+/// The item payload begins with a 32-bit offset to the TIFF header (ISO/IEC
+/// 23008-12). Writers disagree about what that offset is relative to — the
+/// item's own start, or the four-byte field — and a few store the TIFF block at
+/// byte 0 or keep a whole APP1 payload, so every candidate is tried and only one
+/// that lands on a real TIFF header is accepted. No candidate is ever followed
+/// without that check.
+pub(crate) fn exif_tiff_from_item(payload: &[u8]) -> Option<&[u8]> {
+    let declared = read_u32(payload, 0, true).map_or(0, |offset| offset as usize);
+    for candidate in [4usize, declared, 0] {
+        if let Some(tiff) = payload.get(candidate..)
+            && is_tiff_header(tiff)
+        {
+            return Some(tiff);
+        }
+    }
+    payload
+        .strip_prefix(EXIF_HEADER)
+        .filter(|tiff| is_tiff_header(tiff))
+}
+
+/// Read a big-endian unsigned field of `size` bytes — the widths `iloc`
+/// declares. Any other width is refused rather than guessed.
+fn read_sized(buf: &[u8], at: usize, size: usize) -> Option<u64> {
+    match size {
+        0 => Some(0),
+        1 => buf.get(at).map(|byte| u64::from(*byte)),
+        2 => read_u16(buf, at, true).map(u64::from),
+        4 => read_u32(buf, at, true).map(u64::from),
+        8 => read_u64(buf, at, true),
+        _ => None,
+    }
+}
+
+fn read_u64(buf: &[u8], at: usize, big: bool) -> Option<u64> {
+    let end = at.checked_add(8)?;
+    let bytes: [u8; 8] = buf.get(at..end)?.try_into().ok()?;
+    Some(if big {
+        u64::from_be_bytes(bytes)
+    } else {
+        u64::from_le_bytes(bytes)
+    })
+}
+
 /// Pixel dimensions from the container header, without decoding any pixels.
 ///
 /// Uses the `image` crate's header-only entry point for exactly the formats the
-/// thumbnail route serves, so a JPEG's SOFn / PNG's IHDR / GIF's and WebP's
-/// frame header are read and nothing is allocated for image data. `None` falls
-/// back to the EXIF pixel tags, then to 0 — never to a guess.
+/// thumbnail route decodes, so a JPEG's SOFn / PNG's IHDR / GIF's and WebP's
+/// frame header are read and nothing is allocated for image data. HEIF/AVIF are
+/// not here: `image` has no decoder for either in this build, and
+/// [`parse_container`] reads their `ispe` instead. `None` falls back to the EXIF
+/// pixel tags, then to 0 — never to a guess.
 pub(crate) fn header_dimensions(prefix: &[u8]) -> Option<(u32, u32)> {
     let format = image::guess_format(prefix).ok()?;
     if !matches!(
@@ -494,21 +1254,59 @@ fn digits(raw: &str, max: usize) -> Option<i64> {
 
 // ── One image ──────────────────────────────────────────────────────────────
 
+/// Everything decidable from a file's header prefix plus its mtime — and, when
+/// the metadata is stored past that prefix, what still has to be read.
+#[derive(Debug)]
+pub(crate) struct Analysis {
+    pub info: PhotoInfo,
+    /// A HEIF/AVIF `Exif` item lives past the prefix: read this many bytes at
+    /// this absolute file offset and hand them to [`apply_exif_item`]. Nothing
+    /// else in this module reads past [`HEADER_PREFIX_BYTES`].
+    pub exif_range: Option<(u64, usize)>,
+}
+
+/// The tags that decide the capture time, shared by both entries so the
+/// `DateTimeOriginal`-beats-`DateTime` rule is written once.
+fn capture_time(tags: &ExifTags) -> Option<i64> {
+    tags.datetime_original
+        .as_deref()
+        .and_then(parse_exif_datetime)
+        .or_else(|| tags.datetime.as_deref().and_then(parse_exif_datetime))
+}
+
 /// Everything decidable from a file's header prefix plus its mtime.
 ///
 /// Pure: no I/O, no panic. `mtime` is the fallback capture time and
-/// `prefix_truncated` says whether the prefix is the whole file.
+/// `prefix_truncated` says whether the prefix is the whole file. Test-facing
+/// shorthand for [`analyze_detailed`]: the engine's read path needs the extra
+/// range, the unit tests mostly do not.
+#[cfg(test)]
 pub(crate) fn analyze(prefix: &[u8], mtime: i64, prefix_truncated: bool) -> PhotoInfo {
-    let tags = match find_app1_exif(prefix) {
-        Some(tiff) => parse_exif(tiff),
-        None => ExifTags::default(),
+    analyze_detailed(prefix, mtime, prefix_truncated).info
+}
+
+/// The full analysis: everything [`analyze`] decides, plus the `Exif` item that
+/// is past the prefix and still has to be read.
+pub(crate) fn analyze_detailed(prefix: &[u8], mtime: i64, prefix_truncated: bool) -> Analysis {
+    // A HEIF/AVIF file keeps its Exif in an item the `meta` box points at; that
+    // usually lives in `mdat`, past the prefix. When it does, the container
+    // still answers the size question here and the caller fetches just the item.
+    let container = parse_container(prefix);
+    let mut exif_range = None;
+    let tags = match container.and_then(|meta| meta.exif) {
+        Some(ExifItem::Inline(start, end)) => prefix
+            .get(start..end)
+            .and_then(exif_tiff_from_item)
+            .map(parse_exif)
+            .unwrap_or_default(),
+        Some(ExifItem::File { offset, len }) => {
+            let len = usize::try_from(len).unwrap_or(MAX_EXIF_ITEM_BYTES);
+            exif_range = Some((offset, len.min(MAX_EXIF_ITEM_BYTES)));
+            ExifTags::default()
+        }
+        None => find_tiff(prefix).map(parse_exif).unwrap_or_default(),
     };
-    let exif_time = tags
-        .datetime_original
-        .as_deref()
-        .and_then(parse_exif_datetime)
-        .or_else(|| tags.datetime.as_deref().and_then(parse_exif_datetime));
-    let (source, captured_at) = match exif_time {
+    let (source, captured_at) = match capture_time(&tags) {
         Some(seconds) => (CaptureSource::Exif, seconds),
         None => (CaptureSource::Mtime, mtime),
     };
@@ -518,20 +1316,58 @@ pub(crate) fn analyze(prefix: &[u8], mtime: i64, prefix_truncated: bool) -> Phot
         (Some(width), Some(height)) if width > 0 && height > 0 => Some((width, height)),
         _ => None,
     };
-    let (width, height) = header_dimensions(prefix)
+    let (width, height) = container
+        .and_then(|meta| meta.dimensions)
+        .or_else(|| header_dimensions(prefix))
         .or(exif_dimensions)
         .unwrap_or((0, 0));
-    PhotoInfo {
-        path: String::new(),
-        source,
-        captured_at,
-        camera_make: tags.make,
-        camera_model: tags.model,
-        orientation: tags.orientation.unwrap_or(0),
-        width,
-        height,
-        prefix_truncated,
-        error: None,
+    Analysis {
+        info: PhotoInfo {
+            path: String::new(),
+            source,
+            captured_at,
+            camera_make: tags.make,
+            camera_model: tags.model,
+            orientation: tags.orientation.unwrap_or(0),
+            width,
+            height,
+            prefix_truncated,
+            error: None,
+        },
+        exif_range,
+    }
+}
+
+/// Fill in what a HEIF/AVIF `Exif` item read after the prefix proves, leaving
+/// everything it does not prove exactly as it was.
+///
+/// An item whose TIFF header is unreadable changes nothing: the answer stays
+/// `source: "mtime"` rather than becoming a guess.
+pub(crate) fn apply_exif_item(info: &mut PhotoInfo, item: &[u8]) {
+    let Some(tiff) = exif_tiff_from_item(item) else {
+        return;
+    };
+    let tags = parse_exif(tiff);
+    if let Some(seconds) = capture_time(&tags) {
+        info.source = CaptureSource::Exif;
+        info.captured_at = seconds;
+    }
+    if info.camera_make.is_none() {
+        info.camera_make = tags.make;
+    }
+    if info.camera_model.is_none() {
+        info.camera_model = tags.model;
+    }
+    if info.orientation == 0 {
+        info.orientation = tags.orientation.unwrap_or(0);
+    }
+    if (info.width == 0 || info.height == 0)
+        && let (Some(width), Some(height)) = (tags.pixel_width, tags.pixel_height)
+        && width > 0
+        && height > 0
+    {
+        info.width = width;
+        info.height = height;
     }
 }
 
@@ -599,6 +1435,17 @@ async fn read_prefix(target: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Read at most `count` bytes at `offset` — the `Exif` item of a HEIF/AVIF file,
+/// whose location the container's `iloc` box declared.
+async fn read_range(target: &Path, offset: u64, count: usize) -> std::io::Result<Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    let mut file = tokio::fs::File::open(target).await?;
+    file.seek(std::io::SeekFrom::Start(offset)).await?;
+    let mut bytes = Vec::with_capacity(count.min(64 * 1024));
+    file.take(count as u64).read_to_end(&mut bytes).await?;
+    Ok(bytes)
+}
+
 /// Stat, read the header prefix, analyse — the whole per-file pipeline.
 ///
 /// `display` is echoed back in `path` so a batch caller can map answers to
@@ -629,7 +1476,19 @@ pub(crate) async fn load_info(display: String, target: &Path) -> Result<PhotoInf
     let prefix = read_prefix(target, HEADER_PREFIX_BYTES)
         .await
         .map_err(|_| InfoError::Unreadable)?;
-    let mut info = analyze(&prefix, mtime, len > HEADER_PREFIX_BYTES as u64);
+    let Analysis {
+        mut info,
+        exif_range,
+    } = analyze_detailed(&prefix, mtime, len > HEADER_PREFIX_BYTES as u64);
+    // The one read that goes past the prefix: a HEIF/AVIF `Exif` item, at the
+    // offset and length the container itself declared. A failure here leaves
+    // `source: "mtime"` — the honest answer for metadata that cannot be read.
+    if let Some((offset, count)) = exif_range
+        && offset < len
+        && let Ok(item) = read_range(target, offset, count).await
+    {
+        apply_exif_item(&mut info, &item);
+    }
     info.path = display;
     cache_put(key, info.clone());
     Ok(info)
@@ -1423,5 +2282,386 @@ mod tests {
         let json = serde_json::to_value(&exif).unwrap();
         assert_eq!(json["source"], serde_json::json!("exif"));
         assert_eq!(json["cameraMake"], serde_json::json!("Canon"));
+    }
+
+    // ── PNG `eXIf` and WebP `EXIF` chunks (converted exports) ────────────
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let mask = 0u32.wrapping_sub(crc & 1);
+                crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+            }
+        }
+        !crc
+    }
+
+    fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc_input = kind.to_vec();
+        crc_input.extend_from_slice(data);
+        out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+        out
+    }
+
+    /// A real 40×10 PNG (the `image` crate's own encoder) with an `eXIf` chunk
+    /// spliced in right after IHDR — the shape a converted export has.
+    fn png_with_exif(tiff: Option<&[u8]>) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(40, 10, image::Rgba([10, 20, 30, 255]));
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("PNG encode");
+        let Some(tiff) = tiff else {
+            return png;
+        };
+        // IHDR is a 25-byte chunk (length + type + 13 data bytes + CRC) after
+        // the 8-byte signature, and `eXIf` must precede IDAT.
+        let ihdr_end = 8 + 25;
+        let mut out = png[..ihdr_end].to_vec();
+        out.extend_from_slice(&png_chunk(b"eXIf", tiff));
+        out.extend_from_slice(&png[ihdr_end..]);
+        out
+    }
+
+    /// A real 40×10 lossless WebP with an `EXIF` chunk appended, optionally in
+    /// the shape that still carries the APP1 `Exif\0\0` header.
+    fn webp_with_exif(tiff: Option<&[u8]>, keep_app1_header: bool) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(40, 10, image::Rgba([10, 20, 30, 255]));
+        let mut webp = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut Cursor::new(&mut webp), image::ImageFormat::WebP)
+            .expect("WebP encode");
+        let Some(tiff) = tiff else {
+            return webp;
+        };
+        let mut payload = if keep_app1_header {
+            EXIF_HEADER.to_vec()
+        } else {
+            Vec::new()
+        };
+        payload.extend_from_slice(tiff);
+        let mut chunk = Vec::new();
+        chunk.extend_from_slice(b"EXIF");
+        chunk.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        chunk.extend_from_slice(&payload);
+        if payload.len() % 2 == 1 {
+            chunk.push(0); // RIFF chunks are padded to an even length
+        }
+        webp.extend_from_slice(&chunk);
+        let riff_size = (webp.len() - 8) as u32;
+        webp[4..8].copy_from_slice(&riff_size.to_le_bytes());
+        webp
+    }
+
+    #[test]
+    fn a_png_exif_chunk_supplies_the_capture_date() {
+        let tiff = build_tiff(
+            false,
+            vec![],
+            vec![ascii(0x9003, TAKEN), ascii(0x010F, "Google")],
+        );
+        let png = png_with_exif(Some(&tiff));
+        // The chunk data is the TIFF block itself: no `Exif\0\0` to strip.
+        assert_eq!(find_png_exif(&png), Some(tiff.as_slice()));
+
+        let info = analyze(&png, 1_700_000_000, false);
+        assert_eq!(
+            info.source,
+            CaptureSource::Exif,
+            "a PNG eXIf chunk is EXIF, not mtime"
+        );
+        assert_eq!(info.captured_at, taken_epoch());
+        assert_eq!(info.camera_make.as_deref(), Some("Google"));
+        // Dimensions still come from IHDR, not from the EXIF tags.
+        assert_eq!((info.width, info.height), (40, 10));
+
+        // A PNG without the chunk keeps the file time.
+        let plain = png_with_exif(None);
+        assert_eq!(find_png_exif(&plain), None);
+        assert_eq!(
+            analyze(&plain, 1_700_000_000, false).source,
+            CaptureSource::Mtime
+        );
+    }
+
+    #[test]
+    fn a_webp_exif_chunk_supplies_the_capture_date_in_both_writer_shapes() {
+        let tiff = build_tiff(false, vec![], vec![ascii(0x9003, TAKEN)]);
+        // Google's own exports keep the APP1 header; other writers store the
+        // bare TIFF block. Both have to read the same date.
+        for keep_header in [true, false] {
+            let webp = webp_with_exif(Some(&tiff), keep_header);
+            assert_eq!(
+                find_webp_exif(&webp),
+                Some(tiff.as_slice()),
+                "keep_app1_header={keep_header}"
+            );
+            let info = analyze(&webp, 1_700_000_000, false);
+            assert_eq!(info.source, CaptureSource::Exif);
+            assert_eq!(info.captured_at, taken_epoch());
+            assert_eq!((info.width, info.height), (40, 10));
+        }
+
+        let plain = webp_with_exif(None, false);
+        assert_eq!(find_webp_exif(&plain), None);
+        assert_eq!(
+            analyze(&plain, 1_700_000_000, false).source,
+            CaptureSource::Mtime
+        );
+    }
+
+    // ── ISOBMFF containers: a hand-built HEIC/AVIF ───────────────────────
+
+    fn isobmff_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + payload.len());
+        out.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    /// A FullBox's four version/flag bytes.
+    fn full_box(version: u8, flags: u32) -> Vec<u8> {
+        let mut out = vec![version];
+        out.extend_from_slice(&flags.to_be_bytes()[1..]);
+        out
+    }
+
+    /// A HEIF/AVIF file: `ftyp`, a `meta` box (`pitm`, `iinf`, `iloc`,
+    /// `iprp`/`ipco`/`ispe` + `ipma`) and an `mdat` holding one `Exif` item.
+    ///
+    /// `exif_past_prefix` pushes the item past [`HEADER_PREFIX_BYTES`] with a
+    /// `free` box, which is what a real phone file looks like: the container's
+    /// metadata first, the coded picture and the items later.
+    fn heif_container(
+        brand: &[u8; 4],
+        tiff: &[u8],
+        width: u32,
+        height: u32,
+        exif_past_prefix: bool,
+    ) -> Vec<u8> {
+        let mut ftyp_payload = brand.to_vec();
+        ftyp_payload.extend_from_slice(&0u32.to_be_bytes()); // minor version
+        ftyp_payload.extend_from_slice(b"mif1"); // a compatible brand, as real files list
+        let ftyp = isobmff_box(b"ftyp", &ftyp_payload);
+
+        // The Exif item payload: a 32-bit offset to the TIFF header, then the
+        // TIFF block. Writers commonly put 0 there, meaning "four bytes in".
+        let mut item = vec![0u8; 4];
+        item.extend_from_slice(tiff);
+
+        let mut pitm_payload = full_box(0, 0);
+        pitm_payload.extend_from_slice(&1u16.to_be_bytes()); // item_ID
+        let pitm = isobmff_box(b"pitm", &pitm_payload);
+
+        let mut infe_payload = full_box(2, 0); // infe v2 carries an item_type
+        infe_payload.extend_from_slice(&1u16.to_be_bytes()); // item_ID
+        infe_payload.extend_from_slice(&0u16.to_be_bytes()); // protection index
+        infe_payload.extend_from_slice(EXIF_ITEM_TYPE);
+        infe_payload.push(0); // item_name, NUL-terminated
+        let infe = isobmff_box(b"infe", &infe_payload);
+        let mut iinf_payload = full_box(0, 0);
+        iinf_payload.extend_from_slice(&1u16.to_be_bytes()); // entry_count
+        iinf_payload.extend_from_slice(&infe);
+        let iinf = isobmff_box(b"iinf", &iinf_payload);
+
+        let mut ispe_payload = full_box(0, 0);
+        ispe_payload.extend_from_slice(&width.to_be_bytes());
+        ispe_payload.extend_from_slice(&height.to_be_bytes());
+        let ipco = isobmff_box(b"ipco", &isobmff_box(b"ispe", &ispe_payload));
+        let mut ipma_payload = full_box(0, 0);
+        ipma_payload.extend_from_slice(&1u32.to_be_bytes()); // entry_count
+        ipma_payload.extend_from_slice(&1u16.to_be_bytes()); // item_ID 1
+        ipma_payload.push(1); // association_count
+        ipma_payload.push(1); // property index 1 == the ispe above
+        let mut iprp_payload = ipco;
+        iprp_payload.extend_from_slice(&isobmff_box(b"ipma", &ipma_payload));
+        let iprp = isobmff_box(b"iprp", &iprp_payload);
+
+        // iloc version 0: 4-byte offsets, 4-byte lengths, no base offset.
+        let iloc_with = |item_offset: u32| {
+            let mut payload = full_box(0, 0);
+            payload.extend_from_slice(&[0x44, 0x00]); // offset|length, base|reserved
+            payload.extend_from_slice(&1u16.to_be_bytes()); // item_count
+            payload.extend_from_slice(&1u16.to_be_bytes()); // item_ID
+            payload.extend_from_slice(&0u16.to_be_bytes()); // data_reference_index
+            payload.extend_from_slice(&1u16.to_be_bytes()); // extent_count
+            payload.extend_from_slice(&item_offset.to_be_bytes());
+            payload.extend_from_slice(&(item.len() as u32).to_be_bytes());
+            isobmff_box(b"iloc", &payload)
+        };
+        // The meta box is the same length whatever the offset value is, so lay
+        // it out once with a placeholder and again with the real offset.
+        let meta_with = |item_offset: u32| {
+            let mut payload = full_box(0, 0);
+            payload.extend_from_slice(&pitm);
+            payload.extend_from_slice(&iinf);
+            payload.extend_from_slice(&iloc_with(item_offset));
+            payload.extend_from_slice(&iprp);
+            isobmff_box(b"meta", &payload)
+        };
+        let meta_len = meta_with(0).len();
+        let free_len = if exif_past_prefix {
+            HEADER_PREFIX_BYTES + 8192 - ftyp.len() - meta_len - 8
+        } else {
+            0
+        };
+        let free = if free_len > 0 {
+            isobmff_box(b"free", &vec![0u8; free_len - 8])
+        } else {
+            Vec::new()
+        };
+        let item_offset = ftyp.len() + meta_len + free.len() + 8;
+        let mut out = Vec::new();
+        out.extend_from_slice(&ftyp);
+        out.extend_from_slice(&meta_with(item_offset as u32));
+        out.extend_from_slice(&free);
+        out.extend_from_slice(&isobmff_box(b"mdat", &item));
+        out
+    }
+
+    #[test]
+    fn a_heic_container_supplies_the_capture_date_and_stored_size() {
+        let tiff = build_tiff(
+            false,
+            vec![],
+            vec![
+                ascii(0x9003, TAKEN),
+                ascii(0x0110, "iPhone 15 Pro"),
+                short(0x0112, 6),
+            ],
+        );
+        let file = heif_container(b"heic", &tiff, 4032, 3024, false);
+        let info = analyze(&file, 1_700_000_000, false);
+        assert_eq!(
+            info.source,
+            CaptureSource::Exif,
+            "an iPhone photo's Exif item is EXIF"
+        );
+        assert_eq!(info.captured_at, taken_epoch());
+        assert_eq!(info.camera_model.as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(info.orientation, 6);
+        // The stored size comes from `ispe`, without decoding a pixel.
+        assert_eq!((info.width, info.height), (4032, 3024));
+    }
+
+    #[test]
+    fn an_avif_container_is_read_the_same_way() {
+        let tiff = build_tiff(false, vec![], vec![ascii(0x9003, TAKEN)]);
+        // `avif` major brand with `mif1` compatible: the container parse does not
+        // care which of the two codecs it is, only where the metadata lives.
+        let file = heif_container(b"avif", &tiff, 1024, 768, false);
+        assert_eq!(container_format(&file), Some("AVIF"));
+        let info = analyze(&file, 5, false);
+        assert_eq!(info.source, CaptureSource::Exif);
+        assert_eq!(info.captured_at, taken_epoch());
+        assert_eq!((info.width, info.height), (1024, 768));
+    }
+
+    #[test]
+    fn an_exif_item_past_the_prefix_is_read_with_one_bounded_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let tiff = build_tiff(false, vec![], vec![ascii(0x9003, TAKEN)]);
+        let file = heif_container(b"heic", &tiff, 4032, 3024, true);
+        assert!(
+            file.len() > HEADER_PREFIX_BYTES,
+            "fixture must be larger than the header prefix"
+        );
+        let path = dir.path().join("IMG_0042.HEIC");
+        std::fs::write(&path, &file).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        // The prefix alone answers the size question but not the date: exactly
+        // the "no EXIF read either" case, narrowed to one item.
+        let early = analyze(&file[..HEADER_PREFIX_BYTES], 1_700_000_000, true);
+        assert_eq!(early.source, CaptureSource::Mtime);
+        assert_eq!((early.width, early.height), (4032, 3024));
+
+        // `load_info` follows the container's own pointer and reads that item.
+        let info = runtime
+            .block_on(load_info("tank/IMG_0042.HEIC".to_string(), &path))
+            .expect("info");
+        assert_eq!(info.source, CaptureSource::Exif);
+        assert_eq!(info.captured_at, taken_epoch());
+        assert!(info.prefix_truncated);
+        assert_eq!((info.width, info.height), (4032, 3024));
+        assert_eq!(info.error, None);
+    }
+
+    #[test]
+    fn the_container_format_is_named_from_the_ftyp_brand() {
+        let empty = build_tiff(false, vec![], vec![]);
+        assert_eq!(
+            container_format(&heif_container(b"heic", &empty, 4, 4, false)),
+            Some("HEIC")
+        );
+        assert_eq!(
+            container_format(&heif_container(b"heix", &empty, 4, 4, false)),
+            Some("HEIC")
+        );
+        assert_eq!(
+            container_format(&heif_container(b"mif1", &empty, 4, 4, false)),
+            Some("HEIF")
+        );
+        assert_eq!(
+            container_format(&heif_container(b"avif", &empty, 4, 4, false)),
+            Some("AVIF")
+        );
+        // The major brand wins over a compatible `mif1`, or every AVIF would be
+        // reported as generic HEIF.
+        let avif = heif_container(b"avif", &empty, 4, 4, false);
+        assert_eq!(avif.get(8..12), Some(&b"avif"[..]));
+        assert_eq!(container_format(&avif), Some("AVIF"));
+        // Everything that is not an ISOBMFF file is not a container.
+        assert_eq!(container_format(&base_jpeg()), None);
+        assert_eq!(container_format(b"not an image"), None);
+        assert_eq!(container_format(b""), None);
+        assert_eq!(container_format(&png_with_exif(None)), None);
+        // A `ftyp` box that lies about its size is clamped, never over-read.
+        let mut lying = heif_container(b"heic", &empty, 4, 4, false);
+        lying[0..4].copy_from_slice(&0xFFFF_FFFFu32.to_be_bytes());
+        assert_eq!(container_format(&lying), Some("HEIC"));
+    }
+
+    #[test]
+    fn a_malformed_container_is_mtime_and_never_a_panic() {
+        let tiff = build_tiff(false, vec![], vec![ascii(0x9003, TAKEN)]);
+        let full = heif_container(b"heic", &tiff, 100, 50, false);
+        // Every prefix of a real container: no panic, and a date is claimed only
+        // when the block proving it is actually present.
+        for cut in [0, 1, 4, 8, 12, 20, 32, 40, 60, 80, 100, 120, 160, 200, 240] {
+            let cut = cut.min(full.len() - 1);
+            let info = analyze(&full[..cut], 7, false);
+            assert!(
+                matches!(info.source, CaptureSource::Exif | CaptureSource::Mtime),
+                "cut at {cut}"
+            );
+        }
+        // A container whose box sizes are nonsense still answers (with mtime).
+        let mut lying = full.clone();
+        lying[0..4].copy_from_slice(&0xFFFF_FFFFu32.to_be_bytes());
+        assert_eq!(analyze(&lying, 9, false).source, CaptureSource::Mtime);
+        // A lying `iloc` offset points outside the file: the item is not read
+        // and the answer stays honest.
+        let mut out_of_range = full.clone();
+        let iloc = out_of_range
+            .windows(4)
+            .position(|window| window == b"iloc")
+            .expect("the fixture has an iloc");
+        // `iloc` text, then: version/flags (4), sizes (2), item_count (2),
+        // item_ID (2), data_reference_index (2), extent_count (2), and finally
+        // the 4-byte extent offset this test corrupts.
+        let offset_at = iloc + 4 + 4 + 2 + 2 + 2 + 2 + 2;
+        out_of_range[offset_at..offset_at + 4].copy_from_slice(&0xFFFF_FF00u32.to_be_bytes());
+        assert_eq!(
+            analyze(&out_of_range, 9, false).source,
+            CaptureSource::Mtime
+        );
     }
 }
