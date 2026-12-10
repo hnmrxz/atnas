@@ -22,6 +22,8 @@ mod auth_webauthn;
 mod boot_status;
 mod diagnostics;
 mod file_boundary;
+mod file_search;
+mod file_trash;
 mod fs_dependents;
 mod fs_lock;
 mod guest_media;
@@ -1131,6 +1133,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/files/rename", post(files_rename_handler))
         .route("/api/files/copy", post(files_copy_handler))
         .route("/api/files/jobs", get(files_jobs_handler))
+        .route("/api/files/search", get(files_search_handler))
+        .route("/api/files/trash", get(files_trash_list_handler))
+        .route(
+            "/api/files/trash/restore",
+            post(files_trash_restore_handler),
+        )
+        .route("/api/files/trash/empty", post(files_trash_empty_handler))
         .route("/api/terminal/shells", get(terminal::shells_handler))
         .route(
             "/api/terminal/shells/{n}",
@@ -2092,6 +2101,11 @@ async fn files_browse_handler(
 
     while let Ok(Some(entry)) = read_dir.next_entry().await {
         let name = entry.file_name().to_string_lossy().to_string();
+        // The recycle bin is served by /api/files/trash; it is not a folder in
+        // the listing, even when "show hidden" asks for dotfiles.
+        if name == file_trash::TRASH_DIR_NAME {
+            continue;
+        }
         let meta = entry.metadata().await.ok();
         let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
         let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
@@ -2245,6 +2259,12 @@ async fn auth_check_handler(
 }
 
 /// Delete a file or directory.  DELETE /api/files?path=first/subdir/file.txt
+///
+/// This moves the item into the per-filesystem recycle bin
+/// (`<mount>/.atnas-trash/<id>/<name>`) instead of unlinking it, so a mis-click
+/// is recoverable. `?permanent=true` is the escape hatch used by the Trash view
+/// to purge something that is *already* in the bin; it is refused for a live
+/// path so it can never be used to skip the bin.
 async fn files_delete_handler(
     headers: axum::http::HeaderMap,
     State(state): State<Arc<AppState>>,
@@ -2268,6 +2288,17 @@ async fn files_delete_handler(
             return (
                 StatusCode::BAD_REQUEST,
                 Json(serde_json::json!({"error": "path is required"})),
+            )
+                .into_response();
+        }
+    };
+    let permanent = match params.get("permanent").map(String::as_str) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "permanent must be true or false"})),
             )
                 .into_response();
         }
@@ -2309,31 +2340,583 @@ async fn files_delete_handler(
         }
     };
 
-    // remove_dir_all does not follow a symlink at the top or below it.
-    let result = if meta.is_dir() {
-        tokio::fs::remove_dir_all(&pinned).await
-    } else {
-        tokio::fs::remove_file(&pinned).await
-    };
+    if permanent {
+        if !file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &target) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "permanent=true only applies to items that are already in the recycle bin"
+                })),
+            )
+                .into_response();
+        }
+        // remove_dir_all does not follow a symlink at the top or below it.
+        let result = if meta.is_dir() {
+            tokio::fs::remove_dir_all(&pinned).await
+        } else {
+            tokio::fs::remove_file(&pinned).await
+        };
+        return match result {
+            Ok(()) => {
+                info!("Permanently deleted {}", target.display());
+                auth::audit(
+                    "files.delete",
+                    &authenticated.session.username,
+                    &authenticated.client_ip,
+                    &format!("path={} permanent=true", target.display()),
+                );
+                let _ = state.events.send("files".to_string());
+                (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response()
+            }
+            Err(e) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": e.to_string()})),
+            )
+                .into_response(),
+        };
+    }
 
-    match result {
-        Ok(()) => {
-            info!("Deleted {}", target.display());
+    match file_trash::move_to_trash(
+        std::path::Path::new(FILES_ROOT),
+        &target,
+        &authenticated.session.username,
+        u64::try_from(chrono::Utc::now().timestamp()).unwrap_or(0),
+    ) {
+        Ok(record) => {
+            info!(
+                "Moved {} to the recycle bin as {}",
+                target.display(),
+                record.id
+            );
             auth::audit(
                 "files.delete",
                 &authenticated.session.username,
                 &authenticated.client_ip,
-                &format!("path={}", target.display()),
+                &format!("path={} trash_id={}", target.display(), record.id),
             );
             let _ = state.events.send("files".to_string());
-            (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response()
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "trashed": true,
+                    "id": record.id,
+                    "restore_path": files_display_path(std::path::Path::new(&record.original_path)),
+                })),
+            )
+                .into_response()
         }
-        Err(e) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({"error": e.to_string()})),
-        )
-            .into_response(),
+        Err(error) => trash_error_response(error),
     }
+}
+
+/// Map a recycle-bin failure onto the API's status code and a message an
+/// operator can act on. The message is the whole point of the refusal: the
+/// Files page shows it verbatim.
+fn trash_error_response(error: file_trash::TrashError) -> axum::response::Response {
+    use file_trash::TrashError;
+    let (status, message) = match &error {
+        TrashError::InvalidId | TrashError::InvalidName => {
+            (StatusCode::BAD_REQUEST, error.to_string())
+        }
+        TrashError::NotFound => (StatusCode::NOT_FOUND, error.to_string()),
+        TrashError::ParentMissing | TrashError::NameTaken => {
+            (StatusCode::CONFLICT, error.to_string())
+        }
+        TrashError::OutsideFilesRoot | TrashError::InsideTrash => {
+            (StatusCode::FORBIDDEN, error.to_string())
+        }
+        TrashError::Io(io_error) => {
+            warn!("Recycle-bin operation failed: {io_error}");
+            (StatusCode::INTERNAL_SERVER_ERROR, io_error.to_string())
+        }
+    };
+    (status, Json(serde_json::json!({ "error": message }))).into_response()
+}
+
+/// Default and maximum for `?limit=` on the recycle-bin listing.
+const TRASH_LIST_DEFAULT_LIMIT: usize = 500;
+const TRASH_LIST_MAX_LIMIT: usize = 2000;
+
+/// Parse an optional, bounded `?limit=`. `None` uses `default`; a value above
+/// `max` is clamped rather than refused, so an over-eager client still works.
+fn parse_bounded_limit(
+    value: Option<&str>,
+    default: usize,
+    max: usize,
+) -> Result<usize, StatusCode> {
+    let Some(value) = value else {
+        return Ok(default);
+    };
+    let limit = value
+        .trim()
+        .parse::<usize>()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    if limit == 0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(limit.min(max))
+}
+
+/// Every recycle bin this session may look at for `dir`.
+///
+/// A directory maps to the bin of the mount that holds it. At the browser root
+/// (`/fs`) every filesystem's bin is included, so the Trash view opened at the
+/// top level shows deletions from all of them; a filesystem-scoped session is
+/// narrowed to its own filesystem.
+fn trash_roots_for(dir: &std::path::Path, session: &Session) -> Vec<std::path::PathBuf> {
+    if dir != std::path::Path::new(FILES_ROOT) {
+        return file_trash::mount_root_of(std::path::Path::new(FILES_ROOT), dir)
+            .map(|mount| vec![file_trash::trash_root_at(&mount)])
+            .unwrap_or_default();
+    }
+    let mut roots = Vec::new();
+    let Ok(directory) = std::fs::read_dir(FILES_ROOT) else {
+        return roots;
+    };
+    for item in directory.flatten() {
+        if !item.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        if let Some(filesystem) = session.filesystem.as_deref()
+            && item.file_name() != std::ffi::OsStr::new(filesystem)
+        {
+            continue;
+        }
+        roots.push(file_trash::trash_root_at(&item.path()));
+    }
+    roots
+}
+
+/// The recorded original path of a bin entry, validated: absolute, strictly
+/// below the files root, and only normal components. Anything else is refused,
+/// so a hand-edited metadata record cannot name `/etc/passwd` or `/fs/../etc`.
+fn restore_destination(original: &str) -> Option<&std::path::Path> {
+    let path = std::path::Path::new(original);
+    let mut components = path.components();
+    if !matches!(components.next(), Some(std::path::Component::RootDir)) {
+        return None;
+    }
+    if !components.all(|component| matches!(component, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let root = std::path::Path::new(FILES_ROOT);
+    (path != root && path.starts_with(root)).then_some(path)
+}
+
+/// List recycle-bin entries.  GET /api/files/trash?path=<fs dir>&limit=<n>
+///
+/// Entries carry the id the restore call needs, the original path, who deleted
+/// the item and when. A bin that cannot be read is an empty bin, never an error:
+/// a damaged recycle bin must not break the Files page.
+async fn files_trash_list_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Read,
+        "files.trash.list",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    let requested = params.get("path").map(String::as_str).unwrap_or("");
+    let dir = match safe_path_for_request(requested, &authenticated, "files.trash.list") {
+        Ok(dir) => dir,
+        Err(status) => {
+            return (status, Json(serde_json::json!({"error": "Invalid path"}))).into_response();
+        }
+    };
+    let limit = match parse_bounded_limit(
+        params.get("limit").map(String::as_str),
+        TRASH_LIST_DEFAULT_LIMIT,
+        TRASH_LIST_MAX_LIMIT,
+    ) {
+        Ok(limit) => limit,
+        Err(status) => {
+            return (
+                status,
+                Json(serde_json::json!({"error": "limit must be a positive integer"})),
+            )
+                .into_response();
+        }
+    };
+
+    let mut entries = Vec::new();
+    let mut truncated = false;
+    for root in trash_roots_for(&dir, &authenticated.session) {
+        let listing = file_trash::list_trash(&root, limit.saturating_sub(entries.len()));
+        truncated |= listing.truncated;
+        entries.extend(listing.entries);
+    }
+    entries.sort_by(|a, b| {
+        b.deleted_at
+            .cmp(&a.deleted_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let entries: Vec<serde_json::Value> = entries
+        .into_iter()
+        // A scoped session only sees deletions from its own filesystem, even
+        // where several bins were read above.
+        .filter(|entry| {
+            file_path_in_scope(
+                &authenticated.session,
+                std::path::Path::new(&entry.original_path),
+            )
+        })
+        .map(|entry| {
+            serde_json::json!({
+                "id": entry.id,
+                "name": entry.name,
+                "original_path": files_display_path(std::path::Path::new(&entry.original_path)),
+                "deleted_at": entry.deleted_at,
+                "deleted_by": entry.deleted_by,
+                "size": entry.size,
+                "kind": entry.kind,
+                "is_dir": entry.is_dir(),
+            })
+        })
+        .collect();
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "path": files_display_path(&dir),
+            "entries": entries,
+            "truncated": truncated,
+        })),
+    )
+        .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct TrashRestoreRequest {
+    /// The bin entry id from GET /api/files/trash.
+    id: String,
+}
+
+/// Restore one recycle-bin entry to the path it was deleted from.
+/// POST /api/files/trash/restore  Body: `{ "id": "<entry id>" }`
+///
+/// The id alone is never trusted: the record's original path is re-validated
+/// against the same boundary and scope rules the delete path applies, the
+/// destination parent must still exist, and the move refuses to overwrite.
+async fn files_trash_restore_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<TrashRestoreRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.trash.restore",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    if !file_trash::valid_id(&req.id) {
+        return trash_error_response(file_trash::TrashError::InvalidId);
+    }
+    // Ids are unique inside one bin, so every bin this session may see is
+    // searched. What was found is then checked like any other request path.
+    let roots = trash_roots_for(std::path::Path::new(FILES_ROOT), &authenticated.session);
+    let Some(found) = file_trash::find_entry(&roots, &req.id) else {
+        return trash_error_response(file_trash::TrashError::NotFound);
+    };
+    let Some(destination) = restore_destination(&found.record.original_path) else {
+        return trash_error_response(file_trash::TrashError::OutsideFilesRoot);
+    };
+    if !file_path_in_scope(&authenticated.session, destination) {
+        auth::audit(
+            "permission_denied",
+            &authenticated.session.username,
+            &authenticated.client_ip,
+            "endpoint=files.trash.restore reason=ResourceScope",
+        );
+        return trash_error_response(file_trash::TrashError::OutsideFilesRoot);
+    }
+    // The leaf has to be exactly the name the record names; a record whose
+    // path and name disagree is trusted with neither.
+    let Some(name) = destination.file_name().and_then(|name| name.to_str()) else {
+        return trash_error_response(file_trash::TrashError::InvalidName);
+    };
+    if name != found.record.name {
+        return trash_error_response(file_trash::TrashError::InvalidName);
+    }
+    let Some(parent) = destination.parent() else {
+        return trash_error_response(file_trash::TrashError::OutsideFilesRoot);
+    };
+    let Some(parent) = parent
+        .strip_prefix(FILES_ROOT)
+        .ok()
+        .and_then(|relative| relative.to_str())
+    else {
+        return trash_error_response(file_trash::TrashError::OutsideFilesRoot);
+    };
+    // The same boundary the delete path applies, in the other direction: the
+    // destination's parent is canonicalized under /fs and the session's
+    // filesystem scope is enforced on it (safe_path_for_request).
+    let parent = match safe_path_for_request(parent, &authenticated, "files.trash.restore") {
+        Ok(parent) => parent,
+        Err(StatusCode::NOT_FOUND) => {
+            return trash_error_response(file_trash::TrashError::ParentMissing);
+        }
+        Err(status) => {
+            return (
+                status,
+                Json(serde_json::json!({"error": "Invalid destination"})),
+            )
+                .into_response();
+        }
+    };
+    if !parent.is_dir() {
+        return trash_error_response(file_trash::TrashError::ParentMissing);
+    }
+    if file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &parent) {
+        return trash_error_response(file_trash::TrashError::InsideTrash);
+    }
+
+    match file_trash::restore_entry(&found, &parent, name) {
+        Ok(destination) => {
+            info!("Restored {} from the recycle bin", destination.display());
+            auth::audit(
+                "files.trash.restore",
+                &authenticated.session.username,
+                &authenticated.client_ip,
+                &format!("id={} path={}", req.id, destination.display()),
+            );
+            let _ = state.events.send("files".to_string());
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "id": req.id,
+                    "path": files_display_path(&destination),
+                })),
+            )
+                .into_response()
+        }
+        Err(error) => trash_error_response(error),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct TrashEmptyRequest {
+    /// Directory whose filesystem bin to empty. Empty/omitted empties every bin
+    /// the session can see.
+    #[serde(default)]
+    path: String,
+}
+
+/// Permanently delete everything in the recycle bin.
+/// POST /api/files/trash/empty  Body: `{ "path": "<fs dir>" }`
+async fn files_trash_empty_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<TrashEmptyRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.trash.empty",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    let dir = match safe_path_for_request(&req.path, &authenticated, "files.trash.empty") {
+        Ok(dir) => dir,
+        Err(status) => {
+            return (status, Json(serde_json::json!({"error": "Invalid path"}))).into_response();
+        }
+    };
+    let roots = trash_roots_for(&dir, &authenticated.session);
+    let mut removed = 0;
+    for root in &roots {
+        match file_trash::empty_trash(root) {
+            Ok(count) => removed += count,
+            Err(error) => {
+                warn!(
+                    "Emptying the recycle bin at {} failed: {error}",
+                    root.display()
+                );
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({"error": error.to_string()})),
+                )
+                    .into_response();
+            }
+        }
+    }
+    info!(
+        "Emptied {} recycle bin(s) below {}: {} entr(ies) removed",
+        roots.len(),
+        dir.display(),
+        removed
+    );
+    auth::audit(
+        "files.trash.empty",
+        &authenticated.session.username,
+        &authenticated.client_ip,
+        &format!("path={} removed={removed}", dir.display()),
+    );
+    let _ = state.events.send("files".to_string());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({"ok": true, "removed": removed})),
+    )
+        .into_response()
+}
+
+/// Recursive name search.  GET /api/files/search?path=<dir>&q=<text>&limit=<n>
+///
+/// Case-insensitive substring match on the file NAME (never on content), in the
+/// same entry shape `browse` returns so the Files page renders the results with
+/// the code it already has. Hard limits:
+///   - `limit` defaults to 100 and is clamped to 500 results;
+///   - at most 32 directory levels below `path`;
+///   - at most 50_000 directory entries scanned;
+///   - the walk gives up after 5 seconds.
+/// `truncated`/`stopped` in the response say which bound stopped the walk, so a
+/// partial answer is never presented as a complete one. Symlinks are not
+/// followed, nested mounts are not crossed, and the recycle bin is skipped.
+async fn files_search_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let authenticated =
+        match validate_bearer(&headers, &state.auth, EndpointAccess::Read, "files.search").await {
+            Ok(authenticated) => authenticated,
+            Err(e) => return e.into_response(),
+        };
+
+    let query = params.get("q").map(String::as_str).unwrap_or("").trim();
+    if query.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "q is required"})),
+        )
+            .into_response();
+    }
+    if query.chars().count() > file_search::MAX_QUERY_LEN {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": format!("q must be at most {} characters", file_search::MAX_QUERY_LEN)
+            })),
+        )
+            .into_response();
+    }
+    let limit = match parse_bounded_limit(
+        params.get("limit").map(String::as_str),
+        file_search::DEFAULT_LIMIT,
+        file_search::MAX_LIMIT,
+    ) {
+        Ok(limit) => limit,
+        Err(status) => {
+            return (
+                status,
+                Json(serde_json::json!({"error": "limit must be a positive integer"})),
+            )
+                .into_response();
+        }
+    };
+
+    let requested = params.get("path").map(String::as_str).unwrap_or("");
+    let dir = match safe_read_path_for_request(requested, &authenticated, "files.search") {
+        Ok(dir) => dir,
+        Err(status) => {
+            return (status, Json(serde_json::json!({"error": "Invalid path"}))).into_response();
+        }
+    };
+    let display_root = files_display_path(&dir);
+
+    // Blocking I/O off the async runtime: the walk stats thousands of entries
+    // and must not stall every other request on this worker.
+    let walk_directory = dir.clone();
+    let walk_query = query.to_string();
+    let walk_display = display_root.clone();
+    let walk = tokio::task::spawn_blocking(move || {
+        file_search::search_directory(
+            &walk_directory,
+            &walk_display,
+            &walk_query,
+            file_search::SearchLimits {
+                limit,
+                ..file_search::SearchLimits::default()
+            },
+        )
+    })
+    .await;
+
+    let outcome = match walk {
+        Ok(Ok(outcome)) => outcome,
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"error": "Not found"})),
+            )
+                .into_response();
+        }
+        Ok(Err(_)) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "Not a directory"})),
+            )
+                .into_response();
+        }
+        Err(error) => {
+            warn!("Search worker failed: {error}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": "The search stopped unexpectedly"})),
+            )
+                .into_response();
+        }
+    };
+
+    let entries: Vec<serde_json::Value> = outcome
+        .hits
+        .iter()
+        .map(|hit| {
+            serde_json::json!({
+                "name": hit.name,
+                "is_dir": hit.is_dir,
+                "size": hit.size,
+                "modified": hit.modified,
+                "path": hit.path,
+            })
+        })
+        .collect();
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "path": display_root,
+            "query": query,
+            "entries": entries,
+            "truncated": outcome.truncated(),
+            "stopped": outcome.stopped,
+            "scanned": outcome.scanned,
+            "limit": outcome.limit,
+            "max_depth": outcome.max_depth,
+            "max_scanned": outcome.max_scanned,
+        })),
+    )
+        .into_response()
 }
 
 /// Upload a file to a directory.  POST /api/files/upload?path=first/subdir
@@ -5688,6 +6271,54 @@ mod restore_tests {
             .await
             .unwrap();
         assert_eq!(tokio::fs::read(live.join("a.txt")).await.unwrap(), b"v1");
+    }
+}
+
+/// Where a recycle-bin entry may be put back: the record's own path, checked
+/// against the same boundary as any other request path. The handler applies the
+/// session scope and pins the parent on top of this.
+#[cfg(test)]
+mod trash_restore_boundary_tests {
+    use super::restore_destination;
+    use std::path::Path;
+
+    #[test]
+    fn only_absolute_paths_below_the_files_root_are_restorable() {
+        assert_eq!(
+            restore_destination("/fs/tank/photos/a.jpg"),
+            Some(Path::new("/fs/tank/photos/a.jpg"))
+        );
+        for rejected in [
+            // Outside the root entirely.
+            "/etc/passwd",
+            "/",
+            "/fsfoo/tank/a.txt",
+            // Traversal in any component.
+            "/fs/../etc/passwd",
+            "/fs/tank/../tank/a.txt",
+            // Not absolute, or not a path at all.
+            "tank/a.txt",
+            "fs/tank/a.txt",
+            "",
+            ".",
+            // The root itself is not something that can be restored.
+            "/fs",
+        ] {
+            assert_eq!(
+                restore_destination(rejected),
+                None,
+                "{rejected} must be refused"
+            );
+        }
+        // `Path::components` drops a `.` and a trailing separator, so these name
+        // the same path — normalisation, never a way to leave the root.
+        for normalised in ["/fs/./tank/a.txt", "/fs/tank/a.txt/"] {
+            assert_eq!(
+                restore_destination(normalised),
+                Some(Path::new("/fs/tank/a.txt")),
+                "{normalised}"
+            );
+        }
     }
 }
 

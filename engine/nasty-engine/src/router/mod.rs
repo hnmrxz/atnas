@@ -11,6 +11,7 @@ mod backup;
 mod bcachefs;
 mod dc;
 mod domain;
+pub(crate) mod downloads;
 mod fs;
 mod guestshare;
 mod notifications;
@@ -200,6 +201,13 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "service.protocol.enable"
                 | "service.protocol.disable"
                 | "alert.acknowledge"
+                // HTTP(S) downloads write into a mounted filesystem, which is
+                // operator territory in the same way file upload and shares are.
+                // `router::downloads` additionally confines a session to its own
+                // filesystem and refuses owner-scoped credentials.
+                | "downloads.start"
+                | "downloads.cancel"
+                | "downloads.remove"
                 // VM disk-image import. Operator already has
                 // `vm.create` etc.; without import they can't
                 // populate the disk to boot from.
@@ -809,6 +817,7 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "firmware" => system::try_route(req, state, session).await,
         "vm" => vm::try_route(req, state, session).await,
         "apps" => apps::try_route(req, state, session).await,
+        "downloads" => downloads::try_route(req, state, session).await,
         _ => None,
     };
     resp.unwrap_or_else(|| {

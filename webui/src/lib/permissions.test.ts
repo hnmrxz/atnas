@@ -140,6 +140,45 @@ describe('permissions: mutation matrix', () => {
 	});
 });
 
+describe('permissions: photos mirrors files', () => {
+	it('opens at the same minimum role as Files', () => {
+		// Photos only ever reads what Files already lists (`files.browse`) and
+		// serves (`files.content`), so a stricter gate would hide a page from
+		// exactly the operators who may already download the bytes.
+		expect(PAGE_POLICY.photos.minRole).toBe(PAGE_POLICY.files.minRole);
+		expect(pageIdForPath('/photos')).toBe('photos');
+	});
+
+	it('a role that cannot open Files cannot open Photos either', () => {
+		const roles: (ManagementRole | 'user' | null | undefined)[] = [
+			'readonly',
+			'operator',
+			'admin',
+			'user',
+			null,
+			undefined
+		];
+		for (const role of roles) {
+			if (canSeePage(role, 'files')) continue;
+			expect(canSeePage(role, 'photos'), `${String(role)} must not open Photos`).toBe(false);
+		}
+		// Non-vacuous: every management role that can open Files can open Photos.
+		for (const role of ROLES) {
+			expect(canSeePage(role, 'files'), `${role} files`).toBe(true);
+			expect(canSeePage(role, 'photos'), `${role} photos`).toBe(true);
+		}
+	});
+
+	it('has no write action, so it declares no mutation gate', () => {
+		expect(PAGE_POLICY.photos.mutateRole).toBe('readonly');
+		expect(PAGE_POLICY.photos.unscopedMutation).toBeUndefined();
+		for (const role of ROLES) {
+			expect(canMutatePage(role, 'photos'), `${role} photos mutate`).toBe(true);
+			expect(mutationDeniedReason(role, 'photos'), `${role} photos reason`).toBeNull();
+		}
+	});
+});
+
 describe('permissions: capability gating', () => {
 	it('VMs are hidden without KVM, everything else is unaffected', () => {
 		const noKvm = { kvmAvailable: false };

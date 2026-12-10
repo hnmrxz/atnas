@@ -6,11 +6,13 @@ import {
 	CircuitBoard,
 	Cpu,
 	Database,
+	Download,
 	Flame,
 	FolderOpen,
 	Globe,
 	Grid3X3,
 	HardDrive,
+	Images,
 	Layers,
 	LayoutDashboard,
 	Lock,
@@ -103,7 +105,21 @@ const NAVIGATION: NavEntry[] = [
 			item('subvolumes', '/subvolumes', 'Subvolumes', Layers, ['subvolume', 'snapshot', 'quota', 'block device', 'dataset', 'clone', 'send', 'receive', 'replication', 'volume', 'zvol', 'lun', 'namespace'], { commonRank: 2 }),
 			item('disks', '/disks', 'Disks', HardDrive, ['disk', 'drive', 'smart', 'health', 'temperature', 'ssd', 'hdd', 'sas', 'nvme', 'topology', 'device', 'wipe', 'format', 'partition', 'serial', 'model', 'firmware', 'pcie', 'endurance', 'wear', 'scan', 'scheduler', 'elevator'], { commonRank: 3 }),
 			item('operations', '/operations', 'Operations', Activity, ['operation', 'scrub', 'reconcile', 'balance', 'copygc', 'evacuate', 'progress', 'activity', 'job']),
-			item('files', '/files', 'Files', FolderOpen, ['file', 'browser', 'folder', 'directory', 'upload', 'download', 'rename', 'move', 'copy', 'permissions'], { commonRank: 4 })
+			item('files', '/files', 'Files', FolderOpen, ['file', 'browser', 'folder', 'directory', 'upload', 'download', 'rename', 'move', 'copy', 'permissions'], { commonRank: 4 }),
+			// Photos sits in Storage, next to Files, rather than in a group of its
+			// own: it is a read-only view of the same filesystem content (same
+			// `/api/files/browse` + `/api/files/content`), so the page people
+			// expect next to it is Files. A single-child group would only add a
+			// nesting level to the launcher and the command palette.
+			//
+			// No `commonRank`: the Common sidebar is a deliberately short list of
+			// the pages an operator opens first, and a photo wall is not one of
+			// them. The keywords are what make it findable from the palette.
+			item('photos', '/photos', 'Photos', Images, ['photo', 'photos', 'media', 'image', 'images', 'picture', 'gallery', 'album', 'wall', 'thumbnail', 'camera', 'jpeg', 'png', 'heic', 'screenshot', 'lightbox']),
+			// Downloads also sits in Storage: it writes into a mounted filesystem,
+			// next to the Files page it feeds. No `commonRank` — the Common sidebar
+			// stays the short list of pages an operator opens first.
+			item('downloads', '/downloads', 'Downloads', Download, ['download', 'downloads', 'url', 'http', 'https', 'queue', 'transfer', 'fetch', 'wget', 'curl', 'iso', 'torrent', 'file', 'directory'])
 		]
 	},
 	item('sharing', '/sharing', 'Sharing', Share2, ['share', 'nfs', 'smb', 'samba', 'cifs', 'iscsi', 'nvmeof', 'nvme-of', 'export', 'target', 'lun', 'acl', 'chap', 'portal', 'subsystem', 'nqn', 'iqn', 'client', 'username']),

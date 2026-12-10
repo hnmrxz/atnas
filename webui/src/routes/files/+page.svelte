@@ -4,11 +4,12 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
 	import FilesGrid from '$lib/components/FilesGrid.svelte';
+	import { Input } from '$lib/components/ui/input';
 	import { getClient } from '$lib/client';
 	import { normalizeShareDownloadLimit } from '$lib/public-share';
 	import { withToast, error as toastError, success as toastSuccess } from '$lib/toast.svelte';
@@ -39,8 +40,25 @@
 		type FileEntry
 	} from '$lib/files-view';
 
+	// A row of the listing as this page renders it. `browse` rows have no path
+	// of their own (the current directory supplies it); a search hit carries the
+	// full `/fs`-relative path so it can be opened, previewed and deleted
+	// without navigating there first.
+	type ListEntry = FileEntry & { path?: string };
+
+	interface TrashEntry {
+		id: string;
+		name: string;
+		original_path: string;
+		deleted_at: number;
+		deleted_by: string;
+		size: number;
+		kind: string;
+		is_dir: boolean;
+	}
+
 	let currentPath = $state('');
-	let entries: FileEntry[] = $state([]);
+	let entries: ListEntry[] = $state([]);
 	let loading = $state(true);
 	let showHidden = $state(false);
 
@@ -63,20 +81,74 @@
 	});
 
 	// Preview state
-	let previewFile: FileEntry | null = $state(null);
+	let previewFile: ListEntry | null = $state(null);
 
-	function isPreviewable(entry: FileEntry): boolean {
+	// ── Shared request-failure copy ──────────────────────────────────────
+	/**
+	 * The engine's message for a failed request, translated, falling back to the
+	 * HTTP status. One helper so a new endpoint on this page cannot forget the
+	 * translation (the structural guard in `restSites.test.ts` counts sites).
+	 */
+	function restDetail(response: Response, data: unknown): string {
+		return translateRestError(data) || response.statusText;
+	}
+
+	// ── Name search ──────────────────────────────────────────────────────
+	// The engine walks the tree with hard caps (results, depth, scanned
+	// entries, wall clock) and reports which cap it hit, so `truncated` is
+	// shown rather than a partial answer being presented as complete.
+	const SEARCH_DEBOUNCE_MS = 300;
+	let searchInput = $state('');
+	/** `null` = not searching (the directory listing is shown). */
+	let searchResults: ListEntry[] | null = $state(null);
+	let searchBusy = $state(false);
+	let searchTruncated = $state(false);
+	let searchScanned = $state(0);
+	let searchError = $state('');
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	// Monotonic id: a slow response for an older keystroke is dropped instead of
+	// overwriting the newer result.
+	let searchSeq = 0;
+	const searching = $derived(searchResults !== null);
+
+	// ── Recycle bin ──────────────────────────────────────────────────────
+	let trashOpen = $state(false);
+	let trashEntries: TrashEntry[] = $state([]);
+	let trashLoading = $state(false);
+	let trashBusy = $state(false);
+	let trashTruncated = $state(false);
+	let trashError = $state('');
+	let emptyTrashConfirm = $state(false);
+
+	/**
+	 * The `/fs`-relative path of a row. A listing row is named by the current
+	 * directory; a search hit brings its own path, so both views can share every
+	 * action below (preview, download, rename, delete, copy…) unchanged.
+	 */
+	function entryPath(entry: ListEntry): string {
+		if (entry.path !== undefined) return entry.path;
+		return currentPath ? `${currentPath}/${entry.name}` : entry.name;
+	}
+
+	/** The folder a row lives in — shown next to a search hit so identical names
+	 *  in different folders stay distinguishable. */
+	function entryFolder(entry: ListEntry): string {
+		const path = entryPath(entry);
+		const cut = path.lastIndexOf('/');
+		return cut < 0 ? '/' : `/${path.slice(0, cut)}`;
+	}
+
+	function isPreviewable(entry: ListEntry): boolean {
 		return !entry.is_dir && fileCategory(entry.name) !== 'other';
 	}
 
-	function contentUrl(entry: FileEntry): string {
-		const path = currentPath ? `${currentPath}/${entry.name}` : entry.name;
+	function contentUrl(entry: ListEntry): string {
 		// No ?token= — browsers send the session cookie automatically with
 		// same-origin <img>/<video>/<audio>/<iframe> requests.
-		return `/api/files/content?path=${encodeURIComponent(path)}`;
+		return `/api/files/content?path=${encodeURIComponent(entryPath(entry))}`;
 	}
 
-	function openPreview(entry: FileEntry) {
+	function openPreview(entry: ListEntry) {
 		if (isPreviewable(entry)) {
 			previewFile = entry;
 		} else {
@@ -89,10 +161,9 @@
 	}
 
 	let previewText = $state('');
-	async function loadTextPreview(entry: FileEntry) {
+	async function loadTextPreview(entry: ListEntry) {
 		try {
-			const path = currentPath ? `${currentPath}/${entry.name}` : entry.name;
-			const res = await fetch(`/api/files/content?path=${encodeURIComponent(path)}`);
+			const res = await fetch(`/api/files/content?path=${encodeURIComponent(entryPath(entry))}`);
 			previewText = await res.text();
 		} catch {
 			previewText = i18n.t('files.err.loadContent');
@@ -112,7 +183,11 @@
 	});
 
 	const visibleEntries = $derived.by(() => {
-		const filtered = showHidden ? entries : entries.filter(e => !e.name.startsWith('.'));
+		// While a search is active the same renderer, sorter and selection code
+		// runs over the hits, so the list/grid behaves exactly as it does for a
+		// directory listing.
+		const source = searchResults ?? entries;
+		const filtered = showHidden ? source : source.filter(e => !e.name.startsWith('.'));
 		const sign = sortDir === 'asc' ? 1 : -1;
 		const sorted = [...filtered].sort((a, b) => {
 			// Directories first regardless of column. Most users navigate
@@ -207,7 +282,7 @@
 	async function createShare() {
 		if (!shareTarget) return;
 		shareError = '';
-		const rel = currentPath ? `${currentPath}/${shareTarget.name}` : shareTarget.name;
+		const rel = entryPath(shareTarget);
 		// The engine takes absolute paths under /fs; the browser works in
 		// /fs-relative paths, so re-add the prefix here.
 		const abs = `/fs/${rel}`;
@@ -319,7 +394,7 @@
 		const items = targets
 			.map((entry) => ({
 				name: entry.name,
-				from: currentPath ? `${currentPath}/${entry.name}` : entry.name,
+				from: entryPath(entry),
 				to: destRel ? `${destRel}/${entry.name}` : entry.name,
 			}))
 			.filter((item) => item.from !== item.to);
@@ -329,7 +404,7 @@
 			await runMove(items);
 		}
 		clearSelection();
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	// Copies run as engine jobs (#1080): one request starts the whole batch,
@@ -426,7 +501,7 @@
 				const finished = next.some((j) => j.state !== 'running' && wasRunning.includes(j.id));
 				watchedJobs = [...new Set([...watchedJobs, ...next.filter((j) => j.state === 'running').map((j) => j.id)])];
 				copyJobs = next;
-				if (finished) await browse(currentPath);
+				if (finished) await refreshListing();
 			}
 		} catch {
 			// Keep the last list; the next poll retries.
@@ -452,7 +527,7 @@
 		for (let i = 0; i < targets.length; i++) {
 			const entry = targets[i];
 			bulkActionStatus = i18n.t('files.progress.deleting', { index: i + 1, total: targets.length, name: entry.name });
-			const path = currentPath ? `${currentPath}/${entry.name}` : entry.name;
+			const path = entryPath(entry);
 			try {
 				const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
 				if (!res.ok) {
@@ -469,7 +544,7 @@
 			alert(`${i18n.t('files.err.deleteFinished', { count: errors.length })}\n\n${errors.join('\n')}`);
 		}
 		clearSelection();
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	// Edit (text files in the preview modal)
@@ -567,7 +642,7 @@
 		restoreConfirm = false;
 		const targets = selectedEntries();
 		if (targets.length === 0) return;
-		const items = targets.map((e) => (currentPath ? `${currentPath}/${e.name}` : e.name));
+		const items = targets.map((e) => entryPath(e));
 		bulkActionRunning = true;
 		bulkActionStatus = i18n.t('files.progress.restoring', { count: items.length });
 		try {
@@ -586,10 +661,14 @@
 		bulkActionRunning = false;
 		bulkActionStatus = '';
 		clearSelection();
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	async function browse(path: string) {
+		// A directory listing and a search result set are two views of this page;
+		// navigating to a folder ends the search it was started from (and cancels
+		// any search still in flight).
+		clearSearch();
 		loading = true;
 		// A drive plugged in since the last visit shows up at the top level.
 		if (isAdmin && !path) loadExternalDrives();
@@ -604,9 +683,11 @@
 		loading = false;
 	}
 
-	function navigateTo(entry: FileEntry) {
+	function navigateTo(entry: ListEntry) {
 		if (entry.is_dir) {
-			browse(currentPath ? `${currentPath}/${entry.name}` : entry.name);
+			// A search hit names its own folder; a listing row is under the
+			// current directory. browse() ends the search either way.
+			browse(entry.path !== undefined ? entry.path : currentPath ? `${currentPath}/${entry.name}` : entry.name);
 		}
 	}
 
@@ -616,14 +697,183 @@
 		browse(parts.join('/'));
 	}
 
+	// ── Name search ──────────────────────────────────────────────────────
+	function onSearchInput(event: Event) {
+		const target = event.currentTarget as HTMLInputElement | null;
+		searchInput = target?.value ?? '';
+		scheduleSearch();
+	}
+
+	function scheduleSearch() {
+		clearTimeout(searchTimer);
+		const query = searchInput.trim();
+		if (!query) {
+			// Emptying the box returns to the directory listing immediately; no
+			// request is sent for a blank query (the engine refuses those too).
+			clearSearch();
+			return;
+		}
+		searchBusy = true;
+		searchTimer = setTimeout(() => void runSearch(query, currentPath), SEARCH_DEBOUNCE_MS);
+	}
+
+	async function runSearch(query: string, path: string) {
+		const sequence = ++searchSeq;
+		searchBusy = true;
+		try {
+			const params = new URLSearchParams({ path, q: query });
+			const res = await fetch(`/api/files/search?${params}`);
+			const data = await res.json().catch(() => ({}));
+			if (sequence !== searchSeq) return;
+			if (!res.ok) {
+				searchResults = [];
+				searchTruncated = false;
+				searchScanned = 0;
+				searchError = i18n.t('files.search.failed', { detail: restDetail(res, data) });
+				return;
+			}
+			searchResults = (data.entries ?? []) as ListEntry[];
+			searchTruncated = data.truncated === true;
+			searchScanned = typeof data.scanned === 'number' ? data.scanned : 0;
+			searchError = '';
+		} catch (e) {
+			if (sequence !== searchSeq) return;
+			searchResults = [];
+			searchTruncated = false;
+			searchScanned = 0;
+			searchError = i18n.t('files.search.failed', {
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			if (sequence === searchSeq) searchBusy = false;
+		}
+	}
+
+	function clearSearch() {
+		clearTimeout(searchTimer);
+		searchSeq += 1;
+		searchInput = '';
+		searchResults = null;
+		searchTruncated = false;
+		searchScanned = 0;
+		searchError = '';
+		searchBusy = false;
+	}
+
+	/**
+	 * Re-read whatever the page is currently showing: the search results while a
+	 * search is active, the directory listing otherwise. Every mutation below
+	 * calls this instead of `browse` so deleting a search hit refreshes the hits
+	 * rather than silently dropping the search.
+	 */
+	async function refreshListing() {
+		if (searchResults !== null) {
+			await runSearch(searchInput.trim(), currentPath);
+			return;
+		}
+		await refreshListing();
+	}
+
+	// ── Recycle bin ──────────────────────────────────────────────────────
+	async function openTrash() {
+		trashOpen = true;
+		await loadTrash();
+	}
+
+	async function loadTrash() {
+		trashLoading = true;
+		trashError = '';
+		try {
+			const res = await fetch(`/api/files/trash?path=${encodeURIComponent(currentPath)}`);
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				trashEntries = [];
+				trashTruncated = false;
+				trashError = i18n.t('files.err.trashLoad', { detail: restDetail(res, data) });
+				return;
+			}
+			trashEntries = (data.entries ?? []) as TrashEntry[];
+			trashTruncated = data.truncated === true;
+		} catch (e) {
+			trashEntries = [];
+			trashTruncated = false;
+			trashError = i18n.t('files.err.trashLoad', {
+				detail: e instanceof Error ? e.message : String(e)
+			});
+		} finally {
+			trashLoading = false;
+		}
+	}
+
+	async function restoreTrashEntry(entry: TrashEntry) {
+		trashBusy = true;
+		try {
+			const res = await fetch('/api/files/trash/restore', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: entry.id }),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				toastError(
+					i18n.t('files.err.trashRestore', { name: entry.name, detail: restDetail(res, data) })
+				);
+			} else {
+				toastSuccess(i18n.t('files.toast.restored', { name: entry.name }));
+				await refreshListing();
+			}
+		} catch (e) {
+			toastError(
+				i18n.t('files.err.trashRestore', {
+					name: entry.name,
+					detail: e instanceof Error ? e.message : String(e)
+				})
+			);
+		} finally {
+			trashBusy = false;
+		}
+		await loadTrash();
+	}
+
+	async function emptyTrash() {
+		emptyTrashConfirm = false;
+		trashBusy = true;
+		try {
+			const res = await fetch('/api/files/trash/empty', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ path: currentPath }),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				toastError(
+					i18n.t('files.err.trashEmpty', { detail: restDetail(res, data) })
+				);
+			} else {
+				toastSuccess(
+					i18n.t('files.toast.trashEmptied', {
+						count: typeof data.removed === 'number' ? data.removed : 0
+					})
+				);
+			}
+		} catch (e) {
+			toastError(
+				i18n.t('files.err.trashEmpty', { detail: e instanceof Error ? e.message : String(e) })
+			);
+		} finally {
+			trashBusy = false;
+		}
+		await loadTrash();
+	}
+
 	function formatDate(epoch: number): string {
 		if (!epoch) return '—';
 		return formatDateTime(epoch * 1000);
 	}
 
 	// Total a folder's apparent size on demand (server walks it with `du`).
-	async function calcFolderSize(entry: FileEntry) {
-		const path = currentPath ? `${currentPath}/${entry.name}` : entry.name;
+	async function calcFolderSize(entry: ListEntry) {
+		const path = entryPath(entry);
 		folderSizes = { ...folderSizes, [entry.name]: 'loading' };
 		try {
 			const res = await fetch(`/api/files/size?path=${encodeURIComponent(path)}`);
@@ -656,8 +906,9 @@
 	// external drive.
 	const canDropFiles = $derived(!isRoot && !inExternal);
 	// Rows are draggable only where Move is offered (the same guards the Move
-	// button uses: snapshots and external drives are read-only).
-	const canMoveEntries = $derived(!isRoot && !inExternal && !inSnapshot);
+	// button uses: snapshots and external drives are read-only). Search hits
+	// come from several folders at once, so dragging them is not offered.
+	const canMoveEntries = $derived(!isRoot && !inExternal && !inSnapshot && !searching);
 
 	// Toolbar contents and breadcrumb depth for the current viewport. Both
 	// rules live in $lib/files-view so they are unit tested without a DOM; the
@@ -830,7 +1081,7 @@
 			uploading = false;
 			uploadProgress = 0;
 			uploadName = '';
-			await browse(currentPath);
+			await refreshListing();
 		}
 	}
 
@@ -948,7 +1199,7 @@
 		if (items.length === 0) return;
 		await runMove(items);
 		clearSelection();
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	async function enqueueUploads(files: globalThis.File[]) {
@@ -979,7 +1230,7 @@
 			);
 		} finally {
 			dndBusy = false;
-			await browse(currentPath);
+			await refreshListing();
 		}
 	}
 
@@ -1028,12 +1279,12 @@
 		showMkdir = false;
 		newDirName = '';
 		mkdirTried = false;
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	async function confirmDelete() {
 		if (!deleteTarget) return;
-		const path = currentPath ? `${currentPath}/${deleteTarget.name}` : deleteTarget.name;
+		const path = entryPath(deleteTarget);
 		const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, {
 			method: 'DELETE',
 		});
@@ -1042,7 +1293,7 @@
 			alert(translateRestError(data) || i18n.t('files.err.delete'));
 		}
 		deleteTarget = null;
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	function startRename(entry: FileEntry) {
@@ -1062,8 +1313,11 @@
 			alert(i18n.t('files.err.slashName'));
 			return;
 		}
-		const from = currentPath ? `${currentPath}/${renameTarget.name}` : renameTarget.name;
-		const to = currentPath ? `${currentPath}/${newName}` : newName;
+		const from = entryPath(renameTarget);
+		// The rename happens where the row actually lives: for a search hit that
+		// is its own folder, not the directory being searched.
+		const parent = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+		const to = parent ? `${parent}/${newName}` : newName;
 		const res = await fetch('/api/files/rename', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -1077,7 +1331,7 @@
 		renameTarget = null;
 		renameValue = '';
 		renameTried = false;
-		await browse(currentPath);
+		await refreshListing();
 	}
 
 	function startEdit() {
@@ -1094,7 +1348,7 @@
 	async function saveEdit() {
 		if (!previewFile) return;
 		editSaving = true;
-		const path = currentPath ? `${currentPath}/${previewFile.name}` : previewFile.name;
+		const path = entryPath(previewFile);
 		try {
 			const res = await fetch(`/api/files/content?path=${encodeURIComponent(path)}`, {
 				method: 'PUT',
@@ -1109,7 +1363,7 @@
 			previewText = editBuffer;
 			editing = false;
 			// Refresh the listing so the modified timestamp updates.
-			await browse(currentPath);
+			await refreshListing();
 		} finally {
 			editSaving = false;
 		}
@@ -1187,6 +1441,22 @@
 				<ArrowUp size={14} class="mr-1" /> {i18n.t('files.up')}
 			</Button>
 		{/if}
+		<!-- The recycle bin is a page-level view, not a folder: it is reachable
+		     from anywhere, including the top level where deletions land in one
+		     bin per filesystem. External drives are read-only (nothing is ever
+		     deleted into a bin there), so the entry point is not offered. -->
+		{#if !inExternal}
+			<Button
+				variant="outline"
+				size="sm"
+				class="gap-1"
+				aria-label={i18n.t('files.trash.open')}
+				title={i18n.t('files.trash.open')}
+				onclick={openTrash}>
+				<Trash2 class="size-3.5" />
+				<span class="hidden sm:inline">{i18n.t('files.trash.open')}</span>
+			</Button>
+		{/if}
 		{#if toolbar.upload}
 			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
 				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
@@ -1206,6 +1476,54 @@
 		{/if}
 	</div>
 </div>
+
+<!-- Name search. It gets its own row rather than a slot in the toolbar: the
+     toolbar is already at its 375px budget, and a search that replaces the
+     listing needs room for its own status line. -->
+<div class="mb-4 flex flex-wrap items-center gap-2">
+	<div class="relative min-w-0 flex-1 sm:max-w-md">
+		<Search size={14} class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+		<Input
+			value={searchInput}
+			class="pl-8"
+			type="search"
+			autocomplete="off"
+			spellcheck="false"
+			aria-label={i18n.t('files.search.label')}
+			placeholder={i18n.t('files.search.placeholder')}
+			oninput={onSearchInput}
+			onkeydown={(event) => { if (event.key === 'Escape') clearSearch(); }} />
+	</div>
+	{#if searching}
+		<Button variant="ghost" size="sm" class="gap-1" onclick={clearSearch}>
+			<X class="size-3.5" /> {i18n.t('files.search.clear')}
+		</Button>
+	{/if}
+	{#if searchBusy}
+		<span class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+			<Loader2 size={13} class="animate-spin" /> {i18n.t('files.search.busy')}
+		</span>
+	{:else if searching && !searchError}
+		<span class="text-xs text-muted-foreground" role="status">
+			{visibleEntries.length === 1
+				? i18n.t('files.search.resultsOne')
+				: i18n.t('files.search.resultsMany', { count: visibleEntries.length })}
+		</span>
+	{/if}
+</div>
+
+{#if searching && searchTruncated}
+	<div class="mb-4 flex items-start gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" role="status">
+		<CircleAlert size={14} class="mt-0.5 shrink-0" />
+		<span>{i18n.t('files.search.truncated', { count: visibleEntries.length, scanned: searchScanned })}</span>
+	</div>
+{/if}
+
+{#if searching && searchError}
+	<div class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
+		{searchError}
+	</div>
+{/if}
 
 <!-- Bulk action bar (visible only when at least one row is selected) -->
 {#if inSnapshot}
@@ -1427,6 +1745,11 @@
 	{/if}
 	{#if loading}
 		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
+	{:else if visibleEntries.length === 0 && searching}
+		<div class="flex flex-col items-center justify-center py-12 text-center">
+			<p class="text-muted-foreground">{i18n.t('files.search.none', { query: searchInput.trim() })}</p>
+			<Button size="sm" variant="outline" class="mt-2" onclick={clearSearch}>{i18n.t('files.search.clear')}</Button>
+		</div>
 	{:else if visibleEntries.length === 0}
 		<div class="flex flex-col items-center justify-center py-12 text-center">
 			<p class="text-muted-foreground">{currentPath ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
@@ -1504,6 +1827,13 @@
 								{/if}
 								<span class={isPreviewable(entry) ? '' : 'text-foreground'}>{entry.name}</span>
 							</button>
+						{/if}
+						{#if searching}
+							<!-- The containing folder, so two hits with the same name are
+							     distinguishable and the row's location is explicit. -->
+							<span class="ml-2 truncate font-mono text-xs text-muted-foreground" title={entryFolder(entry)}>
+								{entryFolder(entry)}
+							</span>
 						{/if}
 					</td>
 					<td class="p-3 text-right text-muted-foreground tabular-nums">
@@ -1851,6 +2181,103 @@
 				<div class="flex gap-2">
 					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: selected.size })}</Button>
 					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>{i18n.t('common.cancel')}</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+<!-- Recycle bin. A page-level list rather than a folder in the listing: the
+     entries live inside `<mount>/.atnas-trash/`, which browsing and search both
+     hide, and restoring needs the original path from the bin's metadata. -->
+{#if trashOpen}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="flex max-h-[85vh] w-full max-w-2xl flex-col">
+			<CardContent class="flex min-h-0 flex-col pt-6">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<h3 class="text-lg font-semibold">{i18n.t('files.trash.title')}</h3>
+					<div class="flex items-center gap-2">
+						<Button variant="outline" size="sm" onclick={loadTrash} disabled={trashLoading || trashBusy}>
+							{i18n.t('common.reload')}
+						</Button>
+						<Button
+							variant="destructive"
+							size="sm"
+							class="gap-1"
+							onclick={() => (emptyTrashConfirm = true)}
+							disabled={trashLoading || trashBusy || trashEntries.length === 0}>
+							<Trash2 class="size-3.5" /> {i18n.t('files.trash.empty')}
+						</Button>
+					</div>
+				</div>
+				<p class="mb-3 text-xs text-muted-foreground">
+					{i18n.t('files.trash.hint', { path: currentPath ? `/${currentPath}` : '/fs' })}
+				</p>
+
+				{#if trashLoading}
+					<p class="py-6 text-center text-sm text-muted-foreground" role="status">{i18n.t('files.trash.loading')}</p>
+				{:else if trashError}
+					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{trashError}</p>
+				{:else if trashEntries.length === 0}
+					<p class="py-8 text-center text-sm text-muted-foreground">{i18n.t('files.trash.emptyState')}</p>
+				{:else}
+					<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto" aria-label={i18n.t('files.trash.title')}>
+						{#each trashEntries as entry (entry.id)}
+							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+								<div class="flex min-w-0 flex-1 items-start gap-2">
+									{#if entry.is_dir}
+										<FolderOpen class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+									{:else}
+										<File class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+									{/if}
+									<div class="min-w-0">
+										<div class="truncate text-sm font-medium">{entry.name}</div>
+										<div class="truncate font-mono text-xs text-muted-foreground" title={entry.original_path}>{entry.original_path}</div>
+										<div class="text-xs text-muted-foreground">
+											{i18n.t('files.trash.deletedAt', { when: formatDate(entry.deleted_at) })}
+											{#if entry.deleted_by}
+												· {i18n.t('files.trash.deletedBy', { user: entry.deleted_by })}
+											{/if}
+										</div>
+									</div>
+								</div>
+								<span class="shrink-0 text-xs tabular-nums text-muted-foreground">
+									{entry.is_dir ? i18n.t('files.trash.kindFolder') : formatSize(entry.size)}
+								</span>
+								<Button
+									size="sm"
+									variant="outline"
+									class="gap-1"
+									onclick={() => restoreTrashEntry(entry)}
+									disabled={trashBusy}
+									aria-label={i18n.t('files.trash.restoreAria', { name: entry.name })}>
+									<RotateCcw class="size-3.5" /> {i18n.t('files.restore')}
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+
+				{#if trashTruncated}
+					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.trash.truncated', { count: trashEntries.length })}</p>
+				{/if}
+				<div class="mt-4 flex justify-end">
+					<Button variant="secondary" onclick={() => (trashOpen = false)}>{i18n.t('common.close')}</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+{#if emptyTrashConfirm}
+	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+		<Card class="w-full max-w-sm">
+			<CardContent class="pt-6">
+				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.trash.emptyTitle')}</h3>
+				<p class="mb-4 text-sm text-muted-foreground">{i18n.t('files.trash.emptyBody')}</p>
+				<div class="flex gap-2">
+					<Button variant="destructive" onclick={emptyTrash} disabled={trashBusy}>{i18n.t('files.trash.emptyAction')}</Button>
+					<Button variant="secondary" onclick={() => (emptyTrashConfirm = false)}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
 		</Card>

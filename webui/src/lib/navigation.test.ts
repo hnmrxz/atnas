@@ -27,10 +27,10 @@ describe('navigation model', () => {
 		]);
 		const storage = entries.find((entry) => entry.id === 'storage');
 		expect(storage && isNavGroup(storage) ? storage.children.map((item) => item.label) : [])
-			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Files']);
+			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Files', 'Photos', 'Downloads']);
 		expect(flattenNavigation(entries).map((entry) => entry.href)).toEqual([
 			'/',
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/files',
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/files', '/photos', '/downloads',
 			'/sharing',
 			'/backups', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
 			'/vms', '/apps',
@@ -73,7 +73,7 @@ describe('navigation model', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(searchNavigation(entries, 'copygc')).toEqual(new Set(['/operations']));
 		expect(searchNavigation(entries, 'storage')).toEqual(new Set([
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/files'
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/files', '/photos', '/downloads'
 		]));
 	});
 
@@ -105,5 +105,54 @@ describe('navigation model', () => {
 		}
 		const adminItems = flattenNavigation(resolveNavigation({ kvmAvailable: true, role: 'admin' }));
 		expect(adminItems.some((item) => item.href === '/logs')).toBe(true);
+	});
+
+	test('offers Photos directly after Files, with a translated label', () => {
+		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
+		const storage = entries.find((entry) => entry.id === 'storage');
+		const children = storage && isNavGroup(storage) ? storage.children : [];
+		const photosAt = children.findIndex((item) => item.id === 'photos');
+
+		expect(photosAt, 'Photos is not in the Storage group').toBeGreaterThan(-1);
+		expect(children[photosAt].href).toBe('/photos');
+		// Directly after Files: it is a read-only view of the same content.
+		expect(children[photosAt - 1]?.id).toBe('files');
+		// The label is translated (`nav.photos`), not the English source string.
+		expect(children[photosAt].label).toBe('Photos');
+
+		i18n.set('zh-CN');
+		const zhPhotos = flattenNavigation(resolveNavigation({ kvmAvailable: true, role: 'admin' })).find(
+			(item) => item.id === 'photos'
+		);
+		expect(zhPhotos?.label).toBe('照片');
+
+		// Reachable from the command palette by the words people actually type.
+		expect(searchNavigation(entries, 'gallery')).toEqual(new Set(['/photos']));
+		expect(searchNavigation(entries, 'album')).toEqual(new Set(['/photos']));
+		expect(searchNavigation(entries, 'photo')).toEqual(new Set(['/photos']));
+	});
+
+	test('offers Downloads after Photos, with a translated label', () => {
+		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
+		const storage = entries.find((entry) => entry.id === 'storage');
+		const children = storage && isNavGroup(storage) ? storage.children : [];
+		const downloadsAt = children.findIndex((item) => item.id === 'downloads');
+
+		expect(downloadsAt, 'Downloads is not in the Storage group').toBeGreaterThan(-1);
+		expect(children[downloadsAt].href).toBe('/downloads');
+		// It writes into a mounted filesystem, so it lives where Files lives.
+		expect(children[downloadsAt - 1]?.id).toBe('photos');
+		// The label is translated (`nav.downloads`), not the English source string.
+		expect(children[downloadsAt].label).toBe('Downloads');
+
+		i18n.set('zh-CN');
+		const zhDownloads = flattenNavigation(
+			resolveNavigation({ kvmAvailable: true, role: 'admin' })
+		).find((item) => item.id === 'downloads');
+		expect(zhDownloads?.label).toBe('下载');
+
+		// Findable by "url", which appears only in this entry's keywords.
+		expect(searchNavigation(entries, 'url')).toEqual(new Set(['/downloads']));
+		expect(searchNavigation(entries, 'wget')).toEqual(new Set(['/downloads']));
 	});
 });

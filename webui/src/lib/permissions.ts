@@ -40,6 +40,7 @@ export type PageId =
 	| 'apps'
 	| 'backups'
 	| 'disks'
+	| 'downloads'
 	| 'files'
 	| 'filesystems'
 	| 'firewall'
@@ -49,6 +50,7 @@ export type PageId =
 	| 'licenses'
 	| 'logs'
 	| 'operations'
+	| 'photos'
 	| 'services'
 	| 'settings'
 	| 'shares'
@@ -91,6 +93,13 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	backups: { minRole: 'readonly', mutateRole: 'operator' },
 	// device.wipe / device.prepare / device.set_* are Admin.
 	disks: { minRole: 'readonly', mutateRole: 'admin' },
+	// Downloads writes files into a mounted filesystem. That is the same class of
+	// change as a file upload (`EndpointAccess::Mutation`) and the engine declares
+	// `downloads.start|cancel|remove` as Operator, so the page follows /files and
+	// /backups: every management role may read the queue, an operator may change
+	// it. No `unscopedMutation`: a filesystem-scoped operator is allowed, and the
+	// engine confines it to its own filesystem.
+	downloads: { minRole: 'readonly', mutateRole: 'operator' },
 	files: { minRole: 'readonly', mutateRole: 'operator' },
 	// Every fs.* method is Admin, and several are RootEquivalent.
 	filesystems: { minRole: 'readonly', mutateRole: 'admin', unscopedMutation: true },
@@ -105,6 +114,12 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	licenses: { minRole: 'readonly', mutateRole: 'readonly' },
 	logs: { minRole: 'admin', mutateRole: 'admin' },
 	operations: { minRole: 'readonly', mutateRole: 'admin' },
+	// Photos is a read-only view of file content, so it opens at the same role as
+	// /files (`files.browse` and `files.content` are EndpointAccess::Read). It has
+	// no write actions at all — every tile only reads bytes — so declaring a
+	// mutation role above readonly would gate readers for nothing, exactly like
+	// /ingress.
+	photos: { minRole: 'readonly', mutateRole: 'readonly' },
 	services: { minRole: 'readonly', mutateRole: 'operator' },
 	settings: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
 	// /shares only redirects to /sharing#guest.

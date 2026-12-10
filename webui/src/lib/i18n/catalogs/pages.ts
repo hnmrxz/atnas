@@ -471,8 +471,8 @@ export const en: Catalog = {
 	'files.renameNewName': 'New name for {name}:',
 	'files.deleteTitleFolder': 'Delete folder',
 	'files.deleteTitleFile': 'Delete file',
-	'files.deleteFolderBody': 'Delete {name} and all its contents? This cannot be undone.',
-	'files.deleteFileBody': 'Delete {name}? This cannot be undone.',
+	'files.deleteFolderBody': 'Move {name} and all its contents to the recycle bin?',
+	'files.deleteFileBody': 'Move {name} to the recycle bin?',
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': 'Share link ready',
@@ -521,7 +521,8 @@ export const en: Catalog = {
 	// ── files › bulk delete dialog ──
 	'files.bulkDeleteTitleOne': 'Delete 1 item?',
 	'files.bulkDeleteTitleMany': 'Delete {count} items?',
-	'files.bulkDeleteBody': 'This cannot be undone. Directories are removed with their contents.',
+	'files.bulkDeleteBody':
+		'Directories are moved with their contents. Everything stays in the recycle bin until you empty it.',
 	'files.bulkDeleteAction': 'Delete {count}',
 
 	// ── files › copy / move destination picker ──
@@ -562,6 +563,41 @@ export const en: Catalog = {
 	'files.externalMounted': '{name} mounted read-only',
 	'files.externalEjected': '{name} ejected; it can be unplugged',
 
+	// ── files › name search ──
+	'files.search.label': 'Search file and folder names',
+	'files.search.placeholder': 'Search names in this folder and below',
+	'files.search.clear': 'Clear search',
+	'files.search.busy': 'Searching…',
+	'files.search.resultsOne': '1 match',
+	'files.search.resultsMany': '{count} matches',
+	'files.search.truncated':
+		'Stopped early after checking {scanned} entries — showing {count} of the matches found. Refine the name or search a smaller folder.',
+	'files.search.none': 'No file or folder name contains “{query}”.',
+	'files.search.failed': 'Search failed: {detail}',
+
+	// ── files › recycle bin ──
+	'files.trash.open': 'Recycle bin',
+	'files.trash.title': 'Recycle bin',
+	'files.trash.hint':
+		'Deleted items under {path} stay here until you empty the bin. Restoring puts an item back where it was deleted from.',
+	'files.trash.loading': 'Loading the recycle bin…',
+	'files.trash.emptyState': 'The recycle bin is empty.',
+	'files.trash.deletedAt': 'Deleted {when}',
+	'files.trash.deletedBy': 'by {user}',
+	'files.trash.kindFolder': 'Folder',
+	'files.trash.truncated': 'Only the first {count} entries are shown.',
+	'files.trash.empty': 'Empty recycle bin',
+	'files.trash.emptyTitle': 'Empty the recycle bin?',
+	'files.trash.emptyBody':
+		'Every deleted item under this location is removed permanently, including folders and their contents. This cannot be undone.',
+	'files.trash.emptyAction': 'Delete permanently',
+	'files.trash.restoreAria': 'Restore {name} to where it was deleted from',
+	'files.err.trashLoad': 'Could not load the recycle bin: {detail}',
+	'files.err.trashRestore': 'Could not restore {name}: {detail}',
+	'files.err.trashEmpty': 'Could not empty the recycle bin: {detail}',
+	'files.toast.restored': '{name} restored',
+	'files.toast.trashEmptied': 'Recycle bin emptied ({count} items)',
+
 	// ── apps › volume host-path picker (routes/apps) ──
 	// The other PathPicker callers already pass a translated title; this is the
 	// last one that used to hard-code English at the call site.
@@ -596,7 +632,37 @@ export const en: Catalog = {
 	'undo.done': 'Undone.',
 	'undo.failed': 'Undo failed: {detail}',
 	'undo.unknown': 'The undo may not have finished: {detail}. Check the current state before retrying.',
-	'undo.partial': 'Undo restored {done} of {total} items, then failed: {detail}'
+	'undo.partial': 'Undo restored {done} of {total} items, then failed: {detail}',
+
+	// ── photos / media (routes/photos/+page.svelte) ──
+	// The wall is a bounded sample of a folder, and the copy says so: `summary`
+	// spells out the caps the scan actually applied, and `thumbLimitation` states
+	// that a tile is the full-size original scaled by the browser. Neither is a
+	// placeholder for a feature that exists.
+	'photos.title': 'Photos',
+	'photos.subtitle': 'Every image under one folder, on a single wall.',
+	'photos.chooseFolder': 'Choose folder',
+	'photos.scanAll': 'Scan all storage',
+	'photos.loading': 'Scanning for images…',
+	'photos.flatNotice':
+		'Some images have no readable modification time, so the wall is not grouped by month.',
+	'photos.scanning': 'Scanning… {dirs} folders read, {images} images so far',
+	'photos.summary':
+		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} images (limit {maxImages}).',
+	'photos.empty.title': 'No images here',
+	'photos.empty.body':
+		'No images were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
+	'photos.error.title': 'The scan could not start',
+	'photos.error.listFailed': 'The engine refused to list this folder',
+	'photos.error.partial': '{count} folders could not be read: {message}',
+	'photos.imageAlt': 'Photo {name}',
+	'photos.wall.label': 'Photo wall',
+	'photos.lightbox.label': 'Photo viewer',
+	'photos.lightbox.previous': 'Previous photo',
+	'photos.lightbox.next': 'Next photo',
+	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
+	'photos.thumbLimitation':
+		'Each tile loads the full-size original and your browser scales it down. Real thumbnails would need server-side image decoding, which ATNAS does not have yet.'
 };
 
 export const zhCN: Catalog = {
@@ -1048,8 +1114,8 @@ export const zhCN: Catalog = {
 	'files.renameNewName': '{name} 的新名称：',
 	'files.deleteTitleFolder': '删除文件夹',
 	'files.deleteTitleFile': '删除文件',
-	'files.deleteFolderBody': '删除 {name} 及其全部内容？此操作无法撤销。',
-	'files.deleteFileBody': '删除 {name}？此操作无法撤销。',
+	'files.deleteFolderBody': '将 {name} 及其全部内容移入回收站？',
+	'files.deleteFileBody': '将 {name} 移入回收站？',
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': '分享链接已生成',
@@ -1094,7 +1160,7 @@ export const zhCN: Catalog = {
 	// ── files › bulk delete dialog ──
 	'files.bulkDeleteTitleOne': '删除 1 个项目？',
 	'files.bulkDeleteTitleMany': '删除 {count} 个项目？',
-	'files.bulkDeleteBody': '此操作无法撤销。目录会连同其内容一起删除。',
+	'files.bulkDeleteBody': '目录会连同其内容一起移入回收站。所有内容会保留在回收站中，直到您清空它。',
 	'files.bulkDeleteAction': '删除 {count}',
 
 	// ── files › copy / move destination picker ──
@@ -1134,6 +1200,41 @@ export const zhCN: Catalog = {
 	'files.externalMounted': '{name} 已以只读方式挂载',
 	'files.externalEjected': '{name} 已弹出，可以拔出',
 
+	// ── files › name search ──
+	'files.search.label': '搜索文件与文件夹名称',
+	'files.search.placeholder': '在此文件夹及其子文件夹中搜索名称',
+	'files.search.clear': '清除搜索',
+	'files.search.busy': '正在搜索…',
+	'files.search.resultsOne': '1 个匹配项',
+	'files.search.resultsMany': '{count} 个匹配项',
+	'files.search.truncated':
+		'已检查 {scanned} 个条目后提前停止 —— 仅显示找到的 {count} 个匹配项。请细化名称，或搜索更小的文件夹。',
+	'files.search.none': '没有文件或文件夹的名称包含“{query}”。',
+	'files.search.failed': '搜索失败：{detail}',
+
+	// ── files › recycle bin ──
+	'files.trash.open': '回收站',
+	'files.trash.title': '回收站',
+	'files.trash.hint':
+		'{path} 下删除的项目会保留在这里，直到您清空回收站。恢复会把它放回删除前的位置。',
+	'files.trash.loading': '正在加载回收站…',
+	'files.trash.emptyState': '回收站是空的。',
+	'files.trash.deletedAt': '删除于 {when}',
+	'files.trash.deletedBy': '操作人 {user}',
+	'files.trash.kindFolder': '文件夹',
+	'files.trash.truncated': '仅显示最前面的 {count} 条记录。',
+	'files.trash.empty': '清空回收站',
+	'files.trash.emptyTitle': '清空回收站？',
+	'files.trash.emptyBody':
+		'此位置下所有已删除的项目都会被永久移除，包括文件夹及其内容。此操作无法撤销。',
+	'files.trash.emptyAction': '永久删除',
+	'files.trash.restoreAria': '将 {name} 恢复到删除前的位置',
+	'files.err.trashLoad': '无法加载回收站：{detail}',
+	'files.err.trashRestore': '无法恢复 {name}：{detail}',
+	'files.err.trashEmpty': '无法清空回收站：{detail}',
+	'files.toast.restored': '{name} 已恢复',
+	'files.toast.trashEmptied': '回收站已清空（{count} 项）',
+
 	// ── apps › volume host-path picker (routes/apps) ──
 	'apps.volumePickerTitle': '为该卷选择主机文件夹',
 
@@ -1163,5 +1264,32 @@ export const zhCN: Catalog = {
 	'undo.done': '已撤销。',
 	'undo.failed': '撤销失败：{detail}',
 	'undo.unknown': '撤销可能未完成：{detail}。重试前请先确认当前状态。',
-	'undo.partial': '已撤销 {total} 项中的 {done} 项，随后失败：{detail}'
+	'undo.partial': '已撤销 {total} 项中的 {done} 项，随后失败：{detail}',
+
+	// ── photos / media (routes/photos/+page.svelte) ──
+	// 照片墙只是某个文件夹的有限采样，文案据实说明：`summary` 写明本次扫描实际
+	// 生效的上限，`thumbLimitation` 说明缩略图就是浏览器缩放后的原图。两者都不是
+	// 占位符，而是这一轮的真实边界。
+	'photos.title': '照片',
+	'photos.subtitle': '把同一个文件夹下的所有图片集中到一面墙上。',
+	'photos.chooseFolder': '选择文件夹',
+	'photos.scanAll': '扫描全部存储',
+	'photos.loading': '正在扫描图片…',
+	'photos.flatNotice': '部分图片没有可读取的修改时间，因此这面墙不按月分组。',
+	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 张图片',
+	'photos.summary':
+		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 张图片（上限 {maxImages} 张）。',
+	'photos.empty.title': '这里还没有图片',
+	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到图片。可以换一个文件夹，或到“文件”页面上传照片。',
+	'photos.error.title': '扫描未能开始',
+	'photos.error.listFailed': '引擎拒绝列出这个文件夹',
+	'photos.error.partial': '有 {count} 个文件夹无法读取：{message}',
+	'photos.imageAlt': '照片 {name}',
+	'photos.wall.label': '照片墙',
+	'photos.lightbox.label': '照片查看器',
+	'photos.lightbox.previous': '上一张照片',
+	'photos.lightbox.next': '下一张照片',
+	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
+	'photos.thumbLimitation':
+		'每个缩略图加载的都是原始大图，由浏览器缩放显示。真正的缩略图需要服务器端解码图片，ATNAS 目前还没有。'
 };

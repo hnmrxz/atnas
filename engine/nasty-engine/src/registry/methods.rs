@@ -9,6 +9,7 @@ use super::{Method, MethodParams, MethodRole, ad_hoc_one, ad_hoc_two, gen_schema
 use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
+use crate::router::downloads::DownloadJob;
 use crate::router::{CreateVmDiskRequest, VmDiskCandidate};
 use crate::subvolume_dependents::SubvolumeDependents;
 use nasty_apps::{
@@ -3441,6 +3442,57 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     desc: "Remove a NASty-managed Docker network. Refuses while any container is still attached.",
                     role: MethodRole::Operator,
                     params: MethodParams::AdHoc(ad_hoc_one("name", "Network name.")),
+                    result: None,
+                },
+            ],
+        ),
+        // ── Downloads ────────────────────────────────────────────────────
+        (
+            "Downloads",
+            vec![
+                Method {
+                    name: "downloads.start",
+                    desc: "Queue an HTTP/HTTPS download into an existing directory inside a mounted filesystem and return the job at once (state `queued`); the bytes are fetched by a detached task. Two transfers run at a time and the rest wait in `queued`; a queue of 100 queued-or-running jobs refuses new work until some are cancelled or removed. Hard limits: 10 GiB per file, 5 redirects, 2 hours per transfer, 15 s connect and 60 s read timeouts. The origin is fetched to a hidden `.part` file and only hard-linked to the requested name after the last byte, so a failed or cancelled transfer leaves nothing behind and an existing file is never replaced. Only `http`/`https` URLs are accepted; the host is resolved by the engine and refused when any address is loopback, private, link-local (including cloud metadata), carrier-grade NAT, multicast or otherwise non-public, and that check runs again on every redirect hop, so the engine cannot be used to reach its own machine or its neighbours. A filesystem-scoped session may only download into its own filesystem; owner-scoped credentials are refused.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "required": ["url", "directory"],
+                        "properties": {
+                            "url": {
+                                "type": "string",
+                                "description": "Absolute http:// or https:// URL to fetch."
+                            },
+                            "directory": {
+                                "type": "string",
+                                "description": "Existing absolute directory under /fs, inside a mounted filesystem (picked with the Files path browser)."
+                            },
+                            "filename": {
+                                "type": "string",
+                                "description": "Optional file name. Defaults to the decoded last path segment of the URL; may not contain a path separator, start with a dot, or exceed 200 bytes."
+                            }
+                        }
+                    })),
+                    result: Some(gen_schema::<DownloadJob>(generator)),
+                },
+                Method {
+                    name: "downloads.list",
+                    desc: "List every download known to this engine process, oldest first, with its state (queued / downloading / done / failed / cancelled), bytes done, total when the origin sent a Content-Length, and the error message for a failed job. Finished jobs stay listed until downloads.remove forgets them. Filesystem-scoped sessions only see their own filesystem's jobs; owner-scoped sessions see none.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<Vec<DownloadJob>>(generator)),
+                },
+                Method {
+                    name: "downloads.cancel",
+                    desc: "Cancel a queued or downloading job. A queued job is finished immediately; a running transfer stops at its next read and is recorded as `cancelled`, with the partial file deleted and nothing published under the target name. Cancelling a finished job is an error.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(ad_hoc_one("id", "Download identifier.")),
+                    result: Some(gen_schema::<DownloadJob>(generator)),
+                },
+                Method {
+                    name: "downloads.remove",
+                    desc: "Forget a finished (done / failed / cancelled) download. The downloaded file is left on disk; this only drops the queue entry. A queued or downloading job must be cancelled first.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(ad_hoc_one("id", "Download identifier.")),
                     result: None,
                 },
             ],

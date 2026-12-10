@@ -90,8 +90,10 @@ describe('REST error read sites in the files route', () => {
 		expect(bareBodyErrorLines(FILE)).toEqual([]);
 	});
 
-	it('wires all ten file-page read sites', () => {
-		expect(wiredLines(FILE)).toHaveLength(10);
+	it('wires all eleven file-page read sites', () => {
+		// Ten inline sites plus the shared `restDetail` helper the recycle-bin and
+		// search endpoints go through, so the per-site fallback cannot be missed.
+		expect(wiredLines(FILE)).toHaveLength(11);
 	});
 });
 
@@ -126,13 +128,13 @@ describe('REST error read site in the terminal route', () => {
 	});
 });
 
-describe('the twelve route sites together', () => {
-	it('call the translator 12 times — the number the task asked for', () => {
+describe('the thirteen route sites together', () => {
+	it('call the translator 13 times — 12 as the task asked for, plus the files page helper', () => {
 		const total =
 			wiredLines('files/+page.svelte').length +
 			wiredLines('portal/+page.svelte').length +
 			wiredLines('terminal/+page.svelte').length;
-		expect(total).toBe(12);
+		expect(total).toBe(13);
 	});
 });
 
