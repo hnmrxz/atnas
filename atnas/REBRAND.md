@@ -1,0 +1,139 @@
+# 品牌与上游耦合缺口
+
+> 本文是 ATNAS 从"上游 NASty 代码 + 新文档"变成"真正独立的 ATNAS 产品"的**缺口清单**。
+> 判定标准：本文任何一行处于"未解决"状态时，对应能力**不得**对外宣称属于 ATNAS。
+
+状态：`✅ 已完成` / `🟡 部分` / `❌ 未解决`
+
+---
+
+## A. 发布阻断项（必须全部解决才能发布 ATNAS 介质）
+
+### A1 · 自动更新源仍指向上游 ❌
+
+| 项 | 内容 |
+|---|---|
+| 位置 | `engine/nasty-system/src/update.rs:37-39` |
+| 现状 | `DEFAULT_NASTY_OWNER = "nasty-project"`、`DEFAULT_NASTY_REPO = "nasty"`、`DEFAULT_NASTY_REF = "main"` |
+| 触发 | 用户在 WebUI 点「更新」；或自动更新任务触发 |
+| 影响 | **ATNAS 设备会拉取上游 NASty 并覆盖全部 ATNAS 改动**，表现为产品"自我降级"回 NASty |
+| 最小修复 | 改为配置项（`ATNAS_UPDATE_OWNER/REPO/REF`），默认指向 `hnmrxz/atnas`；保留显式切换到上游的逃生开关 |
+| 验收 | 单测断言默认值非上游；集成测试断言更新源来自 ATNAS 仓库；文档同步更新 `UPDATE.md` |
+
+### A2 · 遥测仍上报到上游基础设施 ❌
+
+| 项 | 内容 |
+|---|---|
+| 位置 | `engine/nasty-engine/src/telemetry.rs:11` |
+| 现状 | `https://nasty-telemetry.nasty-project.workers.dev/api/report` |
+| 影响 | 首启即把 ATNAS 用户数据上报给上游项目的基础设施 —— 既是隐私问题，也是伦理问题（他们不知情地收到别人的用户数据） |
+| 推荐做法 | **默认关闭**遥测，直到自有端点建成；开启时在首启向导中明确告知并征得同意 |
+| 验收 | 单测断言默认为关闭；`telemetry.rs` 不含任何上游域名；首启向导有同意步骤 |
+
+### A3 · 安装介质与二进制缓存仍指向上游 ❌
+
+| 项 | 内容 |
+|---|---|
+| 位置 | `INSTALL.md` 的 `github:nasty-project/nasty#installer`；`flake.nix` 的 cachix 引用 |
+| 影响 | 装出来的是上游版本；`nix build` 走 `nasty.cachix.org` 缓存，ATNAS 的构建产物不会被分发 |
+| 最小修复 | 建 `atnas.cachix.org`（或改用其他 cache）；安装器 ref 指向 `github:hnmrxz/atnas`；ISO 构建改名为 `atnas-*.iso` |
+| 验收 | 全新安装后 `cat /var/lib/nasty/version` 与 ATNAS commit 一致；不含上游远端 |
+
+---
+
+## B. 代码内品牌标识符（破坏性，需迁移方案）
+
+> ⚠️ **不要机械全局替换**。以下每一项都是代码契约，改名会破坏既有安装的配置、会话、防火墙规则或磁盘路径。
+
+### B1 · NixOS 选项与配置名 ❌
+
+| 标识符 | 位置 | 改名影响 |
+|---|---|---|
+| `services.nasty` | `nixos/modules/nasty.nix:217` | 所有用户的 `configuration.nix` 失效 |
+| `nixosConfigurations.nasty` / `#nasty` | `flake.nix:474` | 所有 `nixos-rebuild --flake .#nasty` 命令失效；`UPDATE.md` 全部命令失效 |
+| `nasty-version` / `nasty-engine` / `nasty-webui` / `nasty-tailscale` 等 flake 参数 | `nixos/modules/nasty.nix:1-9` | wrapper flake 接口失效 |
+| `/etc/nixos/nasty-installer-boot.nix` | 安装器 | 已安装机器找不到引导模式记录 |
+
+**迁移方案**：新增 `services.atnas` 作为正式选项，把 `services.nasty` 保留为已废弃别名（`mkRenamedOptionModule`），至少保留两个发布周期。
+
+### B2 · systemd unit 名 ❌
+
+`nasty-engine.service`、`nasty-update`、`nasty-apply-timezone`、`nasty-apply-hostname`、`nasty-upgrade` 等（`nixos/modules/nasty.nix`）。
+
+**迁移方案**：unit 改名需要同时更新所有 `before =` / `after =` / `wants =` 引用与 WebUI 里的服务名判断。建议在 B1 之后单独一个 PR，并附升级演练。
+
+### B3 · 运行时路径 ❌
+
+`/var/lib/nasty/`（audit.log、auth.json、version、update-build-dir、release-channel、bcachefs-tools-ref 等）、`/etc/nasty-version`、`/run/nasty-wrapper-update-in-progress`。
+
+**影响**：直接改名会让升级后的机器**丢失会话、审计日志、版本记录与更新事务标记**。
+
+**迁移方案**：systemd `ExecStartPre` 做一次性目录迁移（`mv /var/lib/nasty /var/lib/atnas` 或软链），保留旧目录只读副本；迁移失败必须回滚而不是继续启动。
+
+### B4 · 会话与前端存储键 ❌
+
+| 标识符 | 位置 | 影响 |
+|---|---|---|
+| `nasty_session` cookie | `main.rs` | 改名使所有在线会话立即失效（可接受，但需在发布说明中写明） |
+| `nasty:sidebar_collapsed` 等 localStorage 键 | `webui/src/routes/+layout.svelte:197,216,254,292` | 用户界面偏好丢失（低影响） |
+| `nasty-debug`、`#nasty_token=` | 同上 | 调试流程中断（低影响） |
+
+### B5 · crate 与二进制名 ❌
+
+`nasty-engine`、`nasty-metrics`、`nasty-apps`、`nasty-backup`、`nasty-common`、`nasty-sharing`、`nasty-snapshot`、`nasty-storage`、`nasty-system`、`nasty-vm`（`engine/*/Cargo.toml`）。
+
+**影响**：改名会与上游同名 crate 产生 fork 冲突，且 `nixpkgs` 的 `cargoHash`/`npmDepsHash` 需重算（本机无 nix，暂不可完成）。
+
+**建议**：**暂不改名**。crate 名是内部实现细节，用户不可见；改名的收益远低于风险。把它标为"有意保留"。
+
+### B6 · nftables 表名 ❌
+
+`table inet nasty`（`nixos/modules/nasty.nix:53-54`）。
+
+**影响**：改名会留下孤儿规则表，可能与新表冲突导致防火墙同时存在两套规则。
+
+**迁移方案**：先 `nft delete table inet nasty` 再建新表，且必须在同一事务内完成；需在升级演练中验证不会短暂放开默认拒绝策略。
+
+### B7 · Logo 与静态资源 🟡
+
+`webui/src/lib/assets/nasty.svg`、`nasty-white.svg`，在 `webui/src/routes/+layout.svelte:21-22` 引用。
+
+**现状**：ATNAS 已在 `atnas/logo/` 下自建 wordmark 用于文档。**WebUI 内仍显示上游 logo**。
+
+**迁移方案**：替换资源文件内容（保留文件名可零改动完成 B7，代价是文件名与内容不符）；或改名并同步改 import。
+
+### B8 · 品牌字符串与外部链接 🟡
+
+`webui/src/routes/+layout.svelte:358,576` 等处含 "NASty" 文案；`:1158,1448,1454` 指向 `nasty-project.eu` 与 `github.com/nasty-project`。
+
+**迁移方案**：文案与链接属纯 UI 改动，风险低，可优先做。
+
+### B9 · flake / 包描述 🟡
+
+`flake.nix:2` `description = "NASty - NAS System built on NixOS and bcachefs"`；`:155` `description = "NASty NAS engine"`。纯元数据，零风险。
+
+---
+
+## C. 已完成的品牌化 ✅
+
+| 项 | 内容 |
+|---|---|
+| ✅ 仓库身份 | 独立产品仓库（non-fork）`hnmrxz/atnas`，非 GitHub fork |
+| ✅ 仓库描述与 topics | 已更新为 ATNAS |
+| ✅ 产品文档 | `README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 全部重写 |
+| ✅ 上游档案隔离 | 上游工程文档迁入 `docs/upstream/`，与 ATNAS 文档分区 |
+| ✅ 文档 logo | `atnas/logo/atnas-wordmark{,-dark}.svg`（自建，非上游资源） |
+
+---
+
+## D. 建议执行顺序
+
+1. **A2（遥测默认关闭）** —— 一行默认值 + 一个单测，风险最低，收益最高（伦理）
+2. **A1（更新源）** —— 阻断性最强；必须在任何分发之前
+3. **B8、B9（文案与描述）** —— 零风险
+4. **A3（介质与缓存）** —— 依赖构建基础设施
+5. **B1 → B2 → B3 → B6（NixOS 层）** —— 需迁移脚本与升级演练，一个 PR 一项
+6. **B4（会话与存储键）** —— 可与 B1 同批
+7. **B5（crate 名）** —— 建议**不做**
+
+每一项都必须附：测试、文档、回滚说明，以及一次真实升级演练（旧版 → 新版 → 回滚）的日志。

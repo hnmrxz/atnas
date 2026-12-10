@@ -1,0 +1,29 @@
+# Rust
+target/
+
+# Node
+node_modules/
+webui/build/
+webui/.svelte-kit/
+
+# Nix
+result
+result-*
+*.iso
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+
+# Environment
+.env
+.env.local
+
+# Claude Code
+.claude/
+CLAUDE.md

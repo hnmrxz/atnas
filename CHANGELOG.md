@@ -1,0 +1,68 @@
+# ATNAS 变更日志
+
+本文件只记录 **ATNAS 自身**的变更。上游 NASty 的历史日志已归档为
+[docs/upstream/CHANGELOG-NASty.md](docs/upstream/CHANGELOG-NASty.md)（约 110 KB，保留原样以维持可审计性）。
+
+版本号策略：沿用 `engine/Cargo.toml` 的 workspace 版本。ATNAS 尚未发布任何版本。
+
+---
+
+## [Unreleased] — A0 基线评估与硬件验证
+
+### 新增
+
+- **仓库转为独立项目**：历史压缩为单一初始提交，移除上游与镜像远端，不再与上游同步
+  - `origin` → `hnmrxz/atnas`（唯一仓库）
+  - 旧历史仅保留在本地分支 `backup/pre-squash`（不推送）
+- **代码来源** NASty `897e3a78`（GPL-3.0）作为初始资料导入；导入前该 commit 的上游 18 个 CI check 全绿
+- **贡献者与致谢文件移除**（按所有者要求）
+- **ATNAS 文档体系**（`atnas/`）
+  - `README.md` 项目入口与状态
+  - `BASELINE.md` 代码库地图与「宪章能力 × 基线实况」矩阵
+  - `RISK-REGISTER.md` 风险登记册（区分已复核 / 专家报告 / 未验证）
+  - `ACCEPTANCE-A0.5.md` 验收口径、门禁分层、硬件验证协议
+  - `ENVIRONMENT.md` 构建环境实测记录
+  - `PROJECT.md` 仓库治理、A0–A7 相位映射、文档更新触发规则
+  - `REBRAND.md` 品牌与上游耦合缺口清单
+- **文档分区**：上游工程档案迁入 `docs/upstream/`，`docs/` 归 ATNAS 自有
+- **脚本**（`atnas/scripts/`）：`setup-wsl.sh`、`run-engine-gate.sh`、`summarize-gate.sh`
+- **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写
+
+### 已验证
+
+- `cargo fmt --all -- --check` → rc=0
+- `cargo test --workspace --all-targets --no-fail-fast` → **1518 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
+- `npm run check` → `svelte-check found 0 errors and 0 warnings`
+- `npx vitest run` → **49 files / 397 tests passed**
+
+### 已知问题（**发布阻断**）
+
+- 自动更新源仍指向上游 `nasty-project/nasty`（`engine/nasty-system/src/update.rs:37-39`）
+- 遥测仍上报到上游 `nasty-telemetry.nasty-project.workers.dev`（`engine/nasty-engine/src/telemetry.rs:11`）
+- 安装器 flake 引用与二进制缓存仍指向上游
+- 代码内品牌标识符（crate 名、`services.nasty`、`#nasty`、`/var/lib/nasty`、`nasty_session` cookie、localStorage 键、nftables 表名、logo 资源）未改名
+
+详见 [atnas/REBRAND.md](atnas/REBRAND.md)。
+
+### 已识别但未修复的安全问题
+
+| 编号 | 严重度 | 摘要 |
+|---|---|---|
+| R1 | 高 | `system.ssh.add_key` 缺 root 等价门 —— scoped Admin token 可写入 `/root/.ssh/authorized_keys` |
+| R1b | 高 | 授予 root 访问的操作，审计只留一个字段，无法取证 |
+| R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） |
+
+详见 [atnas/RISK-REGISTER.md](atnas/RISK-REGISTER.md)。
+
+### 未执行
+
+- 7 个 `checks.x86_64-linux.*` NixOS VM 测试（WSL 内尚未安装 nix；`/dev/kvm` 已确认可用）
+- 全部硬件验证：bcachefs 真盘操作、SATA 热插拔、IOMMU 分组、vfio-pci 直通、SR-IOV
+- 浏览器 E2E（基线本身不存在 Playwright）
+
+---
+
+## 基线
+
+`897e3a78` — Merge pull request #1102 from doctatortot/fix/serde-json-rustsec-2026-0649（2026-12-07）。
+此前的历史见 [docs/upstream/CHANGELOG-NASty.md](docs/upstream/CHANGELOG-NASty.md)。

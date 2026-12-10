@@ -1,0 +1,70 @@
+[package]
+name = "nasty-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+nasty-common = { path = "../nasty-common" }
+nasty-storage = { path = "../nasty-storage" }
+nasty-sharing = { path = "../nasty-sharing" }
+nasty-snapshot = { path = "../nasty-snapshot" }
+nasty-system = { path = "../nasty-system" }
+nasty-vm = { path = "../nasty-vm" }
+nasty-apps = { path = "../nasty-apps" }
+nasty-backup = { path = "../nasty-backup" }
+tokio.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+argon2.workspace = true
+rand.workspace = true
+base64.workspace = true
+thiserror.workspace = true
+portable-pty.workspace = true
+# `io` adds futures-style AsyncRead/Write helpers (futures_util::io::copy),
+# used to bridge a tokio file into async_zip's futures-io entry writer.
+futures-util = { workspace = true, features = ["io"] }
+schemars.workspace = true
+reqwest.workspace = true
+sha2 = "0.11"
+subtle = "2"
+bollard = "0.21"
+# `compat` exposes `.compat()` to adapt a tokio AsyncRead to futures-io for
+# async_zip's entry writer (see guestshare.rs).
+tokio-util = { workspace = true, features = ["io", "compat"] }
+openidconnect = { version = "4", default-features = false, features = ["accept-rfc3339-timestamps", "accept-string-booleans"] }
+http = "1"
+# Vendored Swagger UI assets, embedded into the binary at compile time
+# (see vendor/swagger-ui/). include_dir is pure Rust — no -sys deps and
+# nothing for the Nix derivation to learn about.
+include_dir = "0.7"
+url = "2"
+libc.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+# WebAuthn third login backend (issue #289). 0.5 is the current
+# stable line; `prf` feature is intentionally NOT enabled here —
+# that's reserved for issue #17 (volume unlock via hmac-secret),
+# which is a separate user flow with different storage shape.
+webauthn-rs = "0.5"
+# Streaming ZIP for guest folder shares (#474). Async-native so a folder is
+# zipped straight into the HTTP response without buffering the archive in
+# RAM. `deflate` is pure Rust (flate2 → miniz_oxide); we intentionally do
+# NOT enable the optional bzip2/zstd/xz backends, which pull -sys crates the
+# Nix derivation would need to learn about.
+async_zip = { version = "0.0.19", default-features = false, features = ["tokio", "deflate"] }
+
+[dev-dependencies]
+# `test-util` enables tokio::time::pause/start_paused for fs_lock's
+# wait-with-timeout tests. The `tokio = { features = ["full"] }`
+# workspace dep doesn't include test-util.
+tokio = { workspace = true, features = ["test-util"] }
+# Temp dirs for guestshare's path-canonicalization + state-store tests
+# (same version nasty-common's tests already use). Test-only; not in the
+# binary closure, so no Nix derivation impact.
+tempfile = "3"

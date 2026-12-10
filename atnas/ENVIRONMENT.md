@@ -1,0 +1,138 @@
+# ATNAS 构建环境
+
+> 本文件记录 **实测** 的构建环境，不是建议清单。每一条都有执行记录。
+> 判定原则：写"已验证"的必须能复现；没跑过的写"未验证"。
+
+---
+
+## 1. 结论：用 WSL2，不用 VMware（至少现在）
+
+| 层级 | 需要什么 | WSL2 | VMware | 物理机 |
+|---|---|---|---|---|
+| **T1 引擎门禁**（fmt/clippy/1510 单测） | Rust 1.99.1 + cc + libssl + jq | ✅ **已跑通** | ✅ | ✅ |
+| **T2 NixOS VM 测试**（7 个 `checks`） | nix + `/dev/kvm` + 30–60 GB | ✅ **`/dev/kvm` 已确认存在** | ✅ | ✅ |
+| **T3 硬件验证**（IOMMU/vfio/SR-IOV/真实 SATA 热插拔） | 真实 PCIe 拓扑 + 真实背板 | ❌ | ❌ **VMware Workstation 无 PCI 直通** | ✅ **唯一可选** |
+
+**关键判断**：T2 能在 WSL2 里跑，因为 NixOS VM 测试启动的是 **QEMU 里的 NixOS 内核**，不依赖 WSL 内核是否支持 bcachefs。WSL2 的 `/dev/kvm` 已实测存在（见下），所以 `nix build .#checks.x86_64-linux.*` 这条路是通的。
+
+**VMware 的定位**（不是替代，是补充）：跑一个真实 NixOS appliance 手动点 WebUI（Playwright E2E 就位之前的真人验证）；通过虚拟机增删磁盘模拟 udev add/remove。它**做不到** T3 —— VMware Workstation 不提供 PCI 直通，只有 ESXi/vSphere 有。
+
+---
+
+## 2. 宿主与 WSL 实况（已核）
+
+| 项 | 值 |
+|---|---|
+| Windows | 10 Pro / build **26300** / DisplayVersion 26H2（`ProductName` 是 Win11 的已知遗留字段） |
+| CPU | 16 逻辑核 |
+| RAM | 31.8 GB |
+| 虚拟化 | `HypervisorPresent = True`；`HvHost` 服务 Running |
+| WSL | **已预装** 3.0.3.0，内核 6.18.54.1-microsoft-standard-WSL2，默认版本 2 |
+| 发行版 | **Ubuntu-24.04**（`wsl --install -d Ubuntu-24.04 --no-launch`，无 OOBE 交互） |
+
+WSL 内部：
+
+| 项 | 值 |
+|---|---|
+| 内核 | `6.18.54.1-microsoft-standard-WSL2` |
+| **bcachefs** | ❌ **不在 WSL 内核里**（`grep -c bcachefs /proc/filesystems` = **0**） |
+| **`/dev/kvm`** | ✅ **存在**（`crw-rw---- root:kvm 10,232`） |
+| CPU / RAM | 16 核 / 15 GB 可见 |
+| 磁盘 | 1007 GB，可用 955 GB |
+
+> 注意：WSL 内核没有 bcachefs **不影响** T2 —— 那些测试跑在自己的 QEMU 内核里。但**不要**指望在 WSL 里直接 `mount -t bcachefs`。
+
+---
+
+## 3. 已安装工具链（版本与上游 pin 精确对齐）
+
+| 工具 | 版本 | 对齐依据 |
+|---|---|---|
+| rustc | **1.99.1** (58cf8f9c3 2026-10-13) | `rust-toolchain.toml` `channel = "1.99.1"`；`ci.yml:26` |
+| cargo | **1.99.1** (5f94df478 2026-08-27) | 同上 |
+| node | **v22.24.0** | `ci.yml:54` `node-version: '22'` |
+| npm | 10.9.9 | — |
+| cc | 13.3.0 (Ubuntu 24.04) | — |
+| jq | **1.7** | 见第 4 节，**必需** |
+| bash / gawk / coreutils | 5.2.21 / 5.2.1 / 9.4 | 与 ubuntu-latest 同级 |
+
+---
+
+## 4. 踩过的坑：`jq` 缺失会让 2 个测试假失败
+
+**现象**：首次 `cargo test --workspace` → `nasty-system` lib **465 passed / 2 failed**：
+
+```
+update::tests::esp_preflight_refuses_only_when_missing_boot_files_do_not_fit
+update::tests::rollback_removes_only_candidate_esp_copies
+```
+
+**排查**：这两个测试执行从 `update.rs` 抽取的 bash 脚本。`bootspec_boot_files()` 用 **`jq`** 解析 `boot.json`（`update.rs:372-374`）：
+
+```bash
+bootspec_boot_files() {
+    jq -r '."org.nixos.bootspec.v1" | .kernel, .initrd' "$1/boot.json"
+}
+```
+
+WSL 的 Ubuntu 基础镜像**不含 jq**。`jq` 不存在时该函数静默返回空 → `check_esp_space` 的 `need_kib` 停在 1024（永不拒绝）、`remove_candidate_esp_copies` 的循环体为空（永不删除）→ 恰好产生上述 2 个失败。
+
+**证明链条**：
+1. 上游 CI 在 `897e3a78` 的 `Engine (fmt, clippy, test)` = **success**（18 个 check 全绿）→ 基线本身是绿的
+2. `apt-get install jq` 后**仅重跑这 2 个测试 → 均 ok**
+3. 全量重跑 → 0 failed
+
+**结论**：基线无缺陷；是环境缺 `jq`。**这 1 个包是 T1 门禁的硬依赖**，无它则得到假阳性失败。
+
+> 这个坑值得留在文档里：它是"测试依赖宿主机外部命令"的典型陷阱。同类风险见 `RISK-REGISTER.md` R8。
+
+---
+
+## 5. 一键重建
+
+```bash
+# Windows（PowerShell，普通权限即可：WSL 层已启用，只需装发行版）
+wsl --install -d Ubuntu-24.04 --no-launch
+
+# WSL 内（root）—— 脚本已随仓库版本化
+bash atnas/scripts/setup-wsl.sh     # build-essential/pkg-config/libssl-dev/curl/git/rustup 1.99.1/node 22
+apt-get install -y jq               # ← 关键，见第 4 节（脚本未含，请单独执行）
+```
+
+**仓库必须放在 Linux 文件系统内**（`~/atnas`），不要放 `/mnt/e`：
+
+```bash
+git -c core.autocrlf=false clone /mnt/e/atnas/atnas ~/atnas
+```
+
+`/mnt/*` 是 9p 挂载，`cargo target/` 与 `node_modules/` 在上面会慢一个数量级，且 mtime/权限语义与 ext4 不同，可能引入测试假失败。
+
+> 建议把 `apt-get install -y jq` 也并入 `setup-wsl.sh` —— 当前故意分开，是为了让"缺 jq 会假失败"这个事实在文档里保持可见。若后续并脚本，请保留第 4 节的记录。
+
+---
+
+## 6. 门禁执行记录（本环境）
+
+```bash
+cd ~/atnas/engine
+cargo fmt --all -- --check                     # rc=0
+cargo test --workspace --all-targets --no-fail-fast
+```
+
+结果见 `atnas/ACCEPTANCE-A0.5.md` 第 5 节的执行记录表。
+
+---
+
+## 7. 资源建议
+
+- WSL 默认已拿到 16 核 / 15 GB —— 足够 T1+T2。
+- 跑 `nix build .#checks.*` 时 Nix store 会吃 30–60 GB（7 个 VM 测试的闭包）。当前 955 GB 可用，充足。
+- **同时**开 VMware（16 GB）会与 WSL 争内存。建议 `.wslconfig` 限制：
+
+```ini
+[wsl2]
+memory=12GB
+processors=8
+```
+
+- T2 首次执行需 `nix`（WSL 内装，multi-user 或 single-user 均可）。**尚未安装，未验证。**

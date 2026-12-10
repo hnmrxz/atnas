@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" role="img" aria-label="ATNAS">
+  <g fill="none" stroke="#6ea8fe" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 46 L30 18 L42 46" />
+    <path d="M23 37 L37 37" />
+  </g>
+  <g fill="#e6edf3" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-weight="600">
+    <text x="58" y="45" font-size="36" letter-spacing="3">ATNAS</text>
+  </g>
+</svg>
