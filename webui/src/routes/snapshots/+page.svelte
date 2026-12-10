@@ -15,12 +15,40 @@
 	 * restore runs, and not at all once the list is terminal.
 	 */
 	import { onDestroy, onMount } from 'svelte';
-	import { FolderOpen, History, RefreshCw, RotateCcw, Undo2 } from '@lucide/svelte';
+	import { Eye, FolderOpen, History, Pencil, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Undo2 } from '@lucide/svelte';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { confirmDangerous } from '$lib/confirm-dangerous.svelte';
+	import { withToast, error as toastError, errorMessage, success as toastSuccess } from '$lib/toast.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { formatBytes, formatDate, formatDateTime } from '$lib/format';
 	import { canMutatePage } from '$lib/permissions';
+	import {
+		MAX_DELETIONS_PER_RUN,
+		applyBody,
+		applyConfirmMessage,
+		applyNeedsAttention,
+		applySummary,
+		confirmationExpected,
+		deferredCount,
+		deletionsInOneRun,
+		draftBody,
+		draftError,
+		draftFromPolicy,
+		draftMatchesPolicy,
+		emptyDraft,
+		entryReasons,
+		entryWhen,
+		keyBody,
+		lastApplyText,
+		planCounts,
+		policyKey,
+		ruleSummary,
+		sortedPolicies,
+		type ApplyReport,
+		type PolicyDraft,
+		type RetentionPlan,
+		type SnapshotPolicy
+	} from '$lib/snapshot-policy';
 	import {
 		RESTORE_POLL_MS,
 		entryDetail,
@@ -45,6 +73,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import PathPicker from '$lib/components/PathPicker.svelte';
@@ -80,6 +109,23 @@
 	let scoped = $state(false);
 	let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
+	// ── retention policies ──
+	// The plan the operator is shown and the plan `apply` executes are the same
+	// object, because both come from `snapshot_policy.preview` for a *saved*
+	// policy. The editor never previews an unsaved draft.
+	let policies = $state<SnapshotPolicy[]>([]);
+	let policiesLoaded = $state(false);
+	let policiesLoading = $state(false);
+	let policyError = $state<string | null>(null);
+	/** The policy being edited, or null when the editor is creating one. */
+	let editingPolicy = $state<SnapshotPolicy | null>(null);
+	let policyDraft = $state<PolicyDraft | null>(null);
+	let savingPolicy = $state(false);
+	/** Key (`filesystem/subvolume`) of the policy whose call is in flight. */
+	let busyPolicy = $state<string | null>(null);
+	let plan = $state<RetentionPlan | null>(null);
+	let planPolicy = $state<SnapshotPolicy | null>(null);
+
 	const rows = $derived(listing ? flattenEntries(listing.entries, listing.path) : []);
 	const trail = $derived(listing ? trailForListing(listing) : []);
 	const canMutate = $derived(canMutatePage(role, 'snapshots', scoped));
@@ -90,6 +136,16 @@
 		canMutate && selected !== null && destinationPath.length > 0 && !submitting
 	);
 	const orderedJobs = $derived(sortedRestores(jobs));
+	const orderedPolicies = $derived(sortedPolicies(policies));
+	const policyDraftProblemKey = $derived(policyDraft ? draftError(policyDraft) : null);
+	const policyDraftProblem = $derived(policyDraftProblemKey ? i18n.t(policyDraftProblemKey) : null);
+	const policyDraftDirty = $derived(
+		policyDraft !== null && editingPolicy !== null && !draftMatchesPolicy(policyDraft, editingPolicy)
+	);
+	const planCountsView = $derived(plan ? planCounts(plan) : null);
+	const planEntries = $derived(plan ? plan.delete.length : 0);
+	const planOneRun = $derived(plan ? deletionsInOneRun(plan) : 0);
+	const planDeferred = $derived(plan ? deferredCount(plan) : 0);
 
 	async function loadFilesystems() {
 		try {
@@ -111,7 +167,7 @@
 		listing = null;
 		selected = null;
 		snapshots = [];
-		await loadSnapshots();
+		await Promise.all([loadSnapshots(), loadPolicies()]);
 	}
 
 	async function loadSnapshots() {
@@ -239,6 +295,142 @@
 		schedulePoll();
 	}
 
+	// ── retention policy actions ──
+
+	async function loadPolicies() {
+		if (!filesystem) {
+			policies = [];
+			policiesLoaded = true;
+			return;
+		}
+		policiesLoading = true;
+		try {
+			policies = await client.call<SnapshotPolicy[]>('snapshot_policy.get', { filesystem });
+			policyError = null;
+		} catch (error) {
+			// Keep the previous rows: a transient failure must not look like
+			// "this filesystem has no policies".
+			policyError = errorMessage(error);
+		} finally {
+			policiesLoading = false;
+			policiesLoaded = true;
+		}
+	}
+
+	function openNewPolicy() {
+		editingPolicy = null;
+		policyDraft = emptyDraft(filesystem, '');
+	}
+
+	function openPolicyEditor(policy: SnapshotPolicy) {
+		editingPolicy = policy;
+		policyDraft = draftFromPolicy(policy);
+	}
+
+	function closePolicyEditor() {
+		policyDraft = null;
+		editingPolicy = null;
+	}
+
+	async function savePolicy() {
+		if (!canMutate || !policyDraft || policyDraftProblemKey) return;
+		savingPolicy = true;
+		try {
+			await client.call<SnapshotPolicy>('snapshot_policy.set', draftBody(policyDraft));
+			toastSuccess(i18n.t('snapshots.policy.savedToast'));
+			closePolicyEditor();
+			await loadPolicies();
+		} catch (error) {
+			toastError(errorMessage(error));
+		} finally {
+			savingPolicy = false;
+		}
+	}
+
+	async function deletePolicy(policy: SnapshotPolicy) {
+		if (!canMutate) return;
+		const confirmed = await confirmDangerous(
+			i18n.t('snapshots.policy.deleteConfirmTitle'),
+			i18n.t('snapshots.policy.deleteConfirmMessage'),
+			policy.subvolume,
+			{ confirmLabel: i18n.t('snapshots.policy.delete') }
+		);
+		if (!confirmed) return;
+		busyPolicy = policyKey(policy);
+		try {
+			await client.call('snapshot_policy.delete', keyBody(policy));
+			toastSuccess(i18n.t('snapshots.policy.deletedToast'));
+			if (planPolicy && policyKey(planPolicy) === policyKey(policy)) {
+				plan = null;
+				planPolicy = null;
+			}
+			await loadPolicies();
+		} catch (error) {
+			toastError(errorMessage(error));
+		} finally {
+			busyPolicy = null;
+		}
+	}
+
+	/** Read-only: the engine computes the plan and touches nothing. */
+	async function previewPolicy(policy: SnapshotPolicy) {
+		busyPolicy = policyKey(policy);
+		try {
+			plan = await client.call<RetentionPlan>('snapshot_policy.preview', keyBody(policy));
+			planPolicy = policy;
+		} catch (error) {
+			toastError(
+				i18n.t('snapshots.policy.previewFailed', { error: errorMessage(error) })
+			);
+		} finally {
+			busyPolicy = null;
+		}
+	}
+
+	/**
+	 * Apply. The confirmation comes *after* a fresh preview, so the number the
+	 * dialog names is the number this run will delete — never a stale plan and
+	 * never a count the engine would cap differently.
+	 */
+	async function applyPolicy(policy: SnapshotPolicy) {
+		if (!canMutate) return;
+		busyPolicy = policyKey(policy);
+		try {
+			const current = await client.call<RetentionPlan>('snapshot_policy.preview', keyBody(policy));
+			plan = current;
+			planPolicy = policy;
+			if (current.delete.length === 0) {
+				toastSuccess(i18n.t('snapshots.policy.deleteEmpty'));
+				return;
+			}
+			const confirmed = await confirmDangerous(
+				i18n.t('snapshots.policy.applyConfirmTitle'),
+				applyConfirmMessage(current, t),
+				confirmationExpected(policy),
+				{ confirmLabel: i18n.t('snapshots.policy.apply') }
+			);
+			if (!confirmed) return;
+			const report = await client.call<ApplyReport>('snapshot_policy.apply', applyBody(policy));
+			if (applyNeedsAttention(report)) {
+				toastError(applySummary(report, t));
+			} else {
+				toastSuccess(applySummary(report, t));
+			}
+			await Promise.all([loadPolicies(), loadSnapshots(), loadJobs()]);
+			// Keep the open plan honest: show what is left, not what was there
+			// before the run.
+			if (planPolicy) {
+				plan = await client.call<RetentionPlan>('snapshot_policy.preview', keyBody(policy));
+			}
+		} catch (error) {
+			toastError(
+				i18n.t('snapshots.policy.applyFailedToast', { error: errorMessage(error) })
+			);
+		} finally {
+			busyPolicy = null;
+		}
+	}
+
 	onMount(async () => {
 		await Promise.all([
 			loadFilesystems(),
@@ -255,6 +447,9 @@
 		]);
 		await loadJobs();
 		schedulePoll();
+		// Policies load with the first filesystem; doing it here too covers the
+		// no-filesystem case, so the section never claims "loading" forever.
+		await loadPolicies();
 	});
 
 	onDestroy(stopPolling);
@@ -341,6 +536,120 @@
 					</div>
 				{/if}
 			</div>
+		</CardContent>
+	</Card>
+
+	<Card>
+		<CardContent class="space-y-4 pt-6" aria-busy={policiesLoading}>
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+				<div>
+					<h2 class="flex items-center gap-2 text-lg font-semibold">
+						<ShieldCheck class="h-5 w-5" aria-hidden="true" />
+						{i18n.t('snapshots.policy.title')}
+					</h2>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('snapshots.policy.subtitle')}</p>
+				</div>
+				<div class="flex shrink-0 flex-wrap items-center gap-2">
+					{#if policiesLoading}
+						<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
+						<span class="sr-only">{i18n.t('snapshots.policy.loading')}</span>
+					{/if}
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={!filesystem || policiesLoading}
+						onclick={() => void loadPolicies()}
+					>
+						<RefreshCw class="h-4 w-4" aria-hidden="true" />
+						{i18n.t('snapshots.policy.refresh')}
+					</Button>
+					<Button size="sm" disabled={!canMutate || !filesystem} onclick={openNewPolicy}>
+						<Plus class="h-4 w-4" aria-hidden="true" />
+						{i18n.t('snapshots.policy.newPolicy')}
+					</Button>
+				</div>
+			</div>
+
+			{#if policyError}
+				<p class="text-sm text-muted-foreground" role="alert">
+					{i18n.t('snapshots.policy.loadError', { error: policyError ?? '' })}
+				</p>
+			{/if}
+
+			{#if role && !canMutate}
+				<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.denied')}</p>
+			{/if}
+
+			{#if !filesystem}
+				<p class="text-xs text-muted-foreground">{i18n.t('snapshots.pickFilesystemHint')}</p>
+			{:else if !policiesLoaded}
+				<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.loading')}</p>
+			{:else if orderedPolicies.length === 0}
+				<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.empty')}</p>
+			{:else}
+				<ul class="space-y-3">
+					{#each orderedPolicies as policy (policyKey(policy))}
+						<li class="rounded-md border border-border p-3">
+							<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+								<div class="min-w-0 space-y-1">
+									<div class="truncate font-mono text-sm" title={policyKey(policy)}>
+										{policyKey(policy)}
+									</div>
+									<div class="text-xs text-muted-foreground">{ruleSummary(policy, t)}</div>
+									<div class="text-xs text-muted-foreground">
+										{lastApplyText(policy, t, dateText)}
+									</div>
+								</div>
+								<div class="flex shrink-0 flex-wrap items-center gap-2">
+									<Badge variant={policy.enabled ? 'default' : 'outline'}>
+										{i18n.t(policy.enabled ? 'snapshots.policy.enabled' : 'snapshots.policy.paused')}
+									</Badge>
+									{#if canMutate}
+										<Button
+											size="sm"
+											variant="outline"
+											disabled={busyPolicy === policyKey(policy)}
+											onclick={() => void previewPolicy(policy)}
+										>
+											<Eye class="h-4 w-4" aria-hidden="true" />
+											{i18n.t('snapshots.policy.preview')}
+										</Button>
+										<Button
+											size="sm"
+											variant="secondary"
+											disabled={busyPolicy === policyKey(policy)}
+											onclick={() => void applyPolicy(policy)}
+										>
+											<ShieldCheck class="h-4 w-4" aria-hidden="true" />
+											{busyPolicy === policyKey(policy)
+												? i18n.t('snapshots.policy.applying')
+												: i18n.t('snapshots.policy.apply')}
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											disabled={busyPolicy === policyKey(policy)}
+											onclick={() => openPolicyEditor(policy)}
+										>
+											<Pencil class="h-4 w-4" aria-hidden="true" />
+											{i18n.t('snapshots.policy.edit')}
+										</Button>
+										<Button
+											size="sm"
+											variant="destructive"
+											disabled={busyPolicy === policyKey(policy)}
+											onclick={() => void deletePolicy(policy)}
+										>
+											<Trash2 class="h-4 w-4" aria-hidden="true" />
+											{i18n.t('snapshots.policy.delete')}
+										</Button>
+									{/if}
+								</div>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</CardContent>
 	</Card>
 
@@ -554,6 +863,260 @@
 			{/if}
 		</CardContent>
 	</Card>
+
+	<Dialog.Root
+		open={policyDraft !== null}
+		onOpenChange={(open) => {
+			if (!open) closePolicyEditor();
+		}}
+	>
+		<Dialog.Content class="flex max-h-[88dvh] w-[94vw] max-w-lg flex-col gap-0 bg-card p-0">
+			<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
+				<Dialog.Title class="text-sm">
+					{editingPolicy
+						? i18n.t('snapshots.policy.editTitle', { name: policyKey(editingPolicy) })
+						: i18n.t('snapshots.policy.createTitle')}
+				</Dialog.Title>
+			</Dialog.Header>
+			{#if policyDraft}
+				<div class="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+					<div class="space-y-2">
+						<Label for="policy-filesystem">{i18n.t('snapshots.policy.filesystemLabel')}</Label>
+						<Input
+							id="policy-filesystem"
+							bind:value={policyDraft.filesystem}
+							placeholder={i18n.t('snapshots.policy.filesystemPlaceholder')}
+							autocomplete="off"
+							spellcheck="false"
+							class="font-mono"
+							disabled={!canMutate || savingPolicy || editingPolicy !== null}
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="policy-subvolume">{i18n.t('snapshots.policy.subvolumeLabel')}</Label>
+						<Input
+							id="policy-subvolume"
+							bind:value={policyDraft.subvolume}
+							placeholder={i18n.t('snapshots.policy.subvolumePlaceholder')}
+							autocomplete="off"
+							spellcheck="false"
+							class="font-mono"
+							disabled={!canMutate || savingPolicy || editingPolicy !== null}
+						/>
+					</div>
+					<div class="grid grid-cols-2 gap-3">
+						<div class="space-y-2">
+							<Label for="policy-keep-last">{i18n.t('snapshots.policy.keepLastLabel')}</Label>
+							<Input
+								id="policy-keep-last"
+								type="number"
+								min="0"
+								max="1000"
+								bind:value={policyDraft.keepLast}
+								disabled={!canMutate || savingPolicy}
+							/>
+						</div>
+						<div class="space-y-2">
+							<Label for="policy-keep-daily">{i18n.t('snapshots.policy.keepDailyLabel')}</Label>
+							<Input
+								id="policy-keep-daily"
+								type="number"
+								min="0"
+								max="1000"
+								bind:value={policyDraft.keepDaily}
+								disabled={!canMutate || savingPolicy}
+							/>
+						</div>
+						<div class="space-y-2">
+							<Label for="policy-keep-weekly">{i18n.t('snapshots.policy.keepWeeklyLabel')}</Label>
+							<Input
+								id="policy-keep-weekly"
+								type="number"
+								min="0"
+								max="1000"
+								bind:value={policyDraft.keepWeekly}
+								disabled={!canMutate || savingPolicy}
+							/>
+						</div>
+						<div class="space-y-2">
+							<Label for="policy-keep-monthly">{i18n.t('snapshots.policy.keepMonthlyLabel')}</Label>
+							<Input
+								id="policy-keep-monthly"
+								type="number"
+								min="0"
+								max="1000"
+								bind:value={policyDraft.keepMonthly}
+								disabled={!canMutate || savingPolicy}
+							/>
+						</div>
+					</div>
+					<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.keepLastHint')}</p>
+					<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.bucketHint')}</p>
+
+					<div class="space-y-2">
+						<span class="text-sm font-medium">{i18n.t('snapshots.policy.enabledLabel')}</span>
+						<div class="flex flex-wrap items-center gap-2">
+							<Button
+								size="sm"
+								variant={policyDraft.enabled ? 'default' : 'outline'}
+								disabled={!canMutate || savingPolicy}
+								onclick={() => {
+									if (policyDraft) policyDraft.enabled = true;
+								}}
+							>
+								{i18n.t('snapshots.policy.enabled')}
+							</Button>
+							<Button
+								size="sm"
+								variant={policyDraft.enabled ? 'outline' : 'default'}
+								disabled={!canMutate || savingPolicy}
+								onclick={() => {
+									if (policyDraft) policyDraft.enabled = false;
+								}}
+							>
+								{i18n.t('snapshots.policy.paused')}
+							</Button>
+						</div>
+						<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.enabledHint')}</p>
+					</div>
+
+					{#if policyDraftDirty}
+						<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.dirtyHint')}</p>
+					{/if}
+					{#if policyDraftProblem}
+						<p class="text-sm text-destructive" role="alert">{policyDraftProblem}</p>
+					{/if}
+				</div>
+			{/if}
+			<Dialog.Footer class="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+				<Button variant="ghost" disabled={savingPolicy} onclick={closePolicyEditor}>
+					{i18n.t('snapshots.policy.cancel')}
+				</Button>
+				<Button
+					disabled={!canMutate || savingPolicy || !!policyDraftProblemKey}
+					onclick={() => void savePolicy()}
+				>
+					{savingPolicy
+						? i18n.t('snapshots.policy.saving')
+						: i18n.t(editingPolicy ? 'snapshots.policy.save' : 'snapshots.policy.create')}
+				</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
+
+	<Dialog.Root
+		open={plan !== null}
+		onOpenChange={(open) => {
+			if (!open) {
+				plan = null;
+				planPolicy = null;
+			}
+		}}
+	>
+		<Dialog.Content class="flex max-h-[88dvh] w-[94vw] max-w-2xl flex-col gap-0 bg-card p-0">
+			<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
+				<Dialog.Title class="text-sm">
+					{i18n.t('snapshots.policy.previewTitle')}
+				</Dialog.Title>
+			</Dialog.Header>
+			{#if plan && planCountsView}
+				<div class="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+					<div class="flex flex-wrap items-center gap-2 text-xs">
+						<span class="font-mono">{policyKey(plan)}</span>
+						<Badge variant={plan.enabled ? 'default' : 'outline'}>
+							{i18n.t(plan.enabled ? 'snapshots.policy.enabled' : 'snapshots.policy.paused')}
+						</Badge>
+						<span class="text-muted-foreground">
+							{i18n.t('snapshots.policy.previewSummary', {
+								keep: planCountsView.kept,
+								remove: planCountsView.delete,
+								unmanaged: planCountsView.unmanaged
+							})}
+						</span>
+					</div>
+
+					{#if plan.protected_newest}
+						<p class="text-xs text-muted-foreground">
+							{i18n.t('snapshots.policy.protectedNewest', { name: plan.protected_newest })}
+						</p>
+					{/if}
+
+					<div class="space-y-2">
+						<h3 class="text-sm font-medium">{i18n.t('snapshots.policy.keepHeading')}</h3>
+						<ul class="max-h-48 space-y-1 overflow-y-auto">
+							{#each plan.kept as entry (entry.name)}
+								<li class="flex flex-wrap items-baseline gap-2 text-xs">
+									<span class="truncate font-mono">{entry.name}</span>
+									<span class="text-muted-foreground">{entryWhen(entry, dateText)}</span>
+									<span class="text-muted-foreground">{entryReasons(entry, t)}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+
+					<div class="space-y-2">
+						<h3 class="text-sm font-medium">{i18n.t('snapshots.policy.deleteHeading')}</h3>
+						{#if plan.delete.length === 0}
+							<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.deleteEmpty')}</p>
+						{:else}
+							{#if planDeferred > 0}
+								<p class="text-xs text-muted-foreground">
+									{i18n.t('snapshots.policy.previewOneRun', {
+										count: planOneRun,
+										deferred: planDeferred,
+										limit: MAX_DELETIONS_PER_RUN
+									})}
+								</p>
+							{/if}
+							<ul class="max-h-56 space-y-1 overflow-y-auto">
+								{#each plan.delete as entry (entry.name)}
+									<li class="flex flex-wrap items-baseline gap-2 text-xs">
+										<span class="truncate font-mono">{entry.name}</span>
+										<span class="text-muted-foreground">{entryWhen(entry, dateText)}</span>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+
+					{#if plan.unmanaged.length > 0}
+						<div class="space-y-2">
+							<h3 class="text-sm font-medium">
+								{i18n.t('snapshots.policy.unmanagedHeading')}
+							</h3>
+							<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.unmanagedHint')}</p>
+							<ul class="max-h-32 space-y-1 overflow-y-auto">
+								{#each plan.unmanaged as name (name)}
+									<li class="truncate font-mono text-xs">{name}</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+				</div>
+			{/if}
+			<Dialog.Footer class="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+				<Button
+					variant="ghost"
+					onclick={() => {
+						plan = null;
+						planPolicy = null;
+					}}
+				>
+					{i18n.t('snapshots.policy.close')}
+				</Button>
+				<Button
+					variant="destructive"
+					disabled={!canMutate || !planPolicy || planEntries === 0}
+					onclick={() => {
+						if (planPolicy) void applyPolicy(planPolicy);
+					}}
+				>
+					<ShieldCheck class="h-4 w-4" aria-hidden="true" />
+					{i18n.t('snapshots.policy.apply')}
+				</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 
 	<PathPicker
 		open={pickerOpen}

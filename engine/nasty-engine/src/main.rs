@@ -23,6 +23,7 @@ mod boot_status;
 mod diagnostics;
 mod file_archive;
 mod file_boundary;
+mod file_permissions;
 mod file_search;
 mod file_trash;
 mod fs_dependents;
@@ -1124,6 +1125,13 @@ async fn main() -> anyhow::Result<()> {
             post(upload_vm_image_handler).layer(DefaultBodyLimit::max(upload_body_limit())),
         )
         .route("/api/files/browse", get(files_browse_handler))
+        .route("/api/files/stat", get(files_stat_handler))
+        .route("/api/files/chmod", post(files_chmod_handler))
+        .route("/api/files/chown", post(files_chown_handler))
+        .route(
+            "/api/files/permissions/preview",
+            post(files_permissions_preview_handler),
+        )
         .route("/api/user/files/roots", get(user_files::roots_handler))
         .route("/api/user/files/browse", get(user_files::browse_handler))
         .route(
@@ -3559,6 +3567,657 @@ async fn files_rename_handler(
         )
             .into_response(),
     }
+}
+
+// ── File permissions ────────────────────────────────────────────────
+
+/// A permission request's resolved target and the facts the refusal rules need.
+///
+/// `path` is `<canonical parent>/<leaf>`: the parent went through the same
+/// `safe_path_for_request` gate (and audit) as every other file mutation, while
+/// the leaf is deliberately *not* canonicalized so a symlink stays visible.
+struct PermissionTarget {
+    path: std::path::PathBuf,
+    metadata: std::fs::Metadata,
+    facts: file_permissions::TargetFacts,
+    /// Live subvolume roots, or `None` when the list could not be read. A
+    /// recursive change refuses on `None` rather than guessing where they are.
+    subvolumes: Option<Vec<String>>,
+    /// The target resolved to `/fs` itself (the request was empty).
+    at_files_root: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct ChmodRequest {
+    /// Canonical `/fs`-relative path.
+    path: String,
+    /// The structured mode. Chosen over an octal string because every
+    /// structured value maps to exactly one mode: no `644`/`0644`/`00644`
+    /// ambiguity, no out-of-range digits, and each refusal rule can point at
+    /// the exact bit class that caused it.
+    mode: file_permissions::ModeSpec,
+    /// Off by default. Only an explicit `true` walks a directory tree.
+    #[serde(default)]
+    recursive: bool,
+    /// The separate explicit flag setuid/setgid on a *file* requires. It is
+    /// never inferred from the mode: a setuid binary is a privilege-escalation
+    /// foot-gun, so creating one through a mode editor has to be deliberate.
+    #[serde(default)]
+    allow_special: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct ChownRequest {
+    path: String,
+    /// Numeric ids only. The UI resolves and shows names, but a name lookup
+    /// would let NSS answer differently for the same numeric id.
+    #[serde(default)]
+    uid: Option<u32>,
+    #[serde(default)]
+    gid: Option<u32>,
+    #[serde(default)]
+    recursive: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct PermissionsPreviewRequest {
+    path: String,
+    #[serde(default)]
+    recursive: bool,
+    /// When present the preview applies the chmod refusal rules too, so the
+    /// dialog can disable Save (and say why) before the operator confirms.
+    #[serde(default)]
+    mode: Option<file_permissions::ModeSpec>,
+    #[serde(default)]
+    allow_special: bool,
+}
+
+/// Resolve a permission request's target and the facts the refusal rules need.
+///
+/// The leaf is resolved *without following it*: the parent is canonicalized
+/// (which enforces `/fs` and the session's scope through the same
+/// `safe_path_for_request` every other file mutation uses) and the leaf name is
+/// appended back on. Canonicalizing the whole path would resolve a symlink to
+/// its target, so the dialog would show — and this endpoint would change — the
+/// target's mode instead of refusing the link. The leaf is opened
+/// `O_NOFOLLOW` afterwards, so a swap after this check still cannot redirect
+/// the change.
+async fn resolve_permission_target(
+    requested: &str,
+    authenticated: &AuthenticatedRequest,
+    state: &AppState,
+    endpoint: &str,
+) -> Result<PermissionTarget, axum::response::Response> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scope_error = |status: StatusCode| {
+        let code = if authenticated.session.owner.is_some() {
+            "owner_scoped"
+        } else if status == StatusCode::FORBIDDEN {
+            "outside_filesystem"
+        } else {
+            "not_found"
+        };
+        permission_error(
+            status,
+            code,
+            if status == StatusCode::FORBIDDEN {
+                "Invalid path"
+            } else {
+                "File not found"
+            },
+        )
+    };
+
+    let clean = requested.replace('\\', "/");
+    let trimmed = clean.trim_start_matches('/').trim_end_matches('/');
+    let (at_files_root, path) = if trimmed.is_empty() {
+        // `/fs` itself: nothing to pin a parent against, but it is a real
+        // directory the stat endpoint may describe. Mutations refuse it below.
+        (
+            true,
+            safe_path_for_request(requested, authenticated, endpoint).map_err(scope_error)?,
+        )
+    } else {
+        let Some((parent_request, leaf)) = trimmed.rsplit_once('/') else {
+            // A bare name is a filesystem root; changing one belongs to the
+            // Subvolumes page, and its parent is `/fs` (unpinnable).
+            return Err(permission_error(
+                StatusCode::FORBIDDEN,
+                "storage_root",
+                "Path must include a filesystem and an entry",
+            ));
+        };
+        if leaf.is_empty() || leaf == "." || leaf == ".." || leaf.contains('/') {
+            return Err(permission_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_path",
+                "Invalid name",
+            ));
+        }
+        let parent =
+            safe_path_for_request(parent_request, authenticated, endpoint).map_err(scope_error)?;
+        let path = parent.join(leaf);
+        if !path.starts_with(FILES_ROOT) {
+            return Err(permission_error(
+                StatusCode::FORBIDDEN,
+                "outside_filesystem",
+                "Invalid path",
+            ));
+        }
+        (false, path)
+    };
+
+    let metadata = match tokio::fs::symlink_metadata(&path).await {
+        Ok(metadata) => metadata,
+        Err(_) => {
+            return Err(permission_error(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "File not found",
+            ));
+        }
+    };
+    let (is_storage_root, subvolumes) = match state.subvolumes.list_all(None, None).await {
+        Ok(subvolume_list) => {
+            let paths: Vec<String> = subvolume_list.into_iter().map(|s| s.path).collect();
+            (is_storage_root(&path, &paths), Some(paths))
+        }
+        Err(e) => {
+            // Same fence as `is_storage_root_live`: an unreadable subvolume
+            // list makes the path look like a root, so nothing that could be a
+            // subvolume is changed on a guess.
+            warn!(
+                "Refusing file permission operation on {}: cannot list subvolumes: {e}",
+                path.display()
+            );
+            (true, None)
+        }
+    };
+    let facts = file_permissions::TargetFacts {
+        is_dir: metadata.is_dir(),
+        is_symlink: metadata.file_type().is_symlink(),
+        mode: metadata.permissions().mode() & file_permissions::MODE_MASK,
+        is_storage_root,
+        inside_block_subvolume: is_inside_block_subvolume(&path),
+        in_trash: file_trash::is_trash_path(std::path::Path::new(FILES_ROOT), &path),
+        in_engine_state: file_permissions::is_engine_state_path(&path),
+    };
+    Ok(PermissionTarget {
+        path,
+        metadata,
+        facts,
+        subvolumes,
+        at_files_root,
+    })
+}
+
+fn permission_error(status: StatusCode, code: &str, message: &str) -> axum::response::Response {
+    (
+        status,
+        Json(serde_json::json!({ "error": message, "code": code })),
+    )
+        .into_response()
+}
+
+/// Turn a refusal into the HTTP answer. `code` is the contract the WebUI
+/// translates; the (English) `error` is for logs and API consumers.
+fn permission_refusal(refusal: file_permissions::Refusal) -> axum::response::Response {
+    let status = match refusal {
+        file_permissions::Refusal::ChownNeedsId
+        | file_permissions::Refusal::RecursiveNotDirectory
+        | file_permissions::Refusal::UnsupportedType
+        | file_permissions::Refusal::TooLarge => StatusCode::BAD_REQUEST,
+        _ => StatusCode::FORBIDDEN,
+    };
+    permission_error(status, refusal.code(), refusal.message())
+}
+
+fn permission_failure(error: file_permissions::PermError) -> axum::response::Response {
+    match error {
+        file_permissions::PermError::Refusal(refusal) => permission_refusal(refusal),
+        file_permissions::PermError::Io(error) => permission_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            &error.to_string(),
+        ),
+    }
+}
+
+/// Run one synchronous chmod/chown pass off the async reactor: a recursive
+/// change is thousands of syscalls and must not stall every other request.
+async fn run_blocking_permission<T>(
+    work: impl FnOnce() -> Result<T, file_permissions::PermError> + Send + 'static,
+) -> Result<T, axum::response::Response>
+where
+    T: Send + 'static,
+{
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => result.map_err(permission_failure),
+        Err(error) => Err(permission_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            &format!("permission task failed: {error}"),
+        )),
+    }
+}
+
+fn mode_symbolic(metadata: &std::fs::Metadata, mode: u32) -> String {
+    let kind = if metadata.file_type().is_symlink() {
+        file_permissions::EntryKind::Symlink
+    } else if metadata.is_dir() {
+        file_permissions::EntryKind::Directory
+    } else {
+        file_permissions::EntryKind::File
+    };
+    file_permissions::format_symbolic(mode, kind)
+}
+
+/// Inspect one file or directory. GET /api/files/stat?path=first/report.txt
+///
+/// Read-only and available to every management role: the Files page uses it to
+/// fill the permissions dialog and to decide which controls the signed-in
+/// session may actually use (`can_chmod` / `can_chown` / the denial codes).
+async fn files_stat_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    use std::os::unix::fs::MetadataExt;
+
+    let authenticated =
+        match validate_bearer(&headers, &state.auth, EndpointAccess::Read, "files.stat").await {
+            Ok(authenticated) => authenticated,
+            Err(e) => return e.into_response(),
+        };
+    let req_path = params.get("path").map(String::as_str).unwrap_or("");
+    let target =
+        match resolve_permission_target(req_path, &authenticated, &state, "files.stat").await {
+            Ok(target) => target,
+            Err(response) => return response,
+        };
+
+    let uid = target.metadata.uid();
+    let gid = target.metadata.gid();
+    let (owner, group) = tokio::join!(
+        file_permissions::resolve_name(file_permissions::IdKind::User, uid),
+        file_permissions::resolve_name(file_permissions::IdKind::Group, gid),
+    );
+    let role_can_chmod = matches!(
+        authenticated.session.role,
+        auth::Role::Admin | auth::Role::Operator
+    );
+    // Changing ownership is root-equivalent (it can grant access), so it
+    // follows `apps.volume.chown`: an unscoped Admin session only. A
+    // filesystem- or owner-scoped credential cannot prove the right ids.
+    let role_can_chown = authenticated.session.role == auth::Role::Admin
+        && authenticated.session.filesystem.is_none()
+        && authenticated.session.owner.is_none();
+    let chmod_denied = if target.at_files_root {
+        Some("storage_root")
+    } else if authenticated.session.owner.is_some() {
+        Some("owner_scoped")
+    } else if !role_can_chmod {
+        Some("role")
+    } else {
+        file_permissions::chmod_denial(&target.facts).map(file_permissions::Refusal::code)
+    };
+    let chown_denied = if authenticated.session.owner.is_some() {
+        Some("owner_scoped")
+    } else if !role_can_chown {
+        Some("admin_required")
+    } else {
+        file_permissions::chown_denial(&target.facts).map(file_permissions::Refusal::code)
+    };
+    let can_chmod = chmod_denied.is_none();
+    let can_chown = chown_denied.is_none();
+    let recursive_capable = target.facts.is_dir && !target.facts.is_symlink;
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "path": files_display_path(&target.path),
+            "mode": file_permissions::format_octal(target.facts.mode),
+            "symbolic": mode_symbolic(&target.metadata, target.facts.mode),
+            "uid": uid,
+            "gid": gid,
+            "owner": owner,
+            "group": group,
+            "nlink": target.metadata.nlink(),
+            "size": target.metadata.len(),
+            "mtime": target.metadata.mtime(),
+            "is_dir": target.facts.is_dir,
+            "is_symlink": target.facts.is_symlink,
+            "can_chmod": can_chmod,
+            "can_chown": can_chown,
+            "chmod_denied": chmod_denied,
+            "chown_denied": chown_denied,
+            "can_chmod_recursive": can_chmod && recursive_capable,
+            "can_chown_recursive": can_chown && recursive_capable,
+        })),
+    )
+        .into_response()
+}
+
+/// Change a mode. POST /api/files/chmod {path, mode, recursive?, allow_special?}
+async fn files_chmod_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ChmodRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.chmod",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+    let target =
+        match resolve_permission_target(&req.path, &authenticated, &state, "files.chmod").await {
+            Ok(target) => target,
+            Err(response) => return response,
+        };
+    if target.at_files_root {
+        return permission_refusal(file_permissions::Refusal::StorageRoot);
+    }
+
+    let mode = req.mode.to_mode();
+    if let Err(refusal) =
+        file_permissions::check_chmod(&target.facts, mode, req.recursive, req.allow_special)
+    {
+        return permission_refusal(refusal);
+    }
+
+    let (changed, failed, skipped, failures) = if req.recursive {
+        let Some(subvolumes) = target.subvolumes.clone() else {
+            return permission_refusal(file_permissions::Refusal::SubvolumesUnavailable);
+        };
+        let validation_path = target.path.clone();
+        let tree = match run_blocking_permission(move || {
+            file_permissions::inspect_tree(
+                &validation_path,
+                file_permissions::WalkLimits::default(),
+                &subvolumes,
+            )
+        })
+        .await
+        {
+            Ok(tree) => tree,
+            Err(response) => return response,
+        };
+        if let Err(refusal) = file_permissions::check_chmod_tree(&tree, mode, req.allow_special) {
+            return permission_refusal(refusal);
+        }
+        let path = target.path.clone();
+        let report = match run_blocking_permission(move || {
+            file_permissions::chmod_recursive(&path, mode, file_permissions::WalkLimits::default())
+        })
+        .await
+        {
+            Ok(report) => report,
+            Err(response) => return response,
+        };
+        (
+            report.changed,
+            report.failed,
+            report.skipped_symlinks,
+            report.failures,
+        )
+    } else {
+        let path = target.path.clone();
+        match run_blocking_permission(move || file_permissions::chmod_one(&path, mode)).await {
+            Ok(()) => (1, 0, 0, Vec::new()),
+            Err(response) => return response,
+        }
+    };
+
+    auth::audit(
+        "files.chmod",
+        &authenticated.session.username,
+        &authenticated.client_ip,
+        &format!(
+            "path={} mode={} recursive={} allow_special={} changed={changed} failed={failed} skipped={skipped}",
+            target.path.display(),
+            file_permissions::format_octal(mode),
+            req.recursive,
+            req.allow_special
+        ),
+    );
+    let _ = state.events.send("files".to_string());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "ok": true,
+            "mode": file_permissions::format_octal(mode),
+            "symbolic": mode_symbolic(&target.metadata, mode),
+            "recursive": req.recursive,
+            "changed": changed,
+            "failed": failed,
+            "skipped_symlinks": skipped,
+            "errors": failures,
+        })),
+    )
+        .into_response()
+}
+
+/// Change owner and/or group. POST /api/files/chown {path, uid?, gid?, recursive?}
+///
+/// Root-equivalent: an unscoped Admin session, the same gate as
+/// `apps.volume.chown`. Ownership decides who may read the data, so an
+/// Operator whose file writes are otherwise allowed must not reassign it, and
+/// a filesystem- or owner-scoped credential is refused outright.
+async fn files_chown_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ChownRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::RootEquivalent,
+        "files.chown",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+    if req.uid.is_none() && req.gid.is_none() {
+        return permission_refusal(file_permissions::Refusal::ChownNeedsId);
+    }
+    let target =
+        match resolve_permission_target(&req.path, &authenticated, &state, "files.chown").await {
+            Ok(target) => target,
+            Err(response) => return response,
+        };
+    if target.at_files_root {
+        return permission_refusal(file_permissions::Refusal::StorageRoot);
+    }
+    if let Err(refusal) = file_permissions::check_chown(&target.facts, req.recursive) {
+        return permission_refusal(refusal);
+    }
+
+    let (changed, failed, skipped, failures) = if req.recursive {
+        let Some(subvolumes) = target.subvolumes.clone() else {
+            return permission_refusal(file_permissions::Refusal::SubvolumesUnavailable);
+        };
+        let validation_path = target.path.clone();
+        let tree = match run_blocking_permission(move || {
+            file_permissions::inspect_tree(
+                &validation_path,
+                file_permissions::WalkLimits::default(),
+                &subvolumes,
+            )
+        })
+        .await
+        {
+            Ok(tree) => tree,
+            Err(response) => return response,
+        };
+        if let Err(refusal) = file_permissions::check_chown_tree(&tree) {
+            return permission_refusal(refusal);
+        }
+        let path = target.path.clone();
+        let (uid, gid) = (req.uid, req.gid);
+        let report = match run_blocking_permission(move || {
+            file_permissions::chown_recursive(
+                &path,
+                uid,
+                gid,
+                file_permissions::WalkLimits::default(),
+            )
+        })
+        .await
+        {
+            Ok(report) => report,
+            Err(response) => return response,
+        };
+        (
+            report.changed,
+            report.failed,
+            report.skipped_symlinks,
+            report.failures,
+        )
+    } else {
+        let path = target.path.clone();
+        let (uid, gid) = (req.uid, req.gid);
+        match run_blocking_permission(move || file_permissions::chown_one(&path, uid, gid)).await {
+            Ok(()) => (1, 0, 0, Vec::new()),
+            Err(response) => return response,
+        }
+    };
+
+    auth::audit(
+        "files.chown",
+        &authenticated.session.username,
+        &authenticated.client_ip,
+        &format!(
+            "path={} uid={:?} gid={:?} recursive={} changed={changed} failed={failed} skipped={skipped}",
+            target.path.display(),
+            req.uid,
+            req.gid,
+            req.recursive
+        ),
+    );
+    let _ = state.events.send("files".to_string());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "ok": true,
+            "uid": req.uid,
+            "gid": req.gid,
+            "recursive": req.recursive,
+            "changed": changed,
+            "failed": failed,
+            "skipped_symlinks": skipped,
+            "errors": failures,
+        })),
+    )
+        .into_response()
+}
+
+/// Count what a recursive change would touch, and pre-check the refusal rules.
+/// POST /api/files/permissions/preview {path, recursive, mode?, allow_special?}
+///
+/// A preview is a read: it changes nothing, so every management role may ask.
+/// The recursive flag is reported back so the caller can tell "one entry" from
+/// "a tree" even when the count happens to be 1.
+async fn files_permissions_preview_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PermissionsPreviewRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Read,
+        "files.permissions.preview",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+    let target = match resolve_permission_target(
+        &req.path,
+        &authenticated,
+        &state,
+        "files.permissions.preview",
+    )
+    .await
+    {
+        Ok(target) => target,
+        Err(response) => return response,
+    };
+
+    let mut affected: u64 = 1;
+    let mut skipped_symlinks: u64 = 0;
+    let mut refused = if target.at_files_root {
+        Some(file_permissions::Refusal::StorageRoot.code())
+    } else {
+        file_permissions::chmod_denial(&target.facts).map(file_permissions::Refusal::code)
+    };
+    if refused.is_none() && req.recursive {
+        if !target.facts.is_dir {
+            refused = Some(file_permissions::Refusal::RecursiveNotDirectory.code());
+        } else if let Some(subvolumes) = target.subvolumes.clone() {
+            let path = target.path.clone();
+            let tree = match run_blocking_permission(move || {
+                file_permissions::inspect_tree(
+                    &path,
+                    file_permissions::WalkLimits::default(),
+                    &subvolumes,
+                )
+            })
+            .await
+            {
+                Ok(tree) => tree,
+                Err(response) => return response,
+            };
+            affected = tree.entries;
+            skipped_symlinks = tree.skipped_symlinks;
+            if tree.too_large {
+                refused = Some(file_permissions::Refusal::TooLarge.code());
+            } else if tree.subvolume_roots > 0 {
+                refused = Some(file_permissions::Refusal::SubvolumeInside.code());
+            } else if let Some(mode) = req.mode {
+                let mode = mode.to_mode();
+                if let Err(refusal) =
+                    file_permissions::check_chmod(&target.facts, mode, true, req.allow_special)
+                {
+                    refused = Some(refusal.code());
+                } else if let Err(refusal) =
+                    file_permissions::check_chmod_tree(&tree, mode, req.allow_special)
+                {
+                    refused = Some(refusal.code());
+                }
+            }
+        } else {
+            refused = Some(file_permissions::Refusal::SubvolumesUnavailable.code());
+        }
+    } else if let Some(mode) = req.mode
+        && let Err(refusal) =
+            file_permissions::check_chmod(&target.facts, mode.to_mode(), false, req.allow_special)
+    {
+        refused = Some(refusal.code());
+    }
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "path": files_display_path(&target.path),
+            "recursive": req.recursive,
+            "affected": affected,
+            "skipped_symlinks": skipped_symlinks,
+            "refused": refused.is_some(),
+            "code": refused,
+        })),
+    )
+        .into_response()
 }
 
 // ── Batch rename ────────────────────────────────────────────────────

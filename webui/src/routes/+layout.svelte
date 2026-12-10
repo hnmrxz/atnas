@@ -1,6 +1,7 @@
 <script lang="ts">
 	import MaintenanceReboot from '$lib/components/MaintenanceReboot.svelte';
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
+	import TaskCenter from '$lib/components/TaskCenter.svelte';
 	import { onMount, setContext, tick as nextTick } from 'svelte';
 	import { page } from '$app/state';
 	import { getClient, resetClient } from '$lib/client';
@@ -24,7 +25,14 @@
 	import LauncherSidebarNav from '$lib/components/LauncherSidebarNav.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthResult } from '$lib/rpc';
-	import type { BackupProfile, BootStatus, BootPhase, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
+	import type { BackupJob, BackupProfile, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
+	import type { DownloadJob } from '$lib/downloads';
+	import type { SnapshotRestoreJob } from '$lib/snapshot-files';
+	import {
+		buildTaskCenter,
+		type SourceState,
+		type TaskCenterSources
+	} from '$lib/task-center';
 	import favicon from '$lib/assets/favicon.svg';
 	import logoLight from '$lib/assets/atnas.svg';
 	import logoDark from '$lib/assets/atnas-white.svg';
@@ -751,6 +759,137 @@
 		if (connected) refreshSystemStatus();
 	});
 
+	// ── Global task centre (top-bar panel) ──
+	//
+	// One place for "what is the machine doing right now", the way DSM's top-bar
+	// task centre works. Every row comes from an RPC the WebUI already calls for
+	// the page that owns that kind of work, so the panel cannot invent a number
+	// and cannot disagree with the page it links to:
+	//
+	//   system.operations.list            scrubs, evacuations/removals, reconcile,
+	//                                     copygc, in-flight file copies + last
+	//                                     scrub outcome (→ /operations)
+	//   backup.jobs.list                  init / run / check / restore jobs
+	//                                     (→ /backups); backup.profile.list only
+	//                                     names the profile
+	//   snapshot_files.restore.status     one call per mounted filesystem from
+	//                                     fs.list (→ /snapshots)
+	//   downloads.list                    queued / running / finished downloads
+	//                                     (→ /downloads)
+	//
+	// The aggregation itself is pure and unit-tested in `$lib/task-center.ts`;
+	// this block is only fetching. `alerts.list` does not exist (the engine has
+	// `system.alerts`, which is *active* occurrences the sidebar band already
+	// shows), so alerts are deliberately not part of these rows.
+	let taskSources = $state<TaskCenterSources>({});
+	let taskLoading = $state(false);
+	// Non-reactive: a poll already in flight is simply skipped, and bumping
+	// `taskRequest` (logout) invalidates whatever it eventually returns.
+	let taskFetching = false;
+	let taskRequest = 0;
+	const TASK_CENTER_RESTORE_FS_LIMIT = 8;
+
+	const taskCenter = $derived(buildTaskCenter(taskSources));
+
+	/**
+	 * One source, one slot. A rejecting call lands in its own `error` and every
+	 * other source keeps its rows, which is the whole point: a source an older
+	 * engine does not implement, or one that is briefly refused, must not blank
+	 * the panel.
+	 */
+	async function fetchTaskSource<T>(
+		call: () => Promise<T[]>
+	): Promise<SourceState<T>> {
+		try {
+			return { data: await call(), error: null };
+		} catch (error) {
+			return { data: null, error: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	/**
+	 * Snapshot restores live behind a per-filesystem RPC, so the source is
+	 * "fs.list then one status call per mounted filesystem". One filesystem
+	 * failing is not the source failing: the rest still contribute, and the
+	 * source is only marked degraded when some of them failed.
+	 */
+	async function fetchTaskRestores(): Promise<SourceState<SnapshotRestoreJob>> {
+		try {
+			const filesystems = await getClient().call<Filesystem[]>('fs.list');
+			const mounted = filesystems
+				.filter((filesystem) => filesystem.mounted)
+				.slice(0, TASK_CENTER_RESTORE_FS_LIMIT);
+			const results = await Promise.allSettled(
+				mounted.map((filesystem) =>
+					getClient().call<SnapshotRestoreJob[]>('snapshot_files.restore.status', {
+						filesystem: filesystem.name
+					})
+				)
+			);
+			const jobs: SnapshotRestoreJob[] = [];
+			let refused = 0;
+			for (const result of results) {
+				if (result.status === 'fulfilled') jobs.push(...result.value);
+				else refused++;
+			}
+			return {
+				data: jobs,
+				error: refused > 0 ? `${refused}/${mounted.length} filesystems refused` : null
+			};
+		} catch (error) {
+			return { data: null, error: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	/**
+	 * Refresh every task-centre source.
+	 *
+	 * Polling: the panel does NOT own a timer. It rides the shell's existing 20 s
+	 * `system.status` interval (see `onMount`) plus one refresh when it is opened,
+	 * and skips while the tab is hidden — the same guards `refreshSystemStatus`
+	 * uses. That keeps the badge honest without a second fast poller.
+	 */
+	async function refreshTaskCenter(): Promise<void> {
+		if (!connected || !isManagementRole(authInfo?.role) || document.hidden) return;
+		if (taskFetching) return;
+		taskFetching = true;
+		const request = ++taskRequest;
+		taskLoading = true;
+		const client = getClient();
+		try {
+			const [operations, backups, profiles, downloads, restores] = await Promise.all([
+				fetchTaskSource<Operation>(() =>
+					client.call<Operation[]>('system.operations.list')
+				),
+				fetchTaskSource<BackupJob>(() => client.call<BackupJob[]>('backup.jobs.list', {})),
+				fetchTaskSource<BackupProfile>(() =>
+					client.call<BackupProfile[]>('backup.profile.list')
+				),
+				fetchTaskSource<DownloadJob>(() => client.call<DownloadJob[]>('downloads.list')),
+				fetchTaskRestores()
+			]);
+			// A logout (or a newer round) invalidated this one: drop the result
+			// rather than repopulating a panel nobody is signed in to.
+			if (request !== taskRequest) return;
+			const backupProfileNames: Record<string, string> = {};
+			for (const profile of profiles.data ?? []) backupProfileNames[profile.id] = profile.name;
+			taskSources = {
+				operations,
+				backups,
+				downloads,
+				snapshots: restores,
+				backupProfileNames
+			};
+		} finally {
+			taskFetching = false;
+			if (request === taskRequest) taskLoading = false;
+		}
+	}
+
+	$effect(() => {
+		if (connected) void refreshTaskCenter();
+	});
+
 	// Recover any pending rollback the server is tracking — covers the
 	// "user changed mgmt-iface IP and reconnected on the new address"
 	// case, where the original session that initiated the change has
@@ -848,7 +987,12 @@
 		document.addEventListener('visibilitychange', handleReleaseUpdateVisibility);
 		const tick = setInterval(() => { now = new Date(); }, 1000);
 		const rebootPoll = setInterval(checkRebootRequired, 30_000);
-		const statusPoll = setInterval(refreshSystemStatus, 20_000);
+		const statusPoll = setInterval(() => {
+			refreshSystemStatus();
+			// Same cadence, no second poller: the task centre's badge has to be
+			// truthful without the panel being open, so it rides this interval.
+			void refreshTaskCenter();
+		}, 20_000);
 		const authPoll = setInterval(checkAuth, 60_000);
 		const sshPoll = setInterval(checkSshStatus, 30_000);
 		const backupPoll = setInterval(checkConfigBackup, 30_000);
@@ -1062,6 +1206,11 @@
 		releaseRequestState = 'idle';
 		systemStatus = null;
 		statusExpanded = false;
+		// Task-centre data is session data; drop it and invalidate any fetch that
+		// is still in flight so it cannot repopulate the panel after logout.
+		taskRequest++;
+		taskSources = {};
+		taskLoading = false;
 		sshPasswordAuth = false;
 		configBackupMissing = false;
 		showPasswordChange = false;
@@ -1729,6 +1878,21 @@
 						<Search size={14} />
 						<kbd class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground/70 lg:inline">Ctrl K</kbd>
 					</Button>
+
+					<!--
+						Global task centre: everything running and everything that
+						recently finished, one click away from wherever the operator is.
+						It renders its own trigger and popover, and is mounted only once
+						the engine session is live — an empty "nothing running" panel on a
+						disconnected shell would be a lie, not information.
+					-->
+					{#if connected}
+						<TaskCenter
+							model={taskCenter}
+							loading={taskLoading}
+							onRefresh={() => void refreshTaskCenter()}
+						/>
+					{/if}
 
 					<!-- Help menu -->
 					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'help')}>

@@ -13,6 +13,7 @@
 //! | `scrub` | `{"filesystem": "tank"}` | `FilesystemService::scrub_start` | Admin |
 //! | `backup_profile` | `{"profile_id": "<id>"}` | `BackupService::start_run_backup` | Operator (unscoped) |
 //! | `snapshot` | `{"filesystem", "subvolume", "prefix"?}` | `SnapshotService::create` | Operator |
+//! | `snapshot_policy` | `{"filesystem", "subvolume"?}` | `snapshot_policy::apply_scheduled` | Operator |
 //!
 //! There is deliberately **no** `command` / `shell` / `exec` action and no
 //! free-form `params` passthrough. A task scheduler that runs arbitrary strings
@@ -351,6 +352,9 @@ pub(crate) enum Action {
     BackupProfile,
     /// `SnapshotService::create` (read-only snapshot) — Operator.
     Snapshot,
+    /// `snapshot_policy::apply_scheduled` (retention: deletes snapshots outside
+    /// the policy's window) — Operator, same class as `snapshot.delete`.
+    SnapshotPolicy,
 }
 
 impl Action {
@@ -362,8 +366,9 @@ impl Action {
             "scrub" => Ok(Self::Scrub),
             "backup_profile" => Ok(Self::BackupProfile),
             "snapshot" => Ok(Self::Snapshot),
+            "snapshot_policy" => Ok(Self::SnapshotPolicy),
             other => Err(format!(
-                "unknown scheduler action {other:?}: the action must be one of scrub, backup_profile, snapshot"
+                "unknown scheduler action {other:?}: the action must be one of scrub, backup_profile, snapshot, snapshot_policy"
             )),
         }
     }
@@ -373,6 +378,7 @@ impl Action {
             Self::Scrub => "scrub",
             Self::BackupProfile => "backup_profile",
             Self::Snapshot => "snapshot",
+            Self::SnapshotPolicy => "snapshot_policy",
         }
     }
 
@@ -384,6 +390,11 @@ impl Action {
 
     /// Actions that must not be started by a filesystem- or owner-scoped token,
     /// mirroring `backup.run`'s own ``requires an unscoped session`` rule.
+    ///
+    /// `snapshot_policy` is deliberately **not** here: the retention surface is
+    /// filesystem-scoped (like `snapshot.delete`), and a scheduled task's own
+    /// management is already unscoped-only, so nothing is gained by narrowing
+    /// the action itself.
     pub(crate) fn requires_unscoped_session(self) -> bool {
         matches!(self, Self::BackupProfile)
     }
@@ -393,6 +404,18 @@ impl Action {
             Self::Scrub => &["filesystem"],
             Self::BackupProfile => &["profile_id"],
             Self::Snapshot => &["filesystem", "subvolume", "prefix"],
+            // `subvolume` omitted means "every enabled policy on the filesystem",
+            // which is the single nightly task an operator actually wants.
+            Self::SnapshotPolicy => &["filesystem", "subvolume"],
+        }
+    }
+
+    /// Keys that are present-or-absent rather than required.
+    fn optional_keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Scrub | Self::BackupProfile => &[],
+            Self::Snapshot => &["prefix"],
+            Self::SnapshotPolicy => &["subvolume"],
         }
     }
 
@@ -413,18 +436,32 @@ impl Action {
             }
         }
         for key in self.allowed_keys() {
-            if *key == "prefix" {
+            if self.optional_keys().contains(key) {
                 continue;
             }
             require_string_param(map, key)?;
         }
-        if self == Self::Snapshot
-            && let Some(prefix) = map.get("prefix")
-        {
+        if let Some(prefix) = map.get("prefix") {
+            // `prefix` is only a `Snapshot` key, and unknown keys were refused
+            // above, so reaching this with a prefix means the action is Snapshot.
             let prefix = prefix
                 .as_str()
                 .ok_or_else(|| "parameter \"prefix\" must be a string".to_string())?;
             validate_snapshot_prefix(prefix)?;
+        }
+        // An optional `subvolume` must still be a string when present, and must
+        // name a real subvolume shape: it becomes the selector of a destructive
+        // run, so a typo has to fail at creation rather than silently match
+        // nothing every night.
+        if let Some(subvolume) = map.get("subvolume") {
+            let subvolume = subvolume
+                .as_str()
+                .ok_or_else(|| "parameter \"subvolume\" must be a string".to_string())?;
+            let trimmed = subvolume.trim();
+            if !trimmed.is_empty() {
+                nasty_storage::subvolume::validate_subvolume_name(trimmed)
+                    .map_err(|error| format!("invalid subvolume {subvolume:?}: {error}"))?;
+            }
         }
         Ok(())
     }
@@ -826,6 +863,28 @@ impl SchedulerExecutor {
                     "snapshot {} created on {filesystem}/{subvolume}",
                     snapshot.name
                 ))
+            }
+            Action::SnapshotPolicy => {
+                let filesystem = string_param(params, "filesystem");
+                let subvolume = params
+                    .get("subvolume")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty());
+                // A snapshot service built from the shared subvolume handle, the
+                // same construction `Action::Snapshot` uses.
+                let engine = nasty_snapshot::SnapshotService::new(self.subvolumes.clone());
+                let summary = super::snapshot_policy::apply_scheduled(
+                    &engine,
+                    filesystem,
+                    subvolume,
+                    "scheduler",
+                    "local",
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+                let _ = self.events.send("snapshot".to_string());
+                Ok(summary)
             }
         }
     }
@@ -1655,6 +1714,11 @@ mod tests {
             Action::BackupProfile
         );
         assert_eq!(Action::parse("snapshot").unwrap(), Action::Snapshot);
+        assert_eq!(
+            Action::parse("snapshot_policy").unwrap(),
+            Action::SnapshotPolicy
+        );
+        assert_eq!(Action::SnapshotPolicy.id(), "snapshot_policy");
         for arbitrary in [
             "rm -rf /",
             "shell",
@@ -1755,6 +1819,50 @@ mod tests {
         // Non-object params (a bare string, an array) are refused everywhere.
         assert!(scrub.validate_params(&json!("tank")).is_err());
         assert!(snapshot.validate_params(&json!(["tank", "data"])).is_err());
+
+        // Snapshot retention: `subvolume` is optional (omit it to apply every
+        // enabled policy on the filesystem), `filesystem` is not, and a bad
+        // selector is refused at creation instead of silently matching nothing.
+        let retention = Action::SnapshotPolicy;
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank"}))
+                .is_ok()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank", "subvolume": "data"}))
+                .is_ok()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank", "subvolume": "  "}))
+                .is_ok()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"subvolume": "data"}))
+                .is_err()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank", "subvolume": "../etc"}))
+                .is_err()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank", "subvolume": 7}))
+                .is_err()
+        );
+        assert!(
+            retention
+                .validate_params(&json!({"filesystem": "tank", "keep_last": 7}))
+                .is_err()
+        );
+        // The retention action never needs Admin and never needs an unscoped
+        // session beyond the scheduler's own rule.
+        assert!(!retention.requires_admin());
+        assert!(!retention.requires_unscoped_session());
     }
 
     #[test]

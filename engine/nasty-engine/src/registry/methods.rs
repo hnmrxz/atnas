@@ -13,6 +13,10 @@ use crate::router::downloads::DownloadJob;
 use crate::router::snapshot_files::{
     SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
 };
+use crate::router::snapshot_policy::{
+    ApplyParams, ApplyReport, GetPolicyParams, PolicyKeyParams, RetentionPlan, SetPolicyParams,
+    SnapshotPolicy,
+};
 use crate::router::{CreateVmDiskRequest, VmDiskCandidate};
 use crate::subvolume_dependents::SubvolumeDependents;
 use nasty_apps::{
@@ -1068,6 +1072,54 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Any,
                     params: MethodParams::AdHoc(ad_hoc_one("filesystem", "Filesystem name.")),
                     result: Some(gen_schema::<Vec<nasty_common::jobs::Job>>(generator)),
+                },
+            ],
+        ),
+        // ── Snapshot retention ───────────────────────────────────────────
+        (
+            "Snapshot Retention Policies",
+            vec![
+                Method {
+                    name: "snapshot_policy.list",
+                    desc: "List the snapshot retention policies visible to this session (all of them, unless the credential is scoped to one filesystem). A policy keeps the last N snapshots of one subvolume plus optional daily / weekly / monthly buckets and is applied by `snapshot_policy.apply` or by a `snapshot_policy` scheduled task; nothing is deleted by listing.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<Vec<SnapshotPolicy>>(generator)),
+                },
+                Method {
+                    name: "snapshot_policy.get",
+                    desc: "The retention policies matching an optional `filesystem` and/or `subvolume` filter. Returns a list in both cases, so one loader serves both spellings. A filesystem-scoped credential may only ask about its own filesystem; an owner-scoped credential is refused.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<GetPolicyParams>(generator)),
+                    result: Some(gen_schema::<Vec<SnapshotPolicy>>(generator)),
+                },
+                Method {
+                    name: "snapshot_policy.set",
+                    desc: "Set or replace the retention policy for one `(filesystem, subvolume)` pair: `keep_last` snapshots are kept unconditionally, `keep_daily` / `keep_weekly` / `keep_monthly` additionally keep the newest snapshot of each of that many most recent periods that contain snapshots. The kept set is the union. A rule that would keep nothing (`keep_last: 0` and no bucket) is refused. Setting a policy deletes nothing; `snapshot_policy.apply` does. A filesystem-scoped credential may only manage its own filesystem; an owner-scoped credential is refused.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<SetPolicyParams>(generator)),
+                    result: Some(gen_schema::<SnapshotPolicy>(generator)),
+                },
+                Method {
+                    name: "snapshot_policy.delete",
+                    desc: "Forget the retention policy for one `(filesystem, subvolume)` pair. Snapshots are untouched — only the rule is removed, so whatever it was keeping stops being managed.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<PolicyKeyParams>(generator)),
+                    result: None,
+                },
+                Method {
+                    name: "snapshot_policy.preview",
+                    desc: "Compute what the saved policy would keep and what it would delete, against the real snapshot list, **without deleting anything**. This is the explainable half of the feature: `kept` carries the reasons a snapshot survives (`newest`, `keep_last`, `keep_daily`, …), `delete` is the candidate list oldest-first, and `unmanaged` names the snapshots whose age could not be established (arbitrary names) which a policy never deletes. The plan is a pure function of the snapshot list, so `apply` uses exactly the plan `preview` returned.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<PolicyKeyParams>(generator)),
+                    result: Some(gen_schema::<RetentionPlan>(generator)),
+                },
+                Method {
+                    name: "snapshot_policy.apply",
+                    desc: "Run the saved retention policy now. Destructive: it deletes the snapshots the plan lists. `dry_run` defaults to TRUE — a call that omits it (or sends true) returns the plan and deletes nothing; only `\"dry_run\": false` removes snapshots. The newest snapshot of a subvolume is never deleted, at most 64 snapshots are deleted per run (the rest is reported as `deferred`), and every deletion is written to the audit log with the policy that caused it. Prefer `snapshot_policy.preview` first.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<ApplyParams>(generator)),
+                    result: Some(gen_schema::<ApplyReport>(generator)),
                 },
             ],
         ),
@@ -3529,7 +3581,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
             vec![
                 Method {
                     name: "scheduler.list",
-                    desc: "List every scheduled maintenance task with its validated schedule, closed action id, enabled flag, last run, persisted next run (Unix seconds, UTC) and last outcome. The action is one of `scrub`, `backup_profile` or `snapshot` — never a shell command. Requires an unscoped session.",
+                    desc: "List every scheduled maintenance task with its validated schedule, closed action id, enabled flag, last run, persisted next run (Unix seconds, UTC) and last outcome. The action is one of `scrub`, `backup_profile`, `snapshot` or `snapshot_policy` — never a shell command. Requires an unscoped session.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(serde_json::json!({
@@ -3539,7 +3591,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "scheduler.create",
-                    desc: "Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is one of `every <N>m|h|d`, `daily HH:MM` or `weekly <mon..sun> HH:MM` (UTC) — a full cron expression is refused. `action` is the closed set `scrub` (Admin), `backup_profile` or `snapshot` (Operator); any other action id is refused, so this endpoint cannot be turned into arbitrary command execution. `params` must contain exactly the keys that action documents (`filesystem` for scrub; `profile_id` for backup_profile; `filesystem` + `subvolume` + optional `prefix` for snapshot). The first run is scheduled one cadence from now. Requires an unscoped session.",
+                    desc: "Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is one of `every <N>m|h|d`, `daily HH:MM` or `weekly <mon..sun> HH:MM` (UTC) — a full cron expression is refused. `action` is the closed set `scrub` (Admin), `backup_profile`, `snapshot` or `snapshot_policy` (Operator); any other action id is refused, so this endpoint cannot be turned into arbitrary command execution. `params` must contain exactly the keys that action documents (`filesystem` for scrub; `profile_id` for backup_profile; `filesystem` + `subvolume` + optional `prefix` for snapshot; `filesystem` + optional `subvolume` for snapshot_policy, where omitting `subvolume` applies every enabled retention policy on that filesystem). The first run is scheduled one cadence from now. Requires an unscoped session.",
                     role: MethodRole::Operator,
                     params: MethodParams::AdHoc(serde_json::json!({
                         "type": "object",
@@ -3547,7 +3599,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                         "properties": {
                             "name": {"type": "string", "description": "Operator-facing task name (≤ 100 characters)."},
                             "schedule": {"type": "string", "description": "\"every <N>m\", \"every <N>h\", \"every <N>d\", \"daily HH:MM\" or \"weekly <dow> HH:MM\", UTC."},
-                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"], "description": "Closed action id; arbitrary strings are refused."},
+                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot", "snapshot_policy"], "description": "Closed action id; arbitrary strings are refused."},
                             "params": {"type": "object", "description": "Action parameters; unknown keys are rejected."},
                             "enabled": {"type": "boolean", "default": true, "description": "Whether the poller may run it (default true)."}
                         }
@@ -3565,7 +3617,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                             "id": {"type": "string", "description": "Scheduled task identifier."},
                             "name": {"type": "string"},
                             "schedule": {"type": "string"},
-                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"]},
+                            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot", "snapshot_policy"]},
                             "params": {"type": "object"},
                             "enabled": {"type": "boolean"}
                         }
@@ -3646,7 +3698,7 @@ fn scheduler_task_schema() -> Value {
             "id": {"type": "string"},
             "name": {"type": "string"},
             "schedule": {"type": "string", "description": "Validated schedule string (UTC)."},
-            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot"]},
+            "action": {"type": "string", "enum": ["scrub", "backup_profile", "snapshot", "snapshot_policy"]},
             "params": {"type": "object"},
             "enabled": {"type": "boolean"},
             "created_at": {"type": "integer"},

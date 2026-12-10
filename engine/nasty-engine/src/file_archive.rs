@@ -1097,7 +1097,17 @@ mod tests {
             }
             zip.write_entry_whole(builder, data).await.unwrap();
         }
-        zip.close().await.unwrap();
+        // `close` returns the writer wrapped in a futures-io `Compat`, so the file is
+        // released when that value drops. The previous version dropped it and moved on;
+        // under parallel test load `extract_zip` could reopen the path before the writes
+        // had landed and the test failed with "unable to locate the end of central
+        // directory record" - a flake that reads like a bug in the extractor rather than
+        // a missing fsync in a test helper. Closing first and fsyncing through a fresh
+        // handle makes the helper's contract "the file is on disk when this returns".
+        drop(zip.close().await.unwrap());
+        if let Ok(handle) = tokio::fs::File::open(path).await {
+            let _ = handle.sync_all().await;
+        }
     }
 
     fn declared(name: &str) -> DeclaredEntry {

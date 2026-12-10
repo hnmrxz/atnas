@@ -23,6 +23,7 @@ mod snapshot;
 // `pub(crate)` so `registry::methods` can derive the params/result schemas from
 // the same structs the arm deserializes (as `downloads` already does).
 pub(crate) mod snapshot_files;
+pub(crate) mod snapshot_policy;
 mod subvolume;
 mod system;
 mod vm;
@@ -226,6 +227,14 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "scheduler.update"
                 | "scheduler.delete"
                 | "scheduler.run"
+                // Snapshot retention deletes snapshots — the same data-loss
+                // class as `snapshot.delete`, which is Operator, and confined to
+                // the session's own filesystem by the arm. `snapshot_policy.set`
+                // and `.delete` only edit a rule; nothing is deleted until an
+                // `apply` (or a scheduled run) asks for it explicitly.
+                | "snapshot_policy.set"
+                | "snapshot_policy.delete"
+                | "snapshot_policy.apply"
                 // VM disk-image import. Operator already has
                 // `vm.create` etc.; without import they can't
                 // populate the disk to boot from.
@@ -424,6 +433,12 @@ fn is_read_only(method: &str) -> bool {
                 // heuristics. The mutation methods in the same domain
                 // (`scheduler.create|update|delete|run`) stay writes.
                 | "scheduler.runs"
+                // `snapshot_policy.preview` computes a plan and deletes nothing,
+                // but its name does not match the read suffixes. It must be a
+                // read: it is the method an operator is meant to call freely
+                // before deciding, and auditing/broadcasting it as a mutation
+                // would make the answer look like a change.
+                | "snapshot_policy.preview"
                 | "auth.oidc.config_status"
                 | "auth.webauthn.config"
                 | "auth.webauthn.list"
@@ -450,6 +465,9 @@ fn collection_for_method(method: &str) -> Option<&'static str> {
         m if m.starts_with("system.tailscale.") && !is_read_only(m) => Some("tailscale"),
         m if m.starts_with("alert.") && !is_read_only(m) => Some("alert"),
         m if m.starts_with("scheduler.") && !is_read_only(m) => Some("scheduler"),
+        // A retention run deletes snapshots, so the Snapshots page (and the
+        // scheduler page's snapshot views) must refresh.
+        m if m.starts_with("snapshot_policy.") && !is_read_only(m) => Some("snapshot"),
         _ => None,
     }
 }
@@ -829,6 +847,10 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         // than at the subvolume, and it is the only snapshot surface that reads
         // and writes ordinary files.
         "snapshot_files" => snapshot_files::try_route(req, state, session).await,
+        // Snapshot *retention*: "keep the last N, thin out the older ones". Its
+        // own domain because a policy is keyed on `(filesystem, subvolume)`,
+        // outlives any one snapshot, and deletes data on a schedule.
+        "snapshot_policy" => snapshot_policy::try_route(req, state, session).await,
         "share" => share::try_route(req, state, session).await,
         "guestshare" => guestshare::try_route(req, state, session).await,
         "smb" => smb::try_route(req, state, session).await,

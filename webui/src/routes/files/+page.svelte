@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen, ShieldCheck } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
@@ -51,6 +51,23 @@
 		formatSize,
 		type FileEntry
 	} from '$lib/files-view';
+	import {
+		PERM_WHOS,
+		PERM_WHATS,
+		formatOctal,
+		formatSymbolic,
+		idChanged,
+		modeEquals,
+		modeFromOctal,
+		modeToRequest,
+		parseId,
+		refusalKey,
+		toggleBit,
+		type EntryKind,
+		type ModeState,
+		type PermWhat,
+		type PermWho
+	} from '$lib/file-permissions';
 
 	// A row of the listing as this page renders it. `browse` rows have no path
 	// of their own (the current directory supplies it); a search hit carries the
@@ -1617,6 +1634,310 @@
 		await refreshListing();
 	}
 
+	// ── Permissions dialog ───────────────────────────────────────────────
+	// The engine decides what the session may do; this page renders the
+	// answer from /api/files/stat and posts the structured mode the chmod
+	// endpoint accepts. Every rule below (setuid on a file, sticky clearing,
+	// 0777 on a managed directory, protected paths) lives on the engine, so a
+	// refusal always arrives with a stable code this page translates.
+
+	interface PermissionStat {
+		path: string;
+		mode: string;
+		symbolic: string;
+		uid: number;
+		gid: number;
+		owner: string | null;
+		group: string | null;
+		nlink: number;
+		size: number;
+		mtime: number;
+		is_dir: boolean;
+		is_symlink: boolean;
+		can_chmod: boolean;
+		can_chown: boolean;
+		chmod_denied: string | null;
+		chown_denied: string | null;
+		can_chmod_recursive: boolean;
+		can_chown_recursive: boolean;
+	}
+
+	let permTarget: ListEntry | null = $state(null);
+	let permStat: PermissionStat | null = $state(null);
+	let permLoading = $state(false);
+	let permLoadError = $state('');
+	let permMode: ModeState | null = $state(null);
+	let permOriginal: ModeState | null = $state(null);
+	let permUid = $state('');
+	let permGid = $state('');
+	let permRecursive = $state(false);
+	let permCount: number | null = $state(null);
+	let permSkipped = $state(0);
+	let permPreviewCode = $state<string | null>(null);
+	let permPreviewBusy = $state(false);
+	let permSaving = $state(false);
+	let permError = $state('');
+	let permSeq = 0;
+	let permPreviewSeq = 0;
+	let permPreviewTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const permKind: EntryKind = $derived.by(() =>
+		permStat ? (permStat.is_symlink ? 'symlink' : permStat.is_dir ? 'dir' : 'file') : 'file'
+	);
+	const permOctal = $derived.by(() => (permMode ? formatOctal(permMode) : ''));
+	const permSymbolic = $derived.by(() => (permMode ? formatSymbolic(permMode, permKind) : ''));
+	const permTitle = $derived.by(() =>
+		permStat?.is_symlink
+			? i18n.t('files.perm.titleSymlink')
+			: permStat?.is_dir
+				? i18n.t('files.perm.titleFolder')
+				: i18n.t('files.perm.titleFile')
+	);
+	const permCanEditMode = $derived.by(() => permStat?.can_chmod === true);
+	const permCanEditOwner = $derived.by(() => permStat?.can_chown === true);
+	const permEditable = $derived.by(() => permCanEditMode || permCanEditOwner);
+	const permCanRecursive = $derived.by(
+		() =>
+			permStat !== null && (permStat.can_chmod_recursive || permStat.can_chown_recursive)
+	);
+	const permModeDirty = $derived.by(
+		() => permCanEditMode && permMode !== null && permOriginal !== null && !modeEquals(permMode, permOriginal)
+	);
+	const permUidValid = $derived.by(() => permUid.trim() === '' || parseId(permUid) !== null);
+	const permGidValid = $derived.by(() => permGid.trim() === '' || parseId(permGid) !== null);
+	const permIdsValid = $derived.by(() => permUidValid && permGidValid);
+	const permOwnerDirty = $derived.by(() => {
+		if (!permCanEditOwner || permStat === null) return false;
+		return (
+			(permUid.trim() !== '' && idChanged(permStat.uid, permUid)) ||
+			(permGid.trim() !== '' && idChanged(permStat.gid, permGid))
+		);
+	});
+	const permDirty = $derived.by(() => permModeDirty || permOwnerDirty);
+	const permSaveDisabled = $derived.by(
+		() =>
+			!permDirty ||
+			permSaving ||
+			!permIdsValid ||
+			(permRecursive && (permPreviewBusy || permCount === null || permPreviewCode !== null))
+	);
+	const permDenials = $derived.by(() => {
+		if (!permStat) return [] as string[];
+		return [
+			...new Set([permStat.chmod_denied, permStat.chown_denied].filter((code): code is string => !!code))
+		];
+	});
+
+	function refusalText(code: string | null | undefined): string {
+		const key = refusalKey(code);
+		return key ? i18n.t(key) : i18n.t('files.perm.denied');
+	}
+
+	function bitAt(who: PermWho, what: PermWhat): boolean {
+		return permMode ? permMode[who][what] : false;
+	}
+
+	function resetPermissions() {
+		permSeq += 1;
+		permPreviewSeq += 1;
+		clearTimeout(permPreviewTimer);
+		permTarget = null;
+		permStat = null;
+		permLoading = false;
+		permLoadError = '';
+		permMode = null;
+		permOriginal = null;
+		permUid = '';
+		permGid = '';
+		permRecursive = false;
+		permCount = null;
+		permSkipped = 0;
+		permPreviewCode = null;
+		permPreviewBusy = false;
+		permSaving = false;
+		permError = '';
+	}
+
+	async function openPermissions(entry: ListEntry) {
+		resetPermissions();
+		const sequence = permSeq;
+		permTarget = entry;
+		permLoading = true;
+		try {
+			const res = await fetch(`/api/files/stat?path=${encodeURIComponent(entryPath(entry))}`);
+			const data = await res.json().catch(() => ({}));
+			if (sequence !== permSeq) return;
+			if (!res.ok) {
+				permLoadError = data.code ? refusalText(data.code) : i18n.t('files.perm.loadFailed');
+				return;
+			}
+			const parsed = modeFromOctal(typeof data.mode === 'string' ? data.mode : '');
+			const original = modeFromOctal(typeof data.mode === 'string' ? data.mode : '');
+			if (!parsed || !original) {
+				permLoadError = i18n.t('files.perm.loadFailed');
+				return;
+			}
+			permStat = data as PermissionStat;
+			permMode = parsed;
+			permOriginal = original;
+			permUid = String(data.uid ?? '');
+			permGid = String(data.gid ?? '');
+		} catch {
+			if (sequence === permSeq) permLoadError = i18n.t('files.perm.loadFailed');
+		} finally {
+			if (sequence === permSeq) permLoading = false;
+		}
+	}
+
+	function togglePermBit(who: PermWho, what: PermWhat) {
+		if (!permMode || !permCanEditMode) return;
+		permMode = toggleBit(permMode, who, what);
+	}
+
+	// Preview the recursive count while "apply to contents" is on. The count is
+	// what the operator confirms against, so it is refreshed (debounced) if the
+	// mode changes too: a mode-specific refusal must disable Save *before* the
+	// click, not after it.
+	$effect(() => {
+		const target = permTarget;
+		const mode = permMode;
+		const stat = permStat;
+		const recursive = permRecursive;
+		clearTimeout(permPreviewTimer);
+		if (!target || !mode || !stat || !recursive || !(stat.can_chmod || stat.can_chown)) {
+			permCount = null;
+			permSkipped = 0;
+			permPreviewCode = null;
+			permPreviewBusy = false;
+			return;
+		}
+		const sequence = ++permPreviewSeq;
+		permPreviewBusy = true;
+		permPreviewCode = null;
+		permPreviewTimer = setTimeout(() => {
+			void runPermissionsPreview(sequence, target, mode, stat);
+		}, 250);
+		return () => clearTimeout(permPreviewTimer);
+	});
+
+	async function runPermissionsPreview(
+		sequence: number,
+		target: ListEntry,
+		mode: ModeState,
+		stat: PermissionStat
+	) {
+		const body: Record<string, unknown> = {
+			path: entryPath(target),
+			recursive: true,
+			allow_special: !stat.is_dir && (mode.setuid || mode.setgid)
+		};
+		if (stat.can_chmod) body.mode = modeToRequest(mode);
+		try {
+			const res = await fetch('/api/files/permissions/preview', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+			const data = await res.json().catch(() => ({}));
+			if (sequence !== permPreviewSeq) return;
+			if (!res.ok) {
+				permCount = null;
+				permPreviewCode = typeof data.code === 'string' ? data.code : 'io_error';
+				return;
+			}
+			permCount = typeof data.affected === 'number' ? data.affected : null;
+			permSkipped = typeof data.skipped_symlinks === 'number' ? data.skipped_symlinks : 0;
+			permPreviewCode = data.refused
+				? typeof data.code === 'string'
+					? data.code
+					: 'generic'
+				: null;
+		} catch {
+			if (sequence === permPreviewSeq) permPreviewCode = 'io_error';
+		} finally {
+			if (sequence === permPreviewSeq) permPreviewBusy = false;
+		}
+	}
+
+	async function savePermissions() {
+		if (!permTarget || !permStat || !permMode || !permOriginal || !permDirty) return;
+		if (!permIdsValid) {
+			permError = i18n.t('files.perm.invalidIds');
+			return;
+		}
+		const path = entryPath(permTarget);
+		const wantUid = permUid.trim() === '' ? null : parseId(permUid);
+		const wantGid = permGid.trim() === '' ? null : parseId(permGid);
+		const ownerChanged =
+			permCanEditOwner &&
+			((wantUid !== null && wantUid !== permStat.uid) ||
+				(wantGid !== null && wantGid !== permStat.gid));
+		const modeChanged = permCanEditMode && !modeEquals(permMode, permOriginal);
+		permSaving = true;
+		permError = '';
+		try {
+			// Ownership first: chown clears setuid/setgid on a file, so the
+			// chmod afterwards is what makes the final mode exactly the one the
+			// operator chose.
+			if (ownerChanged) {
+				const body: Record<string, unknown> = { path, recursive: permRecursive };
+				if (wantUid !== null && wantUid !== permStat.uid) body.uid = wantUid;
+				if (wantGid !== null && wantGid !== permStat.gid) body.gid = wantGid;
+				const res = await fetch('/api/files/chown', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(body)
+				});
+				const data = await res.json().catch(() => ({}));
+				if (!res.ok) {
+					permError = refusalText(data.code);
+					return;
+				}
+				if (typeof data.failed === 'number' && data.failed > 0) {
+					permError = i18n.t(
+						data.failed === 1 ? 'files.perm.partialFailedOne' : 'files.perm.partialFailedMany',
+						{ count: data.failed }
+					);
+					return;
+				}
+			}
+			if (modeChanged) {
+				const res = await fetch('/api/files/chmod', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						path,
+						mode: modeToRequest(permMode),
+						recursive: permRecursive,
+						// A special bit that is already set is preserved, never
+						// added: the engine requires the explicit flag precisely
+						// so a setuid binary cannot appear by accident.
+						allow_special: !permStat.is_dir && (permMode.setuid || permMode.setgid)
+					})
+				});
+				const data = await res.json().catch(() => ({}));
+				if (!res.ok) {
+					permError = refusalText(data.code);
+					return;
+				}
+				if (typeof data.failed === 'number' && data.failed > 0) {
+					permError = i18n.t(
+						data.failed === 1 ? 'files.perm.partialFailedOne' : 'files.perm.partialFailedMany',
+						{ count: data.failed }
+					);
+					return;
+				}
+			}
+			toastSuccess(i18n.t('files.perm.saved'));
+			resetPermissions();
+			await refreshListing();
+		} catch {
+			permError = i18n.t('files.perm.failed');
+		} finally {
+			permSaving = false;
+		}
+	}
+
 	function startEdit() {
 		if (!previewFile) return;
 		editBuffer = previewText;
@@ -2201,6 +2522,19 @@
 										<Share2 size={14} />
 									</button>
 								{/if}
+								{#if !inExternal && !inSnapshot}
+									<!-- Snapshot trees and external drives are read-only, so
+									     the mode editor is not offered there. -->
+									<Button
+										variant="ghost"
+										size="xs"
+										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										onclick={() => openPermissions(entry)}
+										aria-label={i18n.t('files.perm.aria', { name: entry.name })}
+										title={i18n.t('files.perm.action')}>
+										<ShieldCheck size={14} />
+									</Button>
+								{/if}
 								{#if !inExternal}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
@@ -2400,6 +2734,174 @@
 					<div class="flex justify-end gap-2">
 						<Button variant="secondary" onclick={() => (shareTarget = null)} disabled={shareBusy}>{i18n.t('common.cancel')}</Button>
 						<Button onclick={createShare} disabled={shareBusy}>{shareBusy ? i18n.t('files.share.creating') : i18n.t('files.share.createLink')}</Button>
+					</div>
+				{/if}
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+<!-- Permissions dialog -->
+{#if permTarget}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="w-full max-w-lg" role="dialog" aria-modal="true" aria-labelledby="perm-dialog-title">
+			<CardContent class="pt-6">
+				<h3 id="perm-dialog-title" class="mb-1 text-lg font-semibold">{permTitle}</h3>
+				<p class="mb-4 truncate font-mono text-xs text-muted-foreground" title={permStat?.path ?? entryPath(permTarget)}>
+					{permStat?.path ?? entryPath(permTarget)}
+				</p>
+
+				{#if permLoading}
+					<p class="mb-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+						<Loader2 size={14} class="animate-spin" /> {i18n.t('files.perm.loading')}
+					</p>
+					<div class="flex justify-end">
+						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
+					</div>
+				{:else if permLoadError}
+					<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{permLoadError}</p>
+					<div class="flex justify-end">
+						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
+					</div>
+				{:else if permStat && permMode}
+					<!-- Operators read both spellings; the numeric is the one the
+					     chmod endpoint's structured object round-trips, the symbolic
+					     is the one `ls` prints. -->
+					<div class="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+						<span class="text-sm font-medium">{i18n.t('files.perm.mode')}</span>
+						<span class="font-mono text-sm">{permOctal}</span>
+						<span class="font-mono text-sm text-muted-foreground" title={i18n.t('files.perm.symbolic')}>{permSymbolic}</span>
+					</div>
+
+					<!-- The 3×3 rwx grid. Each cell is a toggle Button with
+					     `aria-pressed`, not a native checkbox: the design-system
+					     ratchet allows no new native input element, and to a
+					     keyboard/screen reader this is the same two-state control. -->
+					<div class="mb-3 grid grid-cols-4 items-center gap-1" role="group" aria-label={i18n.t('files.perm.mode')}>
+						<span></span>
+						{#each PERM_WHOS as who}
+							<span class="text-center text-xs font-medium text-muted-foreground">{i18n.t(`files.perm.who.${who}`)}</span>
+						{/each}
+						{#each PERM_WHATS as what}
+							<span class="text-xs text-muted-foreground">{i18n.t(`files.perm.what.${what}`)}</span>
+							{#each PERM_WHOS as who}
+								<Button
+									size="xs"
+									variant={bitAt(who, what) ? 'secondary' : 'ghost'}
+									class="h-7 justify-center px-0"
+									aria-pressed={bitAt(who, what)}
+									aria-label={i18n.t('files.perm.bit', {
+										who: i18n.t(`files.perm.who.${who}`),
+										what: i18n.t(`files.perm.what.${what}`)
+									})}
+									disabled={!permCanEditMode}
+									onclick={() => togglePermBit(who, what)}>
+									{#if bitAt(who, what)}<Check size={12} />{:else}<span class="opacity-25">·</span>{/if}
+								</Button>
+							{/each}
+						{/each}
+					</div>
+
+					<div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+						<span>{i18n.t('files.perm.special')}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setuid ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.setuid')} {permMode.setuid ? '1' : '0'}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setgid ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.setgid')} {permMode.setgid ? '1' : '0'}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.sticky ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.sticky')} {permMode.sticky ? '1' : '0'}</span>
+					</div>
+					<p class="mb-4 text-xs text-muted-foreground">{i18n.t('files.perm.specialHint')}</p>
+
+					<div class="mb-3 grid gap-3 sm:grid-cols-2">
+						<div>
+							<label for="perm-uid" class="text-xs font-medium text-muted-foreground">{i18n.t('files.perm.ownerUid')}</label>
+							{#if permCanEditOwner}
+								<Input
+									id="perm-uid"
+									type="text"
+									inputmode="numeric"
+									autocomplete="off"
+									class="mt-1 font-mono"
+									bind:value={permUid} />
+							{:else}
+								<p class="mt-1 font-mono text-sm">{permStat.uid}</p>
+							{/if}
+							<p class="mt-1 text-xs text-muted-foreground">
+								{permStat.owner ?? i18n.t('files.perm.unknownUser', { uid: permStat.uid })}
+							</p>
+						</div>
+						<div>
+							<label for="perm-gid" class="text-xs font-medium text-muted-foreground">{i18n.t('files.perm.groupGid')}</label>
+							{#if permCanEditOwner}
+								<Input
+									id="perm-gid"
+									type="text"
+									inputmode="numeric"
+									autocomplete="off"
+									class="mt-1 font-mono"
+									bind:value={permGid} />
+							{:else}
+								<p class="mt-1 font-mono text-sm">{permStat.gid}</p>
+							{/if}
+							<p class="mt-1 text-xs text-muted-foreground">
+								{permStat.group ?? i18n.t('files.perm.unknownGroup', { gid: permStat.gid })}
+							</p>
+						</div>
+					</div>
+
+					{#each permDenials as code}
+						<p class="mb-1 text-xs text-muted-foreground">{refusalText(code)}</p>
+					{/each}
+
+					{#if permCanRecursive}
+						<div class="mt-3 mb-3 rounded-md border border-border p-3">
+							<Button
+								variant={permRecursive ? 'secondary' : 'outline'}
+								size="sm"
+								class="gap-1"
+								aria-pressed={permRecursive}
+								onclick={() => (permRecursive = !permRecursive)}>
+								{#if permRecursive}<Check size={12} />{/if}
+								{i18n.t('files.perm.recursive')}
+							</Button>
+							<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.perm.recursiveHint')}</p>
+							{#if permRecursive}
+								{#if permPreviewBusy}
+									<p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+										<Loader2 size={12} class="animate-spin" /> {i18n.t('files.perm.recursiveLoading')}
+									</p>
+								{:else if permPreviewCode}
+									<p class="mt-2 text-xs text-destructive" role="alert">{refusalText(permPreviewCode)}</p>
+								{:else if permCount !== null}
+									<p class="mt-2 text-xs text-foreground" role="status">
+										{permCount === 1
+											? i18n.t('files.perm.recursiveCountOne')
+											: i18n.t('files.perm.recursiveCountMany', { count: permCount })}
+										{#if permSkipped > 0}
+											{permSkipped === 1
+												? i18n.t('files.perm.recursiveSkippedOne')
+												: i18n.t('files.perm.recursiveSkippedMany', { count: permSkipped })}
+										{/if}
+									</p>
+								{/if}
+							{/if}
+						</div>
+					{/if}
+
+					{#if permError}
+						<p class="mb-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{permError}</p>
+					{/if}
+
+					<div class="flex items-center justify-end gap-2">
+						{#if permEditable}
+							<Button
+								onclick={savePermissions}
+								disabled={permSaveDisabled}
+								title={permDirty ? undefined : i18n.t('files.perm.noChange')}>
+								{permSaving ? i18n.t('files.perm.saving') : i18n.t('common.save')}
+							</Button>
+						{/if}
+						<Button variant="secondary" onclick={resetPermissions} disabled={permSaving}>
+							{permEditable ? i18n.t('common.cancel') : i18n.t('common.close')}
+						</Button>
 					</div>
 				{/if}
 			</CardContent>
