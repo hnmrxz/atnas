@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, error as toastError } from '$lib/toast.svelte';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -77,6 +78,21 @@
 
 	const client = getClient();
 
+	// IOMMU / vfio-pci / guest-tools writes are admin-only server-side and
+	// several are root-equivalent. ReadOnly may inspect the topology only.
+	let hwRole = $state<string | null>(null);
+	let hwScoped = $state(false);
+	const canMutate = $derived(canMutatePage(hwRole, 'hardware', hwScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(hwRole, 'hardware', hwScoped) ?? undefined
+	);
+
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? 'Your account cannot change hardware passthrough.');
+		return true;
+	}
+
 	function stopGuestPoll() {
 		if (guestPoll !== null) {
 			clearInterval(guestPoll);
@@ -99,6 +115,7 @@
 	}
 
 	async function setGuestTools(enabled: boolean) {
+		if (deniedByRole()) return;
 		guestBusy = true;
 		const result = await withToast(
 			() => client.call<GuestToolsStatus>('system.guest_tools.set', { enabled }),
@@ -189,6 +206,7 @@
 	});
 
 	async function applyPassthrough() {
+		if (deniedByRole()) return;
 		saving = true;
 		const addresses = [...pending];
 		const result = await withToast(

@@ -215,16 +215,20 @@ describe('permissions: source guards', () => {
 		expect(layout).toContain('pageIdForPath');
 	});
 
-	it('pages that require admin to mutate must gate their own controls', () => {
-		// The shell stops a role from *opening* a page. Pages a ReadOnly user may
-		// open but not write (e.g. filesystems: minRole readonly, mutateRole admin)
-		// must gate their own action buttons, otherwise ReadOnly sees Destroy.
+	it('every page a non-admin can open must gate its own admin-only controls', () => {
+		// The shell stops a role from *opening* a page. Pages whose minRole is
+		// admin are therefore already covered. The risk is a page a ReadOnly user
+		// may open whose writes need admin: without a page-level gate they see
+		// live Destroy/Create controls that the engine rejects.
 		const EXCEPTIONS = new Set(['shares']);
-		const adminMutationPages = PAGE_IDS.filter(
-			(id) => PAGE_POLICY[id].mutateRole === 'admin' && !EXCEPTIONS.has(id)
+		const openableAdminMutation = PAGE_IDS.filter(
+			(id) =>
+				PAGE_POLICY[id].mutateRole === 'admin' &&
+				PAGE_POLICY[id].minRole !== 'admin' &&
+				!EXCEPTIONS.has(id)
 		);
 		const ungated: string[] = [];
-		for (const id of adminMutationPages) {
+		for (const id of openableAdminMutation) {
 			const file = routeSegments().find((r) => r.segment === (id === 'dashboard' ? '' : id));
 			if (!file) continue;
 			const text = readFileSync(join(ROUTES, file.file), 'utf8');
@@ -236,16 +240,13 @@ describe('permissions: source guards', () => {
 				ungated.push(file.file);
 			}
 		}
-		// Measured 2026-12-10 after wiring /filesystems: 7 remain.
-		// This may only shrink — wire a page, then lower the number.
-		//
-		// Outstanding: firewall, hardware, ingress, logs, terminal, ups, vpn.
-		// logs/terminal/ups/users are additionally blocked at the shell level
-		// (minRole admin), so only the first four still render live controls a
-		// ReadOnly user may not use.
+		// Reached zero on 2026-12-10 after wiring filesystems, firewall, hardware
+		// and vpn. This must stay at zero: a new page that lets a non-admin open
+		// it while gating its writes for admin has to bring its own gate.
 		expect(
 			ungated.length,
-			`admin-mutation pages with no role gate (${ungated.length}, ceiling 7): ${ungated.join(', ')}`
-		).toBeLessThanOrEqual(7);
+			`openable pages with admin-only writes but no gate (${ungated.length}): ${ungated.join(', ')}`
+		).toBe(0);
+		expect(openableAdminMutation.length, 'sanity: the set should not be empty').toBeGreaterThan(3);
 	});
 });

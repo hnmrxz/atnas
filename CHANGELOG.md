@@ -52,6 +52,11 @@
   - 新增 3 个单测，其中一个用 `include_str!` 扫描整个 `telemetry.rs`，禁止上游域名回归
   - Rust 全仓 1518 → **1521 passed / 0 failed**
 - **Shell 级页面门**：`+layout.svelte` 对无权访问的路由渲染拒绝页，而非继续渲染（隐藏菜单≠访问控制）
+- **页面级权限接线完成（`firewall` / `hardware` / `vpn` / `ups`）**
+  - 每页：`auth.me` 取角色 → `canMutatePage` → 处理器前置 `deniedByRole()` 拒绝
+  - `ingress` 实际没有写操作（只读 `apps.caddy.routes`），策略由 `mutateRole: admin` 修正为 `readonly`
+  - **棘轮收紧为 0**：测试断言"非 admin 可打开且写需 admin 的页面，未接门数量 = 0"
+  - `logs` / `terminal` / `users` 为 `minRole: admin`，由 shell 门覆盖
 - **`filesystems` 页面级权限接线**：`createFs`/`destroyFs`/`forgetFs`/`removeDevice`/`removeMissingDevice`/`evacuateDevice`/`onlineDevice`/`offlineDevice` 全部前置 `deniedByRole()`，Create/Destroy/Forget 按钮 `disabled` + 原因 tooltip
 - **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写
 

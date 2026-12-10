@@ -1,11 +1,27 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, error as toastError } from '$lib/toast.svelte';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { Button } from '$lib/components/ui/button';
 	import type { TailscaleStatus } from '$lib/types';
 
 	const client = getClient();
+
+	// Tailscale writes are admin-only server-side. ReadOnly may inspect the
+	// tunnel but must not be able to expose the box by connecting it.
+	let vpnRole = $state<string | null>(null);
+	let vpnScoped = $state(false);
+	const canMutate = $derived(canMutatePage(vpnRole, 'vpn', vpnScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(vpnRole, 'vpn', vpnScoped) ?? undefined
+	);
+
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? 'Your account cannot change VPN settings.');
+		return true;
+	}
 
 	let tsStatus: TailscaleStatus | null = $state(null);
 	let tsAuthKey = $state('');
@@ -14,12 +30,20 @@
 
 	onMount(async () => {
 		try {
+			const identity = await client.call<{ role: string; scoped: boolean }>('auth.me');
+			vpnRole = identity.role;
+			vpnScoped = identity.scoped === true;
+		} catch {
+			vpnRole = null;
+		}
+		try {
 			tsStatus = await client.call<TailscaleStatus>('system.tailscale.get');
 			tsAcceptRoutes = tsStatus.accept_routes;
 		} catch { /* tailscale module may not be enabled */ }
 	});
 
 	async function saveAcceptRoutes() {
+		if (deniedByRole()) return;
 		tsLoading = true;
 		const result = await withToast(
 			() => client.call<TailscaleStatus>('system.tailscale.set_accept_routes', { accept_routes: tsAcceptRoutes }),
@@ -79,6 +103,7 @@
 			disabled={tsLoading}
 			variant="destructive"
 			onclick={async () => {
+				if (deniedByRole()) return;
 				tsLoading = true;
 				const result = await withToast(
 					() => client.call('system.tailscale.disconnect'),
@@ -108,6 +133,7 @@
 				<Button
 					disabled={tsLoading}
 					onclick={async () => {
+				if (deniedByRole()) return;
 						tsLoading = true;
 						const result = await withToast(
 							() => client.call('system.tailscale.connect', { auth_key: '', accept_routes: tsAcceptRoutes }),
@@ -138,6 +164,7 @@
 			<Button
 				disabled={!tsAuthKey || tsLoading}
 				onclick={async () => {
+				if (deniedByRole()) return;
 					tsLoading = true;
 					const result = await withToast(
 						() => client.call('system.tailscale.connect', { auth_key: tsAuthKey, accept_routes: tsAcceptRoutes }),

@@ -667,13 +667,15 @@ Public Share            /share/[token]        匿名
 
 `svelte-check` **0 errors / 0 warnings**；`vitest` **51 files / 435 tests**（原 397 → 435）。
 
-### 仍是缺口（下一步，已由测试锁定上限）
+### 页面接线状态（2026-12-10 更新）
 
-**13 个页面尚未读取权限门**：`filesystems`、`firewall`、`hardware`、`ingress`、`licenses`、`logs`、`menu`、`services`、`subvolumes`、`terminal`、`ups`、`vms`、`vpn`。
+**已接线（页面级 `canMutatePage` + 处理器前置守卫）**：`filesystems`、`firewall`、`hardware`、`vpn`、`ups`，以及此前已有角色感知的 `alerts`、`backups`、`disks`、`files`、`operations`、`services`、`settings`、`sharing`、`tls`、`update`、`users`。
 
-其中 **`filesystems` 最急**：它调用的全部 `fs.*` 方法在服务端是 `MethodRole::Admin`，而该页 `isAdmin` 出现 0 次 —— ReadOnly 用户仍能看到 Create / Destroy / Evacuate / Remove / Scrub 按钮。
+**由 shell 门覆盖（`minRole: admin`，非 admin 根本打不开）**：`logs`、`terminal`、`users`。
 
-**重要**：本轮只做了"菜单层 + 策略模型 + 测试"。按 §3.2 第 9 条的警告，**仅改导航会得到假安全**；页面级 `canMutatePage` 接线才能关闭 R11 的实际缺口。这个数字现在被测试钉在 ≤13，接一页降一页。
+**不需要写门（页面本身没有写操作）**：`ingress`（只调 `apps.caddy.routes` 读取；策略已相应改为 `mutateRole: 'readonly'`）、`licenses`、`menu`、`shares`、`help`、`dashboard`。
+
+**测试锁定**：`permissions.test.ts` 断言"非 admin 可打开且写操作需 admin 的页面，未接门数量 = **0**"。这是一条硬约束——新加这类页面必须自带门。
 
 ### 落地时发现的两处修正
 

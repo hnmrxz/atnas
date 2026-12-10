@@ -1,11 +1,27 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, error as toastError } from '$lib/toast.svelte';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import type { NutConfig, NutMode, UpsStatus } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 
 	const client = getClient();
+
+	// NUT configuration writes are admin-only server-side. ReadOnly keeps the
+	// battery and runtime readout, which is the main reason to open this page.
+	let upsRole = $state<string | null>(null);
+	let upsScoped = $state(false);
+	const canMutate = $derived(canMutatePage(upsRole, 'ups', upsScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(upsRole, 'ups', upsScoped) ?? undefined
+	);
+
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? 'Your account cannot change UPS settings.');
+		return true;
+	}
 
 	let nutConfig: NutConfig | null = $state(null);
 	let savingNut = $state(false);
@@ -25,6 +41,13 @@
 	let nutShutdownCommand = $state('');
 
 	onMount(async () => {
+		try {
+			const identity = await client.call<{ role: string; scoped: boolean }>('auth.me');
+			upsRole = identity.role;
+			upsScoped = identity.scoped === true;
+		} catch {
+			upsRole = null;
+		}
 		await loadNut();
 	});
 
@@ -53,6 +76,7 @@
 	}
 
 	async function saveNut() {
+		if (deniedByRole()) return;
 		savingNut = true;
 		await withToast(
 			() => client.call('system.nut.config.update', {

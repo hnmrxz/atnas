@@ -98,7 +98,10 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	// IOMMU / vfio-pci / SR-IOV are root-equivalent.
 	hardware: { minRole: 'readonly', mutateRole: 'admin', unscopedMutation: true },
 	help: { minRole: 'readonly', mutateRole: 'readonly' },
-	ingress: { minRole: 'readonly', mutateRole: 'admin' },
+	// /ingress renders Caddy's route table via `apps.caddy.routes`, a read. It has
+	// no write controls at all (route changes live on /apps), so declaring an
+	// admin mutation role here would force every reader to be gated for nothing.
+	ingress: { minRole: 'readonly', mutateRole: 'readonly' },
 	licenses: { minRole: 'readonly', mutateRole: 'readonly' },
 	logs: { minRole: 'admin', mutateRole: 'admin' },
 	operations: { minRole: 'readonly', mutateRole: 'admin' },

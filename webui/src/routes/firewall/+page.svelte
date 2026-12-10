@@ -1,11 +1,27 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { withToast, info } from '$lib/toast.svelte';
+	import { withToast, info, error as toastError } from '$lib/toast.svelte';
 	import type { FirewallStatus, NetworkState, PublishedAppPort, CustomRule } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 
 	const client = getClient();
+
+	// Firewall writes are admin-only server-side (MethodRole::Admin). A ReadOnly
+	// session may audit the rules but must not be invited to change them.
+	let fwRole = $state<string | null>(null);
+	let fwScoped = $state(false);
+	const canMutate = $derived(canMutatePage(fwRole, 'firewall', fwScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(fwRole, 'firewall', fwScoped) ?? undefined
+	);
+
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? 'Your account cannot change firewall rules.');
+		return true;
+	}
 
 	let firewallStatus: FirewallStatus | null = $state(null);
 	let networkState: NetworkState | null = $state(null);
@@ -52,6 +68,13 @@
 	});
 
 	onMount(async () => {
+		try {
+			const identity = await client.call<{ role: string; scoped: boolean }>('auth.me');
+			fwRole = identity.role;
+			fwScoped = identity.scoped === true;
+		} catch {
+			fwRole = null;
+		}
 		await Promise.all([loadFirewall(), loadNetwork()]);
 	});
 
@@ -70,6 +93,7 @@
 	}
 
 	async function saveRestriction() {
+		if (deniedByRole()) return;
 		if (!fwEditService) return;
 		const sources = fwEditSources.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
 		await withToast(
@@ -112,6 +136,7 @@
 	}
 
 	async function saveCustom() {
+		if (deniedByRole()) return;
 		const from = parseInt(cFrom, 10);
 		const to = cTo.trim() ? parseInt(cTo, 10) : from;
 		const params: Record<string, unknown> = {
@@ -139,6 +164,7 @@
 	}
 
 	async function toggleCustom(r: CustomRule) {
+		if (deniedByRole()) return;
 		await withToast(
 			() =>
 				client.call('system.firewall.custom.update', {
@@ -157,6 +183,7 @@
 	}
 
 	async function removeCustom(r: CustomRule) {
+		if (deniedByRole()) return;
 		await withToast(() => client.call('system.firewall.custom.remove', { id: r.id }), 'Custom rule removed');
 		await loadFirewall();
 	}
