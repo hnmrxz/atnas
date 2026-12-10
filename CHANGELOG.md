@@ -69,16 +69,16 @@
 ### 已验证
 
 - `cargo fmt --all -- --check` → rc=0
-- `cargo test --workspace --all-targets --no-fail-fast` → **1518 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
+- `cargo test --workspace --all-targets --no-fail-fast` → **1522 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
 - `npm run check` → `svelte-check found 0 errors and 0 warnings`
-- `npx vitest run` → **49 files / 397 tests passed**
+- `npx vitest run` → **51 files / 436 tests passed**
 
-### 已知问题（**发布阻断**）
+### 已知问题
 
-- 自动更新源仍指向上游 `nasty-project/nasty`（`engine/nasty-system/src/update.rs:37-39`）
-- 遥测仍上报到上游 `nasty-telemetry.nasty-project.workers.dev`（`engine/nasty-engine/src/telemetry.rs:11`）
-- 安装器 flake 引用与二进制缓存仍指向上游
-- 代码内品牌标识符（crate 名、`services.nasty`、`#nasty`、`/var/lib/nasty`、`nasty_session` cookie、localStorage 键、nftables 表名、logo 资源）未改名
+三个发布阻断项中两个已解决（更新源、遥测），剩余：
+
+- **二进制缓存**仍是 `nasty.cachix.org` —— 需先建 ATNAS 自己的 cache 并配签名密钥
+- 代码内品牌标识符（crate 名、`services.nasty`、`#nasty`、`/var/lib/nasty`、`nasty_session` cookie、localStorage 键、nftables 表名，以及 WebUI 内残留文案与外部链接）未全部改名 —— 破坏性变更，方案见 REBRAND.md B 节
 
 详见 [atnas/REBRAND.md](atnas/REBRAND.md)。
 

@@ -289,7 +289,7 @@ jobs:
           # Rewrite `nasty.url` to a path: pointing at this checkout so we
           # test the current commit's flake shape (and avoid hammering
           # github on every CI run for what is essentially a self-test).
-          sed -e 's|"github:nasty-project/nasty/@NASTY_VERSION@"|"path:'"$GITHUB_WORKSPACE"'"|' \
+          sed -e 's|"github:hnmrxz/atnas/@NASTY_VERSION@"|"path:'"$GITHUB_WORKSPACE"'"|' \
               -e 's|@LOCAL_SYSTEM@|x86_64-linux|g' \
               -e 's|@WRAPPER_FLAKE_VERSION@|ci-render|g' \
               nixos/system-flake/flake.nix.template > "$TMP/flake.nix"
@@ -378,7 +378,7 @@ jobs:
             local destination="$1"
             local source="$2"
             mkdir -p "$destination"
-            sed -e 's|"github:nasty-project/nasty/@NASTY_VERSION@"|"path:'"$GITHUB_WORKSPACE"'"|' \
+            sed -e 's|"github:hnmrxz/atnas/@NASTY_VERSION@"|"path:'"$GITHUB_WORKSPACE"'"|' \
                 -e 's|bcachefs-tools.url = "github:koverstreet/bcachefs-tools/[^"]*";|bcachefs-tools.url = "path:'"$source"'";|' \
                 -e 's|@LOCAL_SYSTEM@|x86_64-linux|g' \
                 -e 's|@WRAPPER_FLAKE_VERSION@|ci-bcachefs-pin|g' \

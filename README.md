@@ -31,20 +31,23 @@ ATNAS 处于 **A0 阶段（基线评估与硬件验证）**。当前进度与证
 
 | 门禁 | 结果 | 环境 |
 |---|---|---|
-| 引擎单元/集成测试 | ✅ **1518 passed / 0 failed** | WSL2 Ubuntu 24.04 |
-| WebUI 类型检查 + 单测 | ✅ **0 错误 / 435 passed** | Windows + WSL2 |
+| 引擎单元/集成测试 | ✅ **1522 passed / 0 failed** | WSL2 Ubuntu 24.04 |
+| WebUI 类型检查 + 单测 | ✅ **0 错误 / 436 passed** | Windows + WSL2 |
 | NixOS VM 集成测试（7 项） | ⬜ 未执行 | 需 nix（`/dev/kvm` 已确认可用） |
-| 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 | 需物理靶机 |
+| 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 | 无实机，仅 WSL2 + VMware |
 
-### ⚠️ 产品化状态：以下三点仍是上游 NASty 的值，尚未切换为 ATNAS
+### 产品化状态
 
-这不是文档问题，是**发布阻断**。在修复前不得对外发布 ATNAS 安装介质。
+三个发布阻断项中**两个已解决**，剩一个依赖构建基础设施。
 
 | 项 | 现状 | 位置 |
 |---|---|---|
-| **自动更新源** | 仍指向 `nasty-project/nasty`（main）。ATNAS 设备会拉取上游代码并覆盖 ATNAS 改动 | `engine/nasty-system/src/update.rs:37-39` |
-| **遥测上报** | 仍上报到上游 `nasty-telemetry.nasty-project.workers.dev` | `engine/nasty-engine/src/telemetry.rs:11` |
-| **安装介质/缓存** | 安装器引用 `github:nasty-project/nasty`，二进制缓存为 `nasty.cachix.org` | `INSTALL.md`、`flake.nix` |
+| **自动更新源** | ✅ 已指向 `hnmrxz/atnas`；上游 API URL、wrapper 模板、`nasty-sync` 正则一并改完 | `engine/nasty-system/src/update.rs` |
+| **遥测** | ✅ 默认关闭且**未内置任何收集器**；端点需编译期 `ATNAS_TELEMETRY_URL` 显式提供 | `engine/nasty-engine/src/telemetry.rs` |
+| **安装介质** | ✅ 安装器 ref 与 release 链接已指向 ATNAS，ISO 名 `atnas-*.iso` | `INSTALL.md` |
+| **二进制缓存** | ❌ 仍是 `nasty.cachix.org` —— 需先建 ATNAS 自己的 cache 并配密钥 | `flake.nix` |
+
+详见 [atnas/REBRAND.md](atnas/REBRAND.md)。
 
 详见 [atnas/REBRAND.md](atnas/REBRAND.md) 与 issue #9–#12。
 

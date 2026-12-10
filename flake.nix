@@ -65,7 +65,7 @@
           if builtins.isAttrs args then
             prev.fetchurl (args // {
               curlOptsList = (args.curlOptsList or []) ++
-                [ "-A" "nasty-engine-build (github.com/nasty-project/nasty)" ];
+                [ "-A" "atnas-engine-build (github.com/hnmrxz/atnas)" ];
             })
           else
             prev.fetchurl args;
