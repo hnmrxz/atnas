@@ -14,6 +14,7 @@
 		nfsAddClient,
 		nfsRemoveClient,
 	} from '$lib/sharing/nfs.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	/** Per-panel "tried Add" flag — defers the amber required-field
 	 * decoration until the operator has clicked Add at least once
@@ -49,21 +50,21 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<Input bind:value={nfs.search} placeholder="Search..." class="h-9 w-48" />
+	<Input bind:value={nfs.search} placeholder={i18n.t('common.search')} class="h-9 w-48" />
 </div>
 
 {#if nfs.loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 {:else if nfs.shares.length === 0}
-	<p class="text-muted-foreground">No shares configured.</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.noShares')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<SortTh label="Path" active={nfs.sortKey === 'path'} dir={nfs.sortDir} onclick={() => nfsToggleSort('path')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Clients</th>
-				<SortTh label="Status" active={nfs.sortKey === 'status'} dir={nfs.sortDir} onclick={() => nfsToggleSort('status')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<SortTh label={i18n.t('sharing.panel.colPath')} active={nfs.sortKey === 'path'} dir={nfs.sortDir} onclick={() => nfsToggleSort('path')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('sharing.nfs.colClients')}</th>
+				<SortTh label={i18n.t('sharing.panel.colStatus')} active={nfs.sortKey === 'status'} dir={nfs.sortDir} onclick={() => nfsToggleSort('status')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -77,31 +78,31 @@
 						{#if share.comment}<br /><span class="text-xs text-muted-foreground">{share.comment}</span>{/if}
 					</td>
 					<td class="p-3 text-xs text-muted-foreground">
-						{share.clients.length} client{share.clients.length !== 1 ? 's' : ''}
+						{i18n.t(share.clients.length !== 1 ? 'sharing.nfs.clientMany' : 'sharing.nfs.clientOne', { count: share.clients.length })}
 					</td>
 					<td class="p-3">
 						<Badge variant={share.enabled ? 'default' : 'secondary'}>
-							{share.enabled ? 'Enabled' : 'Disabled'}
+							{share.enabled ? i18n.t('sharing.panel.enabled') : i18n.t('sharing.panel.disabled')}
 						</Badge>
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => nfs.expanded[share.id] = !nfs.expanded[share.id]}>
-								{nfs.expanded[share.id] ? 'Hide' : 'Details'}
+								{nfs.expanded[share.id] ? i18n.t('sharing.panel.hide') : i18n.t('common.details')}
 							</Button>
 							<Button variant="secondary" size="xs" onclick={() => nfsToggleEnabled(share)}>
-								{share.enabled ? 'Disable' : 'Enable'}
+								{share.enabled ? i18n.t('sharing.disable') : i18n.t('sharing.enable')}
 							</Button>
-							<Button variant="destructive" size="xs" onclick={() => nfsRemove(share.id)}>Delete</Button>
+							<Button variant="destructive" size="xs" onclick={() => nfsRemove(share.id)}>{i18n.t('common.delete')}</Button>
 						</div>
 					</td>
 				</tr>
 				{#if nfs.expanded[share.id]}
 					<tr class="border-b border-border bg-muted/20">
 						<td colspan="4" class="px-6 py-4">
-							<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Allowed Clients</p>
+							<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">{i18n.t('sharing.nfs.allowedClients')}</p>
 							{#if share.clients.length === 0}
-								<p class="mb-3 text-xs text-muted-foreground">No clients configured.</p>
+								<p class="mb-3 text-xs text-muted-foreground">{i18n.t('sharing.nfs.noClients')}</p>
 							{:else}
 								<div class="mb-3 space-y-1.5">
 									{#each share.clients as c}
@@ -109,9 +110,9 @@
 											<code class="text-xs">{c.host}</code>
 											<span class="text-xs text-muted-foreground">({c.options})</span>
 											{#if c.options.includes('no_root_squash')}
-												<span class="text-xs text-yellow-500" title="no_root_squash disables quota enforcement for root clients">⚠ quota</span>
+												<span class="text-xs text-yellow-500" title={i18n.t('sharing.nfs.quotaBadgeTitle')}>{i18n.t('sharing.nfs.quotaBadge')}</span>
 											{/if}
-											<Button variant="destructive" size="xs" onclick={() => nfsRemoveClient(share, c.host)}>Remove</Button>
+											<Button variant="destructive" size="xs" onclick={() => nfsRemoveClient(share, c.host)}>{i18n.t('common.remove')}</Button>
 										</div>
 									{/each}
 								</div>
@@ -119,10 +120,10 @@
 							{#if nfs.addClientShare === share.id}
 								<div class="flex items-end gap-2">
 									<div>
-										<Label class="text-xs">Host / Network {#if !nfs.addClientHost && addClientTried}<span class="text-amber-500">required</span>{/if}</Label>
+										<Label class="text-xs">{i18n.t('sharing.nfs.hostLabel')} {#if !nfs.addClientHost && addClientTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 										<Input
 											bind:value={nfs.addClientHost}
-											placeholder="192.168.1.0/24, fd00::/64, *, or host.example.com"
+											placeholder={i18n.t('sharing.nfs.hostPlaceholder')}
 											class="mt-1 h-8 w-72 text-xs {requiredFieldCls(!nfs.addClientHost, addClientTried)} {addClientHostError ? 'border-red-400' : ''}"
 										/>
 										{#if addClientHostError}
@@ -130,18 +131,18 @@
 										{/if}
 									</div>
 									<div>
-										<Label class="text-xs">Options</Label>
+										<Label class="text-xs">{i18n.t('common.options')}</Label>
 										<Input bind:value={nfs.addClientOptions} class="mt-1 h-8 w-56 text-xs" />
 									</div>
-									<Button size="xs" onclick={() => nfsAddClickHost(share)}>Add</Button>
-									<Button variant="secondary" size="xs" onclick={() => { nfs.addClientShare = null; nfs.addClientHost = ''; addClientTried = false; }}>Cancel</Button>
+									<Button size="xs" onclick={() => nfsAddClickHost(share)}>{i18n.t('sharing.panel.add')}</Button>
+									<Button variant="secondary" size="xs" onclick={() => { nfs.addClientShare = null; nfs.addClientHost = ''; addClientTried = false; }}>{i18n.t('common.cancel')}</Button>
 								</div>
 								{#if nfs.addClientOptions.includes('no_root_squash')}
-									<p class="mt-1 text-xs text-yellow-500">Warning: <code>no_root_squash</code> disables quota enforcement for root NFS clients.</p>
+									<p class="mt-1 text-xs text-yellow-500">{i18n.t('sharing.nfs.noRootSquashWarningPrefix')}<code>no_root_squash</code>{i18n.t('sharing.nfs.noRootSquashWarningSuffix')}</p>
 								{/if}
 							{:else}
 								<Button variant="secondary" size="xs" onclick={() => { nfs.addClientShare = share.id; nfs.addClientHost = ''; nfs.addClientOptions = 'rw,sync,no_subtree_check'; }}>
-									Add Client
+									{i18n.t('sharing.nfs.addClient')}
 								</Button>
 							{/if}
 						</td>

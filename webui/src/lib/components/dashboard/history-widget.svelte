@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { DashboardDensity, DashboardWidgetPresentation, DashboardWidgetWidth } from '$lib/dashboard.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import IoChart from '$lib/components/io-chart.svelte';
 
@@ -51,25 +52,25 @@
 	<div class="grid grid-cols-2 gap-3 {width === 'third' || width === 'quarter' ? 'xl:grid-cols-1' : ''}">
 		<Card class="gap-0 py-0">
 			<CardContent class="px-4 py-3">
-				<CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">CPU usage</CardTitle>
+				<CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.history.cpuUsage')}</CardTitle>
 				{#if cpu}
 					<div class="mt-1 text-2xl font-bold tabular-nums">{cpu.current.toFixed(1)}%</div>
 					<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><div class="h-full rounded-full bg-[var(--chart-3)]" style="width: {boundedPercent(cpu.current)}%"></div></div>
-					<div class="mt-1.5 text-xs text-muted-foreground">{range} peak {cpu.peak.toFixed(1)}%</div>
+					<div class="mt-1.5 text-xs text-muted-foreground">{i18n.t('dashboard.history.peak', { range, value: cpu.peak.toFixed(1) })}</div>
 				{:else}
-					<div class="mt-2 text-sm font-medium text-muted-foreground" role="status">{loading ? 'Loading...' : 'Unavailable'}</div>
+					<div class="mt-2 text-sm font-medium text-muted-foreground" role="status">{loading ? i18n.t('dashboard.history.loadingShort') : i18n.t('dashboard.history.unavailable')}</div>
 				{/if}
 			</CardContent>
 		</Card>
 		<Card class="gap-0 py-0">
 			<CardContent class="px-4 py-3">
-				<CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">Memory usage</CardTitle>
+				<CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.history.memoryUsage')}</CardTitle>
 				{#if memory}
 					<div class="mt-1 text-2xl font-bold tabular-nums">{memory.current.toFixed(1)}%</div>
 					<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><div class="h-full rounded-full" style="width: {boundedPercent(memory.current)}%; background-color: {memoryColor}"></div></div>
-					<div class="mt-1.5 text-xs text-muted-foreground">{range} peak {memory.peak.toFixed(1)}%</div>
+					<div class="mt-1.5 text-xs text-muted-foreground">{i18n.t('dashboard.history.peak', { range, value: memory.peak.toFixed(1) })}</div>
 				{:else}
-					<div class="mt-2 text-sm font-medium text-muted-foreground" role="status">{loading ? 'Loading...' : 'Unavailable'}</div>
+					<div class="mt-2 text-sm font-medium text-muted-foreground" role="status">{loading ? i18n.t('dashboard.history.loadingShort') : i18n.t('dashboard.history.unavailable')}</div>
 				{/if}
 			</CardContent>
 		</Card>
@@ -77,12 +78,12 @@
 {:else}
 	<div class="grid grid-cols-1 gap-3 {width === 'full' ? 'sm:grid-cols-2' : ''}">
 		<Card>
-			<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}><CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">CPU usage</CardTitle></CardHeader>
-			<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}><IoChart samples={cpuSamples} inLabel="Usage" inColor="var(--chart-3)" yFormat={(value) => value.toFixed(0) + '%'} tooltipFormat={(value) => value.toFixed(1) + '%'} ariaLabel="CPU usage history" emptyMessage={loading ? 'Loading data...' : 'No data for selected interval.'} /></CardContent>
+			<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}><CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.history.cpuUsage')}</CardTitle></CardHeader>
+			<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}><IoChart samples={cpuSamples} inLabel={i18n.t('dashboard.history.inLabelUsage')} inColor="var(--chart-3)" yFormat={(value) => value.toFixed(0) + '%'} tooltipFormat={(value) => value.toFixed(1) + '%'} ariaLabel={i18n.t('dashboard.history.cpuAria')} emptyMessage={loading ? i18n.t('dashboard.history.loadingData') : i18n.t('dashboard.history.noData')} /></CardContent>
 		</Card>
 		<Card>
-			<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}><CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">Memory usage</CardTitle></CardHeader>
-			<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}><IoChart samples={memorySamples} inLabel="Used" inColor={memoryColor} yFormat={(value) => value.toFixed(0) + '%'} tooltipFormat={(value) => value.toFixed(1) + '%'} ariaLabel="Memory usage history" emptyMessage={loading ? 'Loading data...' : 'No data for selected interval.'} /></CardContent>
+			<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}><CardTitle class="text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.history.memoryUsage')}</CardTitle></CardHeader>
+			<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}><IoChart samples={memorySamples} inLabel={i18n.t('dashboard.history.inLabelUsed')} inColor={memoryColor} yFormat={(value) => value.toFixed(0) + '%'} tooltipFormat={(value) => value.toFixed(1) + '%'} ariaLabel={i18n.t('dashboard.history.memoryAria')} emptyMessage={loading ? i18n.t('dashboard.history.loadingData') : i18n.t('dashboard.history.noData')} /></CardContent>
 		</Card>
 	</div>
 {/if}

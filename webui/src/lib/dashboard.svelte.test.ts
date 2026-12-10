@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import { i18n } from './i18n/i18n.svelte';
 import {
 	DASHBOARD_PREFERENCES_KEY,
 	LEGACY_DASHBOARD_PREFERENCES_KEY,
@@ -39,6 +40,10 @@ import {
 beforeEach(() => {
 	localStorage.clear();
 	dashboardPrefs.reset();
+	// Default view names and widget labels are translated, so the expectations
+	// below ("Custom") only hold in English. Pin it instead of relying on the
+	// host's navigator language.
+	i18n.set('en');
 });
 
 describe('dashboard preferences', () => {

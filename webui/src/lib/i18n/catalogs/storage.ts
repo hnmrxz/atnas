@@ -68,7 +68,35 @@ const enOperations: Catalog = {
 	'operations.cronHelp': 'Five-field POSIX cron, evaluated in UTC.',
 	'operations.cronError': 'Enter a cron expression or choose Manual only.',
 	'operations.scheduleNote': 'Changes affect future runs only; a running scrub continues.',
-	'operations.saving': 'Saving...'
+	'operations.saving': 'Saving...',
+
+	// ── rendered by lib/operations.ts `operationDetail()` ──
+	// `last_outcome` values are engine enums and are not translated; these keys
+	// are the labels for them. Age/duration use the compact forms the live card
+	// has always shown ("3d ago", "2h 1m").
+	'operations.lastRun': 'Last run {age}',
+	'operations.lastRunOutcome': '{lastRun} · {outcome}',
+	'operations.lastRunTook': '{lastRun} · {outcome} · took {duration}',
+	'operations.outcomeOk': 'clean',
+	'operations.outcomeErrors': 'found errors',
+	'operations.outcomeCorrected': 'corrected errors',
+	'operations.outcomeUncorrected': 'found uncorrected errors',
+	'operations.outcomeFailedCorrected': 'failed with corrected errors',
+	'operations.outcomeFailedUncorrected': 'failed with uncorrected errors',
+	'operations.outcomeFailed': 'failed',
+	'operations.outcomeCancelled': 'cancelled',
+	'operations.outcomeCompleted': 'completed',
+	'operations.agoSeconds': '{n}s ago',
+	'operations.agoMinutes': '{n}m ago',
+	'operations.agoHours': '{n}h ago',
+	'operations.agoDays': '{n}d ago',
+	'operations.durSeconds': '{n}s',
+	'operations.durMinutes': '{n}m',
+	'operations.durHours': '{n}h',
+	'operations.durHoursMinutes': '{hours}h {minutes}m',
+	// Custom scrub schedules: the cron string is Latin by nature, only the
+	// bracketing of the UTC marker follows the locale.
+	'operations.customSchedule': '{cron} (UTC)'
 };
 
 const zhOperations: Catalog = {
@@ -124,7 +152,30 @@ const zhOperations: Catalog = {
 	'operations.cronHelp': '五段式 POSIX cron 表达式，按 UTC 求值。',
 	'operations.cronError': '请输入 cron 表达式，或选择“仅手动”。',
 	'operations.scheduleNote': '更改仅影响后续运行；正在进行的校验会继续。',
-	'operations.saving': '保存中…'
+	'operations.saving': '保存中…',
+
+	// ── 由 lib/operations.ts 的 operationDetail() 渲染 ──
+	'operations.lastRun': '上次运行 {age}',
+	'operations.lastRunOutcome': '{lastRun} · {outcome}',
+	'operations.lastRunTook': '{lastRun} · {outcome} · 耗时 {duration}',
+	'operations.outcomeOk': '无错误',
+	'operations.outcomeErrors': '存在错误',
+	'operations.outcomeCorrected': '已纠正错误',
+	'operations.outcomeUncorrected': '存在未纠正错误',
+	'operations.outcomeFailedCorrected': '失败（已纠正错误）',
+	'operations.outcomeFailedUncorrected': '失败（存在未纠正错误）',
+	'operations.outcomeFailed': '失败',
+	'operations.outcomeCancelled': '已取消',
+	'operations.outcomeCompleted': '已完成',
+	'operations.agoSeconds': '{n} 秒前',
+	'operations.agoMinutes': '{n} 分钟前',
+	'operations.agoHours': '{n} 小时前',
+	'operations.agoDays': '{n} 天前',
+	'operations.durSeconds': '{n} 秒',
+	'operations.durMinutes': '{n} 分钟',
+	'operations.durHours': '{n} 小时',
+	'operations.durHoursMinutes': '{hours} 小时 {minutes} 分钟',
+	'operations.customSchedule': '{cron}（UTC）'
 };
 
 // ── disks ────────────────────────────────────────────────────────────────────
@@ -1847,16 +1898,466 @@ const zhFilesystems: Catalog = {
 	'filesystems.stopAndLock': '停止并锁定'
 };
 
+// ── SMART attribute metadata ────────────────────────────────────────────────
+// Rendered by `lib/smart_attribute_metadata.ts`; the English values here must
+// mirror the table in that module verbatim, because the table is generated from
+// Scrutiny's upstream data by `scripts/extract_smart_attribute_metadata.py` and
+// is what gets regenerated. `smart_attribute_metadata.test.ts` asserts the two
+// stay equal, so a refreshed table fails loudly instead of silently showing
+// stale prose. Attribute names and descriptions are display copy and are
+// translated; the ids themselves are engine data and are not.
+//
+// Vendor-only attribute ids (typically 200+) are not in the table: the module
+// falls back to the smartctl token the drive reports and to
+// `disks.smartAttrVendorSpecific` for the description.
+const enSmartAttributes: Catalog = {
+	'disks.smartAttr.1.name': 'Read Error Rate',
+	'disks.smartAttr.1.desc':
+		'(Vendor specific raw value.) Stores data related to the rate of hardware read errors that occurred when reading data from a disk surface. The raw value has different structure for different vendors and is often not meaningful as a decimal number.',
+	'disks.smartAttr.2.name': 'Throughput Performance',
+	'disks.smartAttr.2.desc':
+		'Overall (general) throughput performance of a hard disk drive. If the value of this attribute is decreasing there is a high probability that there is a problem with the disk.',
+	'disks.smartAttr.3.name': 'Spin-Up Time',
+	'disks.smartAttr.3.desc':
+		'Average time of spindle spin up (from zero RPM to fully operational [milliseconds]).',
+	'disks.smartAttr.4.name': 'Start/Stop Count',
+	'disks.smartAttr.4.desc':
+		'A tally of spindle start/stop cycles. The spindle turns on, and hence the count is increased, both when the hard disk is turned on after having before been turned entirely off (disconnected from power source) and when the hard disk returns from having previously been put to sleep mode.',
+	'disks.smartAttr.5.name': 'Reallocated Sectors Count',
+	'disks.smartAttr.5.desc':
+		'Count of reallocated sectors. The raw value represents a count of the bad sectors that have been found and remapped.Thus, the higher the attribute value, the more sectors the drive has had to reallocate. This value is primarily used as a metric of the life expectancy of the drive; a drive which has had any reallocations at all is significantly more likely to fail in the immediate months.',
+	'disks.smartAttr.6.name': 'Read Channel Margin',
+	'disks.smartAttr.6.desc':
+		'Margin of a channel while reading data. The function of this attribute is not specified.',
+	'disks.smartAttr.7.name': 'Seek Error Rate',
+	'disks.smartAttr.7.desc':
+		'(Vendor specific raw value.) Rate of seek errors of the magnetic heads. If there is a partial failure in the mechanical positioning system, then seek errors will arise. Such a failure may be due to numerous factors, such as damage to a servo, or thermal widening of the hard disk. The raw value has different structure for different vendors and is often not meaningful as a decimal number.',
+	'disks.smartAttr.8.name': 'Seek Time Performance',
+	'disks.smartAttr.8.desc':
+		'Average performance of seek operations of the magnetic heads. If this attribute is decreasing, it is a sign of problems in the mechanical subsystem.',
+	'disks.smartAttr.9.name': 'Power-On Hours',
+	'disks.smartAttr.9.desc':
+		'Count of hours in power-on state. The raw value of this attribute shows total count of hours (or minutes, or seconds, depending on manufacturer) in power-on state. By default, the total expected lifetime of a hard disk in perfect condition is defined as 5 years (running every day and night on all days). This is equal to 1825 days in 24/7 mode or 43800 hours. On some pre-2005 drives, this raw value may advance erratically and/or "wrap around" (reset to zero periodically).',
+	'disks.smartAttr.10.name': 'Spin Retry Count',
+	'disks.smartAttr.10.desc':
+		'Count of retry of spin start attempts. This attribute stores a total count of the spin start attempts to reach the fully operational speed (under the condition that the first attempt was unsuccessful). An increase of this attribute value is a sign of problems in the hard disk mechanical subsystem.',
+	'disks.smartAttr.11.name': 'Recalibration Retries or Calibration Retry Count',
+	'disks.smartAttr.11.desc':
+		'This attribute indicates the count that recalibration was requested (under the condition that the first attempt was unsuccessful). An increase of this attribute value is a sign of problems in the hard disk mechanical subsystem.',
+	'disks.smartAttr.12.name': 'Power Cycle Count',
+	'disks.smartAttr.12.desc':
+		'This attribute indicates the count of full hard disk power on/off cycles.',
+	'disks.smartAttr.13.name': 'Soft Read Error Rate',
+	'disks.smartAttr.13.desc': 'Uncorrected read errors reported to the operating system.',
+	'disks.smartAttr.22.name': 'Current Helium Level',
+	'disks.smartAttr.22.desc':
+		'Specific to He8 drives from HGST. This value measures the helium inside of the drive specific to this manufacturer. It is a pre-fail attribute that trips once the drive detects that the internal environment is out of specification.',
+	'disks.smartAttr.170.name': 'Available Reserved Space',
+	'disks.smartAttr.170.desc': 'See attribute E8.',
+	'disks.smartAttr.171.name': 'SSD Program Fail Count',
+	'disks.smartAttr.171.desc':
+		'(Kingston) The total number of flash program operation failures since the drive was deployed.[33] Identical to attribute 181.',
+	'disks.smartAttr.172.name': 'SSD Erase Fail Count',
+	'disks.smartAttr.172.desc':
+		'(Kingston) Counts the number of flash erase failures. This attribute returns the total number of Flash erase operation failures since the drive was deployed. This attribute is identical to attribute 182.',
+	'disks.smartAttr.173.name': 'SSD Wear Leveling Count',
+	'disks.smartAttr.173.desc': 'Counts the maximum worst erase count on any block.',
+	'disks.smartAttr.174.name': 'Unexpected Power Loss Count',
+	'disks.smartAttr.174.desc':
+		'Also known as "Power-off Retract Count" per conventional HDD terminology. Raw value reports the number of unclean shutdowns, cumulative over the life of an SSD, where an "unclean shutdown" is the removal of power without STANDBY IMMEDIATE as the last command (regardless of PLI activity using capacitor power). Normalized value is always 100.',
+	'disks.smartAttr.175.name': 'Power Loss Protection Failure',
+	'disks.smartAttr.175.desc':
+		'Last test result as microseconds to discharge cap, saturated at its maximum value. Also logs minutes since last test and lifetime number of tests. Raw value contains the following data:     Bytes 0-1: Last test result as microseconds to discharge cap, saturates at max value. Test result expected in range 25 <= result <= 5000000, lower indicates specific error code. Bytes 2-3: Minutes since last test, saturates at max value.Bytes 4-5: Lifetime number of tests, not incremented on power cycle, saturates at max value. Normalized value is set to one on test failure or 11 if the capacitor has been tested in an excessive temperature condition, otherwise 100.',
+	'disks.smartAttr.176.name': 'Erase Fail Count',
+	'disks.smartAttr.176.desc':
+		'S.M.A.R.T. parameter indicates a number of flash erase command failures.',
+	'disks.smartAttr.177.name': 'Wear Range Delta',
+	'disks.smartAttr.177.desc':
+		'Delta between most-worn and least-worn Flash blocks. It describes how good/bad the wearleveling of the SSD works on a more technical way. ',
+	'disks.smartAttr.179.name': 'Used Reserved Block Count Total',
+	'disks.smartAttr.179.desc': 'Pre-Fail attribute used at least in Samsung devices.',
+	'disks.smartAttr.180.name': 'Unused Reserved Block Count Total',
+	'disks.smartAttr.180.desc': '"Pre-Fail" attribute used at least in HP devices. ',
+	'disks.smartAttr.181.name': 'Program Fail Count Total',
+	'disks.smartAttr.181.desc':
+		'Total number of Flash program operation failures since the drive was deployed.',
+	'disks.smartAttr.182.name': 'Erase Fail Count',
+	'disks.smartAttr.182.desc': '"Pre-Fail" Attribute used at least in Samsung devices.',
+	'disks.smartAttr.183.name': 'SATA Downshift Error Count or Runtime Bad Block',
+	'disks.smartAttr.183.desc':
+		'Western Digital, Samsung or Seagate attribute: Either the number of downshifts of link speed (e.g. from 6Gbit/s to 3Gbit/s) or the total number of data blocks with detected, uncorrectable errors encountered during normal operation. Although degradation of this parameter can be an indicator of drive aging and/or potential electromechanical problems, it does not directly indicate imminent drive failure.',
+	'disks.smartAttr.184.name': 'End-to-End error',
+	'disks.smartAttr.184.desc':
+		'This attribute is a part of Hewlett-Packard"s SMART IV technology, as well as part of other vendors" IO Error Detection and Correction schemas, and it contains a count of parity errors which occur in the data path to the media via the drive"s cache RAM',
+	'disks.smartAttr.185.name': 'Head Stability',
+	'disks.smartAttr.185.desc': 'Western Digital attribute.',
+	'disks.smartAttr.186.name': 'Induced Op-Vibration Detection',
+	'disks.smartAttr.186.desc': 'Western Digital attribute.',
+	'disks.smartAttr.187.name': 'Reported Uncorrectable Errors',
+	'disks.smartAttr.187.desc':
+		'The count of errors that could not be recovered using hardware ECC (see attribute 195).',
+	'disks.smartAttr.188.name': 'Command Timeout',
+	'disks.smartAttr.188.desc':
+		'The count of aborted operations due to HDD timeout. Normally this attribute value should be equal to zero.',
+	'disks.smartAttr.189.name': 'High Fly Writes',
+	'disks.smartAttr.189.desc':
+		'HDD manufacturers implement a flying height sensor that attempts to provide additional protections for write operations by detecting when a recording head is flying outside its normal operating range. If an unsafe fly height condition is encountered, the write process is stopped, and the information is rewritten or reallocated to a safe region of the hard drive. This attribute indicates the count of these errors detected over the lifetime of the drive.',
+	'disks.smartAttr.190.name': 'Temperature Difference',
+	'disks.smartAttr.190.desc':
+		'Value is equal to (100-temp. Â°C), allowing manufacturer to set a minimum threshold which corresponds to a maximum temperature. This also follows the convention of 100 being a best-case value and lower values being undesirable. However, some older drives may instead report raw Temperature (identical to 0xC2) or Temperature minus 50 here.',
+	'disks.smartAttr.191.name': 'G-sense Error Rate',
+	'disks.smartAttr.191.desc':
+		'The count of errors resulting from externally induced shock and vibration. ',
+	'disks.smartAttr.192.name': 'Power-off Retract Count',
+	'disks.smartAttr.192.desc': 'Number of power-off or emergency retract cycles.',
+	'disks.smartAttr.193.name': 'Load Cycle Count',
+	'disks.smartAttr.193.desc':
+		'Count of load/unload cycles into head landing zone position.[45] Some drives use 225 (0xE1) for Load Cycle Count instead.',
+	'disks.smartAttr.194.name': 'Temperature',
+	'disks.smartAttr.194.desc':
+		'Indicates the device temperature, if the appropriate sensor is fitted. Lowest byte of the raw value contains the exact temperature value (Celsius degrees).',
+	'disks.smartAttr.195.name': 'Hardware ECC Recovered',
+	'disks.smartAttr.195.desc':
+		'(Vendor-specific raw value.) The raw value has different structure for different vendors and is often not meaningful as a decimal number.',
+	'disks.smartAttr.196.name': 'Reallocation Event Count',
+	'disks.smartAttr.196.desc':
+		'Count of remap operations. The raw value of this attribute shows the total count of attempts to transfer data from reallocated sectors to a spare area. Both successful and unsuccessful attempts are counted.',
+	'disks.smartAttr.197.name': 'Current Pending Sector Count',
+	'disks.smartAttr.197.desc':
+		'Count of "unstable" sectors (waiting to be remapped, because of unrecoverable read errors). If an unstable sector is subsequently read successfully, the sector is remapped and this value is decreased. Read errors on a sector will not remap the sector immediately (since the correct value cannot be read and so the value to remap is not known, and also it might become readable later); instead, the drive firmware remembers that the sector needs to be remapped, and will remap it the next time it"s written.',
+	'disks.smartAttr.198.name': '(Offline) Uncorrectable Sector Count',
+	'disks.smartAttr.198.desc':
+		'The total count of uncorrectable errors when reading/writing a sector. A rise in the value of this attribute indicates defects of the disk surface and/or problems in the mechanical subsystem.',
+	'disks.smartAttr.199.name': 'UltraDMA CRC Error Count',
+	'disks.smartAttr.199.desc':
+		'The count of errors in data transfer via the interface cable as determined by ICRC (Interface Cyclic Redundancy Check).',
+	'disks.smartAttr.200.name': 'Multi-Zone Error Rate',
+	'disks.smartAttr.200.desc':
+		'The count of errors found when writing a sector. The higher the value, the worse the disk"s mechanical condition is.',
+	'disks.smartAttr.201.name': 'Soft Read Error Rate',
+	'disks.smartAttr.201.desc': 'Count indicates the number of uncorrectable software read errors.',
+	'disks.smartAttr.202.name': 'Data Address Mark errors',
+	'disks.smartAttr.202.desc': 'Count of Data Address Mark errors (or vendor-specific).',
+	'disks.smartAttr.203.name': 'Run Out Cancel',
+	'disks.smartAttr.203.desc':
+		'The number of errors caused by incorrect checksum during the error correction.',
+	'disks.smartAttr.204.name': 'Soft ECC Correction',
+	'disks.smartAttr.204.desc': 'Count of errors corrected by the internal error correction software.',
+	'disks.smartAttr.205.name': 'Thermal Asperity Rate',
+	'disks.smartAttr.205.desc': 'Count of errors due to high temperature.',
+	'disks.smartAttr.206.name': 'Flying Height',
+	'disks.smartAttr.206.desc':
+		'Height of heads above the disk surface. If too low, head crash is more likely; if too high, read/write errors are more likely.',
+	'disks.smartAttr.207.name': 'Spin High Current',
+	'disks.smartAttr.207.desc': 'Amount of surge current used to spin up the drive.',
+	'disks.smartAttr.208.name': 'Spin Buzz',
+	'disks.smartAttr.208.desc':
+		'Count of buzz routines needed to spin up the drive due to insufficient power.',
+	'disks.smartAttr.209.name': 'Offline Seek Performance',
+	'disks.smartAttr.209.desc': 'Drive"s seek performance during its internal tests.',
+	'disks.smartAttr.210.name': 'Vibration During Write',
+	'disks.smartAttr.210.desc': 'Found in Maxtor 6B200M0 200GB and Maxtor 2R015H1 15GB disks.',
+	'disks.smartAttr.211.name': 'Vibration During Write',
+	'disks.smartAttr.211.desc': 'A recording of a vibration encountered during write operations.',
+	'disks.smartAttr.212.name': 'Shock During Write',
+	'disks.smartAttr.212.desc': 'A recording of shock encountered during write operations.',
+	'disks.smartAttr.220.name': 'Disk Shift',
+	'disks.smartAttr.220.desc':
+		'Distance the disk has shifted relative to the spindle (usually due to shock or temperature). Unit of measure is unknown.',
+	'disks.smartAttr.221.name': 'G-Sense Error Rate',
+	'disks.smartAttr.221.desc':
+		'The count of errors resulting from externally induced shock and vibration.',
+	'disks.smartAttr.222.name': 'Loaded Hours',
+	'disks.smartAttr.222.desc':
+		'Time spent operating under data load (movement of magnetic head armature).',
+	'disks.smartAttr.223.name': 'Load/Unload Retry Count',
+	'disks.smartAttr.223.desc': 'Count of times head changes position.',
+	'disks.smartAttr.224.name': 'Load Friction',
+	'disks.smartAttr.224.desc': 'Resistance caused by friction in mechanical parts while operating.',
+	'disks.smartAttr.225.name': 'Load/Unload Cycle Count',
+	'disks.smartAttr.225.desc':
+		'Total count of load cycles Some drives use 193 (0xC1) for Load Cycle Count instead. See Description for 193 for significance of this number. ',
+	'disks.smartAttr.226.name': 'Load "In"-time',
+	'disks.smartAttr.226.desc':
+		'Total time of loading on the magnetic heads actuator (time not spent in parking area).',
+	'disks.smartAttr.227.name': 'Torque Amplification Count',
+	'disks.smartAttr.227.desc': 'Count of attempts to compensate for platter speed variations.[66]',
+	'disks.smartAttr.228.name': 'Power-Off Retract Cycle',
+	'disks.smartAttr.228.desc':
+		'The number of power-off cycles which are counted whenever there is a "retract event" and the heads are loaded off of the media such as when the machine is powered down, put to sleep, or is idle.',
+	'disks.smartAttr.230.name': 'GMR Head Amplitude ',
+	'disks.smartAttr.230.desc':
+		'Amplitude of "thrashing" (repetitive head moving motions between operations).',
+	'disks.smartAttr.231.name': 'Life Left',
+	'disks.smartAttr.231.desc':
+		'Indicates the approximate SSD life left, in terms of program/erase cycles or available reserved blocks. A normalized value of 100 represents a new drive, with a threshold value at 10 indicating a need for replacement. A value of 0 may mean that the drive is operating in read-only mode to allow data recovery.',
+	'disks.smartAttr.232.name': 'Endurance Remaining',
+	'disks.smartAttr.232.desc':
+		'Number of physical erase cycles completed on the SSD as a percentage of the maximum physical erase cycles the drive is designed to endure.',
+	'disks.smartAttr.233.name': 'Media Wearout Indicator',
+	'disks.smartAttr.233.desc':
+		'Intel SSDs report a normalized value from 100, a new drive, to a minimum of 1. It decreases while the NAND erase cycles increase from 0 to the maximum-rated cycles.',
+	'disks.smartAttr.234.name': 'Average erase count',
+	'disks.smartAttr.234.desc':
+		'Decoded as: byte 0-1-2 = average erase count (big endian) and byte 3-4-5 = max erase count (big endian).',
+	'disks.smartAttr.235.name': 'Good Block Count',
+	'disks.smartAttr.235.desc':
+		'Decoded as: byte 0-1-2 = good block count (big endian) and byte 3-4 = system (free) block count.',
+	'disks.smartAttr.240.name': 'Head Flying Hours',
+	'disks.smartAttr.240.desc':
+		'Time spent during the positioning of the drive heads.[15][71] Some Fujitsu drives report the count of link resets during a data transfer.',
+	'disks.smartAttr.241.name': 'Total LBAs Written',
+	'disks.smartAttr.241.desc': 'Total count of LBAs written.',
+	'disks.smartAttr.242.name': 'Total LBAs Read',
+	'disks.smartAttr.242.desc':
+		'Total count of LBAs read.Some S.M.A.R.T. utilities will report a negative number for the raw value since in reality it has 48 bits rather than 32.',
+	'disks.smartAttr.243.name': 'Total LBAs Written Expanded',
+	'disks.smartAttr.243.desc':
+		'The upper 5 bytes of the 12-byte total number of LBAs written to the device. The lower 7 byte value is located at attribute 0xF1.',
+	'disks.smartAttr.244.name': 'Total LBAs Read Expanded',
+	'disks.smartAttr.244.desc':
+		'The upper 5 bytes of the 12-byte total number of LBAs read from the device. The lower 7 byte value is located at attribute 0xF2.',
+	'disks.smartAttr.249.name': 'NAND Writes (1GiB)',
+	'disks.smartAttr.249.desc':
+		'Total NAND Writes. Raw value reports the number of writes to NAND in 1 GB increments.',
+	'disks.smartAttr.250.name': 'Read Error Retry Rate',
+	'disks.smartAttr.250.desc': 'Count of errors while reading from a disk.',
+	'disks.smartAttr.251.name': 'Minimum Spares Remaining',
+	'disks.smartAttr.251.desc':
+		'The Minimum Spares Remaining attribute indicates the number of remaining spare blocks as a percentage of the total number of spare blocks available.',
+	'disks.smartAttr.252.name': 'Newly Added Bad Flash Block',
+	'disks.smartAttr.252.desc':
+		'The Newly Added Bad Flash Block attribute indicates the total number of bad flash blocks the drive detected since it was first initialized in manufacturing.',
+	'disks.smartAttr.254.name': 'Free Fall Protection',
+	'disks.smartAttr.254.desc': 'Count of "Free Fall Events" detected.',
+	'disks.smartAttrVendorSpecific':
+		'Vendor-specific attribute — interpretation varies by drive manufacturer.'
+};
+
+const zhSmartAttributes: Catalog = {
+	// 属性 ID、smartctl 原始标记名（Raw_Read_Error_Rate 等）、0xE1 这类十六进制引用、
+	// 厂商名与 S.M.A.R.T. / NVMe / LBA / ECC / CRC 等缩写一律保留拉丁文——它们既是
+	// smartctl 的输出，也是运维实际要 grep 的字符串。翻译的只有显示用的名称与说明。
+	'disks.smartAttr.1.name': '读取错误率',
+	'disks.smartAttr.1.desc':
+		'（厂商自定义原始值。）记录读取磁盘表面时发生的硬件读取错误率相关数据。原始值的结构因厂商而异，作为十进制数字通常没有意义。',
+	'disks.smartAttr.2.name': '吞吐性能',
+	'disks.smartAttr.2.desc': '硬盘的整体吞吐性能。若该属性值持续下降，说明磁盘很可能存在问题。',
+	'disks.smartAttr.3.name': '起转时间',
+	'disks.smartAttr.3.desc': '主轴起转的平均时间（从 0 RPM 到完全可用，单位毫秒）。',
+	'disks.smartAttr.4.name': '启停次数',
+	'disks.smartAttr.4.desc':
+		'主轴启停周期的累计次数。无论是硬盘此前完全断电（断开电源）后重新上电，还是从睡眠状态恢复，主轴启动都会使该计数增加。',
+	'disks.smartAttr.5.name': '重分配扇区数',
+	'disks.smartAttr.5.desc':
+		'重分配扇区计数。原始值表示已发现并重新映射的坏扇区数量，因此该值越高，表示磁盘不得不重分配的扇区越多。该值主要用作磁盘预期寿命的指标：凡出现过任何重分配的磁盘，在随后数月内故障的概率都会显著升高。',
+	'disks.smartAttr.6.name': '读取通道裕量',
+	'disks.smartAttr.6.desc': '读取数据时通道的裕量。该属性的具体作用未作规定。',
+	'disks.smartAttr.7.name': '寻道错误率',
+	'disks.smartAttr.7.desc':
+		'（厂商自定义原始值。）磁头寻道错误率。若机械定位系统存在部分故障，就会出现寻道错误；此类故障可能由多种原因导致，例如伺服损坏或磁盘热膨胀。原始值的结构因厂商而异，作为十进制数字通常没有意义。',
+	'disks.smartAttr.8.name': '寻道时间性能',
+	'disks.smartAttr.8.desc': '磁头寻道操作的平均性能。若该属性值下降，说明机械子系统存在问题。',
+	'disks.smartAttr.9.name': '通电时长',
+	'disks.smartAttr.9.desc':
+		'通电状态的小时数。原始值表示处于通电状态的总时长（小时、分钟或秒，取决于厂商）。默认情况下，状态良好的硬盘预期总寿命为 5 年（每天 24 小时持续通电），相当于 1825 天或 43800 小时。部分 2005 年以前的磁盘上，该原始值可能异常递增，或出现“回绕”（周期性归零）。',
+	'disks.smartAttr.10.name': '起转重试次数',
+	'disks.smartAttr.10.desc':
+		'起转启动尝试的重试次数。该属性记录为达到完全工作转速而进行的起转尝试总次数（仅在首次尝试失败时计入）。该值增大说明硬盘机械子系统存在问题。',
+	'disks.smartAttr.11.name': '重校准重试次数',
+	'disks.smartAttr.11.desc':
+		'该属性表示重校准被请求的次数（仅在首次尝试失败时计入）。该值增大说明硬盘机械子系统存在问题。',
+	'disks.smartAttr.12.name': '通电循环次数',
+	'disks.smartAttr.12.desc': '该属性表示硬盘完整的通电/断电循环次数。',
+	'disks.smartAttr.13.name': '软读取错误率',
+	'disks.smartAttr.13.desc': '上报给操作系统的未纠正读取错误。',
+	'disks.smartAttr.22.name': '当前氦气水平',
+	'disks.smartAttr.22.desc':
+		'HGST 的 He8 系列磁盘专用。该值衡量该厂商磁盘内部的氦气状态，属于 pre-fail 属性：一旦磁盘检测到内部环境超出规格即触发。',
+	'disks.smartAttr.170.name': '可用保留空间',
+	'disks.smartAttr.170.desc': '参见属性 E8。',
+	'disks.smartAttr.171.name': 'SSD 编程失败次数',
+	'disks.smartAttr.171.desc':
+		'（Kingston）自磁盘投入使用以来闪存编程操作失败的总次数。与属性 181 相同。',
+	'disks.smartAttr.172.name': 'SSD 擦除失败次数',
+	'disks.smartAttr.172.desc':
+		'（Kingston）统计闪存擦除失败的次数。该属性返回自磁盘投入使用以来闪存擦除操作失败的总次数，与属性 182 相同。',
+	'disks.smartAttr.173.name': 'SSD 磨损均衡次数',
+	'disks.smartAttr.173.desc': '统计任一块上最坏擦除次数的最大值。',
+	'disks.smartAttr.174.name': '意外断电次数',
+	'disks.smartAttr.174.desc':
+		'按传统 HDD 术语也称为“断电收回次数”。原始值报告 SSD 整个生命周期内非正常关机的累计次数；“非正常关机”指以非 STANDBY IMMEDIATE 命令结束的断电（无论是否借助电容供电完成 PLI 活动）。归一化值恒为 100。',
+	'disks.smartAttr.175.name': '掉电保护失效',
+	'disks.smartAttr.175.desc':
+		'最近一次测试结果为电容放电耗时（微秒），达到最大值即饱和。同时记录距上次测试的分钟数与生命周期内的测试次数。原始值包含以下数据：字节 0-1：最近一次测试的电容放电耗时（微秒），达到最大值即饱和，预期范围为 25 <= result <= 5000000，更低则表示特定错误码。字节 2-3：距上次测试的分钟数，达到最大值即饱和。字节 4-5：生命周期内的测试次数，不随断电循环递增，达到最大值即饱和。若测试失败，归一化值设为 1；若电容在温度过高条件下测试则为 11；其余情况为 100。',
+	'disks.smartAttr.176.name': '擦除失败次数',
+	'disks.smartAttr.176.desc': 'S.M.A.R.T. 参数，表示闪存擦除命令失败的次数。',
+	'disks.smartAttr.177.name': '磨损范围差值',
+	'disks.smartAttr.177.desc':
+		'磨损最严重的块与磨损最轻的块之间的差值，以更技术化的方式反映 SSD 磨损均衡做得好坏。',
+	'disks.smartAttr.179.name': '已用保留块总数',
+	'disks.smartAttr.179.desc': 'pre-fail 属性，至少被 Samsung 设备使用。',
+	'disks.smartAttr.180.name': '未用保留块总数',
+	'disks.smartAttr.180.desc': '“pre-fail”属性，至少被 HP 设备使用。',
+	'disks.smartAttr.181.name': '编程失败总次数',
+	'disks.smartAttr.181.desc': '自磁盘投入使用以来闪存编程操作失败的总次数。',
+	'disks.smartAttr.182.name': '擦除失败次数',
+	'disks.smartAttr.182.desc': '“pre-fail”属性，至少被 Samsung 设备使用。',
+	'disks.smartAttr.183.name': 'SATA 降速次数（或运行时坏块）',
+	'disks.smartAttr.183.desc':
+		'Western Digital、Samsung 或 Seagate 的属性：可能是链路降速次数（例如从 6Gbit/s 降到 3Gbit/s），也可能是正常运行期间检测到不可纠正错误的数据块总数。该参数的劣化可以说明磁盘老化或有潜在机电问题，但并不直接预示磁盘即将故障。',
+	'disks.smartAttr.184.name': '端到端错误',
+	'disks.smartAttr.184.desc':
+		'该属性是 Hewlett-Packard SMART IV 技术的一部分，也见于其他厂商的 I/O 错误检测与纠正方案；它统计数据经磁盘缓存 RAM 通往介质的路径上发生的奇偶校验错误数。',
+	'disks.smartAttr.185.name': '磁头稳定性',
+	'disks.smartAttr.185.desc': 'Western Digital 属性。',
+	'disks.smartAttr.186.name': '诱发振动检测',
+	'disks.smartAttr.186.desc': 'Western Digital 属性。',
+	'disks.smartAttr.187.name': '上报的不可纠正错误',
+	'disks.smartAttr.187.desc': '无法通过硬件 ECC 恢复的错误次数（参见属性 195）。',
+	'disks.smartAttr.188.name': '命令超时',
+	'disks.smartAttr.188.desc': '因 HDD 超时而中止的操作次数。正常情况下该属性值应为 0。',
+	'disks.smartAttr.189.name': '高飞写入异常',
+	'disks.smartAttr.189.desc':
+		'HDD 厂商实现了飞行高度传感器，通过检测记录磁头是否飞出正常工作范围，为写入操作提供额外保护。一旦出现不安全的飞行高度，写入过程即被停止，数据会被重写或重分配到磁盘的安全区域。该属性统计磁盘生命周期内检测到的此类错误次数。',
+	'disks.smartAttr.190.name': '温差',
+	'disks.smartAttr.190.desc':
+		'该值等于（100 − 温度 ℃），使厂商能够设定对应最高温度的最低阈值。这同样遵循 100 为最佳值、数值越低越差的惯例。不过部分较老的磁盘可能在此报告原始温度（与 0xC2 相同）或温度减 50。',
+	'disks.smartAttr.191.name': 'G 感应错误率',
+	'disks.smartAttr.191.desc': '由外部冲击与振动引起的错误次数。',
+	'disks.smartAttr.192.name': '断电收回次数',
+	'disks.smartAttr.192.desc': '断电或紧急收回的循环次数。',
+	'disks.smartAttr.193.name': '负载循环次数',
+	'disks.smartAttr.193.desc':
+		'磁头进出停放区的加载/卸载循环次数。部分磁盘改用 225（0xE1）表示负载循环次数。',
+	'disks.smartAttr.194.name': '温度',
+	'disks.smartAttr.194.desc':
+		'若装有相应传感器，表示设备温度。原始值的最低字节为精确温度值（摄氏度）。',
+	'disks.smartAttr.195.name': '硬件 ECC 恢复次数',
+	'disks.smartAttr.195.desc':
+		'（厂商自定义原始值。）原始值的结构因厂商而异，作为十进制数字通常没有意义。',
+	'disks.smartAttr.196.name': '重分配事件数',
+	'disks.smartAttr.196.desc':
+		'重映射操作次数。该属性的原始值表示把数据从重分配扇区转移到备用区的尝试总次数，成功与失败的尝试都计入。',
+	'disks.smartAttr.197.name': '当前待处理扇区数',
+	'disks.smartAttr.197.desc':
+		'“不稳定”扇区的数量（因不可恢复的读取错误而等待重映射）。若这些不稳定扇区随后被成功读取，就会被重映射且该值下降。对某个扇区的读取错误不会立即触发重映射（因为无法读出正确值，也就不知道要重映射成什么值，而且它之后可能变得可读）；磁盘固件会记录该扇区待重映射，并在下次写入时完成重映射。',
+	'disks.smartAttr.198.name': '（离线）不可纠正扇区数',
+	'disks.smartAttr.198.desc':
+		'读写扇区时不可纠正错误的总次数。该属性值上升说明磁盘表面存在缺陷或机械子系统存在问题。',
+	'disks.smartAttr.199.name': 'UltraDMA CRC 错误次数',
+	'disks.smartAttr.199.desc':
+		'数据经接口线缆传输时由 ICRC（接口循环冗余校验）判定的错误次数。',
+	'disks.smartAttr.200.name': '多区错误率',
+	'disks.smartAttr.200.desc': '写入扇区时发现的错误次数。该值越高，磁盘的机械状态越差。',
+	'disks.smartAttr.201.name': '软读取错误率',
+	'disks.smartAttr.201.desc': '该计数表示不可纠正的软件读取错误次数。',
+	'disks.smartAttr.202.name': '数据寻址标记错误',
+	'disks.smartAttr.202.desc': '数据寻址标记（Data Address Mark）错误次数（或厂商自定义）。',
+	'disks.smartAttr.203.name': '抖动取消',
+	'disks.smartAttr.203.desc': '纠错过程中因校验和错误而产生的错误次数。',
+	'disks.smartAttr.204.name': '软 ECC 纠错次数',
+	'disks.smartAttr.204.desc': '由内部纠错软件纠正的错误次数。',
+	'disks.smartAttr.205.name': '热粗糙率',
+	'disks.smartAttr.205.desc': '因温度过高导致的错误次数。',
+	'disks.smartAttr.206.name': '飞行高度',
+	'disks.smartAttr.206.desc':
+		'磁头相对盘片表面的高度。过低容易导致磁头碰撞；过高则更容易出现读写错误。',
+	'disks.smartAttr.207.name': '起转高电流',
+	'disks.smartAttr.207.desc': '使磁盘起转所需的浪涌电流大小。',
+	'disks.smartAttr.208.name': '起转嗡鸣',
+	'disks.smartAttr.208.desc': '因供电不足而需要执行的起转嗡鸣（buzz）例程次数。',
+	'disks.smartAttr.209.name': '离线寻道性能',
+	'disks.smartAttr.209.desc': '磁盘在内部自检期间的寻道性能。',
+	'disks.smartAttr.210.name': '写入期间振动',
+	'disks.smartAttr.210.desc': '见于 Maxtor 6B200M0 200GB 与 Maxtor 2R015H1 15GB 磁盘。',
+	'disks.smartAttr.211.name': '写入期间振动',
+	'disks.smartAttr.211.desc': '记录写入操作期间遇到的振动。',
+	'disks.smartAttr.212.name': '写入期间冲击',
+	'disks.smartAttr.212.desc': '记录写入操作期间遇到的冲击。',
+	'disks.smartAttr.220.name': '盘片位移',
+	'disks.smartAttr.220.desc':
+		'盘片相对主轴的位移距离（通常由冲击或温度引起）。计量单位未知。',
+	'disks.smartAttr.221.name': 'G 感应错误率',
+	'disks.smartAttr.221.desc': '由外部冲击与振动引起的错误次数。',
+	'disks.smartAttr.222.name': '加载运行时长',
+	'disks.smartAttr.222.desc': '在数据加载状态下运行的时间（磁头臂移动）。',
+	'disks.smartAttr.223.name': '加载/卸载重试次数',
+	'disks.smartAttr.223.desc': '磁头改变位置的次数。',
+	'disks.smartAttr.224.name': '加载摩擦',
+	'disks.smartAttr.224.desc': '运行时机械部件摩擦产生的阻力。',
+	'disks.smartAttr.225.name': '加载/卸载循环次数',
+	'disks.smartAttr.225.desc':
+		'加载循环总次数。部分磁盘改用 193（0xC1）表示负载循环次数，其含义参见属性 193 的说明。',
+	'disks.smartAttr.226.name': '加载（In）时长',
+	'disks.smartAttr.226.desc':
+		'磁头执行机构处于加载状态的总时间（不在停放区的时间）。',
+	'disks.smartAttr.227.name': '转矩放大次数',
+	'disks.smartAttr.227.desc': '为补偿盘片转速波动而进行的补偿尝试次数。',
+	'disks.smartAttr.228.name': '断电收回循环次数',
+	'disks.smartAttr.228.desc':
+		'断电循环次数：凡发生“收回事件”、磁头从介质上卸载时（例如关机、休眠或空闲时）即计数。',
+	'disks.smartAttr.230.name': 'GMR 磁头振幅',
+	'disks.smartAttr.230.desc':
+		'“抖动”的幅度（操作之间反复移动磁头的动作）。',
+	'disks.smartAttr.231.name': '剩余寿命',
+	'disks.smartAttr.231.desc':
+		'以编程/擦除周期或可用保留块衡量 SSD 的大致剩余寿命。归一化值 100 表示全新磁盘，阈值为 10 时表示需要更换。值为 0 可能表示磁盘已进入只读模式以便数据恢复。',
+	'disks.smartAttr.232.name': '剩余耐久度',
+	'disks.smartAttr.232.desc':
+		'SSD 已完成的物理擦除周期数，占磁盘设计可承受的最大物理擦除周期的百分比。',
+	'disks.smartAttr.233.name': '介质磨损指示',
+	'disks.smartAttr.233.desc':
+		'Intel SSD 报告的归一化值，从全新磁盘的 100 递减到最低 1；随 NAND 擦除周期由 0 增至额定最大值而下降。',
+	'disks.smartAttr.234.name': '平均擦除次数',
+	'disks.smartAttr.234.desc':
+		'解码方式：字节 0-1-2 = 平均擦除次数（大端），字节 3-4-5 = 最大擦除次数（大端）。',
+	'disks.smartAttr.235.name': '良好块数',
+	'disks.smartAttr.235.desc':
+		'解码方式：字节 0-1-2 = 良好块数（大端），字节 3-4 = 系统（空闲）块数。',
+	'disks.smartAttr.240.name': '磁头飞行小时数',
+	'disks.smartAttr.240.desc':
+		'磁头定位所花费的时间。部分 Fujitsu 磁盘在此报告数据传输期间的链路重置次数。',
+	'disks.smartAttr.241.name': 'LBA 写入总量',
+	'disks.smartAttr.241.desc': '已写入的 LBA 总数。',
+	'disks.smartAttr.242.name': 'LBA 读取总量',
+	'disks.smartAttr.242.desc':
+		'已读取的 LBA 总数。部分 S.M.A.R.T. 工具会把原始值显示为负数，因为它实际上是 48 位而非 32 位。',
+	'disks.smartAttr.243.name': 'LBA 写入总量（扩展）',
+	'disks.smartAttr.243.desc':
+		'写入设备的总 LBA 数（12 字节）中的高 5 字节；低 7 字节的值位于属性 0xF1。',
+	'disks.smartAttr.244.name': 'LBA 读取总量（扩展）',
+	'disks.smartAttr.244.desc':
+		'读取设备的总 LBA 数（12 字节）中的高 5 字节；低 7 字节的值位于属性 0xF2。',
+	'disks.smartAttr.249.name': 'NAND 写入量（1GiB）',
+	'disks.smartAttr.249.desc':
+		'NAND 写入总量。原始值以 1 GB 为单位报告写入 NAND 的次数。',
+	'disks.smartAttr.250.name': '读取错误重试率',
+	'disks.smartAttr.250.desc': '从磁盘读取时的错误次数。',
+	'disks.smartAttr.251.name': '剩余备用块最小值',
+	'disks.smartAttr.251.desc':
+		'Minimum Spares Remaining 属性表示剩余备用块数占可用备用块总数的百分比。',
+	'disks.smartAttr.252.name': '新增坏闪存块',
+	'disks.smartAttr.252.desc':
+		'Newly Added Bad Flash Block 属性表示自制造阶段首次初始化以来磁盘检测到的坏闪存块总数。',
+	'disks.smartAttr.254.name': '自由落体保护',
+	'disks.smartAttr.254.desc': '检测到的“自由落体事件”次数。',
+	'disks.smartAttrVendorSpecific':
+		'厂商自定义属性——解读方式随磁盘厂商而异。'
+};
+
 export const en: Catalog = {
 	...enOperations,
 	...enDisks,
 	...enSubvolumes,
-	...enFilesystems
+	...enFilesystems,
+	...enSmartAttributes
 };
 
 export const zhCN: Catalog = {
 	...zhOperations,
 	...zhDisks,
 	...zhSubvolumes,
-	...zhFilesystems
+	...zhFilesystems,
+	...zhSmartAttributes
 };

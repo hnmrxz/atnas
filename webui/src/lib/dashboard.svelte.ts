@@ -1,3 +1,5 @@
+import { i18n } from './i18n/i18n.svelte';
+
 export const DASHBOARD_PREFERENCES_KEY = 'nasty:dashboard:v7';
 export const LEGACY_DASHBOARD_V6_PREFERENCES_KEY = 'nasty:dashboard:v6';
 export const LEGACY_DASHBOARD_V5_PREFERENCES_KEY = 'nasty:dashboard:v5';
@@ -73,23 +75,91 @@ export interface DashboardPreferences {
 	customViews: DashboardCustomView[];
 }
 
+// Labels and descriptions are getters rather than plain strings: a module-level
+// `const` built from i18n.t() freezes at import time and never re-renders, while
+// a getter re-reads the (reactive) locale on every template access. Call sites
+// keep using `dashboardWidgetMeta[id].label`.
 export const dashboardWidgetMeta: Record<DashboardWidgetId, { label: string; description: string; supportsTiny: boolean }> = {
-	alerts: { label: 'Alerts', description: 'Active warnings and critical conditions.', supportsTiny: true },
-	system: { label: 'System status', description: 'Host identity, uptime, and service health.', supportsTiny: true },
-	service_health: { label: 'Service health', description: 'Enabled services currently running.', supportsTiny: false },
-	container_health: { label: 'Container health', description: 'Expected managed containers currently running.', supportsTiny: false },
-	compute: { label: 'Compute', description: 'Virtual machines and Docker workloads at a glance.', supportsTiny: false },
-	clock: { label: 'Clock & notice', description: 'Host time, date, timezone, and dashboard notice.', supportsTiny: false },
-	schedule: { label: 'Backup schedule', description: 'Upcoming scheduled backup runs.', supportsTiny: false },
-	cpu_load: { label: 'CPU load', description: 'Current load across available CPU cores.', supportsTiny: false },
-	memory_usage: { label: 'Memory', description: 'Current memory use and bcachefs cache.', supportsTiny: false },
-	cpu_status: { label: 'CPU status', description: 'CPU temperature, frequency, and governor.', supportsTiny: false },
-	storage_summary: { label: 'Storage summary', description: 'Combined mounted filesystem capacity.', supportsTiny: false },
-	operations: { label: 'Active operations', description: 'Scrubs, evacuations, and reconciliation work.', supportsTiny: true },
-	storage: { label: 'Compact storage', description: 'Filesystems and member devices in a dense table.', supportsTiny: false },
-	history: { label: 'CPU and memory history', description: 'Resource history for the selected time range.', supportsTiny: true },
-	network: { label: 'Network', description: 'Interface status, throughput, and traffic history.', supportsTiny: false },
-	disk_io: { label: 'Disk I/O', description: 'Per-device read and write activity.', supportsTiny: false },
+	alerts: {
+		get label() { return i18n.t('dashboard.widget.alerts'); },
+		get description() { return i18n.t('dashboard.widget.alertsDesc'); },
+		supportsTiny: true,
+	},
+	system: {
+		get label() { return i18n.t('dashboard.widget.system'); },
+		get description() { return i18n.t('dashboard.widget.systemDesc'); },
+		supportsTiny: true,
+	},
+	service_health: {
+		get label() { return i18n.t('dashboard.widget.serviceHealth'); },
+		get description() { return i18n.t('dashboard.widget.serviceHealthDesc'); },
+		supportsTiny: false,
+	},
+	container_health: {
+		get label() { return i18n.t('dashboard.widget.containerHealth'); },
+		get description() { return i18n.t('dashboard.widget.containerHealthDesc'); },
+		supportsTiny: false,
+	},
+	compute: {
+		get label() { return i18n.t('dashboard.widget.compute'); },
+		get description() { return i18n.t('dashboard.widget.computeDesc'); },
+		supportsTiny: false,
+	},
+	clock: {
+		get label() { return i18n.t('dashboard.widget.clock'); },
+		get description() { return i18n.t('dashboard.widget.clockDesc'); },
+		supportsTiny: false,
+	},
+	schedule: {
+		get label() { return i18n.t('dashboard.widget.schedule'); },
+		get description() { return i18n.t('dashboard.widget.scheduleDesc'); },
+		supportsTiny: false,
+	},
+	cpu_load: {
+		get label() { return i18n.t('dashboard.widget.cpuLoad'); },
+		get description() { return i18n.t('dashboard.widget.cpuLoadDesc'); },
+		supportsTiny: false,
+	},
+	memory_usage: {
+		get label() { return i18n.t('dashboard.widget.memory'); },
+		get description() { return i18n.t('dashboard.widget.memoryDesc'); },
+		supportsTiny: false,
+	},
+	cpu_status: {
+		get label() { return i18n.t('dashboard.widget.cpuStatus'); },
+		get description() { return i18n.t('dashboard.widget.cpuStatusDesc'); },
+		supportsTiny: false,
+	},
+	storage_summary: {
+		get label() { return i18n.t('dashboard.widget.storageSummary'); },
+		get description() { return i18n.t('dashboard.widget.storageSummaryDesc'); },
+		supportsTiny: false,
+	},
+	operations: {
+		get label() { return i18n.t('dashboard.widget.operations'); },
+		get description() { return i18n.t('dashboard.widget.operationsDesc'); },
+		supportsTiny: true,
+	},
+	storage: {
+		get label() { return i18n.t('dashboard.widget.storage'); },
+		get description() { return i18n.t('dashboard.widget.storageDesc'); },
+		supportsTiny: false,
+	},
+	history: {
+		get label() { return i18n.t('dashboard.widget.history'); },
+		get description() { return i18n.t('dashboard.widget.historyDesc'); },
+		supportsTiny: true,
+	},
+	network: {
+		get label() { return i18n.t('dashboard.widget.network'); },
+		get description() { return i18n.t('dashboard.widget.networkDesc'); },
+		supportsTiny: false,
+	},
+	disk_io: {
+		get label() { return i18n.t('dashboard.widget.diskIo'); },
+		get description() { return i18n.t('dashboard.widget.diskIoDesc'); },
+		supportsTiny: false,
+	},
 };
 
 export function dashboardWidgetSupportsTiny(id: DashboardWidgetId): boolean {
@@ -219,22 +289,22 @@ export const dashboardPresets: Record<DashboardFixedPreset, {
 	widgets: DashboardWidgetConfig[];
 }> = {
 	overview: {
-		label: 'Overview',
-		description: 'The balanced system and performance dashboard.',
+		get label() { return i18n.t('dashboard.preset.overview'); },
+		get description() { return i18n.t('dashboard.preset.overviewDesc'); },
 		density: 'comfortable',
 		widgets: defaultCustomWidgets.filter((widget) => widget.id !== 'storage' && widget.id !== 'operations'),
 	},
 	storage: {
-		label: 'Storage Compact',
-		description: 'A dense one-page view of filesystems and member disks.',
+		get label() { return i18n.t('dashboard.preset.storage'); },
+		get description() { return i18n.t('dashboard.preset.storageDesc'); },
 		density: 'compact',
 		widgets: defaultCustomWidgets.filter((widget) =>
 			['alerts', 'system', 'operations', 'storage'].includes(widget.id)
 		),
 	},
 	monitoring: {
-		label: 'Monitoring',
-		description: 'Resource history and live network and disk activity.',
+		get label() { return i18n.t('dashboard.preset.monitoring'); },
+		get description() { return i18n.t('dashboard.preset.monitoringDesc'); },
 		density: 'comfortable',
 		widgets: defaultCustomWidgets.filter((widget) => widget.id !== 'storage' && widget.id !== 'system'),
 	},
@@ -244,7 +314,7 @@ function cloneWidgets(widgets: DashboardWidgetConfig[]): DashboardWidgetConfig[]
 	return widgets.map((widget) => ({ ...widget }));
 }
 
-function defaultCustomView(id = 'custom-1', name = 'Custom'): DashboardCustomView {
+function defaultCustomView(id = 'custom-1', name = i18n.t('dashboard.customize.custom')): DashboardCustomView {
 	return {
 		id,
 		name,

@@ -3,6 +3,7 @@
 	import type { DashboardDensity } from '$lib/dashboard.svelte';
 	import type { DashboardHealthFreshness } from '$lib/dashboard-health';
 	import type { BackupScheduleEntry } from '$lib/types';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { CalendarClock } from '@lucide/svelte';
 
@@ -60,12 +61,12 @@
 	function relativeLabel(timestamp: string): string | null {
 		if (!hostNow) return null;
 		const minutes = Math.max(0, Math.ceil((new Date(timestamp).getTime() - hostNow.getTime()) / 60_000));
-		if (minutes < 1) return 'due now';
-		if (minutes < 60) return `in ${minutes}m`;
+		if (minutes < 1) return i18n.t('dashboard.schedule.dueNow');
+		if (minutes < 60) return i18n.t('dashboard.schedule.inMinutes', { minutes });
 		const hours = Math.floor(minutes / 60);
-		if (hours < 24) return `in ${hours}h ${minutes % 60}m`;
+		if (hours < 24) return i18n.t('dashboard.schedule.inHours', { hours, minutes: minutes % 60 });
 		const days = Math.floor(hours / 24);
-		return `in ${days}d ${hours % 24}h`;
+		return i18n.t('dashboard.schedule.inDays', { days, hours: hours % 24 });
 	}
 </script>
 
@@ -74,23 +75,23 @@
 		<div class="mb-3 flex items-center justify-between gap-3">
 			<div class="flex items-center gap-2">
 				<CalendarClock class="h-4 w-4 text-primary" />
-				<span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Upcoming backups</span>
+				<span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.schedule.title')}</span>
 			</div>
 			<div class="flex items-center gap-2 text-[0.68rem] font-medium text-muted-foreground">
-				{#if freshness === 'refreshing'}<span>Refreshing</span>{/if}
-				{#if freshness === 'stale'}<span class="text-amber-500" role="status">Stale</span>{/if}
-				<span>Next cron - UTC</span>
+				{#if freshness === 'refreshing'}<span>{i18n.t('dashboard.schedule.refreshing')}</span>{/if}
+				{#if freshness === 'stale'}<span class="text-amber-500" role="status">{i18n.t('dashboard.schedule.stale')}</span>{/if}
+				<span>{i18n.t('dashboard.schedule.nextCron')}</span>
 			</div>
 		</div>
 
 		{#if freshness === 'loading'}
-			<p class="text-sm text-muted-foreground">Loading backup schedule...</p>
+			<p class="text-sm text-muted-foreground">{i18n.t('dashboard.schedule.loading')}</p>
 		{:else if freshness === 'unavailable' || entries === null}
-			<p class="text-sm text-muted-foreground">Backup schedule could not be loaded.</p>
+			<p class="text-sm text-muted-foreground">{i18n.t('dashboard.schedule.unavailable')}</p>
 		{:else if entries.length === 0}
 			<div class="rounded-md border border-dashed border-border px-3 py-4 text-center">
-				<p class="text-sm font-medium">No scheduled backups</p>
-				<a href="/backups" class="mt-1 inline-block text-xs text-primary hover:underline">Manage backup profiles</a>
+				<p class="text-sm font-medium">{i18n.t('dashboard.schedule.none')}</p>
+				<a href="/backups" class="mt-1 inline-block text-xs text-primary hover:underline">{i18n.t('dashboard.schedule.manage')}</a>
 			</div>
 		{:else}
 			<div class="divide-y divide-border">
@@ -110,19 +111,20 @@
 							{#if entry.next_run_at}
 								<div class="mt-0.5 text-xs text-muted-foreground">{timeLabel(entry.next_run_at)}{relative ? ` - ${relative}` : ''}</div>
 							{:else}
-								<div class="mt-0.5 truncate text-xs text-amber-500">{entry.schedule_error ? 'Invalid schedule' : 'No future runs'}</div>
+								<div class="mt-0.5 truncate text-xs text-amber-500">{entry.schedule_error ? i18n.t('dashboard.schedule.invalid') : i18n.t('dashboard.schedule.noFutureRuns')}</div>
 							{/if}
 						</div>
 						{#if entry.last_run}
-							<span class="h-2 w-2 shrink-0 rounded-full {entry.last_run.success ? 'bg-emerald-500' : 'bg-red-500'}" title={`Last run ${entry.last_run.success ? 'succeeded' : 'failed'}`}>
-								<span class="sr-only">Last run {entry.last_run.success ? 'succeeded' : 'failed'}</span>
+							{@const lastRun = entry.last_run.success ? i18n.t('dashboard.schedule.lastRunSucceeded') : i18n.t('dashboard.schedule.lastRunFailed')}
+							<span class="h-2 w-2 shrink-0 rounded-full {entry.last_run.success ? 'bg-emerald-500' : 'bg-red-500'}" title={lastRun}>
+								<span class="sr-only">{lastRun}</span>
 							</span>
 						{/if}
 					</a>
 				{/each}
 			</div>
 			{#if entries.length > visibleEntries.length}
-				<a href="/backups" class="mt-3 block text-right text-xs text-primary hover:underline">{entries.length - visibleEntries.length} more scheduled</a>
+				<a href="/backups" class="mt-3 block text-right text-xs text-primary hover:underline">{entries.length - visibleEntries.length === 1 ? i18n.t('dashboard.schedule.moreOne') : i18n.t('dashboard.schedule.moreMany', { count: entries.length - visibleEntries.length })}</a>
 			{/if}
 		{/if}
 	</CardContent>

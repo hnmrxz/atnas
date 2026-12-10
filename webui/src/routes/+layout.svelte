@@ -1252,13 +1252,13 @@
 						<button
 							onclick={() => setNavMode('common')}
 							class="flex-1 rounded px-2 py-1 transition-colors {navMode === 'common' ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}"
-							title="Show a short list of the most-used pages"
-						>Common</button>
+							title={i18n.t('navMode.commonTitle')}
+						>{i18n.t('common.common')}</button>
 						<button
 							onclick={() => setNavMode('full')}
 							class="flex-1 rounded px-2 py-1 transition-colors {navMode === 'full' ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}"
-							title="Show every page, grouped"
-						>Full</button>
+							title={i18n.t('navMode.fullTitle')}
+						>{i18n.t('common.full')}</button>
 					</div>
 				</div>
 			{/if}

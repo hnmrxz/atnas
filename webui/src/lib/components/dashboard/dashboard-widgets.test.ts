@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import AlertsWidget from './alerts-widget.svelte';
 import ClockWidget from './clock-widget.svelte';
 import ComputeWidget from './compute-widget.svelte';
@@ -11,6 +12,12 @@ import SummaryWidget from './summary-widget.svelte';
 import SystemWidget from './system-widget.svelte';
 import WidgetOptions from './widget-options.svelte';
 import type { ActiveAlert, AppsStatus, BackupScheduleEntry, Filesystem, Settings, SystemInfo, SystemStats, VmStatus } from '$lib/types';
+
+// These widgets render translated labels, so the assertions below only hold in
+// English. Pin the locale rather than weakening them to CSS/structure checks.
+beforeEach(() => {
+	i18n.set('en');
+});
 
 const alert = (severity: ActiveAlert['severity'], message: string): ActiveAlert => ({
 	rule_id: message,

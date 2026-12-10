@@ -21,6 +21,7 @@
 		nvmeRemoveHost,
 		nvmeLoadSubvolumes,
 	} from '$lib/sharing/nvmeof.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let { isAdmin = false }: { isAdmin?: boolean } = $props();
 
@@ -82,20 +83,20 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<Input bind:value={nvme.search} placeholder="Search..." class="h-9 w-48" />
+	<Input bind:value={nvme.search} placeholder={i18n.t('common.search')} class="h-9 w-48" />
 </div>
 
 {#if nvme.loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 {:else if nvme.subsystems.length === 0}
-	<p class="text-muted-foreground">No shares configured.</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.noShares')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
 				<SortTh label="NQN" active={true} dir={nvme.sortDir} onclick={nvmeToggleSort} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Summary</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('sharing.panel.colSummary')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -105,17 +106,17 @@
 						<span class="font-mono text-sm font-semibold">{subsys.nqn}</span>
 					</td>
 					<td class="p-3 text-xs text-muted-foreground">
-						{subsys.namespaces.length} namespace{subsys.namespaces.length !== 1 ? 's' : ''}
-						&middot; {subsys.ports.length} port{subsys.ports.length !== 1 ? 's' : ''}
-						&middot; {subsys.allow_any_host ? 'any host' : `${subsys.allowed_hosts.length} allowed host${subsys.allowed_hosts.length !== 1 ? 's' : ''}`}
-						{#if subsys.namespaces.some(ns => ns.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-amber-500">Repair required</Badge>{/if}
+						{i18n.t(subsys.namespaces.length !== 1 ? 'sharing.nvmeof.namespaceMany' : 'sharing.nvmeof.namespaceOne', { count: subsys.namespaces.length })}
+						&middot; {i18n.t(subsys.ports.length !== 1 ? 'sharing.nvmeof.portMany' : 'sharing.nvmeof.portOne', { count: subsys.ports.length })}
+						&middot; {subsys.allow_any_host ? i18n.t('sharing.nvmeof.anyHost') : i18n.t(subsys.allowed_hosts.length !== 1 ? 'sharing.nvmeof.allowedHostMany' : 'sharing.nvmeof.allowedHostOne', { count: subsys.allowed_hosts.length })}
+						{#if subsys.namespaces.some(ns => ns.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => nvme.expanded[subsys.id] = !nvme.expanded[subsys.id]}>
-								{nvme.expanded[subsys.id] ? 'Hide' : 'Details'}
+								{nvme.expanded[subsys.id] ? i18n.t('sharing.panel.hide') : i18n.t('common.details')}
 							</Button>
-							<Button variant="destructive" size="xs" onclick={() => nvmeRemove(subsys.id)}>Delete</Button>
+							<Button variant="destructive" size="xs" onclick={() => nvmeRemove(subsys.id)}>{i18n.t('common.delete')}</Button>
 						</div>
 					</td>
 				</tr>
@@ -125,9 +126,9 @@
 							<div class="space-y-4">
 								<!-- Namespaces -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Namespaces</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.nvmeof.namespacesHeading')}</h4>
 									{#if subsys.namespaces.length === 0}
-										<p class="text-xs text-muted-foreground">No namespaces</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.nvmeof.noNamespaces')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each subsys.namespaces as ns}
@@ -136,24 +137,24 @@
 													<div class="text-sm">
 														<span class="font-mono text-xs font-semibold">NSID {ns.nsid}</span>
 														<span class="ml-2 text-muted-foreground">{ns.device_path}</span>
-														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-[0.6rem]">{ns.enabled ? 'Active' : 'Off'}</Badge>
+														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-[0.6rem]">{ns.enabled ? i18n.t('sharing.nvmeof.active') : i18n.t('sharing.nvmeof.off')}</Badge>
 													</div>
 													{#if ns.backing_volume_unresolved}
-														<Badge variant="secondary" class="border-amber-500/50 text-amber-500">Backing unresolved</Badge>
-														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairNamespace(subsys.id, ns.nsid)}>Reconnect</Button>{/if}
+														<Badge variant="secondary" class="border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
+														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairNamespace(subsys.id, ns.nsid)}>{i18n.t('sharing.panel.reconnect')}</Button>{/if}
 													{/if}
-													<Button variant="destructive" size="xs" onclick={() => nvmeRemoveNamespace(subsys.id, ns.nsid)}>Remove</Button>
+													<Button variant="destructive" size="xs" onclick={() => nvmeRemoveNamespace(subsys.id, ns.nsid)}>{i18n.t('common.remove')}</Button>
 													</div>
 													{#if ns.backing_volume_unresolved && !isAdmin}
-														<p class="mt-2 text-xs text-amber-500">An unscoped Admin must reconnect this namespace to its original block subvolume.</p>
+														<p class="mt-2 text-xs text-amber-500">{i18n.t('sharing.nvmeof.adminReconnectNamespace')}</p>
 													{:else if nvme.repairNsSubsys === subsys.id && nvme.repairNsId === ns.nsid}
 														<div class="mt-2 flex items-center gap-2 border-t border-border pt-2">
 															<select bind:value={nvme.repairNsDevice} class="h-8 min-w-72 rounded-md border border-input bg-background px-2 text-xs">
-																<option value="">Select the original block subvolume...</option>
+																<option value="">{i18n.t('sharing.panel.selectOriginalBlock')}</option>
 																{#each nvme.blockSubvolumes as sv}<option value={sv.block_device}>{sv.filesystem}/{sv.name} ({sv.block_device})</option>{/each}
 															</select>
-															<Button size="xs" disabled={!nvme.repairNsDevice} onclick={nvmeRepairNamespace}>Reconnect</Button>
-															<Button size="xs" variant="ghost" onclick={() => { nvme.repairNsSubsys = ''; nvme.repairNsDevice = ''; }}>Cancel</Button>
+															<Button size="xs" disabled={!nvme.repairNsDevice} onclick={nvmeRepairNamespace}>{i18n.t('sharing.panel.reconnect')}</Button>
+															<Button size="xs" variant="ghost" onclick={() => { nvme.repairNsSubsys = ''; nvme.repairNsDevice = ''; }}>{i18n.t('common.cancel')}</Button>
 														</div>
 													{/if}
 												</div>
@@ -163,29 +164,29 @@
 									{#if nvme.addNsSubsys === subsys.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">Block Device {#if !nvme.addNsDevice && addNsTried}<span class="text-amber-500">required</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.nvmeof.blockDevice')} {#if !nvme.addNsDevice && addNsTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<select bind:value={nvme.addNsDevice} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs {requiredFieldCls(!nvme.addNsDevice, addNsTried)}">
-													<option value="">Select...</option>
+													<option value="">{i18n.t('sharing.panel.select')}</option>
 													{#each nvme.blockSubvolumes as sv}
 														<option value={sv.block_device}>{sv.filesystem}/{sv.name} ({sv.block_device})</option>
 													{/each}
 												</select>
 											</div>
 											<div class="flex gap-2">
-												<Button size="xs" onclick={nvmeAddNamespaceGuarded}>Add</Button>
-												<Button size="xs" variant="ghost" onclick={() => { nvme.addNsSubsys = ''; addNsTried = false; }}>Cancel</Button>
+												<Button size="xs" onclick={nvmeAddNamespaceGuarded}>{i18n.t('sharing.panel.add')}</Button>
+												<Button size="xs" variant="ghost" onclick={() => { nvme.addNsSubsys = ''; addNsTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addNsSubsys = subsys.id; }}>+ Add Namespace</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addNsSubsys = subsys.id; }}>+ {i18n.t('sharing.nvmeof.addNamespace')}</Button>
 									{/if}
 								</div>
 
 								<!-- Ports -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ports</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.nvmeof.portsHeading')}</h4>
 									{#if subsys.ports.length === 0}
-										<p class="text-xs text-muted-foreground">Not listening (no ports configured)</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.nvmeof.notListening')}</p>
 									{:else}
 										<div class="flex flex-wrap gap-2">
 											{#each subsys.ports as port}
@@ -199,10 +200,10 @@
 									{#if nvme.addPortSubsys === subsys.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">Transport</Label>
+												<Label class="text-xs">{i18n.t('sharing.nvmeof.transport')}</Label>
 												<select bind:value={nvme.addPortTransport} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs">
 													<option value="tcp">TCP</option>
-													<option value="rdma" disabled={!rdma.status?.enabled}>RDMA{rdma.status?.enabled ? '' : rdma.status?.capable ? ' (enable RDMA in the transports card above)' : ' (requires an RDMA-capable NIC)'}</option>
+													<option value="rdma" disabled={!rdma.status?.enabled}>RDMA{rdma.status?.enabled ? '' : i18n.t(rdma.status?.capable ? 'sharing.nvmeof.rdmaEnableHint' : 'sharing.nvmeof.rdmaNeedsNic')}</option>
 												</select>
 											</div>
 											<ListenAddressPicker
@@ -210,36 +211,36 @@
 												bind:family={nvme.addPortFamily}
 												error={addPortTried ? addPortAddrError : null}
 												placeholderV4="192.168.1.10"
-												placeholderV6="fd00::1 or 2001:db8::1"
+												placeholderV6={i18n.t('sharing.panel.addrPlaceholderV6')}
 											/>
 											<div class="mt-2 flex items-end gap-2">
 												<div>
-													<Label class="text-xs">Port</Label>
+													<Label class="text-xs">{i18n.t('sharing.panel.port')}</Label>
 													<Input type="number" bind:value={nvme.addPortSvcId} class="mt-1 h-8 w-24 text-xs" />
 												</div>
-												<Button size="xs" onclick={nvmeAddPortGuarded}>Add</Button>
-												<Button size="xs" variant="ghost" onclick={() => { nvme.addPortSubsys = ''; addPortTried = false; }}>Cancel</Button>
+												<Button size="xs" onclick={nvmeAddPortGuarded}>{i18n.t('sharing.panel.add')}</Button>
+												<Button size="xs" variant="ghost" onclick={() => { nvme.addPortSubsys = ''; addPortTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !nvme.addPortAddr && addPortTried}
-												<p class="mt-1 text-[0.7rem] text-amber-500">Listen address is required.</p>
+												<p class="mt-1 text-[0.7rem] text-amber-500">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addPortSubsys = subsys.id; }}>+ Add Port</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addPortSubsys = subsys.id; }}>+ {i18n.t('sharing.nvmeof.addPort')}</Button>
 									{/if}
 								</div>
 
 								<!-- Allowed Hosts -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Allowed Hosts</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.nvmeof.allowedHosts')}</h4>
 									{#if subsys.allow_any_host && subsys.allowed_hosts.length === 0}
-										<p class="text-xs text-muted-foreground">Any host can connect. Add a host NQN to restrict access.</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.nvmeof.anyHostHelp')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each subsys.allowed_hosts as hostNqn}
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
 													<span class="font-mono text-xs">{hostNqn}</span>
-													<Button variant="destructive" size="xs" onclick={() => nvmeRemoveHost(subsys.id, hostNqn)}>Remove</Button>
+													<Button variant="destructive" size="xs" onclick={() => nvmeRemoveHost(subsys.id, hostNqn)}>{i18n.t('common.remove')}</Button>
 												</div>
 											{/each}
 										</div>
@@ -247,16 +248,16 @@
 									{#if nvme.addHostSubsys === subsys.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">Host NQN {#if !nvme.addHostNqn && addHostTried}<span class="text-amber-500">required</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.nvmeof.hostNqn')} {#if !nvme.addHostNqn && addHostTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<Input bind:value={nvme.addHostNqn} placeholder="nqn.2024-01.com.client:host1" class="mt-1 h-8 text-xs {requiredFieldCls(!nvme.addHostNqn, addHostTried)}" />
 											</div>
 											<div class="flex gap-2">
-												<Button size="xs" onclick={nvmeAddHostGuarded}>Add</Button>
-												<Button size="xs" variant="ghost" onclick={() => { nvme.addHostSubsys = ''; addHostTried = false; }}>Cancel</Button>
+												<Button size="xs" onclick={nvmeAddHostGuarded}>{i18n.t('sharing.panel.add')}</Button>
+												<Button size="xs" variant="ghost" onclick={() => { nvme.addHostSubsys = ''; addHostTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addHostSubsys = subsys.id; }}>+ Add Host</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { nvme.addHostSubsys = subsys.id; }}>+ {i18n.t('sharing.nvmeof.addHost')}</Button>
 									{/if}
 								</div>
 							</div>

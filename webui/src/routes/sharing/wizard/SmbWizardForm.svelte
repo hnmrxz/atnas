@@ -8,6 +8,7 @@
 	import type { SmbGroup } from '$lib/types';
 	import { smb } from '$lib/sharing/smb.svelte';
 	import { requiredFieldCls } from '$lib/utils';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
 		name: string;
@@ -53,7 +54,7 @@
 		createGroupTried = false;
 		await withToast(
 			() => client.call('smb.group.create', { name: inlineGroupName.trim() }),
-			`Group "${inlineGroupName}" created`
+			i18n.t('sharing.smb.groupCreated', { name: inlineGroupName })
 		);
 		smb.groups = await client.call<SmbGroup[]>('smb.group.list');
 		inlineGroups = [...inlineGroups, inlineGroupName.trim()];
@@ -68,7 +69,7 @@
 		createUserTried = false;
 		const ok = await withToast(
 			() => client.call('smb.user.create', { username: inlineUsername, password: inlinePassword }),
-			`User "${inlineUsername}" created`
+			i18n.t('sharing.smb.userCreated', { name: inlineUsername })
 		);
 		if (ok !== undefined) {
 			for (const g of inlineGroups) {
@@ -83,7 +84,7 @@
 </script>
 
 <div class="mb-4">
-	<Label>Share Name</Label>
+	<Label>{i18n.t('sharing.smb.shareName')}</Label>
 	<Input bind:value={name} placeholder="documents" class="mt-1" />
 </div>
 <div class="mb-4">
@@ -93,16 +94,16 @@
 			bind:checked={timeMachine}
 			onchange={() => { if (timeMachine) { guestOk = false; readOnly = false; } }}
 			class="rounded border-input" />
-		Time Machine — macOS backup destination
+		{i18n.t('sharing.smb.timeMachineOption')}
 	</label>
 	{#if timeMachine}
 		<div class="mt-2 ml-6 space-y-2">
 			<div class="flex items-center gap-2 text-sm">
-				<Label class="font-normal">Max size (GiB)</Label>
+				<Label class="font-normal">{i18n.t('sharing.smb.maxSizeGib')}</Label>
 				<input
 					type="number"
 					min="1"
-					placeholder="unlimited"
+					placeholder={i18n.t('sharing.smb.unlimited')}
 					value={maxSizeGib ?? ''}
 					oninput={(e) => {
 						const v = (e.target as HTMLInputElement).value;
@@ -111,9 +112,7 @@
 					class="h-8 w-32 rounded-md border border-input bg-transparent px-2 text-sm" />
 			</div>
 			<p class="text-xs text-muted-foreground">
-				macOS thins old backups to stay under this. Pair it with a subvolume quota
-				as a hard cap. Time Machine shares are authenticated and writable — add the
-				one user who will back up below.
+				{i18n.t('sharing.smb.timeMachineNote')}
 			</p>
 		</div>
 	{/if}
@@ -122,22 +121,22 @@
 	<div class="mb-4 flex gap-4">
 		<label class="flex items-center gap-2 text-sm cursor-pointer">
 			<input type="checkbox" bind:checked={guestOk} class="rounded border-input" />
-			Allow guests
+			{i18n.t('sharing.smb.allowGuests')}
 		</label>
 		<label class="flex items-center gap-2 text-sm cursor-pointer">
 			<input type="checkbox" bind:checked={readOnly} class="rounded border-input" />
-			Read-only
+			{i18n.t('sharing.smb.readOnly')}
 		</label>
 	</div>
 {/if}
 {#if !guestOk}
 	<div class="mb-4">
-		<Label>Allowed Users & Groups</Label>
-		<p class="mt-1 mb-3 text-xs text-muted-foreground">Leave empty to allow all authenticated users.</p>
+		<Label>{i18n.t('sharing.smb.allowedUsersGroups')}</Label>
+		<p class="mt-1 mb-3 text-xs text-muted-foreground">{i18n.t('sharing.smb.leaveEmptyAllUsers')}</p>
 
 		{#if validUsers.length > 0}
 			<div class="mb-3 rounded-md border border-green-500/30 bg-green-500/5 p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-green-400/70">Has access</p>
+				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-green-400/70">{i18n.t('sharing.smb.hasAccess')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each validUsers as entry}
 						<span class="flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs">
@@ -151,7 +150,7 @@
 
 		{#if smb.systemUsers.some(u => !validUsers.includes(u.username)) || smb.groups.some(g => !validUsers.includes(`@${g.name}`))}
 			<div class="mb-3 rounded-md border border-border p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground/70">Click to add</p>
+				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground/70">{i18n.t('sharing.smb.clickToAdd')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each smb.systemUsers.filter(u => !validUsers.includes(u.username)) as user}
 						<Button size="xs" variant="secondary" onclick={() => { validUsers = [...validUsers, user.username]; }}>
@@ -169,25 +168,25 @@
 		{#if showInlineUserCreate}
 			<Card class="mt-3 max-w-md">
 				<CardContent class="pt-4">
-					<h3 class="mb-4 text-lg font-semibold">New System User</h3>
+					<h3 class="mb-4 text-lg font-semibold">{i18n.t('sharing.smb.newSystemUser')}</h3>
 					{@const inlinePwMismatch = !!inlinePasswordConfirm && inlinePassword !== inlinePasswordConfirm}
 					<div class="mb-4">
-						<Label for="inline-username">Username {#if !inlineUsername && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+						<Label for="inline-username">{i18n.t('sharing.smb.username')} {#if !inlineUsername && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-username" bind:value={inlineUsername} placeholder="johndoe" autocomplete="off" class="mt-1 {requiredFieldCls(!inlineUsername, createUserTried)}" />
 					</div>
 					<div class="mb-4">
-						<Label for="inline-password">Password {#if !inlinePassword && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+						<Label for="inline-password">{i18n.t('sharing.smb.password')} {#if !inlinePassword && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-password" type="password" bind:value={inlinePassword} autocomplete="new-password" class="mt-1 {requiredFieldCls(!inlinePassword, createUserTried)}" />
 					</div>
 					<div class="mb-4">
-						<Label for="inline-password-confirm">Confirm Password {#if !inlinePasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+						<Label for="inline-password-confirm">{i18n.t('sharing.smb.confirmPassword')} {#if !inlinePasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-password-confirm" type="password" bind:value={inlinePasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!inlinePasswordConfirm, createUserTried) || requiredFieldCls(inlinePwMismatch)}" />
 						{#if inlinePwMismatch}
-							<span class="mt-1 block text-xs text-destructive">Passwords do not match</span>
+							<span class="mt-1 block text-xs text-destructive">{i18n.t('sharing.smb.passwordMismatch')}</span>
 						{/if}
 					</div>
 					<div class="mb-4">
-						<Label>Add to Groups</Label>
+						<Label>{i18n.t('sharing.smb.addToGroups')}</Label>
 						<div class="mt-1 flex flex-wrap gap-2">
 							{#each smb.groups as group}
 								<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border border-border px-2 py-1 hover:bg-muted/30">
@@ -204,26 +203,26 @@
 							{/each}
 							{#if showInlineGroupCreate}
 								<div class="flex items-center gap-1.5">
-									<Input bind:value={inlineGroupName} placeholder="Group name" class="h-7 w-32 text-xs {requiredFieldCls(!inlineGroupName.trim(), createGroupTried)}" />
-									<Button size="xs" onclick={createInlineGroup}>Create</Button>
-									<Button size="xs" variant="secondary" onclick={() => { showInlineGroupCreate = false; createGroupTried = false; }}>Cancel</Button>
+									<Input bind:value={inlineGroupName} placeholder={i18n.t('sharing.smb.groupNamePlaceholder')} class="h-7 w-32 text-xs {requiredFieldCls(!inlineGroupName.trim(), createGroupTried)}" />
+									<Button size="xs" onclick={createInlineGroup}>{i18n.t('common.create')}</Button>
+									<Button size="xs" variant="secondary" onclick={() => { showInlineGroupCreate = false; createGroupTried = false; }}>{i18n.t('common.cancel')}</Button>
 								</div>
 							{:else}
-								<Button size="sm" onclick={() => showInlineGroupCreate = true}>Create Group</Button>
+								<Button size="sm" onclick={() => showInlineGroupCreate = true}>{i18n.t('sharing.smb.createGroup')}</Button>
 							{/if}
 						</div>
 					</div>
 					<div class="flex gap-2">
 						<Button onclick={createInlineUser} disabled={inlinePwMismatch}>
-							Create & Add
+							{i18n.t('sharing.smb.createAndAdd')}
 						</Button>
-						<Button variant="secondary" onclick={() => { showInlineUserCreate = false; createUserTried = false; }}>Cancel</Button>
+						<Button variant="secondary" onclick={() => { showInlineUserCreate = false; createUserTried = false; }}>{i18n.t('common.cancel')}</Button>
 					</div>
 				</CardContent>
 			</Card>
 		{:else if canMutateIdentities}
 			<div class="mt-2 flex gap-2">
-				<Button size="sm" onclick={() => showInlineUserCreate = true}>Create System User</Button>
+				<Button size="sm" onclick={() => showInlineUserCreate = true}>{i18n.t('sharing.smb.createSystemUser')}</Button>
 			</div>
 		{/if}
 	</div>

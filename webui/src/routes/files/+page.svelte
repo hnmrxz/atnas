@@ -12,6 +12,7 @@
 	import { withToast, error as toastError, success as toastSuccess } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import MediaPreview from '$lib/components/MediaPreview.svelte';
 
 	interface FileEntry {
@@ -80,7 +81,7 @@
 			const res = await fetch(`/api/files/content?path=${encodeURIComponent(path)}`);
 			previewText = await res.text();
 		} catch {
-			previewText = 'Failed to load file content';
+			previewText = i18n.t('files.err.loadContent');
 		}
 	}
 
@@ -185,7 +186,7 @@
 		try {
 			maxDl = normalizeShareDownloadLimit(shareMaxDownloads);
 		} catch (error) {
-			shareError = error instanceof Error ? error.message : 'Invalid download limit';
+			shareError = error instanceof Error ? error.message : i18n.t('files.err.invalidDownloadLimit');
 			toastError(shareError);
 			return;
 		}
@@ -199,9 +200,9 @@
 				note: shareNote.trim() ? shareNote.trim() : null
 			});
 			shareUrl = `${location.origin}/share/${res.token}`;
-			toastSuccess('Share link created');
+			toastSuccess(i18n.t('files.toast.shareCreated'));
 		} catch (error) {
-			shareError = error instanceof Error ? error.message : 'Could not create the share link';
+			shareError = error instanceof Error ? error.message : i18n.t('files.err.createShare');
 			toastError(shareError);
 		} finally {
 			shareBusy = false;
@@ -215,7 +216,7 @@
 			shareCopied = true;
 			setTimeout(() => (shareCopied = false), 2000);
 		} catch {
-			toastError('Could not copy to clipboard');
+			toastError(i18n.t('files.err.copyClipboard'));
 		}
 	}
 
@@ -312,12 +313,12 @@
 			});
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				toastError(`Copy failed: ${data.error || res.statusText}`);
+				toastError(i18n.t('files.err.copyFailed', { detail: data.error || res.statusText }));
 				return;
 			}
 			watchedJobs = [...watchedJobs, (data as Job).id];
 		} catch (e) {
-			toastError(`Copy failed: ${e instanceof Error ? e.message : String(e)}`);
+			toastError(i18n.t('files.err.copyFailed', { detail: e instanceof Error ? e.message : String(e) }));
 			return;
 		}
 		await loadCopyJobs();
@@ -328,7 +329,7 @@
 		const errors: string[] = [];
 		for (let i = 0; i < items.length; i++) {
 			const item = items[i];
-			bulkActionStatus = `move ${i + 1}/${items.length}: ${item.name}`;
+			bulkActionStatus = i18n.t('files.progress.moving', { index: i + 1, total: items.length, name: item.name });
 			try {
 				const res = await fetch('/api/files/rename', {
 					method: 'POST',
@@ -346,7 +347,7 @@
 		bulkActionRunning = false;
 		bulkActionStatus = '';
 		if (errors.length > 0) {
-			alert(`move finished with ${errors.length} error(s):\n\n${errors.join('\n')}`);
+			alert(`${i18n.t('files.err.moveFinished', { count: errors.length })}\n\n${errors.join('\n')}`);
 		}
 	}
 
@@ -406,9 +407,9 @@
 
 	function copyJobTitle(job: Job): string {
 		const dest = job.target.replace(/^\/fs\/?/, '') || '/';
-		if (job.state === 'running') return `Copying to ${dest}`;
-		if (job.state === 'succeeded') return `Copied to ${dest}`;
-		return `Copy to ${dest} finished with errors`;
+		if (job.state === 'running') return i18n.t('files.copyJob.running', { dest });
+		if (job.state === 'succeeded') return i18n.t('files.copyJob.succeeded', { dest });
+		return i18n.t('files.copyJob.failed', { dest });
 	}
 
 	async function runBulkDelete() {
@@ -419,7 +420,7 @@
 		const errors: string[] = [];
 		for (let i = 0; i < targets.length; i++) {
 			const entry = targets[i];
-			bulkActionStatus = `delete ${i + 1}/${targets.length}: ${entry.name}`;
+			bulkActionStatus = i18n.t('files.progress.deleting', { index: i + 1, total: targets.length, name: entry.name });
 			const path = currentPath ? `${currentPath}/${entry.name}` : entry.name;
 			try {
 				const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
@@ -434,7 +435,7 @@
 		bulkActionRunning = false;
 		bulkActionStatus = '';
 		if (errors.length > 0) {
-			alert(`Delete finished with ${errors.length} error(s):\n\n${errors.join('\n')}`);
+			alert(`${i18n.t('files.err.deleteFinished', { count: errors.length })}\n\n${errors.join('\n')}`);
 		}
 		clearSelection();
 		await browse(currentPath);
@@ -493,7 +494,7 @@
 		externalBusy = drive.name;
 		const mounted = await withToast(
 			() => getClient().call<ExternalDrive>('device.external.mount', { device: drive.device }),
-			`${drive.label || drive.name} mounted read-only`
+			i18n.t('files.externalMounted', { name: drive.label || drive.name })
 		);
 		externalBusy = '';
 		await loadExternalDrives();
@@ -504,7 +505,7 @@
 		externalBusy = drive.name;
 		await withToast(
 			() => getClient().call('device.external.unmount', { device: drive.name }),
-			`${drive.label || drive.name} ejected; it can be unplugged`
+			i18n.t('files.externalEjected', { name: drive.label || drive.name })
 		);
 		externalBusy = '';
 		await loadExternalDrives();
@@ -527,7 +528,7 @@
 		if (targets.length === 0) return;
 		const items = targets.map((e) => (currentPath ? `${currentPath}/${e.name}` : e.name));
 		bulkActionRunning = true;
-		bulkActionStatus = `restoring ${items.length} item${items.length === 1 ? '' : 's'}…`;
+		bulkActionStatus = i18n.t('files.progress.restoring', { count: items.length });
 		try {
 			const res = await fetch('/api/files/restore', {
 				method: 'POST',
@@ -536,10 +537,10 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				alert(`Restore failed: ${data.error || res.statusText}`);
+				alert(i18n.t('files.err.restoreFailed', { detail: data.error || res.statusText }));
 			}
 		} catch (e) {
-			alert(`Restore failed: ${e instanceof Error ? e.message : String(e)}`);
+			alert(i18n.t('files.err.restoreFailed', { detail: e instanceof Error ? e.message : String(e) }));
 		}
 		bulkActionRunning = false;
 		bulkActionStatus = '';
@@ -598,18 +599,18 @@
 				folderSizes = { ...folderSizes, [entry.name]: data.size };
 			} else {
 				folderSizes = { ...folderSizes, [entry.name]: 'error' };
-				toastError(data.error || 'Could not total the folder');
+				toastError(data.error || i18n.t('files.err.folderSize'));
 			}
 		} catch {
 			folderSizes = { ...folderSizes, [entry.name]: 'error' };
-			toastError('Could not total the folder');
+			toastError(i18n.t('files.err.folderSize'));
 		}
 	}
 
 	const breadcrumbs = $derived.by(() => {
 		const parts = currentPath.split('/').filter(Boolean);
 		return parts.map((part, i) => ({
-			label: i === 0 && part === EXTERNAL_PREFIX ? 'External drives' : part,
+			label: i === 0 && part === EXTERNAL_PREFIX ? i18n.t('files.externalDrives') : part,
 			path: parts.slice(0, i + 1).join('/'),
 		}));
 	});
@@ -650,7 +651,7 @@
 					resolve();
 					return;
 				}
-				let message = 'Upload failed';
+				let message = i18n.t('files.err.uploadFailed');
 				let overwriteAllowed = false;
 				try {
 					const body = JSON.parse(xhr.responseText);
@@ -661,7 +662,7 @@
 				}
 				reject(new FileUploadError(message, xhr.status, overwriteAllowed));
 			};
-			xhr.onerror = () => reject(new FileUploadError('Network error', 0));
+			xhr.onerror = () => reject(new FileUploadError(i18n.t('files.err.network'), 0));
 			xhr.send(form);
 		});
 	}
@@ -676,15 +677,15 @@
 			} catch (e) {
 				if (!(e instanceof FileUploadError) || e.status !== 409 || !e.overwriteAllowed) throw e;
 				const approved = await confirm(
-					`Overwrite “${file.name}”?`,
-					'A file with this name already exists. Replacing it cannot be undone.',
-					{ confirmLabel: 'Overwrite', cancelLabel: 'Keep existing' },
+					i18n.t('files.confirm.overwriteTitle', { name: file.name }),
+					i18n.t('files.confirm.overwriteBody'),
+					{ confirmLabel: i18n.t('files.confirm.overwriteAction'), cancelLabel: i18n.t('files.confirm.keepExisting') },
 				);
 				if (!approved) return;
 				await sendUpload(file, uploadPath, true);
 			}
 		} catch (e: unknown) {
-			alert(e instanceof Error ? e.message : 'Upload failed');
+			alert(e instanceof Error ? e.message : i18n.t('files.err.uploadFailed'));
 		} finally {
 			uploading = false;
 			uploadProgress = 0;
@@ -702,7 +703,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json();
-			alert(data.error || 'Failed to create directory');
+			alert(data.error || i18n.t('files.err.createDir'));
 			return;
 		}
 		showMkdir = false;
@@ -719,7 +720,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json();
-			alert(data.error || 'Failed to delete');
+			alert(data.error || i18n.t('files.err.delete'));
 		}
 		deleteTarget = null;
 		await browse(currentPath);
@@ -739,7 +740,7 @@
 		}
 		renameTried = false;
 		if (newName.includes('/')) {
-			alert('Name cannot contain slashes — use this directory only.');
+			alert(i18n.t('files.err.slashName'));
 			return;
 		}
 		const from = currentPath ? `${currentPath}/${renameTarget.name}` : renameTarget.name;
@@ -751,7 +752,7 @@
 		});
 		if (!res.ok) {
 			const data = await res.json().catch(() => ({}));
-			alert(data.error || 'Failed to rename');
+			alert(data.error || i18n.t('files.err.rename'));
 			return;
 		}
 		renameTarget = null;
@@ -783,7 +784,7 @@
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				alert(data.error || 'Failed to save');
+				alert(data.error || i18n.t('files.err.save'));
 				return;
 			}
 			previewText = editBuffer;
@@ -812,22 +813,22 @@
 	<div class="flex items-center gap-2">
 		{#if currentPath}
 			<Button variant="outline" size="sm" onclick={goUp}>
-				<ArrowUp size={14} class="mr-1" /> Up
+				<ArrowUp size={14} class="mr-1" /> {i18n.t('files.up')}
 			</Button>
 		{/if}
 		{#if !isRoot && !inExternal}
 			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
-				<Upload size={14} class="mr-1" /> Upload
+				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
 			</Button>
 		{/if}
 		{#if !isRoot && !inExternal}
 			<Button variant="outline" size="sm" onclick={() => { showMkdir = true; newDirName = ''; }}>
-				<FolderPlus size={14} class="mr-1" /> New Folder
+				<FolderPlus size={14} class="mr-1" /> {i18n.t('files.newFolder')}
 			</Button>
 		{/if}
 		<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
 			<input type="checkbox" bind:checked={showHidden} class="h-3.5 w-3.5" />
-			Show hidden
+			{i18n.t('files.showHidden')}
 		</label>
 	</div>
 </div>
@@ -837,9 +838,8 @@
 	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-300">
 		<RotateCcw size={16} class="mt-0.5 shrink-0" />
 		<span>
-			You're viewing a <span class="font-medium">read-only snapshot</span>. Select files or folders and click
-			<span class="font-medium">Restore</span> to copy them back over the live subvolume — this overwrites the
-			current version. Files created after the snapshot are left in place.
+			{i18n.t('files.snapshot.lead')}<span class="font-medium">{i18n.t('files.snapshot.badge')}</span>{i18n.t('files.snapshot.mid')}
+			<span class="font-medium">{i18n.t('files.restore')}</span>{i18n.t('files.snapshot.tail')}
 		</span>
 	</div>
 {/if}
@@ -848,41 +848,40 @@
 	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-300">
 		<HardDrive size={16} class="mt-0.5 shrink-0" />
 		<span>
-			You're viewing an <span class="font-medium">external drive</span>, mounted read-only. Select files or folders
-			and click <span class="font-medium">Copy</span> to bring them into a filesystem. Eject it from the top level of
-			Files before unplugging.
+			{i18n.t('files.external.lead')}<span class="font-medium">{i18n.t('files.external.badge')}</span>{i18n.t('files.external.mid')}
+			<span class="font-medium">{i18n.t('files.copy')}</span>{i18n.t('files.external.tail')}
 		</span>
 	</div>
 {/if}
 
 {#if selected.size > 0 && !isRoot}
 	<div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-		<span class="text-sm font-medium">{selected.size} selected</span>
+		<span class="text-sm font-medium">{i18n.t('files.selectedCount', { count: selected.size })}</span>
 		<div class="ml-auto flex items-center gap-2">
 			{#if inExternal}
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> Copy
+					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
 				</Button>
 			{:else if inSnapshot}
 				<Button size="sm" onclick={() => restoreConfirm = true} disabled={bulkActionRunning}>
-					<RotateCcw size={14} class="mr-1" /> Restore
+					<RotateCcw size={14} class="mr-1" /> {i18n.t('files.restore')}
 				</Button>
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> Copy
+					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
 				</Button>
 			{:else}
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> Copy
+					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
 				</Button>
 				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'move')} disabled={bulkActionRunning}>
-					<FolderInput size={14} class="mr-1" /> Move
+					<FolderInput size={14} class="mr-1" /> {i18n.t('files.move')}
 				</Button>
 				<Button size="sm" variant="destructive" onclick={() => bulkDeleteConfirm = true} disabled={bulkActionRunning}>
-					<Trash2 size={14} class="mr-1" /> Delete
+					<Trash2 size={14} class="mr-1" /> {i18n.t('common.delete')}
 				</Button>
 			{/if}
 			<Button size="sm" variant="ghost" onclick={clearSelection} disabled={bulkActionRunning}>
-				Clear
+				{i18n.t('files.clear')}
 			</Button>
 		</div>
 	</div>
@@ -891,7 +890,7 @@
 <!-- Bulk action progress strip -->
 {#if bulkActionRunning}
 	<div class="mb-3 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
-		{bulkActionStatus || 'Working…'}
+		{bulkActionStatus || i18n.t('files.working')}
 	</div>
 {/if}
 
@@ -912,7 +911,7 @@
 				</span>
 			{/if}
 			{#if job.state !== 'running'}
-				<Button size="sm" variant="ghost" onclick={() => dismissCopyJob(job.id)}>Dismiss</Button>
+				<Button size="sm" variant="ghost" onclick={() => dismissCopyJob(job.id)}>{i18n.t('common.dismiss')}</Button>
 			{/if}
 		</div>
 		{#if job.state === 'running' && progress}
@@ -928,13 +927,13 @@
 		{/if}
 		{#if progress && progress.error_count > 0}
 			<details class="mt-1 text-xs text-red-400">
-				<summary class="cursor-pointer">{progress.error_count} {progress.error_count === 1 ? 'error' : 'errors'}</summary>
+				<summary class="cursor-pointer">{progress.error_count === 1 ? i18n.t('files.errorOne') : i18n.t('files.errorMany', { count: progress.error_count })}</summary>
 				<ul class="mt-1 space-y-0.5">
 					{#each progress.errors as error, i (i)}
 						<li class="break-all font-mono">{error}</li>
 					{/each}
 					{#if progress.error_count > progress.errors.length}
-						<li>…and {progress.error_count - progress.errors.length} more</li>
+						<li>{i18n.t('files.andMore', { count: progress.error_count - progress.errors.length })}</li>
 					{/if}
 				</ul>
 			</details>
@@ -946,7 +945,7 @@
 {#if uploading}
 	<div class="mb-4 rounded-md border border-border p-3">
 		<div class="mb-1 flex items-center justify-between text-sm">
-			<span class="text-muted-foreground">Uploading <span class="font-mono">{uploadName}</span></span>
+			<span class="text-muted-foreground">{i18n.t('files.uploadingLead')} <span class="font-mono">{uploadName}</span></span>
 			<span class="tabular-nums">{uploadProgress}%</span>
 		</div>
 		<div class="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -958,18 +957,18 @@
 <!-- New folder inline -->
 {#if showMkdir}
 	<div class="mb-4 flex items-center gap-2">
-		<input type="text" bind:value={newDirName} placeholder="Folder name"
+		<input type="text" bind:value={newDirName} placeholder={i18n.t('files.folderName')}
 			class="h-9 w-64 rounded-md border border-input bg-transparent px-3 text-sm {requiredFieldCls(!newDirName.trim(), mkdirTried)}"
 			onkeydown={(e) => { if (e.key === 'Enter') createDir(); if (e.key === 'Escape') showMkdir = false; }} />
-		<Button size="sm" onclick={createDir}>Create</Button>
-		<Button variant="secondary" size="sm" onclick={() => showMkdir = false}>Cancel</Button>
+		<Button size="sm" onclick={createDir}>{i18n.t('common.create')}</Button>
+		<Button variant="secondary" size="sm" onclick={() => showMkdir = false}>{i18n.t('common.cancel')}</Button>
 	</div>
 {/if}
 
 <!-- External drives (admins, top level only) -->
 {#if isRoot && isAdmin && externalDrives.length > 0}
 	<div class="mb-4 rounded-md border border-border">
-		<div class="border-b border-border px-3 py-2 text-sm font-semibold">External drives</div>
+		<div class="border-b border-border px-3 py-2 text-sm font-semibold">{i18n.t('files.externalDrives')}</div>
 		{#each externalDrives as drive (drive.name)}
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2 text-sm last:border-b-0">
 				<HardDrive size={16} class="shrink-0 text-muted-foreground" />
@@ -979,17 +978,17 @@
 						{#if drive.device}
 							{drive.device} · {drive.fs_type} · {formatSize(drive.size_bytes)}{drive.transport ? ` · ${drive.transport.toUpperCase()}` : ''}
 						{:else}
-							Unplugged without ejecting · {drive.fs_type}
+							{i18n.t('files.unpluggedWithoutEject')} · {drive.fs_type}
 						{/if}
 					</div>
 				</div>
 				{#if drive.mounted}
 					{#if drive.device}
-						<Button size="sm" variant="outline" onclick={() => browse(`${EXTERNAL_PREFIX}/${drive.name}`)}>Open</Button>
+						<Button size="sm" variant="outline" onclick={() => browse(`${EXTERNAL_PREFIX}/${drive.name}`)}>{i18n.t('files.open')}</Button>
 					{/if}
-					<Button size="sm" variant="outline" onclick={() => ejectExternal(drive)} disabled={externalBusy === drive.name}>Eject</Button>
+					<Button size="sm" variant="outline" onclick={() => ejectExternal(drive)} disabled={externalBusy === drive.name}>{i18n.t('files.eject')}</Button>
 				{:else}
-					<Button size="sm" variant="outline" onclick={() => mountExternal(drive)} disabled={externalBusy === drive.name}>Mount</Button>
+					<Button size="sm" variant="outline" onclick={() => mountExternal(drive)} disabled={externalBusy === drive.name}>{i18n.t('files.mount')}</Button>
 				{/if}
 			</div>
 		{/each}
@@ -998,12 +997,12 @@
 
 <!-- File listing -->
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
 {:else if visibleEntries.length === 0}
 	<div class="flex flex-col items-center justify-center py-12 text-center">
-		<p class="text-muted-foreground">{currentPath ? 'Empty directory' : 'No filesystems mounted.'}</p>
+		<p class="text-muted-foreground">{currentPath ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
 		{#if !currentPath}
-			<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>Filesystems</Button>
+			<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
 		{/if}
 	</div>
 {:else}
@@ -1015,15 +1014,15 @@
 						<input
 							type="checkbox"
 							class="h-3.5 w-3.5"
-							aria-label="Select all"
+							aria-label={i18n.t('files.selectAll')}
 							checked={selected.size > 0 && selected.size === visibleEntries.length}
 							indeterminate={selected.size > 0 && selected.size < visibleEntries.length}
 							onchange={toggleSelectAll} />
 					</th>
 				{/if}
-				<SortTh label="Name" active={sortKey === 'name'} dir={sortDir} onclick={() => toggleSort('name')} />
-				<SortTh label="Size" active={sortKey === 'size'} dir={sortDir} onclick={() => toggleSort('size')} align="right" />
-				<SortTh label="Modified" active={sortKey === 'modified'} dir={sortDir} onclick={() => toggleSort('modified')} align="right" />
+				<SortTh label={i18n.t('files.col.name')} active={sortKey === 'name'} dir={sortDir} onclick={() => toggleSort('name')} />
+				<SortTh label={i18n.t('files.col.size')} active={sortKey === 'size'} dir={sortDir} onclick={() => toggleSort('size')} align="right" />
+				<SortTh label={i18n.t('files.col.modified')} active={sortKey === 'modified'} dir={sortDir} onclick={() => toggleSort('modified')} align="right" />
 				{#if !isRoot}
 					<th class="w-10 border-b-2 border-border"></th>
 				{/if}
@@ -1037,7 +1036,7 @@
 							<input
 								type="checkbox"
 								class="h-3.5 w-3.5"
-								aria-label={`Select ${entry.name}`}
+								aria-label={i18n.t('files.selectEntry', { name: entry.name })}
 								checked={isSelected(entry.name)}
 								onchange={() => toggleSelected(entry.name)} />
 						</td>
@@ -1070,7 +1069,7 @@
 						{#if !entry.is_dir}
 							{formatSize(entry.size)}
 						{:else if typeof folderSizes[entry.name] === 'number'}
-							{folderSizes[entry.name] === 0 ? 'Empty' : formatSize(folderSizes[entry.name] as number)}
+							{folderSizes[entry.name] === 0 ? i18n.t('files.emptyFolder') : formatSize(folderSizes[entry.name] as number)}
 						{:else if folderSizes[entry.name] === 'loading'}
 							<Loader2 size={14} class="inline animate-spin" />
 						{:else}
@@ -1086,8 +1085,8 @@
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
 										onclick={() => calcFolderSize(entry)}
 										disabled={folderSizes[entry.name] === 'loading'}
-										aria-label={`Calculate size for ${entry.name}`}
-										title="Calculate size">
+										aria-label={i18n.t('files.calcSizeAria', { name: entry.name })}
+										title={i18n.t('files.calcSize')}>
 										<Calculator size={14} />
 									</button>
 								{/if}
@@ -1096,8 +1095,8 @@
 										href={contentUrl(entry)}
 										download={entry.name}
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
-										aria-label={`Download ${entry.name}`}
-										title="Download">
+										aria-label={i18n.t('files.downloadAria', { name: entry.name })}
+										title={i18n.t('files.download')}>
 										<Download size={14} />
 									</a>
 								{/if}
@@ -1105,8 +1104,8 @@
 									<button
 										class="text-muted-foreground/40 hover:text-foreground transition-colors"
 										onclick={() => openShare(entry)}
-										aria-label={`Create guest share for ${entry.name}`}
-										title="Create guest share link">
+										aria-label={i18n.t('files.shareCreateAria', { name: entry.name })}
+										title={i18n.t('files.shareCreateTitle')}>
 										<Share2 size={14} />
 									</button>
 								{/if}
@@ -1114,31 +1113,31 @@
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
 									onclick={() => startRename(entry)}
-									aria-label={`Rename ${entry.name}`}
-									title="Rename">
+									aria-label={i18n.t('files.renameAria', { name: entry.name })}
+									title={i18n.t('files.rename')}>
 									<Pencil size={14} />
 								</button>
 								{/if}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
 									onclick={() => openPicker([entry], 'copy')}
-									aria-label={`Copy ${entry.name}`}
-									title="Copy to…">
+									aria-label={i18n.t('files.copyAria', { name: entry.name })}
+									title={i18n.t('files.copyTo')}>
 									<Copy size={14} />
 								</button>
 								{#if !inExternal}
 								<button
 									class="text-muted-foreground/40 hover:text-foreground transition-colors"
 									onclick={() => openPicker([entry], 'move')}
-									aria-label={`Move ${entry.name}`}
-									title="Move to…">
+									aria-label={i18n.t('files.moveAria', { name: entry.name })}
+									title={i18n.t('files.moveTo')}>
 									<FolderInput size={14} />
 								</button>
 								<button
 									class="text-muted-foreground/40 hover:text-destructive transition-colors"
 									onclick={() => deleteTarget = entry}
-									aria-label={`Delete ${entry.name}`}
-									title="Delete">
+									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
+									title={i18n.t('common.delete')}>
 									<Trash2 size={14} />
 								</button>
 								{/if}
@@ -1156,9 +1155,9 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">Rename {renameTarget.is_dir ? 'folder' : 'file'}</h3>
+				<h3 class="mb-2 text-lg font-semibold">{renameTarget.is_dir ? i18n.t('files.renameTitleFolder') : i18n.t('files.renameTitleFile')}</h3>
 				<p class="mb-3 text-sm text-muted-foreground">
-					New name for <span class="font-mono font-medium text-foreground">{renameTarget.name}</span>:
+					{i18n.t('files.renameNewName', { name: renameTarget.name })}
 				</p>
 				<!-- svelte-ignore a11y_autofocus -->
 				<input
@@ -1169,8 +1168,8 @@
 					autofocus
 				/>
 				<div class="flex gap-2">
-					<Button onclick={confirmRename}>Rename</Button>
-					<Button variant="secondary" onclick={() => { renameTarget = null; renameValue = ''; }}>Cancel</Button>
+					<Button onclick={confirmRename}>{i18n.t('files.rename')}</Button>
+					<Button variant="secondary" onclick={() => { renameTarget = null; renameValue = ''; }}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
 		</Card>
@@ -1182,17 +1181,17 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">Delete {deleteTarget.is_dir ? 'folder' : 'file'}</h3>
+				<h3 class="mb-2 text-lg font-semibold">{deleteTarget.is_dir ? i18n.t('files.deleteTitleFolder') : i18n.t('files.deleteTitleFile')}</h3>
 				<p class="mb-4 text-sm text-muted-foreground">
 					{#if deleteTarget.is_dir}
-						Delete <span class="font-mono font-medium text-foreground">{deleteTarget.name}</span> and all its contents? This cannot be undone.
+						{i18n.t('files.deleteFolderBody', { name: deleteTarget.name })}
 					{:else}
-						Delete <span class="font-mono font-medium text-foreground">{deleteTarget.name}</span>? This cannot be undone.
+						{i18n.t('files.deleteFileBody', { name: deleteTarget.name })}
 					{/if}
 				</p>
 				<div class="flex gap-2">
-					<Button variant="destructive" onclick={confirmDelete}>Delete</Button>
-					<Button variant="secondary" onclick={() => deleteTarget = null}>Cancel</Button>
+					<Button variant="destructive" onclick={confirmDelete}>{i18n.t('common.delete')}</Button>
+					<Button variant="secondary" onclick={() => deleteTarget = null}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
 		</Card>
@@ -1205,10 +1204,9 @@
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				{#if shareUrl}
-					<h3 class="mb-2 text-lg font-semibold">Share link ready</h3>
+					<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.share.linkReady')}</h3>
 					<p class="mb-3 text-sm text-muted-foreground">
-						Copy it now — for security it can't be shown again. Manage or revoke it later under
-						<a href="/sharing#guest" class="underline">Guest Shares</a>.
+						{i18n.t('files.share.copyNow')}<a href="/sharing#guest" class="underline">{i18n.t('files.share.guestShares')}</a>{i18n.t('files.share.copyNowTail')}
 					</p>
 					<div class="mb-4 flex items-center gap-2">
 						<input
@@ -1216,59 +1214,59 @@
 							readonly
 							value={shareUrl} />
 						<Button variant="secondary" size="sm" onclick={copyShareUrl}>
-							{#if shareCopied}<Check size={14} class="mr-1" /> Copied{:else}<Copy size={14} class="mr-1" /> Copy{/if}
+							{#if shareCopied}<Check size={14} class="mr-1" /> {i18n.t('files.share.copied')}{:else}<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}{/if}
 						</Button>
 					</div>
 					<div class="flex justify-end">
-						<Button onclick={() => (shareTarget = null)}>Done</Button>
+						<Button onclick={() => (shareTarget = null)}>{i18n.t('files.share.done')}</Button>
 					</div>
 				{:else}
-					<h3 class="mb-1 text-lg font-semibold">Share {shareTarget.is_dir ? 'folder' : 'file'}</h3>
+					<h3 class="mb-1 text-lg font-semibold">{shareTarget.is_dir ? i18n.t('files.shareTitleFolder') : i18n.t('files.shareTitleFile')}</h3>
 					<p class="mb-4 text-sm text-muted-foreground">
-						Create a public link to <span class="font-mono font-medium text-foreground">{shareTarget.name}</span>.
+						{i18n.t('files.share.body', { name: shareTarget.name })}
 					</p>
 
 					<div class="mb-4">
-						<label for="share-expiry" class="text-sm font-medium">Expires</label>
+						<label for="share-expiry" class="text-sm font-medium">{i18n.t('files.share.expires')}</label>
 						<select
 							id="share-expiry"
 							bind:value={shareExpiry}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="1">In 1 day</option>
-							<option value="7">In 7 days</option>
-							<option value="30">In 30 days</option>
-							<option value="0">Never</option>
+							<option value="1">{i18n.t('files.share.expiry1')}</option>
+							<option value="7">{i18n.t('files.share.expiry7')}</option>
+							<option value="30">{i18n.t('files.share.expiry30')}</option>
+							<option value="0">{i18n.t('files.share.never')}</option>
 						</select>
 					</div>
 
 					<div class="mb-4">
-						<label for="share-password" class="text-sm font-medium">Password <span class="text-muted-foreground">(optional)</span></label>
+						<label for="share-password" class="text-sm font-medium">{i18n.t('files.share.password')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
 						<input
 							id="share-password"
 							type="password"
 							autocomplete="new-password"
 							bind:value={sharePassword}
-							placeholder="No password"
+							placeholder={i18n.t('files.share.noPassword')}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
 					</div>
 
 					<div class="mb-4">
-						<label for="share-maxdl" class="text-sm font-medium">Download limit <span class="text-muted-foreground">(optional)</span></label>
+						<label for="share-maxdl" class="text-sm font-medium">{i18n.t('files.share.downloadLimit')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
 						<input
 							id="share-maxdl"
 							type="number"
 							min="1"
 							bind:value={shareMaxDownloads}
-							placeholder="Unlimited"
+							placeholder={i18n.t('files.share.unlimited')}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
 					</div>
 
 					<div class="mb-4">
-						<label for="share-note" class="text-sm font-medium">Note <span class="text-muted-foreground">(optional)</span></label>
+						<label for="share-note" class="text-sm font-medium">{i18n.t('files.share.note')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
 						<input
 							id="share-note"
 							bind:value={shareNote}
-							placeholder="For your reference"
+							placeholder={i18n.t('files.share.notePlaceholder')}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
 					</div>
 					{#if shareError}
@@ -1276,8 +1274,8 @@
 					{/if}
 
 					<div class="flex justify-end gap-2">
-						<Button variant="secondary" onclick={() => (shareTarget = null)} disabled={shareBusy}>Cancel</Button>
-						<Button onclick={createShare} disabled={shareBusy}>{shareBusy ? 'Creating…' : 'Create link'}</Button>
+						<Button variant="secondary" onclick={() => (shareTarget = null)} disabled={shareBusy}>{i18n.t('common.cancel')}</Button>
+						<Button onclick={createShare} disabled={shareBusy}>{shareBusy ? i18n.t('files.share.creating') : i18n.t('files.share.createLink')}</Button>
 					</div>
 				{/if}
 			</CardContent>
@@ -1292,22 +1290,22 @@
 		<div class="relative flex flex-col max-w-[90vw] max-h-[90vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
 			<!-- Header -->
 			<div class="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold text-white font-mono">{previewFile.name}{editing ? ' (editing)' : ''}</span>
+				<span class="text-sm font-semibold text-white font-mono">{previewFile.name}{editing ? i18n.t('files.preview.editing') : ''}</span>
 				<div class="flex items-center gap-2">
 					{#if cat === 'text' && !isRoot && !inExternal}
 						{#if editing}
 							<Button size="xs" onclick={saveEdit} disabled={editSaving}>
-								{editSaving ? 'Saving…' : 'Save'}
+								{editSaving ? i18n.t('files.preview.saving') : i18n.t('common.save')}
 							</Button>
 							<Button variant="ghost" size="xs" onclick={cancelEdit} disabled={editSaving} class="text-white hover:text-white/80">
-								Cancel
+								{i18n.t('common.cancel')}
 							</Button>
 						{:else}
 							<button
 								class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
 								onclick={startEdit}
-								title="Edit this file in the browser">
-								<Pencil size={12} /> Edit
+								title={i18n.t('files.preview.editTitle')}>
+								<Pencil size={12} /> {i18n.t('files.preview.edit')}
 							</button>
 						{/if}
 					{/if}
@@ -1315,10 +1313,10 @@
 						href={contentUrl(previewFile)}
 						download={previewFile.name}
 						class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
-						<Download size={12} /> Download
+						<Download size={12} /> {i18n.t('files.download')}
 					</a>
 					<Button variant="ghost" size="xs" onclick={() => { if (!editing) previewFile = null; }} disabled={editing} class="text-white hover:text-white/80">
-						Close
+						{i18n.t('common.close')}
 					</Button>
 				</div>
 			</div>
@@ -1343,7 +1341,7 @@
 							disabled={editSaving}
 						></textarea>
 					{:else}
-						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-green-400 font-mono whitespace-pre-wrap p-4">{previewText || 'Loading...'}</pre>
+						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-green-400 font-mono whitespace-pre-wrap p-4">{previewText || i18n.t('files.loading')}</pre>
 					{/if}
 				{/if}
 			</div>
@@ -1356,15 +1354,13 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">Restore {selected.size} item{selected.size === 1 ? '' : 's'} from snapshot?</h3>
+				<h3 class="mb-2 text-lg font-semibold">{selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: selected.size })}</h3>
 				<p class="mb-4 text-sm text-muted-foreground">
-					This copies the selected item{selected.size === 1 ? '' : 's'} from the snapshot back over the live
-					subvolume, <span class="font-medium text-foreground">overwriting the current version</span>. Files
-					created after the snapshot are left in place. This can't be undone — take a snapshot first if you want a way back.
+					{selected.size === 1 ? i18n.t('files.restoreBodyLeadOne') : i18n.t('files.restoreBodyLeadMany')}<span class="font-medium text-foreground">{i18n.t('files.restoreBodyDanger')}</span>{i18n.t('files.restoreBodyTail')}
 				</p>
 				<div class="flex gap-2">
-					<Button onclick={runRestore}>Restore {selected.size}</Button>
-					<Button variant="secondary" onclick={() => restoreConfirm = false}>Cancel</Button>
+					<Button onclick={runRestore}>{i18n.t('files.restoreAction', { count: selected.size })}</Button>
+					<Button variant="secondary" onclick={() => restoreConfirm = false}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
 		</Card>
@@ -1375,13 +1371,13 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">Delete {selected.size} item{selected.size === 1 ? '' : 's'}?</h3>
+				<h3 class="mb-2 text-lg font-semibold">{selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: selected.size })}</h3>
 				<p class="mb-4 text-sm text-muted-foreground">
-					This cannot be undone. Directories are removed with their contents.
+					{i18n.t('files.bulkDeleteBody')}
 				</p>
 				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runBulkDelete}>Delete {selected.size}</Button>
-					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>Cancel</Button>
+					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: selected.size })}</Button>
+					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>{i18n.t('common.cancel')}</Button>
 				</div>
 			</CardContent>
 		</Card>
@@ -1393,8 +1389,8 @@
 	open={pickerOpen}
 	initialPath={currentPath}
 	title={pickerMode === 'copy'
-		? `Copy ${pickerTargets.length} item${pickerTargets.length === 1 ? '' : 's'} to…`
-		: `Move ${pickerTargets.length} item${pickerTargets.length === 1 ? '' : 's'} to…`}
+		? (pickerTargets.length === 1 ? i18n.t('files.picker.copyOne') : i18n.t('files.picker.copyMany', { count: pickerTargets.length }))
+		: (pickerTargets.length === 1 ? i18n.t('files.picker.moveOne') : i18n.t('files.picker.moveMany', { count: pickerTargets.length }))}
 	onPick={runPickerAction}
 	onClose={() => { pickerOpen = false; pickerTargets = []; }}
 />

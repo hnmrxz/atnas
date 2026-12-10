@@ -5,6 +5,7 @@
 		ManagedContainerHealthSummary,
 		ServiceHealthSummary,
 	} from '$lib/dashboard-health';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent } from '$lib/components/ui/card';
 
 	let {
@@ -28,50 +29,71 @@
 	};
 
 	function stalePresentation(previous: TilePresentation): TilePresentation {
+		// English reads "Stale - healthy", so the embedded label is lowercased;
+		// Chinese has no case, so this is a no-op there.
+		const label = previous.label.toLowerCase();
 		return {
-			label: `Stale - ${previous.label.toLowerCase()}`,
-			detail: `Refresh failed; showing last known ${previous.label.toLowerCase()} state.`,
+			label: i18n.t('dashboard.health.stale', { label }),
+			detail: i18n.t('dashboard.health.staleDetail', { label }),
 			tone: 'warning',
 		};
 	}
 
 	function refreshingPresentation(previous: TilePresentation): TilePresentation {
+		const label = previous.label.toLowerCase();
 		return {
-			label: `Refreshing - ${previous.label.toLowerCase()}`,
-			detail: `Refreshing; showing last known ${previous.label.toLowerCase()} state.`,
+			label: i18n.t('dashboard.health.refreshing', { label }),
+			detail: i18n.t('dashboard.health.refreshingDetail', { label }),
 			tone: 'neutral',
 		};
 	}
 
 	function servicePresentation(): TilePresentation {
-		if (freshness === 'loading') return { label: 'Loading', detail: 'Checking enabled services.', tone: 'neutral' };
-		if (!services || freshness === 'unavailable') return { label: 'Unavailable', detail: 'Service health could not be loaded.', tone: 'neutral' };
+		if (freshness === 'loading') return { label: i18n.t('dashboard.health.loading'), detail: i18n.t('dashboard.health.checkingServices'), tone: 'neutral' };
+		if (!services || freshness === 'unavailable') return { label: i18n.t('dashboard.health.unavailable'), detail: i18n.t('dashboard.health.serviceHealthUnavailable'), tone: 'neutral' };
+		const missing = services.enabled - services.running;
 		const current: TilePresentation = services.enabled === 0
-			? { label: 'No services enabled', detail: 'No services are expected to run.', tone: 'neutral' }
+			? { label: i18n.t('dashboard.health.noServices'), detail: i18n.t('dashboard.health.noServicesExpected'), tone: 'neutral' }
 			: services.running === services.enabled
-				? { label: 'Healthy', detail: 'All enabled services are running.', tone: 'healthy' }
-				: { label: 'Unhealthy', detail: `${services.enabled - services.running} enabled service${services.enabled - services.running === 1 ? '' : 's'} not running.`, tone: 'warning' };
+				? { label: i18n.t('dashboard.health.healthy'), detail: i18n.t('dashboard.health.allServicesRunning'), tone: 'healthy' }
+				: {
+					label: i18n.t('dashboard.health.unhealthy'),
+					detail: missing === 1
+						? i18n.t('dashboard.health.servicesNotRunningOne')
+						: i18n.t('dashboard.health.servicesNotRunningMany', { count: missing }),
+					tone: 'warning',
+				};
 		if (freshness === 'refreshing') return refreshingPresentation(current);
 		return freshness === 'stale' ? stalePresentation(current) : current;
 	}
 
 	function containerPresentation(): TilePresentation {
-		if (freshness === 'loading') return { label: 'Loading', detail: 'Checking managed containers.', tone: 'neutral' };
-		if (!containers || freshness === 'unavailable') return { label: 'Unavailable', detail: 'Managed container health could not be loaded.', tone: 'neutral' };
+		if (freshness === 'loading') return { label: i18n.t('dashboard.health.loading'), detail: i18n.t('dashboard.health.checkingContainers'), tone: 'neutral' };
+		if (!containers || freshness === 'unavailable') return { label: i18n.t('dashboard.health.unavailable'), detail: i18n.t('dashboard.health.containerHealthUnavailable'), tone: 'neutral' };
 		let current: TilePresentation;
 		if (containers.runtime === 'disabled') {
-			current = { label: 'Disabled', detail: 'Docker runtime is disabled.', tone: 'neutral' };
+			current = { label: i18n.t('dashboard.health.disabled'), detail: i18n.t('dashboard.health.dockerDisabled'), tone: 'neutral' };
 		} else if (containers.runtime === 'down') {
-			current = { label: 'Unhealthy', detail: `Docker runtime is enabled but not running.${containers.expected == null ? ' Expected count unavailable.' : ''}`, tone: 'warning' };
+			current = {
+				label: i18n.t('dashboard.health.unhealthy'),
+				detail: i18n.t('dashboard.health.dockerDown') + (containers.expected == null ? i18n.t('dashboard.health.expectedUnavailable') : ''),
+				tone: 'warning',
+			};
 		} else if (containers.expected == null || containers.running == null) {
-			current = { label: 'Unavailable', detail: 'Expected container inventory is unavailable.', tone: 'neutral' };
+			current = { label: i18n.t('dashboard.health.unavailable'), detail: i18n.t('dashboard.health.containerInventoryUnavailable'), tone: 'neutral' };
 		} else if (containers.expected === 0) {
-			current = { label: 'Healthy', detail: 'No managed containers are configured.', tone: 'healthy' };
+			current = { label: i18n.t('dashboard.health.healthy'), detail: i18n.t('dashboard.health.noContainers'), tone: 'healthy' };
 		} else if (containers.running === containers.expected) {
-			current = { label: 'Healthy', detail: 'All expected containers are running.', tone: 'healthy' };
+			current = { label: i18n.t('dashboard.health.healthy'), detail: i18n.t('dashboard.health.allContainersRunning'), tone: 'healthy' };
 		} else {
 			const stopped = containers.expected - containers.running;
-			current = { label: 'Unhealthy', detail: `${stopped} expected container${stopped === 1 ? '' : 's'} not running.`, tone: 'warning' };
+			current = {
+				label: i18n.t('dashboard.health.unhealthy'),
+				detail: stopped === 1
+					? i18n.t('dashboard.health.containersNotRunningOne')
+					: i18n.t('dashboard.health.containersNotRunningMany', { count: stopped }),
+				tone: 'warning',
+			};
 		}
 		if (freshness === 'refreshing') return refreshingPresentation(current);
 		return freshness === 'stale' ? stalePresentation(current) : current;
@@ -94,14 +116,14 @@
 
 <Card class="h-full overflow-hidden {tileClass(state.tone)}">
 	{#if kind === 'services'}
-		<a href="/services" class="block h-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background" aria-label={`Services: ${state.label}. ${services ? `${services.enabled} enabled, ${services.running} running.` : state.detail}`}>
+		<a href="/services" class="block h-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background" aria-label={i18n.t('dashboard.health.servicesAria', { label: state.label, detail: services ? i18n.t('dashboard.health.servicesCounts', { enabled: services.enabled, running: services.running }) : state.detail })}>
 			<CardContent class={density === 'compact' ? 'px-4 py-3' : 'px-5 py-4'}>
 				<div class="flex items-center justify-between gap-3">
-					<div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Services</div>
+					<div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.health.services')}</div>
 					<div class="text-xs font-semibold {labelClass(state.tone)}">{state.label}</div>
 				</div>
 				{#if services}
-					<div class="mt-2 text-xl font-bold tabular-nums">{services.enabled} enabled <span class="text-muted-foreground">/</span> {services.running} running</div>
+					<div class="mt-2 text-xl font-bold tabular-nums">{i18n.t('dashboard.health.enabledRunning', { enabled: services.enabled, running: services.running })}</div>
 				{:else}
 					<div class="mt-2 text-xl font-bold text-muted-foreground">{state.label}</div>
 				{/if}
@@ -109,14 +131,14 @@
 			</CardContent>
 		</a>
 	{:else}
-		<a href="/apps" class="block h-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background" aria-label={`Managed containers: ${state.label}. ${containers?.expected != null ? `${containers.expected} expected, ${containers.running} running. Simple apps count once; Compose service instances count individually.` : state.detail}`}>
+		<a href="/apps" class="block h-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background" aria-label={i18n.t('dashboard.health.containersAria', { label: state.label, detail: containers?.expected != null && containers.running != null ? i18n.t('dashboard.health.containerCounts', { expected: containers.expected, running: containers.running }) : state.detail })}>
 			<CardContent class={density === 'compact' ? 'px-4 py-3' : 'px-5 py-4'}>
 				<div class="flex items-center justify-between gap-3">
-					<div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Managed containers</div>
+					<div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.health.containers')}</div>
 					<div class="text-xs font-semibold {labelClass(state.tone)}">{state.label}</div>
 				</div>
 				{#if containers?.expected != null && containers.running != null}
-					<div class="mt-2 text-xl font-bold tabular-nums">{containers.expected} expected <span class="text-muted-foreground">/</span> {containers.running} running</div>
+					<div class="mt-2 text-xl font-bold tabular-nums">{i18n.t('dashboard.health.expectedRunning', { expected: containers.expected, running: containers.running })}</div>
 				{:else}
 					<div class="mt-2 text-xl font-bold text-muted-foreground">{state.label}</div>
 				{/if}

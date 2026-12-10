@@ -1,3 +1,13 @@
+import { t } from './i18n/i18n.svelte';
+
+/**
+ * Scrub schedule model + display.
+ *
+ * The preset id is a persisted/API value: it is what the schedule editor's
+ * dropdown is bound to, and `scrubScheduleValue()` turns it into the cron string
+ * the engine stores. Those stay English (and `manual` becomes `null` on the
+ * wire); only the human-readable summary is translated.
+ */
 export type ScrubSchedulePreset = 'manual' | 'daily' | 'weekly' | 'monthly' | 'custom';
 
 const PRESET_CRON: Record<Exclude<ScrubSchedulePreset, 'manual' | 'custom'>, string> = {
@@ -21,17 +31,33 @@ export function scrubScheduleValue(preset: ScrubSchedulePreset, custom: string):
 	return PRESET_CRON[preset];
 }
 
+/**
+ * Human-readable summary for a stored cron string.
+ *
+ * The four presets reuse the `operations.*` labels the schedule editor's own
+ * options use, so the summary and the dropdown cannot describe the same schedule
+ * two different ways. A custom schedule is shown as its cron expression (kept
+ * Latin - it is what the operator typed and what the engine evaluates) plus a
+ * `UTC` marker, which is a time-zone id rather than a word to translate.
+ *
+ * Computed per call, not at module scope: `t()` is reactive.
+ */
 export function scrubScheduleSummary(schedule: string | null | undefined): string {
 	const cron = schedule?.trim();
 	switch (scrubSchedulePreset(cron)) {
-		case 'manual': return 'Manual only';
-		case 'daily': return 'Daily at 02:00 UTC';
-		case 'weekly': return 'Weekly on Sunday at 02:00 UTC';
-		case 'monthly': return 'Monthly on day 1 at 02:00 UTC';
-		case 'custom': return `${cron} (UTC)`;
+		case 'manual': return t('operations.manualOnly');
+		case 'daily': return t('operations.daily');
+		case 'weekly': return t('operations.weekly');
+		case 'monthly': return t('operations.monthly');
+		case 'custom': return t('operations.customSchedule', { cron: cron ?? '' });
 	}
 }
 
+/**
+ * Backend timestamps are UTC instants; the rendered form keeps them explicit and
+ * zone-neutral ("2026-09-15 02:00:00 UTC"). The suffix is the time-zone id, so it
+ * stays Latin in both locales - the same reason `operations.nextCron` wraps it.
+ */
 export function formatUtcTimestamp(timestamp: string): string {
 	const date = new Date(timestamp);
 	if (Number.isNaN(date.getTime())) return `${timestamp} (UTC)`;

@@ -21,3 +21,14 @@ globalThis.localStorage = {
 		return store.size;
 	}
 };
+// Tests must not depend on the host machine's language.
+// Node exposes navigator.language from the OS, and on a Chinese Windows box that
+// is "zh-CN" - which makes i18n.init() pick Chinese and turns every assertion on
+// an English label into a failure that only reproduces on Chinese machines.
+// Pinning it here keeps the suite deterministic everywhere; tests that want a
+// specific locale set it explicitly with i18n.set(...).
+Object.defineProperty(globalThis, 'navigator', {
+	value: { language: 'en-US', languages: ['en-US'] },
+	configurable: true,
+	writable: true
+});

@@ -1,13 +1,25 @@
 <script lang="ts">
 	import type { ActiveOperation } from '$lib/types';
 	import type { DashboardDensity, DashboardWidgetPresentation } from '$lib/dashboard.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Activity, CheckCircle2, TriangleAlert } from '@lucide/svelte';
 
 	let { operations, loaded, density, presentation }: { operations: ActiveOperation[]; loaded: boolean; density: DashboardDensity; presentation: DashboardWidgetPresentation } = $props();
 
+	// The operation kinds are shared with the Operations page, so their labels
+	// come from the storage fragment rather than being duplicated here.
+	const KIND_KEYS: Record<string, string> = {
+		scrub: 'operations.kindScrub',
+		evacuate: 'operations.kindEvacuate',
+		reconcile: 'operations.kindReconcile',
+		copygc: 'operations.kindCopygc',
+		copy: 'operations.kindCopy',
+	};
+
 	function kindLabel(kind: string): string {
-		return ({ scrub: 'Scrub', evacuate: 'Evacuate', reconcile: 'Reconcile', copygc: 'Copy-GC', copy: 'File copy' } as Record<string, string>)[kind] ?? kind;
+		const key = KIND_KEYS[kind];
+		return key ? i18n.t(key) : kind;
 	}
 </script>
 
@@ -16,14 +28,14 @@
 		<CardContent class="flex min-h-10 items-center gap-2 px-3 py-2 text-xs" aria-live="polite">
 			{#if !loaded}
 				<TriangleAlert class="h-4 w-4 shrink-0 text-muted-foreground" />
-				<span class="font-medium text-muted-foreground">Operation status unavailable</span>
+				<span class="font-medium text-muted-foreground">{i18n.t('dashboard.operations.unavailable')}</span>
 			{:else if operations.length === 0}
 				<CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-400" />
-				<span class="font-medium">No active operations</span>
+				<span class="font-medium">{i18n.t('dashboard.operations.none')}</span>
 			{:else}
 				<Activity class="h-4 w-4 shrink-0 text-amber-400" />
-				<span class="min-w-0 truncate font-medium text-amber-300" title={operations[0].detail}>{operations.length} active - {kindLabel(operations[0].kind)} on {operations[0].fs}</span>
-				<a href="/operations" class="ml-auto shrink-0 text-primary hover:underline">Open operations</a>
+				<span class="min-w-0 truncate font-medium text-amber-300" title={operations[0].detail}>{i18n.t('dashboard.operations.active', { count: operations.length, kind: kindLabel(operations[0].kind), fs: operations[0].fs })}</span>
+				<a href="/operations" class="ml-auto shrink-0 text-primary hover:underline">{i18n.t('dashboard.operations.open')}</a>
 			{/if}
 		</CardContent>
 	</Card>
@@ -31,15 +43,15 @@
 	<Card>
 		<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}>
 			<CardTitle class="flex items-center justify-between gap-3 text-xs uppercase tracking-wide text-muted-foreground">
-				<span class="flex items-center gap-2">{#if !loaded}<TriangleAlert class="h-4 w-4 text-muted-foreground" />{:else if operations.length > 0}<Activity class="h-4 w-4 text-amber-400" />{:else}<CheckCircle2 class="h-4 w-4 text-emerald-400" />{/if} Active operations</span>
-				<a href="/operations" class="normal-case tracking-normal text-primary hover:underline">Open operations</a>
+				<span class="flex items-center gap-2">{#if !loaded}<TriangleAlert class="h-4 w-4 text-muted-foreground" />{:else if operations.length > 0}<Activity class="h-4 w-4 text-amber-400" />{:else}<CheckCircle2 class="h-4 w-4 text-emerald-400" />{/if} {i18n.t('dashboard.widget.operations')}</span>
+				<a href="/operations" class="normal-case tracking-normal text-primary hover:underline">{i18n.t('dashboard.operations.open')}</a>
 			</CardTitle>
 		</CardHeader>
 		<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}>
 			{#if !loaded}
-				<p class="text-sm text-muted-foreground">Operation status is unavailable.</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('dashboard.operations.unavailableSentence')}</p>
 			{:else if operations.length === 0}
-				<p class="text-sm text-muted-foreground">No scrub, evacuation, or reconciliation work is active.</p>
+				<p class="text-sm text-muted-foreground">{i18n.t('dashboard.operations.idle')}</p>
 			{:else}
 				<div class="grid gap-2 md:grid-cols-2">
 					{#each operations as operation}

@@ -22,6 +22,7 @@
 		iscsiRemovePortal,
 		iscsiLoadSubvolumes,
 	} from '$lib/sharing/iscsi.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let { isAdmin = false }: { isAdmin?: boolean } = $props();
 
@@ -98,20 +99,20 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<Input bind:value={iscsi.search} placeholder="Search..." class="h-9 w-48" />
+	<Input bind:value={iscsi.search} placeholder={i18n.t('common.search')} class="h-9 w-48" />
 </div>
 
 {#if iscsi.loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 {:else if iscsi.targets.length === 0}
-	<p class="text-muted-foreground">No targets configured.</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.iscsi.noTargets')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
 				<SortTh label="IQN" active={true} dir={iscsi.sortDir} onclick={iscsiToggleSort} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Summary</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('sharing.panel.colSummary')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -122,17 +123,17 @@
 						{#if target.alias}<span class="ml-2 text-xs text-muted-foreground">({target.alias})</span>{/if}
 					</td>
 					<td class="p-3 text-xs text-muted-foreground">
-						{target.luns.length} LUN{target.luns.length !== 1 ? 's' : ''}
-						&middot; {target.portals.length} portal{target.portals.length !== 1 ? 's' : ''}
-						&middot; {target.acls.length === 0 ? 'open (any initiator)' : `${target.acls.length} ACL${target.acls.length !== 1 ? 's' : ''}`}
-						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-amber-500">Repair required</Badge>{/if}
+						{i18n.t(target.luns.length !== 1 ? 'sharing.iscsi.lunMany' : 'sharing.iscsi.lunOne', { count: target.luns.length })}
+						&middot; {i18n.t(target.portals.length !== 1 ? 'sharing.iscsi.portalMany' : 'sharing.iscsi.portalOne', { count: target.portals.length })}
+						&middot; {target.acls.length === 0 ? i18n.t('sharing.iscsi.openAccess') : i18n.t(target.acls.length !== 1 ? 'sharing.iscsi.aclMany' : 'sharing.iscsi.aclOne', { count: target.acls.length })}
+						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => iscsi.expanded[target.id] = !iscsi.expanded[target.id]}>
-								{iscsi.expanded[target.id] ? 'Hide' : 'Details'}
+								{iscsi.expanded[target.id] ? i18n.t('sharing.panel.hide') : i18n.t('common.details')}
 							</Button>
-							<Button variant="destructive" size="xs" onclick={() => iscsiRemove(target.id)}>Delete</Button>
+							<Button variant="destructive" size="xs" onclick={() => iscsiRemove(target.id)}>{i18n.t('common.delete')}</Button>
 						</div>
 					</td>
 				</tr>
@@ -142,18 +143,18 @@
 							<div class="space-y-4">
 								<!-- Portals -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Portals</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.iscsi.portalsHeading')}</h4>
 									{#if target.portals.length === 0}
-										<p class="text-xs text-muted-foreground">None</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.iscsi.none')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each target.portals as p}
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
 													<span class="font-mono text-xs">{p.ip.includes(':') && p.ip !== '0.0.0.0' ? `[${p.ip}]` : p.ip}:{p.port}</span>
 													{#if p.iser}<Badge variant="secondary" class="text-[0.6rem]">iSER</Badge>{/if}
-													<Button variant="outline" size="xs" onclick={() => startEditPortal(target.id, p)}>Edit</Button>
+													<Button variant="outline" size="xs" onclick={() => startEditPortal(target.id, p)}>{i18n.t('sharing.panel.edit')}</Button>
 													{#if target.portals.length > 1}
-														<Button variant="destructive" size="xs" onclick={() => iscsiRemovePortal(target.id, p.ip, p.port)}>Remove</Button>
+														<Button variant="destructive" size="xs" onclick={() => iscsiRemovePortal(target.id, p.ip, p.port)}>{i18n.t('common.remove')}</Button>
 													{/if}
 												</div>
 											{/each}
@@ -166,42 +167,42 @@
 												bind:family={iscsi.addPortalFamily}
 												allowWildcards
 												error={addPortalTried ? addPortalIpError : null}
-												placeholderV4="0.0.0.0 or 192.168.1.10"
-												placeholderV6=":: or fd00::1"
+												placeholderV4={i18n.t('sharing.panel.addrPlaceholderV4Wildcard')}
+												placeholderV6={i18n.t('sharing.panel.addrPlaceholderV6Wildcard')}
 											/>
 											<label class="mt-3 flex items-center gap-2 text-xs {rdma.status?.enabled ? '' : 'opacity-50'}">
 												<input type="checkbox" bind:checked={iscsi.addPortalIser} disabled={!rdma.status?.enabled} class="h-3.5 w-3.5" />
-												iSER (iSCSI over RDMA)
+												{i18n.t('sharing.iscsi.iserOption')}
 												{#if !rdma.status?.enabled}
-													<span class="text-muted-foreground">— {rdma.status?.capable ? 'enable RDMA in the transports card above' : 'requires an RDMA-capable NIC'}</span>
+													<span class="text-muted-foreground">{i18n.t(rdma.status?.capable ? 'sharing.iscsi.rdmaEnableHint' : 'sharing.iscsi.rdmaNeedsNic')}</span>
 												{/if}
 											</label>
 											<div class="mt-3 flex items-end gap-2">
 												<div>
-													<Label class="text-xs">Port</Label>
+													<Label class="text-xs">{i18n.t('sharing.panel.port')}</Label>
 													<Input type="number" bind:value={iscsi.addPortalPort} class="mt-1 h-8 w-24 text-xs" />
 												</div>
 												{#if iscsi.editPortalTarget === target.id}
-													<Button size="xs" onclick={iscsiReplacePortalGuarded}>Save</Button>
+													<Button size="xs" onclick={iscsiReplacePortalGuarded}>{i18n.t('common.save')}</Button>
 												{:else}
-													<Button size="xs" onclick={iscsiAddPortalGuarded}>Add</Button>
+													<Button size="xs" onclick={iscsiAddPortalGuarded}>{i18n.t('sharing.panel.add')}</Button>
 												{/if}
-												<Button size="xs" variant="ghost" onclick={cancelPortalForm}>Cancel</Button>
+												<Button size="xs" variant="ghost" onclick={cancelPortalForm}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !iscsi.addPortalIp && addPortalTried}
-												<p class="mt-1 text-[0.7rem] text-amber-500">Listen address is required.</p>
+												<p class="mt-1 text-[0.7rem] text-amber-500">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.editPortalTarget = ''; iscsi.addPortalTarget = target.id; iscsi.addPortalIp = ''; iscsi.addPortalPort = 3260; iscsi.addPortalFamily = 'ipv4'; iscsi.addPortalIser = false; }}>+ Add Portal</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.editPortalTarget = ''; iscsi.addPortalTarget = target.id; iscsi.addPortalIp = ''; iscsi.addPortalPort = 3260; iscsi.addPortalFamily = 'ipv4'; iscsi.addPortalIser = false; }}>+ {i18n.t('sharing.iscsi.addPortal')}</Button>
 									{/if}
 								</div>
 
 								<!-- LUNs -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">LUNs</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.iscsi.lunsHeading')}</h4>
 									{#if target.luns.length === 0}
-										<p class="text-xs text-muted-foreground">No LUNs</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.iscsi.noLuns')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each target.luns as lun}
@@ -213,21 +214,21 @@
 														<span class="ml-1 text-xs text-muted-foreground">({lun.backstore_type})</span>
 													</div>
 													{#if lun.backing_volume_unresolved}
-														<Badge variant="secondary" class="border-amber-500/50 text-amber-500">Backing unresolved</Badge>
-														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairLun(target.id, lun.lun_id)}>Reconnect</Button>{/if}
+														<Badge variant="secondary" class="border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
+														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairLun(target.id, lun.lun_id)}>{i18n.t('sharing.panel.reconnect')}</Button>{/if}
 													{/if}
-													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveLun(target.id, lun.lun_id)}>Remove</Button>
+													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveLun(target.id, lun.lun_id)}>{i18n.t('common.remove')}</Button>
 													</div>
 													{#if lun.backing_volume_unresolved && !isAdmin}
-														<p class="mt-2 text-xs text-amber-500">An unscoped Admin must reconnect this LUN to its original block subvolume.</p>
+														<p class="mt-2 text-xs text-amber-500">{i18n.t('sharing.iscsi.adminReconnectLun')}</p>
 													{:else if iscsi.repairLunTarget === target.id && iscsi.repairLunId === lun.lun_id}
 														<div class="mt-2 flex items-center gap-2 border-t border-border pt-2">
 															<select bind:value={iscsi.repairLunDevice} class="h-8 min-w-72 rounded-md border border-input bg-background px-2 text-xs">
-																<option value="">Select the original block subvolume...</option>
+																<option value="">{i18n.t('sharing.panel.selectOriginalBlock')}</option>
 																{#each iscsi.blockSubvolumes as sv}<option value={sv.block_device}>{sv.filesystem}/{sv.name} ({sv.block_device})</option>{/each}
 															</select>
-															<Button size="xs" disabled={!iscsi.repairLunDevice} onclick={iscsiRepairLun}>Reconnect</Button>
-															<Button size="xs" variant="ghost" onclick={() => { iscsi.repairLunTarget = ''; iscsi.repairLunDevice = ''; }}>Cancel</Button>
+															<Button size="xs" disabled={!iscsi.repairLunDevice} onclick={iscsiRepairLun}>{i18n.t('sharing.panel.reconnect')}</Button>
+															<Button size="xs" variant="ghost" onclick={() => { iscsi.repairLunTarget = ''; iscsi.repairLunDevice = ''; }}>{i18n.t('common.cancel')}</Button>
 														</div>
 													{/if}
 												</div>
@@ -237,37 +238,37 @@
 									{#if iscsi.addLunTarget === target.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">Block Device or Subvolume {#if !iscsi.addLunPath && addLunTried}<span class="text-amber-500">required</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.iscsi.blockDeviceOrSubvolume')} {#if !iscsi.addLunPath && addLunTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<select bind:value={iscsi.addLunPath} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs {requiredFieldCls(!iscsi.addLunPath, addLunTried)}">
-													<option value="">Select...</option>
+													<option value="">{i18n.t('sharing.panel.select')}</option>
 													{#each iscsi.blockSubvolumes as sv}
 														<option value={sv.block_device}>{sv.filesystem}/{sv.name} ({sv.block_device})</option>
 													{/each}
 												</select>
 											</div>
 											<div class="mb-2">
-												<Label class="text-xs">Type</Label>
+												<Label class="text-xs">{i18n.t('sharing.iscsi.type')}</Label>
 												<select bind:value={iscsi.addLunType} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs">
-													<option value="">Auto-detect</option>
-													<option value="block">Block</option>
-													<option value="fileio">File I/O</option>
+													<option value="">{i18n.t('sharing.iscsi.autoDetect')}</option>
+													<option value="block">{i18n.t('sharing.iscsi.blockType')}</option>
+													<option value="fileio">{i18n.t('sharing.iscsi.fileIo')}</option>
 												</select>
 											</div>
 											<div class="flex gap-2">
-												<Button size="xs" onclick={iscsiAddLunGuarded}>Add</Button>
-												<Button size="xs" variant="ghost" onclick={() => { iscsi.addLunTarget = ''; addLunTried = false; }}>Cancel</Button>
+												<Button size="xs" onclick={iscsiAddLunGuarded}>{i18n.t('sharing.panel.add')}</Button>
+												<Button size="xs" variant="ghost" onclick={() => { iscsi.addLunTarget = ''; addLunTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.addLunTarget = target.id; }}>+ Add LUN</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.addLunTarget = target.id; }}>+ {i18n.t('sharing.iscsi.addLun')}</Button>
 									{/if}
 								</div>
 
 								<!-- ACLs -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Access Control (ACLs)</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.iscsi.aclsHeading')}</h4>
 									{#if target.acls.length === 0}
-										<p class="text-xs text-muted-foreground">Open access — any initiator can connect. Add an ACL to restrict.</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('sharing.iscsi.openAccessHelp')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each target.acls as acl}
@@ -276,7 +277,7 @@
 														<span class="font-mono text-xs">{acl.initiator_iqn}</span>
 														{#if acl.userid}<span class="ml-2 text-xs text-muted-foreground">CHAP: {acl.userid}</span>{/if}
 													</div>
-													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveAcl(target.id, acl.initiator_iqn)}>Remove</Button>
+													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveAcl(target.id, acl.initiator_iqn)}>{i18n.t('common.remove')}</Button>
 												</div>
 											{/each}
 										</div>
@@ -284,26 +285,26 @@
 									{#if iscsi.addAclTarget === target.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">Initiator IQN {#if !iscsi.addAclIqn && addAclTried}<span class="text-amber-500">required</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.iscsi.initiatorIqn')} {#if !iscsi.addAclIqn && addAclTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<Input bind:value={iscsi.addAclIqn} placeholder="iqn.2024-01.com.client:initiator1" class="mt-1 h-8 text-xs {requiredFieldCls(!iscsi.addAclIqn, addAclTried)}" />
 											</div>
 											<div class="grid grid-cols-2 gap-2 mb-2">
 												<div>
-													<Label class="text-xs">CHAP User (optional)</Label>
+													<Label class="text-xs">{i18n.t('sharing.iscsi.chapUser')}</Label>
 													<Input bind:value={iscsi.addAclUser} class="mt-1 h-8 text-xs" />
 												</div>
 												<div>
-													<Label class="text-xs">CHAP Password (optional)</Label>
+													<Label class="text-xs">{i18n.t('sharing.iscsi.chapPassword')}</Label>
 													<Input bind:value={iscsi.addAclPass} type="password" class="mt-1 h-8 text-xs" />
 												</div>
 											</div>
 											<div class="flex gap-2">
-												<Button size="xs" onclick={iscsiAddAclGuarded}>Add</Button>
-												<Button size="xs" variant="ghost" onclick={() => { iscsi.addAclTarget = ''; addAclTried = false; }}>Cancel</Button>
+												<Button size="xs" onclick={iscsiAddAclGuarded}>{i18n.t('sharing.panel.add')}</Button>
+												<Button size="xs" variant="ghost" onclick={() => { iscsi.addAclTarget = ''; addAclTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 										</div>
 									{:else}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.addAclTarget = target.id; }}>+ Add ACL</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => { iscsi.addAclTarget = target.id; }}>+ {i18n.t('sharing.iscsi.addAcl')}</Button>
 									{/if}
 								</div>
 							</div>

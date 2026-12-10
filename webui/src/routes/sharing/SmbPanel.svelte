@@ -18,6 +18,7 @@
 	} from '$lib/sharing/smb.svelte';
 	import { domain, domainSearchUsers } from '$lib/domain.svelte';
 	import type { SmbShare, DomainPrincipal } from '$lib/types';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -29,7 +30,7 @@
 	 * and the domain-user search results below them. */
 	function addValidUser(share: SmbShare, entry: string) {
 		const valid_users = [...share.valid_users, entry];
-		withToast(() => client.call('share.smb.update', { id: share.id, valid_users }), `${entry} added`).then(() => smbRefresh());
+		withToast(() => client.call('share.smb.update', { id: share.id, valid_users }), i18n.t('sharing.smb.userAdded', { entry })).then(() => smbRefresh());
 	}
 
 	const smbFiltered = $derived(
@@ -54,22 +55,22 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<Input bind:value={smb.search} placeholder="Search..." class="h-9 w-48" />
+	<Input bind:value={smb.search} placeholder={i18n.t('common.search')} class="h-9 w-48" />
 </div>
 
 {#if smb.loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 {:else if smb.shares.length === 0}
-	<p class="text-muted-foreground">No shares configured.</p>
+	<p class="text-muted-foreground">{i18n.t('sharing.panel.noShares')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<SortTh label="Name" active={smb.sortKey === 'name'} dir={smb.sortDir} onclick={() => smbToggleSort('name')} />
-				<SortTh label="Path" active={smb.sortKey === 'path'} dir={smb.sortDir} onclick={() => smbToggleSort('path')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Access</th>
-				<SortTh label="Status" active={smb.sortKey === 'status'} dir={smb.sortDir} onclick={() => smbToggleSort('status')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<SortTh label={i18n.t('sharing.name')} active={smb.sortKey === 'name'} dir={smb.sortDir} onclick={() => smbToggleSort('name')} />
+				<SortTh label={i18n.t('sharing.panel.colPath')} active={smb.sortKey === 'path'} dir={smb.sortDir} onclick={() => smbToggleSort('path')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('sharing.smb.colAccess')}</th>
+				<SortTh label={i18n.t('sharing.panel.colStatus')} active={smb.sortKey === 'status'} dir={smb.sortDir} onclick={() => smbToggleSort('status')} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -87,30 +88,30 @@
 					</td>
 					<td class="p-3 font-mono text-sm">{share.path}</td>
 					<td class="p-3">
-						<span class="mr-1 inline-block rounded bg-secondary px-1.5 py-0.5 text-xs">{share.read_only ? 'RO' : 'RW'}</span>
-						{#if share.guest_ok}<span class="mr-1 inline-block rounded bg-secondary px-1.5 py-0.5 text-xs">Guest</span>{/if}
+						<span class="mr-1 inline-block rounded bg-secondary px-1.5 py-0.5 text-xs">{share.read_only ? i18n.t('sharing.smb.accessRo') : i18n.t('sharing.smb.accessRw')}</span>
+						{#if share.guest_ok}<span class="mr-1 inline-block rounded bg-secondary px-1.5 py-0.5 text-xs">{i18n.t('sharing.smb.guestBadge')}</span>{/if}
 						{#if share.valid_users.length > 0}
 							{@const userCount = share.valid_users.filter(u => !u.startsWith('@')).length}
 							{@const groupCount = share.valid_users.filter(u => u.startsWith('@')).length}
 							<span class="inline-block rounded bg-secondary px-1.5 py-0.5 text-xs">
-								{#if userCount > 0}{userCount} user{userCount !== 1 ? 's' : ''}{/if}{#if userCount > 0 && groupCount > 0}, {/if}{#if groupCount > 0}{groupCount} group{groupCount !== 1 ? 's' : ''}{/if}
+								{#if userCount > 0}{i18n.t(userCount !== 1 ? 'sharing.smb.userMany' : 'sharing.smb.userOne', { count: userCount })}{/if}{#if userCount > 0 && groupCount > 0}, {/if}{#if groupCount > 0}{i18n.t(groupCount !== 1 ? 'sharing.smb.groupMany' : 'sharing.smb.groupOne', { count: groupCount })}{/if}
 							</span>
 						{/if}
 					</td>
 					<td class="p-3">
 						<Badge variant={share.enabled ? 'default' : 'secondary'}>
-							{share.enabled ? 'Enabled' : 'Disabled'}
+							{share.enabled ? i18n.t('sharing.panel.enabled') : i18n.t('sharing.panel.disabled')}
 						</Badge>
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => smb.expanded[share.id] = !smb.expanded[share.id]}>
-								{smb.expanded[share.id] ? 'Hide' : 'Details'}
+								{smb.expanded[share.id] ? i18n.t('sharing.panel.hide') : i18n.t('common.details')}
 							</Button>
 							<Button variant="secondary" size="xs" onclick={() => smbToggleEnabled(share)}>
-								{share.enabled ? 'Disable' : 'Enable'}
+								{share.enabled ? i18n.t('sharing.disable') : i18n.t('sharing.enable')}
 							</Button>
-							<Button variant="destructive" size="xs" onclick={() => smbRemove(share.id)}>Delete</Button>
+							<Button variant="destructive" size="xs" onclick={() => smbRemove(share.id)}>{i18n.t('common.delete')}</Button>
 						</div>
 					</td>
 				</tr>
@@ -119,26 +120,26 @@
 						<td colspan="5" class="px-6 py-4">
 							<div class="flex gap-12">
 								<div>
-									<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Settings</p>
+									<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">{i18n.t('sharing.smb.settings')}</p>
 									<div class="space-y-2">
 										<label class="flex cursor-pointer items-center gap-2 text-sm">
 											<input type="checkbox" checked={share.read_only} onchange={() => smbToggleField(share, 'read_only')} class="h-4 w-4" />
-											Read-only
+											{i18n.t('sharing.smb.readOnly')}
 										</label>
 										<label class="flex cursor-pointer items-center gap-2 text-sm">
 											<input type="checkbox" checked={share.browseable} onchange={() => smbToggleField(share, 'browseable')} class="h-4 w-4" />
-											Browseable
+											{i18n.t('sharing.smb.browseable')}
 										</label>
 										<label class="flex cursor-pointer items-center gap-2 text-sm">
 											<input type="checkbox" checked={share.guest_ok} onchange={() => smbToggleField(share, 'guest_ok')} class="h-4 w-4" />
-											Allow guests
+											{i18n.t('sharing.smb.allowGuests')}
 										</label>
 									</div>
 								</div>
 								<div class="flex-1">
-									<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">Valid Users & Groups</p>
+									<p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">{i18n.t('sharing.smb.validUsersHeading')}</p>
 									{#if share.valid_users.length === 0}
-										<p class="mb-3 text-xs text-muted-foreground">No restrictions — all authenticated users may access.</p>
+										<p class="mb-3 text-xs text-muted-foreground">{i18n.t('sharing.smb.noRestrictions')}</p>
 									{:else}
 										<div class="mb-3 flex flex-wrap gap-2">
 											{#each share.valid_users as entry}
@@ -162,12 +163,12 @@
 												{#each smb.groups.filter(g => !share.valid_users.includes(`@${g.name}`)) as group}
 													<Button size="xs" variant="secondary" class="text-blue-400" onclick={() => addValidUser(share, `@${group.name}`)}>@{group.name}</Button>
 												{/each}
-												<Button size="xs" variant="secondary" onclick={() => goto('/users')}>Create User / Group</Button>
-												<Button variant="secondary" size="xs" onclick={() => { smb.addUserShare = null; }}>Done</Button>
+												<Button size="xs" variant="secondary" onclick={() => goto('/users')}>{i18n.t('sharing.smb.createUserGroup')}</Button>
+												<Button variant="secondary" size="xs" onclick={() => { smb.addUserShare = null; }}>{i18n.t('sharing.smb.done')}</Button>
 											</div>
 											{#if domain.status?.joined}
 												<div class="mt-2">
-													<Input bind:value={domainSearch} placeholder="Search domain users (2+ chars)…" class="h-8 text-xs"
+													<Input bind:value={domainSearch} placeholder={i18n.t('sharing.smb.searchDomainUsers')} class="h-8 text-xs"
 														oninput={async () => { domainHits = await domainSearchUsers(domainSearch); }} />
 													{#each domainHits.filter(p => !share.valid_users.includes(p.name)) as p}
 														<button class="block w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-secondary/50"
@@ -184,7 +185,7 @@
 											smb.addUserShare = share.id;
 											smbEnsureSystemUsers();
 										}}>
-											Add User / Group
+											{i18n.t('sharing.smb.addUserGroup')}
 										</Button>
 									{/if}
 								</div>

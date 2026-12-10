@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { DashboardDensity } from '$lib/dashboard.svelte';
 	import type { Settings, SystemInfo } from '$lib/types';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent } from '$lib/components/ui/card';
 
 	let {
@@ -72,7 +73,7 @@
 	<CardContent class={density === 'compact' ? 'p-3' : 'p-4'}>
 		{#if hostNow}
 			<div class="flex items-center gap-4">
-				<svg viewBox="0 0 100 100" class="h-24 w-24 shrink-0 text-foreground" role="img" aria-label={`Analog clock showing ${formattedTime}`}>
+				<svg viewBox="0 0 100 100" class="h-24 w-24 shrink-0 text-foreground" role="img" aria-label={i18n.t('dashboard.clock.analogAria', { time: formattedTime })}>
 					<circle cx="50" cy="50" r="46" class="fill-secondary/30 stroke-border" stroke-width="2" />
 					{#each Array.from({ length: 12 }) as _, index}
 						<line x1="50" y1="7" x2="50" y2={index % 3 === 0 ? 14 : 11} transform={`rotate(${index * 30} 50 50)`} class="stroke-muted-foreground" stroke-width={index % 3 === 0 ? 2 : 1} stroke-linecap="round" />
@@ -89,14 +90,14 @@
 						<span class="font-mono">{timezone}</span>
 						<span class="flex items-center gap-1.5">
 							<span class="h-1.5 w-1.5 rounded-full {info?.ntp_synced ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-							{info?.ntp_synced ? 'NTP synchronized' : 'NTP not synchronized'}
+							{info?.ntp_synced ? i18n.t('dashboard.clock.ntpSynced') : i18n.t('dashboard.clock.ntpNotSynced')}
 						</span>
 					</div>
 				</div>
 			</div>
 		{:else}
 			<div class="flex min-h-24 items-center justify-center text-sm text-muted-foreground" role="status">
-				{loaded ? 'Host time is unavailable.' : 'Loading host time...'}
+				{loaded ? i18n.t('dashboard.clock.hostTimeUnavailable') : i18n.t('dashboard.clock.loadingHostTime')}
 			</div>
 		{/if}
 		{#if settings?.dashboard_motd}

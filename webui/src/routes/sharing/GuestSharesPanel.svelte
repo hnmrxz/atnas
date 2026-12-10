@@ -7,6 +7,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Link2, Lock, Ban, Trash2 } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	// Redacted management view; capability hashes and absolute server paths
 	// never cross the RPC boundary.
@@ -52,11 +53,11 @@
 	}
 
 	function statusLabel(s: GuestShare): string {
-		if (s.hidden) return 'Removed';
-		if (s.revoked) return 'Revoked';
-		if (isExpired(s)) return 'Expired';
-		if (isExhausted(s)) return 'Exhausted';
-		return 'Active';
+		if (s.hidden) return i18n.t('sharing.guests.statusRemoved');
+		if (s.revoked) return i18n.t('sharing.guests.statusRevoked');
+		if (isExpired(s)) return i18n.t('sharing.guests.statusExpired');
+		if (isExhausted(s)) return i18n.t('sharing.guests.statusExhausted');
+		return i18n.t('sharing.guests.statusActive');
 	}
 
 	// ── Column sorting ──────────────────────────────────────────────────
@@ -93,16 +94,16 @@
 			shares = (await getClient().call<GuestShare[]>('guestshare.list')) ?? [];
 		} catch (error) {
 			shares = [];
-			loadError = error instanceof Error ? error.message : 'Unable to load guest shares.';
+			loadError = error instanceof Error ? error.message : i18n.t('sharing.guests.loadFailed');
 		}
 	}
 
 	async function revoke(s: GuestShare) {
 		const names = s.names.join(', ');
-		if (!(await confirm(`Revoke share of "${names}"?`, 'The link will stop working immediately. This cannot be undone.'))) {
+		if (!(await confirm(i18n.t('sharing.guests.revokeTitle', { names }), i18n.t('sharing.guests.revokeBody')))) {
 			return;
 		}
-		await withToast(() => getClient().call('guestshare.revoke', { id: s.id }), 'Share revoked');
+		await withToast(() => getClient().call('guestshare.revoke', { id: s.id }), i18n.t('sharing.guests.revoked'));
 		await load();
 	}
 
@@ -110,10 +111,10 @@
 	// disk (and in the audit log) but hidden from the default list.
 	async function remove(s: GuestShare) {
 		const names = s.names.join(', ');
-		if (!(await confirm(`Remove "${names}" from the list?`, 'It stays in the audit log; the row is hidden until you toggle "Show removed".'))) {
+		if (!(await confirm(i18n.t('sharing.guests.removeTitle', { names }), i18n.t('sharing.guests.removeBody')))) {
 			return;
 		}
-		await withToast(() => getClient().call('guestshare.remove', { id: s.id }), 'Share removed');
+		await withToast(() => getClient().call('guestshare.remove', { id: s.id }), i18n.t('sharing.guests.removed'));
 		await load();
 	}
 
@@ -121,38 +122,36 @@
 </script>
 
 <p class="mb-4 text-sm text-muted-foreground">
-	Public links to files and folders under <code>/fs</code>. Create one from the
-	<a href="/files" class="underline">Files</a> page. For security the link itself is shown only
-	once, when it's created, and can't be retrieved here.
+	{i18n.t('sharing.guests.introBefore')}<code>/fs</code>{i18n.t('sharing.guests.introMiddle')}<a href="/files" class="underline">{i18n.t('nav.files')}</a>{i18n.t('sharing.guests.introAfter')}
 </p>
 
 {#if !loadError && removedCount > 0}
 		<label class="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
 			<input type="checkbox" bind:checked={showRemoved} class="h-4 w-4" />
-			Show removed ({removedCount})
+			{i18n.t('sharing.guests.showRemoved', { count: removedCount })}
 		</label>
 	{/if}
 
 	{#if loadError}
 		<p class="text-sm text-destructive">{loadError}</p>
 	{:else if shares === null}
-		<p class="text-muted-foreground">Loading…</p>
+		<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 	{:else if visibleShares && visibleShares.length === 0}
 		<p class="text-muted-foreground">
-			{shares.length === 0 ? 'No guest shares yet.' : 'No shares to show.'}
+			{shares.length === 0 ? i18n.t('sharing.guests.noneYet') : i18n.t('sharing.guests.noneVisible')}
 		</p>
 	{:else}
 		<table class="w-full text-sm">
 			<thead>
 				<tr>
-					<SortTh label="Shared" active={shareSortKey === 'shared'} dir={shareSortDir} onclick={() => toggleShareSort('shared')} />
-					<SortTh label="Created by" active={shareSortKey === 'created_by'} dir={shareSortDir} onclick={() => toggleShareSort('created_by')} />
-					<SortTh label="Created" active={shareSortKey === 'created'} dir={shareSortDir} onclick={() => toggleShareSort('created')} />
-					<SortTh label="Expires" active={shareSortKey === 'expires'} dir={shareSortDir} onclick={() => toggleShareSort('expires')} />
-					<SortTh label="Downloads" align="right" active={shareSortKey === 'downloads'} dir={shareSortDir} onclick={() => toggleShareSort('downloads')} />
-					<SortTh label="Views" align="right" active={shareSortKey === 'views'} dir={shareSortDir} onclick={() => toggleShareSort('views')} />
-					<SortTh label="Status" active={shareSortKey === 'status'} dir={shareSortDir} onclick={() => toggleShareSort('status')} />
-					<th class="border-b-2 border-border p-3 text-right text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+					<SortTh label={i18n.t('sharing.guests.colShared')} active={shareSortKey === 'shared'} dir={shareSortDir} onclick={() => toggleShareSort('shared')} />
+					<SortTh label={i18n.t('sharing.guests.colCreatedBy')} active={shareSortKey === 'created_by'} dir={shareSortDir} onclick={() => toggleShareSort('created_by')} />
+					<SortTh label={i18n.t('sharing.guests.colCreated')} active={shareSortKey === 'created'} dir={shareSortDir} onclick={() => toggleShareSort('created')} />
+					<SortTh label={i18n.t('sharing.guests.colExpires')} active={shareSortKey === 'expires'} dir={shareSortDir} onclick={() => toggleShareSort('expires')} />
+					<SortTh label={i18n.t('sharing.guests.colDownloads')} align="right" active={shareSortKey === 'downloads'} dir={shareSortDir} onclick={() => toggleShareSort('downloads')} />
+					<SortTh label={i18n.t('sharing.guests.colViews')} align="right" active={shareSortKey === 'views'} dir={shareSortDir} onclick={() => toggleShareSort('views')} />
+					<SortTh label={i18n.t('sharing.panel.colStatus')} active={shareSortKey === 'status'} dir={shareSortDir} onclick={() => toggleShareSort('status')} />
+					<th class="border-b-2 border-border p-3 text-right text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -173,31 +172,31 @@
 						<td class="p-3">{s.created_by}</td>
 						<td class="p-3 text-muted-foreground text-xs tabular-nums">{fmtDate(s.created_at)}</td>
 						<td class="p-3 text-xs tabular-nums {isExpired(s) ? 'text-destructive' : 'text-muted-foreground'}">
-							{s.expires_at ? fmtDate(s.expires_at) : 'Never'}
+							{s.expires_at ? fmtDate(s.expires_at) : i18n.t('sharing.guests.never')}
 						</td>
 						<td class="p-3 text-right tabular-nums">{s.downloads}{s.max_downloads != null ? ` / ${s.max_downloads}` : ''}</td>
 						<td class="p-3 text-right tabular-nums text-muted-foreground">{s.views}</td>
 						<td class="p-3">
 							{#if s.hidden}
-								<Badge variant="secondary">Removed</Badge>
+								<Badge variant="secondary">{i18n.t('sharing.guests.statusRemoved')}</Badge>
 							{:else if s.revoked}
-								<Badge variant="secondary">Revoked</Badge>
+								<Badge variant="secondary">{i18n.t('sharing.guests.statusRevoked')}</Badge>
 							{:else if isExpired(s)}
-								<Badge variant="secondary">Expired</Badge>
+								<Badge variant="secondary">{i18n.t('sharing.guests.statusExpired')}</Badge>
 							{:else if isExhausted(s)}
-								<Badge variant="secondary">Exhausted</Badge>
+								<Badge variant="secondary">{i18n.t('sharing.guests.statusExhausted')}</Badge>
 							{:else}
-								<Badge class="bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/15">Active</Badge>
+								<Badge class="bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/15">{i18n.t('sharing.guests.statusActive')}</Badge>
 							{/if}
 						</td>
 						<td class="p-3 text-right">
 							{#if !s.revoked}
-								<Button variant="ghost" size="sm" onclick={() => revoke(s)} title="Revoke">
-									<Ban size={14} class="mr-1" /> Revoke
+								<Button variant="ghost" size="sm" onclick={() => revoke(s)} title={i18n.t('sharing.guests.revoke')}>
+									<Ban size={14} class="mr-1" /> {i18n.t('sharing.guests.revoke')}
 								</Button>
 							{:else if !s.hidden}
-								<Button variant="ghost" size="sm" onclick={() => remove(s)} title="Remove from list (kept for audit)">
-									<Trash2 size={14} class="mr-1" /> Remove
+								<Button variant="ghost" size="sm" onclick={() => remove(s)} title={i18n.t('sharing.guests.removeButtonTitle')}>
+									<Trash2 size={14} class="mr-1" /> {i18n.t('common.remove')}
 								</Button>
 							{:else}
 								<span class="text-xs text-muted-foreground">—</span>

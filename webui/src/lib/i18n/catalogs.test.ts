@@ -96,7 +96,7 @@ describe('i18n coverage ratchet', () => {
 		console.log(`i18n coverage: ${candidates} hardcoded English sentence candidates`);
 		expect(
 			candidates,
-			`hardcoded English sentence candidates: ${candidates} (ceiling 106)`
-		).toBeLessThanOrEqual(106);
+			`hardcoded English sentence candidates: ${candidates} (ceiling 97)`
+		).toBeLessThanOrEqual(97);
 	});
 });

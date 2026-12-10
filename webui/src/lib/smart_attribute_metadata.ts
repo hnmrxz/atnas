@@ -18,6 +18,8 @@
  * against the upstream ata_attribute_metadata.go.
  */
 
+import { t } from './i18n/i18n.svelte';
+
 export interface AtaAttributeMetadata {
 	name: string;
 	critical: boolean;
@@ -110,17 +112,51 @@ export const ATA_ATTRIBUTE_METADATA: Record<number, AtaAttributeMetadata> = {
 };
 
 /**
+ * `name` and `description` in the table above are English: the table is the
+ * output of `scripts/extract_smart_attribute_metadata.py`, and it stays that way
+ * so regenerating it does not mean re-translating it. What the report renders is
+ * the catalog (`catalogs/storage.ts`, keys `disks.smartAttr.<id>.name` and
+ * `.desc`), which carries both locales; `smart_attribute_metadata.test.ts`
+ * asserts the English catalog values still equal the table, so the two cannot
+ * drift apart unnoticed.
+ *
+ * Falls back to the table's English when a key is missing, the same way
+ * `navLabel()` falls back: a locale that has not caught up degrades to English,
+ * never to a bare key.
+ */
+function localised(id: number, field: 'name' | 'desc', english: string): string {
+	const key = `disks.smartAttr.${id}.${field}`;
+	const translated = t(key);
+	return translated === key ? english : translated;
+}
+
+/**
  * Look up metadata for an ATA attribute ID, with a sensible fallback
  * for vendor-specific attributes Scrutiny's table doesn't cover.
  * Vendor-only IDs (typically 200+) appear on individual drives but
  * have no portable interpretation — we fall through to the drive's
  * own attribute name + a generic description.
+ *
+ * The fallback `name` is deliberately *not* translated: it is the token smartctl
+ * prints (`Raw_Read_Error_Rate`, `Reallocated_Sector_Ct`, `Percentage_Used`) and
+ * what an operator greps for, so it stays verbatim in every locale. Only the
+ * generic description - which is display copy - is translated.
  */
 export function ataAttributeMetadata(id: number, fallbackName: string): AtaAttributeMetadata {
-	return ATA_ATTRIBUTE_METADATA[id] ?? {
-		name: fallbackName,
-		critical: false,
-		ideal: '',
-		description: 'Vendor-specific attribute — interpretation varies by drive manufacturer.',
+	const meta = ATA_ATTRIBUTE_METADATA[id];
+	if (!meta) {
+		return {
+			name: fallbackName,
+			critical: false,
+			ideal: '',
+			description: t('disks.smartAttrVendorSpecific'),
+		};
+	}
+	// Resolved on every call rather than cached: both fields go through the
+	// reactive `t()`, so a locale change re-renders the attribute table.
+	return {
+		...meta,
+		name: localised(id, 'name', meta.name),
+		description: localised(id, 'desc', meta.description),
 	};
 }

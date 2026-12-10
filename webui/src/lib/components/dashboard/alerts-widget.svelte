@@ -1,11 +1,18 @@
 <script lang="ts">
 	import type { DashboardDensity, DashboardWidgetPresentation } from '$lib/dashboard.svelte';
 	import type { ActiveAlert } from '$lib/types';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { CheckCircle2, TriangleAlert } from '@lucide/svelte';
 
 	let { alerts, loaded, density, presentation }: { alerts: ActiveAlert[]; loaded: boolean; density: DashboardDensity; presentation: DashboardWidgetPresentation } = $props();
 	let criticalCount = $derived(alerts.filter((alert) => alert.severity === 'critical').length);
+
+	function alertCountLabel(): string {
+		return alerts.length === 1
+			? i18n.t('dashboard.alerts.countOne')
+			: i18n.t('dashboard.alerts.countMany', { count: alerts.length });
+	}
 </script>
 
 {#if presentation === 'tiny'}
@@ -13,14 +20,14 @@
 		<CardContent class="flex min-h-10 items-center gap-2 px-3 py-2 text-xs">
 			{#if !loaded}
 				<TriangleAlert class="h-4 w-4 shrink-0 text-muted-foreground" />
-				<span class="font-medium text-muted-foreground">Alert status unavailable</span>
+				<span class="font-medium text-muted-foreground">{i18n.t('dashboard.alerts.unavailable')}</span>
 			{:else if alerts.length === 0}
 				<CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-400" />
-				<span class="font-medium">No active alerts</span>
+				<span class="font-medium">{i18n.t('dashboard.alerts.none')}</span>
 			{:else}
 				<TriangleAlert class="h-4 w-4 shrink-0 {criticalCount > 0 ? 'text-red-400' : 'text-amber-400'}" />
-				<span class="font-medium {criticalCount > 0 ? 'text-red-300' : 'text-amber-300'}">{alerts.length} active alert{alerts.length === 1 ? '' : 's'}{criticalCount > 0 ? ` - ${criticalCount} critical` : ''}</span>
-				<a href="/alerts" class="ml-auto shrink-0 text-primary hover:underline">Open alerts</a>
+				<span class="font-medium {criticalCount > 0 ? 'text-red-300' : 'text-amber-300'}">{alertCountLabel()}{criticalCount > 0 ? i18n.t('dashboard.alerts.critical', { count: criticalCount }) : ''}</span>
+				<a href="/alerts" class="ml-auto shrink-0 text-primary hover:underline">{i18n.t('dashboard.alerts.open')}</a>
 			{/if}
 		</CardContent>
 	</Card>
@@ -29,11 +36,11 @@
 		<CardHeader class={density === 'compact' ? 'px-4 py-2.5' : 'pb-2'}>
 			<CardTitle class="flex items-center gap-2 text-xs uppercase tracking-wide text-muted-foreground">
 				{#if !loaded}
-					<TriangleAlert class="h-4 w-4 text-muted-foreground" /> Alert status unavailable
+					<TriangleAlert class="h-4 w-4 text-muted-foreground" /> {i18n.t('dashboard.alerts.unavailable')}
 				{:else if alerts.length === 0}
-					<CheckCircle2 class="h-4 w-4 text-emerald-400" /> No active alerts
+					<CheckCircle2 class="h-4 w-4 text-emerald-400" /> {i18n.t('dashboard.alerts.none')}
 				{:else}
-					<TriangleAlert class="h-4 w-4 text-amber-400" /> {alerts.length} active alert{alerts.length === 1 ? '' : 's'}
+					<TriangleAlert class="h-4 w-4 text-amber-400" /> {alertCountLabel()}
 				{/if}
 			</CardTitle>
 		</CardHeader>

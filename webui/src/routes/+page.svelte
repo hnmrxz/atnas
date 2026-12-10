@@ -4,6 +4,7 @@
 	import { getClient } from '$lib/client';
 	import { withToast } from '$lib/toast.svelte';
 	import { createIoHistory } from '$lib/history.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		dashboardPrefs,
 		dashboardPresetTabVisible,
@@ -261,7 +262,7 @@
 		dashboardPrefs.set(updateActiveDashboardView(preferences, {
 			widgets: setDashboardWidgetVisibility(activeView.widgets, id, false),
 		}));
-		announceMovement(`${dashboardWidgetMeta[id].label} removed from ${activeView.name}.`);
+		announceMovement(i18n.t('dashboard.announce.removed', { label: dashboardWidgetMeta[id].label, view: activeView.name }));
 		await tick();
 		const nextRemoveButton = document.querySelector<HTMLButtonElement>(`[data-dashboard-remove="${nextWidgetId}"]`);
 		if (nextRemoveButton && !nextRemoveButton.disabled) nextRemoveButton.focus();
@@ -306,7 +307,14 @@
 		}
 		if (!proposed || (proposed.column === position.column && proposed.row === position.row)) return;
 		saveWidgetPlacement(id, column, row);
-		announceMovement(`${dashboardWidgetMeta[id].label} moved ${horizontal < 0 ? 'left' : horizontal > 0 ? 'right' : vertical < 0 ? 'up' : 'down'}.`);
+		const direction = horizontal < 0
+			? i18n.t('dashboard.direction.left')
+			: horizontal > 0
+				? i18n.t('dashboard.direction.right')
+				: vertical < 0
+					? i18n.t('dashboard.direction.up')
+					: i18n.t('dashboard.direction.down');
+		announceMovement(i18n.t('dashboard.announce.movedDirection', { label: dashboardWidgetMeta[id].label, direction }));
 	}
 
 	function moveCustomWidgetInOrder(id: DashboardWidgetId, direction: -1 | 1) {
@@ -319,7 +327,10 @@
 		const targetIndex = activeWidgets.findIndex((widget) => widget.id === target.id);
 		[activeWidgets[sourceIndex], activeWidgets[targetIndex]] = [activeWidgets[targetIndex], activeWidgets[sourceIndex]];
 		dashboardPrefs.set(updateActiveDashboardView(preferences, { widgets: activeWidgets }));
-		announceMovement(`${dashboardWidgetMeta[id].label} moved ${direction < 0 ? 'earlier' : 'later'} in the stacked layout.`);
+		announceMovement(i18n.t('dashboard.announce.movedOrder', {
+			label: dashboardWidgetMeta[id].label,
+			position: direction < 0 ? i18n.t('dashboard.position.earlier') : i18n.t('dashboard.position.later'),
+		}));
 	}
 
 	function startWidgetDrag(event: DragEvent, id: DashboardWidgetId) {
@@ -364,7 +375,7 @@
 			&& (dragTarget.column !== dragOrigin.column || dragTarget.row !== dragOrigin.row)
 			&& (dragPreview.column !== dragOrigin.column || dragPreview.row !== dragOrigin.row)) {
 			saveWidgetPlacement(draggedWidget, dragTarget.column, dragTarget.row);
-			announceMovement(`${dashboardWidgetMeta[draggedWidget].label} moved to grid column ${dragTarget.column + 1}.`);
+			announceMovement(i18n.t('dashboard.announce.movedColumn', { label: dashboardWidgetMeta[draggedWidget].label, column: dragTarget.column + 1 }));
 		}
 		endWidgetDrag();
 	}
@@ -851,21 +862,23 @@
 <div class="mb-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
-			<div class="text-sm font-semibold">{presetLabel} dashboard</div>
-			<div class="text-xs text-muted-foreground">{widgets.length} visible widget{widgets.length === 1 ? '' : 's'} - {density} density</div>
-			{#if editingDashboard}<div class="text-xs text-muted-foreground">Move widgets with the direction controls or drag handle. Use each options menu to change its size or presentation, or X to remove it from this view.</div>{/if}
+			<div class="text-sm font-semibold">{i18n.t('dashboard.header', { preset: presetLabel })}</div>
+			<div class="text-xs text-muted-foreground">{widgets.length === 1
+				? i18n.t('dashboard.visibleWidgetsOne', { density: i18n.t(`dashboard.density.${density}`) })
+				: i18n.t('dashboard.visibleWidgetsMany', { count: widgets.length, density: i18n.t(`dashboard.density.${density}`) })}</div>
+			{#if editingDashboard}<div class="text-xs text-muted-foreground">{i18n.t('dashboard.editHint')}</div>{/if}
 		</div>
 		{#if editingDashboard}
 			<div class="flex items-center gap-2">
-				<Button variant="outline" size="sm" onclick={() => customizeOpen = true}><Settings2 /> Widgets & views</Button>
-				<Button bind:ref={editDoneButton} size="sm" onclick={() => void finishDashboardEditing()}><Check /> Done</Button>
+				<Button variant="outline" size="sm" onclick={() => customizeOpen = true}><Settings2 /> {i18n.t('dashboard.widgetsAndViews')}</Button>
+				<Button bind:ref={editDoneButton} size="sm" onclick={() => void finishDashboardEditing()}><Check /> {i18n.t('dashboard.done')}</Button>
 			</div>
 		{:else}
-			<Button bind:ref={customizeButton} variant="outline" size="sm" onclick={() => void beginDashboardEditing()}><Settings2 /> Customize</Button>
+			<Button bind:ref={customizeButton} variant="outline" size="sm" onclick={() => void beginDashboardEditing()}><Settings2 /> {i18n.t('dashboard.customize')}</Button>
 		{/if}
 	</div>
 	<div class="mt-3 overflow-x-auto overflow-y-hidden border-b border-border">
-		<div class="flex min-w-max items-end" role="tablist" aria-label="Dashboard views">
+		<div class="flex min-w-max items-end" role="tablist" aria-label={i18n.t('dashboard.views')}>
 			{#each presetTabs as [id, preset]}
 				<button type="button" role="tab" aria-selected={dashboardSelection === id} aria-controls="dashboard-panel" tabindex={dashboardSelection === id ? 0 : -1} onclick={() => void switchDashboard(id)} onkeydown={handleDashboardTabKeydown} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors {dashboardSelection === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'}">{preset.label}</button>
 			{/each}
@@ -879,20 +892,20 @@
 </div>
 <div class="sr-only" aria-live="polite">{movementAnnouncement}</div>
 
-<div id="dashboard-panel" role="tabpanel" aria-label={`${presetLabel} dashboard`}>
+<div id="dashboard-panel" role="tabpanel" aria-label={i18n.t('dashboard.header', { preset: presetLabel })}>
 {#if filesystemsLoaded && filesystems.length === 0}
 	<Card class="mb-4 border-primary/30 bg-primary/5">
 		<CardContent class="flex flex-wrap items-center gap-6 py-6">
-			<div class="min-w-0 flex-1"><h2 class="text-lg font-bold">Get started with ATNAS</h2><p class="mt-1 text-sm text-muted-foreground">Create your first filesystem to start storing and sharing data.</p></div>
-			<Button onclick={() => goto('/filesystems?create')}>Create filesystem</Button>
+			<div class="min-w-0 flex-1"><h2 class="text-lg font-bold">{i18n.t('dashboard.getStartedTitle')}</h2><p class="mt-1 text-sm text-muted-foreground">{i18n.t('dashboard.getStartedBody')}</p></div>
+			<Button onclick={() => goto('/filesystems?create')}>{i18n.t('dashboard.getStartedAction')}</Button>
 		</CardContent>
 	</Card>
 {/if}
 
 {#if loading}
-	<Card><CardContent class="py-10 text-center text-sm text-muted-foreground">Loading dashboard...</CardContent></Card>
+	<Card><CardContent class="py-10 text-center text-sm text-muted-foreground">{i18n.t('dashboard.loading')}</CardContent></Card>
 {:else}
-	<div class="relative grid grid-cols-12 auto-rows-[8px] gap-4" role="group" aria-label="Dashboard widget grid" ondragover={targetGridDrag} ondrop={dropWidget}>
+	<div class="relative grid grid-cols-12 auto-rows-[8px] gap-4" role="group" aria-label={i18n.t('dashboard.grid')} ondragover={targetGridDrag} ondrop={dropWidget}>
 		{#if draggedWidget && draggedConfig}
 			<div class="pointer-events-none absolute inset-0 z-20 hidden grid-cols-12 grid-rows-1 gap-4 xl:grid" aria-hidden="true">
 				{#each validDropColumns as column}
@@ -910,18 +923,19 @@
 		{/if}
 		{#each widgets as widget (widget.id)}
 			{@const position = gridLayout[widget.id]}
+			{@const widgetLabel = dashboardWidgetMeta[widget.id].label}
 			{@const persistentHeader = widget.id === 'history' && widget.presentation === 'standard'}
 			<div
 				use:masonryItem={widget.id}
 				role="group"
-				aria-label={dashboardWidgetMeta[widget.id].label}
+				aria-label={widgetLabel}
 				data-dashboard-widget={widget.id}
 				style={widgetGridStyle(widget)}
 				class="relative self-start rounded-lg transition-[opacity,box-shadow] {dashboardWidgetWidthClass(widget.id, widget.width)} {dashboardPrefs.value.preset === 'custom' ? 'dashboard-positioned' : ''} {draggedWidget === widget.id ? 'opacity-45' : ''}"
 			>
 				{#if persistentHeader}
 					<div class="mb-1 flex min-h-8 flex-wrap items-center gap-1 text-muted-foreground xl:flex-nowrap {editingDashboard ? 'invisible pointer-events-none' : ''}" aria-hidden={editingDashboard}>
-						<span class="text-[0.65rem] font-medium uppercase tracking-wide">History{historyLoading ? ' - loading' : ''}</span>
+						<span class="text-[0.65rem] font-medium uppercase tracking-wide">{i18n.t('dashboard.historyHeader')}{historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
 						{#if metricsOffset > 0}
 							<span class="ml-1 min-w-0 truncate text-xs normal-case tracking-normal" title={`${new Date(Date.now() - metricsOffset - rangeDurations[metricsRange]).toLocaleString()} - ${new Date(Date.now() - metricsOffset).toLocaleString()}`}>{new Date(Date.now() - metricsOffset - rangeDurations[metricsRange]).toLocaleString()} - {new Date(Date.now() - metricsOffset).toLocaleString()}</span>
 						{/if}
@@ -930,19 +944,19 @@
 				{/if}
 				{#if editingDashboard}
 					<!-- Edit-only chrome must not affect the masonry geometry users are arranging. -->
-					<div role="group" aria-label={`${dashboardWidgetMeta[widget.id].label} edit controls`} class="absolute -top-4 right-2 z-10 flex min-h-7 max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border border-border bg-background/95 px-1 text-muted-foreground shadow-sm focus-within:z-50">
-						<span class="hidden truncate text-[0.65rem] font-medium uppercase tracking-wide 2xl:inline">{dashboardWidgetMeta[widget.id].label}{widget.id === 'history' && historyLoading ? ' - loading' : ''}</span>
+					<div role="group" aria-label={i18n.t('dashboard.editControls', { label: widgetLabel })} class="absolute -top-4 right-2 z-10 flex min-h-7 max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border border-border bg-background/95 px-1 text-muted-foreground shadow-sm focus-within:z-50">
+						<span class="hidden truncate text-[0.65rem] font-medium uppercase tracking-wide 2xl:inline">{widgetLabel}{widget.id === 'history' && historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
 						<div class="ml-auto flex items-center">
 							<div class="flex xl:hidden">
-								<button type="button" onclick={() => moveCustomWidgetInOrder(widget.id, -1)} disabled={widgets[0]?.id === widget.id} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} earlier`}><ArrowUp class="h-3.5 w-3.5" /></button>
-								<button type="button" onclick={() => moveCustomWidgetInOrder(widget.id, 1)} disabled={widgets.at(-1)?.id === widget.id} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} later`}><ArrowDown class="h-3.5 w-3.5" /></button>
+								<button type="button" onclick={() => moveCustomWidgetInOrder(widget.id, -1)} disabled={widgets[0]?.id === widget.id} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveEarlier', { label: widgetLabel })}><ArrowUp class="h-3.5 w-3.5" /></button>
+								<button type="button" onclick={() => moveCustomWidgetInOrder(widget.id, 1)} disabled={widgets.at(-1)?.id === widget.id} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveLater', { label: widgetLabel })}><ArrowDown class="h-3.5 w-3.5" /></button>
 							</div>
 							<div class="hidden opacity-50 transition-opacity hover:opacity-100 focus-within:opacity-100 xl:flex">
-								<button type="button" onclick={() => moveCustomWidget(widget.id, -1, 0)} disabled={!position || position.column === 0} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} left`}><ArrowLeft class="h-3.5 w-3.5" /></button>
-								<button type="button" onclick={() => moveCustomWidget(widget.id, 1, 0)} disabled={!position || position.column + position.columnSpan >= 12} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} right`}><ArrowRight class="h-3.5 w-3.5" /></button>
-								<button type="button" onclick={() => moveCustomWidget(widget.id, 0, -1)} disabled={!position || position.row === 0} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} up`}><ArrowUp class="h-3.5 w-3.5" /></button>
-								<button type="button" onclick={() => moveCustomWidget(widget.id, 0, 1)} class="rounded p-1.5 hover:bg-accent hover:text-foreground" aria-label={`Move ${dashboardWidgetMeta[widget.id].label} down`}><ArrowDown class="h-3.5 w-3.5" /></button>
-								<span draggable={true} ondragstart={(event) => startWidgetDrag(event, widget.id)} ondragend={endWidgetDrag} class="inline-flex cursor-grab rounded p-1.5 hover:bg-accent hover:text-foreground active:cursor-grabbing" title="Drag to a grid position" aria-hidden="true"><GripVertical class="h-3.5 w-3.5" /></span>
+								<button type="button" onclick={() => moveCustomWidget(widget.id, -1, 0)} disabled={!position || position.column === 0} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveLeft', { label: widgetLabel })}><ArrowLeft class="h-3.5 w-3.5" /></button>
+								<button type="button" onclick={() => moveCustomWidget(widget.id, 1, 0)} disabled={!position || position.column + position.columnSpan >= 12} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveRight', { label: widgetLabel })}><ArrowRight class="h-3.5 w-3.5" /></button>
+								<button type="button" onclick={() => moveCustomWidget(widget.id, 0, -1)} disabled={!position || position.row === 0} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveUp', { label: widgetLabel })}><ArrowUp class="h-3.5 w-3.5" /></button>
+								<button type="button" onclick={() => moveCustomWidget(widget.id, 0, 1)} class="rounded p-1.5 hover:bg-accent hover:text-foreground" aria-label={i18n.t('dashboard.moveDown', { label: widgetLabel })}><ArrowDown class="h-3.5 w-3.5" /></button>
+								<span draggable={true} ondragstart={(event) => startWidgetDrag(event, widget.id)} ondragend={endWidgetDrag} class="inline-flex cursor-grab rounded p-1.5 hover:bg-accent hover:text-foreground active:cursor-grabbing" title={i18n.t('dashboard.dragHandle')} aria-hidden="true"><GripVertical class="h-3.5 w-3.5" /></span>
 							</div>
 							<WidgetOptions {widget} onChange={(patch) => updateWidgetAppearance(widget.id, patch)} />
 							<button
@@ -951,8 +965,8 @@
 								disabled={widgets.length <= 1}
 								data-dashboard-remove={widget.id}
 								class="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-20"
-								aria-label={`Remove ${dashboardWidgetMeta[widget.id].label} from this view`}
-								title={widgets.length <= 1 ? 'At least one widget must remain visible' : 'Remove from this view'}
+								aria-label={i18n.t('dashboard.removeFromViewLabel', { label: widgetLabel })}
+								title={widgets.length <= 1 ? i18n.t('dashboard.keepOneWidget') : i18n.t('dashboard.removeFromView')}
 							><X class="h-3.5 w-3.5" /></button>
 						</div>
 					</div>
@@ -984,7 +998,7 @@
 				{:else if widget.id === 'disk_io' && stats}
 					<DiskIoWidget devices={stats.disk_io} rates={diskRates} samples={diskSamples} {density} />
 				{:else}
-					<Card><CardContent class="py-8 text-center text-sm text-muted-foreground">Widget data is unavailable.</CardContent></Card>
+					<Card><CardContent class="py-8 text-center text-sm text-muted-foreground">{i18n.t('dashboard.widgetUnavailable')}</CardContent></Card>
 				{/if}
 			</div>
 		{/each}

@@ -1,6 +1,13 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import { operationDetail } from './operations';
 import type { Operation } from './types';
+
+// The detail line is locale-dependent, so pin the locale rather than inherit
+// whatever another test file left in the singleton (see I18N.md §4.4).
+beforeEach(() => {
+	i18n.set('en');
+});
 
 function scrub(overrides: Partial<Operation> = {}): Operation {
 	return {
@@ -54,5 +61,51 @@ describe('operation details', () => {
 			last_duration_secs: 0,
 			last_outcome: 'ok',
 		}), 1_000)).toBe('Last run 0s ago · clean · took 0s');
+	});
+});
+
+describe('operation details in Chinese', () => {
+	test('translates the whole line, including age, outcome and duration', () => {
+		i18n.set('zh-CN');
+		expect(operationDetail(scrub({
+			last_run_at: 1_000,
+			last_duration_secs: 7_260,
+			last_outcome: 'ok',
+		}), 1_000 + 3 * 86400)).toBe('上次运行 3 天前 · 无错误 · 耗时 2 小时 1 分钟');
+		expect(operationDetail(scrub({
+			last_run_at: 1_000,
+			last_outcome: 'failed_corrected',
+		}), 1_060)).toBe('上次运行 1 分钟前 · 失败（已纠正错误）');
+		expect(operationDetail(scrub({
+			last_run_at: 1_000,
+			last_duration_secs: 45,
+			last_outcome: 'cancelled',
+		}), 1_000)).toBe('上次运行 0 秒前 · 已取消 · 耗时 45 秒');
+	});
+
+	test('still passes engine-supplied detail through untranslated', () => {
+		// "42%" is server data, and a missing structured history means `detail`
+		// already carries the engine's own sentence - not UI copy to localize.
+		i18n.set('zh-CN');
+		expect(operationDetail(scrub({ state: 'running', detail: '42%' }), 2_000)).toBe('42%');
+		expect(operationDetail(scrub(), 2_000)).toBe('Last run clean');
+	});
+
+	test('keeps the last_outcome enum values English on the wire', () => {
+		// The labels are translated, but the operation object itself is untouched:
+		// the enum is what the engine sends and what callers compare against.
+		i18n.set('zh-CN');
+		const op = scrub({ last_run_at: 1_000, last_outcome: 'corrected' });
+		operationDetail(op, 1_060);
+		expect(op.last_outcome).toBe('corrected');
+	});
+
+	test('is recomputed per call rather than frozen at import time', () => {
+		const op = scrub({ last_run_at: 1_000, last_outcome: 'ok' });
+		const english = operationDetail(op, 1_060);
+		i18n.set('zh-CN');
+		const chinese = operationDetail(op, 1_060);
+		expect(english).toBe('Last run 1m ago · clean');
+		expect(chinese).toBe('上次运行 1 分钟前 · 无错误');
 	});
 });
