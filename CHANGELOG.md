@@ -45,6 +45,10 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **R3 修复：交互会话不再落盘（中）** ✅
+  - `AuthState.sessions` 加 `#[serde(skip)]` —— 裸 bearer token 不再写进 `auth.json`
+  - API token 本就以哈希持久化，跨重启照常工作；代价是引擎重启需重新登录（已在代码注释中写明理由与后续正确做法）
+  - 2 个新测：序列化不含裸 token 与 `sessions` 键；旧 `auth.json` 不能复活会话
 - **R1 修复：`system.ssh.*` 纳入 root 等价门（高危）** ✅
   - 四个 arm 全部前置门：`add_key`/`remove_key`/`set_password_auth` 用 `require_root_equivalent`，`status` 用 `require_root_equivalent_read`
   - 闭合漏洞：filesystem-scoped Admin token 此前可写 `/root/.ssh/authorized_keys`，取得宿主机持久 root
@@ -77,7 +81,7 @@
 ### 已验证
 
 - `cargo fmt --all -- --check` → rc=0
-- `cargo test --workspace --all-targets --no-fail-fast` → **1530 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
+- `cargo test --workspace --all-targets --no-fail-fast` → **1532 passed / 0 failed**（10 个 target），WSL2 Ubuntu 24.04
 - `npm run check` → `svelte-check found 0 errors and 0 warnings`
 - `npx vitest run` → **51 files / 436 tests passed**
 
@@ -97,7 +101,7 @@
 | R1 | 高 | `system.ssh.*` 缺 root 等价门 —— scoped Admin token 可写入 `/root/.ssh/authorized_keys` | ✅ 已修复（6 个新测） |
 | R1b | 高 | 授予 root 访问的操作，审计只留一个字段，无法取证 | ✅ 已修复（2 个新测） |
 | R2 | 高 | 授权裁决无集合级断言（内层手工 if，无 `include_str!` 级守卫） | 开放 |
-| R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） | 开放 |
+| R3 | 中 | 会话令牌明文落盘（API token 反而做了哈希） | ✅ 已修复（2 个新测） |
 | R4 | 中 | 变更审计只留一个字段（R1b 之外的通用情况：网络/防火墙/设置变更） | 开放 |
 
 详见 [atnas/RISK-REGISTER.md](atnas/RISK-REGISTER.md)。

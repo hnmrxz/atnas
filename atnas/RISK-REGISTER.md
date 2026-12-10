@@ -67,14 +67,24 @@
 
 ## B. 中危风险
 
-### R3 · 会话令牌明文落盘 —— **中**（已复核结构）
+### R3 · 会话令牌明文落盘 —— ✅ **已修复**
 
-**已复核。** `auth.rs:89` `Session { pub token: String, ... }`；`AuthState.sessions` 全量序列化为 pretty JSON（`persist_state_to`，`auth.rs:1892-2011`）。
+**原状（已复核）**：`Session { pub token: String, ... }` 是**裸 bearer 密钥**，而 `AuthState.sessions` 被全量序列化进 `/var/lib/nasty/auth.json`。
 
-- **矛盾点**：API token 做了 SHA-256 哈希（`auth.rs:679-686`，`hash_token` 在 :1659），**在线会话反而明文**。同一文件内两套标准。
-- **影响**：`/var/lib/nasty/auth.json` 若被读取（备份、镜像、任一 root 进程、误配权限），8h 内可劫持**任意在线会话**。
-- **最小修复**：会话表只存 `token_hash`，`validate` 按 hash 查找。
-- **验证**：新测 `auth_state_never_serializes_plaintext_session_token`。
+- **矛盾点**：API token 做了 SHA-256 哈希（`hash_token`），**在线会话反而明文**。同一文件内两套标准。
+- **影响**：`auth.json` 若被读取（备份、镜像、任一 root 进程、误配权限），8h 内可劫持**任意在线会话**。
+
+**修复方式（与最初设想不同，说明理由）**：没有改成"会话表只存 hash"——那要改 `validate`/`logout`/`revoke`/密码变更等 6 处"裸 token 与存储值比较"的边界，风险高。改为 **`AuthState.sessions` 加 `#[serde(skip)]`：交互会话完全不落盘**。
+
+- API token 本来就以哈希持久化且**不受影响**——自动化/脚本凭据跨重启照常工作
+- 代价：引擎重启会让所有人重新登录（会话 8h，且更新本来就要重启）
+- 代码注释里写明了：若将来需要会话跨重启保持，应改成存 `hash_token(token)` 并按哈希比较，**不要**把该字段原样恢复
+
+**证据（2 个新测）**：
+- `auth_state_never_serializes_session_tokens` —— 序列化后不含裸 token，且不含 `sessions` 键；其余字段（`initialized`、用户）仍正常往返
+- `an_old_state_file_cannot_resurrect_sessions` —— 旧 `auth.json` 里的明文 `sessions` 数组被忽略而非载入
+
+**门禁**：全仓 **1532 passed / 0 failed**（原 1530）
 
 ### R4 · 变更审计只留一个字段 —— **中**（已复核）
 

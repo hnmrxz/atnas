@@ -229,6 +229,20 @@ pub struct ApiTokenInfo {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct AuthState {
     users: Vec<User>,
+    /// Interactive sessions are deliberately **not persisted** (R3).
+    ///
+    /// `Session::token` is the raw bearer secret. Serializing this vector wrote
+    /// every live token in plaintext into `/var/lib/nasty/auth.json`, so anyone
+    /// who could read that file (a backup, a misconfigured permission, any root
+    /// process) could hijack every signed-in session for the remainder of its
+    /// 8h TTL. API tokens never had this problem: they are stored as SHA-256
+    /// hashes and keep working across a restart.
+    ///
+    /// The trade-off is explicit: an engine restart signs everyone out. That is
+    /// the price of never writing a session secret to disk. If session
+    /// continuity across restarts is ever required, store `hash_token(token)`
+    /// and compare hashes in `validate` — do not restore this field as-is.
+    #[serde(skip)]
     sessions: Vec<Session>,
     api_tokens: Vec<ApiToken>,
     initialized: bool,
@@ -2078,6 +2092,51 @@ mod tests {
                     $vK9v0OWqoxsnIkDDgGdlMxPp94AvwibM+EFs97z55kQ";
 
         verify_password("correct horse battery staple", hash).expect("verify existing hash");
+    }
+
+    #[test]
+    fn auth_state_never_serializes_session_tokens() {
+        // R3: Session::token is the raw bearer secret. Before this, every live
+        // session was written in plaintext to /var/lib/nasty/auth.json, so
+        // reading that file meant hijacking every signed-in session for the rest
+        // of its 8h TTL. Note API tokens were already stored hashed.
+        let mut live = session(Role::Admin);
+        live.token = "super-secret-bearer-token".to_string();
+        let state = AuthState {
+            users: vec![user("alice", Role::Admin)],
+            sessions: vec![live],
+            api_tokens: Vec::new(),
+            initialized: true,
+        };
+
+        let json = serde_json::to_string(&state).expect("serialize state");
+        assert!(
+            !json.contains("super-secret-bearer-token"),
+            "a session token reached the state file: {json}"
+        );
+        assert!(
+            !json.contains("sessions"),
+            "the sessions vector must not be persisted at all: {json}"
+        );
+        // The rest of the state still round-trips.
+        assert!(json.contains("\"initialized\":true"));
+        assert!(json.contains("alice"));
+    }
+
+    #[test]
+    fn an_old_state_file_cannot_resurrect_sessions() {
+        // Documents the trade-off: sessions are in-memory only, so an engine
+        // restart signs everyone out. A pre-R3 auth.json still contains a
+        // plaintext sessions array; it must be ignored, not loaded.
+        let state: AuthState = serde_json::from_str(
+            r#"{"users":[],"sessions":[{"token":"hijacked-from-an-old-file"}],"api_tokens":[],"initialized":true}"#,
+        )
+        .expect("old state shape must still deserialize");
+        assert!(
+            state.sessions.is_empty(),
+            "an old auth.json must not restore live sessions"
+        );
+        assert!(state.initialized);
     }
 
     fn session(role: Role) -> Session {
