@@ -184,6 +184,13 @@ export const en: Catalog = {
 	'tls.issuerExpires': 'Issuer / Expires',
 	'tls.days': '{n}d',
 	'tls.waitingIssuance': 'Waiting for Caddy to start issuance…',
+	// lib/tls-status.ts — the sentences it builds when the engine reports a
+	// state without its own message. {host} / {date} are engine values.
+	'tls.statusActiveForHost': 'Certificate active for {host}',
+	'tls.statusExpiredForHost': 'Certificate for {host} expired',
+	'tls.statusExpiredForHostOn': 'Certificate for {host} expired on {date}',
+	'tls.statusIssuanceFailed': 'Certificate issuance failed',
+	'tls.statusAwaitingCertificate': 'Waiting for Caddy to obtain a certificate...',
 	'tls.localCaTitle': 'Local CA Root',
 	'tls.localCaHelp':
 		"Caddy serves a self-signed certificate (issued by Caddy's internal CA) for direct-IP access and any hostname that doesn't have a managed Let's Encrypt cert. Browsers don't trust this CA by default — import this root certificate into your OS or browser trust store once and every ATNAS service signed by it stops triggering security warnings on this machine.",
@@ -414,6 +421,11 @@ export const zhCN: Catalog = {
 	'tls.issuerExpires': '颁发者 / 到期时间',
 	'tls.days': '{n} 天',
 	'tls.waitingIssuance': '正在等待 Caddy 开始签发…',
+	'tls.statusActiveForHost': '{host} 的证书已生效',
+	'tls.statusExpiredForHost': '{host} 的证书已过期',
+	'tls.statusExpiredForHostOn': '{host} 的证书已于 {date} 过期',
+	'tls.statusIssuanceFailed': '证书签发失败',
+	'tls.statusAwaitingCertificate': '正在等待 Caddy 获取证书…',
 	'tls.localCaTitle': '本地 CA 根证书',
 	'tls.localCaHelp':
 		'对于直接通过 IP 访问以及没有托管 Let\'s Encrypt 证书的主机名，Caddy 会提供由自身内部 CA 签发的自签名证书。浏览器默认不信任该 CA —— 将根证书导入操作系统或浏览器的信任存储一次后，由它签发的所有 ATNAS 服务在这台机器上便不再触发安全警告。',

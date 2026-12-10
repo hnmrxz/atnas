@@ -14,7 +14,7 @@
 		PciDevice,
 		SecureBootReadinessReport,
 	} from '$lib/types';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatFixed } from '$lib/format';
 	import { rebootState } from '$lib/reboot.svelte';
 	import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -352,7 +352,7 @@
 						{summary.cpu.physical_cores > 0
 							? `${i18n.t(summary.cpu.physical_cores === 1 ? 'hardware.coreOne' : 'hardware.coreMany', { count: summary.cpu.physical_cores })} · `
 							: ''}{i18n.t(summary.cpu.logical_cores === 1 ? 'hardware.threadOne' : 'hardware.threadMany', { count: summary.cpu.logical_cores })}
-						{#if summary.cpu.max_mhz} · {(summary.cpu.max_mhz / 1000).toFixed(2)} GHz{/if}
+						{#if summary.cpu.max_mhz} · {formatFixed(summary.cpu.max_mhz / 1000, 2)} GHz{/if}
 					</div>
 				{:else}
 					<div class="text-sm text-muted-foreground">—</div>

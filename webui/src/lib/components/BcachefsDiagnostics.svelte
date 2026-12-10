@@ -2,7 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { getClient } from '$lib/client';
 	import { error as showError } from '$lib/toast.svelte';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatFixed } from '$lib/format';
 	import type { Filesystem, ScrubStatus } from '$lib/types';
 	import { RefreshCw, SquareArrowOutUpRight } from '@lucide/svelte';
 
@@ -306,9 +306,9 @@
 	function fmtNs(ns: number): string {
 		if (ns === 0) return '0';
 		if (ns < 1000) return `${ns}ns`;
-		if (ns < 1_000_000) return `${(ns / 1000).toFixed(1)}us`;
-		if (ns < 1_000_000_000) return `${(ns / 1_000_000).toFixed(1)}ms`;
-		return `${(ns / 1_000_000_000).toFixed(2)}s`;
+		if (ns < 1_000_000) return `${formatFixed(ns / 1000, 1)}us`;
+		if (ns < 1_000_000_000) return `${formatFixed(ns / 1_000_000, 1)}ms`;
+		return `${formatFixed(ns / 1_000_000_000, 2)}s`;
 	}
 
 	// Parse timestats JSON: { device: { operation: { count, duration_ns: {min,max,total,mean,stddev}, duration_ewma_ns: {mean,stddev} } } }
@@ -591,7 +591,7 @@
 										></div>
 									</div>
 									<span class="text-xs text-muted-foreground font-mono">
-										{scrubFull.progress_percent.toFixed(scrubFull.progress_percent >= 10 ? 1 : 2)}%
+										{formatFixed(scrubFull.progress_percent, scrubFull.progress_percent >= 10 ? 1 : 2)}%
 									</span>
 								</div>
 							{/if}

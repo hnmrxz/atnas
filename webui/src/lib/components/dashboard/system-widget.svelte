@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { DashboardDensity, DashboardWidgetPresentation } from '$lib/dashboard.svelte';
 	import type { SystemHealth, SystemInfo } from '$lib/types';
-	import { formatBytes, formatUptime } from '$lib/format';
+	import { formatBytes, formatFixed, formatUptime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
@@ -104,7 +104,7 @@
 								<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
 									<span class="text-muted-foreground">{i18n.t('dashboard.system.pid')}</span><span class="text-right font-mono">{service.pid}</span>
 									<span class="text-muted-foreground">{i18n.t('dashboard.system.memory')}</span><span class="text-right font-mono">{service.memory_bytes != null ? formatBytes(service.memory_bytes) : '-'}</span>
-									<span class="text-muted-foreground">{i18n.t('dashboard.system.cpuTime')}</span><span class="text-right font-mono">{service.cpu_seconds != null ? service.cpu_seconds.toFixed(1) + 's' : '-'}</span>
+									<span class="text-muted-foreground">{i18n.t('dashboard.system.cpuTime')}</span><span class="text-right font-mono">{service.cpu_seconds != null ? formatFixed(service.cpu_seconds, 1) + 's' : '-'}</span>
 									<span class="text-muted-foreground">{i18n.t('dashboard.system.uptime')}</span><span class="text-right font-mono">{service.uptime_seconds != null ? formatUptime(service.uptime_seconds) : '-'}</span>
 								</div>
 							{/if}

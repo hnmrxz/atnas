@@ -7,7 +7,7 @@
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { AppsStatus, App, AppIngress, AppConfig, ImageInspectResult, AppContainer, AppStats, MappedPort, PruneResult, SubPathRecipe, NetworkSummary, ManagedNetwork, NetworkState, ComposeStartupEntry, RegistryCredential } from '$lib/types';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatFixed } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Input } from '$lib/components/ui/input';
@@ -2927,7 +2927,7 @@
 						</td>
 						<td class="p-3 text-xs text-muted-foreground font-mono max-w-[200px] truncate">{app.kind === 'compose' && (app.containers?.length ?? 0) > 1 ? i18n.t('apps.imagesCount', { count: app.containers?.length ?? 0 }) : app.image}</td>
 						<td class="p-3 text-xs font-mono whitespace-nowrap">
-							{#if s}{s.cpu_percent.toFixed(1)}%{:else}<span class="text-muted-foreground">—</span>{/if}
+							{#if s}{formatFixed(s.cpu_percent, 1)}%{:else}<span class="text-muted-foreground">—</span>{/if}
 						</td>
 						<td class="p-3 text-xs font-mono whitespace-nowrap" title={s ? i18n.t('apps.cgroupLimit', { limit: formatBytes(s.memory_limit_bytes) }) : ''}>
 							{#if s}{formatBytes(s.memory_bytes)}{:else}<span class="text-muted-foreground">—</span>{/if}

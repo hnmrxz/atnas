@@ -1,5 +1,6 @@
 <script lang="ts">
 	import MaintenanceReboot from '$lib/components/MaintenanceReboot.svelte';
+	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { onMount, setContext, tick as nextTick } from 'svelte';
 	import { page } from '$app/state';
 	import { getClient, resetClient } from '$lib/client';
@@ -358,6 +359,11 @@
 	}
 	function onDocumentKeydown(e: KeyboardEvent): void {
 		if (e.key !== 'Escape') return;
+		// The command palette is a modal surface above the top-bar menus and owns
+		// Escape while it is open; without this guard one press would close a menu
+		// behind the palette as well. (The palette's own listener ignores Escape
+		// when it is closed, so the two never fight over it.)
+		if (paletteOpen) return;
 		const open = openTopbarMenuId();
 		if (!open) return;
 		e.preventDefault();
@@ -1064,6 +1070,9 @@
 		passwordError = '';
 		profileOpen = false;
 		powerOpen = false;
+		// The palette unmounts with the session; clearing the flag stops it from
+		// reappearing over the next login.
+		paletteOpen = false;
 		showLogin = true;
 		void refreshSsoAvailability();
 		void refreshWebauthnAvailability();
@@ -1208,6 +1217,22 @@
 	// While searching, render the full grouped tree so search can reach every page;
 	// otherwise honor the chosen nav mode (Full grouped tree vs Common short-list).
 	const renderNav = $derived<NavEntry[]>(isSearching ? nav : navigationForMode(nav, navMode));
+
+	// ── Command palette (Ctrl+K / ⌘K, `/`, `?`) ──
+	//
+	// The visible half of the shortcut layer. It lists `nav`, i.e. exactly the
+	// entries `resolveNavigation()` already filtered for this role and host
+	// capability set, so the palette cannot show a page the sidebar hides. A
+	// standard user's palette therefore contains the files portal and nothing
+	// else. The keyboard layer itself (which keys, and when they are ignored)
+	// lives in the component + `$lib/command-palette.ts`.
+	let paletteOpen = $state(false);
+	function gotoFromPalette(href: string) {
+		// Also collapse the off-canvas drawer: on a phone the palette overlay sits
+		// above it, and leaving the drawer open behind the new page is confusing.
+		closeMobileSidebar();
+		void goto(href);
+	}
 </script>
 
 <svelte:head>
@@ -1219,6 +1244,16 @@
 <ConfirmDialog />
 <ConfirmDangerousDialog />
 <UnlockFsDialog />
+
+<!--
+	Command palette. Mounted once for every authenticated shell (management
+	roles AND the standard user's portal) and not for the public share link,
+	the login/boot screens or the forced password change — a modal overlay on
+	those would be noise, and none of them has a page to jump to.
+-->
+{#if !isPublicShare && connected && authInfo && !showLogin && !showPasswordChange}
+	<CommandPalette entries={nav} bind:open={paletteOpen} onNavigate={gotoFromPalette} />
+{/if}
 
 {#if isPublicShare}
 	<!--
@@ -1673,6 +1708,27 @@
 					{#if powering}
 						<span class="text-sm text-amber-500">Shutting down…</span>
 					{/if}
+
+					<!--
+						Command palette trigger. Discoverability is the whole point of
+						the shortcut layer, and a keyboard-only affordance is invisible,
+						so the palette is also reachable with a pointer here. The kbd
+						hint is the discoverable half of Ctrl+K; it is hidden below lg
+						where the top bar has no room for it.
+					-->
+					<Button
+						variant="ghost-border"
+						size="sm"
+						aria-haspopup="dialog"
+						aria-expanded={paletteOpen}
+						aria-keyshortcuts="Control+K Meta+K"
+						aria-label={i18n.t('palette.trigger')}
+						title={i18n.t('palette.trigger')}
+						onclick={() => (paletteOpen = true)}
+					>
+						<Search size={14} />
+						<kbd class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground/70 lg:inline">Ctrl K</kbd>
+					</Button>
 
 					<!-- Help menu -->
 					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'help')}>

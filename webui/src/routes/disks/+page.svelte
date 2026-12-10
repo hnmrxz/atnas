@@ -2,7 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { getClient } from '$lib/client';
 	import { hasRootEquivalentAccess } from '$lib/access';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatNumber } from '$lib/format';
 	import { formatTemp } from '$lib/temperature.svelte';
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
@@ -565,31 +565,31 @@
 									{#if reallocated}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.reallocated')}</span>
-											<span class="text-sm font-semibold {reallocated.raw_value > 0 ? 'text-red-400' : ''}">{reallocated.raw_value.toLocaleString()}</span>
+											<span class="text-sm font-semibold {reallocated.raw_value > 0 ? 'text-red-400' : ''}">{formatNumber(reallocated.raw_value)}</span>
 										</div>
 									{/if}
 									{#if pending}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.pendingSectors')}</span>
-											<span class="text-sm font-semibold {pending.raw_value > 0 ? 'text-amber-500' : ''}">{pending.raw_value.toLocaleString()}</span>
+											<span class="text-sm font-semibold {pending.raw_value > 0 ? 'text-amber-500' : ''}">{formatNumber(pending.raw_value)}</span>
 										</div>
 									{/if}
 									{#if offlineUnc}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.offlineUncorrectable')}</span>
-											<span class="text-sm font-semibold {offlineUnc.raw_value > 0 ? 'text-red-400' : ''}">{offlineUnc.raw_value.toLocaleString()}</span>
+											<span class="text-sm font-semibold {offlineUnc.raw_value > 0 ? 'text-red-400' : ''}">{formatNumber(offlineUnc.raw_value)}</span>
 										</div>
 									{/if}
 									{#if crc}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.crcErrors')}</span>
-											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.crcTitle')}>{crc.raw_value.toLocaleString()}</span>
+											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.crcTitle')}>{formatNumber(crc.raw_value)}</span>
 										</div>
 									{/if}
 									{#if spinRetry && spinRetry.raw_value > 0}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.spinRetry')}</span>
-											<span class="text-sm font-semibold text-amber-500">{spinRetry.raw_value.toLocaleString()}</span>
+											<span class="text-sm font-semibold text-amber-500">{formatNumber(spinRetry.raw_value)}</span>
 										</div>
 									{/if}
 									{#if helium}
@@ -682,11 +682,11 @@
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.powerCycles')}</span>
-										<span class="text-sm font-semibold">{n.power_cycles.toLocaleString()}</span>
+										<span class="text-sm font-semibold">{formatNumber(n.power_cycles)}</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.unsafeShutdowns')}</span>
-										<span class="text-sm font-semibold">{n.unsafe_shutdowns.toLocaleString()}</span>
+										<span class="text-sm font-semibold">{formatNumber(n.unsafe_shutdowns)}</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.controllerBusy')}</span>
@@ -694,7 +694,7 @@
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.errorLogEntries')}</span>
-										<span class="text-sm font-semibold {n.num_err_log_entries > 0 ? 'text-amber-500' : ''}">{n.num_err_log_entries.toLocaleString()}</span>
+										<span class="text-sm font-semibold {n.num_err_log_entries > 0 ? 'text-amber-500' : ''}">{formatNumber(n.num_err_log_entries)}</span>
 										{#if n.most_recent_error}
 											<span class="text-xs text-muted-foreground" title={i18n.t('disks.errorLogTitle')}>{n.most_recent_error}</span>
 										{/if}
@@ -742,7 +742,7 @@
 									{#if s.rotation_rate != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.rotation')}</span>
-											<span class="text-sm font-semibold">{s.rotation_rate === 0 ? 'SSD' : `${s.rotation_rate.toLocaleString()} RPM`}</span>
+											<span class="text-sm font-semibold">{s.rotation_rate === 0 ? 'SSD' : `${formatNumber(s.rotation_rate)} RPM`}</span>
 										</div>
 									{/if}
 									{#if s.form_factor}
@@ -766,20 +766,20 @@
 									{#if s.grown_defect_list != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.grownDefects')}</span>
-											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-red-400' : s.grown_defect_list > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.grownDefectsTitle')}>{s.grown_defect_list.toLocaleString()}</span>
+											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-red-400' : s.grown_defect_list > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.grownDefectsTitle')}>{formatNumber(s.grown_defect_list)}</span>
 										</div>
 									{/if}
 									{#if s.power_on_minutes_since_format != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.hoursSinceFormat')}</span>
-											<span class="text-sm font-semibold">{Math.floor(s.power_on_minutes_since_format / 60).toLocaleString()}h</span>
+											<span class="text-sm font-semibold">{formatNumber(Math.floor(s.power_on_minutes_since_format / 60))}h</span>
 										</div>
 									{/if}
 									{#if s.start_stop_cycles != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.startStopCycles')}</span>
 											<span class="text-sm font-semibold">
-												{s.start_stop_cycles.toLocaleString()}{#if s.start_stop_cycles_designed}<span class="text-xs text-muted-foreground"> / {s.start_stop_cycles_designed.toLocaleString()}</span>{/if}
+												{formatNumber(s.start_stop_cycles)}{#if s.start_stop_cycles_designed}<span class="text-xs text-muted-foreground"> / {formatNumber(s.start_stop_cycles_designed)}</span>{/if}
 											</span>
 										</div>
 									{/if}
@@ -787,7 +787,7 @@
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.loadUnloadCycles')}</span>
 											<span class="text-sm font-semibold">
-												{s.load_unload_cycles.toLocaleString()}{#if s.load_unload_cycles_designed}<span class="text-xs text-muted-foreground"> / {s.load_unload_cycles_designed.toLocaleString()}</span>{/if}
+												{formatNumber(s.load_unload_cycles)}{#if s.load_unload_cycles_designed}<span class="text-xs text-muted-foreground"> / {formatNumber(s.load_unload_cycles_designed)}</span>{/if}
 											</span>
 										</div>
 									{/if}
@@ -807,9 +807,9 @@
 										{#each [{ label: i18n.t('disks.read'), e: s.read_errors }, { label: i18n.t('disks.write'), e: s.write_errors }, { label: i18n.t('disks.verify'), e: s.verify_errors }] as row}
 											<tr class="border-t border-border/30">
 												<td class="p-2 font-semibold">{row.label}</td>
-												<td class="p-2 text-right font-mono {row.e.uncorrected_total > 0 ? 'font-bold text-red-400' : ''}">{row.e.uncorrected_total.toLocaleString()}</td>
-												<td class="p-2 text-right font-mono text-muted-foreground">{row.e.corrected_total.toLocaleString()}</td>
-												<td class="p-2 text-right font-mono text-muted-foreground">{row.e.gigabytes_processed.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>
+												<td class="p-2 text-right font-mono {row.e.uncorrected_total > 0 ? 'font-bold text-red-400' : ''}">{formatNumber(row.e.uncorrected_total)}</td>
+												<td class="p-2 text-right font-mono text-muted-foreground">{formatNumber(row.e.corrected_total)}</td>
+												<td class="p-2 text-right font-mono text-muted-foreground">{formatNumber(row.e.gigabytes_processed, { maximumFractionDigits: 1 })}</td>
 											</tr>
 										{/each}
 									</tbody>
@@ -826,7 +826,7 @@
 										<span class="text-xs text-muted-foreground">{t.result}</span>
 										{#if t.power_on_hours != null && disk.power_on_hours != null}
 											<span class="text-xs text-muted-foreground">
-												— {i18n.t('disks.hoursAgo', { hours: (disk.power_on_hours - t.power_on_hours).toLocaleString() })}
+												— {i18n.t('disks.hoursAgo', { hours: formatNumber(disk.power_on_hours - t.power_on_hours) })}
 											</span>
 										{/if}
 									</div>
@@ -859,7 +859,7 @@
 									? i18n.t('disks.linkDowngradedTitle', { speed: link.max_speed, width: link.max_width })
 									: i18n.t('disks.linkTitle')}
 							>
-								{formatPcieLink(link)}{#if linkMbps != null} ({linkMbps.toLocaleString()} MB/s){/if}
+								{formatPcieLink(link)}{#if linkMbps != null} ({formatNumber(linkMbps)} MB/s){/if}
 							</span>
 						{:else if chipsetIntegrated}
 							<span

@@ -8,6 +8,15 @@
 	view + button driver. Per-vendor BIOS hints are matched on the
 	DMI manufacturer string. The generic block is always visible —
 	vendor hints rot faster than the generic "Erase PK" instruction.
+
+	Every operator-visible sentence comes from the catalogue
+	(`secureBoot.*`, owned by the hardware fragment) and is read at
+	render time, so switching language re-labels the step that is
+	currently on screen. Engine values stay verbatim: the phase
+	identifier (mapped to a label, with the raw identifier as the
+	fallback for a phase this build does not know), the abort reason,
+	the filesystem names, and the BIOS menu paths inside the vendor
+	hints, which the firmware prints in English.
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
@@ -17,6 +26,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { rebootState } from '$lib/reboot.svelte';
+	import { formatComponents } from '$lib/format';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { SecureBootEnrollmentStatusResponse } from '$lib/types';
 	import { ShieldCheck, AlertTriangle, RefreshCw } from '@lucide/svelte';
 
@@ -64,15 +75,15 @@
 
 	async function begin() {
 		const ok = await confirm(
-			'Begin Secure Boot enrollment',
-			'This is highly experimental. ATNAS will write a Nix overlay that enables lanzaboote + auto-enrollment. Before you commit to firmware-level enrollment you can still abort by clicking Abort below. Continue?',
-			{ confirmLabel: 'Begin' },
+			i18n.t('secureBoot.beginTitle'),
+			i18n.t('secureBoot.beginBody'),
+			{ confirmLabel: i18n.t('secureBoot.beginAction') },
 		);
 		if (!ok) return;
 		busy = true;
 		const result = await withToast(
 			() => client.call<SecureBootEnrollmentStatusResponse>('system.secure_boot.enrollment.begin'),
-			'Secure Boot enrollment started — overlay written.',
+			i18n.t('secureBoot.startedToast'),
 		);
 		busy = false;
 		if (result) {
@@ -91,10 +102,11 @@
 		// we just branch on it.
 		const rebuilt = enrollment?.rebuild_triggered_at !== null
 			&& enrollment?.rebuild_triggered_at !== undefined;
-		const msg = rebuilt
-			? 'You already ran the Rebuild step earlier — the running system has lanzaboote-signed boot artifacts on the ESP. Aborting removes the Nix overlay, but you\'ll need to run Rebuild once more (or click Update) to revert those artifacts before they activate at next reboot. OK to abort?'
-			: 'Removes the Nix overlay file. Nothing else was applied yet — the running system is unchanged. OK to abort?';
-		const ok = await confirm('Abort enrollment', msg, { confirmLabel: 'Abort' });
+		const ok = await confirm(
+			i18n.t('secureBoot.abortTitle'),
+			i18n.t(rebuilt ? 'secureBoot.abortRebuiltBody' : 'secureBoot.abortBody'),
+			{ confirmLabel: i18n.t('secureBoot.abortAction') },
+		);
 		if (!ok) return;
 		busy = true;
 		const result = await withToast(
@@ -102,7 +114,7 @@
 				'system.secure_boot.enrollment.abort',
 				{ reason: 'operator aborted via wizard' },
 			),
-			'Secure Boot enrollment aborted.',
+			i18n.t('secureBoot.abortedToast'),
 		);
 		busy = false;
 		if (result) enrollment = result;
@@ -112,7 +124,7 @@
 		busy = true;
 		const result = await withToast(
 			() => client.call<{ triggered: boolean }>('system.secure_boot.enrollment.rebuild'),
-			'Rebuild started — this will take several minutes.',
+			i18n.t('secureBoot.rebuildToast'),
 		);
 		busy = false;
 		if (result) {
@@ -126,91 +138,61 @@
 		busy = true;
 		const result = await withToast(
 			() => client.call<SecureBootEnrollmentStatusResponse>('system.secure_boot.enrollment.complete'),
-			'Secure Boot enrollment marked complete.',
+			i18n.t('secureBoot.completeToast'),
 		);
 		busy = false;
 		if (result) enrollment = result;
+	}
+
+	/** Engine phase identifier → catalogue key. */
+	const PHASE_KEYS: Record<string, string> = {
+		not_started: 'secureBoot.phaseNotStarted',
+		overlay_written: 'secureBoot.phaseOverlayWritten',
+		post_enrollment: 'secureBoot.phasePostEnrollment',
+		complete: 'secureBoot.phaseComplete',
+		aborted: 'secureBoot.phaseAborted'
+	};
+
+	/** A phase this build does not know still shows something meaningful. */
+	function phaseLabel(kind: string): string {
+		const key = PHASE_KEYS[kind];
+		return key ? i18n.t(key) : kind.replace('_', ' ');
 	}
 
 	// Per-vendor BIOS hints. Matched case-insensitively on the leading
 	// token of the DMI manufacturer string. New vendors land here as
 	// operators report them. Falling back to the generic block is fine
 	// — vendor steps shouldn't be the only path to enrollment.
-	function vendorHint(mfr: string | null | undefined): { vendor: string; steps: string } | null {
+	//
+	// The menu paths stay in English: they name entries the firmware
+	// itself prints in English, so translating them would point the
+	// operator at a menu that does not exist on their screen.
+	function vendorHint(mfr: string | null | undefined): { vendor: string; stepsKey: string } | null {
 		if (!mfr) return null;
 		const m = mfr.toLowerCase();
 		if (m.startsWith('supermicro')) {
-			return {
-				vendor: 'Supermicro',
-				steps:
-					'Reboot, press DEL at POST (or use IPMI iKVM). ' +
-					'Security → Secure Boot → Erase All Secure Boot Settings. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'Supermicro', stepsKey: 'secureBoot.stepsSupermicro' };
 		}
 		if (m.startsWith('asrock')) {
-			return {
-				vendor: 'ASRock Rack',
-				steps:
-					'Reboot, press DEL at POST. ' +
-					'Security → Secure Boot → Key Management → Reset to Setup Mode. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'ASRock Rack', stepsKey: 'secureBoot.stepsAsrock' };
 		}
 		if (m.startsWith('asus')) {
-			return {
-				vendor: 'ASUS',
-				steps:
-					'Reboot, press DEL at POST. ' +
-					'Press F7 for Advanced Mode. ' +
-					'Boot → Secure Boot → Key Management → Clear Secure Boot Keys. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'ASUS', stepsKey: 'secureBoot.stepsAsus' };
 		}
 		if (m.startsWith('gigabyte')) {
-			return {
-				vendor: 'Gigabyte',
-				steps:
-					'Reboot, press DEL at POST. ' +
-					'Boot → Secure Boot → PK Management → Delete PK. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'Gigabyte', stepsKey: 'secureBoot.stepsGigabyte' };
 		}
 		if (m.startsWith('lenovo')) {
-			return {
-				vendor: 'Lenovo',
-				steps:
-					'Reboot, press F1 at POST. ' +
-					'Security → Secure Boot → Reset to Setup Mode. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'Lenovo', stepsKey: 'secureBoot.stepsLenovo' };
 		}
 		if (m.startsWith('framework')) {
-			return {
-				vendor: 'Framework',
-				steps:
-					'Reboot, press F2 at POST. ' +
-					'Security → Erase all Secure Boot Settings. ' +
-					'Save & exit. (Some Framework batches have a buggy implementation — if it doesn’t take, clear PK, KEK and db individually.)',
-			};
+			return { vendor: 'Framework', stepsKey: 'secureBoot.stepsFramework' };
 		}
 		if (m.startsWith('dell')) {
-			return {
-				vendor: 'Dell',
-				steps:
-					'Reboot, press F2 at POST. ' +
-					'System Security → Secure Boot → Custom Mode → Delete PK. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'Dell', stepsKey: 'secureBoot.stepsDell' };
 		}
 		if (m.startsWith('hewlett packard') || m.startsWith('hp')) {
-			return {
-				vendor: 'HPE / HP',
-				steps:
-					'Reboot, press F9 at POST. ' +
-					'System Configuration → BIOS/Platform → Secure Boot → Reset to Setup Mode. ' +
-					'Save & exit.',
-			};
+			return { vendor: 'HPE / HP', stepsKey: 'secureBoot.stepsHpe' };
 		}
 		return null;
 	}
@@ -218,20 +200,46 @@
 	const hint = $derived(vendorHint(manufacturer));
 </script>
 
+<!-- Shared by the post-enrollment and complete phases: the same block was
+     duplicated in both before it was localized, and one copy is enough. -->
+{#snippet manualUnenroll()}
+	<details class="mt-4 rounded border border-border bg-muted/10 p-3 text-xs">
+		<summary class="cursor-pointer font-semibold">{i18n.t('secureBoot.manualTitle')}</summary>
+		<div class="mt-2 space-y-2 text-muted-foreground">
+			<p>
+				{i18n.t('secureBoot.manualIntro')}
+			</p>
+			<ol class="list-decimal space-y-1 pl-5">
+				<li><strong>{i18n.t('secureBoot.manualDisableLead')}</strong>{i18n.t('secureBoot.manualDisableBody')}</li>
+				<li>
+					<strong>{i18n.t('secureBoot.manualDropLead')}</strong>{i18n.t('secureBoot.manualDropTail')}
+					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/nasty/secure-boot-enrollment.json</pre>
+				</li>
+				<li>
+					<strong>{i18n.t('secureBoot.manualRebuildLead')}</strong>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">nasty-rebuild</pre>
+					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.nasty.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
+				</li>
+				<li><strong>{i18n.t('secureBoot.manualRebindLead')}</strong>{i18n.t('secureBoot.manualRebindBodyLead')}<code class="rounded bg-muted px-1">.tpm</code>{i18n.t('secureBoot.manualRebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.manualRebindBodyTail')}</li>
+			</ol>
+		</div>
+	</details>
+{/snippet}
+
 {#if visible}
 	<Card class="mb-6">
 		<CardContent class="pt-4 pb-4">
 			<div class="mb-3 flex items-baseline justify-between">
 				<div class="flex items-center gap-2">
 					<ShieldCheck size={18} class="text-muted-foreground" />
-					<h2 class="text-base font-semibold">Secure Boot enrollment</h2>
+					<h2 class="text-base font-semibold">{i18n.t('secureBoot.title')}</h2>
 					<span class="rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
-						Experimental
+						{i18n.t('secureBoot.badge')}
 					</span>
 				</div>
 				{#if enrollment}
 					<span class="text-xs text-muted-foreground">
-						Phase: {enrollment.phase.kind.replace('_', ' ')}
+						{i18n.t('secureBoot.phase', { phase: phaseLabel(enrollment.phase.kind) })}
 					</span>
 				{/if}
 			</div>
@@ -240,24 +248,24 @@
 				<div class="flex items-start gap-2">
 					<AlertTriangle size={14} class="mt-0.5 shrink-0" />
 					<div>
-						<strong>Highly experimental.</strong>
-						This is a multi-step ceremony involving a BIOS visit. Recovery from a bad enrollment requires physical or IPMI access to disable Secure Boot in firmware. Don't run this remotely without a recovery plan. Back up your bcachefs encryption keys before starting.
+						<strong>{i18n.t('secureBoot.warnLead')}</strong>
+						{i18n.t('secureBoot.warnBody')}
 					</div>
 				</div>
 			</div>
 
 			{#if loading}
-				<div class="text-sm text-muted-foreground">Loading…</div>
+				<div class="text-sm text-muted-foreground">{i18n.t('secureBoot.loading')}</div>
 			{:else if !enrollment}
-				<div class="text-sm text-muted-foreground">Could not load enrollment status.</div>
+				<div class="text-sm text-muted-foreground">{i18n.t('secureBoot.loadFailed')}</div>
 			{:else if enrollment.phase.kind === 'not_started' || enrollment.phase.kind === 'aborted'}
 				{#if enrollment.phase.kind === 'aborted'}
 					<p class="mb-3 text-xs text-muted-foreground">
-						Previous attempt was aborted: <em>{enrollment.phase.reason}</em>. You can begin again.
+						{i18n.t('secureBoot.abortedNoticeLead')}<em>{enrollment.phase.reason}</em>{i18n.t('secureBoot.abortedNoticeTail')}
 					</p>
 				{/if}
 				<Button size="sm" disabled={busy} onclick={begin}>
-					{busy ? 'Starting…' : 'Begin enrollment'}
+					{busy ? i18n.t('secureBoot.starting') : i18n.t('secureBoot.beginEnrollment')}
 				</Button>
 			{:else if enrollment.phase.kind === 'overlay_written'}
 				{@const rebuildStatus = enrollment.rebuild.status}
@@ -267,29 +275,29 @@
 
 				<ol class="mb-4 list-decimal space-y-4 pl-5 text-sm">
 					<li>
-						<strong>Apply the overlay.</strong>
-						Engine wrote the Nix overlay during Begin; this step actually runs <code class="rounded bg-muted px-1 font-mono text-xs">nasty-rebuild</code> so lanzaboote-signed boot artifacts land on your ESP and the platform keys get staged for firmware auto-enrollment.
+						<strong>{i18n.t('secureBoot.applyOverlayLead')}</strong>
+						{i18n.t('secureBoot.applyOverlayBodyLead')}<code class="rounded bg-muted px-1 font-mono text-xs">nasty-rebuild</code>{i18n.t('secureBoot.applyOverlayBodyTail')}
 						<div class="mt-2 flex flex-wrap items-center gap-2">
 							{#if !rebuildRunning && !rebuildSucceeded}
 								<Button size="sm" disabled={busy} onclick={rebuild}>
-									{rebuildFailed ? 'Retry rebuild' : 'Rebuild now'}
+									{rebuildFailed ? i18n.t('secureBoot.retryRebuild') : i18n.t('secureBoot.rebuildNow')}
 								</Button>
 							{:else if rebuildRunning}
 								<span class="inline-flex items-center gap-2 text-xs text-amber-300">
 									<RefreshCw size={14} class="animate-spin" />
-									Rebuilding… (several minutes; the engine may briefly disconnect during the switch)
+									{i18n.t('secureBoot.rebuilding')}
 								</span>
 							{:else if rebuildSucceeded}
 								<span class="inline-flex items-center gap-2 text-xs text-emerald-400">
 									<ShieldCheck size={14} />
-									Rebuild succeeded — signed boot artifacts on ESP.
+									{i18n.t('secureBoot.rebuildSucceeded')}
 								</span>
 							{/if}
 							{#if rebuildFailed}
 								<span class="text-xs text-amber-300">
-									Rebuild failed{enrollment.rebuild.exit_code !== null
-										? ` (exit ${enrollment.rebuild.exit_code})`
-										: ''}.
+									{enrollment.rebuild.exit_code !== null
+										? i18n.t('secureBoot.rebuildFailedExit', { code: enrollment.rebuild.exit_code })
+										: i18n.t('secureBoot.rebuildFailed')}
 								</span>
 							{/if}
 							{#if enrollment.rebuild.journal_tail.length > 0}
@@ -298,7 +306,7 @@
 									class="text-xs underline text-muted-foreground hover:text-foreground"
 									onclick={() => (showJournal = !showJournal)}
 								>
-									{showJournal ? 'Hide' : 'Show'} rebuild output
+									{showJournal ? i18n.t('secureBoot.hideOutput') : i18n.t('secureBoot.showOutput')}
 								</button>
 							{/if}
 						</div>
@@ -307,59 +315,55 @@
 						{/if}
 					</li>
 					<li class:opacity-50={!rebuildSucceeded}>
-						<strong>Reboot into BIOS / UEFI setup</strong> and put firmware in <em>Setup Mode</em>.
+						<strong>{i18n.t('secureBoot.rebootBiosLead')}</strong>{i18n.t('secureBoot.rebootBiosMid')}<em>{i18n.t('secureBoot.rebootBiosMode')}</em>{i18n.t('secureBoot.rebootBiosTail')}
 						{#if hint}
 							<div class="mt-2 rounded border border-border bg-muted/30 p-3 text-xs">
-								<div class="mb-1 font-semibold">For your hardware ({hint.vendor})</div>
-								<div class="text-muted-foreground">{hint.steps}</div>
+								<div class="mb-1 font-semibold">{i18n.t('secureBoot.forHardware', { vendor: hint.vendor })}</div>
+								<div class="text-muted-foreground">{i18n.t(hint.stepsKey)}</div>
 							</div>
 						{/if}
 						<div class="mt-2 rounded border border-border bg-muted/10 p-3 text-xs">
-							<div class="mb-1 font-semibold">Generic</div>
+							<div class="mb-1 font-semibold">{i18n.t('secureBoot.genericBlock')}</div>
 							<div class="text-muted-foreground">
-								Reboot into BIOS/UEFI setup (typically DEL or F2 at POST), find the Secure Boot section, look for <em>Reset to Setup Mode</em>, <em>Erase Platform Key</em>, or <em>Clear Secure Boot Keys</em>. Save and exit. Exact wording varies by vendor and BIOS version.
+								{i18n.t('secureBoot.genericLead')}<em>{i18n.t('secureBoot.genericMode')}</em>{i18n.t('secureBoot.genericMidOne')}<em>{i18n.t('secureBoot.genericEraseKey')}</em>{i18n.t('secureBoot.genericMidTwo')}<em>{i18n.t('secureBoot.genericClearKeys')}</em>{i18n.t('secureBoot.genericTail')}
 							</div>
 						</div>
 					</li>
 					<li class:opacity-50={!rebuildSucceeded}>
-						<strong>Reboot back into ATNAS.</strong>
-						systemd-boot will auto-enroll the staged keys on this boot (Setup Mode is required for the firmware to accept them). ATNAS's engine detects the transition automatically; this wizard will advance to the post-enrollment step.
+						<strong>{i18n.t('secureBoot.rebootBackLead')}</strong>{i18n.t('secureBoot.rebootBackBody')}
 					</li>
 				</ol>
 
 				<div class="flex flex-wrap gap-2">
 					<Button size="sm" variant="secondary" disabled={busy} onclick={refresh}>
-						{busy ? '…' : 'Refresh status'}
+						{busy ? '…' : i18n.t('secureBoot.refreshStatus')}
 					</Button>
 					<Button size="sm" variant="outline" disabled={busy} onclick={abort}>
-						Abort (still possible)
+						{i18n.t('secureBoot.abortStillPossible')}
 					</Button>
 				</div>
 				<p class="mt-2 text-xs text-muted-foreground">
 					{#if enrollment.rebuild_triggered_at === null}
-						<strong>Abort is clean</strong> at this point — nothing has been applied to the running system. Aborting just removes the Nix overlay.
+						<strong>{i18n.t('secureBoot.abortCleanLead')}</strong>{i18n.t('secureBoot.abortCleanBody')}
 					{:else}
-						<strong>Abort still possible</strong> — the rebuild has run, so abort + the next reboot are still entirely reversible from software. After your reboot with Setup Mode active, the firmware-level commit becomes irreversible.
+						<strong>{i18n.t('secureBoot.abortPossibleLead')}</strong>{i18n.t('secureBoot.abortPossibleBody')}
 					{/if}
 				</p>
 			{:else if enrollment.phase.kind === 'post_enrollment'}
 				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
-						<strong>Secure Boot is now enforcing.</strong>
-						The firmware has accepted ATNAS's platform keys. Lanzaboote-signed kernel + initrd are loaded on every boot from here on; an unsigned boot artifact (memtest, rescue image, etc.) won't launch unless you disable SB in firmware again.
+						<strong>{i18n.t('secureBoot.enforcingLead')}</strong>{i18n.t('secureBoot.enforcingBody')}
 					</div>
 				</div>
 
 				{#if enrollment.phase.stale_tpm_bindings.length > 0}
 					<div class="mb-3">
 						<div class="mb-2 text-sm font-semibold">
-							Re-bind your TPM-sealed filesystems
+							{i18n.t('secureBoot.rebindTitle')}
 						</div>
 						<p class="mb-2 text-xs text-muted-foreground">
-							Secure Boot activation changed your firmware’s PCR-7 reading.
-							Filesystems sealed against the old reading can’t auto-unlock until they’re re-bound under the new one.
-							Go to <a href="/filesystems" class="underline">Filesystems</a> and click <em>Bind to TPM</em> on each row:
+							{i18n.t('secureBoot.rebindBodyLead')}<a href="/filesystems" class="underline">{i18n.t('secureBoot.rebindLink')}</a>{i18n.t('secureBoot.rebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.rebindBodyTail')}
 						</p>
 						<ul class="mb-2 list-disc pl-5 text-sm font-mono text-amber-200">
 							{#each enrollment.phase.stale_tpm_bindings as fs (fs)}
@@ -369,65 +373,34 @@
 					</div>
 				{:else}
 					<p class="mb-3 text-xs text-muted-foreground">
-						No TPM-sealed filesystems to re-bind on this box.
+						{i18n.t('secureBoot.noRebind')}
 					</p>
 				{/if}
 
 				<Button size="sm" disabled={busy} onclick={complete}>
-					{busy ? '…' : 'Mark enrollment complete'}
+					{busy ? '…' : i18n.t('secureBoot.markComplete')}
 				</Button>
 				<p class="mt-2 text-xs text-muted-foreground">
-					Marking complete just dismisses the wizard. You can re-run any of the listed re-bindings later from the Filesystems page.
+					{i18n.t('secureBoot.markCompleteBody')}
 				</p>
 
-				<details class="mt-4 rounded border border-border bg-muted/10 p-3 text-xs">
-					<summary class="cursor-pointer font-semibold">Manual unenrollment (if you ever want to back out)</summary>
-					<div class="mt-2 space-y-2 text-muted-foreground">
-						<p>
-							There isn't a one-click un-enroll yet — the engine can revert the Nix side, but it can't disable Secure Boot in firmware on your behalf (that step is physical / IPMI by definition). To roll back:
-						</p>
-						<ol class="list-decimal space-y-1 pl-5">
-							<li><strong>Disable Secure Boot in firmware.</strong> BIOS / UEFI setup → Secure Boot → Disabled. On Proxmox VMs, toggle in the VM's BIOS config. On real hardware that ships with vendor PKs, you may want "Reset to Setup Mode" / "Clear Secure Boot Keys" instead, which leaves the firmware ready to be re-enrolled later.</li>
-							<li>
-								<strong>Drop the overlay + state file</strong> from a terminal:
-								<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/nasty/secure-boot-enrollment.json</pre>
-							</li>
-							<li>
-								<strong>Rebuild:</strong>
-								<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">nasty-rebuild</pre>
-								This flips <code class="rounded bg-muted px-1">services.nasty.secureBoot.enable</code> back to false, disables lanzaboote, restores plain systemd-boot.
-							</li>
-							<li><strong>Re-bind any TPM-sealed filesystems.</strong> PCR-7 changes again when SB flips off, so existing <code class="rounded bg-muted px-1">.tpm</code> blobs are stale a second time — same fix as after enrollment, click <em>Bind to TPM</em> on each row at /filesystems.</li>
-						</ol>
-					</div>
-				</details>
+				{@render manualUnenroll()}
 			{:else if enrollment.phase.kind === 'complete'}
 				<div class="rounded border border-emerald-700/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
 					<ShieldCheck size={14} class="mr-1 inline" />
-					Secure Boot enrollment complete on {new Date(enrollment.phase.completed_at * 1000).toLocaleString()}.
+					{i18n.t('secureBoot.completeOn', {
+						date: formatComponents(enrollment.phase.completed_at * 1000, {
+							year: 'numeric',
+							month: 'numeric',
+							day: 'numeric',
+							hour: 'numeric',
+							minute: 'numeric',
+							second: 'numeric'
+						})
+					})}
 				</div>
 
-				<details class="mt-4 rounded border border-border bg-muted/10 p-3 text-xs">
-					<summary class="cursor-pointer font-semibold">Manual unenrollment (if you ever want to back out)</summary>
-					<div class="mt-2 space-y-2 text-muted-foreground">
-						<p>
-							There isn't a one-click un-enroll yet — the engine can revert the Nix side, but it can't disable Secure Boot in firmware on your behalf (that step is physical / IPMI by definition). To roll back:
-						</p>
-						<ol class="list-decimal space-y-1 pl-5">
-							<li><strong>Disable Secure Boot in firmware.</strong> BIOS / UEFI setup → Secure Boot → Disabled. On Proxmox VMs, toggle in the VM's BIOS config. On real hardware that ships with vendor PKs, you may want "Reset to Setup Mode" / "Clear Secure Boot Keys" instead, which leaves the firmware ready to be re-enrolled later.</li>
-							<li>
-								<strong>Drop the overlay + state file</strong> from a terminal:
-								<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/nasty/secure-boot-enrollment.json</pre>
-							</li>
-							<li>
-								<strong>Rebuild:</strong>
-								<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">nasty-rebuild</pre>
-								This flips <code class="rounded bg-muted px-1">services.nasty.secureBoot.enable</code> back to false, disables lanzaboote, restores plain systemd-boot.
-							</li>
-							<li><strong>Re-bind any TPM-sealed filesystems.</strong> PCR-7 changes again when SB flips off, so existing <code class="rounded bg-muted px-1">.tpm</code> blobs are stale a second time — same fix as after enrollment, click <em>Bind to TPM</em> on each row at /filesystems.</li>
-						</ol>
-					</div>
-				</details>
+				{@render manualUnenroll()}
 			{/if}
 		</CardContent>
 	</Card>

@@ -40,7 +40,15 @@ const DATE_FILES = [
 	'routes/operations/+page.svelte',
 	'routes/share/[token]/+page.svelte',
 	'routes/sharing/GuestSharesPanel.svelte',
-	'routes/backups/+page.svelte'
+	'routes/backups/+page.svelte',
+	// The tail of I18N.md §3 item 5: the sites that were still on the browser
+	// locale after the first pass, plus the two components that render a clock
+	// or a calendar chip of their own.
+	'routes/+page.svelte',
+	'routes/services/+page.svelte',
+	'lib/components/dashboard/schedule-widget.svelte',
+	'lib/components/io-chart.svelte',
+	'lib/components/SecureBootEnrollmentWizard.svelte'
 ];
 
 describe('no route in scope formats a date with the browser locale', () => {
@@ -53,9 +61,67 @@ describe('no route in scope formats a date with the browser locale', () => {
 			expect(src).not.toContain('Intl.DateTimeFormat(undefined');
 			// The replacement must actually be imported, not just named in a comment.
 			expect(src).toMatch(/import \{[^}]*\} from '\$lib\/format';/);
-			expect(src).toMatch(/\bformat(?:Date|DateTime)\(/);
+			// `formatComponents` is the component-level fallback for shapes
+			// `dateStyle`/`timeStyle` cannot express (a month-only chip, a
+			// two-digit-hour axis tick, the numeric range stamp).
+			expect(src).toMatch(/\bformat(?:Date|DateTime|Time|Components)\(/);
 		});
 	}
+});
+
+describe('explicit date components stay explicit', () => {
+	it('the schedule chip keeps its UTC zone and deliberate 24-hour label', () => {
+		const src = code('lib/components/dashboard/schedule-widget.svelte');
+		// next_run_at is recorded in UTC; a local zone would change the day the
+		// chip shows. The h23 label is a design choice, not the clock setting.
+		expect(src.match(/timeZone: 'UTC'/g) ?? []).toHaveLength(3);
+		expect(src).toContain("hourCycle: 'h23'");
+		expect(src).not.toContain('clock_24h');
+	});
+
+	it('the dashboard range stamp keeps the numeric date shape', () => {
+		const src = code('routes/+page.svelte');
+		// `dateStyle: 'short'` drops the century (`12/10/26`); the stamp is
+		// numeric year/month/day, exactly what toLocaleString() produced.
+		expect(src).toMatch(/year: 'numeric',\n\s*month: 'numeric',\n\s*day: 'numeric',/);
+		expect(src).toContain('formatComponents(rangeStart, RANGE_STAMP)');
+	});
+});
+
+describe('event rows are re-rendered, not snapshotted', () => {
+	// Both panels used to store an already-rendered sentence in their state, so
+	// entries created before a language switch stayed in the old language until
+	// they aged out. They now store keys/instants and compose the copy while
+	// rendering (I18N.md §4.2).
+	it('the services activity feed stores the verb and the outcome, not the sentence', () => {
+		const src = code('routes/services/+page.svelte');
+		expect(src).not.toMatch(/action: enabling \? i18n\.t\(/);
+		expect(src).toContain("action: enabling ? 'enable' : 'disable'");
+		// The instant, not a browser-formatted clock string.
+		expect(src).toMatch(/time: new Date\(\)/);
+		expect(src).not.toMatch(/toLocaleTimeString/);
+		expect(src).toContain("formatTime(entry.time, { timeStyle: 'medium' })");
+		// The copy is composed while rendering, from the stored keys, by a module
+		// that reads i18n.t() at call time.
+		expect(src).toContain(
+			"import { activityAction, activityDetail, type ServiceActivity } from '$lib/service-activity';"
+		);
+		expect(src).toContain('{activityAction(entry)} {entry.service}');
+		expect(src).toContain('{activityDetail(entry)}');
+
+		const composition = code('lib/service-activity.ts');
+		expect(composition).toMatch(/i18n\.t\(entry\.action === 'enable' \? 'services\.enabling'/);
+		expect(composition).toContain("i18n.t(entry.pendingKey ?? 'services.waitingForManager')");
+		// No module-level constant: the sentence must be built per call.
+		expect(composition).not.toMatch(/^(?:export )?const \w+ = i18n\.t\(/m);
+	});
+
+	it('the logs pane derives its error lead-in instead of baking it in', () => {
+		const src = code('routes/logs/+page.svelte');
+		expect(src).not.toMatch(/content = i18n\.t\(/);
+		expect(src).toContain("if (loadError) return i18n.t('logs.errorPrefix', { error: loadError });");
+		expect(src).toContain("loadError = String(e)");
+	});
 });
 
 describe('the backup rows keep their UTC marker', () => {

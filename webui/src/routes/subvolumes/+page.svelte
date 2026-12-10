@@ -2,7 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatFixed } from '$lib/format';
 	import { isShareCollection } from '$lib/share-events';
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
@@ -1300,8 +1300,8 @@
 								<div class="space-y-0.5">
 									<div class="flex items-baseline justify-between gap-2 text-xs">
 										<span class="font-mono">{formatBytes(size.used)}</span>
-										<span class="text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: sizePct.toFixed(1) }) : i18n.t('subvolumes.pctOfVolume', { pct: sizePct.toFixed(1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
-											{sizePct < 1 && size.used > 0 ? '<1' : sizePct.toFixed(0)}% {size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFsShort') : i18n.t('subvolumes.pctOfSizeShort', { size: formatBytes(size.ceiling) })}
+										<span class="text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: formatFixed(sizePct, 1) }) : i18n.t('subvolumes.pctOfVolume', { pct: formatFixed(sizePct, 1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
+											{sizePct < 1 && size.used > 0 ? '<1' : formatFixed(sizePct, 0)}% {size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFsShort') : i18n.t('subvolumes.pctOfSizeShort', { size: formatBytes(size.ceiling) })}
 										</span>
 									</div>
 									<div class="h-1 w-full overflow-hidden rounded bg-muted">

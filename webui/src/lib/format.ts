@@ -383,6 +383,35 @@ export function formatTime(
 }
 
 /**
+ * Format a date/time from explicit `Intl` components.
+ *
+ * Three call sites need a shape that a `dateStyle`/`timeStyle` pair cannot
+ * express, and `Intl` refuses to mix the two sets (`TypeError: Invalid option :
+ * option weekday cannot be used with formatStyle`):
+ *   - the dashboard's metrics range stamp, `12/10/2026, 6:47:43 PM`, which is
+ *     exactly `Date#toLocaleString()`'s numeric date + time shape (a `short`
+ *     date style would drop the century: `12/10/26`);
+ *   - a chart axis tick with a two-digit hour (`06:47:43 PM`, where `medium`
+ *     time style gives `6:47:43 PM`);
+ *   - the schedule widget's calendar chip, which shows a month name and a
+ *     day-of-month on its own, and a `Thu 18:47` label.
+ *
+ * It is the component-level counterpart to `formatDate`/`formatTime`: the same
+ * call-time locale (never cached at import), the same per-locale formatter
+ * cache, and no dependency on the browser language. Precision and zone stay the
+ * caller's decision, passed in `components`.
+ */
+export function formatComponents(
+	value: DateInput,
+	components: Intl.DateTimeFormatOptions,
+	locale?: Locale
+): string {
+	const date = toDate(value);
+	if (!date) return '';
+	return dateFormat(resolveLocale(locale), components).format(date);
+}
+
+/**
  * Fraction of the sum of physical disk sizes that bcachefs actually reports
  * as filesystem capacity after format. The rest is reserved for metadata,
  * journal, btree, and gc_reserve_percent (which defaults to 8). 0.91 is

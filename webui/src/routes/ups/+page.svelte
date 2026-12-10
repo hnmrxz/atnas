@@ -3,6 +3,7 @@
 	import { getClient } from '$lib/client';
 	import { withToast, error as toastError } from '$lib/toast.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
+	import { formatFixed } from '$lib/format';
 	import type { NutConfig, NutMode, UpsStatus } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -184,7 +185,7 @@
 						{#if upsStatus.battery_charge != null}
 							<div>
 								<p class="text-xs text-muted-foreground">{i18n.t('ups.battery')}</p>
-								<p class="text-lg font-semibold">{upsStatus.battery_charge.toFixed(0)}%</p>
+								<p class="text-lg font-semibold">{formatFixed(upsStatus.battery_charge, 0)}%</p>
 							</div>
 						{/if}
 						{#if upsStatus.battery_runtime != null}
@@ -196,19 +197,19 @@
 						{#if upsStatus.ups_load != null}
 							<div>
 								<p class="text-xs text-muted-foreground">{i18n.t('ups.load')}</p>
-								<p class="text-lg font-semibold">{upsStatus.ups_load.toFixed(0)}%</p>
+								<p class="text-lg font-semibold">{formatFixed(upsStatus.ups_load, 0)}%</p>
 							</div>
 						{/if}
 						{#if upsStatus.input_voltage != null}
 							<div>
 								<p class="text-xs text-muted-foreground">{i18n.t('ups.inputVoltage')}</p>
-								<p class="text-sm">{upsStatus.input_voltage.toFixed(1)} V</p>
+								<p class="text-sm">{formatFixed(upsStatus.input_voltage, 1)} V</p>
 							</div>
 						{/if}
 						{#if upsStatus.output_voltage != null}
 							<div>
 								<p class="text-xs text-muted-foreground">{i18n.t('ups.outputVoltage')}</p>
-								<p class="text-sm">{upsStatus.output_voltage.toFixed(1)} V</p>
+								<p class="text-sm">{formatFixed(upsStatus.output_voltage, 1)} V</p>
 							</div>
 						{/if}
 						{#if upsStatus.ups_model}

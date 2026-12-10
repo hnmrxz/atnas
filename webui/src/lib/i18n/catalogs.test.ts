@@ -77,8 +77,17 @@ describe('i18n coverage ratchet', () => {
 		let candidates = 0;
 		for (const f of files) {
 			const src = readFileSync(f, 'utf8');
-			// Only the markup half: skip <script> content.
-			const body = src.replace(/<script[\s\S]*?<\/script>/g, '');
+			// Only the markup half, and only markup that a user can read:
+			//   - <script> blocks are code, not copy
+			//   - HTML comments are developer notes; the last two "candidates" left in the
+			//     repo were both continuation lines inside a comment, which made the
+			//     ratchet look like it still had work left when it did not
+			//   - CSS comments are stripped for the same reason (a page's <style> block
+			//     once pushed the count up by one)
+			const body = src
+				.replace(/<script[\s\S]*?<\/script>/g, '')
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/\/\*[\s\S]*?\*\//g, '');
 			for (const line of body.split('\n')) {
 				const trimmed = line.trim();
 				if (trimmed.startsWith('//') || trimmed.startsWith('<!--')) continue;
@@ -96,7 +105,7 @@ describe('i18n coverage ratchet', () => {
 		console.log(`i18n coverage: ${candidates} hardcoded English sentence candidates`);
 		expect(
 			candidates,
-			`hardcoded English sentence candidates: ${candidates} (ceiling 2)`
-		).toBeLessThanOrEqual(2);
+			`hardcoded English sentence candidates: ${candidates} (ceiling 0 — the whole UI is translated)`
+		).toBeLessThanOrEqual(0);
 	});
 });

@@ -116,7 +116,30 @@ export const en: Catalog = {
 	'denied.backToDashboard': 'Back to dashboard',
 	'denied.needsAdmin': 'This page requires an administrator.',
 	'denied.needsOperator': 'This page requires an operator or administrator.',
-	'denied.detail': '{page} needs {role} access; your account is signed in as {current}.'
+	'denied.detail': '{page} needs {role} access; your account is signed in as {current}.',
+
+	// ── command palette (Ctrl+K) ──
+	'palette.title': 'Command palette',
+	'palette.titleShortcuts': 'Keyboard shortcuts',
+	'palette.searchLabel': 'Search pages',
+	// Surfacing both languages is the point: the filter matches English and
+	// Simplified Chinese labels at once, whatever the UI language is.
+	'palette.searchPlaceholder': 'Type a page name — English or 中文',
+	'palette.filterShortcuts': 'Filter shortcuts',
+	'palette.filterPlaceholder': 'Filter shortcuts…',
+	'palette.noResults': 'No pages match “{query}”',
+	'palette.listLabel': 'Pages',
+	'palette.trigger': 'Search or jump to a page (Ctrl+K)',
+	'palette.openShortcuts': 'Keyboard shortcuts',
+	'palette.backToPages': 'Back to pages',
+	'palette.footerHint': '↑↓ to move · ↵ to open · Esc to close',
+	'palette.shortcut.palette': 'Open the command palette',
+	'palette.shortcut.quickOpen': 'Open the command palette (not while typing)',
+	'palette.shortcut.help': 'Show this keyboard shortcut list',
+	'palette.shortcut.move': 'Move between results',
+	'palette.shortcut.jump': 'Jump to the first or last result',
+	'palette.shortcut.activate': 'Open the highlighted page',
+	'palette.shortcut.close': 'Close the command palette'
 };
 
 export const zhCN: Catalog = {
@@ -225,5 +248,26 @@ export const zhCN: Catalog = {
 	'denied.backToDashboard': '返回总览',
 	'denied.needsAdmin': '此页面需要管理员权限。',
 	'denied.needsOperator': '此页面需要操作员或管理员权限。',
-	'denied.detail': '{page} 需要 {role} 权限；当前账号为 {current}。'
+	'denied.detail': '{page} 需要 {role} 权限；当前账号为 {current}。',
+
+	// ── command palette (Ctrl+K) ──
+	'palette.title': '命令面板',
+	'palette.titleShortcuts': '键盘快捷键',
+	'palette.searchLabel': '搜索页面',
+	'palette.searchPlaceholder': '输入页面名称 —— 中英文均可',
+	'palette.filterShortcuts': '筛选快捷键',
+	'palette.filterPlaceholder': '筛选快捷键…',
+	'palette.noResults': '没有与“{query}”匹配的页面',
+	'palette.listLabel': '页面列表',
+	'palette.trigger': '搜索或跳转到页面（Ctrl+K）',
+	'palette.openShortcuts': '键盘快捷键',
+	'palette.backToPages': '返回页面列表',
+	'palette.footerHint': '↑↓ 选择 · ↵ 打开 · Esc 关闭',
+	'palette.shortcut.palette': '打开命令面板',
+	'palette.shortcut.quickOpen': '打开命令面板（输入框中不可用）',
+	'palette.shortcut.help': '显示这个键盘快捷键列表',
+	'palette.shortcut.move': '在结果之间移动',
+	'palette.shortcut.jump': '跳到第一个或最后一个结果',
+	'palette.shortcut.activate': '打开选中的页面',
+	'palette.shortcut.close': '关闭命令面板'
 };

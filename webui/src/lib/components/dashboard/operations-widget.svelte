@@ -2,6 +2,7 @@
 	import type { ActiveOperation } from '$lib/types';
 	import type { DashboardDensity, DashboardWidgetPresentation } from '$lib/dashboard.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatFixed } from '$lib/format';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Activity, CheckCircle2, TriangleAlert } from '@lucide/svelte';
 
@@ -56,7 +57,7 @@
 				<div class="grid gap-2 md:grid-cols-2">
 					{#each operations as operation}
 						<div class="rounded-md border border-border px-3 py-2">
-							<div class="flex items-center gap-2"><span class="text-sm font-semibold">{kindLabel(operation.kind)}</span><span class="font-mono text-xs text-muted-foreground">{operation.fs}</span>{#if operation.progress_percent != null}<span class="ml-auto text-xs tabular-nums text-amber-400">{operation.progress_percent.toFixed(0)}%</span>{/if}</div>
+							<div class="flex items-center gap-2"><span class="text-sm font-semibold">{kindLabel(operation.kind)}</span><span class="font-mono text-xs text-muted-foreground">{operation.fs}</span>{#if operation.progress_percent != null}<span class="ml-auto text-xs tabular-nums text-amber-400">{formatFixed(operation.progress_percent, 0)}%</span>{/if}</div>
 							<p class="mt-1 truncate text-xs text-muted-foreground" title={operation.detail}>{operation.detail}</p>
 							{#if operation.progress_percent != null}<div class="mt-2 h-1.5 overflow-hidden rounded bg-muted"><div class="h-full bg-amber-500" style="width: {Math.max(0, Math.min(100, operation.progress_percent))}%"></div></div>{/if}
 						</div>

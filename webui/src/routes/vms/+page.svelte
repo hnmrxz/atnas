@@ -6,6 +6,7 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { attachableVmDisks, validNewVmDisk, otherDiskConsumers, type VmDiskCandidate } from '$lib/vm-disk-safety';
+	import { formatFixed } from '$lib/format';
 	import UnavailableVmDisks from '$lib/components/UnavailableVmDisks.svelte';
 	import type { VmStatus, VmCapabilities, Subvolume, FsDependents, NetworkState, UsbPassthrough, HardwareSummary, UsbDevice } from '$lib/types';
 	import { unlockFs } from '$lib/unlock-fs.svelte';
@@ -258,8 +259,8 @@
 	}
 
 	function formatSize(bytes: number): string {
-		if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
-		if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(0)} MiB`;
+		if (bytes >= 1024 * 1024 * 1024) return `${formatFixed(bytes / (1024 * 1024 * 1024), 1)} GiB`;
+		if (bytes >= 1024 * 1024) return `${formatFixed(bytes / (1024 * 1024), 0)} MiB`;
 		return `${bytes} B`;
 	}
 
@@ -1028,7 +1029,7 @@
 	});
 
 	function formatMemory(mib: number): string {
-		if (mib >= 1024) return `${(mib / 1024).toFixed(1)} GiB`;
+		if (mib >= 1024) return `${formatFixed(mib / 1024, 1)} GiB`;
 		return `${mib} MiB`;
 	}
 
@@ -1832,7 +1833,7 @@
 														{/if}
 														<span class="text-xs text-muted-foreground">{disk.path}</span>
 														{#if sv.volsize_bytes}
-															<span class="text-xs text-muted-foreground">{(sv.volsize_bytes / 1073741824).toFixed(0)} GiB</span>
+															<span class="text-xs text-muted-foreground">{formatFixed(sv.volsize_bytes / 1073741824, 0)} GiB</span>
 														{/if}
 													{:else}
 														<span class="text-xs text-muted-foreground">{disk.path}</span>
@@ -2299,7 +2300,7 @@
 								{i18n.t(importDone ? 'vms.importComplete' : importError ? 'vms.importFailed' : 'vms.importing')}
 							</span>
 							{#if importProgress !== null}
-								<span class="text-xs text-muted-foreground ml-auto font-mono">{importProgress.toFixed(1)}%</span>
+								<span class="text-xs text-muted-foreground ml-auto font-mono">{formatFixed(importProgress, 1)}%</span>
 							{/if}
 						</div>
 						<div class="h-2 rounded-full bg-muted overflow-hidden">

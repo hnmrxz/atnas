@@ -3,6 +3,7 @@
 	import { getClient } from '$lib/client';
 	import { withToast } from '$lib/toast.svelte';
 	import { createIoHistory } from '$lib/history.svelte';
+	import { formatComponents } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		dashboardLayoutTransport,
@@ -88,6 +89,20 @@
 		'1d': 86_400_000,
 		'7d': 604_800_000,
 		'30d': 2_592_000_000,
+	};
+	/**
+	 * The range stamp keeps the numeric shape `Date#toLocaleString()` produced
+	 * (`12/10/2026, 6:47:43 PM`) — a `short` date style would drop the century
+	 * and `medium` would widen a header that is already truncated. The locale is
+	 * the selected language, not the browser's.
+	 */
+	const RANGE_STAMP: Intl.DateTimeFormatOptions = {
+		year: 'numeric',
+		month: 'numeric',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: 'numeric',
+		second: 'numeric',
 	};
 
 	let info = $state<SystemInfo | null>(null);
@@ -974,7 +989,9 @@
 					<div class="mb-1 flex min-h-8 flex-wrap items-center gap-1 text-muted-foreground xl:flex-nowrap {editingDashboard ? 'invisible pointer-events-none' : ''}" aria-hidden={editingDashboard}>
 						<span class="text-[0.65rem] font-medium uppercase tracking-wide">{i18n.t('dashboard.historyHeader')}{historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
 						{#if metricsOffset > 0}
-							<span class="ml-1 min-w-0 truncate text-xs normal-case tracking-normal" title={`${new Date(Date.now() - metricsOffset - rangeDurations[metricsRange]).toLocaleString()} - ${new Date(Date.now() - metricsOffset).toLocaleString()}`}>{new Date(Date.now() - metricsOffset - rangeDurations[metricsRange]).toLocaleString()} - {new Date(Date.now() - metricsOffset).toLocaleString()}</span>
+							{@const rangeStart = new Date(Date.now() - metricsOffset - rangeDurations[metricsRange])}
+							{@const rangeEnd = new Date(Date.now() - metricsOffset)}
+							<span class="ml-1 min-w-0 truncate text-xs normal-case tracking-normal" title={`${formatComponents(rangeStart, RANGE_STAMP)} - ${formatComponents(rangeEnd, RANGE_STAMP)}`}>{formatComponents(rangeStart, RANGE_STAMP)} - {formatComponents(rangeEnd, RANGE_STAMP)}</span>
 						{/if}
 						<HistoryControls range={metricsRange} offset={metricsOffset} loading={historyLoading} class="ml-auto" onRange={(range) => void changeRange(range)} onBack={() => void navigateBack()} onForward={() => void navigateForward()} onLive={() => void navigateLive()} />
 					</div>

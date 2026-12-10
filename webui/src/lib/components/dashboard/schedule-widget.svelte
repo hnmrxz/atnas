@@ -4,6 +4,7 @@
 	import type { DashboardHealthFreshness } from '$lib/dashboard-health';
 	import type { BackupScheduleEntry } from '$lib/types';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatComponents } from '$lib/format';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { CalendarClock } from '@lucide/svelte';
 
@@ -40,22 +41,31 @@
 		return () => window.clearInterval(timer);
 	});
 
+	/**
+	 * The calendar chip and the `Thu 18:47` label are explicit Intl component
+	 * shapes, not a `dateStyle`/`timeStyle` pair, so they go through
+	 * `formatComponents` — the point of the change is that the locale is the
+	 * selected language, resolved at call time, not the browser's. The zone
+	 * stays UTC (the engine records `next_run_at` in UTC) and the label keeps
+	 * its deliberate 24-hour clock, independent of the `clock_24h` setting.
+	 */
 	function datePart(timestamp: string, part: 'day' | 'month'): string {
-		return new Intl.DateTimeFormat(undefined, {
-			day: part === 'day' ? '2-digit' : undefined,
-			month: part === 'month' ? 'short' : undefined,
-			timeZone: 'UTC',
-		}).format(new Date(timestamp));
+		return formatComponents(
+			timestamp,
+			part === 'day'
+				? { day: '2-digit', timeZone: 'UTC' }
+				: { month: 'short', timeZone: 'UTC' }
+		);
 	}
 
 	function timeLabel(timestamp: string): string {
-		return new Intl.DateTimeFormat(undefined, {
+		return formatComponents(timestamp, {
 			weekday: 'short',
 			hour: '2-digit',
 			minute: '2-digit',
 			hourCycle: 'h23',
 			timeZone: 'UTC',
-		}).format(new Date(timestamp));
+		});
 	}
 
 	function relativeLabel(timestamp: string): string | null {

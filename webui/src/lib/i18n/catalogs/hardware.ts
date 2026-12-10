@@ -1121,12 +1121,264 @@ const zhLogs: Catalog = {
 	'logs.empty': '请选择一个服务，然后点击「加载」或「跟踪」查看日志。'
 };
 
+// ── components/SecureBootEnrollmentWizard.svelte (routes/hardware) ──
+//
+// The wizard is normally hidden behind a readiness probe, but when it is shown
+// it is the operator's only guide through a firmware ceremony, so its copy
+// follows the selected language like every page does.
+//
+// Two kinds of value are deliberately NOT translated:
+//   - the engine's phase identifiers (`not_started`, `overlay_written`, …) —
+//     they are mapped to labels, but an unknown future phase falls through to
+//     the raw identifier instead of disappearing;
+//   - the BIOS menu paths in the vendor hints (`Security → Secure Boot → …`) —
+//     the firmware prints them in English, so translating them would send the
+//     operator looking for a menu that does not exist on their screen.
+const enSecureBoot: Catalog = {
+	'secureBoot.title': 'Secure Boot enrollment',
+	'secureBoot.badge': 'Experimental',
+	'secureBoot.phase': 'Phase: {phase}',
+	'secureBoot.phaseNotStarted': 'not started',
+	'secureBoot.phaseOverlayWritten': 'overlay written',
+	'secureBoot.phasePostEnrollment': 'post-enrollment',
+	'secureBoot.phaseComplete': 'complete',
+	'secureBoot.phaseAborted': 'aborted',
+	'secureBoot.warnLead': 'Highly experimental.',
+	'secureBoot.warnBody':
+		"This is a multi-step ceremony involving a BIOS visit. Recovery from a bad enrollment requires physical or IPMI access to disable Secure Boot in firmware. Don't run this remotely without a recovery plan. Back up your bcachefs encryption keys before starting.",
+	'secureBoot.loading': 'Loading…',
+	'secureBoot.loadFailed': 'Could not load enrollment status.',
+	'secureBoot.abortedNoticeLead': 'Previous attempt was aborted: ',
+	'secureBoot.abortedNoticeTail': '. You can begin again.',
+	'secureBoot.starting': 'Starting…',
+	'secureBoot.beginEnrollment': 'Begin enrollment',
+	'secureBoot.beginTitle': 'Begin Secure Boot enrollment',
+	'secureBoot.beginBody':
+		'This is highly experimental. ATNAS will write a Nix overlay that enables lanzaboote + auto-enrollment. Before you commit to firmware-level enrollment you can still abort by clicking Abort below. Continue?',
+	'secureBoot.beginAction': 'Begin',
+	'secureBoot.startedToast': 'Secure Boot enrollment started — overlay written.',
+	'secureBoot.abortTitle': 'Abort enrollment',
+	'secureBoot.abortAction': 'Abort',
+	'secureBoot.abortRebuiltBody':
+		"You already ran the Rebuild step earlier — the running system has lanzaboote-signed boot artifacts on the ESP. Aborting removes the Nix overlay, but you'll need to run Rebuild once more (or click Update) to revert those artifacts before they activate at next reboot. OK to abort?",
+	'secureBoot.abortBody':
+		'Removes the Nix overlay file. Nothing else was applied yet — the running system is unchanged. OK to abort?',
+	'secureBoot.abortedToast': 'Secure Boot enrollment aborted.',
+	'secureBoot.rebuildToast': 'Rebuild started — this will take several minutes.',
+	'secureBoot.completeToast': 'Secure Boot enrollment marked complete.',
+	'secureBoot.retryRebuild': 'Retry rebuild',
+	'secureBoot.rebuildNow': 'Rebuild now',
+	'secureBoot.rebuilding':
+		'Rebuilding… (several minutes; the engine may briefly disconnect during the switch)',
+	'secureBoot.rebuildSucceeded': 'Rebuild succeeded — signed boot artifacts on ESP.',
+	'secureBoot.rebuildFailed': 'Rebuild failed.',
+	'secureBoot.rebuildFailedExit': 'Rebuild failed (exit {code}).',
+	'secureBoot.showOutput': 'Show rebuild output',
+	'secureBoot.hideOutput': 'Hide rebuild output',
+	'secureBoot.applyOverlayLead': 'Apply the overlay.',
+	'secureBoot.applyOverlayBodyLead':
+		'Engine wrote the Nix overlay during Begin; this step actually runs ',
+	'secureBoot.applyOverlayBodyTail':
+		' so lanzaboote-signed boot artifacts land on your ESP and the platform keys get staged for firmware auto-enrollment.',
+	'secureBoot.rebootBiosLead': 'Reboot into BIOS / UEFI setup',
+	'secureBoot.rebootBiosMid': ' and put firmware in ',
+	'secureBoot.rebootBiosMode': 'Setup Mode',
+	'secureBoot.rebootBiosTail': '.',
+	'secureBoot.forHardware': 'For your hardware ({vendor})',
+	'secureBoot.genericBlock': 'Generic',
+	'secureBoot.genericLead':
+		'Reboot into BIOS/UEFI setup (typically DEL or F2 at POST), find the Secure Boot section, look for ',
+	'secureBoot.genericMode': 'Reset to Setup Mode',
+	'secureBoot.genericMidOne': ', ',
+	'secureBoot.genericEraseKey': 'Erase Platform Key',
+	'secureBoot.genericMidTwo': ', or ',
+	'secureBoot.genericClearKeys': 'Clear Secure Boot Keys',
+	'secureBoot.genericTail': '. Save and exit. Exact wording varies by vendor and BIOS version.',
+	'secureBoot.rebootBackLead': 'Reboot back into ATNAS.',
+	'secureBoot.rebootBackBody':
+		" systemd-boot will auto-enroll the staged keys on this boot (Setup Mode is required for the firmware to accept them). ATNAS's engine detects the transition automatically; this wizard will advance to the post-enrollment step.",
+	'secureBoot.refreshStatus': 'Refresh status',
+	'secureBoot.abortStillPossible': 'Abort (still possible)',
+	'secureBoot.abortCleanLead': 'Abort is clean',
+	'secureBoot.abortCleanBody':
+		' at this point — nothing has been applied to the running system. Aborting just removes the Nix overlay.',
+	'secureBoot.abortPossibleLead': 'Abort still possible',
+	'secureBoot.abortPossibleBody':
+		' — the rebuild has run, so abort + the next reboot are still entirely reversible from software. After your reboot with Setup Mode active, the firmware-level commit becomes irreversible.',
+	'secureBoot.enforcingLead': 'Secure Boot is now enforcing.',
+	'secureBoot.enforcingBody':
+		" The firmware has accepted ATNAS's platform keys. Lanzaboote-signed kernel + initrd are loaded on every boot from here on; an unsigned boot artifact (memtest, rescue image, etc.) won't launch unless you disable SB in firmware again.",
+	'secureBoot.rebindTitle': 'Re-bind your TPM-sealed filesystems',
+	'secureBoot.rebindBodyLead':
+		"Secure Boot activation changed your firmware's PCR-7 reading. Filesystems sealed against the old reading can't auto-unlock until they're re-bound under the new one. Go to ",
+	'secureBoot.rebindLink': 'Filesystems',
+	'secureBoot.rebindBodyMid': ' and click ',
+	'secureBoot.rebindBind': 'Bind to TPM',
+	'secureBoot.rebindBodyTail': ' on each row:',
+	'secureBoot.noRebind': 'No TPM-sealed filesystems to re-bind on this box.',
+	'secureBoot.markComplete': 'Mark enrollment complete',
+	'secureBoot.markCompleteBody':
+		'Marking complete just dismisses the wizard. You can re-run any of the listed re-bindings later from the Filesystems page.',
+	'secureBoot.manualTitle': 'Manual unenrollment (if you ever want to back out)',
+	'secureBoot.manualIntro':
+		"There isn't a one-click un-enroll yet — the engine can revert the Nix side, but it can't disable Secure Boot in firmware on your behalf (that step is physical / IPMI by definition). To roll back:",
+	'secureBoot.manualDisableLead': 'Disable Secure Boot in firmware.',
+	'secureBoot.manualDisableBody':
+		' BIOS / UEFI setup → Secure Boot → Disabled. On Proxmox VMs, toggle in the VM\'s BIOS config. On real hardware that ships with vendor PKs, you may want "Reset to Setup Mode" / "Clear Secure Boot Keys" instead, which leaves the firmware ready to be re-enrolled later.',
+	'secureBoot.manualDropLead': 'Drop the overlay + state file',
+	'secureBoot.manualDropTail': ' from a terminal:',
+	'secureBoot.manualRebuildLead': 'Rebuild:',
+	'secureBoot.manualRebuildBodyLead': 'This flips ',
+	'secureBoot.manualRebuildBodyTail':
+		' back to false, disables lanzaboote, restores plain systemd-boot.',
+	'secureBoot.manualRebindLead': 'Re-bind any TPM-sealed filesystems.',
+	'secureBoot.manualRebindBodyLead':
+		' PCR-7 changes again when SB flips off, so existing ',
+	'secureBoot.manualRebindBodyMid':
+		' blobs are stale a second time — same fix as after enrollment, click ',
+	'secureBoot.manualRebindBodyTail': ' on each row at /filesystems.',
+	'secureBoot.completeOn': 'Secure Boot enrollment complete on {date}.',
+	'secureBoot.stepsSupermicro':
+		'Reboot, press DEL at POST (or use IPMI iKVM). Security → Secure Boot → Erase All Secure Boot Settings. Save & exit.',
+	'secureBoot.stepsAsrock':
+		'Reboot, press DEL at POST. Security → Secure Boot → Key Management → Reset to Setup Mode. Save & exit.',
+	'secureBoot.stepsAsus':
+		'Reboot, press DEL at POST. Press F7 for Advanced Mode. Boot → Secure Boot → Key Management → Clear Secure Boot Keys. Save & exit.',
+	'secureBoot.stepsGigabyte':
+		'Reboot, press DEL at POST. Boot → Secure Boot → PK Management → Delete PK. Save & exit.',
+	'secureBoot.stepsLenovo':
+		'Reboot, press F1 at POST. Security → Secure Boot → Reset to Setup Mode. Save & exit.',
+	'secureBoot.stepsFramework':
+		'Reboot, press F2 at POST. Security → Erase all Secure Boot Settings. Save & exit. (Some Framework batches have a buggy implementation — if it doesn’t take, clear PK, KEK and db individually.)',
+	'secureBoot.stepsDell':
+		'Reboot, press F2 at POST. System Security → Secure Boot → Custom Mode → Delete PK. Save & exit.',
+	'secureBoot.stepsHpe':
+		'Reboot, press F9 at POST. System Configuration → BIOS/Platform → Secure Boot → Reset to Setup Mode. Save & exit.'
+};
+
+const zhSecureBoot: Catalog = {
+	'secureBoot.title': '安全启动注册',
+	'secureBoot.badge': '实验性',
+	'secureBoot.phase': '阶段：{phase}',
+	'secureBoot.phaseNotStarted': '未开始',
+	'secureBoot.phaseOverlayWritten': '已写入 overlay',
+	'secureBoot.phasePostEnrollment': '注册后',
+	'secureBoot.phaseComplete': '已完成',
+	'secureBoot.phaseAborted': '已中止',
+	'secureBoot.warnLead': '高度实验性。',
+	'secureBoot.warnBody':
+		'这是一套需要进入 BIOS 操作的多步流程。注册失败后要恢复，必须能物理接触机器或通过 IPMI 才能关闭固件中的安全启动。没有恢复方案时请勿远程操作。开始前请先备份 bcachefs 加密密钥。',
+	'secureBoot.loading': '正在加载…',
+	'secureBoot.loadFailed': '无法读取注册状态。',
+	'secureBoot.abortedNoticeLead': '上次尝试已中止：',
+	'secureBoot.abortedNoticeTail': '。可以重新开始。',
+	'secureBoot.starting': '正在开始…',
+	'secureBoot.beginEnrollment': '开始注册',
+	'secureBoot.beginTitle': '开始安全启动注册',
+	'secureBoot.beginBody':
+		'此功能高度实验性。ATNAS 会写入一个启用 lanzaboote + 自动注册的 Nix overlay。在真正进入固件级注册之前，你仍可点击下方的「中止」退出。是否继续？',
+	'secureBoot.beginAction': '开始',
+	'secureBoot.startedToast': '安全启动注册已开始 —— 已写入 overlay。',
+	'secureBoot.abortTitle': '中止注册',
+	'secureBoot.abortAction': '中止',
+	'secureBoot.abortRebuiltBody':
+		'你此前已经执行过重建步骤 —— 运行中的系统在 ESP 上已有 lanzaboote 签名的引导产物。中止会移除 Nix overlay，但要让这些产物在下次重启激活前回退，你还需要再执行一次重建（或点击「更新」）。确定中止？',
+	'secureBoot.abortBody':
+		'将移除 Nix overlay 文件。尚未做其他改动 —— 运行中的系统不受影响。确定中止？',
+	'secureBoot.abortedToast': '安全启动注册已中止。',
+	'secureBoot.rebuildToast': '已开始重建 —— 需要数分钟。',
+	'secureBoot.completeToast': '已标记安全启动注册完成。',
+	'secureBoot.retryRebuild': '重试重建',
+	'secureBoot.rebuildNow': '立即重建',
+	'secureBoot.rebuilding': '正在重建…（需要数分钟；切换过程中引擎可能短暂断开连接）',
+	'secureBoot.rebuildSucceeded': '重建成功 —— 已签名引导产物已写入 ESP。',
+	'secureBoot.rebuildFailed': '重建失败。',
+	'secureBoot.rebuildFailedExit': '重建失败（退出码 {code}）。',
+	'secureBoot.showOutput': '显示重建输出',
+	'secureBoot.hideOutput': '隐藏重建输出',
+	'secureBoot.applyOverlayLead': '应用 overlay。',
+	'secureBoot.applyOverlayBodyLead': '引擎在「开始」时已写入 Nix overlay；这一步会实际执行 ',
+	'secureBoot.applyOverlayBodyTail':
+		'，让 lanzaboote 签名的引导产物落到 ESP，并为固件自动注册准备平台密钥。',
+	'secureBoot.rebootBiosLead': '重启进入 BIOS / UEFI 设置',
+	'secureBoot.rebootBiosMid': '，并把固件置于',
+	'secureBoot.rebootBiosMode': '设置模式（Setup Mode）',
+	'secureBoot.rebootBiosTail': '。',
+	'secureBoot.forHardware': '针对你的硬件（{vendor}）',
+	'secureBoot.genericBlock': '通用步骤',
+	'secureBoot.genericLead':
+		'重启进入 BIOS/UEFI 设置（通常在开机自检时按 DEL 或 F2），找到 Secure Boot 分区，选择 ',
+	'secureBoot.genericMode': '重置为设置模式（Reset to Setup Mode）',
+	'secureBoot.genericMidOne': '、',
+	'secureBoot.genericEraseKey': '清除平台密钥（Erase Platform Key）',
+	'secureBoot.genericMidTwo': '，或 ',
+	'secureBoot.genericClearKeys': '清除安全启动密钥（Clear Secure Boot Keys）',
+	'secureBoot.genericTail': '。保存并退出。具体措辞因厂商和 BIOS 版本而异。',
+	'secureBoot.rebootBackLead': '重启回到 ATNAS。',
+	'secureBoot.rebootBackBody':
+		' systemd-boot 会在本次启动时自动注册已暂存的密钥（固件必须处于设置模式才会接受）。ATNAS 的引擎会自动检测到这一状态变化，本向导将进入注册后步骤。',
+	'secureBoot.refreshStatus': '刷新状态',
+	'secureBoot.abortStillPossible': '中止（仍可操作）',
+	'secureBoot.abortCleanLead': '此时中止是干净的',
+	'secureBoot.abortCleanBody':
+		' —— 尚未对运行中的系统做任何改动。中止只会移除 Nix overlay。',
+	'secureBoot.abortPossibleLead': '仍可中止',
+	'secureBoot.abortPossibleBody':
+		' —— 重建已经执行，但中止加下次重启在软件层面仍然完全可以回退。等你在设置模式下重启之后，固件层面的提交就无法撤销了。',
+	'secureBoot.enforcingLead': '安全启动现已强制生效。',
+	'secureBoot.enforcingBody':
+		' 固件已接受 ATNAS 的平台密钥。此后每次启动都会加载 lanzaboote 签名的内核 + initrd；未签名的引导产物（memtest、救援镜像等）将无法启动，除非你再次在固件中关闭安全启动。',
+	'secureBoot.rebindTitle': '重新绑定 TPM 密封的文件系统',
+	'secureBoot.rebindBodyLead':
+		'安全启动的启用改变了固件的 PCR-7 读数。按旧读数密封的文件系统在绑定到新读数之前无法自动解锁。请前往',
+	'secureBoot.rebindLink': '文件系统',
+	'secureBoot.rebindBodyMid': '页面，在每一行上点击',
+	'secureBoot.rebindBind': '绑定到 TPM',
+	'secureBoot.rebindBodyTail': '：',
+	'secureBoot.noRebind': '本机没有需要重新绑定的 TPM 密封文件系统。',
+	'secureBoot.markComplete': '标记注册完成',
+	'secureBoot.markCompleteBody': '标记完成只是关闭此向导。之后仍可在文件系统页面重新执行上述绑定操作。',
+	'secureBoot.manualTitle': '手动取消注册（如需回退）',
+	'secureBoot.manualIntro':
+		'目前还没有一键取消注册 —— 引擎可以回退 Nix 一侧，但无法代替你关闭固件中的安全启动（这一步本质上需要物理操作或 IPMI）。回退步骤：',
+	'secureBoot.manualDisableLead': '在固件中关闭安全启动。',
+	'secureBoot.manualDisableBody':
+		' BIOS / UEFI 设置 → Secure Boot → Disabled。在 Proxmox 虚拟机中，请在其 BIOS 配置里切换。对于出厂自带厂商 PK 的实体机器，也可以改用「重置为设置模式」/「清除安全启动密钥」，这样固件之后仍可重新注册。',
+	'secureBoot.manualDropLead': '删除 overlay 与状态文件',
+	'secureBoot.manualDropTail': '（在终端中执行）：',
+	'secureBoot.manualRebuildLead': '重建：',
+	'secureBoot.manualRebuildBodyLead': '这会把 ',
+	'secureBoot.manualRebuildBodyTail': ' 重新置为 false，禁用 lanzaboote，恢复普通的 systemd-boot。',
+	'secureBoot.manualRebindLead': '重新绑定所有 TPM 密封的文件系统。',
+	'secureBoot.manualRebindBodyLead': ' 关闭安全启动会让 PCR-7 再次变化，因此现有的 ',
+	'secureBoot.manualRebindBodyMid': ' blob 会第二次失效 —— 修复方式与注册后相同，在 /filesystems 的每一行点击 ',
+	'secureBoot.manualRebindBodyTail': '。',
+	'secureBoot.completeOn': '安全启动注册已于 {date} 完成。',
+	'secureBoot.stepsSupermicro':
+		'重启，开机自检时按 DEL（或使用 IPMI iKVM）。Security → Secure Boot → Erase All Secure Boot Settings。保存并退出。',
+	'secureBoot.stepsAsrock':
+		'重启，开机自检时按 DEL。Security → Secure Boot → Key Management → Reset to Setup Mode。保存并退出。',
+	'secureBoot.stepsAsus':
+		'重启，开机自检时按 DEL，按 F7 进入高级模式。Boot → Secure Boot → Key Management → Clear Secure Boot Keys。保存并退出。',
+	'secureBoot.stepsGigabyte':
+		'重启，开机自检时按 DEL。Boot → Secure Boot → PK Management → Delete PK。保存并退出。',
+	'secureBoot.stepsLenovo':
+		'重启，开机自检时按 F1。Security → Secure Boot → Reset to Setup Mode。保存并退出。',
+	'secureBoot.stepsFramework':
+		'重启，开机自检时按 F2。Security → Erase all Secure Boot Settings。保存并退出。（部分 Framework 批次的实现有缺陷 —— 若不生效，请分别清除 PK、KEK 和 db。）',
+	'secureBoot.stepsDell':
+		'重启，开机自检时按 F2。System Security → Secure Boot → Custom Mode → Delete PK。保存并退出。',
+	'secureBoot.stepsHpe':
+		'重启，开机自检时按 F9。System Configuration → BIOS/Platform → Secure Boot → Reset to Setup Mode。保存并退出。'
+};
+
 export const en: Catalog = {
 	...enHardware,
 	...enUps,
 	...enServices,
 	...enUpdate,
-	...enLogs
+	...enLogs,
+	...enSecureBoot
 };
 
 export const zhCN: Catalog = {
@@ -1134,5 +1386,6 @@ export const zhCN: Catalog = {
 	...zhUps,
 	...zhServices,
 	...zhUpdate,
-	...zhLogs
+	...zhLogs,
+	...zhSecureBoot
 };

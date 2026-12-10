@@ -43,7 +43,19 @@ export const en: Catalog = {
 	'components.pathPicker.folderNameNoSlashes': 'Folder name cannot contain slashes.',
 	'components.pathPicker.subvolumeNameNoSlashes': 'Subvolume name cannot contain slashes.',
 	'components.pathPicker.mkdirFailed': 'Failed to create folder',
-	'components.pathPicker.subvolumeCreated': 'Subvolume {name} created'
+	'components.pathPicker.subvolumeCreated': 'Subvolume {name} created',
+
+	// ── components/io-chart.svelte ──
+	// The chart's screen-reader summary is assembled from these pieces: the
+	// labels come from the caller (already localized), the connectives and the
+	// units of speech are here. {from}/{to} are formatted stamps, {latest} and
+	// {peak} are already-formatted values.
+	'components.ioChart.collecting': 'Collecting data...',
+	'components.ioChart.subjectSingle': '{inLabel} history',
+	'components.ioChart.subjectPaired': '{inLabel} and {outLabel} history',
+	'components.ioChart.summary': '{subject}. {count} samples from {from} to {to}. {values}{outgoing}',
+	'components.ioChart.valueLine': '{inLabel} latest {latest}, peak {peak}',
+	'components.ioChart.valueLineOut': '; {outLabel} latest {latest}, peak {peak}'
 };
 
 export const zhCN: Catalog = {
@@ -73,5 +85,13 @@ export const zhCN: Catalog = {
 	'components.pathPicker.folderNameNoSlashes': '文件夹名称不能包含斜杠。',
 	'components.pathPicker.subvolumeNameNoSlashes': '子卷名称不能包含斜杠。',
 	'components.pathPicker.mkdirFailed': '创建文件夹失败',
-	'components.pathPicker.subvolumeCreated': '子卷 {name} 已创建'
+	'components.pathPicker.subvolumeCreated': '子卷 {name} 已创建',
+
+	// ── components/io-chart.svelte ──
+	'components.ioChart.collecting': '正在采集数据…',
+	'components.ioChart.subjectSingle': '{inLabel}历史',
+	'components.ioChart.subjectPaired': '{inLabel}与{outLabel}历史',
+	'components.ioChart.summary': '{subject}。共 {count} 个采样，范围 {from} 至 {to}。{values}{outgoing}',
+	'components.ioChart.valueLine': '{inLabel} 最新 {latest}，峰值 {peak}',
+	'components.ioChart.valueLineOut': '；{outLabel} 最新 {latest}，峰值 {peak}'
 };

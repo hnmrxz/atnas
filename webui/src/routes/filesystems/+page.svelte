@@ -6,6 +6,8 @@
 		BCACHEFS_FS_OVERHEAD,
 		estimateUsableBytes,
 		formatBytes,
+		formatFixed,
+		formatNumber,
 		formatPercent
 	} from '$lib/format';
 	import { withToast, success as toastSuccess, error as toastError, info as toastInfo } from '$lib/toast.svelte';
@@ -244,7 +246,7 @@
 			const label =
 				s.progress_percent != null
 					? i18n.t('filesystems.scrubbingProgress', {
-							pct: s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1),
+							pct: formatFixed(s.progress_percent, s.progress_percent >= 10 ? 0 : 1),
 							since
 						})
 					: i18n.t('filesystems.scrubbingSince', { since });
@@ -357,7 +359,7 @@
 		if (s.running) {
 			const since = s.started_at ? humanAgo(s.started_at) : i18n.t('filesystems.now');
 			const verb = s.repair ? i18n.t('filesystems.fsckRepairing') : i18n.t('filesystems.fsckChecking');
-			const pct = s.progress_percent != null ? s.progress_percent.toFixed(s.progress_percent >= 10 ? 0 : 1) : '';
+			const pct = s.progress_percent != null ? formatFixed(s.progress_percent, s.progress_percent >= 10 ? 0 : 1) : '';
 			const label = s.progress_percent != null
 				? i18n.t('filesystems.fsckProgress', { verb, pct, since })
 				: i18n.t('filesystems.fsckProgressSince', { verb, since });
@@ -2991,7 +2993,7 @@
 														{#if dev.serial}<span class="font-mono">SN {dev.serial}</span>{/if}
 														{#if smart}
 															<span class="font-medium {smart.health_passed ? 'text-green-500' : 'text-red-500'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
-															{#if smart.power_on_hours != null}<span title={i18n.t('filesystems.powerOnHoursTitle')}>{i18n.t('filesystems.powerOnHoursValue', { n: smart.power_on_hours.toLocaleString() })}</span>{/if}
+															{#if smart.power_on_hours != null}<span title={i18n.t('filesystems.powerOnHoursTitle')}>{i18n.t('filesystems.powerOnHoursValue', { n: formatNumber(smart.power_on_hours) })}</span>{/if}
 															{#if smart.temperature_c != null}<span title={i18n.t('filesystems.temperatureTitle')}>{i18n.t('filesystems.temperatureValue', { temp: smart.temperature_c })}</span>{/if}
 														{:else}
 															<span class="italic" title={i18n.t('filesystems.noSmartTitle')}>{i18n.t('filesystems.noSmart')}</span>

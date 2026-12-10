@@ -10,6 +10,8 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { formatFixed, formatTime } from '$lib/format';
+	import { activityAction, activityDetail, type ServiceActivity } from '$lib/service-activity';
 
 	let protocols: ProtocolStatus[] = $state([]);
 	let dockerStatus: AppsStatus | null = $state(null);
@@ -19,14 +21,6 @@
 	let loading = $state(true);
 	let identity: AuthMe | null = $state(null);
 	let busyProtocols: string[] = $state([]);
-	type ServiceActivity = {
-		id: number;
-		service: string;
-		action: string;
-		status: 'pending' | 'success' | 'error';
-		detail: string;
-		time: string;
-	};
 	let serviceActivity: ServiceActivity[] = $state([]);
 	let nextActivityId = 0;
 
@@ -486,12 +480,12 @@
 		const activity: ServiceActivity = {
 			id: activityId,
 			service: proto.display_name,
-			action: enabling ? i18n.t('services.enabling') : i18n.t('services.disabling'),
+			action: enabling ? 'enable' : 'disable',
 			status: 'pending',
-			detail: proto.name === 'nut' && enabling
-				? i18n.t('services.nutApplyDetail')
-				: i18n.t('services.waitingForManager'),
-			time: new Date().toLocaleTimeString(),
+			pendingKey: proto.name === 'nut' && enabling
+				? 'services.nutApplyDetail'
+				: 'services.waitingForManager',
+			time: new Date(),
 		};
 		serviceActivity = [activity, ...serviceActivity].slice(0, 8);
 		busyProtocols = [...busyProtocols, proto.name];
@@ -509,13 +503,8 @@
 		serviceActivity = serviceActivity.map((entry) => entry.id === activityId ? {
 			...entry,
 			status: result ? 'success' : 'error',
-			detail: result
-				? i18n.t('services.resultSentence', {
-						state: result.enabled ? i18n.t('services.enabledState') : i18n.t('services.disabledState'),
-						run: result.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')
-					})
-				: i18n.t('services.requestFailed'),
-			time: new Date().toLocaleTimeString(),
+			result: result ? { enabled: result.enabled, running: result.running } : null,
+			time: new Date(),
 		} : entry);
 		await refresh();
 	}
@@ -629,8 +618,8 @@
 								{#if upsStatus?.available}
 									<div class="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 max-w-xl text-xs">
 										<div><span class="text-muted-foreground">{i18n.t('services.upsStatus')}</span><br/><strong>{upsStatus.status}</strong></div>
-										{#if upsStatus.battery_charge != null}<div><span class="text-muted-foreground">{i18n.t('ups.battery')}</span><br/><strong>{upsStatus.battery_charge.toFixed(0)}%</strong></div>{/if}
-										{#if upsStatus.input_voltage != null}<div><span class="text-muted-foreground">{i18n.t('services.upsInput')}</span><br/><strong>{upsStatus.input_voltage.toFixed(1)}V</strong></div>{/if}
+										{#if upsStatus.battery_charge != null}<div><span class="text-muted-foreground">{i18n.t('ups.battery')}</span><br/><strong>{formatFixed(upsStatus.battery_charge, 0)}%</strong></div>{/if}
+										{#if upsStatus.input_voltage != null}<div><span class="text-muted-foreground">{i18n.t('services.upsInput')}</span><br/><strong>{formatFixed(upsStatus.input_voltage, 1)}V</strong></div>{/if}
 										{#if upsStatus.ups_model}<div><span class="text-muted-foreground">{i18n.t('ups.model')}</span><br/><strong>{upsStatus.ups_model}</strong></div>{/if}
 									</div>
 								{/if}
@@ -891,7 +880,7 @@
 									<span class="text-muted-foreground">{i18n.t('services.dockerVersion')} {dockerStatus.docker_version}</span>
 								{/if}
 								{#if dockerStatus.memory_bytes}
-									<span class="text-muted-foreground">{i18n.t('services.dockerMemory')} {(dockerStatus.memory_bytes / 1048576).toFixed(0)} MiB</span>
+									<span class="text-muted-foreground">{i18n.t('services.dockerMemory')} {formatFixed(dockerStatus.memory_bytes / 1048576, 0)} MiB</span>
 								{/if}
 							</div>
 							<div class="mt-3">
@@ -942,10 +931,10 @@
 							<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {entry.status === 'pending' ? 'animate-pulse bg-amber-400' : entry.status === 'success' ? 'bg-green-400' : 'bg-destructive'}"></span>
 							<div class="min-w-0 flex-1">
 								<div class="flex items-baseline justify-between gap-2">
-									<p class="text-xs font-medium">{entry.action} {entry.service}</p>
-									<span class="shrink-0 text-[0.65rem] text-muted-foreground">{entry.time}</span>
+									<p class="text-xs font-medium">{activityAction(entry)} {entry.service}</p>
+									<span class="shrink-0 text-[0.65rem] text-muted-foreground">{formatTime(entry.time, { timeStyle: 'medium' })}</span>
 								</div>
-								<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{entry.detail}</p>
+								<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{activityDetail(entry)}</p>
 							</div>
 						</div>
 					</div>

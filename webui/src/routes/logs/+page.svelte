@@ -12,6 +12,13 @@
 	let content = $state('');
 	let loading = $state(false);
 	let lines = $state(100);
+	/**
+	 * The failure from the last `load()`, kept as the raw value instead of a
+	 * rendered sentence: the pane derives the localized lead-in at render time,
+	 * so switching language re-labels an error that is already on screen rather
+	 * than leaving it in the language it was raised in (I18N.md §4.2).
+	 */
+	let loadError = $state<string | null>(null);
 
 	// Server-side grep
 	let grepPattern = $state('');
@@ -41,10 +48,13 @@
 			const params: Record<string, unknown> = { unit: selectedUnit, lines };
 			if (grepPattern.trim()) params.grep = grepPattern.trim();
 			content = await client.call<string>('system.logs', params);
+			loadError = null;
 		} catch (e) {
 			// The log pane shows engine text verbatim; only this client-made
-			// "Error:" lead-in is UI copy.
-			content = i18n.t('logs.errorPrefix', { error: String(e) });
+			// "Error:" lead-in is UI copy, so it is derived (below) instead of
+			// being baked into `content`.
+			content = '';
+			loadError = String(e);
 		}
 		loading = false;
 	}
@@ -52,6 +62,7 @@
 	function startFollow() {
 		stopFollow();
 		following = true;
+		loadError = null;
 		followLines = content ? content.split('\n') : [];
 
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -115,6 +126,7 @@
 
 	// Displayed lines with client-side search highlighting
 	const displayContent = $derived.by(() => {
+		if (loadError) return i18n.t('logs.errorPrefix', { error: loadError });
 		const raw = following ? followLines.join('\n') : content;
 		if (!raw) return '';
 		if (!searchQuery.trim()) return raw;
@@ -192,7 +204,7 @@
 	</Button>
 </div>
 
-{#if content || following}
+{#if content || following || loadError}
 	<div class="mt-3 flex items-center gap-2">
 		<Input
 			type="text"
