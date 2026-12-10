@@ -104,7 +104,8 @@
 | `atnas/ENVIRONMENT.md` | 构建环境实测记录 | 工具链/环境变更、新增依赖（如本次 `jq`） |
 | `atnas/REBRAND.md` | 品牌与上游耦合缺口清单（更新源、遥测、介质、代码标识符） | 解决/新增任何品牌或上游耦合缺口 |
 | `atnas/UI-AUDIT.md` | WebUI 诊断与改造方案（样式/交互/页面层级，含优先级清单与验收判据） | 完成任一 P 级项、棘轮基线变化 |
-| `atnas/AUTHZ-MATRIX.md` | **生成物**：method × role 授权矩阵（来自活体引擎的 OpenAPI） | 每次引擎方法集或角色声明变化后重新生成，禁止手改 |
+| `atnas/AUTHZ-MATRIX.md` | **生成物**：method × role 授权矩阵（来自本仓库二进制的 OpenAPI） | 每次引擎方法集或角色声明变化后重新生成，禁止手改 |
+| `atnas/BRAND-MIGRATION-PLAN.md` | 剩余品牌标识符全量清单与迁移时序（26 组，按爆炸半径 L0–L4） | 每完成一组迁移后更新对应条目 |
 | `atnas/PROJECT.md` | 本文件：仓库治理与相位映射 | 分支模型/门禁/相位变化 |
 | `atnas/README.md` | 入口索引 | 新增文档时 |
 | `README.md`（根） | 产品门面：能力、产品化状态、门禁现状 | 能力判定变化、发布阻断项增减 |
