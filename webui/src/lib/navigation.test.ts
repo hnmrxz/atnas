@@ -27,7 +27,7 @@ describe('navigation model', () => {
 			'/backups', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
 			'/vms', '/apps',
 			'/terminal',
-			'/services', '/hardware', '/logs', '/update', '/users', '/settings'
+			'/services', '/ups', '/hardware', '/logs', '/update', '/users', '/settings'
 		]);
 	});
 

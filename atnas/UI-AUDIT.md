@@ -645,3 +645,37 @@ Public Share            /share/[token]        匿名
 - `RISK-REGISTER` R14「ConfirmDangerousDialog 引用数 0」—— **实测否定**，见 §3.1。
 - `PROJECT.md` §5 的 A6「易用性与美观度：部分」—— 实测支持，且可以把 §4 的清单挂成 A6 的子项。
 - `RISK-REGISTER` R9/R12/R15 里提到的三份手维护镜像（`types.ts` 1883 行、`access.ts`、`navigation.ts`）：本轮**没有**改动这三者的一致性结论；但注意 §2.3 的 `PAGE_MIN_ROLE` 会是**第四份**手维护映射，落地时必须同时设计"与注册表一致的 CI 检查"，否则是把 R12 的问题再复制一份。
+
+---
+
+## 附录：本轮已落地的 P0-1 增量（协调者补记）
+
+按所有者决策（混合密度 / 推定标注 / 先做 P0-1）落地了权限模型的**基础层**。
+
+### 已交付
+
+| 项 | 内容 | 证据 |
+|---|---|---|
+| `webui/src/lib/permissions.ts` | `PageId`（27 个管理页）+ `PAGE_POLICY`（`minRole` / `mutateRole` / `requiresKvm` / `unscopedMutation`）+ `canSeePage` / `canMutatePage` / `canSeePageWithCapabilities` / `mutationDeniedReason` | 单文件，无依赖 |
+| 导航改为派生 | `navigation.ts` 删除 `NavItem.requires`（只有 `'kvm' \| 'admin'` 两值），可见性改由 `PAGE_POLICY` 派生 —— 菜单与页面门不再能各自说谎 | `navigation.ts` `isVisible` |
+| **修 /ups 孤儿页** | 加入 System 组（`UPS & Power`，`PlugZap` 图标）；把误挂在 Services 上的 `ups/nut/battery/power/shutdown` 关键词移走 | `navigation.ts:123` |
+| **修"搜索骗人"** | 搜索 `UPS` 不再落到没有 UPS 内容的 Services 页 | 同上 |
+| `permissions.test.ts` | 19 条断言：Role × PageId 全矩阵、路由↔策略双向覆盖、导航可见性与页面门一致、scoped admin 失去 root 等价写权限、路径映射 | 435 用例全绿 |
+| 棘轮门槛 | "无角色门的页面数 ≤ 13"，只能降不能升 | 同上 |
+
+### 门禁
+
+`svelte-check` **0 errors / 0 warnings**；`vitest` **51 files / 435 tests**（原 397 → 435）。
+
+### 仍是缺口（下一步，已由测试锁定上限）
+
+**13 个页面尚未读取权限门**：`filesystems`、`firewall`、`hardware`、`ingress`、`licenses`、`logs`、`menu`、`services`、`subvolumes`、`terminal`、`ups`、`vms`、`vpn`。
+
+其中 **`filesystems` 最急**：它调用的全部 `fs.*` 方法在服务端是 `MethodRole::Admin`，而该页 `isAdmin` 出现 0 次 —— ReadOnly 用户仍能看到 Create / Destroy / Evacuate / Remove / Scrub 按钮。
+
+**重要**：本轮只做了"菜单层 + 策略模型 + 测试"。按 §3.2 第 9 条的警告，**仅改导航会得到假安全**；页面级 `canMutatePage` 接线才能关闭 R11 的实际缺口。这个数字现在被测试钉在 ≤13，接一页降一页。
+
+### 落地时发现的两处修正
+
+- `readonly` 并非"完全不能改"：`dashboard`/`help`/`licenses`/`shares` 的 `mutateRole` 就是 `readonly`（这些页面没有写操作）。测试据此改为按策略断言，而不是按直觉断言。
+- `PAGE_POLICY` 会成为继 `types.ts`/`access.ts`/`navigation.ts` 之后的**第四份手维护映射**（R12）。必须尽快改为从 `/api/openapi.json` 的 `x-nasty-access` 生成，否则是复制一份 R12。

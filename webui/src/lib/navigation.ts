@@ -16,6 +16,7 @@ import {
 	Lock,
 	Monitor,
 	Network,
+	PlugZap,
 	RefreshCw,
 	ScrollText,
 	Server,
@@ -27,6 +28,7 @@ import {
 	Wrench
 } from '@lucide/svelte';
 import { isStandardUser } from './access';
+import { canSeePageWithCapabilities, pageIdForPath } from './permissions';
 
 export type NavIcon = typeof LayoutDashboard;
 export type NavMode = 'full' | 'common';
@@ -39,7 +41,6 @@ export interface NavItem {
 	icon: NavIcon;
 	keywords: string[];
 	commonRank?: number;
-	requires?: 'kvm' | 'admin';
 }
 
 export interface NavGroup {
@@ -65,7 +66,7 @@ const item = (
 	label: string,
 	icon: NavIcon,
 	keywords: string[],
-	options: Pick<NavItem, 'commonRank' | 'requires'> = {}
+	options: Pick<NavItem, 'commonRank'> = {}
 ): NavItem => ({ kind: 'item', id, href, label, icon, keywords, ...options });
 
 const NAVIGATION: NavEntry[] = [
@@ -104,7 +105,7 @@ const NAVIGATION: NavEntry[] = [
 		label: 'Compute',
 		icon: Cpu,
 		children: [
-			item('vms', '/vms', 'VMs', Monitor, ['vm', 'virtual', 'machine', 'qemu', 'kvm', 'cpu', 'vnc', 'passthrough', 'iso', 'cdrom', 'disk', 'memory', 'ram', 'boot', 'uefi', 'ovmf', 'spice', 'bridge', 'console'], { commonRank: 6, requires: 'kvm' }),
+			item('vms', '/vms', 'VMs', Monitor, ['vm', 'virtual', 'machine', 'qemu', 'kvm', 'cpu', 'vnc', 'passthrough', 'iso', 'cdrom', 'disk', 'memory', 'ram', 'boot', 'uefi', 'ovmf', 'spice', 'bridge', 'console'], { commonRank: 6 }),
 			item('apps', '/apps', 'Apps', Box, ['app', 'docker', 'container', 'compose', 'install', 'image', 'port', 'volume', 'env', 'pull', 'logs', 'restart', 'stop', 'start'], { commonRank: 5 })
 		]
 	},
@@ -115,9 +116,13 @@ const NAVIGATION: NavEntry[] = [
 		label: 'System',
 		icon: Wrench,
 		children: [
-			item('services', '/services', 'Services', Server, ['service', 'protocol', 'nfs', 'smb', 'iscsi', 'smart', 'avahi', 'mdns', 'enable', 'disable', 'rest server', 'backup server', 'receiver', 'htpasswd', 'docker', 'container', 'runtime', 'ups', 'nut', 'battery', 'power', 'shutdown', 'uninterruptible', 'watchdog', 'load', 'memory', 'ping', 'reboot']),
+			item('services', '/services', 'Services', Server, ['service', 'protocol', 'nfs', 'smb', 'iscsi', 'smart', 'avahi', 'mdns', 'enable', 'disable', 'rest server', 'backup server', 'receiver', 'htpasswd', 'docker', 'container', 'runtime', 'watchdog', 'load', 'memory', 'ping', 'reboot']),
+			// /ups was reachable only by typing the URL: no navigation entry and
+			// zero inbound hrefs. Its keywords used to sit on Services, which has
+			// no UPS content, so searching "UPS" landed on the wrong page.
+			item('ups', '/ups', 'UPS & Power', PlugZap, ['ups', 'nut', 'battery', 'power', 'shutdown', 'uninterruptible', 'runtime', 'charge', 'apc', 'eaton', 'voltronic']),
 			item('hardware', '/hardware', 'Hardware', CircuitBoard, ['hardware', 'pci', 'iommu', 'group', 'passthrough', 'vfio', 'gpu', 'device', 'driver', 'lspci', 'tpm', 'tpm2', 'secure boot', 'secureboot', 'cpu', 'memory', 'ram', 'dmi', 'bios', 'firmware', 'motherboard', 'mainboard', 'usb', 'nic']),
-			item('logs', '/logs', 'Logs', ScrollText, ['log', 'journal', 'systemd', 'debug', 'error', 'follow', 'stream', 'filter', 'level', 'tail', 'kernel', 'dmesg'], { commonRank: 8, requires: 'admin' }),
+			item('logs', '/logs', 'Logs', ScrollText, ['log', 'journal', 'systemd', 'debug', 'error', 'follow', 'stream', 'filter', 'level', 'tail', 'kernel', 'dmesg'], { commonRank: 8 }),
 			item('update', '/update', 'Update', RefreshCw, ['update', 'upgrade', 'version', 'release', 'nixos', 'rebuild', 'generation', 'nasty', 'nixpkgs', 'bcachefs', 'flake', 'lock', 'rollback', 'pin']),
 			item('users', '/users', 'Access Control', ShieldCheck, ['user', 'password', 'role', 'admin', 'group', 'permission', 'token', 'api', 'access', 'auth', 'login', 'security key', 'webauthn', 'passkey', 'yubikey', 'touch id', 'windows hello', 'authenticator', 'fido', '2fa', 'mfa', 'sso', 'oidc', 'single sign-on', 'provider']),
 			item('settings', '/settings', 'Settings', Settings, ['setting', 'hostname', 'timezone', 'clock', 'motd', 'dashboard notice', 'directory', 'active directory', 'domain', 'ad', 'network', 'ip', 'dhcp', 'dns', 'bond', 'vlan', 'bridge', 'static', 'gateway', 'route', 'mtu', 'notification', 'email', 'smtp', 'telegram', 'webhook', 'tuning', 'nfs threads', 'metrics', 'prometheus', 'telemetry', 'log level', 'theme', 'dark', 'light', 'appearance', 'custom nix', 'custom.nix', 'nixos', 'package', 'systemd'])
@@ -132,10 +137,19 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
 	return entry.kind === 'group';
 }
 
+/**
+ * Visibility is derived from PAGE_POLICY rather than declared per item, so the
+ * nav cannot disagree with the page's own gate (RISK-REGISTER R11: the old
+ * `requires?: 'kvm' | 'admin'` could only express two of the four roles and had
+ * to be repeated by hand on every item).
+ */
 function isVisible(item: NavItem, context: NavigationContext): boolean {
-	if (item.requires === 'kvm') return context.kvmAvailable;
-	if (item.requires === 'admin') return context.role === 'admin';
-	return true;
+	const pageId = pageIdForPath(item.href);
+	if (!pageId) return true;
+	if (!context.role) return true;
+	return canSeePageWithCapabilities(context.role, pageId, {
+		kvmAvailable: context.kvmAvailable
+	});
 }
 
 export function resolveNavigation(context: NavigationContext): NavEntry[] {

@@ -1,0 +1,235 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+	canMutatePage,
+	canSeePage,
+	canSeePageWithCapabilities,
+	isManagementRole,
+	mutationDeniedReason,
+	PAGE_IDS,
+	PAGE_POLICY,
+	pageIdForPath,
+	type ManagementRole,
+	type PageId
+} from './permissions';
+import { flattenNavigation, resolveNavigation } from './navigation';
+
+const SRC = join(process.cwd(), 'src');
+const ROUTES = join(SRC, 'routes');
+
+/**
+ * Routes deliberately outside PAGE_POLICY:
+ *   portal — standard users (access.ts confines them to it)
+ *   share  — anonymous guest links (/share/<token>)
+ *   menu   — the full-screen launcher, visible to every management role
+ */
+const NON_MANAGEMENT_SEGMENTS = new Set(['portal', 'share', 'menu']);
+
+const ROLES: ManagementRole[] = ['readonly', 'operator', 'admin'];
+
+/** Collect the segment of every route page directory. */
+function routeSegments(): { segment: string; file: string }[] {
+	const out: { segment: string; file: string }[] = [];
+	const walk = (dir: string) => {
+		for (const name of readdirSync(dir)) {
+			const p = join(dir, name);
+			if (statSync(p).isDirectory()) walk(p);
+			else if (name === '+page.svelte') {
+				const rel = relative(ROUTES, p).replace(/\\/g, '/');
+				const segment = rel.split('/')[0] === '+page.svelte' ? '' : rel.split('/')[0];
+				out.push({ segment, file: rel });
+			}
+		}
+	};
+	walk(ROUTES);
+	return out;
+}
+
+describe('permissions: coverage', () => {
+	it('every management route page has a policy entry', () => {
+		const missing = routeSegments()
+			.filter(({ segment }) => segment !== '' && !NON_MANAGEMENT_SEGMENTS.has(segment))
+			.filter(({ segment }) => !(PAGE_IDS as string[]).includes(segment))
+			.map(({ file }) => file);
+		expect(missing, `route pages with no PAGE_POLICY entry: ${missing.join(', ')}`).toEqual([]);
+	});
+
+	it('every policy entry corresponds to a real route page', () => {
+		// The root route has no directory segment; it is the dashboard.
+		const segments = new Set(routeSegments().map((r) => r.segment || 'dashboard'));
+		const orphans = PAGE_IDS.filter((id) => !segments.has(id));
+		expect(orphans, `PAGE_POLICY entries with no route: ${orphans.join(', ')}`).toEqual([]);
+	});
+
+	it('the root route maps to dashboard', () => {
+		expect(routeSegments().some((r) => r.segment === '')).toBe(true);
+		expect(pageIdForPath('/')).toBe('dashboard');
+	});
+});
+
+describe('permissions: page access matrix', () => {
+	it('readonly can open most pages but never admin-only ones', () => {
+		for (const id of PAGE_IDS) {
+			const expected = PAGE_POLICY[id].minRole === 'readonly';
+			expect(canSeePage('readonly', id), `${id} for readonly`).toBe(expected);
+		}
+	});
+
+	it('operator can open everything except admin-only pages', () => {
+		const adminOnly = PAGE_IDS.filter((id) => PAGE_POLICY[id].minRole === 'admin');
+		expect(adminOnly.sort()).toEqual(['logs', 'settings', 'terminal', 'users']);
+		for (const id of PAGE_IDS) {
+			expect(canSeePage('operator', id), `${id} for operator`).toBe(!adminOnly.includes(id));
+		}
+	});
+
+	it('admin can open every management page', () => {
+		for (const id of PAGE_IDS) expect(canSeePage('admin', id), `${id} for admin`).toBe(true);
+	});
+
+	it('standard users are never treated as management', () => {
+		expect(isManagementRole('user')).toBe(false);
+		for (const id of PAGE_IDS) {
+			expect(canSeePage('user', id), `${id} for user`).toBe(false);
+			expect(canMutatePage('user', id), `${id} mutate for user`).toBe(false);
+		}
+	});
+
+	it('readonly mutation is confined to pages that declare readonly writes', () => {
+		for (const id of PAGE_IDS) {
+			const expected = PAGE_POLICY[id].mutateRole === 'readonly';
+			expect(canMutatePage('readonly', id), `${id} mutate for readonly`).toBe(expected);
+			if (expected) expect(mutationDeniedReason('readonly', id), `${id}`).toBeNull();
+			else expect(mutationDeniedReason('readonly', id), `${id}`).not.toBeNull();
+		}
+	});
+});
+
+describe('permissions: mutation matrix', () => {
+	it('operator can mutate pages whose mutation role is operator or lower', () => {
+		for (const id of PAGE_IDS) {
+			const policy = PAGE_POLICY[id];
+			const expected = !policy.unscopedMutation && policy.mutateRole !== 'admin';
+			expect(canMutatePage('operator', id), `${id} mutate for operator`).toBe(expected);
+		}
+	});
+
+	it('admin can mutate every page in an unscoped session', () => {
+		for (const id of PAGE_IDS) expect(canMutatePage('admin', id), `${id} for admin`).toBe(true);
+	});
+
+	it('a scoped admin session loses root-equivalent writes', () => {
+		for (const id of PAGE_IDS) {
+			const rootEquivalent = PAGE_POLICY[id].unscopedMutation === true;
+			expect(canMutatePage('admin', id, true), `${id} scoped admin`).toBe(!rootEquivalent);
+		}
+		// The pages the SSRF-style risk R1 lives behind are root-equivalent.
+		for (const id of ['filesystems', 'terminal', 'settings', 'users', 'update'] as PageId[]) {
+			expect(canMutatePage('admin', id, true), `${id} must be blocked when scoped`).toBe(false);
+			expect(mutationDeniedReason('admin', id, true)).toContain('scoped');
+		}
+	});
+
+	it('every page declares a rationale when mutation is denied', () => {
+		for (const id of PAGE_IDS) {
+			expect(mutationDeniedReason('admin', id), `${id} admin allowed`).toBeNull();
+			const denied = !canMutatePage('readonly', id);
+			expect(mutationDeniedReason('readonly', id) !== null, `${id} denial rationale`).toBe(denied);
+		}
+	});
+});
+
+describe('permissions: capability gating', () => {
+	it('VMs are hidden without KVM, everything else is unaffected', () => {
+		const noKvm = { kvmAvailable: false };
+		expect(canSeePageWithCapabilities('admin', 'vms', noKvm)).toBe(false);
+		for (const id of PAGE_IDS.filter((id) => id !== 'vms')) {
+			expect(
+				canSeePageWithCapabilities('admin', id, noKvm),
+				`${id} must not depend on KVM`
+			).toBe(canSeePage('admin', id));
+		}
+	});
+});
+
+describe('permissions: path mapping', () => {
+	it('maps routes and ignores query/hash', () => {
+		expect(pageIdForPath('/filesystems')).toBe('filesystems');
+		expect(pageIdForPath('/filesystems?tab=pools')).toBe('filesystems');
+		expect(pageIdForPath('/subvolumes/abc')).toBe('subvolumes');
+		expect(pageIdForPath('/')).toBe('dashboard');
+		expect(pageIdForPath('')).toBe('dashboard');
+	});
+
+	it('returns null for non-management routes', () => {
+		expect(pageIdForPath('/portal')).toBeNull();
+		expect(pageIdForPath('/share/abc123')).toBeNull();
+		expect(pageIdForPath('/menu')).toBeNull();
+		expect(pageIdForPath('/nonexistent')).toBeNull();
+	});
+});
+
+describe('permissions: navigation agrees with the page gate', () => {
+	it('no visible nav item points at a page the role cannot open', () => {
+		for (const role of ROLES) {
+			for (const kvmAvailable of [true, false]) {
+				const hrefs = flattenNavigation(resolveNavigation({ kvmAvailable, role })).map((i) => i.href);
+				for (const href of hrefs) {
+					const id = pageIdForPath(href);
+					if (id === null) continue;
+					expect(
+						canSeePageWithCapabilities(role, id, { kvmAvailable }),
+						`${role} sees ${href} but cannot open it`
+					).toBe(true);
+				}
+			}
+		}
+	});
+
+	it('admin sees every management page that is not capability-gated', () => {
+		const hrefs = new Set(
+			flattenNavigation(resolveNavigation({ kvmAvailable: true, role: 'admin' })).map((i) => i.href)
+		);
+		for (const href of ['/filesystems', '/terminal', '/settings', '/users', '/logs', '/ups']) {
+			expect(hrefs.has(href), `admin navigation is missing ${href}`).toBe(true);
+		}
+	});
+
+	it('readonly never sees an admin-only page', () => {
+		const hrefs = flattenNavigation(
+			resolveNavigation({ kvmAvailable: true, role: 'readonly' })
+		).map((i) => i.href);
+		for (const href of ['/logs', '/settings', '/users', '/terminal']) {
+			expect(hrefs.includes(href), `readonly must not see ${href}`).toBe(false);
+		}
+	});
+});
+
+describe('permissions: source guards', () => {
+	it('every route page either uses the gate or is a known exception', () => {
+		// Pages that legitimately do not need a role check.
+		const EXCEPTIONS = new Set(['shares', 'share', 'portal', '']);
+		const pages = routeSegments();
+		const unchecked: string[] = [];
+		for (const { segment, file } of pages) {
+			if (EXCEPTIONS.has(segment)) continue;
+			const text = readFileSync(join(ROUTES, file), 'utf8');
+			const usesGate =
+				/permissions|canMutatePage|canSeePage|isAdmin|hasRootEquivalentAccess|hasUnscopedMutationAccess/.test(
+					text
+				);
+			if (!usesGate) unchecked.push(file);
+		}
+		// Measured 2026-12-10: 13 route pages still have no role gate. The ceiling
+		// may only shrink — wiring a page means deleting it from this list by
+		// making the page read the gate, then lowering the number.
+		//
+		// Outstanding: filesystems, firewall, hardware, ingress, licenses, logs,
+		// menu, services, subvolumes, terminal, ups, vms, vpn.
+		expect(
+			unchecked.length,
+			`route pages with no role gate (${unchecked.length}, ceiling 13): ${unchecked.join(', ')}`
+		).toBeLessThanOrEqual(13);
+	});
+});

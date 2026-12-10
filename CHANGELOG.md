@@ -31,6 +31,14 @@
   - **已验证有牙**：注入 300 个原生 `<button>` → 531 > 231 → 门禁失败；移除后恢复
   - WebUI 用例 397 → **416**
 - **WebUI 诊断报告** `atnas/UI-AUDIT.md`（对标 fnOS / ZimaOS 的样式、交互、页面层级分析）
+- **页面级权限模型**（`webui/src/lib/permissions.ts`，P0-1 基础层）
+  - `PageId` 27 个管理页 + `PAGE_POLICY`（`minRole` / `mutateRole` / `requiresKvm` / `unscopedMutation`）
+  - `canSeePage` / `canMutatePage` / `canSeePageWithCapabilities` / `mutationDeniedReason`
+  - 导航可见性改为从 `PAGE_POLICY` 派生，删除 `NavItem.requires`（原本只能表达 4 个角色中的 2 个）
+  - **修 `/ups` 孤儿页**：此前全仓 0 个入站链接，只能手输 URL 到达；同时把误挂在 Services 的 UPS 搜索关键词归位
+  - `permissions.test.ts` 19 条断言（角色 × 页面矩阵、路由↔策略双向覆盖、导航与页面门一致、scoped admin 失去 root 等价写权限）
+  - 棘轮：「无角色门的页面数 ≤ 13」，只能降不能升
+  - **仍待接线 13 页**，`filesystems` 最急（其 `fs.*` 全为服务端 Admin 方法）
 - **产品文档重写**：`README.md`、`INSTALL.md`、`FAQ.md`、`UPDATE.md`、`CONTRIBUTING.md` 全部按 ATNAS 重写
 
 ### 已验证

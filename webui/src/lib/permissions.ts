@@ -1,0 +1,192 @@
+import type { UserRole } from './types';
+
+/**
+ * Page-level authorisation, in one place.
+ *
+ * Why this file exists: before it, only 13 of 29 routes looked at the session
+ * role at all. `routes/filesystems/+page.svelte` contained zero references to
+ * `isAdmin` or `.role`, while every `fs.*` method it calls is declared
+ * `MethodRole::Admin` on the server. A ReadOnly account therefore saw Create,
+ * Destroy, Evacuate, Remove and Scrub buttons, and only learned the truth from a
+ * toast after clicking. That is a correctness defect, not a cosmetic one.
+ *
+ * The server is still the authority — this is the UI being honest about what it
+ * already knows. Every page must be able to answer two different questions:
+ *
+ *   canSeePage(role, id)            — may I open this route at all?
+ *   canMutatePage(role, id, scoped) — may I run this route's write actions?
+ *
+ * `unscopedMutation` mirrors the backend's `EndpointAccess::RootEquivalent`:
+ * admin AND an unscoped session (see lib/access.ts#hasRootEquivalentAccess).
+ *
+ * Role ordering is readonly < operator < admin. `user` is not a management role
+ * and never reaches these pages (it is confined to /portal by access.ts).
+ */
+
+export type ManagementRole = Exclude<UserRole, 'user'>;
+
+export const ROLE_RANK: Record<UserRole, number> = {
+	user: 0,
+	readonly: 1,
+	operator: 2,
+	admin: 3
+};
+
+/** Every route that is reachable with a management role, except /portal and
+ *  /share/[token] (standard user and anonymous respectively). */
+export type PageId =
+	| 'dashboard'
+	| 'alerts'
+	| 'apps'
+	| 'backups'
+	| 'disks'
+	| 'files'
+	| 'filesystems'
+	| 'firewall'
+	| 'hardware'
+	| 'help'
+	| 'ingress'
+	| 'licenses'
+	| 'logs'
+	| 'operations'
+	| 'services'
+	| 'settings'
+	| 'shares'
+	| 'sharing'
+	| 'subvolumes'
+	| 'terminal'
+	| 'tls'
+	| 'update'
+	| 'ups'
+	| 'users'
+	| 'vms'
+	| 'vpn';
+
+export interface PagePolicy {
+	/** Lowest role that may open the page. */
+	minRole: ManagementRole;
+	/** Lowest role that may run the page's write actions. */
+	mutateRole: ManagementRole;
+	/** Page requires /dev/kvm on the host (currently only VMs). */
+	requiresKvm?: boolean;
+	/** Write access additionally requires an unscoped session (root-equivalent). */
+	unscopedMutation?: boolean;
+}
+
+/**
+ * Derived from the server's method registry (`engine/nasty-engine/src/registry/methods.rs`,
+ * 353 methods: Admin 142 / Any 129 / Operator 82) plus the
+ * `require_root_equivalent` gates in `engine/nasty-engine/src/router/*.rs`.
+ *
+ * NOTE: this is a sampled derivation (~40 methods plus every root-equivalent
+ * gate), not an exhaustive 353-method reconciliation. Generating it from
+ * `/api/openapi.json` is the follow-up tracked in atnas/UI-AUDIT.md so that it
+ * cannot drift the way types.ts and access.ts already do (RISK-REGISTER R12).
+ */
+export const PAGE_POLICY: Record<PageId, PagePolicy> = {
+	dashboard: { minRole: 'readonly', mutateRole: 'readonly' },
+	// alert rules are Admin; acknowledging an alert is Operator.
+	alerts: { minRole: 'readonly', mutateRole: 'operator' },
+	apps: { minRole: 'readonly', mutateRole: 'operator' },
+	backups: { minRole: 'readonly', mutateRole: 'operator' },
+	// device.wipe / device.prepare / device.set_* are Admin.
+	disks: { minRole: 'readonly', mutateRole: 'admin' },
+	files: { minRole: 'readonly', mutateRole: 'operator' },
+	// Every fs.* method is Admin, and several are RootEquivalent.
+	filesystems: { minRole: 'readonly', mutateRole: 'admin', unscopedMutation: true },
+	firewall: { minRole: 'readonly', mutateRole: 'admin' },
+	// IOMMU / vfio-pci / SR-IOV are root-equivalent.
+	hardware: { minRole: 'readonly', mutateRole: 'admin', unscopedMutation: true },
+	help: { minRole: 'readonly', mutateRole: 'readonly' },
+	ingress: { minRole: 'readonly', mutateRole: 'admin' },
+	licenses: { minRole: 'readonly', mutateRole: 'readonly' },
+	logs: { minRole: 'admin', mutateRole: 'admin' },
+	operations: { minRole: 'readonly', mutateRole: 'admin' },
+	services: { minRole: 'readonly', mutateRole: 'operator' },
+	settings: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
+	// /shares only redirects to /sharing#guest.
+	shares: { minRole: 'readonly', mutateRole: 'readonly' },
+	sharing: { minRole: 'readonly', mutateRole: 'operator' },
+	subvolumes: { minRole: 'readonly', mutateRole: 'operator' },
+	// Web terminal is a root shell.
+	terminal: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
+	tls: { minRole: 'readonly', mutateRole: 'admin' },
+	update: { minRole: 'readonly', mutateRole: 'admin', unscopedMutation: true },
+	ups: { minRole: 'readonly', mutateRole: 'admin' },
+	users: { minRole: 'admin', mutateRole: 'admin', unscopedMutation: true },
+	vms: { minRole: 'readonly', mutateRole: 'operator', requiresKvm: true },
+	vpn: { minRole: 'readonly', mutateRole: 'admin' }
+};
+
+export const PAGE_IDS = Object.keys(PAGE_POLICY) as PageId[];
+
+/** Routes that are not management pages and are handled by access.ts instead. */
+export const PORTAL_PAGE_HREF = '/portal';
+export const SHARE_LINK_PREFIX = '/share/';
+/** Full-screen launcher; available to every management role. */
+export const LAUNCHER_HREF = '/menu';
+
+/**
+ * Map a route path to its PageId.
+ * Returns null for paths that are not management pages (/portal, /share/<token>)
+ * and for the launcher, so callers can fall through to their own rules.
+ */
+export function pageIdForPath(path: string): PageId | null {
+	if (path === '' || path === '/') return 'dashboard';
+	if (path === LAUNCHER_HREF) return null;
+	if (path === PORTAL_PAGE_HREF || path.startsWith(SHARE_LINK_PREFIX)) return null;
+
+	const segment = path.split('?')[0].split('#')[0].replace(/^\//, '').split('/')[0];
+	return segment && (PAGE_IDS as string[]).includes(segment) ? (segment as PageId) : null;
+}
+
+export function isManagementRole(role: string | null | undefined): role is ManagementRole {
+	return role === 'admin' || role === 'operator' || role === 'readonly';
+}
+
+/** May this role open the page at all? */
+export function canSeePage(role: string | null | undefined, pageId: PageId): boolean {
+	if (!isManagementRole(role)) return false;
+	return ROLE_RANK[role] >= ROLE_RANK[PAGE_POLICY[pageId].minRole];
+}
+
+/**
+ * May this role run the page's write actions?
+ * `scoped` reflects a filesystem- or owner-scoped session, which the backend
+ * rejects for root-equivalent endpoints.
+ */
+export function canMutatePage(
+	role: string | null | undefined,
+	pageId: PageId,
+	scoped = false
+): boolean {
+	if (!isManagementRole(role)) return false;
+	const policy = PAGE_POLICY[pageId];
+	if (ROLE_RANK[role] < ROLE_RANK[policy.mutateRole]) return false;
+	if (policy.unscopedMutation && scoped) return false;
+	return true;
+}
+
+/** May this role see the page for the given host capability set? */
+export function canSeePageWithCapabilities(
+	role: string | null | undefined,
+	pageId: PageId,
+	capabilities: { kvmAvailable: boolean }
+): boolean {
+	if (!canSeePage(role, pageId)) return false;
+	if (PAGE_POLICY[pageId].requiresKvm && !capabilities.kvmAvailable) return false;
+	return true;
+}
+
+/** Why a write action is unavailable — for a tooltip, never an empty state. */
+export function mutationDeniedReason(
+	role: string | null | undefined,
+	pageId: PageId,
+	scoped = false
+): string | null {
+	if (canMutatePage(role, pageId, scoped)) return null;
+	if (!isManagementRole(role)) return 'Your account cannot change host settings.';
+	if (scoped) return 'This session is scoped to one filesystem or owner, so host-wide writes are blocked.';
+	if (PAGE_POLICY[pageId].mutateRole === 'admin') return 'Only an administrator can make changes on this page.';
+	return 'Only an operator or administrator can make changes on this page.';
+}
