@@ -54,6 +54,13 @@ fn is_universally_allowed(method: &str) -> bool {
             | "auth.webauthn.register.start"
             | "auth.webauthn.register.finish"
             | "auth.webauthn.delete"
+            // Per-user dashboard layout. A self-scoped preference, not an
+            // administrative change: `dashboard.layout.set` keys the write on
+            // `session.username` and never takes a username from params, so a
+            // caller can only ever rewrite its own document. Leaving it out
+            // would deny ReadOnly users persistence for their *own* dashboard
+            // with no security benefit — the same reasoning as change_password.
+            | "dashboard.layout.set"
         )
 }
 
@@ -452,6 +459,15 @@ const AUDIT_DETAIL_SECRET_FRAGMENTS: [&str; 6] = [
 /// that needs a per-method field projection, which is a separate change from
 /// this generic fallback.
 fn audit_detail(request: &Request) -> String {
+    // The dashboard layout is an opaque, per-user document. Summarising it
+    // like an ordinary parameter blob would copy view names from one user's
+    // dashboard into the shared, append-only audit log — the one place an
+    // admin can read content the layout API deliberately keeps private to its
+    // owner — and every debounced save would append another slice of it.
+    // Record that the layout changed, not what it contained.
+    if request.method == "dashboard.layout.set" {
+        return "layout".to_string();
+    }
     let params = match request.params.as_ref() {
         Some(p) => p,
         None => return String::new(),
@@ -781,6 +797,10 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
                 system::try_route(req, state, session).await
             }
         }
+        // Per-user dashboard layout (`dashboard.layout.get` / `.set`) is a
+        // preference pair served by the system router: it shares that module's
+        // settings-adjacent storage and needs no state of its own.
+        "dashboard" => system::try_route(req, state, session).await,
         "firmware" => system::try_route(req, state, session).await,
         "vm" => vm::try_route(req, state, session).await,
         "apps" => apps::try_route(req, state, session).await,
@@ -2360,6 +2380,24 @@ mod tests {
         }
     }
 
+    /// The layout document itself must never reach the audit log: it is
+    /// private to the user who wrote it, and the log is shared.
+    #[test]
+    fn dashboard_layout_audit_records_the_change_not_the_document() {
+        let detail = audit_detail(&audit_request(
+            "dashboard.layout.set",
+            serde_json::json!({
+                "layout": {
+                    "version": 7,
+                    "preset": "custom",
+                    "customViews": [{ "name": "Alice personal" }],
+                }
+            }),
+        ));
+        assert_eq!(detail, "layout");
+        assert!(!detail.contains("Alice"), "layout content leaked: {detail}");
+    }
+
     #[test]
     fn audit_summary_order_ignores_request_key_order() {
         let first = audit_detail(&audit_request(
@@ -2933,6 +2971,23 @@ mod tests {
         ] {
             assert!(!is_read_only(m), "expected {m} to be a write");
         }
+    }
+
+    /// The dashboard layout pair is a self-scoped preference, not an
+    /// administrative change: the arms key both calls on `session.username`,
+    /// so one management role can never read or rewrite another's dashboard.
+    /// That is what justifies letting every management role — including
+    /// ReadOnly — persist its own layout, while standard users stay excluded
+    /// (`is_user_allowed` is an explicit allowlist).
+    #[test]
+    fn dashboard_layout_is_a_self_scoped_preference_pair() {
+        assert!(is_read_only("dashboard.layout.get"));
+        assert!(is_universally_allowed("dashboard.layout.get"));
+        assert!(!is_read_only("dashboard.layout.set"));
+        assert!(is_universally_allowed("dashboard.layout.set"));
+        assert!(is_operator_allowed("dashboard.layout.set"));
+        assert!(!is_user_allowed("dashboard.layout.get"));
+        assert!(!is_user_allowed("dashboard.layout.set"));
     }
 
     #[test]

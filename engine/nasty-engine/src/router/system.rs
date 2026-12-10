@@ -725,6 +725,38 @@ pub(super) async fn try_route(
             Ok(v) => ok(req, v),
             Err(e) => err(req, e),
         },
+        // Per-user dashboard layout (nasty_system::dashboard_layout). The
+        // username is taken from the authenticated session and never from a
+        // parameter, which is what makes this pair safe for every management
+        // role: a caller can read and rewrite only its own document, so an
+        // Operator saving a layout can never touch the Admin's.
+        "dashboard.layout.get" => {
+            match nasty_system::dashboard_layout::get(&session.username).await {
+                Ok(saved) => ok(
+                    req,
+                    nasty_system::dashboard_layout::DashboardLayoutSnapshot::from(saved),
+                ),
+                Err(e) => err(req, e),
+            }
+        }
+        "dashboard.layout.set" => {
+            match parse_params::<nasty_system::dashboard_layout::DashboardLayoutUpdate>(req) {
+                Ok(params) => {
+                    match nasty_system::dashboard_layout::set(&session.username, params.layout)
+                        .await
+                    {
+                        Ok(saved) => ok(
+                            req,
+                            nasty_system::dashboard_layout::DashboardLayoutSnapshot::from(Some(
+                                saved,
+                            )),
+                        ),
+                        Err(e) => err(req, e),
+                    }
+                }
+                Err(e) => invalid(req, e),
+            }
+        }
         "system.settings.timezones" => match nasty_system::settings::list_timezones().await {
             Ok(v) => ok(req, v),
             Err(e) => err(req, e),

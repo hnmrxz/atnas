@@ -11,6 +11,35 @@ export const DASHBOARD_PREFERENCES_VERSION = 7;
 export const DASHBOARD_VIEW_NAME_MAX_LENGTH = 40;
 export const DASHBOARD_GRID_COLUMNS = 12;
 
+/**
+ * RPC pair that keeps this user's layout on the appliance.
+ *
+ * The engine stores the document per username, keyed on the authenticated
+ * session, so the layout follows the account across browsers and survives
+ * cleared site data. `dashboard.layout.get` is a plain read; `.set` is a
+ * self-scoped write (it can only ever rewrite the caller's own document).
+ */
+export const DASHBOARD_LAYOUT_GET_METHOD = 'dashboard.layout.get';
+export const DASHBOARD_LAYOUT_SET_METHOD = 'dashboard.layout.set';
+
+/**
+ * Must match the engine's `DASHBOARD_LAYOUT_MAX_BYTES`. Checked here so an
+ * oversized document is never sent — the engine would reject it without
+ * storing anything, and the user needs to know the layout stayed local.
+ */
+export const DASHBOARD_LAYOUT_MAX_BYTES = 16 * 1024;
+
+/**
+ * Quiet period after the last layout change before it is sent. Every drag
+ * tick, width toggle and view switch mutates the store; saving each of them
+ * would turn one gesture into dozens of writes on an append-only audit log.
+ */
+export const DASHBOARD_SAVE_DEBOUNCE_MS = 800;
+
+/** One retry after a failed save, then wait for the next change. */
+export const DASHBOARD_SAVE_RETRY_MS = 5_000;
+export const DASHBOARD_SAVE_MAX_RETRIES = 2;
+
 export const dashboardWidgetIds = [
 	'alerts',
 	'system',
@@ -518,16 +547,25 @@ export function parseDashboardPreferences(raw: string | null): DashboardPreferen
 	}
 }
 
-export function loadDashboardPreferences(storage: Pick<Storage, 'getItem'>): DashboardPreferences {
-	return parseDashboardPreferences(
-		storage.getItem(DASHBOARD_PREFERENCES_KEY)
+/**
+ * Raw persisted layout from this browser, newest storage version first.
+ *
+ * Kept separate from parsing so callers can tell "there is no stored layout"
+ * (a fresh browser) from "the stored layout is unusable" — the migration path
+ * only adopts what is actually there.
+ */
+export function readStoredDashboardPreferences(storage: Pick<Storage, 'getItem'>): string | null {
+	return storage.getItem(DASHBOARD_PREFERENCES_KEY)
 		?? storage.getItem(LEGACY_DASHBOARD_V6_PREFERENCES_KEY)
 		?? storage.getItem(LEGACY_DASHBOARD_V5_PREFERENCES_KEY)
 		?? storage.getItem(LEGACY_DASHBOARD_V4_PREFERENCES_KEY)
 		?? storage.getItem(LEGACY_DASHBOARD_V3_PREFERENCES_KEY)
 		?? storage.getItem(LEGACY_DASHBOARD_V2_PREFERENCES_KEY)
-		?? storage.getItem(LEGACY_DASHBOARD_PREFERENCES_KEY)
-	);
+		?? storage.getItem(LEGACY_DASHBOARD_PREFERENCES_KEY);
+}
+
+export function loadDashboardPreferences(storage: Pick<Storage, 'getItem'>): DashboardPreferences {
+	return parseDashboardPreferences(readStoredDashboardPreferences(storage));
 }
 
 export function initializeDashboardPreferences(storage: Pick<Storage, 'getItem' | 'setItem'>): DashboardPreferences {
@@ -720,23 +758,248 @@ export function placeDashboardWidget(
 		.sort((a, b) => a.row - b.row || a.column - b.column || dashboardWidgetIds.indexOf(a.id) - dashboardWidgetIds.indexOf(b.id));
 }
 
+/** One server round trip for the layout pair. Injected so this module stays
+ * free of the RPC client and can be driven by a fake in tests. */
+export interface DashboardLayoutTransport {
+	load(): Promise<unknown>;
+	save(layout: DashboardPreferences): Promise<unknown>;
+}
+
+export type DashboardLayoutCall = (method: string, params?: unknown) => Promise<unknown>;
+
+/** Build the transport the dashboard page hands to `syncFromServer`. */
+export function dashboardLayoutTransport(call: DashboardLayoutCall): DashboardLayoutTransport {
+	return {
+		load: () => call(DASHBOARD_LAYOUT_GET_METHOD),
+		save: (layout) => call(DASHBOARD_LAYOUT_SET_METHOD, { layout }),
+	};
+}
+
+/**
+ * UTF-8 byte length of a serialized layout — the unit the engine's cap is
+ * measured in. `String.length` counts UTF-16 code units, and a view named in
+ * Chinese costs three bytes per character.
+ */
+export function dashboardLayoutByteLength(serialized: string): number {
+	return new TextEncoder().encode(serialized).length;
+}
+
+/** Layout document versions this build can normalize (v1 is migrated). */
+const dashboardLayoutVersions: readonly number[] = [1, 2, 3, 4, 5, 6, DASHBOARD_PREFERENCES_VERSION];
+
+export type DashboardServerLayout =
+	/** The user has never saved a layout on this appliance. */
+	| { status: 'missing' }
+	/** Something is stored, but this build cannot read it — do not overwrite. */
+	| { status: 'unreadable' }
+	| { status: 'layout'; preferences: DashboardPreferences };
+
+/**
+ * Interpret the `dashboard.layout.get` result.
+ *
+ * A document this build cannot normalize is reported as `unreadable` rather
+ * than normalized into defaults: adopting defaults and pushing them back would
+ * silently reset a dashboard that a newer WebUI wrote (e.g. after a rollback).
+ */
+export function dashboardPreferencesFromServer(raw: unknown): DashboardServerLayout {
+	if (!isRecord(raw) || !('layout' in raw)) return { status: 'unreadable' };
+	if (raw.layout === null || raw.layout === undefined) return { status: 'missing' };
+	const layout = raw.layout;
+	if (
+		!isRecord(layout)
+		|| typeof layout.version !== 'number'
+		|| !dashboardLayoutVersions.includes(layout.version)
+	) {
+		return { status: 'unreadable' };
+	}
+	return { status: 'layout', preferences: normalizeDashboardPreferences(layout) };
+}
+
+/** Where the layout is authoritative right now. */
+export type DashboardSyncMode =
+	/** Mount has not attached a transport yet: localStorage only. */
+	| 'pending'
+	/** The appliance holds (or is about to hold) this user's layout. */
+	| 'server'
+	/** Server unreachable or unreadable: localStorage is the source of truth. */
+	| 'local';
+
+export type DashboardSaveState = 'idle' | 'saving' | 'error';
+
 function createDashboardPrefs() {
 	const storage = typeof localStorage !== 'undefined' ? localStorage : null;
 	const initialValue = storage ? initializeDashboardPreferences(storage) : defaultDashboardPreferences();
+	// The stored layout is the first paint: the server copy arrives one round
+	// trip later, so a returning browser never flashes an empty dashboard.
 	let value = $state<DashboardPreferences>(initialValue);
+	let syncMode = $state<DashboardSyncMode>('pending');
+	/** Surfaced in the dashboard header when a save could not be delivered. */
+	let saveState = $state<DashboardSaveState>('idle');
+
+	let transport: DashboardLayoutTransport | null = null;
+	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	let retryTimer: ReturnType<typeof setTimeout> | null = null;
+	let retries = 0;
+	let saveInFlight = false;
+	/** JSON the appliance is known to hold; '' means "nothing saved yet". */
+	let savedJson = '';
+
+	function writeStorage(next: DashboardPreferences) {
+		storage?.setItem(DASHBOARD_PREFERENCES_KEY, JSON.stringify(next));
+	}
+
+	function clearTimers() {
+		if (saveTimer) clearTimeout(saveTimer);
+		if (retryTimer) clearTimeout(retryTimer);
+		saveTimer = null;
+		retryTimer = null;
+	}
+
+	function scheduleServerSave() {
+		if (syncMode !== 'server') return;
+		if (saveTimer) clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			saveTimer = null;
+			void flushServerSave();
+		}, DASHBOARD_SAVE_DEBOUNCE_MS);
+	}
+
+	function scheduleSaveRetry() {
+		if (retryTimer || retries >= DASHBOARD_SAVE_MAX_RETRIES) return;
+		retries += 1;
+		retryTimer = setTimeout(() => {
+			retryTimer = null;
+			void flushServerSave();
+		}, DASHBOARD_SAVE_RETRY_MS);
+	}
+
+	/** Send the current layout now. Debounced timers call this; tests call it
+	 * directly to drain a pending save. */
+	async function flushServerSave(): Promise<void> {
+		if (!transport || syncMode !== 'server' || saveInFlight) return;
+		const attempted = JSON.stringify(value);
+		if (attempted === savedJson) return;
+		if (dashboardLayoutByteLength(attempted) > DASHBOARD_LAYOUT_MAX_BYTES) {
+			// The engine rejects this without storing anything, so do not send
+			// it. The change stays in memory and in localStorage; the header
+			// explains why it is not on the server.
+			saveState = 'error';
+			return;
+		}
+		saveInFlight = true;
+		saveState = 'saving';
+		let delivered = false;
+		try {
+			await transport.save(value);
+			savedJson = attempted;
+			retries = 0;
+			saveState = 'idle';
+			delivered = true;
+		} catch {
+			// Never revert: `value` and its localStorage mirror keep the local
+			// change, and the retry (or the next edit) sends it again.
+			saveState = 'error';
+			scheduleSaveRetry();
+		} finally {
+			saveInFlight = false;
+		}
+		// A change made while the request was in flight still needs a save.
+		if (delivered && JSON.stringify(value) !== savedJson) scheduleServerSave();
+	}
 
 	function set(next: DashboardPreferences) {
 		value = normalizeDashboardPreferences(next);
-		storage?.setItem(DASHBOARD_PREFERENCES_KEY, JSON.stringify(value));
+		// Always mirrored: it is the fallback when the server cannot be read,
+		// and the copy that survives a failed save.
+		writeStorage(value);
+		retries = 0;
+		scheduleServerSave();
+	}
+
+	/** A change exists that the appliance has not been told about yet. */
+	function hasPendingSave(): boolean {
+		return transport !== null
+			&& syncMode === 'server'
+			&& JSON.stringify(value) !== savedJson;
 	}
 
 	return {
 		get value() {
 			return value;
 		},
+		/** 'server' once the appliance is authoritative; 'local' after a failed fetch. */
+		get syncMode() {
+			return syncMode;
+		},
+		get saveState() {
+			return saveState;
+		},
 		set,
+		/**
+		 * Adopt the signed-in user's layout from the appliance. Called once on
+		 * mount, before the dashboard loads data for the visible widgets.
+		 *
+		 * - server has a readable layout → it wins; localStorage becomes a
+		 *   mirror that is written but no longer read (except as the offline
+		 *   fallback on a later load).
+		 * - server has none → the layout this browser already has is adopted
+		 *   and pushed up. That is the migration for every user whose layout
+		 *   lives in localStorage; nothing is reset.
+		 * - fetch fails, or the stored document is unreadable → localStorage
+		 *   stays authoritative and the dashboard keeps working.
+		 */
+		async syncFromServer(next: DashboardLayoutTransport): Promise<void> {
+			// A change the debounce has not sent yet must reach the appliance
+			// before we read the account copy back, or a remount would adopt the
+			// older copy and drop the local edit.
+			if (hasPendingSave()) await flushServerSave();
+			transport = next;
+			let snapshot: unknown;
+			try {
+				snapshot = await next.load();
+			} catch {
+				syncMode = 'local';
+				saveState = 'idle';
+				return;
+			}
+			// Unmounted (or reset) while the request was in flight.
+			if (transport !== next) return;
+			const parsed = dashboardPreferencesFromServer(snapshot);
+			if (parsed.status === 'layout') {
+				value = parsed.preferences;
+				writeStorage(value);
+				savedJson = JSON.stringify(value);
+				syncMode = 'server';
+				saveState = 'idle';
+				return;
+			}
+			if (parsed.status === 'unreadable') {
+				syncMode = 'local';
+				return;
+			}
+			savedJson = '';
+			syncMode = 'server';
+			await flushServerSave();
+		},
+		flush: flushServerSave,
+		/**
+		 * Stop the debounce when the dashboard unmounts, sending anything it
+		 * has not sent yet. Route changes are client-side, so the transport
+		 * stays valid; the next mount replaces it through `syncFromServer`.
+		 */
+		stopServerSync() {
+			clearTimers();
+			if (hasPendingSave()) void flushServerSave();
+		},
 		reset() {
-			set(defaultDashboardPreferences());
+			clearTimers();
+			transport = null;
+			savedJson = '';
+			retries = 0;
+			value = defaultDashboardPreferences();
+			writeStorage(value);
+			syncMode = 'pending';
+			saveState = 'idle';
 		},
 	};
 }

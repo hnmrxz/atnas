@@ -5,6 +5,7 @@
 	import { createIoHistory } from '$lib/history.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
+		dashboardLayoutTransport,
 		dashboardPrefs,
 		dashboardPresetTabVisible,
 		dashboardPresets,
@@ -427,12 +428,28 @@
 			if (vmPollingEnabled()) void loadVmHealth(true);
 		};
 		document.addEventListener('visibilitychange', handleVisibilityChange);
-		void loadVisibleData(true).finally(() => loading = false);
+		// The layout decides which widgets poll, so the account's copy is
+		// applied before the first data load. The grid has already rendered
+		// from the stored local copy, and a failed fetch keeps working from
+		// it, so this costs one round trip and never blocks the dashboard.
+		void (async () => {
+			try {
+				await dashboardPrefs.syncFromServer(
+					dashboardLayoutTransport((method, params) => client.call(method, params)),
+				);
+			} finally {
+				await loadVisibleData(true).finally(() => (loading = false));
+			}
+		})();
 		refreshTimer = setInterval(refreshVisibleData, 15_000);
 		return () => {
 			client.offEvent(handleEvent);
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 			if (refreshTimer) clearInterval(refreshTimer);
+			// Send anything the debounce has not sent yet, then stop the timers:
+			// a change made in the last few hundred milliseconds must not be
+			// dropped just because the operator navigated away.
+			dashboardPrefs.stopServerSync();
 		};
 	});
 
@@ -880,6 +897,10 @@
 				? i18n.t('dashboard.visibleWidgetsOne', { density: i18n.t(`dashboard.density.${density}`) })
 				: i18n.t('dashboard.visibleWidgetsMany', { count: widgets.length, density: i18n.t(`dashboard.density.${density}`) })}</div>
 			{#if editingDashboard}<div class="text-xs text-muted-foreground">{i18n.t('dashboard.editHint')}</div>{/if}
+			<!-- The layout is stored on the appliance, so a failed save means the
+			     change will not follow this operator to another browser. Say so
+			     instead of silently keeping a browser-local copy. -->
+			{#if dashboardPrefs.saveState === 'error'}<div class="text-xs text-muted-foreground" role="status">{i18n.t('dashboard.sync.saveFailed')}</div>{/if}
 		</div>
 		{#if editingDashboard}
 			<div class="flex items-center gap-2">

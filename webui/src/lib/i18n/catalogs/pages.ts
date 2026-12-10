@@ -31,6 +31,10 @@ export const en: Catalog = {
 	'dashboard.customize': 'Customize',
 	'dashboard.views': 'Dashboard views',
 	'dashboard.grid': 'Dashboard widget grid',
+	// The layout is stored per user on the appliance; when that write fails the
+	// change still exists locally, so say exactly that instead of failing
+	// silently or implying the edit was lost.
+	'dashboard.sync.saveFailed': 'Could not save this dashboard to your account. The change is kept in this browser.',
 	'dashboard.getStartedTitle': 'Get started with ATNAS',
 	'dashboard.getStartedBody': 'Create your first filesystem to start storing and sharing data.',
 	'dashboard.getStartedAction': 'Create filesystem',
@@ -603,6 +607,7 @@ export const zhCN: Catalog = {
 	'dashboard.customize': '自定义',
 	'dashboard.views': '总览视图',
 	'dashboard.grid': '总览小组件网格',
+	'dashboard.sync.saveFailed': '无法将此仪表盘保存到账号，更改已保留在此浏览器中。',
 	'dashboard.getStartedTitle': '开始使用 ATNAS',
 	'dashboard.getStartedBody': '创建第一个文件系统，开始存储与共享数据。',
 	'dashboard.getStartedAction': '创建文件系统',

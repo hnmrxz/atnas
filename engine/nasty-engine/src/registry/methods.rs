@@ -54,6 +54,7 @@ use nasty_storage::subvolume::{
     Snapshot, Subvolume, UpdateSubvolumeRequest,
 };
 use nasty_system::alerts::{AlertAcknowledgement, AlertOccurrence, AlertRule, AlertRuleUpdate};
+use nasty_system::dashboard_layout::{DashboardLayoutSnapshot, DashboardLayoutUpdate};
 use nasty_system::dc::{DcPrincipal, DcStatus, DemoteRequest, ProvisionRequest};
 use nasty_system::domain::{DomainPrincipal, DomainStatus, JoinDomainRequest, LeaveDomainRequest};
 use nasty_system::firewall::FirewallStatus;
@@ -486,6 +487,25 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Admin,
                     params: MethodParams::None,
                     result: Some(gen_schema::<nasty_system::webui::ListenerState>(generator)),
+                },
+            ],
+        ),
+        (
+            "Dashboard",
+            vec![
+                Method {
+                    name: "dashboard.layout.get",
+                    desc: "Return the signed-in user's saved dashboard layout, or null when they have never saved one. The layout is private to the caller: it is keyed by the authenticated username, not by a request parameter.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<DashboardLayoutSnapshot>(generator)),
+                },
+                Method {
+                    name: "dashboard.layout.set",
+                    desc: "Persist the signed-in user's dashboard layout (widget visibility, order, density, and named views). Only the caller's own document is written; the opaque layout object is capped at 16 KiB and an oversized one is rejected without storing anything.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<DashboardLayoutUpdate>(generator)),
+                    result: Some(gen_schema::<DashboardLayoutSnapshot>(generator)),
                 },
             ],
         ),

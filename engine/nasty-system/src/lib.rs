@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod dashboard_layout;
 pub mod dc;
 pub mod domain;
 pub mod firewall;

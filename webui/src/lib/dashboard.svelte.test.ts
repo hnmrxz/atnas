@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { i18n } from './i18n/i18n.svelte';
 import {
+	DASHBOARD_LAYOUT_MAX_BYTES,
 	DASHBOARD_PREFERENCES_KEY,
+	DASHBOARD_SAVE_DEBOUNCE_MS,
 	LEGACY_DASHBOARD_PREFERENCES_KEY,
 	LEGACY_DASHBOARD_V2_PREFERENCES_KEY,
 	LEGACY_DASHBOARD_V3_PREFERENCES_KEY,
@@ -9,7 +11,10 @@ import {
 	LEGACY_DASHBOARD_V5_PREFERENCES_KEY,
 	LEGACY_DASHBOARD_V6_PREFERENCES_KEY,
 	createDashboardView,
+	dashboardLayoutByteLength,
+	dashboardLayoutTransport,
 	dashboardPrefs,
+	dashboardPreferencesFromServer,
 	dashboardPresetTabVisible,
 	dashboardViewNameAvailable,
 	dashboardWidgetIds,
@@ -26,6 +31,7 @@ import {
 	loadDashboardPreferences,
 	parseDashboardPreferences,
 	placeDashboardWidget,
+	readStoredDashboardPreferences,
 	renameDashboardView,
 	resolveDashboardDensity,
 	resolveDashboardWidgets,
@@ -34,6 +40,7 @@ import {
 	setDashboardPresetTabVisible,
 	updateActiveDashboardView,
 	updateDashboardWidgetAppearance,
+	type DashboardPreferences,
 	type DashboardWidgetConfig,
 } from './dashboard.svelte';
 
@@ -44,6 +51,12 @@ beforeEach(() => {
 	// below ("Custom") only hold in English. Pin it instead of relying on the
 	// host's navigator language.
 	i18n.set('en');
+});
+
+afterEach(() => {
+	// The sync tests drive the debounce with fake timers; leaving them installed
+	// would silently freeze the next test's timers.
+	vi.useRealTimers();
 });
 
 describe('dashboard preferences', () => {
@@ -484,5 +497,217 @@ describe('dashboard preferences', () => {
 
 		const shorterLayout = layoutDashboardWidgets(placed, { storage: 8, cpu_load: 2, cpu_status: 1 });
 		expect(shorterLayout.storage).toMatchObject({ column: 0, row: 1 });
+	});
+});
+
+describe('dashboard layout persistence', () => {
+	/** Snapshot a layout exactly as it would go over the wire. */
+	function wire(layout: DashboardPreferences): DashboardPreferences {
+		return JSON.parse(JSON.stringify(layout)) as DashboardPreferences;
+	}
+
+	function storedPreset(): string | undefined {
+		const raw = localStorage.getItem(DASHBOARD_PREFERENCES_KEY);
+		return raw ? (JSON.parse(raw) as DashboardPreferences).preset : undefined;
+	}
+
+	test('adopts the account layout and leaves the server copy alone', async () => {
+		const account = { ...defaultDashboardPreferences(), preset: 'storage' as const };
+		const saves: DashboardPreferences[] = [];
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: account, updated_at: 123 }),
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		expect(dashboardPrefs.syncMode).toBe('server');
+		expect(dashboardPrefs.value.preset).toBe('storage');
+		expect(saves).toEqual([]);
+		// localStorage is now a mirror of the account copy, not a stale rival.
+		expect(storedPreset()).toBe('storage');
+	});
+
+	test('migrates the browser-local layout up when the account has none', async () => {
+		// What a returning user looks like: a named view already in localStorage.
+		dashboardPrefs.set(createDashboardView(defaultDashboardPreferences(), 'Desk'));
+		const saves: DashboardPreferences[] = [];
+
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: null, updated_at: null }),
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		expect(saves).toHaveLength(1);
+		expect(saves[0].preset).toBe('custom');
+		expect(getActiveDashboardView(saves[0]).name).toBe('Desk');
+		// Nothing was reset on the way out.
+		expect(getActiveDashboardView(dashboardPrefs.value).name).toBe('Desk');
+		expect(dashboardPrefs.syncMode).toBe('server');
+	});
+
+	test('pushes a later change to the server, debounced to one write', async () => {
+		vi.useFakeTimers();
+		const saves: DashboardPreferences[] = [];
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: defaultDashboardPreferences(), updated_at: 1 }),
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		// Three changes in quick succession, as a drag/reorder gesture produces.
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'storage' });
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'monitoring' });
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'custom' });
+		expect(saves).toHaveLength(0);
+
+		await vi.advanceTimersByTimeAsync(DASHBOARD_SAVE_DEBOUNCE_MS - 1);
+		expect(saves).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(saves).toHaveLength(1);
+		expect(saves[0].preset).toBe('custom');
+	});
+
+	test('keeps working from the browser copy when the fetch fails', async () => {
+		const saves: DashboardPreferences[] = [];
+		await dashboardPrefs.syncFromServer({
+			load: async () => {
+				throw new Error('offline');
+			},
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		expect(dashboardPrefs.syncMode).toBe('local');
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'storage' });
+		expect(dashboardPrefs.value.preset).toBe('storage');
+		expect(storedPreset()).toBe('storage');
+		// No doomed writes while the account copy is unreachable.
+		expect(saves).toEqual([]);
+	});
+
+	test('keeps the local change when the save fails', async () => {
+		vi.useFakeTimers();
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: defaultDashboardPreferences(), updated_at: 1 }),
+			save: async () => {
+				throw new Error('offline');
+			},
+		});
+
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'storage' });
+		await vi.advanceTimersByTimeAsync(DASHBOARD_SAVE_DEBOUNCE_MS);
+
+		expect(dashboardPrefs.saveState).toBe('error');
+		expect(dashboardPrefs.value.preset).toBe('storage');
+		expect(storedPreset()).toBe('storage');
+	});
+
+	test('flushes a pending change when the dashboard unmounts', async () => {
+		vi.useFakeTimers();
+		const saves: DashboardPreferences[] = [];
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: defaultDashboardPreferences(), updated_at: 1 }),
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'storage' });
+		// Unmount before the debounce fires.
+		dashboardPrefs.stopServerSync();
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(saves).toHaveLength(1);
+		expect(saves[0].preset).toBe('storage');
+	});
+
+	test('flushes a pending change before re-reading the account copy', async () => {
+		const saves: DashboardPreferences[] = [];
+		const transport = {
+			load: async () => ({ layout: defaultDashboardPreferences(), updated_at: 1 }),
+			save: async (layout: DashboardPreferences) => {
+				saves.push(wire(layout));
+			},
+		};
+		await dashboardPrefs.syncFromServer(transport);
+
+		// A change the debounce has not sent yet, followed immediately by a
+		// remount (route away and back) that re-reads the account copy.
+		dashboardPrefs.set({ ...dashboardPrefs.value, preset: 'storage' });
+		await dashboardPrefs.syncFromServer(transport);
+
+		// The edit reached the appliance before the read, so the server copy is
+		// never behind the one we had locally.
+		expect(saves).toHaveLength(1);
+		expect(saves[0].preset).toBe('storage');
+	});
+
+	test('does not send a layout the engine would reject', async () => {
+		vi.useFakeTimers();
+		const saves: DashboardPreferences[] = [];
+		await dashboardPrefs.syncFromServer({
+			load: async () => ({ layout: defaultDashboardPreferences(), updated_at: 1 }),
+			save: async (layout) => {
+				saves.push(wire(layout));
+			},
+		});
+
+		let bulky = defaultDashboardPreferences();
+		for (let index = 0; index < 40; index += 1) bulky = createDashboardView(bulky, `Desk ${index}`);
+		expect(dashboardLayoutByteLength(JSON.stringify(bulky))).toBeGreaterThan(DASHBOARD_LAYOUT_MAX_BYTES);
+
+		dashboardPrefs.set(bulky);
+		await vi.advanceTimersByTimeAsync(DASHBOARD_SAVE_DEBOUNCE_MS);
+
+		expect(saves).toEqual([]);
+		expect(dashboardPrefs.saveState).toBe('error');
+		// The views the operator built are still there locally.
+		expect(dashboardPrefs.value.customViews.length).toBeGreaterThan(1);
+	});
+
+	test('a realistic multi-view layout fits well inside the engine cap', () => {
+		let layout = defaultDashboardPreferences();
+		for (let index = 0; index < 4; index += 1) layout = createDashboardView(layout, `Desk ${index}`);
+		expect(dashboardLayoutByteLength(JSON.stringify(layout))).toBeLessThan(DASHBOARD_LAYOUT_MAX_BYTES);
+	});
+
+	test('only adopts layout documents this build understands', () => {
+		expect(dashboardPreferencesFromServer({ layout: null, updated_at: null })).toEqual({ status: 'missing' });
+		expect(dashboardPreferencesFromServer({ layout: { version: 99 }, updated_at: 1 })).toEqual({ status: 'unreadable' });
+		// A response we do not recognise must never be read as "no server copy":
+		// that would push local state over a document we did not understand.
+		expect(dashboardPreferencesFromServer({})).toEqual({ status: 'unreadable' });
+		expect(dashboardPreferencesFromServer(null)).toEqual({ status: 'unreadable' });
+
+		const parsed = dashboardPreferencesFromServer({ layout: { version: 7, preset: 'storage' }, updated_at: 1 });
+		expect(parsed.status).toBe('layout');
+		if (parsed.status === 'layout') expect(parsed.preferences.preset).toBe('storage');
+	});
+
+	test('the transport calls the documented method pair', async () => {
+		const calls: { method: string; params?: unknown }[] = [];
+		const transport = dashboardLayoutTransport(async (method, params) => {
+			calls.push({ method, params });
+			return { layout: null, updated_at: null };
+		});
+
+		await transport.load();
+		await transport.save(defaultDashboardPreferences());
+
+		expect(calls[0]).toEqual({ method: 'dashboard.layout.get', params: undefined });
+		expect(calls[1].method).toBe('dashboard.layout.set');
+		expect((calls[1].params as { layout: DashboardPreferences }).layout.preset).toBe('overview');
+	});
+
+	test('reports whether this browser ever stored a layout', () => {
+		localStorage.clear();
+		expect(readStoredDashboardPreferences(localStorage)).toBeNull();
+		localStorage.setItem(LEGACY_DASHBOARD_PREFERENCES_KEY, JSON.stringify({ version: 1, widgets: [] }));
+		expect(readStoredDashboardPreferences(localStorage)).not.toBeNull();
 	});
 });
