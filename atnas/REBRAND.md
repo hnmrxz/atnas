@@ -37,7 +37,7 @@
 | 项 | 状态 |
 |---|---|
 | 安装器 ref | ✅ 已改为 `github:hnmrxz/atnas/<ref>#installer`；wrapper 模板渲染出的 `nasty.url` 也指向 ATNAS |
-| release 链接与 ISO 名 | ✅ `INSTALL.md` 指向 ATNAS releases，ISO 名 `atnas-*.iso` |
+| release 链接与 ISO 名 | ✅ `INSTALL.md` 指向 ATNAS releases；ISO 名由 `nixos/iso.nix:99` 的 `image.baseName` 决定，原先仍是 `"nasty"`（产出 `nasty-*.iso`），已改为 `"atnas"` |
 | **二进制缓存** | ❌ 仍是 `nasty.cachix.org`。需要先建 ATNAS 自己的 cache 并配好签名密钥——这属构建基础设施，当前环境无法完成 |
 | 验收（未达成） | 全新安装后 `/var/lib/nasty/version` 与 ATNAS commit 一致；`nix build` 命中 ATNAS cache |
 
@@ -86,7 +86,16 @@
 
 **影响**：改名会与上游同名 crate 产生 fork 冲突，且 `nixpkgs` 的 `cargoHash`/`npmDepsHash` 需重算（本机无 nix，暂不可完成）。
 
-**建议**：**暂不改名**。crate 名是内部实现细节，用户不可见；改名的收益远低于风险。把它标为"有意保留"。
+**建议**：**暂不改名**，但**理由需要更正**。
+
+原先写的理由是"改名要重算 `cargoHash`"——**这是错的**。`flake.nix:113` 用的是 `cargoLock.lockFile = ./engine/Cargo.lock` 配合 `importCargoLock`，注释明确写着 "no pre-computed vendor hash needed"，全仓没有 `cargoHash`。
+
+正确理由：
+- crate 名是内部实现细节，用户不可见，收益为 0
+- 改 crate 名会连带改二进制名，而 `RUST_LOG` 的 target 是 crate 名（`settings` 页的日志级别预设正是 `nasty_engine=info,...`）——改错会让日志静默丢失
+- 改二进制名还会牵连 systemd unit、`/nix/store` 路径与 update 事务脚本
+
+**证据方式**：`grep -rn cargoHash flake.nix` 无输出；`flake.nix:182` 注释即上述原文。
 
 ### B6 · nftables 表名 ❌
 
@@ -101,6 +110,14 @@
 WebUI 现在引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`（`+layout.svelte:21-22`）。上游的 `nasty.svg` / `nasty-white.svg` 不再被引用。
 
 **证据**：`atnas/scripts/capture-screenshot.ps1` 实拍登录页 → `images/atnas-login.png`（此前的登录页是 NASty 的牙齿 logo + "Storage with attitude."）。
+
+**补充更正（第二轮核查）**：上一版把 B7 标为"已解决"是**不准确的**。当时仍有两处遗漏：
+- `routes/share/[token]/+page.svelte` 依旧 import `nasty.svg` / `nasty-white.svg`（这是唯一未登录用户能看到的页面），另有 `alt="NASty"` 与页脚 "Powered by NASty"
+- `nixos/iso.nix:25` 与 `nixos/modules/nasty.nix:161` 用 `nasty-white.svg` 渲染 ISO 启动横幅和菜单缩略图——**Nix 层也在用这个资源**
+
+均已改为 ATNAS 资源。旧的 `nasty.svg` / `nasty-white.svg` 文件本身仍留在 `webui/src/lib/assets/`，但已无任何引用（可删除）。
+
+**教训**：`webui/src/routes/share/[token]` 这个目录名带方括号，PowerShell 的 `-Include`/`-Path` 会把它当通配符而**静默跳过**，用 `-Path` 扫描会漏。必须用 `-LiteralPath` 或 FileInfo 的 `.FullName`。
 
 ### B8 · 品牌字符串与外部链接 🟡（部分解决）
 

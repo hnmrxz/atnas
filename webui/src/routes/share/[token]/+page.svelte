@@ -18,9 +18,9 @@
 		type PublicShareMeta,
 		type PublicShareRoot
 	} from '$lib/public-share';
-	import logoLight from '$lib/assets/nasty.svg';
+	import logoLight from '$lib/assets/atnas.svg';
 	import MediaPreview from '$lib/components/MediaPreview.svelte';
-	import logoDark from '$lib/assets/nasty-white.svg';
+	import logoDark from '$lib/assets/atnas-white.svg';
 	import { ArrowLeft, ChevronRight, Download, File, FolderOpen, Home, Lock } from '@lucide/svelte';
 
 	const token = $derived(page.params.token ?? '');
@@ -249,12 +249,12 @@
 </script>
 
 <svelte:head>
-	<title>Shared files - NASty</title>
+	<title>Shared files - ATNAS</title>
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-background p-3 sm:p-6">
 	<div class="w-full {directVideo && preview && !needsUnlock ? 'max-w-5xl' : 'max-w-3xl'} rounded-xl border border-border bg-card p-4 shadow-sm sm:p-8">
-		<img src={theme.isDark ? logoDark : logoLight} alt="NASty" class="mx-auto mb-6 h-16" />
+		<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="mx-auto mb-6 h-16" />
 
 		{#if loading}
 			<p class="text-center text-sm text-muted-foreground">Loading...</p>
@@ -455,6 +455,6 @@
 			{/if}
 		{/if}
 
-		<p class="mt-8 text-center text-xs text-muted-foreground">Powered by NASty</p>
+		<p class="mt-8 text-center text-xs text-muted-foreground">Powered by ATNAS</p>
 	</div>
 </div>

@@ -22,7 +22,7 @@ let
     # rsvg-convert outputs raw RGBA; re-encode as 16-bit RGBA (PNG64:) so GRUB
     # gets the full quality gradient/anti-aliasing instead of a lossy 8-bit palette.
     rsvg-convert -w 320 -h 320 \
-      ${../webui/src/lib/assets/nasty-white.svg} \
+      ${../webui/src/lib/assets/atnas-white.svg} \
       -o /tmp/nasty-logo-raw.png
     magick /tmp/nasty-logo-raw.png -type TrueColorAlpha -depth 16 PNG64:$out/logo.png
 
@@ -96,7 +96,7 @@ in
   environment.etc."nasty-system-flake-template".source = ./system-flake/flake.nix.template;
 
   # ── Branding ──────────────────────────────────────────────
-  image.baseName = lib.mkForce "nasty";
+  image.baseName = lib.mkForce "atnas";
   isoImage.volumeID = "NASTY_INSTALLER";
   # `distroName` already supplies the "NASty " prefix and
   # `system.nixos.label` below supplies the version, so this suffix
