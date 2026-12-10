@@ -44,6 +44,17 @@ export const en: Catalog = {
 	'nav.portal': 'Files Portal',
 
 	// ── common actions ──
+	// ── persistent shell banners (shown on every page) ──
+	'banner.sshPasswordAuth': 'SSH password authentication is enabled — disable it for better security.',
+	'banner.configureSsh': 'Configure SSH',
+	'banner.noRecoveryBackup':
+		'No successful system recovery backup covers ATNAS state, system configuration, TLS identity, and the host credential key.',
+	'banner.createRecoveryBackup': 'Create Recovery Backup',
+	'banner.dismiss': 'dismiss',
+	'banner.healthy': 'Healthy',
+	'banner.activity': 'Activity',
+	'banner.critical': 'Critical',
+
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
 	'common.create': 'Create',
@@ -124,6 +135,17 @@ export const zhCN: Catalog = {
 	'nav.portal': '文件门户',
 
 	// ── common actions ──
+	// ── persistent shell banners (shown on every page) ──
+	'banner.sshPasswordAuth': 'SSH 密码认证已启用 —— 建议关闭以提升安全性。',
+	'banner.configureSsh': '配置 SSH',
+	'banner.noRecoveryBackup':
+		'尚无成功的系统恢复备份覆盖 ATNAS 状态、系统配置、TLS 身份与主机凭据密钥。',
+	'banner.createRecoveryBackup': '创建恢复备份',
+	'banner.dismiss': '忽略',
+	'banner.healthy': '健康',
+	'banner.activity': '活动',
+	'banner.critical': '严重',
+
 	'common.save': '保存',
 	'common.cancel': '取消',
 	'common.create': '创建',

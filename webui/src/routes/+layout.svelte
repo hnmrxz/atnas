@@ -1238,7 +1238,7 @@
 						<input
 							type="text"
 							bind:value={sidebarSearch}
-							placeholder="Search..."
+							placeholder={i18n.t('common.search')}
 							class="w-full rounded-md border border-border bg-transparent pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-ring"
 						/>
 					</div>
@@ -1614,16 +1614,16 @@
 				{/if}
 				{#if sshPasswordAuth}
 					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<span class="flex-1">SSH password authentication is enabled — disable it for better security.</span>
-						<Button size="sm" onclick={() => goto('/services?configure=ssh')}>Configure SSH</Button>
-						<button onclick={dismissSshPasswordAuth} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">dismiss</button>
+						<span class="flex-1">{i18n.t('banner.sshPasswordAuth')}</span>
+						<Button size="sm" onclick={() => goto('/services?configure=ssh')}>{i18n.t('banner.configureSsh')}</Button>
+						<button onclick={dismissSshPasswordAuth} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">{i18n.t('banner.dismiss')}</button>
 					</div>
 				{/if}
 				{#if configBackupMissing}
 					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<span class="flex-1">No successful system recovery backup covers ATNAS state, system configuration, TLS identity, and the host credential key.</span>
-						<Button size="sm" onclick={() => goto('/backups?create=config')}>Create Recovery Backup</Button>
-						<button onclick={dismissConfigBackup} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">dismiss</button>
+						<span class="flex-1">{i18n.t('banner.noRecoveryBackup')}</span>
+						<Button size="sm" onclick={() => goto('/backups?create=config')}>{i18n.t('banner.createRecoveryBackup')}</Button>
+						<button onclick={dismissConfigBackup} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">{i18n.t('banner.dismiss')}</button>
 					</div>
 				{/if}
 				{#if bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed}
