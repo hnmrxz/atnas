@@ -45,6 +45,14 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **首次部署到真实设备并实拍截图** ✅
+  - `192.168.118.128`（2 vCPU / 3.8 GB VM）从上游 NASty v0.1.2 切换到本仓库代码
+  - 实测：`x-nasty-access` **353/353**（部署前 **0/349**）、`root_equivalent` 40、登录页 ATNAS 品牌、管理员登录保持、旧 generation 可回滚
+  - 因为目标机编不动（dry-build 需 273 个 derivation），改为 **WSL 构建整机闭包 + `nix copy` + `nixos-rebuild switch`**
+  - 关键：把目标机 wrapper 的 nixpkgs 钉回上游 `718f670e`，否则内核/systemd 全部重编且缓存全失效
+  - 新增 `atnas/DEPLOYMENT.md`（完整可复现流程 + 回滚 + 5 条坑）
+  - `images/` 换成 7 张**实机截图**，README 明确标注来源
+- **T2 集成门禁首次实测**：7 项中 4 项通过；3 项被 `nasty.nix:2473` 的 Caddy hash 卡住 → issue #14
 - **R2 完成：`x-nasty-access` 让访问级别机器可读（高）** ✅
   - `registry::ROOT_EQUIVALENT_METHODS`（40 条）+ `endpoint_access_for()`，由 `openapi.rs` 输出为 `x-nasty-access`
   - 只发布二值 `root_equivalent` / `role_based`，不发布六值——避免暗示 UI 能兑现未一致执行的区分
