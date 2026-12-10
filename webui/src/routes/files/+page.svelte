@@ -4,16 +4,18 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
+	import FilesGrid from '$lib/components/FilesGrid.svelte';
 	import { getClient } from '$lib/client';
 	import { normalizeShareDownloadLimit } from '$lib/public-share';
 	import { withToast, error as toastError, success as toastSuccess } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { uiPrefs } from '$lib/uiPrefs.svelte';
 	import MediaPreview from '$lib/components/MediaPreview.svelte';
 	import {
 		ENTRY_DRAG_TYPE,
@@ -26,42 +28,40 @@
 		type UploadState
 	} from '$lib/files-dnd';
 	import { filesBarState, type FilesBarActionId } from '$lib/files-mobile-actions';
-
-	interface FileEntry {
-		name: string;
-		is_dir: boolean;
-		size: number;
-		modified: number;
-	}
+	import {
+		FILES_COMPACT_QUERY,
+		breadcrumbPlan,
+		fileCategory,
+		filesToolbarVisibility,
+		formatSize,
+		type FileEntry
+	} from '$lib/files-view';
 
 	let currentPath = $state('');
 	let entries: FileEntry[] = $state([]);
 	let loading = $state(true);
 	let showHidden = $state(false);
 
+	// Below `lg` the bottom action bar is on screen, so the toolbar drops the
+	// actions it duplicates. Read the media query synchronously (this app is
+	// SPA-only: `ssr = false`), so the first render after navigation already
+	// has the right toolbar, then keep it in sync on resize/rotation.
+	let compact = $state(
+		typeof window !== 'undefined' && window.matchMedia(FILES_COMPACT_QUERY).matches
+	);
+
+	onMount(() => {
+		const media = window.matchMedia(FILES_COMPACT_QUERY);
+		const onChange = (event: MediaQueryListEvent) => {
+			compact = event.matches;
+		};
+		compact = media.matches;
+		media.addEventListener('change', onChange);
+		return () => media.removeEventListener('change', onChange);
+	});
+
 	// Preview state
 	let previewFile: FileEntry | null = $state(null);
-
-	const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'avif', 'ico']);
-	const VIDEO_EXT = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mkv', 'avi', 'mov']);
-	const AUDIO_EXT = new Set(['mp3', 'ogg', 'oga', 'wav', 'flac', 'aac', 'm4a', 'wma', 'opus']);
-	const TEXT_EXT = new Set(['txt', 'log', 'md', 'csv', 'conf', 'cfg', 'ini', 'yml', 'yaml', 'toml', 'json', 'xml', 'html', 'htm', 'css', 'js', 'ts', 'rs', 'py', 'sh', 'bash', 'nix', 'c', 'h', 'cpp', 'go', 'java', 'rb', 'php', 'sql', 'dockerfile']);
-	const PDF_EXT = new Set(['pdf']);
-
-	function fileExt(name: string): string {
-		const dot = name.lastIndexOf('.');
-		return dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
-	}
-
-	function fileCategory(name: string): 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other' {
-		const ext = fileExt(name);
-		if (IMAGE_EXT.has(ext)) return 'image';
-		if (VIDEO_EXT.has(ext)) return 'video';
-		if (AUDIO_EXT.has(ext)) return 'audio';
-		if (PDF_EXT.has(ext)) return 'pdf';
-		if (TEXT_EXT.has(ext)) return 'text';
-		return 'other';
-	}
 
 	function isPreviewable(entry: FileEntry): boolean {
 		return !entry.is_dir && fileCategory(entry.name) !== 'other';
@@ -614,14 +614,6 @@
 		browse(parts.join('/'));
 	}
 
-	function formatSize(bytes: number): string {
-		if (bytes === 0) return '—';
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-		if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-		return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
-	}
-
 	function formatDate(epoch: number): string {
 		if (!epoch) return '—';
 		return new Date(epoch * 1000).toLocaleString();
@@ -664,6 +656,17 @@
 	// Rows are draggable only where Move is offered (the same guards the Move
 	// button uses: snapshots and external drives are read-only).
 	const canMoveEntries = $derived(!isRoot && !inExternal && !inSnapshot);
+
+	// Toolbar contents and breadcrumb depth for the current viewport. Both
+	// rules live in $lib/files-view so they are unit tested without a DOM; the
+	// template only renders what they decide. Below `lg` the toolbar keeps
+	// navigation (breadcrumbs, Up) because the bottom action bar now carries
+	// the duplicate create/upload actions — the duplicated set is what was
+	// clipped at 375px (UI-BENCHMARK).
+	const toolbar = $derived(
+		filesToolbarVisibility({ compact, isRoot, inExternal, hasParent: currentPath !== '' })
+	);
+	const breadcrumbNav = $derived(breadcrumbPlan(breadcrumbs, compact));
 
 	// Mobile bottom action bar (UI-BENCHMARK #2, the remaining half). Below `lg`
 	// the primary actions sit at the top of a long listing, which a phone thumb
@@ -1118,40 +1121,87 @@
      the bar's own height are literally the same number. Both rules are scoped
      to widths below `lg`, so the desktop page renders as before. -->
 <div class="files-mobile-shell" class:files-mobile-shell-raised={mobileBar.visible}>
-<!-- Toolbar -->
-<div class="mb-4 flex items-center justify-between gap-4">
-	<div class="flex items-center gap-1 text-sm font-mono">
-		<button class="text-muted-foreground hover:text-foreground transition-colors" onclick={() => browse('')}>
+<!-- Toolbar. Below `lg` it keeps navigation only (breadcrumbs, Up): the bottom
+     action bar already carries Upload / New Folder there, and rendering both
+     copies is what pushed "New Folder" past the right edge at 375px
+     (UI-BENCHMARK "375px 下仍未解决的细节"). From `lg` up every action renders
+     exactly as before. -->
+<div class="mb-4 flex items-center justify-between gap-2 sm:gap-4">
+	<nav
+		class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm font-mono"
+		aria-label={i18n.t('files.breadcrumbs')}>
+		<button class="shrink-0 text-muted-foreground hover:text-foreground transition-colors" onclick={() => browse('')}>
 			/fs
 		</button>
-		{#each breadcrumbs as crumb}
-			<span class="text-muted-foreground/50">/</span>
-			<button class="text-muted-foreground hover:text-foreground transition-colors" onclick={() => browse(crumb.path)}>
+		{#if breadcrumbNav.collapsedCount > 0}
+			<!-- Truncation, not scrolling: the hidden ancestors are one Up press
+			     away, and the current directory always stays visible. -->
+			<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+			<span class="shrink-0 text-muted-foreground" aria-hidden="true">…</span>
+			<span class="sr-only">{i18n.t('files.breadcrumbsHidden', { count: breadcrumbNav.collapsedCount })}</span>
+		{/if}
+		{#each breadcrumbNav.visible as crumb}
+			<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+			<button
+				class="min-w-0 truncate text-muted-foreground hover:text-foreground transition-colors"
+				title={crumb.label}
+				onclick={() => browse(crumb.path)}>
 				{crumb.label}
 			</button>
 		{/each}
-	</div>
-	<div class="flex items-center gap-2">
-		{#if currentPath}
+	</nav>
+	<div class="flex shrink-0 items-center gap-2">
+		<!-- List / grid toggle. `aria-pressed` makes each button a real toggle
+		     control in the accessibility tree; the text label is dropped on the
+		     narrowest screens to keep the row from overflowing, but the
+		     aria-label always names the target view. -->
+		<div
+			class="flex items-center rounded-md border border-border bg-card p-0.5"
+			role="group"
+			aria-label={i18n.t('files.view.label')}>
+			<Button
+				variant={uiPrefs.filesViewMode === 'list' ? 'secondary' : 'ghost'}
+				size="sm"
+				class="gap-1 px-1.5"
+				aria-pressed={uiPrefs.filesViewMode === 'list'}
+				aria-label={i18n.t('files.view.listAria')}
+				onclick={() => uiPrefs.setFilesViewMode('list')}>
+				<ListIcon class="size-3.5" />
+				<span class="hidden sm:inline">{i18n.t('files.view.list')}</span>
+			</Button>
+			<Button
+				variant={uiPrefs.filesViewMode === 'grid' ? 'secondary' : 'ghost'}
+				size="sm"
+				class="gap-1 px-1.5"
+				aria-pressed={uiPrefs.filesViewMode === 'grid'}
+				aria-label={i18n.t('files.view.gridAria')}
+				onclick={() => uiPrefs.setFilesViewMode('grid')}>
+				<LayoutGrid class="size-3.5" />
+				<span class="hidden sm:inline">{i18n.t('files.view.grid')}</span>
+			</Button>
+		</div>
+		{#if toolbar.up}
 			<Button variant="outline" size="sm" onclick={goUp}>
 				<ArrowUp size={14} class="mr-1" /> {i18n.t('files.up')}
 			</Button>
 		{/if}
-		{#if !isRoot && !inExternal}
+		{#if toolbar.upload}
 			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
 				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
 			</Button>
-			<span class="hidden text-xs text-muted-foreground md:inline">{i18n.t('files.drop.hint')}</span>
+			<span class="hidden text-xs text-muted-foreground lg:inline">{i18n.t('files.drop.hint')}</span>
 		{/if}
-		{#if !isRoot && !inExternal}
+		{#if toolbar.newFolder}
 			<Button variant="outline" size="sm" onclick={() => { showMkdir = true; newDirName = ''; }}>
 				<FolderPlus size={14} class="mr-1" /> {i18n.t('files.newFolder')}
 			</Button>
 		{/if}
-		<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-			<input type="checkbox" bind:checked={showHidden} class="h-3.5 w-3.5" />
-			{i18n.t('files.showHidden')}
-		</label>
+		{#if toolbar.showHidden}
+			<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+				<input type="checkbox" bind:checked={showHidden} class="h-3.5 w-3.5" />
+				{i18n.t('files.showHidden')}
+			</label>
+		{/if}
 	</div>
 </div>
 
@@ -1382,7 +1432,7 @@
 				<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
 			{/if}
 		</div>
-	{:else}
+	{:else if uiPrefs.filesViewMode === 'list'}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
@@ -1537,6 +1587,27 @@
 			{/each}
 		</tbody>
 	</table>
+	{:else}
+		<!-- Grid view (UI-BENCHMARK #7). Keyed on the directory so the grid's
+		     failed-thumbnail fallback set starts clean on navigation. -->
+		{#key currentPath}
+			<FilesGrid
+				entries={visibleEntries}
+				selected={selected}
+				selectable={!isRoot}
+				allSelected={selected.size > 0 && selected.size === visibleEntries.length}
+				onToggleSelectAll={toggleSelectAll}
+				canMove={canMoveEntries}
+				folderDropTarget={folderDropTarget}
+				contentUrl={contentUrl}
+				onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
+				onToggleSelected={toggleSelected}
+				onDragStart={onRowDragStart}
+				onDragEnd={resetDragState}
+				onDragOver={onRowDragOver}
+				onDragLeave={onRowDragLeave}
+				onDrop={onRowDrop} />
+		{/key}
 	{/if}
 </div>
 

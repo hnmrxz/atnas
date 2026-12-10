@@ -117,31 +117,6 @@ const KNOWN_ROLE_MISMATCHES: &[(&str, &str)] = &[
          container logs (drop the arm gate) or this must be Admin. Needs a decision.",
     ),
     (
-        "share.smb.create",
-        "declared Operator but the arm is root-equivalent: the registry understates \
-         the effective requirement.",
-    ),
-    (
-        "share.smb.update",
-        "declared Operator but the arm is root-equivalent.",
-    ),
-    (
-        "share.iscsi.create",
-        "declared Operator but the arm is root-equivalent.",
-    ),
-    (
-        "share.iscsi.add_lun",
-        "declared Operator but the arm is root-equivalent.",
-    ),
-    (
-        "share.nvmeof.create",
-        "declared Operator but the arm is root-equivalent.",
-    ),
-    (
-        "share.nvmeof.add_namespace",
-        "declared Operator but the arm is root-equivalent.",
-    ),
-    (
         "system.ssh.status",
         "declared Any because it is a pure read (`is_read_only` is correct: it must \
          not be audited or broadcast as a mutation), yet its payload is host \
@@ -195,16 +170,38 @@ fn the_declared_root_equivalent_list_matches_the_dispatch_sites() {
 }
 
 #[test]
-fn endpoint_access_is_root_equivalent_exactly_for_the_declared_set() {
-    for name in crate::registry::ROOT_EQUIVALENT_METHODS {
+fn endpoint_access_reports_the_right_level_for_every_declared_method() {
+    // Three levels, and each one must be exactly right:
+    //  - a conditional gate is NOT plain root_equivalent, because an Operator
+    //    creating an ordinary share passes through it
+    //  - an unconditional gate is root_equivalent
+    //  - anything else is role_based
+    for name in crate::registry::CONDITIONALLY_ROOT_EQUIVALENT_METHODS {
         assert_eq!(
             crate::registry::endpoint_access_for(name),
-            "root_equivalent",
+            "conditionally_root_equivalent",
+            "{name}"
+        );
+    }
+    for name in crate::registry::ROOT_EQUIVALENT_METHODS {
+        let expected = if crate::registry::CONDITIONALLY_ROOT_EQUIVALENT_METHODS.contains(name) {
+            "conditionally_root_equivalent"
+        } else {
+            "root_equivalent"
+        };
+        assert_eq!(
+            crate::registry::endpoint_access_for(name),
+            expected,
             "{name}"
         );
     }
     assert_eq!(
         crate::registry::endpoint_access_for("fs.usage"),
+        "role_based"
+    );
+    // A method that is not in either list must never be advertised as narrowed.
+    assert_eq!(
+        crate::registry::endpoint_access_for("auth.me"),
         "role_based"
     );
 }
@@ -230,6 +227,15 @@ fn every_root_equivalent_guard_is_declared_admin_in_the_registry() {
                 None => problems.push(format!(
                     "{file}: arm narrows {name} to root-equivalent, but the registry does not declare it"
                 )),
+                // A conditional gate does not require Admin: an Operator creating an
+                // ordinary share passes straight through it, and only the dangerous
+                // payload variant is narrowed. Treating these as role mismatches was
+                // the false premise behind the entries removed from the list above.
+                Some(_) if crate::registry::CONDITIONALLY_ROOT_EQUIVALENT_METHODS
+                    .contains(&name.as_str()) =>
+                {
+                    continue;
+                }
                 Some(role) if role != "Admin" => {
                     if known.contains(name.as_str()) {
                         matched_known.insert(name);
@@ -344,5 +350,30 @@ fn the_filesystem_root_equivalent_table_agrees_with_the_registry() {
         bad.is_empty(),
         "matcher table disagrees with the registry:\n  {}",
         bad.join("\n  ")
+    );
+}
+
+/// The conditional set is a refinement of the gated set, not a parallel universe.
+///
+/// A typo, or an entry for a method whose arm has no gate at all, would publish
+/// `conditionally_root_equivalent` for something that is plain `role_based` - which
+/// is exactly the kind of quiet overclaim this module exists to prevent.
+#[test]
+fn every_conditionally_root_equivalent_method_is_also_gated() {
+    let gated: BTreeSet<&str> = crate::registry::ROOT_EQUIVALENT_METHODS
+        .iter()
+        .copied()
+        .collect();
+    let stray: Vec<&&str> = crate::registry::CONDITIONALLY_ROOT_EQUIVALENT_METHODS
+        .iter()
+        .filter(|m| !gated.contains(**m))
+        .collect();
+    assert!(
+        stray.is_empty(),
+        "these methods are published as conditionally_root_equivalent but no arm gates them: {stray:?}"
+    );
+    assert!(
+        !crate::registry::CONDITIONALLY_ROOT_EQUIVALENT_METHODS.is_empty(),
+        "the conditional list is empty - if that is genuinely true, delete this test"
     );
 }

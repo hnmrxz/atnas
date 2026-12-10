@@ -135,6 +135,14 @@ pub(crate) fn ad_hoc_two(
 /// of arms that call `require_root_equivalent*` plus the `router/fs.rs` matcher
 /// table. Adding a gate without adding the name here fails the build, and so
 /// does listing a name with no gate.
+/// Methods whose arm calls `require_root_equivalent` - UNCONDITIONALLY OR NOT.
+///
+/// This is the set a source scan can derive, and it is what keeps the list honest:
+/// `the_declared_root_equivalent_list_matches_the_dispatch_sites` asserts it equals
+/// the arms actually found, in both directions. Some of these gates are conditional
+/// on a dangerous payload (see [`CONDITIONALLY_ROOT_EQUIVALENT_METHODS`]); that list
+/// must be a subset of this one, and it refines the published label rather than
+/// contradicting this list.
 pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "apps.appdata.relocate",
     "apps.compose.get",
@@ -178,14 +186,46 @@ pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "system.watchdog.config.update",
 ];
 
+/// Methods whose root-equivalent gate is CONDITIONAL, not unconditional.
+///
+/// The arms for these methods call `require_root_equivalent` only when the payload
+/// asks for something genuinely root-level:
+///
+/// | method | gate fires only when |
+/// |---|---|
+/// | `share.smb.create` / `.update` | raw Samba parameters are supplied (`smb_extra_params_require_admin`), which can express `root preexec` |
+/// | `share.iscsi.create` / `.add_lun` | the LUN points at a raw block device the session does not own, or an unmanaged `fileio` path |
+/// | `share.nvmeof.create` / `.add_namespace` | the namespace points at a raw block source the session does not own |
+///
+/// Publishing these as plain `root_equivalent` was inaccurate in a way that mattered:
+/// it claimed creating an ordinary share needed an unscoped admin session, when an
+/// Operator creates one every day. The gate protects the dangerous variant, not the
+/// operation. Listed separately so a consumer can tell "always needs unscoped" from
+/// "needs unscoped only if you pass X".
+pub(crate) const CONDITIONALLY_ROOT_EQUIVALENT_METHODS: &[&str] = &[
+    "share.iscsi.add_lun",
+    "share.iscsi.create",
+    "share.nvmeof.add_namespace",
+    "share.nvmeof.create",
+    "share.smb.create",
+    "share.smb.update",
+];
+
 /// The `EndpointAccess` label published as `x-nasty-access`.
 ///
-/// Only the two-level split a consumer can act on is published: `root_equivalent`
-/// (role plus an unscoped session) versus `role_based`. Publishing all six
-/// `EndpointAccess` variants would imply the UI can honour them, when only this
-/// distinction is enforced consistently across every router arm today.
+/// Three levels, each of which a consumer can act on:
+/// - `root_equivalent` - every invocation needs role plus an unscoped session
+/// - `conditionally_root_equivalent` - role is enough for an ordinary payload; the
+///   unscoped session is only demanded for the dangerous variant (see the table on
+///   [`CONDITIONALLY_ROOT_EQUIVALENT_METHODS`])
+/// - `role_based` - no unscoped requirement at all
+///
+/// Publishing all six `EndpointAccess` variants would still overclaim: only these
+/// three distinctions are enforced consistently across every router arm today.
 pub(crate) fn endpoint_access_for(method: &str) -> &'static str {
-    if ROOT_EQUIVALENT_METHODS.contains(&method) {
+    if CONDITIONALLY_ROOT_EQUIVALENT_METHODS.contains(&method) {
+        "conditionally_root_equivalent"
+    } else if ROOT_EQUIVALENT_METHODS.contains(&method) {
         "root_equivalent"
     } else {
         "role_based"

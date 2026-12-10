@@ -1159,10 +1159,22 @@
 	{#if loading}
 		<p class="text-muted-foreground">{i18n.t('backups.loading')}</p>
 	{:else if profiles.length === 0 && !showCreate}
-		<div class="flex flex-col items-center justify-center py-12 text-center">
-			<p class="text-muted-foreground">{i18n.t('backups.empty')}</p>
-			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('backups.emptyHelp')}</p>
-		</div>
+		<!-- First-run empty state: what a backup profile is, why it matters, and
+		     the primary action. The toolbar button above stays for repeat use. -->
+		<Card>
+			<CardContent class="py-8">
+				<div class="mx-auto max-w-2xl text-center">
+					<h2 class="text-base font-semibold">{i18n.t('onboarding.empty.backups.title')}</h2>
+					<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.backups.body')}</p>
+					<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.backups.hint')}</p>
+					{#if canOperateBackups}
+						<Button class="mt-4" onclick={() => { showCreate = true; loadSourceData(); }}>
+							{i18n.t('onboarding.empty.backups.action')}
+						</Button>
+					{/if}
+				</div>
+			</CardContent>
+		</Card>
 	{:else}
 		<div class="space-y-3">
 			{#each profiles as profile}

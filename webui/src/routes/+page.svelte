@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
 	import { withToast } from '$lib/toast.svelte';
 	import { createIoHistory } from '$lib/history.svelte';
@@ -55,6 +54,7 @@
 		type ManagedContainerHealthSummary,
 		type ServiceHealthSummary,
 	} from '$lib/dashboard-health';
+	import { readFirstRunDismissed, writeFirstRunDismissed } from '$lib/first-run';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import AlertsWidget from '$lib/components/dashboard/alerts-widget.svelte';
@@ -62,6 +62,7 @@
 	import ComputeWidget from '$lib/components/dashboard/compute-widget.svelte';
 	import CustomizeDialog from '$lib/components/dashboard/customize-dialog.svelte';
 	import DiskIoWidget from '$lib/components/dashboard/disk-io-widget.svelte';
+	import FirstRunChecklist from '$lib/components/dashboard/first-run-checklist.svelte';
 	import HistoryControls from '$lib/components/dashboard/history-controls.svelte';
 	import HealthWidget from '$lib/components/dashboard/health-widget.svelte';
 	import HistoryWidget from '$lib/components/dashboard/history-widget.svelte';
@@ -117,6 +118,18 @@
 	let editingDashboard = $state(false);
 	let customizeButton = $state<HTMLButtonElement | null>(null);
 	let editDoneButton = $state<HTMLButtonElement | null>(null);
+	// First-run checklist dismissal. Same mechanism as the layout's dismissible
+	// banners: a `nasty:*` localStorage key holding '1', read once on mount.
+	const firstRunStorage = typeof localStorage !== 'undefined' ? localStorage : null;
+	let firstRunDismissed = $state(readFirstRunDismissed(firstRunStorage));
+	async function dismissFirstRunChecklist() {
+		firstRunDismissed = true;
+		writeFirstRunDismissed(firstRunStorage);
+		// The card unmounts under the pointer, so focus would fall to <body>.
+		// Hand it to the Customize control the way hideWidget() does.
+		await tick();
+		customizeButton?.focus();
+	}
 	let refreshTimer: ReturnType<typeof setInterval> | null = null;
 	let refreshTick = 0;
 	let refreshInFlight = false;
@@ -893,14 +906,17 @@
 <div class="sr-only" aria-live="polite">{movementAnnouncement}</div>
 
 <div id="dashboard-panel" role="tabpanel" aria-label={i18n.t('dashboard.header', { preset: presetLabel })}>
-{#if filesystemsLoaded && filesystems.length === 0}
-	<Card class="mb-4 border-primary/30 bg-primary/5">
-		<CardContent class="flex flex-wrap items-center gap-6 py-6">
-			<div class="min-w-0 flex-1"><h2 class="text-lg font-bold">{i18n.t('dashboard.getStartedTitle')}</h2><p class="mt-1 text-sm text-muted-foreground">{i18n.t('dashboard.getStartedBody')}</p></div>
-			<Button onclick={() => goto('/filesystems?create')}>{i18n.t('dashboard.getStartedAction')}</Button>
-		</CardContent>
-	</Card>
-{/if}
+<!-- First-run guidance: fixed above the widget grid — inside the panel, outside
+     the grid — so it shares the panel's landmark but never participates in
+     drag/reorder, keyboard moves, density or per-view widget preferences. Steps
+     come from real state (fs.list / a one-shot share probe / backup.schedule.list). -->
+<FirstRunChecklist
+	hasFilesystem={filesystemsLoaded ? filesystems.length > 0 : null}
+	hasBackupSchedule={scheduleEntries === null ? null : scheduleEntries.length > 0}
+	scheduleWidgetVisible={hasWidget('schedule')}
+	dismissed={firstRunDismissed}
+	onDismiss={() => void dismissFirstRunChecklist()}
+/>
 
 {#if loading}
 	<Card><CardContent class="py-10 text-center text-sm text-muted-foreground">{i18n.t('dashboard.loading')}</CardContent></Card>

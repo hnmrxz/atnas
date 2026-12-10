@@ -2230,10 +2230,20 @@
 		<p class="mt-1 text-sm text-muted-foreground">{i18n.t('filesystems.systemBusyRetrying')}</p>
 	</div>
 {:else if filesystems.length === 0 && unavailableFilesystems.length === 0}
-	<div class="flex flex-col items-center justify-center py-12 text-center">
-		<p class="text-muted-foreground">{i18n.t('filesystems.empty')}</p>
-		<p class="mt-1 text-sm text-muted-foreground">{i18n.t('filesystems.emptyHintBefore')}<strong>{i18n.t('filesystems.create')}</strong>{i18n.t('filesystems.emptyHintAfter')}</p>
-	</div>
+	<!-- First-run empty state: say what a filesystem is, why the operator wants
+	     one, and offer the primary action instead of pointing at the toolbar. -->
+	<Card class="mb-4">
+		<CardContent class="py-8">
+			<div class="mx-auto max-w-2xl text-center">
+				<h2 class="text-base font-semibold">{i18n.t('onboarding.empty.filesystems.title')}</h2>
+				<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.filesystems.body')}</p>
+				<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.filesystems.hint')}</p>
+				<Button class="mt-4" onclick={openWizard} disabled={!canMutate} title={mutateReason}>
+					{i18n.t('onboarding.empty.filesystems.action')}
+				</Button>
+			</div>
+		</CardContent>
+	</Card>
 {:else}
 	{#each unavailableFilesystems as fs (fs.uuid)}
 		<Card class="mb-4 border-destructive/40 bg-destructive/[0.03]">

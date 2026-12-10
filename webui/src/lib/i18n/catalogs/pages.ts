@@ -375,6 +375,13 @@ export const en: Catalog = {
 	'files.newFolder': 'New Folder',
 	'files.showHidden': 'Show hidden',
 	'files.folderName': 'Folder name',
+	'files.breadcrumbs': 'Breadcrumbs',
+	'files.breadcrumbsHidden': '{count} parent folders hidden',
+	'files.view.label': 'View',
+	'files.view.list': 'List',
+	'files.view.grid': 'Grid',
+	'files.view.listAria': 'List view',
+	'files.view.gridAria': 'Grid view',
 
 	// ── files › mobile bottom action bar ──
 	// One key only: every button in the bar reuses the toolbar / bulk-bar keys
@@ -436,6 +443,9 @@ export const en: Catalog = {
 	'files.col.modified': 'Modified',
 	'files.selectAll': 'Select all',
 	'files.selectEntry': 'Select {name}',
+	'files.openEntryAria': 'Open {name}',
+	'files.grid.label': 'File grid',
+	'files.grid.folder': 'Folder',
 	'files.emptyFolder': 'Empty',
 	'files.calcSize': 'Calculate size',
 	'files.calcSizeAria': 'Calculate size for {name}',
@@ -934,6 +944,13 @@ export const zhCN: Catalog = {
 	'files.newFolder': '新建文件夹',
 	'files.showHidden': '显示隐藏项',
 	'files.folderName': '文件夹名称',
+	'files.breadcrumbs': '路径导航',
+	'files.breadcrumbsHidden': '已折叠 {count} 个上级文件夹',
+	'files.view.label': '视图',
+	'files.view.list': '列表',
+	'files.view.grid': '网格',
+	'files.view.listAria': '列表视图',
+	'files.view.gridAria': '网格视图',
 
 	// ── files › mobile bottom action bar ──
 	'files.mobileBar.label': '文件操作',
@@ -992,6 +1009,9 @@ export const zhCN: Catalog = {
 	'files.col.modified': '修改时间',
 	'files.selectAll': '全选',
 	'files.selectEntry': '选择 {name}',
+	'files.openEntryAria': '打开 {name}',
+	'files.grid.label': '文件网格',
+	'files.grid.folder': '文件夹',
 	'files.emptyFolder': '空',
 	'files.calcSize': '计算大小',
 	'files.calcSizeAria': '计算 {name} 的大小',

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { parseMenuStyle, uiPrefs } from './uiPrefs.svelte';
+import { parseFilesViewMode, parseMenuStyle, uiPrefs } from './uiPrefs.svelte';
 
 beforeEach(() => {
 	uiPrefs.setLogoHidden(false);
 	uiPrefs.setMenuStyle('classic');
 	uiPrefs.setIconGroupId(null);
+	uiPrefs.setFilesViewMode('list');
 	localStorage.clear();
 });
 
@@ -49,5 +50,25 @@ describe('uiPrefs', () => {
 		uiPrefs.setIconGroupId(null);
 		expect(uiPrefs.iconGroupId).toBeNull();
 		expect(localStorage.getItem('nasty:icon_nav_group')).toBeNull();
+	});
+
+	test('defaults the files view to the list, whatever storage holds', () => {
+		expect(parseFilesViewMode(null)).toBe('list');
+		expect(parseFilesViewMode('')).toBe('list');
+		expect(parseFilesViewMode('table')).toBe('list');
+		expect(parseFilesViewMode('grid')).toBe('grid');
+	});
+
+	test('remembers the files grid across visits, without disturbing other prefs', () => {
+		uiPrefs.setMenuStyle('icons');
+		uiPrefs.setFilesViewMode('grid');
+		expect(uiPrefs.filesViewMode).toBe('grid');
+		expect(localStorage.getItem('nasty:files_view')).toBe('grid');
+		// The same singleton keeps the two independent.
+		expect(uiPrefs.menuStyle).toBe('icons');
+
+		uiPrefs.setFilesViewMode('list');
+		expect(uiPrefs.filesViewMode).toBe('list');
+		expect(localStorage.getItem('nasty:files_view')).toBe('list');
 	});
 });

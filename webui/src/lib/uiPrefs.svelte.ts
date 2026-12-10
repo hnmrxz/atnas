@@ -4,11 +4,22 @@
 const LOGO_HIDDEN_KEY = 'nasty:sidebar_logo_hidden';
 const MENU_STYLE_KEY = 'nasty:menu_style';
 const ICON_GROUP_KEY = 'nasty:icon_nav_group';
+const FILES_VIEW_KEY = 'nasty:files_view';
 
 export type MenuStyle = 'classic' | 'icons' | 'launcher';
 
 export function parseMenuStyle(value: string | null): MenuStyle {
 	return value === 'classic' || value === 'icons' || value === 'launcher' ? value : 'icons';
+}
+
+export type FilesViewMode = 'list' | 'grid';
+
+/**
+ * The Files page is list-first: a fresh browser, private window or cleared
+ * storage all get the table. Only an explicit choice is remembered.
+ */
+export function parseFilesViewMode(value: string | null): FilesViewMode {
+	return value === 'grid' ? 'grid' : 'list';
 }
 
 function createUiPrefs() {
@@ -20,6 +31,8 @@ function createUiPrefs() {
 	let iconGroupId = $state<string | null>(
 		typeof localStorage !== 'undefined' ? localStorage.getItem(ICON_GROUP_KEY) : null
 	);
+	const storedFilesView = typeof localStorage !== 'undefined' ? localStorage.getItem(FILES_VIEW_KEY) : null;
+	let filesViewMode = $state<FilesViewMode>(parseFilesViewMode(storedFilesView));
 
 	return {
 		get logoHidden() {
@@ -48,6 +61,15 @@ function createUiPrefs() {
 			if (typeof localStorage === 'undefined') return;
 			if (id) localStorage.setItem(ICON_GROUP_KEY, id);
 			else localStorage.removeItem(ICON_GROUP_KEY);
+		},
+		get filesViewMode() {
+			return filesViewMode;
+		},
+		setFilesViewMode(mode: FilesViewMode) {
+			filesViewMode = mode;
+			if (typeof localStorage !== 'undefined') {
+				localStorage.setItem(FILES_VIEW_KEY, mode);
+			}
 		},
 	};
 }

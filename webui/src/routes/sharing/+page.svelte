@@ -275,6 +275,18 @@
 
 	const client = getClient();
 
+	// ── First-run empty state ────────────────────────────
+	// True only when every protocol list has answered and none of them holds a
+	// share: the tab panels below each say "no shares" on their own, which is a
+	// dead end for an operator who has never made one. This card explains what
+	// sharing is for and offers the wizard, without adding a request — it reads
+	// the protocol stores the panels already fill.
+	const totalShares = $derived(nfs.shares.length + smb.shares.length + iscsi.targets.length + nvme.subsystems.length);
+	const shareListsLoading = $derived(nfs.loading || smb.loading || iscsi.loading || nvme.loading);
+	const showShareEmptyState = $derived(
+		activeTab !== 'guest' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
+	);
+
 	// ── NFS state ──
 	// All NFS state + handlers live in lib/sharing/nfs.svelte.ts and
 	// the <NfsPanel> component. We import only what the cross-protocol
@@ -581,6 +593,24 @@
 		</button>
 	{/each}
 </div>
+
+<!-- First-run empty state. The per-protocol panels each render their own "no
+     shares" line, which assumes the operator already knows what a share is for;
+     this card supplies the missing context and the primary action. -->
+{#if showShareEmptyState}
+	<Card class="mb-4 border-primary/30 bg-primary/5">
+		<CardContent class="py-5">
+			<div class="flex flex-wrap items-start justify-between gap-4">
+				<div class="min-w-0 max-w-2xl">
+					<h2 class="text-base font-semibold">{i18n.t('onboarding.empty.shares.title')}</h2>
+					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('onboarding.empty.shares.body')}</p>
+					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('onboarding.empty.shares.sequence')}</p>
+				</div>
+				<Button onclick={openShareWizard}>{i18n.t('onboarding.empty.shares.action')}</Button>
+			</div>
+		</CardContent>
+	</Card>
+{/if}
 
 <!-- Create Share button + wizard (protocol shares only; guest shares are
      created from the Files page, so no wizard here). -->
