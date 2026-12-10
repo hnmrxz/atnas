@@ -7293,43 +7293,66 @@ impl AppsService {
 
     // ── Port conflict checking ─────────────────────────────
 
-    pub async fn check_ports(&self, req: CheckPortsRequest) -> Vec<PortConflict> {
+    /// Decide which of `req.ports` are already taken.
+    ///
+    /// Pure so it can be tested without a Docker daemon or an `ss` call - the ordering
+    /// and the self-exclusion are the parts worth pinning.
+    ///
+    /// The subtle case is `exclude_app`: Docker publishes a port through `docker-proxy`,
+    /// so an app's OWN ports appear in the system-listener list as though the system held
+    /// them. Skipping the app's record is not enough - without also skipping those ports
+    /// in the listener scan, updating a RUNNING app fails with "port N is already in use
+    /// by docker-proxy", i.e. the app blocks itself. That was a real bug, found by the
+    /// lifecycle acceptance test against the appliance rather than by any unit test.
+    pub(crate) fn port_conflicts(
+        apps: &[App],
+        listeners: &[(u16, String)],
+        req: &CheckPortsRequest,
+    ) -> Vec<PortConflict> {
         let mut conflicts = Vec::new();
 
-        // Check against other managed apps
-        if let Ok(apps) = self.list_internal().await {
-            for app in &apps {
-                // Skip the app being updated
-                if req.exclude_app.as_deref() == Some(&app.name) {
-                    continue;
-                }
-                for p in &app.ports {
-                    if req.ports.contains(&p.host_port) {
-                        conflicts.push(PortConflict {
-                            port: p.host_port,
-                            used_by: format!("app:{}", app.name),
-                        });
-                    }
+        let excluded_ports: std::collections::HashSet<u16> = match req.exclude_app.as_deref() {
+            Some(name) => apps
+                .iter()
+                .filter(|app| app.name == name)
+                .flat_map(|app| app.ports.iter().map(|p| p.host_port))
+                .collect(),
+            None => std::collections::HashSet::new(),
+        };
+
+        for app in apps {
+            if req.exclude_app.as_deref() == Some(&app.name) {
+                continue;
+            }
+            for p in &app.ports {
+                if req.ports.contains(&p.host_port) {
+                    conflicts.push(PortConflict {
+                        port: p.host_port,
+                        used_by: format!("app:{}", app.name),
+                    });
                 }
             }
         }
 
-        // Check against system listeners via ss
-        if let Ok(listeners) = system_listeners().await {
-            for (port, process) in &listeners {
-                if req.ports.contains(port) {
-                    // Don't double-report ports already flagged as app conflicts
-                    if !conflicts.iter().any(|c| c.port == *port) {
-                        conflicts.push(PortConflict {
-                            port: *port,
-                            used_by: process.clone(),
-                        });
-                    }
-                }
+        for (port, process) in listeners {
+            if !req.ports.contains(port) || excluded_ports.contains(port) {
+                continue;
+            }
+            if !conflicts.iter().any(|c| c.port == *port) {
+                conflicts.push(PortConflict {
+                    port: *port,
+                    used_by: process.clone(),
+                });
             }
         }
 
         conflicts
+    }
+
+    pub async fn check_ports(&self, req: CheckPortsRequest) -> Vec<PortConflict> {
+        let apps = self.list_internal().await.unwrap_or_default();
+        let listeners = system_listeners().await.unwrap_or_default();
+        Self::port_conflicts(&apps, &listeners, &req)
     }
 
     // ── Device existence check ────────────────────────────────────
@@ -11696,5 +11719,115 @@ mod network_tests {
             serde_json::from_str(r#"{"name":"y","driver":"macvlan","parent":"br0"}"#).unwrap();
         assert!(!min.host_shim);
         assert!(min.subnet.is_none());
+    }
+}
+
+#[cfg(test)]
+mod port_conflict_tests {
+    //! `port_conflicts` decides whether an app may take a port. It is pure so the two
+    //! rules that were actually broken or easy to break can be pinned without a Docker
+    //! daemon:
+    //!
+    //!   1. an app being updated must not collide with ITS OWN published ports through
+    //!      `docker-proxy` (this shipped broken - update refused with "already in use by
+    //!      docker-proxy", the app blocking itself);
+    //!   2. a genuine conflict from another app or a foreign listener is still reported.
+
+    use super::*;
+
+    fn app(name: &str, ports: &[u16]) -> App {
+        // Deserialize rather than build: `App` has many fields, most with serde defaults,
+        // and a test fixture should not have to track that shape as it evolves.
+        serde_json::from_value(serde_json::json!({
+            "name": name,
+            "image": "example/img:1",
+            "status": "running",
+            "created": "2026-01-01T00:00:00Z",
+            "kind": "compose",
+            "ports": ports
+                .iter()
+                .map(|p| serde_json::json!({
+                    "host_port": p,
+                    "container_port": p,
+                    "protocol": "tcp"
+                }))
+                .collect::<Vec<_>>()
+        }))
+        .expect("fixture app must deserialize")
+    }
+
+    fn req(ports: &[u16], exclude: Option<&str>) -> CheckPortsRequest {
+        serde_json::from_value(serde_json::json!({
+            "ports": ports,
+            "exclude_app": exclude
+        }))
+        .expect("fixture request must deserialize")
+    }
+
+    #[test]
+    fn updating_an_app_does_not_collide_with_its_own_docker_proxy_binding() {
+        let apps = vec![app("memos", &[27123])];
+        // `ss` sees the app's own published port as owned by docker-proxy.
+        let listeners = vec![(27123u16, "docker-proxy".to_string())];
+
+        let conflicts =
+            AppsService::port_conflicts(&apps, &listeners, &req(&[27123], Some("memos")));
+
+        assert!(
+            conflicts.is_empty(),
+            "an app must not block itself on update, got {conflicts:?}"
+        );
+    }
+
+    #[test]
+    fn another_apps_port_is_still_a_conflict() {
+        let apps = vec![app("memos", &[27123]), app("other", &[8080])];
+        let conflicts = AppsService::port_conflicts(&apps, &[], &req(&[8080], Some("memos")));
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].port, 8080);
+        assert_eq!(conflicts[0].used_by, "app:other");
+    }
+
+    #[test]
+    fn a_foreign_system_listener_is_still_a_conflict() {
+        let apps = vec![app("memos", &[27123])];
+        let listeners = vec![(80u16, "caddy".to_string())];
+        let conflicts = AppsService::port_conflicts(&apps, &listeners, &req(&[80], Some("memos")));
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].used_by, "caddy");
+    }
+
+    #[test]
+    fn a_listener_does_not_add_a_second_row_for_a_port_an_app_already_owns() {
+        // Two apps claiming one port is two facts worth reporting - the operator has to
+        // know both are misconfigured. What must NOT happen is a third row blaming
+        // docker-proxy for a port an app record already explains.
+        let apps = vec![app("a", &[9000]), app("b", &[9000])];
+        let listeners = vec![(9000u16, "docker-proxy".to_string())];
+        let conflicts = AppsService::port_conflicts(&apps, &listeners, &req(&[9000], None));
+        assert_eq!(conflicts.len(), 2, "got {conflicts:?}");
+        assert_eq!(conflicts[0].used_by, "app:a");
+        assert_eq!(conflicts[1].used_by, "app:b");
+        assert!(
+            !conflicts.iter().any(|c| c.used_by == "docker-proxy"),
+            "the listener must not be blamed for a port an app record already explains"
+        );
+    }
+
+    #[test]
+    fn excluding_one_app_does_not_excuse_its_ports_for_other_apps() {
+        // `exclude_app` must only suppress the excluded app's ownership, and only when the
+        // request is that app's own update - here "b" still owns 9000, so "a" cannot take it.
+        let apps = vec![app("a", &[9000]), app("b", &[9000])];
+        let conflicts = AppsService::port_conflicts(&apps, &[], &req(&[9000], Some("a")));
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].used_by, "app:b");
+    }
+
+    #[test]
+    fn an_unrequested_port_is_never_reported() {
+        let apps = vec![app("a", &[9000])];
+        let listeners = vec![(80u16, "caddy".to_string())];
+        assert!(AppsService::port_conflicts(&apps, &listeners, &req(&[1234], None)).is_empty());
     }
 }
