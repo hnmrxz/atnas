@@ -576,6 +576,30 @@ fn read_options(limits: ArchiveLimits) -> ZipOptions {
     }
 }
 
+/// Cheap synchronous check that `path` looks like a ZIP archive.
+///
+/// Why this exists separately from `extract_zip`: the HTTP handler starts a job, and
+/// a job that can only fail wastes the operator's time and buries the reason in the
+/// job list. Reading the first four bytes costs one syscall and lets the caller refuse
+/// with a 400 straight away. It is a *signature* check, not a full validation - a file
+/// that starts with a ZIP header and is truncated still fails later, with a real error.
+pub fn looks_like_zip(path: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut magic = [0u8; 4];
+    match file.read_exact(&mut magic) {
+        Ok(()) => Ok(matches!(
+            magic,
+            // Local file header, empty archive (end of central directory), and the
+            // spanned/split archive marker.
+            [0x50, 0x4b, 0x03, 0x04] | [0x50, 0x4b, 0x05, 0x06] | [0x50, 0x4b, 0x07, 0x08]
+        )),
+        // A file shorter than four bytes cannot be an archive.
+        Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// Extract `archive` into `destination`.
 ///
 /// The archive is planned in full before anything is written; a hostile entry

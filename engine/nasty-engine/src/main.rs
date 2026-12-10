@@ -4905,6 +4905,29 @@ async fn files_archive_extract_handler(
             .into_response();
     }
 
+    // Refuse a non-archive synchronously. Without this the request returns 202 and the
+    // failure only surfaces in the job list, which reads like a broken feature rather
+    // than a wrong input.
+    match file_archive::looks_like_zip(&archive) {
+        Ok(true) => {}
+        Ok(false) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "error": "Not a ZIP archive (only ZIP archives are supported)"
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": format!("Cannot read the archive: {e}") })),
+            )
+                .into_response();
+        }
+    }
+
     let progress = nasty_common::jobs::JobProgress::default();
     let job = state.jobs.start_with_progress(
         FILES_EXTRACT_JOB,
