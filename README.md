@@ -16,9 +16,26 @@
 ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用硬件变成存储设备，提供 NFS、SMB、iSCSI、NVMe-oF，并包含 KVM 虚拟化、Docker 应用、PCIe/USB 直通、快照与备份编排——全部从**一个 Web UI** 管理，系统更新原子化、可回滚。
 
 <p align="center">
-  <img src="images/atnas-login.png" width="720" alt="ATNAS 登录界面（由 atnas/scripts/capture-screenshot.ps1 实拍）" />
+  <img src="images/atnas-login.png" width="620" alt="ATNAS 登录界面" />
 </p>
-<p align="center"><em>登录界面 · 由脚本实拍，非手绘或设计稿</em></p>
+<p align="center"><em>登录界面 · 部署在真实设备上实拍</em></p>
+
+<p align="center">
+  <img src="images/atnas-filesystems.png" width="820" alt="文件系统页面" />
+</p>
+<p align="center"><em>文件系统 · 已挂载的 bcachefs 池、scrub 与销毁入口</em></p>
+
+<p align="center">
+  <img src="images/atnas-dashboard.png" width="820" alt="仪表盘" />
+</p>
+<p align="center"><em>仪表盘</em></p>
+
+| | |
+|---|---|
+| ![磁盘](images/atnas-disks.png) | ![共享](images/atnas-sharing.png) |
+| ![设置](images/atnas-settings.png) | ![帮助](images/atnas-help.png) |
+
+> 以上截图来自一台实际部署了本仓库代码的设备（见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md)），非设计稿、非上游截图。
 
 能力对标：**Proxmox VE**（虚拟化与直通）、**Synology DSM**（数据保护纵深）、**飞牛 fnOS**（易用性）、**ZimaOS**（界面与容器体验）。
 

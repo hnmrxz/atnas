@@ -184,3 +184,18 @@ WebUI 截图无需 Playwright，也无需改 `package.json`：
 - 不要把它的 UI 截图当作 ATNAS 截图使用——它显示的是 NASty 品牌。
 - Server Deck 插件在此会话中报 `invalid output: value is not lossless JSON`，**不可用**；
   本次全部改用 `curl.exe` 直连。
+
+## 10. 部署目标机（已投入实机验证）
+
+| 项 | 值 |
+|---|---|
+| 地址 | `192.168.118.128` |
+| 规格 | VM，**2 vCPU / 3.8 GB / 无 swap** |
+| 系统 | NixOS 26.05，内核 6.18.57（VM 内无嵌套 KVM） |
+| 现状 | ✅ **已部署本仓库代码**，登录页与全部页面为 ATNAS 品牌 |
+| 部署方式 | WSL 构建整机闭包 + `nix copy` + `nixos-rebuild switch`（详见 [DEPLOYMENT.md](DEPLOYMENT.md)） |
+
+**这台机器的用途**：唯一能做端到端实测的环境。它让以下事项从"无法验证"变成"可验证"：
+真实登录、真实 RPC、真实页面渲染、真实截图，以及后续的升级/回滚演练。
+
+**注意**：它 2 核 3.8 GB 无 swap，**不要在上面直接编译**（Rust/npm 都会 OOM 风险）。构建一律在 WSL 做，再复制闭包。
