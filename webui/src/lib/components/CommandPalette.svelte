@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * Command palette — the keyboard shortcut layer's front door.
+	 * Command palette — the keyboard shortcut layer's front door, and the
+	 * system-wide "where is X?" box.
 	 *
 	 * ## ARIA pattern: dialog + combobox/listbox with `aria-activedescendant`
 	 *
@@ -31,6 +32,37 @@
 	 * definition list next to a plain filter field. Claiming combobox semantics
 	 * for a list you cannot choose from would be a lie to a screen reader.
 	 *
+	 * ## One navigable order with grouped results
+	 *
+	 * When the query is non-empty the list also carries engine results — files,
+	 * apps and app templates — grouped under section headings. A listbox that
+	 * contains "headings you cannot select" is exactly where such lists usually
+	 * break: the hidden assumption is that option *n* is child *n*. Here the
+	 * flattening happens once, in `$lib/universal-search.ts#buildPaletteView`:
+	 * it returns `rows` (everything, in render order, including section and
+	 * status lines) and `selectable` (the same entries renumbered 0..n-1). The
+	 * template renders `rows`, marks a row as an option only when it is in
+	 * `selectable`, and every keyboard calculation uses `selectable.length`.
+	 * Headings are therefore skipped by ArrowUp/ArrowDown/Home/End because they
+	 * are simply not in that list, and `aria-activedescendant` always names a
+	 * real option.
+	 *
+	 * ## Where the results come from
+	 *
+	 * Pages are filtered locally and instantly (`filterPaletteItems`), exactly as
+	 * before: the palette already holds the viewer's *permission-filtered*
+	 * navigation, so it can never offer a page the viewer cannot open. Files,
+	 * apps and templates come from one debounced `search.universal` RPC — see
+	 * `$lib/universal-search.ts` for the sequence rule that discards a stale
+	 * answer and for the query that builds every destination.
+	 *
+	 * An engine without `search.universal` (an older appliance) answers with
+	 * JSON-RPC `MethodNotFound`. That is recognised, and the palette behaves
+	 * exactly as it did before this feature: page results only, the same
+	 * "no pages match" message, no extra sections. Any other failure keeps the
+	 * page results working and adds one line saying the cross-system search is
+	 * unavailable — never an empty dialog, never an error state.
+	 *
 	 * ## Keys it claims
 	 *
 	 * Ctrl/Cmd+K (toggle, works even while typing), `/` (open, not while
@@ -40,12 +72,13 @@
 	 *
 	 * No destructive action has a shortcut: every binding here either opens this
 	 * dialog or moves the highlight inside it. The only "act" key is Enter, and
-	 * it navigates to a page.
+	 * it navigates to a real route.
 	 */
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { Keyboard, Search } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { getClient } from '$lib/client';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { isMenuNavKey } from '$lib/menu-nav';
 	import {
@@ -57,6 +90,19 @@
 		paletteItems,
 		type EditableTargetLike
 	} from '$lib/command-palette';
+	import {
+		UNIVERSAL_SEARCH_DEBOUNCE_MS,
+		UNIVERSAL_SEARCH_LIMIT,
+		applyUniversalOutcome,
+		beginUniversalSearch,
+		buildPaletteView,
+		idleSearch,
+		normaliseUniversalResponse,
+		type PaletteEntryRow,
+		type UniversalOutcome,
+		type UniversalSearchResponse,
+		type UniversalSearchState
+	} from '$lib/universal-search';
 	import type { NavEntry } from '$lib/navigation';
 
 	interface Props {
@@ -66,14 +112,42 @@
 		open?: boolean;
 		/** Called with the chosen href. The shell routes it. */
 		onNavigate?: (href: string) => void;
+		/**
+		 * The `search.universal` call, returning the raw RPC result.
+		 *
+		 * Injected so a test (or a future host surface) can supply its own; the
+		 * default is the real engine call on the shared client.
+		 */
+		search?: (query: string) => Promise<unknown>;
+		/**
+		 * Seeds the first open, so the SSR render tests can prove the grouped
+		 * view, and a deep link (`?q=`) could reuse it later. Production leaves
+		 * both unset: a real open starts with an empty query.
+		 */
+		initialQuery?: string;
+		initialResult?: UniversalSearchResponse | null;
 	}
 
-	let { entries, open = $bindable(false), onNavigate }: Props = $props();
+	let {
+		entries,
+		open = $bindable(false),
+		onNavigate,
+		search,
+		initialQuery = '',
+		initialResult = null
+	}: Props = $props();
 
 	type Mode = 'pages' | 'shortcuts';
 
+	/**
+	 * The seed is deliberately read once: it describes the *first* open, not a
+	 * binding that mirrors the parent. `untrack` says so to the compiler, which
+	 * would otherwise warn that a prop was captured by an initializer.
+	 */
+	const seed = untrack(() => ({ query: initialQuery.trim(), result: initialResult }));
+
 	let mode = $state<Mode>('pages');
-	let query = $state('');
+	let query = $state(seed.query);
 	let active = $state(0);
 	let dialog = $state<HTMLDivElement | null>(null);
 	let searchInput = $state<HTMLInputElement | null>(null);
@@ -81,15 +155,47 @@
 	/** Non-reactive: which view the pending open should show (see the effect). */
 	let pendingMode: Mode | null = null;
 
+	/**
+	 * Universal-search state. Seeded on the server (SSR tests) from the props;
+	 * `resetView` re-seeds it on the client and then asks the engine again.
+	 */
+	let searchState = $state<UniversalSearchState>(
+		seed.result
+			? { status: 'ready', query: seed.query, seq: 0, response: seed.result, missing: false }
+			: idleSearch()
+	);
+	/**
+	 * Sequence of the newest request. Plain `let`, not `$state`: it is compared
+	 * inside callbacks and must never make the view re-render by itself. Bumped
+	 * on every keystroke, so a slower answer to an older query is discarded.
+	 */
+	let searchSeq = 0;
+	let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
 	const items = $derived(paletteItems(entries));
-	const matches = $derived(filterPaletteItems(items, query));
+	const pages = $derived(filterPaletteItems(items, query));
+	const view = $derived(
+		buildPaletteView({
+			pages,
+			state: searchState,
+			query,
+			locale: i18n.locale,
+			translate: (key, params) => i18n.t(key, params)
+		})
+	);
 	/** Clamped so a shrinking result set can never point past the end. */
-	const activeIndex = $derived(Math.min(active, Math.max(matches.length - 1, 0)));
+	const activeIndex = $derived(Math.min(active, Math.max(view.selectable.length - 1, 0)));
 	const activeId = $derived(
-		mode === 'pages' && matches.length > 0 ? optionId(matches[activeIndex].id) : undefined
+		mode === 'pages' && view.selectable.length > 0 ? optionId(view.selectable[activeIndex].id) : undefined
 	);
 	const title = $derived(
 		mode === 'pages' ? i18n.t('palette.title') : i18n.t('palette.titleShortcuts')
+	);
+	/** "Pages" while the palette is a page list; "Search results" once grouped. */
+	const listLabel = $derived(
+		view.rows.some((row) => row.kind === 'section')
+			? i18n.t('palette.universal.listLabel')
+			: i18n.t('palette.listLabel')
 	);
 
 	/** Rows of the shortcut list, defined next to the key logic so the list and
@@ -104,10 +210,73 @@
 		return typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
 	}
 
+	/** Drop the pending debounce and invalidate any in-flight answer. */
+	function cancelSearch(): void {
+		if (searchTimer !== null) {
+			clearTimeout(searchTimer);
+			searchTimer = null;
+		}
+		searchSeq += 1;
+	}
+
+	async function callUniversalSearch(trimmed: string): Promise<UniversalOutcome> {
+		try {
+			const raw = search
+				? await search(trimmed)
+				: await getClient().call('search.universal', {
+						query: trimmed,
+						limit: UNIVERSAL_SEARCH_LIMIT
+					});
+			const response = normaliseUniversalResponse(raw);
+			// A payload that is not the documented shape is treated like a failed
+			// call: the page results still work, the extra sections do not appear.
+			if (!response) return { ok: false, error: { message: 'unexpected search payload' } };
+			return { ok: true, response };
+		} catch (error) {
+			return { ok: false, error };
+		}
+	}
+
+	async function runSearch(seq: number, trimmed: string): Promise<void> {
+		const outcome = await callUniversalSearch(trimmed);
+		// `searchSeq` is the newest request; anything else is a stale answer for a
+		// query the operator has already moved on from.
+		searchState = applyUniversalOutcome(searchState, searchSeq, seq, outcome);
+	}
+
+	/**
+	 * Start (or restart) the debounced engine search for `raw`.
+	 *
+	 * Takes the query as a parameter on purpose: reading the reactive `query`
+	 * here would make the open effect depend on it, and the effect itself writes
+	 * `query` — an effect that re-runs on its own write is a loop.
+	 */
+	function queueSearch(raw: string): void {
+		const trimmed = raw.trim();
+		cancelSearch();
+		if (trimmed === '') {
+			searchState = idleSearch();
+			return;
+		}
+		const seq = searchSeq;
+		searchState = beginUniversalSearch(seq, trimmed);
+		searchTimer = setTimeout(() => {
+			searchTimer = null;
+			void runSearch(seq, trimmed);
+		}, UNIVERSAL_SEARCH_DEBOUNCE_MS);
+	}
+
 	function resetView(next: Mode): void {
 		mode = next;
-		query = '';
+		const seeded = next === 'pages' ? seed.query : '';
+		query = seeded;
 		active = 0;
+		cancelSearch();
+		searchState =
+			next === 'pages' && seed.result
+				? { status: 'ready', query: seeded, seq: searchSeq, response: seed.result, missing: false }
+				: idleSearch();
+		if (seeded !== '') queueSearch(seeded);
 		void tick().then(() => searchInput?.focus());
 	}
 
@@ -122,6 +291,7 @@
 	}
 
 	function closePalette(): void {
+		cancelSearch();
 		open = false;
 		const target = restoreFocus;
 		restoreFocus = null;
@@ -145,11 +315,11 @@
 	});
 
 	function activate(index: number): void {
-		const item = matches[index];
-		if (!item) return;
+		const row: PaletteEntryRow | undefined = view.selectable[index];
+		if (!row) return;
 		closePalette();
-		if (onNavigate) onNavigate(item.href);
-		else if (typeof window !== 'undefined') window.location.assign(item.href);
+		if (onNavigate) onNavigate(row.href);
+		else if (typeof window !== 'undefined') window.location.assign(row.href);
 	}
 
 	function onDocumentKeydown(event: KeyboardEvent): void {
@@ -232,7 +402,7 @@
 		}
 		if (!isMenuNavKey(event.key)) return;
 		event.preventDefault();
-		active = nextPaletteIndex(activeIndex, matches.length, event.key);
+		active = nextPaletteIndex(activeIndex, view.selectable.length, event.key);
 	}
 
 	function onSurfaceClick(event: MouseEvent): void {
@@ -241,7 +411,10 @@
 
 	onMount(() => {
 		document.addEventListener('keydown', onDocumentKeydown, true);
-		return () => document.removeEventListener('keydown', onDocumentKeydown, true);
+		return () => {
+			document.removeEventListener('keydown', onDocumentKeydown, true);
+			cancelSearch();
+		};
 	});
 </script>
 
@@ -288,8 +461,10 @@
 					spellcheck={false}
 					value={query}
 					oninput={(event) => {
-						query = event.currentTarget.value;
+						const value = event.currentTarget.value;
+						query = value;
 						active = 0;
+						queueSearch(value);
 					}}
 					class="h-11 w-full border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
 				/>
@@ -300,43 +475,67 @@
 				<ul
 					id="command-palette-listbox"
 					role="listbox"
-					aria-label={i18n.t('palette.listLabel')}
+					aria-label={listLabel}
 					class="max-h-[min(60vh,340px)] overflow-y-auto p-1"
 				>
-					{#each matches as item, index (item.id)}
-						<!--
-							`aria-activedescendant` (above) is what makes a row "active",
-							so rows are not focusable and real focus never lands here.
-							The keydown handler is what the row would need if it ever did
-							(e.g. a browser that focuses a clicked list item): Enter and
-							Space activate the same row the click does, instead of letting
-							an interactive-looking row be pointer-only.
-						-->
-						<li
-							id={optionId(item.id)}
-							role="option"
-							aria-selected={index === activeIndex}
-							class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm {index === activeIndex
-								? 'bg-accent text-accent-foreground'
-								: 'text-foreground'}"
-							onclick={() => activate(index)}
-							onkeydown={(event) => {
-								if (event.key === 'Enter' || event.key === ' ') {
-									event.preventDefault();
-									activate(index);
-								}
-							}}
-						>
-							<span class="min-w-0 flex-1 truncate">{item.label}</span>
-							{#if item.groupLabel}
-								<span class="shrink-0 text-xs text-muted-foreground">{item.groupLabel}</span>
-							{/if}
-						</li>
+					{#each view.rows as row (row.key)}
+						{#if row.kind === 'section'}
+							<!--
+								A section heading, not an option: `buildPaletteView` keeps
+								it out of the selectable list, so the arrow keys step over
+								it and `aria-activedescendant` never names it. role
+								="presentation" keeps listbox semantics from claiming a
+								choice that does not exist.
+							-->
+							<li
+								role="presentation"
+								class="px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground"
+							>
+								{row.text}
+							</li>
+						{:else if row.kind === 'note'}
+							<!-- Loading / empty / truncated / unavailable line. Not selectable. -->
+							<li role="presentation" class="px-2.5 py-2 text-sm text-muted-foreground">
+								{row.text}
+							</li>
+						{:else}
+							<!--
+								`aria-activedescendant` (above) is what makes a row "active",
+								so rows are not focusable and real focus never lands here.
+								The keydown handler is what the row would need if it ever did
+								(e.g. a browser that focuses a clicked list item): Enter and
+								Space activate the same row the click does, instead of letting
+								an interactive-looking row be pointer-only.
+							-->
+							<li
+								id={optionId(row.id)}
+								role="option"
+								aria-selected={row.optionIndex === activeIndex}
+								class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm {row.optionIndex === activeIndex
+									? 'bg-accent text-accent-foreground'
+									: 'text-foreground'}"
+								onclick={() => activate(row.optionIndex)}
+								onkeydown={(event) => {
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault();
+										activate(row.optionIndex);
+									}
+								}}
+							>
+								<span class="min-w-0 flex-1 truncate">{row.title}</span>
+								{#if row.detail}
+									<span class="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground/80">{row.detail}</span>
+								{/if}
+								{#if row.hint}
+									<span class="shrink-0 text-xs text-muted-foreground">{row.hint}</span>
+								{/if}
+							</li>
+						{/if}
 					{/each}
 				</ul>
-				{#if matches.length === 0}
+				{#if view.emptyText}
 					<p class="px-4 py-6 text-center text-sm text-muted-foreground" role="status">
-						{i18n.t('palette.noResults', { query: query.trim() })}
+						{view.emptyText}
 					</p>
 				{/if}
 			{:else}

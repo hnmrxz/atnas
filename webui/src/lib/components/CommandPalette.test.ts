@@ -6,6 +6,7 @@ import CommandPalette from './CommandPalette.svelte';
 import { catalogs } from '$lib/i18n/catalogs';
 import { i18n } from '$lib/i18n/i18n.svelte';
 import { resolveNavigation } from '$lib/navigation';
+import type { UniversalSearchResponse } from '$lib/universal-search';
 
 // Two kinds of assertion live here, and they are not equally strong:
 //
@@ -18,8 +19,9 @@ import { resolveNavigation } from '$lib/navigation';
 //     source. They are a supplement only, and prove nothing about behaviour.
 //
 // The behaviour behind this markup (which items are listed, what a query
-// matches, how the active index moves, when a key may open the palette) is
-// tested for real in `$lib/command-palette.test.ts`.
+// matches, how the active index moves, when a key may open the palette, how
+// grouped results are flattened and how a stale answer is discarded) is tested
+// for real in `$lib/command-palette.test.ts` and `$lib/universal-search.test.ts`.
 
 const adminEntries = () => resolveNavigation({ role: 'admin', kvmAvailable: true });
 const userEntries = () => resolveNavigation({ role: 'user', kvmAvailable: true });
@@ -100,6 +102,144 @@ describe('CommandPalette SSR', () => {
 		expect(body).not.toContain('Command palette');
 		// The page labels themselves are translated too, not just the chrome.
 		expect(body).toContain('文件系统');
+	});
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grouped universal-search results.
+//
+// The answer is seeded through `initialQuery`/`initialResult` because SSR cannot
+// await the debounced RPC. The behaviour around it — debounce, the sequence rule
+// that discards a stale answer, the flattening — is proved in
+// `$lib/universal-search.test.ts`; what these tests prove is that the flattened
+// rows reach the listbox with exactly one selectable order and translated copy.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** What `search.universal {query: "immich"}` returns for a host with one match
+ *  in each group (the shape the Rust arm serialises). */
+const SEARCH_RESULT: UniversalSearchResponse = {
+	query: 'immich',
+	files: [
+		{
+			filesystem: 'tank',
+			path: 'tank/photos/immich-backup.zip',
+			name: 'immich-backup.zip',
+			is_dir: false,
+			size: 1024,
+			modified: 1_700_000_000
+		}
+	],
+	apps: [{ name: 'immich', image: 'ghcr.io/immich-app/immich-server', status: 'running', kind: 'simple' }],
+	templates: [
+		{
+			id: 'immich',
+			slug: 'immich',
+			name: { en: 'Immich Photos', zh: 'Immich 相册' },
+			description: { en: 'Photo backup', zh: '照片备份' },
+			valid: true
+		}
+	],
+	truncated: true,
+	truncated_groups: ['files'],
+	files_stopped: 'results',
+	scanned: 1234,
+	elapsed_ms: 12,
+	bounds: {
+		limit: 30,
+		files: 18,
+		apps: 6,
+		templates: 6,
+		max_duration_ms: 5_000,
+		max_scanned: 50_000,
+		max_depth: 32
+	}
+};
+
+function grouped(query: string, result: UniversalSearchResponse | null): string {
+	return render(CommandPalette, {
+		props: { entries: adminEntries(), open: true, initialQuery: query, initialResult: result }
+	}).body;
+}
+
+function optionIds(body: string): string[] {
+	return [...body.matchAll(/id="command-palette-option-([^"]+)"/g)].map((match) => match[1]);
+}
+
+describe('CommandPalette SSR — grouped universal search', () => {
+	it('renders the file, app and template sections below the page matches', () => {
+		const body = grouped('immich', SEARCH_RESULT);
+
+		// Section headings, translated.
+		expect(body).toContain('Files');
+		expect(body).toContain('Apps');
+		expect(body).toContain('Templates');
+		// The listbox announces itself as search results, not merely "Pages".
+		expect(body).toContain('aria-label="Search results"');
+		// One row per hit, with the hit's own text.
+		expect(body).toContain('immich-backup.zip');
+		expect(body).toContain('tank/photos');
+		expect(body).toContain('ghcr.io/immich-app/immich-server');
+		expect(body).toContain('Immich Photos');
+		expect(body).toContain('Photo backup');
+		// The truncation the engine reported is visible, naming the group.
+		expect(body).toContain('Showing the first matches for Files');
+	});
+
+	it('keeps ONE navigable order: section headings are not options', () => {
+		const body = grouped('immich', SEARCH_RESULT);
+		// "immich" matches no page, so the options are exactly the three hits —
+		// the three section headings and the truncation note are not among them.
+		expect(optionIds(body)).toEqual([
+			'hit-file-0',
+			'hit-app-0',
+			'hit-template-0'
+		]);
+		expect((body.match(/role="option"/g) ?? []).length).toBe(3);
+		// The active row is the first option, and the input names it.
+		expect(body).toContain('aria-activedescendant="command-palette-option-hit-file-0"');
+		expect(body).toMatch(/id="command-palette-option-hit-file-0"[^>]*aria-selected="true"/);
+		// Headings render as presentational rows, so listbox semantics do not
+		// claim a choice that does not exist.
+		expect((body.match(/role="presentation"/g) ?? []).length).toBeGreaterThan(3);
+	});
+
+	it('puts the page matches above the sections and numbers every option across both', () => {
+		const body = grouped('files', { ...SEARCH_RESULT, query: 'files' });
+		const ids = optionIds(body);
+
+		// Page matches first (they are local and instant), engine hits after.
+		expect(ids).toContain('files');
+		expect(ids.indexOf('hit-file-0')).toBeGreaterThan(ids.indexOf('files'));
+		expect(ids.indexOf('hit-app-0')).toBeGreaterThan(ids.indexOf('hit-file-0'));
+		// The active row is the first selectable row, whatever it is.
+		expect(body).toContain(`aria-activedescendant="command-palette-option-${ids[0]}"`);
+		// Options are a single contiguous sequence: no heading ever becomes one.
+		expect((body.match(/role="option"/g) ?? []).length).toBe(ids.length);
+	});
+
+	it('renders the Chinese grouped copy once zh-CN is selected', () => {
+		i18n.set('zh-CN');
+		const body = grouped('immich', SEARCH_RESULT);
+
+		expect(body).toContain('搜索结果');
+		expect(body).toContain('文件');
+		expect(body).toContain('应用');
+		expect(body).toContain('模板');
+		expect(body).toContain('Immich 相册');
+		expect(body).toContain('照片备份');
+		expect(body).toContain('仅显示文件的前若干条匹配');
+		expect(body).not.toContain('Search results');
+	});
+
+	it('behaves exactly as before when the engine has no universal search', () => {
+		// No seeded answer and no query match: the pre-feature palette. The engine
+		// answer for `search.universal` on an old appliance is MethodNotFound, which
+		// the component recognises as "page results only" (see the pure tests).
+		const body = grouped('zzzz-no-such-page', null);
+		expect(body).not.toContain('aria-label="Search results"');
+		expect(body).not.toContain('Searching…');
+		expect(body).toContain('No pages match');
+		expect((body.match(/role="option"/g) ?? []).length).toBe(0);
 	});
 });
 

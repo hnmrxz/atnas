@@ -693,10 +693,32 @@ export const en: Catalog = {
 		'Every deleted item under this location is removed permanently, including folders and their contents. This cannot be undone.',
 	'files.trash.emptyAction': 'Delete permanently',
 	'files.trash.restoreAria': 'Restore {name} to where it was deleted from',
+	'files.trash.selectAll': 'Select all',
+	'files.trash.clearSelection': 'Clear',
+	'files.trash.selectAria': 'Select {name}',
+	'files.trash.deselectAria': 'Deselect {name}',
+	'files.trash.selectedCount': '{count} selected',
+	'files.trash.restoreSelected': 'Restore selected',
+	'files.trash.deleteForever': 'Delete forever',
+	'files.trash.deleteForeverAria': 'Delete {name} forever',
+	'files.trash.deleteForeverSelected': 'Delete forever',
+	'files.trash.deleteForeverTitleOne': 'Delete “{name}” forever?',
+	'files.trash.deleteForeverTitleMany': 'Delete {count} items forever?',
+	'files.trash.deleteForeverBody':
+		'It is removed from the recycle bin permanently. This cannot be undone.',
+	'files.trash.deleteForeverBodyMany':
+		'The {count} selected items are removed from the recycle bin permanently. This cannot be undone.',
+	'files.trash.deleteForeverMore': 'and {count} more',
+	'files.trash.deleteForeverAction': 'Delete forever',
 	'files.err.trashLoad': 'Could not load the recycle bin: {detail}',
 	'files.err.trashRestore': 'Could not restore {name}: {detail}',
+	'files.err.trashRestoreMany': 'Could not restore {count} selected item(s): {detail}',
+	'files.err.trashPurge': 'Could not delete from the recycle bin: {detail}',
 	'files.err.trashEmpty': 'Could not empty the recycle bin: {detail}',
 	'files.toast.restored': '{name} restored',
+	'files.toast.restoredMany': '{count} items restored',
+	'files.toast.trashPurgedOne': '{name} deleted permanently',
+	'files.toast.trashPurgedMany': '{count} items deleted permanently',
 	'files.toast.trashEmptied': 'Recycle bin emptied ({count} items)',
 
 	// ── files › compress / extract (archive endpoints) ──
@@ -823,7 +845,7 @@ export const en: Catalog = {
 	'photos.scanAll': 'Scan all storage',
 	'photos.loading': 'Scanning for images…',
 	'photos.flatNotice':
-		'Some images have no readable modification time, so the wall is not grouped by month.',
+		'Some images have no readable capture date or modification time, so the wall is not grouped by month.',
 	'photos.scanning': 'Scanning… {dirs} folders read, {images} images so far',
 	'photos.summary':
 		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} images (limit {maxImages}).',
@@ -840,7 +862,31 @@ export const en: Catalog = {
 	'photos.lightbox.next': 'Next photo',
 	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
 	'photos.thumbnailNote':
-		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC/AVIF photos and video previews are not thumbnailed.'
+		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC/AVIF photos and video previews are not thumbnailed.',
+	// The grouping rule, stated where the operator can read it: the month comes
+	// from the camera when the camera recorded one, and the file time is the
+	// fallback — never presented as if the camera had said it.
+	'photos.captureNote':
+		'Months come from each photo’s EXIF capture time. A photo with no EXIF date is grouped under the month of its file time, and the viewer says which one it used.',
+	'photos.capture.loading': 'Reading capture dates…',
+	'photos.capture.truncated':
+		'{count} photos were not looked up (the engine reads up to {limit} per request).',
+	'photos.capture.error': 'Capture dates could not be read: {message}',
+	'photos.timeline.label': 'Photo timeline',
+	'photos.timeline.jump': 'Jump to {month}',
+	'photos.group.mtimeNote': '{count} of {total} photos here use the file time, not EXIF.',
+	'photos.metadata.date': 'Captured',
+	'photos.metadata.source': 'Date source',
+	'photos.metadata.fromExif': 'EXIF (what the camera recorded)',
+	'photos.metadata.fromMtime': 'The file’s modification time',
+	'photos.metadata.camera': 'Camera',
+	'photos.metadata.dimensions': 'Dimensions',
+	'photos.metadata.orientation': 'Orientation',
+	'photos.metadata.unknown': 'Not available',
+	'photos.metadata.mirrored': 'Mirrored',
+	'photos.metadata.rotated180': '180°',
+	'photos.metadata.rotatedCw': '{degrees}° clockwise',
+	'photos.metadata.rotatedCcw': '{degrees}° counter-clockwise'
 };
 
 export const zhCN: Catalog = {
@@ -1487,10 +1533,31 @@ export const zhCN: Catalog = {
 		'此位置下所有已删除的项目都会被永久移除，包括文件夹及其内容。此操作无法撤销。',
 	'files.trash.emptyAction': '永久删除',
 	'files.trash.restoreAria': '将 {name} 恢复到删除前的位置',
+	'files.trash.selectAll': '全选',
+	'files.trash.clearSelection': '取消选择',
+	'files.trash.selectAria': '选择 {name}',
+	'files.trash.deselectAria': '取消选择 {name}',
+	'files.trash.selectedCount': '已选择 {count} 项',
+	'files.trash.restoreSelected': '恢复所选',
+	'files.trash.deleteForever': '永久删除',
+	'files.trash.deleteForeverAria': '永久删除 {name}',
+	'files.trash.deleteForeverSelected': '永久删除',
+	'files.trash.deleteForeverTitleOne': '确定要永久删除“{name}”吗？',
+	'files.trash.deleteForeverTitleMany': '确定要永久删除 {count} 个项目吗？',
+	'files.trash.deleteForeverBody': '该项目将从回收站中永久移除，此操作无法撤销。',
+	'files.trash.deleteForeverBodyMany':
+		'所选的 {count} 个项目将从回收站中永久移除，此操作无法撤销。',
+	'files.trash.deleteForeverMore': '以及另外 {count} 项',
+	'files.trash.deleteForeverAction': '永久删除',
 	'files.err.trashLoad': '无法加载回收站：{detail}',
 	'files.err.trashRestore': '无法恢复 {name}：{detail}',
+	'files.err.trashRestoreMany': '无法恢复 {count} 个所选项目：{detail}',
+	'files.err.trashPurge': '无法从回收站删除：{detail}',
 	'files.err.trashEmpty': '无法清空回收站：{detail}',
 	'files.toast.restored': '{name} 已恢复',
+	'files.toast.restoredMany': '已恢复 {count} 个项目',
+	'files.toast.trashPurgedOne': '{name} 已永久删除',
+	'files.toast.trashPurgedMany': '已永久删除 {count} 个项目',
 	'files.toast.trashEmptied': '回收站已清空（{count} 项）',
 
 	// ── files › 压缩 / 解压（archive 接口）──
@@ -1600,7 +1667,7 @@ export const zhCN: Catalog = {
 	'photos.chooseFolder': '选择文件夹',
 	'photos.scanAll': '扫描全部存储',
 	'photos.loading': '正在扫描图片…',
-	'photos.flatNotice': '部分图片没有可读取的修改时间，因此这面墙不按月分组。',
+	'photos.flatNotice': '部分图片既没有可读取的拍摄时间，也没有修改时间，因此这面墙不按月分组。',
 	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 张图片',
 	'photos.summary':
 		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 张图片（上限 {maxImages} 张）。',
@@ -1616,5 +1683,27 @@ export const zhCN: Catalog = {
 	'photos.lightbox.next': '下一张照片',
 	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
 	'photos.thumbnailNote':
-		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC/AVIF 照片和视频暂不生成缩略图。'
+		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC/AVIF 照片和视频暂不生成缩略图。',
+	// 分组规则对用户可见：有 EXIF 就用相机记录的时间，没有才退回文件时间，
+	// 并且从不把文件时间说成相机记录的时间。
+	'photos.captureNote':
+		'月份来自每张照片 EXIF 里的拍摄时间。没有 EXIF 时间的照片，按文件修改时间所在的月份归组，查看器会注明用的是哪一个。',
+	'photos.capture.loading': '正在读取拍摄时间…',
+	'photos.capture.truncated': '有 {count} 张照片没有查询（每次最多读取 {limit} 张）。',
+	'photos.capture.error': '无法读取拍摄时间：{message}',
+	'photos.timeline.label': '照片时间线',
+	'photos.timeline.jump': '跳到 {month}',
+	'photos.group.mtimeNote': '这里 {total} 张照片中有 {count} 张用的是文件时间，不是 EXIF。',
+	'photos.metadata.date': '拍摄时间',
+	'photos.metadata.source': '时间来源',
+	'photos.metadata.fromExif': 'EXIF（相机记录的时间）',
+	'photos.metadata.fromMtime': '文件的修改时间',
+	'photos.metadata.camera': '相机',
+	'photos.metadata.dimensions': '尺寸',
+	'photos.metadata.orientation': '方向',
+	'photos.metadata.unknown': '没有这项信息',
+	'photos.metadata.mirrored': '镜像',
+	'photos.metadata.rotated180': '180°',
+	'photos.metadata.rotatedCw': '顺时针 {degrees}°',
+	'photos.metadata.rotatedCcw': '逆时针 {degrees}°'
 };

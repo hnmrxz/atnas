@@ -24,6 +24,23 @@
 //! highest ancestor with the same device id — so moving an item into it is a
 //! same-filesystem `rename(2)` and cannot fail with `EXDEV`, and restoring it
 //! is equally cheap.
+//!
+//! # The API's view of an entry
+//!
+//! The stable handle for an entry is its `id`: restore
+//! (`POST /api/files/trash/restore`), purge (`POST /api/files/trash/purge`)
+//! and the trash listing all speak it. An id is
+//! validated by [`valid_id`] as a single path component *before* it is joined
+//! onto a bin, and the delete/restore paths still resolve the leaf through
+//! [`crate::file_boundary::pin_parent`], so neither a hand-edited record nor a
+//! crafted id can name anything outside the bin.
+//!
+//! `GET /api/files/trash` additionally reports `path`: the entry directory
+//! inside the bin (`<mount>/.atnas-trash/<id>`), as a convenience for an
+//! operator scripting against the on-disk layout. It is an implementation
+//! detail, is computed from the bin and the already-validated id (never read
+//! from the metadata record), and a client that only uses `purge` never needs
+//! it. The engine's stable interface stays the id.
 
 use std::ffi::OsStr;
 use std::io;
@@ -380,6 +397,40 @@ pub fn restore_entry(found: &FoundEntry, parent: &Path, name: &str) -> Result<Pa
     }
     let _ = std::fs::remove_dir_all(&entry_dir);
     Ok(destination)
+}
+
+/// Permanently delete exactly one bin entry: its payload and its entry
+/// directory, and nothing else.
+///
+/// The caller locates the entry through [`find_entry`], which only returns ids
+/// that already passed [`valid_id`]. The check is repeated here so the store's
+/// own invariant does not depend on a caller, and the final path is resolved
+/// through [`crate::file_boundary::pin_parent`]: the bin directory is pinned
+/// (no symlinked ancestor), and only the validated id is appended to it, so a
+/// bin swapped for a symlink after the lookup cannot redirect the removal.
+/// `remove_dir_all` does not follow a symlink *inside* the entry either.
+///
+/// A missing payload or entry is [`TrashError::NotFound`], never a fabricated
+/// success: a concurrent purge/restore of the same entry reports "already
+/// gone" rather than deleting a sibling.
+pub fn purge_entry(found: &FoundEntry) -> Result<(), TrashError> {
+    if !valid_id(&found.record.id) {
+        return Err(TrashError::InvalidId);
+    }
+    let entry_dir = found.trash_root.join(&found.record.id);
+    if !is_directory(&entry_dir) || !payload_exists(&entry_dir, &found.record) {
+        return Err(TrashError::NotFound);
+    }
+    let Ok((_pinned_bin, pinned_entry)) = crate::file_boundary::pin_parent(&entry_dir) else {
+        // The bin (or an ancestor) is gone or is no longer a plain directory:
+        // resolving it would target something we cannot prove is the entry.
+        return Err(TrashError::NotFound);
+    };
+    match std::fs::remove_dir_all(&pinned_entry) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(TrashError::NotFound),
+        Err(error) => Err(TrashError::Io(error)),
+    }
 }
 
 /// Permanently delete everything in one bin. Returns how many children were
@@ -804,6 +855,83 @@ mod tests {
         let bin = trash_of(root.path());
         assert_eq!(empty_trash(&bin).unwrap(), 2);
         assert!(list_trash(&bin, 10).entries.is_empty());
+        assert!(root.path().join("docs").is_dir());
+    }
+
+    #[test]
+    fn purge_removes_only_the_named_entry_and_its_sibling_still_restores() {
+        let root = filesystem();
+        let bin = trash_of(root.path());
+        let mut records = Vec::new();
+        for (name, bytes) in [
+            ("keep.txt", b"keep".as_slice()),
+            ("drop.txt", b"drop".as_slice()),
+        ] {
+            let target = root.path().join("docs").join(name);
+            std::fs::write(&target, bytes).unwrap();
+            records.push(move_to_trash(root.path(), &target, "alice", deleted_at()).unwrap());
+        }
+        let keep = records
+            .iter()
+            .find(|r| r.name == "keep.txt")
+            .unwrap()
+            .clone();
+        let drop = records
+            .iter()
+            .find(|r| r.name == "drop.txt")
+            .unwrap()
+            .clone();
+
+        // Purge exactly one entry, through the same lookup the API uses.
+        let found = find_entry(std::slice::from_ref(&bin), &drop.id).unwrap();
+        purge_entry(&found).unwrap();
+
+        // Exactly that directory is gone.
+        assert!(!bin.join(&drop.id).exists(), "the purged entry is gone");
+        // The sibling still lists...
+        let listing = list_trash(&bin, 10);
+        assert_eq!(listing.entries.len(), 1, "{:?}", listing.entries);
+        assert_eq!(listing.entries[0].id, keep.id);
+        // ...and it is intact on disk, not merely visible in the listing: its
+        // payload still restores, byte for byte.
+        assert!(
+            bin.join(&keep.id).is_dir(),
+            "the sibling entry directory is untouched"
+        );
+        let sibling = find_entry(std::slice::from_ref(&bin), &keep.id).unwrap();
+        let restored = restore_entry(&sibling, &root.path().join("docs"), "keep.txt").unwrap();
+        assert_eq!(std::fs::read(restored).unwrap(), b"keep");
+        // The purged item can never be restored, and the restored one left the bin.
+        assert!(find_entry(std::slice::from_ref(&bin), &drop.id).is_none());
+        assert!(!bin.join(&keep.id).exists());
+        assert!(list_trash(&bin, 10).entries.is_empty());
+    }
+
+    #[test]
+    fn purge_refuses_a_record_whose_id_is_not_one_component() {
+        let root = filesystem();
+        let target = root.path().join("docs/report.txt");
+        std::fs::write(&target, b"data").unwrap();
+        let record = move_to_trash(root.path(), &target, "alice", deleted_at()).unwrap();
+        let bin = trash_of(root.path());
+
+        // A hand-edited (or in-memory) record is not trusted either: the id is
+        // re-validated before it is joined onto the bin.
+        for id in ["../docs", "a/b", "..", ""] {
+            let doctored = FoundEntry {
+                trash_root: bin.clone(),
+                record: TrashEntry {
+                    id: id.to_string(),
+                    ..record.clone()
+                },
+            };
+            assert!(
+                matches!(purge_entry(&doctored), Err(TrashError::InvalidId)),
+                "{id:?} must be refused"
+            );
+        }
+        // None of those attempts deleted anything.
+        assert!(find_entry(std::slice::from_ref(&bin), &record.id).is_some());
         assert!(root.path().join("docs").is_dir());
     }
 

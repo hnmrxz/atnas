@@ -14,6 +14,7 @@ use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
 use crate::router::downloads::DownloadJob;
+use crate::router::search::{UniversalSearchParams, UniversalSearchResult};
 use crate::router::sensors::SensorsReport;
 use crate::router::snapshot_files::{
     SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
@@ -3730,6 +3731,17 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     })),
                 },
             ],
+        ),
+        // ── Search (one query across the system) ─────────────────────────
+        (
+            "Search",
+            vec![Method {
+                name: "search.universal",
+                desc: "Search files, installed apps and official app templates with one case-insensitive substring query, returning the matches grouped by kind (`files`, `apps`, `templates`). Files are found by NAME only (never by content) with the same bounded walk `files.search` uses: at most 18 file hits by default, 32 directory levels below each mounted filesystem, 50 000 directory entries per call, and one 5-second wall clock shared by the whole answer — a request therefore cannot walk a 10 TB tree. Symlinks are not followed, nested mounts are not crossed, the recycle bin is skipped, and hits are named `/fs`-relative (`tank/docs/report.pdf`) exactly like `files.search`, so the UI can link straight to the Files page. Apps match on name or image; templates match on their localized name and description in English AND Simplified Chinese. `limit` (default 30, max 60) is the total result budget, split so every kind gets a look-in (files take the remainder after apps and templates reserve a share); the applied per-group caps are echoed in `bounds`. `truncated`/`truncated_groups` say which group hit a bound, `files_stopped` says which walk bound stopped the file group (`results`, `scanned`, `depth`, `time`, or empty for a complete walk), so a partial answer is never presented as complete. A query matching nothing returns empty groups, not an error. Authorization follows the file content it exposes rather than the metadata: a filesystem-scoped session only ever sees matches inside its own filesystem, and an owner-scoped session is refused. An unreadable mount, or an unavailable app list, degrades that group instead of failing the call.",
+                role: MethodRole::Any,
+                params: MethodParams::Schema(gen_schema::<UniversalSearchParams>(generator)),
+                result: Some(gen_schema::<UniversalSearchResult>(generator)),
+            }],
         ),
     ]
 }

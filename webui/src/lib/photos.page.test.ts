@@ -6,6 +6,7 @@ import PhotosPage from '../routes/photos/+page.svelte';
 import PhotoLightbox from './components/PhotoLightbox.svelte';
 import PhotoWall from './components/PhotoWall.svelte';
 import { i18n } from './i18n/i18n.svelte';
+import { buildPhotoTimeline, type PhotoCapture } from './photo-timeline';
 import { buildPhotoWall, photoPath, type PhotoImage } from './photos';
 
 // Server-side rendering of the Photos page and its two components.
@@ -133,14 +134,14 @@ describe('photos wall: grouping and ordering', () => {
 		expect(body).not.toContain('March 2024');
 	});
 
-	it('renders a flat grid with no headings when a timestamp is missing', () => {
+	it('renders a flat grid with no headings when a photo has no date at all', () => {
 		const images = [image('tank', 'dated.jpg', 1700000000), image('tank', 'undated.jpg', 0)];
 		const body = render(PhotoWall, {
 			props: { wall: buildPhotoWall(images), onOpen: () => {} }
 		}).body;
 		expect(body).not.toContain('<h2');
 		// It says WHY there are no month headings instead of silently going flat.
-		expect(body).toContain('Some images have no readable modification time');
+		expect(body).toContain('Some images have no readable capture date or modification time');
 		expect(body).toContain('Photo dated.jpg');
 		expect(body).toContain('Photo undated.jpg');
 	});
@@ -165,6 +166,111 @@ describe('photos wall: grouping and ordering', () => {
 			props: { wall: buildPhotoWall(spacedImages()), onOpen: () => {} }
 		}).body;
 		expect(body).not.toMatch(/animate-/);
+	});
+});
+
+describe('photos wall: capture-date grouping and the timeline', () => {
+	// A restored file: the camera says July 2024, the filesystem says March 2024.
+	const takenJuly = Math.floor(Date.UTC(2024, 6, 10, 12) / 1000);
+	const marchMtime = Math.floor(new Date(2024, 2, 20, 12).getTime() / 1000);
+	const julyMtime = Math.floor(new Date(2024, 6, 15, 12).getTime() / 1000);
+
+	const restored = image('tank', 'holiday.jpg', marchMtime);
+	const shot = image('tank', 'shot.jpg', julyMtime);
+	const scanned = image('tank', 'scan.jpg', marchMtime);
+
+	const captures = new Map<string, PhotoCapture>([
+		[
+			photoPath(restored),
+			{
+				path: photoPath(restored),
+				source: 'exif',
+				capturedAt: takenJuly,
+				cameraMake: 'Canon',
+				cameraModel: 'Canon EOS R6',
+				orientation: 6,
+				width: 4032,
+				height: 3024,
+				prefixTruncated: false
+			}
+		]
+	]);
+
+	function wallBody(): string {
+		return render(PhotoWall, {
+			props: { wall: buildPhotoTimeline([restored, shot, scanned], captures), onOpen: () => {} }
+		}).body;
+	}
+
+	it('groups a restored photo by the month the camera recorded', () => {
+		const body = wallBody();
+		// July 2024 holds the camera-dated photo and the July file; March 2024
+		// holds the scan, which has no EXIF of its own.
+		expect(body).toContain('July 2024');
+		expect(body).toContain('March 2024');
+		expect(body.indexOf('July 2024')).toBeLessThan(body.indexOf('March 2024'));
+		// The restored photo really is under the camera's month, not the file's:
+		// it sits in the July section, which ends before March's begins.
+		expect(body.indexOf('holiday.jpg')).toBeGreaterThan(
+			body.indexOf('id="photos-month-2024-07"')
+		);
+		expect(body.indexOf('holiday.jpg')).toBeLessThan(body.indexOf('id="photos-month-2024-03"'));
+	});
+
+	it('renders sticky month headings and a rail to jump between them', () => {
+		const body = wallBody();
+		expect(body).toContain('sticky');
+		expect(body).toContain('aria-label="Photo timeline"');
+		expect(body).toContain('Jump to July 2024');
+		expect(body).toContain('Jump to March 2024');
+		// The rail counts what each month holds.
+		expect(body).toMatch(/July 2024<\/span>\s*<span[^>]*>2<\/span>/);
+	});
+
+	it('says how many photos in a month use the file time instead of EXIF', () => {
+		const body = wallBody();
+		expect(body).toContain('1 of 2 photos here use the file time, not EXIF.');
+	});
+
+	it('shows no rail for a single month, where there is nothing to navigate', () => {
+		const body = render(PhotoWall, {
+			props: {
+				wall: buildPhotoTimeline([shot], null),
+				onOpen: () => {}
+			}
+		}).body;
+		expect(body).toContain('July 2024');
+		expect(body).not.toContain('Photo timeline');
+	});
+
+	it('shows the capture metadata in the lightbox and names its source', () => {
+		const body = render(PhotoLightbox, {
+			props: {
+				images: [restored],
+				index: 0,
+				captures,
+				onClose: () => {},
+				onIndexChange: () => {}
+			}
+		}).body;
+		expect(body).toContain('Captured');
+		expect(body).toContain('Date source');
+		expect(body).toContain('EXIF (what the camera recorded)');
+		// The camera's redundant make prefix is collapsed, not printed twice.
+		expect(body).toContain('Canon EOS R6');
+		expect(body).not.toContain('Canon Canon');
+		expect(body).toContain('4032 × 3024');
+		expect(body).toContain('90° clockwise');
+		expect(body).toContain('2024');
+	});
+
+	it('says the date came from the file when the photo has no EXIF', () => {
+		const body = render(PhotoLightbox, {
+			props: { images: [scanned], index: 0, onClose: () => {}, onIndexChange: () => {} }
+		}).body;
+		expect(body).toContain('Date source');
+		expect(body).toContain('modification time');
+		expect(body).not.toContain('EXIF (what the camera recorded)');
 	});
 });
 
@@ -254,6 +360,7 @@ const LIGHTBOX = readFileSync(
 	'utf8'
 );
 const LOGIC = readFileSync(join(process.cwd(), 'src', 'lib', 'photos.ts'), 'utf8');
+const TIMELINE = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-timeline.ts'), 'utf8');
 const THUMBS = readFileSync(join(process.cwd(), 'src', 'lib', 'thumbnails.ts'), 'utf8');
 const FILES_PAGE = readFileSync(
 	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
@@ -296,6 +403,21 @@ describe('photos source guards (not behaviour proof)', () => {
 	it('picks the folder with the existing PathPicker', () => {
 		expect(PAGE).toContain('<PathPicker');
 		expect(PAGE).toContain('onPick={pickScope}');
+	});
+
+	it('asks for the capture dates once per wall, never per tile', () => {
+		// One batch call after the walk settles the image list...
+		expect(PAGE).toContain('CAPTURE_BATCH_ENDPOINT');
+		expect(PAGE).toContain('readCaptureBatch(');
+		expect(PAGE).toContain('buildPhotoTimeline(');
+		// ...and the tile component has no endpoint of its own: it only renders
+		// what the tested timeline module computed.
+		expect(WALL).not.toMatch(/photo-info/);
+		expect(WALL).toContain('timelineRail(');
+		// The grouping rule is in the pure module, not in a template.
+		expect(TIMELINE).toContain('export function buildPhotoTimeline');
+		expect(TIMELINE).toContain('export function photoMetadataLines');
+		expect(TIMELINE).toContain('CAPTURE_BATCH_MAX');
 	});
 
 	it('adds no native form controls to the design-system ratchet', () => {

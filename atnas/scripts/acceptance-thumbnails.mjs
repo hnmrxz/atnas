@@ -151,19 +151,21 @@ try {
 } finally {
 	try {
 		await raw(`/api/files?path=${encodeURIComponent(`first/${DIR}`)}&recursive=true`, { method: 'DELETE' });
-		// Purge ONLY our own trash entry. The first version of this loop called
-		// /api/files/trash/restore on it, which put the directory back - the opposite of
-		// cleanup. Emptying the whole bin would be worse still: it would destroy whatever
-		// an operator had in there. The on-disk layout is <mount>/.atnas-trash/<id>, and
-		// permanent=true is honoured for an item that already sits in the bin.
+		// Purge ONLY our own trash entry, by id. The first version of this loop
+		// called /api/files/trash/restore on it, which put the directory back -
+		// the opposite of cleanup. Emptying the whole bin would be worse still:
+		// it would destroy whatever an operator had in there. `trash/purge`
+		// takes the id from the listing, so this loop never needs the engine's
+		// internal `<mount>/.atnas-trash/<id>` layout.
 		const after = await raw('/api/files/trash?path=first');
 		const entries = Array.isArray(after.body) ? after.body : (after.body?.entries ?? []);
 		for (const entry of entries) {
 			if (String(entry.original_path ?? '').endsWith(DIR)) {
-				await raw(
-					`/api/files?path=${encodeURIComponent(`first/.atnas-trash/${entry.id}`)}&recursive=true&permanent=true`,
-					{ method: 'DELETE' }
-				);
+				await raw('/api/files/trash/purge', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ id: entry.id })
+				});
 			}
 		}
 		const listing = await raw('/api/files/browse?path=first');

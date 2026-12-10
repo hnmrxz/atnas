@@ -10,7 +10,6 @@
 	import { translateRestError } from '$lib/i18n/restMessages';
 	import {
 		PHOTO_SCAN_BUDGET,
-		buildPhotoWall,
 		clampLightboxIndex,
 		dedupeImages,
 		isImageEntry,
@@ -20,15 +19,23 @@
 		scanEntersDirectory,
 		type PhotoImage
 	} from '$lib/photos';
+	import {
+		CAPTURE_BATCH_ENDPOINT,
+		buildPhotoTimeline,
+		readCaptureBatch,
+		type PhotoCapture
+	} from '$lib/photo-timeline';
 
 	// PHOTOS / MEDIA — a photo wall over the existing file API.
 	//
-	// This page adds one engine route: tiles ask `/api/files/thumbnail` (see
+	// This page adds two engine routes. Tiles ask `/api/files/thumbnail` (see
 	// `$lib/thumbnails.ts`) for a 256 px square the engine decodes and caches,
-	// instead of downloading the original and letting the browser scale it.
-	// `/api/files/browse` still lists one directory per request and
-	// `/api/files/content` still serves full-size bytes — the lightbox uses it,
-	// because that is where the detail matters.
+	// instead of downloading the original and letting the browser scale it; and
+	// the wall asks `/api/files/photo-info/batch` once per load for the EXIF
+	// capture dates it groups by (see `$lib/photo-timeline.ts`). `/api/files/browse`
+	// still lists one directory per request and `/api/files/content` still serves
+	// full-size bytes — the lightbox uses it, because that is where the detail
+	// matters.
 	//
 	// Why the scan is bounded (the honest part of "every image under a
 	// filesystem"): walking /fs recursively from a browser is unbounded by
@@ -36,6 +43,11 @@
 	// and the engine. `PHOTO_SCAN_BUDGET` caps listings (40), depth (3 levels
 	// below the picked folder), images (200) and concurrency (4). The page shows
 	// the counters, so the display is never presented as a complete inventory.
+	//
+	// Why the dates are one extra request and not one per tile: the wall needs up
+	// to 200 dates, and each one is a header read on the engine. The batch route
+	// takes the whole list (200 maximum), reads a bounded prefix per file and
+	// answers in one response; a tile never triggers a lookup of its own.
 
 	/** Chosen scan root, relative to /fs ('' = every mounted filesystem). */
 	let root = $state('');
@@ -49,15 +61,30 @@
 	let partialError = $state<{ count: number; message: string } | null>(null);
 	let pickerOpen = $state(false);
 
+	/**
+	 * EXIF metadata keyed by `photoPath()`, filled by one batch call per scan.
+	 * Empty while the request is in flight or when it failed: the wall then groups
+	 * by the browse listing's mtime, which is the pre-EXIF behaviour and still a
+	 * truthful (if less useful) grouping.
+	 */
+	let captures = $state<ReadonlyMap<string, PhotoCapture>>(new Map());
+	let captureLoading = $state(false);
+	/** Paths the engine did not look at because the wall exceeded its batch cap. */
+	let captureTruncated = $state(0);
+	let captureLimit = $state(0);
+	/** Non-fatal: the metadata request failed; the wall still shows file dates. */
+	let captureError = $state('');
+
 	/** Scan generation: a newer scan (or a new folder) invalidates the old one. */
 	let scanToken = 0;
 
 	// The lightbox is addressed by image path, not by index: the wall re-sorts as
-	// batches arrive, and an index captured before a batch would point at a
-	// different photo. The index is derived, so ordering changes cannot desync it.
+	// batches arrive (and again when the capture dates land), and an index
+	// captured before a batch would point at a different photo. The index is
+	// derived, so ordering changes cannot desync it.
 	let lightboxPath = $state<string | null>(null);
 
-	const wall = $derived(buildPhotoWall(images));
+	const wall = $derived(buildPhotoTimeline(images, captures));
 	const lightboxIndex = $derived(
 		lightboxPath === null
 			? -1
@@ -129,6 +156,9 @@
 		partialError = null;
 		images = [];
 		dirsListed = 0;
+		captures = new Map();
+		captureTruncated = 0;
+		captureError = '';
 
 		const queue: DirScanJob[] = [{ path: root, depth: 0 }];
 		let failed = 0;
@@ -184,12 +214,59 @@
 			} else if (failed > 0) {
 				partialError = { count: failed, message: firstError };
 			}
+
+			// One request for the whole wall, after the walk settled the image list.
+			if (images.length > 0) await loadCaptureInfo(token);
 		} catch (error) {
 			if (token === scanToken) {
 				fatalError = error instanceof Error ? error.message : String(error);
 			}
 		} finally {
 			if (token === scanToken) loading = false;
+		}
+	}
+
+	/**
+	 * Fetch the capture metadata for every scanned image in ONE batch call.
+	 *
+	 * Failure here is never fatal: the wall keeps rendering with the file dates
+	 * the listing already had, and the page says the capture dates were not read.
+	 */
+	async function loadCaptureInfo(token: number): Promise<void> {
+		const paths = images.map(photoPath);
+		if (paths.length === 0) return;
+		captureLoading = true;
+		captureError = '';
+		captureTruncated = 0;
+		captureLimit = 0;
+		try {
+			const res = await fetch(CAPTURE_BATCH_ENDPOINT, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ paths })
+			});
+			const payload: unknown = await res.json().catch(() => null);
+			if (token !== scanToken) return;
+			if (!res.ok) {
+				// The engine's own message when it sent one; otherwise the status,
+				// because "the capture dates were not read" must not look like a bug.
+				const engineMessage = translateRestError(payload);
+				captureError = i18n.t('photos.capture.error', {
+					message: engineMessage ?? `HTTP ${res.status}`
+				});
+				return;
+			}
+			const batch = readCaptureBatch(payload);
+			captures = batch.captures;
+			captureTruncated = batch.truncated;
+			captureLimit = batch.limit;
+		} catch (error) {
+			if (token !== scanToken) return;
+			captureError = i18n.t('photos.capture.error', {
+				message: error instanceof Error ? error.message : String(error)
+			});
+		} finally {
+			if (token === scanToken) captureLoading = false;
 		}
 	}
 
@@ -259,6 +336,20 @@
 		</p>
 	{/if}
 
+	{#if captureLoading}
+		<p class="text-xs text-muted-foreground" role="status">{i18n.t('photos.capture.loading')}</p>
+	{:else if captureTruncated > 0}
+		<!-- The batch cap was hit: say how many photos were not looked up, and
+		     which bound it was, instead of presenting a partial answer as whole. -->
+		<p class="text-xs text-muted-foreground" role="status">
+			{i18n.t('photos.capture.truncated', { count: captureTruncated, limit: captureLimit })}
+		</p>
+	{/if}
+
+	{#if captureError}
+		<p class="text-xs text-muted-foreground" role="alert">{captureError}</p>
+	{/if}
+
 	{#if partialError}
 		<p class="text-xs text-muted-foreground" role="alert">
 			{i18n.t('photos.error.partial', { count: partialError.count, message: partialError.message })}
@@ -295,6 +386,9 @@
 		<PhotoWall {wall} onOpen={openLightbox} />
 	{/if}
 
+	<!-- The grouping rule, in the operator's words: which clock decides a month,
+	     and what happens to a photo whose camera recorded nothing. -->
+	<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
 	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
 </div>
 
@@ -309,6 +403,7 @@
 	<PhotoLightbox
 		images={wall.images}
 		index={lightboxIndex}
+		{captures}
 		onClose={() => (lightboxPath = null)}
 		onIndexChange={setLightboxIndex} />
 {/if}

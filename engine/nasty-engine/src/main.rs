@@ -33,6 +33,7 @@ mod guest_media;
 mod guestshare;
 mod ingress_conflict;
 mod log_stream;
+mod photo_meta;
 mod registry;
 mod rest_gateway;
 mod router;
@@ -163,6 +164,12 @@ fn protocol_restore_exclusions(
 fn upload_body_limit() -> usize {
     usize::try_from(10_737_418_240u64).unwrap_or(usize::MAX)
 }
+
+/// Body cap for `POST /api/files/photo-info/batch` (256 KiB). 200 paths of
+/// ~300 bytes are ~60 KiB; the extra headroom leaves room for long folder names
+/// while keeping a hostile body from being buffered. The path cap itself is
+/// `photo_meta::MAX_PATHS_PER_CALL`, not this number.
+const PHOTO_INFO_BODY_LIMIT: usize = 256 * 1024;
 
 #[test]
 fn upload_limit_fits_target_without_truncation() {
@@ -1173,6 +1180,7 @@ async fn main() -> anyhow::Result<()> {
             "/api/files/trash/restore",
             post(files_trash_restore_handler),
         )
+        .route("/api/files/trash/purge", post(files_trash_purge_handler))
         .route("/api/files/trash/empty", post(files_trash_empty_handler))
         .route("/api/terminal/shells", get(terminal::shells_handler))
         .route(
@@ -1193,6 +1201,14 @@ async fn main() -> anyhow::Result<()> {
         // Real server-side thumbnails for the Photos wall and the Files grid:
         // decode once, resize once, cache on disk (see thumbnail.rs).
         .route("/api/files/thumbnail", get(thumbnail::handler))
+        // EXIF capture time for the Photos wall: the wall groups by the date the
+        // camera recorded, not by the file's mtime (see photo_meta.rs). The batch
+        // form is the one the wall uses — 200 paths per call, 256 KiB read each.
+        .route("/api/files/photo-info", get(photo_meta::handler))
+        .route(
+            "/api/files/photo-info/batch",
+            post(photo_meta::batch_handler).layer(DefaultBodyLimit::max(PHOTO_INFO_BODY_LIMIT)),
+        )
         .route("/api/auth/check", get(auth_check_handler))
         .route("/health", get(health))
         .layer(axum::middleware::from_fn_with_state(
@@ -2302,6 +2318,18 @@ async fn auth_check_handler(
 /// is recoverable. `?permanent=true` is the escape hatch used by the Trash view
 /// to purge something that is *already* in the bin; it is refused for a live
 /// path so it can never be used to skip the bin.
+/// The `permanent=true` compatibility branch of [`files_delete_handler`], kept
+/// separate so the old route's delete is testable without constructing the
+/// whole [`AppState`]. `pinned` is the already-authorized child the live-path
+/// checks resolved; removing a directory does not follow a symlink below it.
+async fn remove_pinned_permanently(pinned: &std::path::Path, is_dir: bool) -> std::io::Result<()> {
+    if is_dir {
+        tokio::fs::remove_dir_all(pinned).await
+    } else {
+        tokio::fs::remove_file(pinned).await
+    }
+}
+
 async fn files_delete_handler(
     headers: axum::http::HeaderMap,
     State(state): State<Arc<AppState>>,
@@ -2388,11 +2416,7 @@ async fn files_delete_handler(
                 .into_response();
         }
         // remove_dir_all does not follow a symlink at the top or below it.
-        let result = if meta.is_dir() {
-            tokio::fs::remove_dir_all(&pinned).await
-        } else {
-            tokio::fs::remove_file(&pinned).await
-        };
+        let result = remove_pinned_permanently(&pinned, meta.is_dir()).await;
         return match result {
             Ok(()) => {
                 info!("Permanently deleted {}", target.display());
@@ -2541,11 +2565,35 @@ fn restore_destination(original: &str) -> Option<&std::path::Path> {
     (path != root && path.starts_with(root)).then_some(path)
 }
 
+/// One listing row. `path` is the entry directory inside its recycle bin
+/// (`<mount>/.atnas-trash/<id>`), computed from the bin and the validated id —
+/// it is an implementation detail for operators scripting against the layout,
+/// never the handle a client needs (restore/purge take the `id`). It is
+/// deliberately not part of the persisted metadata record.
+fn trash_entry_json(
+    trash_root: &std::path::Path,
+    entry: &file_trash::TrashEntry,
+) -> serde_json::Value {
+    let entry_dir = trash_root.join(&entry.id);
+    serde_json::json!({
+        "id": entry.id,
+        "name": entry.name,
+        "original_path": files_display_path(std::path::Path::new(&entry.original_path)),
+        "path": files_display_path(&entry_dir),
+        "deleted_at": entry.deleted_at,
+        "deleted_by": entry.deleted_by,
+        "size": entry.size,
+        "kind": entry.kind,
+        "is_dir": entry.is_dir(),
+    })
+}
+
 /// List recycle-bin entries.  GET /api/files/trash?path=<fs dir>&limit=<n>
 ///
-/// Entries carry the id the restore call needs, the original path, who deleted
-/// the item and when. A bin that cannot be read is an empty bin, never an error:
-/// a damaged recycle bin must not break the Files page.
+/// Entries carry the id the restore/purge calls need, the original path, who
+/// deleted the item and when, and `path` — where the entry directory currently
+/// lives inside the bin. A bin that cannot be read is an empty bin, never an
+/// error: a damaged recycle bin must not break the Files page.
 async fn files_trash_list_handler(
     headers: axum::http::HeaderMap,
     State(state): State<Arc<AppState>>,
@@ -2585,14 +2633,21 @@ async fn files_trash_list_handler(
         }
     };
 
-    let mut entries = Vec::new();
+    // Keep each entry's own bin: `path` is the entry directory inside that bin,
+    // which is only meaningful relative to the filesystem it lives on.
+    let mut entries: Vec<(std::path::PathBuf, file_trash::TrashEntry)> = Vec::new();
     let mut truncated = false;
     for root in trash_roots_for(&dir, &authenticated.session) {
         let listing = file_trash::list_trash(&root, limit.saturating_sub(entries.len()));
         truncated |= listing.truncated;
-        entries.extend(listing.entries);
+        entries.extend(
+            listing
+                .entries
+                .into_iter()
+                .map(|entry| (root.clone(), entry)),
+        );
     }
-    entries.sort_by(|a, b| {
+    entries.sort_by(|(_, a), (_, b)| {
         b.deleted_at
             .cmp(&a.deleted_at)
             .then_with(|| a.id.cmp(&b.id))
@@ -2601,24 +2656,13 @@ async fn files_trash_list_handler(
         .into_iter()
         // A scoped session only sees deletions from its own filesystem, even
         // where several bins were read above.
-        .filter(|entry| {
+        .filter(|(_, entry)| {
             file_path_in_scope(
                 &authenticated.session,
                 std::path::Path::new(&entry.original_path),
             )
         })
-        .map(|entry| {
-            serde_json::json!({
-                "id": entry.id,
-                "name": entry.name,
-                "original_path": files_display_path(std::path::Path::new(&entry.original_path)),
-                "deleted_at": entry.deleted_at,
-                "deleted_by": entry.deleted_by,
-                "size": entry.size,
-                "kind": entry.kind,
-                "is_dir": entry.is_dir(),
-            })
-        })
+        .map(|(root, entry)| trash_entry_json(&root, &entry))
         .collect();
 
     (
@@ -2745,6 +2789,134 @@ async fn files_trash_restore_handler(
         }
         Err(error) => trash_error_response(error),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct TrashPurgeRequest {
+    /// One entry, as the Files page sends for a per-row delete.
+    #[serde(default)]
+    id: Option<String>,
+    /// A selection. When non-empty it wins over `id`.
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+impl TrashPurgeRequest {
+    /// The ids to act on in request order, without duplicates. An empty result
+    /// means the body named nothing.
+    fn named_ids(&self) -> Vec<String> {
+        let mut ids = if self.ids.is_empty() {
+            self.id.iter().cloned().collect()
+        } else {
+            self.ids.clone()
+        };
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|id| seen.insert(id.clone()));
+        ids
+    }
+}
+
+/// Remove one named entry from the bins this session may see.
+///
+/// `visible` applies the session's filesystem scope to the recorded original
+/// path, so a scoped token cannot purge a sibling filesystem's deletion by
+/// guessing an id. A malformed id is reported exactly like an unknown one: the
+/// caller learns "not found", never which ids are well formed. The lookup and
+/// the delete itself are [`file_trash`]'s, so this wrapper adds scope only.
+fn purge_trash_entry(
+    roots: &[std::path::PathBuf],
+    id: &str,
+    visible: impl Fn(&std::path::Path) -> bool,
+) -> Result<String, file_trash::TrashError> {
+    if !file_trash::valid_id(id) {
+        return Err(file_trash::TrashError::NotFound);
+    }
+    let Some(found) = file_trash::find_entry(roots, id) else {
+        return Err(file_trash::TrashError::NotFound);
+    };
+    if !visible(std::path::Path::new(&found.record.original_path)) {
+        return Err(file_trash::TrashError::NotFound);
+    }
+    file_trash::purge_entry(&found)?;
+    Ok(found.record.original_path)
+}
+
+/// Permanently delete one or more recycle-bin entries by id.
+/// POST /api/files/trash/purge  Body: `{"id": "<id>"}` or `{"ids": ["<id>", …]}`
+///
+/// This is the id-based replacement for the old
+/// `DELETE /api/files?path=<mount>/.atnas-trash/<id>&recursive=true&permanent=true`
+/// workaround: a client no longer needs to know the engine's on-disk layout,
+/// and one purge can never touch a sibling entry. The old route keeps working
+/// for compatibility.
+///
+/// Authorization matches `files.delete` (`EndpointAccess::Mutation`): this is
+/// the same irreversible data destruction. A single unknown or malformed id is
+/// 404, never 500 and never a silent success. A batch reports what it removed
+/// and what was already gone; it is 404 only when nothing at all was removed.
+async fn files_trash_purge_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<TrashPurgeRequest>,
+) -> impl IntoResponse {
+    let authenticated = match validate_bearer(
+        &headers,
+        &state.auth,
+        EndpointAccess::Mutation,
+        "files.trash.purge",
+    )
+    .await
+    {
+        Ok(authenticated) => authenticated,
+        Err(e) => return e.into_response(),
+    };
+
+    let ids = req.named_ids();
+    if ids.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "id or ids is required"})),
+        )
+            .into_response();
+    }
+    // Ids are unique inside one bin, so every bin this session may see is
+    // searched; the session's scope is then applied to each found record.
+    let roots = trash_roots_for(std::path::Path::new(FILES_ROOT), &authenticated.session);
+    let mut purged = Vec::new();
+    let mut not_found = Vec::new();
+    for id in ids {
+        match purge_trash_entry(&roots, &id, |path| {
+            file_path_in_scope(&authenticated.session, path)
+        }) {
+            Ok(_original) => purged.push(id),
+            Err(file_trash::TrashError::NotFound) => not_found.push(id),
+            Err(error) => return trash_error_response(error),
+        }
+    }
+    if purged.is_empty() {
+        return trash_error_response(file_trash::TrashError::NotFound);
+    }
+    info!(
+        "Permanently deleted {} recycle-bin entr(ies) by id",
+        purged.len()
+    );
+    auth::audit(
+        "files.trash.purge",
+        &authenticated.session.username,
+        &authenticated.client_ip,
+        &format!("ids={} removed={}", purged.join(","), purged.len()),
+    );
+    let _ = state.events.send("files".to_string());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "ok": true,
+            "removed": purged.len(),
+            "ids": purged,
+            "not_found": not_found,
+        })),
+    )
+        .into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -8071,6 +8243,172 @@ mod trash_restore_boundary_tests {
                 "{normalised}"
             );
         }
+    }
+}
+
+/// The id-based purge: exactly one entry, a sibling never touched, and the
+/// refusal contract the API promises (404, not 500).
+#[cfg(test)]
+mod trash_purge_tests {
+    use super::{
+        StatusCode, TrashPurgeRequest, purge_trash_entry, remove_pinned_permanently,
+        trash_entry_json, trash_error_response,
+    };
+    use crate::file_trash::{self, TrashEntry};
+    use std::path::{Path, PathBuf};
+
+    /// A temp directory standing in for one mounted filesystem.
+    fn filesystem() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("docs")).unwrap();
+        root
+    }
+
+    fn bin_below(root: &Path) -> PathBuf {
+        file_trash::trash_root_at(
+            &file_trash::mount_root(root, &root.join("docs/keep.txt")).unwrap(),
+        )
+    }
+
+    /// Two independent entries (`keep.txt` and `drop.txt`) in one bin.
+    fn two_entries(root: &Path) -> (PathBuf, TrashEntry, TrashEntry) {
+        let bin = bin_below(root);
+        let mut records = Vec::new();
+        for (name, bytes) in [
+            ("keep.txt", b"keep".as_slice()),
+            ("drop.txt", b"drop".as_slice()),
+        ] {
+            let target = root.join("docs").join(name);
+            std::fs::write(&target, bytes).unwrap();
+            records.push(file_trash::move_to_trash(root, &target, "alice", 1_800_000_000).unwrap());
+        }
+        let keep = records
+            .iter()
+            .find(|record| record.name == "keep.txt")
+            .unwrap()
+            .clone();
+        let drop = records
+            .iter()
+            .find(|record| record.name == "drop.txt")
+            .unwrap()
+            .clone();
+        (bin, keep, drop)
+    }
+
+    #[test]
+    fn purging_one_id_removes_exactly_that_entry_and_its_sibling_still_restores() {
+        let root = filesystem();
+        let (bin, keep, drop) = two_entries(root.path());
+        let roots = vec![bin.clone()];
+
+        let original = purge_trash_entry(&roots, &drop.id, |_| true).unwrap();
+        assert_eq!(original, drop.original_path);
+
+        // The most important assertion: the OTHER entry is still listed...
+        let listing = file_trash::list_trash(&bin, 10);
+        assert_eq!(listing.entries.len(), 1, "{:?}", listing.entries);
+        assert_eq!(
+            listing.entries[0].id, keep.id,
+            "the purge must not touch a sibling entry"
+        );
+        assert!(!bin.join(&drop.id).exists());
+        // ...and its payload is still intact: it restores byte for byte.
+        let sibling = file_trash::find_entry(std::slice::from_ref(&bin), &keep.id).unwrap();
+        let restored =
+            file_trash::restore_entry(&sibling, &root.path().join("docs"), "keep.txt").unwrap();
+        assert_eq!(std::fs::read(restored).unwrap(), b"keep");
+        assert!(file_trash::find_entry(std::slice::from_ref(&bin), &drop.id).is_none());
+    }
+
+    #[test]
+    fn unknown_and_crafted_ids_are_not_found_and_map_to_404() {
+        let root = filesystem();
+        let (bin, keep, _drop) = two_entries(root.path());
+        let roots = vec![bin.clone()];
+
+        for id in [
+            "20260101T000000Z-deadbeef", // well-formed, never existed
+            "",                          // empty
+            "..",                        // parent traversal
+            "../docs",                   // traversal with a slash
+            "a/b",                       // a name with a slash
+            "/etc/passwd",               // absolute
+            ".hidden",                   // a dot component-ish name
+        ] {
+            let error = purge_trash_entry(&roots, id, |_| true)
+                .expect_err(&format!("{id:?} must be refused"));
+            assert!(
+                matches!(error, file_trash::TrashError::NotFound),
+                "{id:?} must be not-found, got {error}"
+            );
+        }
+        // The route answers a not-found with 404 (never 500), and the refused
+        // ids cannot have deleted the real entry.
+        assert_eq!(
+            trash_error_response(file_trash::TrashError::NotFound).status(),
+            StatusCode::NOT_FOUND
+        );
+        assert!(bin.join(&keep.id).is_dir());
+        assert_eq!(file_trash::list_trash(&bin, 10).entries.len(), 2);
+    }
+
+    #[test]
+    fn listing_rows_carry_path_without_storing_it_in_the_record() {
+        let root = filesystem();
+        let (bin, keep, _drop) = two_entries(root.path());
+
+        let row = trash_entry_json(&bin, &keep);
+        assert_eq!(row["id"], keep.id);
+        assert_eq!(row["name"], keep.name);
+        // `path` is the entry directory inside the bin, as the Files page names
+        // it; the record on disk carries no such field (it is computed).
+        assert_eq!(
+            row["path"].as_str().unwrap(),
+            bin.join(&keep.id).to_string_lossy().as_ref()
+        );
+        assert_ne!(row["path"], row["original_path"]);
+        assert!(
+            serde_json::to_value(&keep).unwrap().get("path").is_none(),
+            "`path` must not leak into the persisted record"
+        );
+    }
+
+    #[test]
+    fn a_purge_body_accepts_one_id_or_a_list_without_duplicates() {
+        let one: TrashPurgeRequest = serde_json::from_str(r#"{"id":"alpha"}"#).unwrap();
+        assert_eq!(one.named_ids(), vec!["alpha"]);
+
+        let many: TrashPurgeRequest =
+            serde_json::from_str(r#"{"ids":["alpha","alpha","beta"]}"#).unwrap();
+        assert_eq!(many.named_ids(), vec!["alpha", "beta"]);
+
+        let list_wins: TrashPurgeRequest =
+            serde_json::from_str(r#"{"id":"alpha","ids":["beta"]}"#).unwrap();
+        assert_eq!(list_wins.named_ids(), vec!["beta"]);
+
+        let empty: TrashPurgeRequest = serde_json::from_str(r#"{"ids":[]}"#).unwrap();
+        assert!(empty.named_ids().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_permanent_true_route_still_deletes_an_in_bin_entry() {
+        let root = filesystem();
+        let (bin, keep, drop) = two_entries(root.path());
+        let entry_dir = bin.join(&drop.id);
+
+        // What `DELETE /api/files?path=…&permanent=true` requires before it
+        // removes anything: the path is inside the bin, and it is pinned.
+        assert!(file_trash::is_trash_path(root.path(), &entry_dir));
+        let (_pinned_bin, pinned) = crate::file_boundary::pin_parent(&entry_dir).unwrap();
+        let meta = std::fs::symlink_metadata(&pinned).unwrap();
+        remove_pinned_permanently(&pinned, meta.is_dir())
+            .await
+            .unwrap();
+
+        assert!(!entry_dir.exists());
+        // Again, only that entry: the sibling is untouched.
+        assert!(bin.join(&keep.id).is_dir());
+        assert_eq!(file_trash::list_trash(&bin, 10).entries.len(), 1);
     }
 }
 

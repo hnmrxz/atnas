@@ -1129,6 +1129,9 @@
 			startListPolling();
 		}
 		document.addEventListener('visibilitychange', onVisibilityChange);
+		// Universal-search deep links (`?template=`, `?app=`) are handled after the first
+		// refresh so the page has data to point at.
+		await applyDeepLink();
 	});
 
 	onDestroy(() => {
@@ -2124,6 +2127,37 @@
 		}
 		showTemplates = true;
 		await loadTemplates();
+	}
+
+	/**
+	 * Arrive from universal search: `/apps?template=<id>` opens the gallery and the create
+	 * dialog for that template, `/apps?app=<name>` scrolls to the installed app.
+	 *
+	 * Universal search emits these links, and without this they landed on `/apps` and
+	 * looked broken - the query was ignored. The parameter is read once on mount; the
+	 * helper waits for the library to load rather than assuming it is already there,
+	 * because `loadTemplates` is a network call.
+	 */
+	async function applyDeepLink() {
+		if (typeof window === 'undefined') return;
+		const params = new URLSearchParams(window.location.search);
+		const templateId = params.get('template');
+		const appName = params.get('app');
+
+		if (appName) {
+			// Give the installed list a tick to render, then scroll to the row and filter.
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			revealInstalledApp(appName);
+		}
+
+		if (templateId) {
+			showTemplates = true;
+			await loadTemplates();
+			const match = templateList.find((t) => t.id === templateId);
+			if (match) {
+				await openTemplateCreate(match);
+			}
+		}
 	}
 
 	/** The template being configured (list entry). Non-null = dialog open. */

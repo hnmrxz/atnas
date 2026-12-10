@@ -16,6 +16,10 @@ mod fs;
 mod guestshare;
 mod notifications;
 pub(crate) mod scheduler;
+// One query across files, apps and app templates. `pub(crate)` so
+// `registry::methods` can derive the params/result schemas from the same
+// structs the arm deserializes and serializes.
+pub(crate) mod search;
 // `pub(crate)` so `registry::methods` can derive the result schema from the same
 // struct the arm serializes.
 pub(crate) mod sensors;
@@ -439,6 +443,12 @@ fn is_read_only(method: &str) -> bool {
                 // heuristics. The mutation methods in the same domain
                 // (`scheduler.create|update|delete|run`) stay writes.
                 | "scheduler.runs"
+                // Universal search is a pure read across files, apps and
+                // templates. Its name ends in neither the `.list`/`.get`/
+                // `.status` suffixes nor a mutation verb, so without this entry
+                // only Admin could search — while the registry declares it
+                // `Any`, and the arm implements the scope rules itself.
+                | "search.universal"
                 // `snapshot_policy.preview` computes a plan and deletes nothing,
                 // but its name does not match the read suffixes. It must be a
                 // read: it is the method an operator is meant to call freely
@@ -881,6 +891,11 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "apps" => apps::try_route(req, state, session).await,
         "downloads" => downloads::try_route(req, state, session).await,
         "scheduler" => scheduler::try_route(req, state, session).await,
+        // Universal search (`search.universal`): files, apps and templates in
+        // one answer. It touches filesystem content, so the arm refuses
+        // owner-scoped sessions and confines a filesystem-scoped one to its own
+        // filesystem — see `router/search.rs`.
+        "search" => search::try_route(req, state, session).await,
         _ => None,
     };
     resp.unwrap_or_else(|| {

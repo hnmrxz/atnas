@@ -2,13 +2,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Image as ImageIcon } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import {
-		photoContentUrl,
-		photoMonthLabel,
-		photoPath,
-		type PhotoImage,
-		type PhotoWall
-	} from '$lib/photos';
+	import { photoContentUrl, photoMonthLabel, photoPath, type PhotoImage } from '$lib/photos';
+	import { timelineRail, type PhotoTimeline } from '$lib/photo-timeline';
 	import {
 		nextImageStage,
 		thumbnailUrl,
@@ -17,7 +12,7 @@
 		type TileImageStage
 	} from '$lib/thumbnails';
 
-	// The photo wall grid.
+	// The photo wall grid, grouped by capture month.
 	//
 	// Every tile is a design-system `Button` (a real focusable control, so the
 	// native-`button` ratchet does not move) whose accessible name is the image's
@@ -29,10 +24,23 @@
 	// max-age, so the wall fills in without downloading every full-size photo.
 	// The lightbox still shows the original bytes. If a thumbnail fails the tile
 	// retries the original once and only then shows the type icon.
+	//
+	// Grouping and the rail are decided in `$lib/photo-timeline.ts` from the
+	// EXIF capture dates the page fetched in one batch call; this component only
+	// renders what that module computed. The month headings are sticky so a long
+	// wall always says which month you are looking at, and a wall of two or more
+	// months gets a sticky rail to jump between them. Both are plain CSS
+	// (`position: sticky`) and a non-animated `scrollIntoView`, so there is no
+	// motion for `prefers-reduced-motion` to suppress.
+	//
+	// The group heading also states, in plain words, how many photos in that
+	// month fell back to the file's modification time. A wall that silently mixed
+	// camera dates and file dates would look factual while being two-thirds
+	// guesswork.
 
 	interface Props {
-		/** What `buildPhotoWall` produced: display order plus month groups. */
-		wall: PhotoWall;
+		/** What `buildPhotoTimeline` produced: order, month groups, rail, tally. */
+		wall: PhotoTimeline;
 		/** Open the lightbox at an index into `wall.images`. */
 		onOpen: (index: number) => void;
 	}
@@ -48,12 +56,26 @@
 	const gridClass =
 		'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
+	const rail = $derived(timelineRail(wall));
+	/** One month needs no navigation, and a rail there would be chrome. */
+	const showRail = $derived(wall.mode === 'grouped' && rail.length > 1);
+
 	function stageFor(key: string): TileImageStage {
 		return stages[key] ?? 'thumbnail';
 	}
 
 	function advance(key: string) {
 		stages = { ...stages, [key]: nextImageStage(stageFor(key)) };
+	}
+
+	/**
+	 * Scroll to a month. `scrollIntoView()` with its default (`auto`) behaviour is
+	 * an instant jump: nothing to gate behind `prefers-reduced-motion`, and the
+	 * sticky heading (`scroll-mt-*`) is not hidden under the top of the page.
+	 */
+	function jumpTo(key: string) {
+		const section = document.getElementById(`photos-month-${key}`);
+		section?.scrollIntoView({ block: 'start' });
 	}
 </script>
 
@@ -85,26 +107,64 @@
 {/snippet}
 
 {#if wall.mode === 'grouped'}
-	{#each wall.groups as group (group.key)}
-		<section class="mb-6" aria-labelledby={`photos-month-${group.key}`}>
-			<h2
-				id={`photos-month-${group.key}`}
-				class="mb-2 text-sm font-semibold text-muted-foreground">
-				{photoMonthLabel(group.key)}
-			</h2>
-			<ul class={gridClass} aria-label={photoMonthLabel(group.key)}>
-				{#each group.images as image, offset (photoPath(image))}
-					<!-- `group.start` is where this month begins in the wall's flat order,
-					     so the tile opens the lightbox at the right position. -->
-					<li class="min-w-0">{@render tile(image, group.start + offset)}</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
+	<div class="flex gap-4">
+		{#if showRail}
+			<nav
+				class="hidden w-28 shrink-0 lg:block"
+				aria-label={i18n.t('photos.timeline.label')}>
+				<ol class="sticky top-4 space-y-0.5">
+					{#each rail as entry (entry.key)}
+						<li>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="w-full justify-between gap-1 px-2 text-xs font-normal"
+								aria-label={i18n.t('photos.timeline.jump', {
+									month: photoMonthLabel(entry.key)
+								})}
+								onclick={() => jumpTo(entry.key)}>
+								<span class="truncate">{photoMonthLabel(entry.key)}</span>
+								<span class="shrink-0 tabular-nums text-muted-foreground">{entry.count}</span>
+							</Button>
+						</li>
+					{/each}
+				</ol>
+			</nav>
+		{/if}
+		<div class="min-w-0 flex-1">
+			{#each wall.groups as group (group.key)}
+				<section
+					class="mb-6 scroll-mt-4"
+					aria-labelledby={`photos-month-${group.key}`}>
+					<h2
+						id={`photos-month-${group.key}`}
+						class="sticky top-0 z-10 mb-2 bg-background/95 py-1 text-sm font-semibold text-muted-foreground">
+						{photoMonthLabel(group.key)}
+					</h2>
+					{#if (group.fromMtime ?? 0) > 0}
+						<p class="mb-2 text-xs text-muted-foreground">
+							{i18n.t('photos.group.mtimeNote', {
+								count: group.fromMtime ?? 0,
+								total: group.images.length
+							})}
+						</p>
+					{/if}
+					<ul class={gridClass} aria-label={photoMonthLabel(group.key)}>
+						{#each group.images as image, offset (photoPath(image))}
+							<!-- `group.start` is where this month begins in the wall's flat
+							     order, so the tile opens the lightbox at the right position. -->
+							<li class="min-w-0">{@render tile(image, group.start + offset)}</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
+		</div>
+	</div>
 {:else}
-	<!-- Flat fallback: at least one image has no readable modification time, so
-	     there are no month headings at all rather than invented ones — and the
-	     page says why instead of looking arbitrarily unsorted. -->
+	<!-- Flat fallback: at least one image has neither an EXIF date nor a readable
+	     modification time, so there are no month headings at all rather than
+	     invented ones — and the page says why instead of looking arbitrarily
+	     unsorted. -->
 	<p class="mb-2 text-xs text-muted-foreground">{i18n.t('photos.flatNotice')}</p>
 	<ul class={gridClass} aria-label={i18n.t('photos.wall.label')}>
 		{#each wall.images as image, index (photoPath(image))}

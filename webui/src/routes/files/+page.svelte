@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen, ShieldCheck } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
@@ -56,6 +56,15 @@
 		type UploadState
 	} from '$lib/files-dnd';
 	import { filesBarState, type FilesBarActionId } from '$lib/files-mobile-actions';
+	import {
+		isAllTrashSelected,
+		pruneTrashSelection,
+		selectAllTrash,
+		selectedTrashEntries,
+		toggleTrashSelection,
+		trashPurgeConfirmation,
+		type TrashPurgeConfirmation
+	} from '$lib/files-trash';
 	import {
 		batchRenamePlanCount,
 		batchRenameReasonKey,
@@ -119,6 +128,12 @@
 		id: string;
 		name: string;
 		original_path: string;
+		/**
+		 * Where the entry directory lives inside the bin
+		 * (`<mount>/.atnas-trash/<id>`). Engine-internal: the page acts by `id`
+		 * and must never render this as user-facing text.
+		 */
+		path: string;
 		deleted_at: number;
 		deleted_by: string;
 		size: number;
@@ -213,6 +228,12 @@
 	let trashTruncated = $state(false);
 	let trashError = $state('');
 	let emptyTrashConfirm = $state(false);
+	/** Ids ticked in the trash list (multi-select for restore / delete). */
+	let trashSelected = $state<Set<string>>(new Set());
+	/** The pending "delete forever" confirmation, or null when the dialog is closed. */
+	let purgeConfirmation = $state<TrashPurgeConfirmation | null>(null);
+	const trashSelectedRows = $derived(selectedTrashEntries(trashEntries, trashSelected));
+	const trashAllSelected = $derived(isAllTrashSelected(trashEntries, trashSelected));
 
 	/**
 	 * The `/fs`-relative path of a row. A listing row is named by the current
@@ -1552,14 +1573,19 @@
 			if (!res.ok) {
 				trashEntries = [];
 				trashTruncated = false;
+				trashSelected = new Set();
 				trashError = i18n.t('files.err.trashLoad', { detail: restDetail(res, data) });
 				return;
 			}
 			trashEntries = (data.entries ?? []) as TrashEntry[];
 			trashTruncated = data.truncated === true;
+			// A refresh can happen while the dialog is open (after every mutation):
+			// drop selections whose rows are no longer listed.
+			trashSelected = pruneTrashSelection(trashSelected, trashEntries);
 		} catch (e) {
 			trashEntries = [];
 			trashTruncated = false;
+			trashSelected = new Set();
 			trashError = i18n.t('files.err.trashLoad', {
 				detail: e instanceof Error ? e.message : String(e)
 			});
@@ -1596,6 +1622,125 @@
 			trashBusy = false;
 		}
 		await loadTrash();
+	}
+
+	/** Toggle one trash row's tick in the multi-select set. */
+	function toggleTrashEntry(id: string) {
+		trashSelected = toggleTrashSelection(trashSelected, id);
+	}
+
+	/** Select every listed row, or clear the selection when all are selected. */
+	function toggleAllTrash() {
+		trashSelected = trashAllSelected ? new Set() : selectAllTrash(trashEntries);
+	}
+
+	/**
+	 * Restore every ticked entry. The engine restores one id per request, so a
+	 * selection is a short sequential loop: partial success is reported as such
+	 * instead of being flattened into one vague failure.
+	 */
+	async function restoreSelectedTrash() {
+		const targets = trashSelectedRows;
+		if (targets.length === 0) return;
+		trashBusy = true;
+		let restored = 0;
+		let detail = '';
+		for (const entry of targets) {
+			try {
+				const res = await fetch('/api/files/trash/restore', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ id: entry.id }),
+				});
+				const data = await res.json().catch(() => ({}));
+				if (res.ok) restored += 1;
+				else if (!detail) detail = restDetail(res, data);
+			} catch (e) {
+				if (!detail) detail = e instanceof Error ? e.message : String(e);
+			}
+		}
+		trashBusy = false;
+		trashSelected = new Set();
+		if (restored > 0) {
+			toastSuccess(i18n.t('files.toast.restoredMany', { count: restored }));
+			// Restoring changes the live folder, not just the bin.
+			await refreshListing();
+		}
+		if (restored < targets.length) {
+			toastError(
+				i18n.t('files.err.trashRestoreMany', {
+					count: targets.length - restored,
+					detail
+				})
+			);
+		}
+		await loadTrash();
+	}
+
+	/** Open the named "delete forever" confirmation for the ticked rows. */
+	function askPurgeSelected() {
+		const confirmation = trashPurgeConfirmation(trashEntries, trashSelected);
+		if (confirmation) purgeConfirmation = confirmation;
+	}
+
+	/** Open the named confirmation for one row, selected or not. */
+	function askPurgeEntry(entry: TrashEntry) {
+		const confirmation = trashPurgeConfirmation(trashEntries, new Set([entry.id]));
+		if (confirmation) purgeConfirmation = confirmation;
+	}
+
+	/**
+	 * Permanently delete the confirmed ids through the id-based endpoint.
+	 * `POST /api/files/trash/purge` deletes exactly those entries, so the page
+	 * never names the engine's `.atnas-trash` layout and cannot over-delete.
+	 */
+	async function runPurge() {
+		const confirmation = purgeConfirmation;
+		purgeConfirmation = null;
+		if (!confirmation) return;
+		trashBusy = true;
+		try {
+			const res = await fetch('/api/files/trash/purge', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ids: confirmation.ids }),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				toastError(i18n.t('files.err.trashPurge', { detail: restDetail(res, data) }));
+			} else if (confirmation.ids.length === 1) {
+				toastSuccess(
+					i18n.t('files.toast.trashPurgedOne', { name: confirmation.names[0] })
+				);
+			} else {
+				toastSuccess(
+					i18n.t('files.toast.trashPurgedMany', {
+						count:
+							typeof data.removed === 'number'
+								? data.removed
+								: confirmation.ids.length
+					})
+				);
+			}
+		} catch (e) {
+			toastError(
+				i18n.t('files.err.trashPurge', {
+					detail: e instanceof Error ? e.message : String(e)
+				})
+			);
+		} finally {
+			trashBusy = false;
+		}
+		trashSelected = new Set();
+		// A permanent delete changes the bin only, never the live listing.
+		await loadTrash();
+	}
+
+	/** Close the dialog, dropping the selection and any pending confirmation. */
+	function closeTrash() {
+		trashOpen = false;
+		trashSelected = new Set();
+		purgeConfirmation = null;
 	}
 
 	async function emptyTrash() {
@@ -3855,6 +4000,39 @@
 					{i18n.t('files.trash.hint', { path: currentPath ? `/${currentPath}` : '/fs' })}
 				</p>
 
+				{#if trashEntries.length > 0 && !trashLoading}
+					<div class="mb-3 flex flex-wrap items-center gap-2">
+						<Button
+							variant="ghost"
+							size="sm"
+							onclick={toggleAllTrash}
+							disabled={trashBusy}>
+							{trashAllSelected ? i18n.t('files.trash.clearSelection') : i18n.t('files.trash.selectAll')}
+						</Button>
+						{#if trashSelected.size > 0}
+							<span class="text-xs text-muted-foreground" role="status">
+								{i18n.t('files.trash.selectedCount', { count: trashSelected.size })}
+							</span>
+							<Button
+								variant="outline"
+								size="sm"
+								class="gap-1"
+								onclick={restoreSelectedTrash}
+								disabled={trashBusy}>
+								<RotateCcw class="size-3.5" /> {i18n.t('files.trash.restoreSelected')}
+							</Button>
+							<Button
+								variant="destructive"
+								size="sm"
+								class="gap-1"
+								onclick={askPurgeSelected}
+								disabled={trashBusy}>
+								<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForeverSelected')}
+							</Button>
+						{/if}
+					</div>
+				{/if}
+
 				{#if trashLoading}
 					<p class="py-6 text-center text-sm text-muted-foreground" role="status">{i18n.t('files.trash.loading')}</p>
 				{:else if trashError}
@@ -3865,6 +4043,22 @@
 					<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto" aria-label={i18n.t('files.trash.title')}>
 						{#each trashEntries as entry (entry.id)}
 							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									class="shrink-0"
+									aria-pressed={trashSelected.has(entry.id)}
+									aria-label={trashSelected.has(entry.id)
+										? i18n.t('files.trash.deselectAria', { name: entry.name })
+										: i18n.t('files.trash.selectAria', { name: entry.name })}
+									onclick={() => toggleTrashEntry(entry.id)}
+									disabled={trashBusy}>
+									{#if trashSelected.has(entry.id)}
+										<SquareCheck class="size-4" />
+									{:else}
+										<Square class="size-4" />
+									{/if}
+								</Button>
 								<div class="flex min-w-0 flex-1 items-start gap-2">
 									{#if entry.is_dir}
 										<FolderOpen class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -3894,6 +4088,15 @@
 									aria-label={i18n.t('files.trash.restoreAria', { name: entry.name })}>
 									<RotateCcw class="size-3.5" /> {i18n.t('files.restore')}
 								</Button>
+								<Button
+									size="sm"
+									variant="destructive"
+									class="gap-1"
+									onclick={() => askPurgeEntry(entry)}
+									disabled={trashBusy}
+									aria-label={i18n.t('files.trash.deleteForeverAria', { name: entry.name })}>
+									<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForever')}
+								</Button>
 							</li>
 						{/each}
 					</ul>
@@ -3903,7 +4106,7 @@
 					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.trash.truncated', { count: trashEntries.length })}</p>
 				{/if}
 				<div class="mt-4 flex justify-end">
-					<Button variant="secondary" onclick={() => (trashOpen = false)}>{i18n.t('common.close')}</Button>
+					<Button variant="secondary" onclick={closeTrash}>{i18n.t('common.close')}</Button>
 				</div>
 			</CardContent>
 		</Card>
@@ -3919,6 +4122,43 @@
 				<div class="flex gap-2">
 					<Button variant="destructive" onclick={emptyTrash} disabled={trashBusy}>{i18n.t('files.trash.emptyAction')}</Button>
 					<Button variant="secondary" onclick={() => (emptyTrashConfirm = false)}>{i18n.t('common.cancel')}</Button>
+				</div>
+			</CardContent>
+		</Card>
+	</div>
+{/if}
+
+<!-- Named "delete forever" confirmation: one row is named in the title, a
+     selection is counted and listed. The body states that this is permanent. -->
+{#if purgeConfirmation}
+	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+		<Card class="w-full max-w-md">
+			<CardContent class="pt-6">
+				<h3 class="mb-2 text-lg font-semibold">
+					{i18n.t(purgeConfirmation.titleKey, purgeConfirmation.titleVars)}
+				</h3>
+				<p class="mb-3 text-sm text-muted-foreground">
+					{i18n.t(purgeConfirmation.bodyKey, purgeConfirmation.bodyVars)}
+				</p>
+				{#if purgeConfirmation.ids.length > 1}
+					<ul class="mb-4 max-h-40 overflow-auto rounded-md border border-border px-3 py-2 text-sm">
+						{#each purgeConfirmation.shownNames as name, index (index)}
+							<li class="truncate font-medium">{name}</li>
+						{/each}
+						{#if purgeConfirmation.hiddenCount > 0}
+							<li class="text-xs text-muted-foreground">
+								{i18n.t('files.trash.deleteForeverMore', { count: purgeConfirmation.hiddenCount })}
+							</li>
+						{/if}
+					</ul>
+				{/if}
+				<div class="flex gap-2">
+					<Button variant="destructive" onclick={runPurge} disabled={trashBusy}>
+						{i18n.t('files.trash.deleteForeverAction')}
+					</Button>
+					<Button variant="secondary" onclick={() => (purgeConfirmation = null)}>
+						{i18n.t('common.cancel')}
+					</Button>
 				</div>
 			</CardContent>
 		</Card>
