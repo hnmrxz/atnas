@@ -9,6 +9,7 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { nextFreeShell, pickShell } from '$lib/terminal-shells';
 	import { translateRestError } from '$lib/i18n/restMessages';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	import type { IDisposable } from '@xterm/xterm';
 
@@ -69,11 +70,17 @@
 	async function closeShell() {
 		if (current === null) return;
 		const n = current;
-		if (!await confirm(`Close shell ${n}?`, 'Anything still running in it will be stopped.', { confirmLabel: 'Close shell' })) return;
+		if (
+			!await confirm(
+				i18n.t('terminal.closeShellTitle', { n }),
+				i18n.t('terminal.closeShellBody'),
+				{ confirmLabel: i18n.t('terminal.closeShellConfirm') },
+			)
+		) return;
 		shellError = '';
 		const res = await fetch(`/api/terminal/shells/${n}`, { method: 'DELETE' }).catch(() => null);
 		if (!res?.ok) {
-			shellError = `Could not close shell ${n}.`;
+			shellError = i18n.t('terminal.closeShellFailed', { n });
 			return;
 		}
 		await loadShells();
@@ -214,9 +221,9 @@
 			status = 'disconnected';
 			if (!wasConnected) return;
 			if (current !== null && await loadShells() && !shells.includes(current)) {
-				term?.writeln('\r\n\x1b[33mShell ended.\x1b[0m');
+				term?.writeln(`\r\n\x1b[33m${i18n.t('terminal.shellEnded')}\x1b[0m`);
 			} else {
-				term?.writeln('\r\n\x1b[33mConnection closed.\x1b[0m');
+				term?.writeln(`\r\n\x1b[33m${i18n.t('terminal.connectionClosed')}\x1b[0m`);
 			}
 		};
 
@@ -240,12 +247,12 @@
 		<div bind:this={terminalEl} class="h-full w-full"></div>
 		<div class="absolute top-2 right-2 flex items-center gap-2 z-10">
 			{#if status === 'disconnected'}
-				<Button size="sm" onclick={reconnect}>Reconnect</Button>
+				<Button size="sm" onclick={reconnect}>{i18n.t('terminal.reconnect')}</Button>
 			{/if}
 			<button
 				onclick={() => { fullscreen = !fullscreen; setTimeout(() => fitAddon?.fit(), 0); }}
 				class="flex items-center rounded-md bg-black/50 p-1.5 text-muted-foreground/60 transition-colors hover:bg-black/80 hover:text-foreground"
-				title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+				title={fullscreen ? i18n.t('terminal.exitFullscreen') : i18n.t('terminal.fullscreen')}
 			>
 				{#if fullscreen}
 					<Minimize2 size={14} />
@@ -258,16 +265,16 @@
 </div>
 
 {#snippet shellBar()}
-	<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Shells"
-		title="Shells keep running when you leave this page.">
+	<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={i18n.t('terminal.shells')}
+		title={i18n.t('terminal.shellsKeepRunning')}>
 		{#each tabs as n (n)}
 			<Button size="xs" variant={n === current ? 'default' : 'secondary'} role="tab" aria-selected={n === current}
-				onclick={() => { if (n !== current) openShell(n); }}>Shell {n}</Button>
+				onclick={() => { if (n !== current) openShell(n); }}>{i18n.t('terminal.shellTab', { n })}</Button>
 		{/each}
 		{#if nextFreeShell(tabs, maxShells) !== null}
-			<Button size="xs" variant="secondary" onclick={newShell}>New shell</Button>
+			<Button size="xs" variant="secondary" onclick={newShell}>{i18n.t('terminal.newShell')}</Button>
 		{/if}
-		<Button size="xs" variant="secondary" onclick={closeShell}>Close shell {current}</Button>
+		<Button size="xs" variant="secondary" onclick={closeShell}>{i18n.t('terminal.closeShellButton', { n: current ?? '' })}</Button>
 		{#if shellError}<span role="alert" class="text-xs text-red-400">{shellError}</span>{/if}
 	</div>
 {/snippet}

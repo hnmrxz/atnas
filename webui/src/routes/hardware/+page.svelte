@@ -17,6 +17,7 @@
 	import { formatBytes } from '$lib/format';
 	import { rebootState } from '$lib/reboot.svelte';
 	import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import SecureBootEnrollmentWizard from '$lib/components/SecureBootEnrollmentWizard.svelte';
 
 	let summary: HardwareSummary | null = $state(null);
@@ -89,7 +90,7 @@
 
 	function deniedByRole(): boolean {
 		if (canMutate) return false;
-		toastError(mutateReason ?? 'Your account cannot change hardware passthrough.');
+		toastError(mutateReason ?? i18n.t('hardware.denied'));
 		return true;
 	}
 
@@ -120,8 +121,8 @@
 		const result = await withToast(
 			() => client.call<GuestToolsStatus>('system.guest_tools.set', { enabled }),
 			enabled
-				? 'Guest tools enabling — building system…'
-				: 'Guest tools disabling — building system…',
+				? i18n.t('hardware.guestEnabling')
+				: i18n.t('hardware.guestDisabling'),
 		);
 		if (result) {
 			guestTools = result;
@@ -205,13 +206,19 @@
 		return false;
 	});
 
+	/** Signed difference between the local edit set and what the engine has,
+	 * shown in the pending-changes bar. */
+	const pendingDelta = $derived(
+		pending.size - (passthroughConfig.devices || []).length,
+	);
+
 	async function applyPassthrough() {
 		if (deniedByRole()) return;
 		saving = true;
 		const addresses = [...pending];
 		const result = await withToast(
 			() => client.call<PassthroughConfig>('system.passthrough.update', { addresses }),
-			'Passthrough config saved — reboot required to apply',
+			i18n.t('hardware.passthroughSaved'),
 		);
 		if (result) {
 			passthroughConfig = result;
@@ -291,20 +298,19 @@
 
 <div class="mb-4 flex items-center justify-between">
 	<div>
-		<p class="text-sm text-muted-foreground">
-			Hardware overview and IOMMU groupings. Devices in the same IOMMU group must be passed through
-			together.
-		</p>
+		<p class="text-sm text-muted-foreground">{i18n.t('hardware.subtitle')}</p>
 	</div>
 	<Button size="sm" variant="secondary" onclick={refresh} disabled={refreshing}>
 		<RefreshCw class={refreshing ? 'animate-spin' : ''} size={14} />
-		Refresh
+		{i18n.t('common.reload')}
 	</Button>
 </div>
 
 {#if loading}
 	<Card>
-		<CardContent class="py-12 text-center text-sm text-muted-foreground">Loading…</CardContent>
+		<CardContent class="py-12 text-center text-sm text-muted-foreground"
+			>{i18n.t('hardware.loading')}</CardContent
+		>
 	</Card>
 {:else}
 	<!-- ── Hardware overview cards ─────────────────────────────────── -->
@@ -312,11 +318,11 @@
 		<Card>
 			<CardContent class="pt-4 pb-3">
 				<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-					System
+					{i18n.t('hardware.cardSystem')}
 				</h3>
 				{#if summary?.system}
 					<div class="text-sm font-medium">
-						{summary.system.manufacturer ?? 'Unknown'}
+						{summary.system.manufacturer ?? i18n.t('hardware.unknown')}
 						{summary.system.product ?? ''}
 					</div>
 					{#if summary.system.version}
@@ -341,11 +347,11 @@
 					CPU
 				</h3>
 				{#if summary?.cpu}
-					<div class="text-sm font-medium">{summary.cpu.model ?? 'Unknown'}</div>
+					<div class="text-sm font-medium">{summary.cpu.model ?? i18n.t('hardware.unknown')}</div>
 					<div class="mt-1 text-xs text-muted-foreground">
 						{summary.cpu.physical_cores > 0
-							? `${summary.cpu.physical_cores} core${summary.cpu.physical_cores === 1 ? '' : 's'} · `
-							: ''}{summary.cpu.logical_cores} thread{summary.cpu.logical_cores === 1 ? '' : 's'}
+							? `${i18n.t(summary.cpu.physical_cores === 1 ? 'hardware.coreOne' : 'hardware.coreMany', { count: summary.cpu.physical_cores })} · `
+							: ''}{i18n.t(summary.cpu.logical_cores === 1 ? 'hardware.threadOne' : 'hardware.threadMany', { count: summary.cpu.logical_cores })}
 						{#if summary.cpu.max_mhz} · {(summary.cpu.max_mhz / 1000).toFixed(2)} GHz{/if}
 					</div>
 				{:else}
@@ -357,15 +363,15 @@
 		<Card>
 			<CardContent class="pt-4 pb-3">
 				<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-					Memory
+					{i18n.t('hardware.cardMemory')}
 				</h3>
 				{#if summary && summary.memory.slots_total > 0}
 					<div class="text-sm font-medium">{formatBytes(summary.memory.total_bytes)}</div>
 					<div class="mt-1 text-xs text-muted-foreground">
-						{summary.memory.slots_used} of {summary.memory.slots_total} slot{summary.memory
-							.slots_total === 1
-							? ''
-							: 's'} populated
+						{i18n.t('hardware.slotsPopulated', {
+							used: summary.memory.slots_used,
+							total: summary.memory.slots_total
+						})}
 						{#if summary.memory.ecc} · ECC{/if}
 					</div>
 				{:else}
@@ -380,7 +386,10 @@
 					USB
 				</h3>
 				<div class="text-sm font-medium">
-					{summary?.usb.length ?? 0} device{summary?.usb.length === 1 ? '' : 's'}
+					{i18n.t(
+						(summary?.usb.length ?? 0) === 1 ? 'hardware.deviceOne' : 'hardware.deviceMany',
+						{ count: summary?.usb.length ?? 0 }
+					)}
 				</div>
 				{#if summary?.usb.length}
 					<div class="mt-1 text-xs text-muted-foreground">
@@ -399,11 +408,9 @@
 					TPM
 				</h3>
 				{#if !summary?.tpm}
-					<div class="text-sm font-medium">Not present</div>
+					<div class="text-sm font-medium">{i18n.t('hardware.tpmNotPresent')}</div>
 					<div class="mt-1 text-xs text-muted-foreground">
-						Either no TPM chip is installed, the chip is disabled in
-						firmware (BIOS fTPM / PTT toggle), or the kernel driver
-						isn't loaded.
+						{i18n.t('hardware.tpmAbsentHelp')}
 					</div>
 				{:else}
 					{@const tpm = summary.tpm}
@@ -413,14 +420,16 @@
 						{#if tpm.version_major}
 							TPM {tpm.version_major}.0
 						{:else}
-							TPM (version unknown)
+							{i18n.t('hardware.tpmVersionUnknown')}
 						{/if}
 						{#if usable}
-							<span class="ml-1 text-xs text-emerald-400">· ready</span>
+							<span class="ml-1 text-xs text-emerald-400">· {i18n.t('hardware.tpmReady')}</span>
 						{:else if isTpm2}
-							<span class="ml-1 text-xs text-amber-500">· no /dev/tpmrm0</span>
+							<span class="ml-1 text-xs text-amber-500">· {i18n.t('hardware.tpmNoRm')}</span>
 						{:else}
-							<span class="ml-1 text-xs text-amber-500">· incompatible (need 2.0)</span>
+							<span class="ml-1 text-xs text-amber-500"
+								>· {i18n.t('hardware.tpmIncompatible')}</span
+							>
 						{/if}
 					</div>
 					{@const mfrCode = tpm.manufacturer?.trim()}
@@ -440,53 +449,50 @@
 				</h3>
 				{#if summary?.secure_boot.enabled === true}
 					<div class="text-sm font-medium">
-						Enabled
-						<span class="ml-1 text-xs text-emerald-400">· enforcing</span>
+						{i18n.t('hardware.sbEnabled')}
+						<span class="ml-1 text-xs text-emerald-400">· {i18n.t('hardware.sbEnforcing')}</span>
 					</div>
 					{#if summary.secure_boot.setup_mode === true}
 						<div class="mt-1 text-xs text-amber-500">
-							Firmware in setup mode — accepts unsigned key enrollment.
+							{i18n.t('hardware.sbSetupMode')}
 						</div>
 					{/if}
 					{#if summary.secure_boot.measured_uki === true}
 						<div class="mt-1 text-xs text-emerald-400">
-							Measured UKI · kernel and initrd measured into the PCR chain.
+							{i18n.t('hardware.sbMeasuredUki')}
 						</div>
 					{/if}
 				{:else if summary?.secure_boot.unsupported === true}
 					<div class="text-sm font-medium">
-						Unsupported
-						<span class="ml-1 text-xs text-muted-foreground">· firmware lacks SB</span>
+						{i18n.t('hardware.sbUnsupported')}
+						<span class="ml-1 text-xs text-muted-foreground">· {i18n.t('hardware.sbLacksSb')}</span>
 					</div>
 					<div class="mt-1 text-xs text-muted-foreground">
-						This UEFI build doesn't support Secure Boot (common on default
-						QEMU OVMF). Nothing to enable in firmware — TPM PCR-7 sealing
-						still works, just without the measured-boot reinforcement.
+						{i18n.t('hardware.sbUnsupportedHelp')}
 					</div>
 				{:else if summary?.secure_boot.enabled === false}
 					<div class="text-sm font-medium">
-						Disabled
-						<span class="ml-1 text-xs text-amber-500">· not enforcing</span>
+						{i18n.t('hardware.sbDisabled')}
+						<span class="ml-1 text-xs text-amber-500">· {i18n.t('hardware.sbNotEnforcing')}</span>
 					</div>
 					<div class="mt-1 text-xs text-muted-foreground">
-						TPM PCR-7 sealing still works but is significantly weaker
-						without a measured boot chain.
+						{i18n.t('hardware.sbDisabledHelp')}
 					</div>
 					{#if sbReadinessLoading}
-						<div class="mt-2 text-xs text-muted-foreground">Checking readiness…</div>
+						<div class="mt-2 text-xs text-muted-foreground">{i18n.t('hardware.sbChecking')}</div>
 					{:else if sbReadiness?.ready}
 						<div class="mt-2 text-xs text-emerald-400">
-							✓ Ready to enable — see checklist below.
+							✓ {i18n.t('hardware.sbReadyShort')}
 						</div>
 					{:else if sbReadiness}
 						<div class="mt-2 text-xs text-amber-500">
-							Not ready — see checklist below.
+							{i18n.t('hardware.sbNotReadyShort')}
 						</div>
 					{/if}
 				{:else}
-					<div class="text-sm font-medium">Unknown</div>
+					<div class="text-sm font-medium">{i18n.t('hardware.unknownState')}</div>
 					<div class="mt-1 text-xs text-muted-foreground">
-						{summary?.secure_boot.note ?? 'No status reported.'}
+						{summary?.secure_boot.note ?? i18n.t('hardware.sbNoStatus')}
 					</div>
 				{/if}
 			</CardContent>
@@ -509,9 +515,9 @@
 		<Card class="mb-6">
 			<CardContent class="pt-4 pb-3">
 				<div class="mb-2 flex items-baseline justify-between">
-					<h3 class="text-sm font-semibold">VM guest tools</h3>
+					<h3 class="text-sm font-semibold">{i18n.t('hardware.guestTitle')}</h3>
 					<span class="text-xs text-muted-foreground">
-						Detected hypervisor: <span class="font-mono">{hvLabel}</span>
+						{i18n.t('hardware.guestDetected')} <span class="font-mono">{hvLabel}</span>
 					</span>
 				</div>
 
@@ -519,27 +525,22 @@
 					<!-- KVM/QEMU is covered by the always-on QEMU guest agent;
 						 nothing to enable here. -->
 					<div class="text-sm">
-						<span class="text-emerald-400">Active</span> · QEMU guest agent runs automatically
-						under KVM/Proxmox — graceful shutdown, time sync and guest IP reporting are
-						already on. No action needed.
+						<span class="text-emerald-400">{i18n.t('hardware.guestActive')}</span> ·
+						{i18n.t('hardware.guestKvmActive')}
 					</div>
 					<p class="mt-2 text-xs text-muted-foreground">
-						Not seeing the guest IP on your hypervisor? Enable the guest-agent option in
-						its VM settings (Proxmox: <span class="font-mono">Options → QEMU Guest Agent</span>)
-						and power-cycle the VM — the host only opens the agent channel once that's on.
+						{i18n.t('hardware.guestNoIp1')}
+						<span class="font-mono">Options → QEMU Guest Agent</span>{i18n.t('hardware.guestNoIp2')}
 					</p>
 				{:else}
 					<p class="mb-3 text-xs text-muted-foreground">
 						{#if hv === 'vmware'}
-							Enables <code class="font-mono">open-vm-tools</code> so vCenter/ESXi can
-							gracefully shut the guest down (clean stop + unmount), sync time, and report
-							the guest IP. Downloaded on enable and applied with a system rebuild — no reboot.
+							{i18n.t('hardware.guestVmware1')}
+							<code class="font-mono">open-vm-tools</code>{i18n.t('hardware.guestVmware2')}
 						{:else if hv === 'microsoft'}
-							Enables Hyper-V integration services (graceful shutdown, time sync, heartbeat).
-							Applied with a system rebuild.
+							{i18n.t('hardware.guestHyperv')}
 						{:else}
-							Enables the VMware and Hyper-V integrations. They self-gate on the running
-							hypervisor, so only the matching one activates. Applied with a system rebuild.
+							{i18n.t('hardware.guestGeneric')}
 						{/if}
 					</p>
 
@@ -551,16 +552,16 @@
 								disabled={guestBusy || building}
 								onclick={() => setGuestTools(false)}
 							>
-								Disable
+								{i18n.t('hardware.disable')}
 							</Button>
 							{#if building}
 								<span class="flex items-center gap-2 text-xs text-amber-400">
-									<RefreshCw class="h-3 w-3 animate-spin" /> Rebuilding…
+									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-rose-400">Last rebuild failed — see log below.</span>
+								<span class="text-xs text-rose-400">{i18n.t('hardware.rebuildFailed')}</span>
 							{:else}
-								<Badge variant="outline" class="text-emerald-400">Enabled</Badge>
+								<Badge variant="outline" class="text-emerald-400">{i18n.t('hardware.enabledBadge')}</Badge>
 							{/if}
 						{:else}
 							<Button
@@ -568,14 +569,14 @@
 								disabled={guestBusy || building}
 								onclick={() => setGuestTools(true)}
 							>
-								{building ? 'Building…' : 'Enable'}
+								{building ? i18n.t('hardware.building') : i18n.t('hardware.enable')}
 							</Button>
 							{#if building}
 								<span class="flex items-center gap-2 text-xs text-amber-400">
-									<RefreshCw class="h-3 w-3 animate-spin" /> Rebuilding…
+									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-rose-400">Last rebuild failed — see log below.</span>
+								<span class="text-xs text-rose-400">{i18n.t('hardware.rebuildFailed')}</span>
 							{/if}
 						{/if}
 					</div>
@@ -593,17 +594,17 @@
 		<Card class="mb-6">
 			<CardContent class="pt-4 pb-3">
 				<div class="mb-3 flex items-baseline justify-between">
-					<h3 class="text-sm font-semibold">Secure Boot · readiness</h3>
+					<h3 class="text-sm font-semibold">{i18n.t('hardware.sbReadinessTitle')}</h3>
 					{#if sbReadiness.ready}
-						<span class="text-xs text-emerald-400">All checks pass</span>
+						<span class="text-xs text-emerald-400">{i18n.t('hardware.sbAllChecksPass')}</span>
 					{:else}
-						<span class="text-xs text-amber-500">Not ready</span>
+						<span class="text-xs text-amber-500">{i18n.t('hardware.sbNotReady')}</span>
 					{/if}
 				</div>
 
 				{#if !sbReadiness.ready && sbReadiness.blocker}
 					<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
-						<strong>Blocker:</strong> {sbReadiness.blocker}
+						<strong>{i18n.t('hardware.sbBlocker')}</strong> {sbReadiness.blocker}
 					</div>
 				{/if}
 
@@ -617,7 +618,7 @@
 						{#if sbReadiness.uefi_boot}<span class="text-emerald-400">✓</span>
 						{:else}<span class="text-amber-500">✗</span>{/if}
 					</span>
-					<span class="flex-1">UEFI boot</span>
+					<span class="flex-1">{i18n.t('hardware.sbCheckUefi')}</span>
 				</div>
 
 				<div class="flex items-start gap-3 py-1 text-xs">
@@ -626,7 +627,7 @@
 						{:else if sbReadiness.sb_supported_by_firmware === false}<span class="text-amber-500">✗</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
-					<span class="flex-1">Firmware supports Secure Boot</span>
+					<span class="flex-1">{i18n.t('hardware.sbCheckFirmware')}</span>
 				</div>
 
 				<div class="flex items-start gap-3 py-1 text-xs">
@@ -635,7 +636,7 @@
 						{:else if sbReadiness.sb_currently_off === false}<span class="text-amber-500">✗</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
-					<span class="flex-1">Secure Boot currently off (ready to enable)</span>
+					<span class="flex-1">{i18n.t('hardware.sbCheckOff')}</span>
 				</div>
 
 				<div class="flex items-start gap-3 py-1 text-xs">
@@ -643,7 +644,7 @@
 						{#if sbReadiness.tpm2_available}<span class="text-emerald-400">✓</span>
 						{:else}<span class="text-amber-500">✗</span>{/if}
 					</span>
-					<span class="flex-1">TPM2 available</span>
+					<span class="flex-1">{i18n.t('hardware.sbCheckTpm2')}</span>
 				</div>
 
 				<div class="flex items-start gap-3 py-1 text-xs">
@@ -653,14 +654,16 @@
 						{:else}<span class="text-amber-500">✗</span>{/if}
 					</span>
 					<span class="flex-1">
-						ESP headroom
+						{i18n.t('hardware.sbCheckEsp')}
 						{#if sbReadiness.esp_free_bytes !== null}
 							<span class="ml-1 text-muted-foreground">
-								· {formatBytes(sbReadiness.esp_free_bytes)} free ·
-								{formatBytes(sbReadiness.esp_required_bytes)} required
+								· {i18n.t('hardware.sbEspDetail', {
+									free: formatBytes(sbReadiness.esp_free_bytes),
+									required: formatBytes(sbReadiness.esp_required_bytes)
+								})}
 							</span>
 						{:else}
-							<span class="ml-1 text-muted-foreground">· /boot not a separate mount</span>
+							<span class="ml-1 text-muted-foreground">· {i18n.t('hardware.sbEspNoMount')}</span>
 						{/if}
 					</span>
 				</div>
@@ -671,14 +674,14 @@
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">
-						Wrapper flake declares lanzaboote input
+						{i18n.t('hardware.sbCheckWrapper')}
 						{#if sbReadiness.wrapper_has_lanzaboote_input === false}
 							<span class="ml-1 text-muted-foreground">
-								· added automatically when you enable Secure Boot
+								· {i18n.t('hardware.sbWrapperAuto')}
 							</span>
 						{:else if sbReadiness.wrapper_has_lanzaboote_input === null}
 							<span class="ml-1 text-muted-foreground">
-								· /etc/nixos/flake.nix could not be read
+								· {i18n.t('hardware.sbWrapperUnreadable')}
 							</span>
 						{/if}
 					</span>
@@ -690,10 +693,10 @@
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">
-						sbctl keys already generated
+						{i18n.t('hardware.sbCheckSbctl')}
 						{#if !sbReadiness.sbctl_keys_already_generated}
 							<span class="ml-1 text-muted-foreground">
-								· will be created on first SB-enabled boot
+								· {i18n.t('hardware.sbSbctlLater')}
 							</span>
 						{/if}
 					</span>
@@ -701,13 +704,9 @@
 
 				<div class="mt-3 border-t border-border/40 pt-3 text-xs text-muted-foreground">
 					{#if sbReadiness.ready}
-						This box meets every prerequisite for enabling Secure Boot via
-						lanzaboote. The "Enable Secure Boot" action that walks operators
-						through the BIOS Setup-Mode visit and re-seal will land in a
-						follow-up PR.
+						{i18n.t('hardware.sbReadyNote')}
 					{:else}
-						Once the blockers above are resolved, the "Enable Secure Boot"
-						action will become available here.
+						{i18n.t('hardware.sbBlockedNote')}
 					{/if}
 				</div>
 			</CardContent>
@@ -740,9 +739,12 @@
 					{:else}
 						<ChevronRight size={16} class="text-muted-foreground" />
 					{/if}
-					<span class="text-sm font-medium">Memory slots</span>
+					<span class="text-sm font-medium">{i18n.t('hardware.memorySlots')}</span>
 					<span class="text-xs text-muted-foreground">
-						{summary.memory.slots_used} populated of {summary.memory.dimms.length}
+						{i18n.t('hardware.dimmsPopulated', {
+							used: summary.memory.slots_used,
+							total: summary.memory.dimms.length
+						})}
 					</span>
 				</button>
 				{#if showAllDimms}
@@ -752,12 +754,12 @@
 								<tr
 									class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground"
 								>
-									<th class="pb-2 font-medium">Slot</th>
-									<th class="pb-2 font-medium">Size</th>
-									<th class="pb-2 font-medium">Type</th>
-									<th class="pb-2 font-medium">Speed</th>
-									<th class="pb-2 font-medium">Manufacturer</th>
-									<th class="pb-2 font-medium">Part #</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colSlot')}</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colSize')}</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colType')}</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colSpeed')}</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colManufacturer')}</th>
+									<th class="pb-2 font-medium">{i18n.t('hardware.colPartNumber')}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -788,36 +790,38 @@
 	{#if groups.length === 0}
 		<Card>
 			<CardContent class="py-8 text-center">
-				<p class="mb-1 font-medium">No IOMMU groups found</p>
+				<p class="mb-1 font-medium">{i18n.t('hardware.noIommuGroups')}</p>
 				<p class="text-sm text-muted-foreground">
-					IOMMU is likely off in BIOS. Enable VT-d (Intel) or AMD-Vi (AMD) and reboot. ATNAS's
-					kernel params already pass
-					<code class="font-mono">intel_iommu=on amd_iommu=on iommu=pt</code>.
+					{i18n.t('hardware.noIommuBody1')}
+					<code class="font-mono">intel_iommu=on amd_iommu=on iommu=pt</code>{i18n.t(
+						'hardware.sentenceEnd'
+					)}
 				</p>
 			</CardContent>
 		</Card>
 	{:else}
-	<h2 class="mb-3 text-base font-semibold">IOMMU groups</h2>
+	<h2 class="mb-3 text-base font-semibold">{i18n.t('hardware.iommuGroups')}</h2>
 	<p class="mb-3 max-w-3xl text-xs text-muted-foreground">
-		Mark a device for passthrough to claim it with <code class="font-mono">vfio-pci</code> at boot
-		— the kernel binds it before regular drivers, freeing it for assignment to a VM. Changes
-		take effect after the next system update and reboot. Marking by vendor:device claims
-		<strong>all</strong> matching devices on the system.
+		{i18n.t('hardware.iommuLead1')}
+		<code class="font-mono">vfio-pci</code> {i18n.t('hardware.iommuLead2')}
+		<strong>{i18n.t('hardware.iommuAll')}</strong> {i18n.t('hardware.iommuLead3')}
 	</p>
 
 	{#if dirty}
 		<div
 			class="mb-3 flex items-center gap-3 rounded-lg border border-amber-700 bg-amber-950/40 px-4 py-2.5 text-sm"
 		>
-			<span class="font-medium text-amber-200">{pending.size - (passthroughConfig.devices || []).length >= 0 ? '+' : ''}{pending.size - (passthroughConfig.devices || []).length} change{Math.abs(pending.size - (passthroughConfig.devices || []).length) === 1 ? '' : 's'} pending</span>
+			<span class="font-medium text-amber-200">{pendingDelta >= 0 ? '+' : ''}{i18n.t(pendingDelta === 1 ? 'hardware.changeOne' : 'hardware.changeMany', { count: pendingDelta })}</span>
 			<span class="text-xs text-amber-300/80">
-				Apply will rewrite <code class="font-mono">/etc/nixos/passthrough.nix</code> and require a
-				reboot to take effect.
+				{i18n.t('hardware.applyWarn1')}
+				<code class="font-mono">/etc/nixos/passthrough.nix</code> {i18n.t('hardware.applyWarn2')}
 			</span>
 			<div class="ml-auto flex gap-2">
-				<Button size="xs" variant="ghost" onclick={discardPending} disabled={saving}>Discard</Button>
+				<Button size="xs" variant="ghost" onclick={discardPending} disabled={saving}
+					>{i18n.t('hardware.discard')}</Button
+				>
 				<Button size="xs" onclick={applyPassthrough} disabled={saving}>
-					{saving ? 'Saving…' : 'Apply'}
+					{saving ? i18n.t('hardware.saving') : i18n.t('common.apply')}
 				</Button>
 			</div>
 		</div>
@@ -826,13 +830,16 @@
 	<div class="mb-3 flex items-center gap-3">
 		<input
 			bind:value={filter}
-			placeholder="Filter by BDF, vendor, device, or driver…"
+			placeholder={i18n.t('hardware.filterPlaceholder')}
 			class="h-9 flex-1 max-w-md rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 		/>
-		<Button size="xs" variant="ghost" onclick={expandAll}>Expand all</Button>
-		<Button size="xs" variant="ghost" onclick={collapseAll}>Collapse all</Button>
+		<Button size="xs" variant="ghost" onclick={expandAll}>{i18n.t('hardware.expandAll')}</Button>
+		<Button size="xs" variant="ghost" onclick={collapseAll}>{i18n.t('hardware.collapseAll')}</Button>
 		<span class="ml-auto text-xs text-muted-foreground">
-			{filteredGroups.length} of {groups.length} groups
+			{i18n.t('hardware.groupsShown', {
+				shown: filteredGroups.length,
+				total: groups.length
+			})}
 		</span>
 	</div>
 
@@ -850,12 +857,17 @@
 						{:else}
 							<ChevronRight size={16} class="text-muted-foreground" />
 						{/if}
-						<span class="font-mono text-sm">Group {group.id}</span>
+						<span class="font-mono text-sm">{i18n.t('hardware.groupLabel', { id: group.id })}</span>
 						<span class="text-xs text-muted-foreground"
-							>{group.devices.length} device{group.devices.length === 1 ? '' : 's'}</span
+							>{i18n.t(
+								group.devices.length === 1 ? 'hardware.deviceOne' : 'hardware.deviceMany',
+								{ count: group.devices.length }
+							)}</span
 						>
 						{#if passthrough}
-							<Badge variant="default" class="ml-1 text-[0.6rem]">Passthrough</Badge>
+							<Badge variant="default" class="ml-1 text-[0.6rem]"
+								>{i18n.t('hardware.passthrough')}</Badge
+							>
 						{/if}
 						<span class="ml-auto truncate text-xs text-muted-foreground">
 							{group.devices
@@ -871,11 +883,11 @@
 								<thead>
 									<tr class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground">
 										<th class="pb-2 font-medium">BDF</th>
-										<th class="pb-2 font-medium">Class</th>
-										<th class="pb-2 font-medium">Device</th>
-										<th class="pb-2 font-medium">IDs</th>
-										<th class="pb-2 font-medium">Driver</th>
-										<th class="pb-2 font-medium">Passthrough</th>
+										<th class="pb-2 font-medium">{i18n.t('hardware.colClass')}</th>
+										<th class="pb-2 font-medium">{i18n.t('hardware.colDevice')}</th>
+										<th class="pb-2 font-medium">{i18n.t('hardware.colIds')}</th>
+										<th class="pb-2 font-medium">{i18n.t('hardware.colDriver')}</th>
+										<th class="pb-2 font-medium">{i18n.t('hardware.passthrough')}</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -893,7 +905,7 @@
 											>
 											<td class="py-2 pr-3">
 												<Badge variant={driverBadgeVariant(device.driver)} class="text-[0.65rem]">
-													{device.driver ?? 'unbound'}
+													{device.driver ?? i18n.t('hardware.unbound')}
 												</Badge>
 											</td>
 											<td class="py-2">
@@ -905,7 +917,7 @@
 														class="h-3.5 w-3.5 cursor-pointer"
 													/>
 													<span class="text-muted-foreground">
-														{marked ? 'Mark vfio-pci' : ''}
+														{marked ? i18n.t('hardware.markVfio') : ''}
 													</span>
 												</label>
 											</td>

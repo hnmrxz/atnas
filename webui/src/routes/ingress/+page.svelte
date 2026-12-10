@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import type { CaddyRouteSummary } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -61,15 +62,15 @@
 	});
 
 	function sourceBadge(source: string): { class: string; label: string } {
-		if (source === 'engine-app') return { class: 'bg-blue-500/15 text-blue-400 border-blue-500/30', label: 'engine' };
-		return { class: 'bg-muted text-muted-foreground border-border', label: 'static' };
+		if (source === 'engine-app') return { class: 'bg-blue-500/15 text-blue-400 border-blue-500/30', label: i18n.t('ingress.sourceEngine') };
+		return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceStatic') };
 	}
 
 	function matchKindBadge(kind: string): { class: string; label: string } {
 		switch (kind) {
-			case 'host':      return { class: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', label: 'host' };
-			case 'path':      return { class: 'bg-amber-500/15 text-amber-400 border-amber-500/30', label: 'path' };
-			case 'catch_all': return { class: 'bg-slate-800 text-slate-300 border-slate-600', label: 'catch-all' };
+			case 'host':      return { class: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', label: i18n.t('ingress.matchHost') };
+			case 'path':      return { class: 'bg-amber-500/15 text-amber-400 border-amber-500/30', label: i18n.t('ingress.matchPath') };
+			case 'catch_all': return { class: 'bg-slate-800 text-slate-300 border-slate-600', label: i18n.t('ingress.matchCatchAll') };
 			default:          return { class: 'bg-muted text-muted-foreground border-border', label: kind };
 		}
 	}
@@ -82,68 +83,66 @@
 	function certBadge(c: import('$lib/types').HostCert): { class: string; label: string; title: string } {
 		const d = c.expires_in_days;
 		let cls = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-		let label = 'valid';
+		let label = i18n.t('ingress.certValid');
 		if (d === null || d === undefined) {
 			cls = 'bg-muted text-muted-foreground border-border';
-			label = 'cert';
+			label = i18n.t('ingress.certLabel');
 		} else if (d < 0) {
 			cls = 'bg-red-500/15 text-red-400 border-red-500/30';
-			label = 'expired';
+			label = i18n.t('ingress.certExpired');
 		} else if (d <= 7) {
 			cls = 'bg-red-500/15 text-red-400 border-red-500/30';
-			label = `${d}d`;
+			label = i18n.t('ingress.certDays', { days: d });
 		} else if (d <= 30) {
 			cls = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-			label = `${d}d`;
+			label = i18n.t('ingress.certDays', { days: d });
 		} else {
-			label = `${d}d`;
+			label = i18n.t('ingress.certDays', { days: d });
 		}
 		const parts: string[] = [];
-		if (c.issuer) parts.push(`Issuer: ${c.issuer}`);
-		if (c.expires) parts.push(`Expires: ${c.expires}`);
-		if (c.path) parts.push(`File: ${c.path}`);
+		if (c.issuer) parts.push(i18n.t('ingress.certIssuer', { value: c.issuer }));
+		if (c.expires) parts.push(i18n.t('ingress.certExpires', { value: c.expires }));
+		if (c.path) parts.push(i18n.t('ingress.certFile', { value: c.path }));
 		return { class: cls, label, title: parts.join('\n') };
 	}
 </script>
 
-<svelte:head><title>Ingress · ATNAS</title></svelte:head>
+<svelte:head><title>{i18n.t('nav.ingress')} · ATNAS</title></svelte:head>
 
 <div class="mb-4">
 	<p class="mt-1 text-sm text-muted-foreground">
-		Every route Caddy is currently serving — both engine-managed app ingresses and the
-		Caddyfile-baked WebUI / API / WebSocket routes. Read-only here; edit engine-app rows
-		on the <a href="/apps" class="text-blue-400 hover:text-blue-300">Apps</a> page.
+		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-blue-400 hover:text-blue-300">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
 	</p>
 </div>
 
 {#if loading}
-	<p class="text-sm text-muted-foreground">Loading…</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('ingress.loading')}</p>
 {:else if error}
 	<div class="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm">
-		<div class="font-medium text-destructive">Could not load Caddy config</div>
+		<div class="font-medium text-destructive">{i18n.t('ingress.loadError')}</div>
 		<div class="mt-1 text-xs text-muted-foreground font-mono">{error}</div>
-		<Button class="mt-3" size="sm" onclick={refresh}>Retry</Button>
+		<Button class="mt-3" size="sm" onclick={refresh}>{i18n.t('common.retry')}</Button>
 	</div>
 {:else if routes.length === 0}
-	<p class="text-sm text-muted-foreground">No routes — is Caddy running?</p>
+	<p class="text-sm text-muted-foreground">{i18n.t('ingress.noRoutes')}</p>
 {:else}
 	{#each grouped as [server, list]}
 		<div class="mb-6">
 			<h2 class="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
-				{server === 'srv0' ? 'HTTPS server (srv0)' : server === 'srv1' ? 'HTTP redirect (srv1)' : server}
-				<span class="ml-2 text-muted-foreground/60">{list.length} route{list.length === 1 ? '' : 's'}</span>
+				{server === 'srv0' ? i18n.t('ingress.serverHttps') : server === 'srv1' ? i18n.t('ingress.serverHttpRedirect') : server}
+				<span class="ml-2 text-muted-foreground/60">{list.length === 1 ? i18n.t('ingress.routeOne') : i18n.t('ingress.routesMany', { count: list.length })}</span>
 			</h2>
 			<div class="overflow-x-auto rounded-md border border-border">
 				<table class="w-full text-sm">
 					<thead class="bg-muted/40">
 						<tr>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Match</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground">Value</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground">Handler</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground">Upstream</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Cert</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Source</th>
-							<th class="p-2 text-left text-xs uppercase text-muted-foreground">App</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('ingress.match')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('ingress.value')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('ingress.handler')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('ingress.upstream')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('ingress.cert')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('ingress.source')}</th>
+							<th class="p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('ingress.app')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -187,7 +186,7 @@
 										     live state per host (issuing / failed / active) with
 										     the last log message; we just point there from the
 										     tooltip rather than duplicating the polling logic. -->
-										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] bg-muted text-muted-foreground border-border" title="No cert on disk yet — see Managed certificates on the TLS page for live status.">pending</span>
+										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] bg-muted text-muted-foreground border-border" title={i18n.t('ingress.pendingCertTitle')}>{i18n.t('ingress.pending')}</span>
 									{:else}
 										<span class="text-muted-foreground">—</span>
 									{/if}

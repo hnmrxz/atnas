@@ -5,6 +5,7 @@
 	import type { FirewallStatus, NetworkState, PublishedAppPort, CustomRule } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -19,7 +20,7 @@
 
 	function deniedByRole(): boolean {
 		if (canMutate) return false;
-		toastError(mutateReason ?? 'Your account cannot change firewall rules.');
+		toastError(mutateReason ?? i18n.t('firewall.deniedToast'));
 		return true;
 	}
 
@@ -98,7 +99,7 @@
 		const sources = fwEditSources.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
 		await withToast(
 			() => client.call('system.firewall.restrict', { service: fwEditService, sources, interfaces: fwEditIfaces }),
-			'Firewall restriction updated'
+			i18n.t('firewall.restrictionUpdatedToast')
 		);
 		fwEditService = null;
 		fwEditSources = '';
@@ -153,7 +154,7 @@
 		const method = editCustomId ? 'system.firewall.custom.update' : 'system.firewall.custom.add';
 		const res = await withToast(
 			() => client.call<{ rule: CustomRule; warnings: string[] }>(method, params),
-			editCustomId ? 'Custom rule updated' : 'Custom rule added'
+			editCustomId ? i18n.t('firewall.ruleUpdatedToast') : i18n.t('firewall.ruleAddedToast')
 		);
 		if (!res) return;
 		for (const w of res.warnings ?? []) {
@@ -177,25 +178,25 @@
 					...(r.iface ? { iface: r.iface } : {}),
 					enabled: !r.enabled,
 				}),
-			r.enabled ? 'Rule disabled' : 'Rule enabled'
+			r.enabled ? i18n.t('firewall.ruleDisabledToast') : i18n.t('firewall.ruleEnabledToast')
 		);
 		await loadFirewall();
 	}
 
 	async function removeCustom(r: CustomRule) {
 		if (deniedByRole()) return;
-		await withToast(() => client.call('system.firewall.custom.remove', { id: r.id }), 'Custom rule removed');
+		await withToast(() => client.call('system.firewall.custom.remove', { id: r.id }), i18n.t('firewall.ruleRemovedToast'));
 		await loadFirewall();
 	}
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">Dynamic nftables firewall — ports open and close automatically with services.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('firewall.subtitle')}</p>
 </div>
 
 <div class="mt-6 max-w-4xl">
 	{#if !firewallStatus}
-		<p class="text-muted-foreground">Loading...</p>
+		<p class="text-muted-foreground">{i18n.t('firewall.loading')}</p>
 	{:else}
 		<section class="rounded-lg border border-border p-5">
 			<div class="space-y-1">
@@ -214,7 +215,9 @@
 							</span>
 							{#if firewallStatus.restrictions[rule.service]?.length}
 								<span class="text-xs text-amber-400">
-									{firewallStatus.restrictions[rule.service].length} source{firewallStatus.restrictions[rule.service].length !== 1 ? 's' : ''}
+									{firewallStatus.restrictions[rule.service].length === 1
+										? i18n.t('firewall.sourceOne')
+										: i18n.t('firewall.sourceMany', { count: firewallStatus.restrictions[rule.service].length })}
 								</span>
 							{/if}
 							{#if firewallStatus.interface_restrictions[rule.service]?.length}
@@ -222,30 +225,30 @@
 									{firewallStatus.interface_restrictions[rule.service].join(', ')}
 								</span>
 							{/if}
-							<span class="ml-auto text-xs {rule.active ? 'text-green-400' : 'text-muted-foreground'}">{rule.active ? 'Open' : 'Closed'}</span>
+							<span class="ml-auto text-xs {rule.active ? 'text-green-400' : 'text-muted-foreground'}">{rule.active ? i18n.t('firewall.statusOpen') : i18n.t('firewall.statusClosed')}</span>
 						</button>
 
 						{#if fwEditService === rule.service}
 							<div class="mx-3 mb-2 rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
-								<div class="text-xs font-medium">Restrict access to {rule.service}</div>
+								<div class="text-xs font-medium">{i18n.t('firewall.restrictAccess', { service: rule.service })}</div>
 
 								{#if rule.service === 'webui'}
 									<div class="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-										Restricting the WebUI also restricts Terminal, VM console, app deployment, and log streaming — they all use the same port.
+										{i18n.t('firewall.webuiWarning')}
 									</div>
 								{/if}
 
 								<div>
-									<div class="text-xs text-muted-foreground mb-1">Allowed source IPs (comma-separated, empty = all)</div>
+									<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.allowedSources')}</div>
 									<input
 										bind:value={fwEditSources}
-										placeholder="e.g. 192.168.1.0/24, 10.0.0.5"
+										placeholder={i18n.t('firewall.allowedSourcesPlaceholder')}
 										class="w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm"
 									/>
 								</div>
 
 								<div>
-									<div class="text-xs text-muted-foreground mb-1">Allowed interfaces (none selected = all)</div>
+									<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.allowedInterfaces')}</div>
 									{#if networkState}
 										<div class="flex flex-wrap gap-2">
 											{#each networkState.interfaces as iface}
@@ -266,8 +269,8 @@
 								</div>
 
 								<div class="flex gap-2">
-									<Button size="xs" onclick={saveRestriction}>Save</Button>
-									<Button size="xs" variant="secondary" onclick={() => fwEditService = null}>Cancel</Button>
+									<Button size="xs" onclick={saveRestriction}>{i18n.t('common.save')}</Button>
+									<Button size="xs" variant="secondary" onclick={() => fwEditService = null}>{i18n.t('common.cancel')}</Button>
 								</div>
 							</div>
 						{/if}
@@ -275,16 +278,15 @@
 				{/each}
 			</div>
 			<p class="mt-3 text-xs text-muted-foreground">
-				Ports open/close automatically with services. Click a service to restrict access by source IP or interface.
+				{i18n.t('firewall.hint')}
 			</p>
 		</section>
 
 		{#if firewallStatus.published_app_ports?.length}
 			<section class="mt-6 rounded-lg border border-border p-5">
-				<h2 class="text-sm font-semibold">App ports (published by Docker)</h2>
+				<h2 class="text-sm font-semibold">{i18n.t('firewall.appPortsTitle')}</h2>
 				<p class="mt-1 text-xs text-muted-foreground">
-					These host ports are forwarded by Docker and explicitly allowed by ATNAS's forward policy.
-					Other inbound port forwards are blocked unless you add a matching custom rule.
+					{i18n.t('firewall.appPortsHelp')}
 				</p>
 				<div class="mt-3 space-y-1">
 					{#each collapsedAppPorts as p}
@@ -295,9 +297,9 @@
 							</span>
 							<a href="/apps" class="font-medium text-primary hover:underline">{p.app}</a>
 							{#if !p.host_port_end && p.container_port !== p.host_port}
-								<span class="text-xs text-muted-foreground">→ container {p.container_port}</span>
+								<span class="text-xs text-muted-foreground">{i18n.t('firewall.toContainer', { port: p.container_port })}</span>
 							{/if}
-							<span class="ml-auto text-xs text-sky-400">Open (Docker)</span>
+							<span class="ml-auto text-xs text-sky-400">{i18n.t('firewall.openDocker')}</span>
 						</div>
 					{/each}
 				</div>
@@ -307,14 +309,14 @@
 		<section class="mt-6 rounded-lg border border-border p-5">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h2 class="text-sm font-semibold">Custom port rules</h2>
+					<h2 class="text-sm font-semibold">{i18n.t('firewall.customTitle')}</h2>
 					<p class="mt-1 text-xs text-muted-foreground">
-						Open a port for something running directly on the host (e.g. a <code>network_mode: host</code> app).
-						Bridge-networked ATNAS apps don't need a rule — their published ports are allowed automatically.
-						Use a custom rule for an independently managed container.
+						{i18n.t('firewall.customHelpLead')}<code>network_mode: host</code>{i18n.t('firewall.customHelpTail')}
+						{i18n.t('firewall.customHelpBridge')}
+						{i18n.t('firewall.customHelpSeparate')}
 					</p>
 				</div>
-				<Button size="xs" onclick={startAddCustom}>Add rule</Button>
+				<Button size="xs" onclick={startAddCustom}>{i18n.t('firewall.addRule')}</Button>
 			</div>
 
 			{#if firewallStatus.custom_rules?.length}
@@ -333,40 +335,40 @@
 								<span class="text-xs text-blue-400">{r.iface}</span>
 							{/if}
 							<div class="ml-auto flex items-center gap-2">
-								<Button size="xs" variant="secondary" onclick={() => toggleCustom(r)}>{r.enabled ? 'Disable' : 'Enable'}</Button>
-								<Button size="xs" variant="secondary" onclick={() => startEditCustom(r)}>Edit</Button>
-								<Button size="xs" variant="destructive" onclick={() => removeCustom(r)}>Delete</Button>
+								<Button size="xs" variant="secondary" onclick={() => toggleCustom(r)}>{r.enabled ? i18n.t('firewall.disable') : i18n.t('firewall.enable')}</Button>
+								<Button size="xs" variant="secondary" onclick={() => startEditCustom(r)}>{i18n.t('firewall.edit')}</Button>
+								<Button size="xs" variant="destructive" onclick={() => removeCustom(r)}>{i18n.t('common.delete')}</Button>
 							</div>
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<p class="mt-3 text-xs text-muted-foreground">No custom rules.</p>
+				<p class="mt-3 text-xs text-muted-foreground">{i18n.t('firewall.noCustomRules')}</p>
 			{/if}
 
 			{#if showAddCustom}
 				<div class="mt-3 rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
-					<div class="text-xs font-medium">{editCustomId ? 'Edit rule' : 'New rule'}</div>
+					<div class="text-xs font-medium">{editCustomId ? i18n.t('firewall.editRule') : i18n.t('firewall.newRule')}</div>
 
 					<div>
-						<div class="text-xs text-muted-foreground mb-1">Label</div>
+						<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.label')}</div>
 						<input
 							bind:value={cLabel}
-							placeholder="e.g. Plex host mode"
+							placeholder={i18n.t('firewall.labelPlaceholder')}
 							class="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
 						/>
 					</div>
 
 					<div class="flex gap-2">
 						<div>
-							<div class="text-xs text-muted-foreground mb-1">Transport</div>
+							<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.transport')}</div>
 							<select bind:value={cTransport} class="rounded-md border border-input bg-background px-2 py-1 text-sm h-[30px]">
 								<option value="tcp">TCP</option>
 								<option value="udp">UDP</option>
 							</select>
 						</div>
 						<div>
-							<div class="text-xs text-muted-foreground mb-1">Port</div>
+							<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.port')}</div>
 							<input
 								bind:value={cFrom}
 								placeholder="32400"
@@ -374,7 +376,7 @@
 							/>
 						</div>
 						<div>
-							<div class="text-xs text-muted-foreground mb-1">to (optional, range)</div>
+							<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.toPort')}</div>
 							<input
 								bind:value={cTo}
 								placeholder="32410"
@@ -384,19 +386,19 @@
 					</div>
 
 					<div>
-						<div class="text-xs text-muted-foreground mb-1">Allowed source IP/CIDR (optional, empty = all)</div>
+						<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.sourceCidr')}</div>
 						<input
 							bind:value={cSource}
-							placeholder="e.g. 192.168.1.0/24"
+							placeholder={i18n.t('firewall.sourceCidrPlaceholder')}
 							class="w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm"
 						/>
 					</div>
 
 					<div>
-						<div class="text-xs text-muted-foreground mb-1">Interface (optional, empty = any)</div>
+						<div class="text-xs text-muted-foreground mb-1">{i18n.t('firewall.interface')}</div>
 						{#if networkState}
 							<select bind:value={cIface} class="w-full rounded-md border border-input bg-background px-2 py-1 text-sm h-[30px]">
-								<option value="">Any interface</option>
+								<option value="">{i18n.t('firewall.anyInterface')}</option>
 								{#each networkState.interfaces as iface}
 									<option value={iface.name}>{iface.name}</option>
 								{/each}
@@ -406,12 +408,12 @@
 
 					<label class="flex items-center gap-1.5 text-xs">
 						<input type="checkbox" bind:checked={cEnabled} />
-						Enabled
+						{i18n.t('firewall.enabled')}
 					</label>
 
 					<div class="flex gap-2">
-						<Button size="xs" onclick={saveCustom}>{editCustomId ? 'Save' : 'Add'}</Button>
-						<Button size="xs" variant="secondary" onclick={resetCustomForm}>Cancel</Button>
+						<Button size="xs" onclick={saveCustom}>{editCustomId ? i18n.t('common.save') : i18n.t('firewall.add')}</Button>
+						<Button size="xs" variant="secondary" onclick={resetCustomForm}>{i18n.t('common.cancel')}</Button>
 					</div>
 				</div>
 			{/if}

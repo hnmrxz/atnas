@@ -81,7 +81,7 @@
 			};
 
 			ws.onerror = () => {
-				deployError = 'WebSocket connection failed';
+				deployError = i18n.t('apps.wsConnectionFailed');
 				deploying = false;
 				resolve(false);
 			};
@@ -107,12 +107,12 @@
 						// success so the modal closes cleanly.
 						deployDone = true;
 						deploying = false;
-						deployLog = [...deployLog, '(connection dropped, but app is installed — treating as success)'];
+						deployLog = [...deployLog, i18n.t('apps.deployTreatedAsSuccess')];
 						resolve(true);
 						return;
 					}
 				} catch { /* fall through to the error path */ }
-				deployError = 'Connection closed unexpectedly';
+				deployError = i18n.t('apps.connectionClosedUnexpectedly');
 				deploying = false;
 				resolve(false);
 			};
@@ -448,10 +448,15 @@
 	}
 
 	async function removeRegistryCredential(credential: RegistryCredential) {
-		if (!await confirm(`Remove registry login "${credential.label}"?`, 'Apps that reference it must be rebound first.')) return;
+		if (
+			!await confirm(
+				i18n.t('apps.removeRegistryTitle', { label: credential.label }),
+				i18n.t('apps.removeRegistryBody'),
+			)
+		) return;
 		const result = await withToast(
 			() => client.call('apps.registry_credentials.delete', { id: credential.id }),
-			'Registry login removed',
+			i18n.t('apps.toastRegistryRemoved'),
 		);
 		if (result !== undefined) await loadRegistryCredentials();
 	}
@@ -575,14 +580,14 @@
 		if (!netState) return out;
 		const members = new Set(netState.config.bridges.flatMap((b) => b.members));
 		for (const b of netState.config.bridges) {
-			const role = b.members.length ? b.members.join(', ') : 'host-internal';
-			const mgmt = netState.mgmt_iface === b.name ? '; management' : '';
-			out.push({ name: b.name, label: `${b.name} — bridge (${role}${mgmt})` });
+			const role = b.members.length ? b.members.join(', ') : i18n.t('apps.hostInternal');
+			const mgmt = netState.mgmt_iface === b.name ? i18n.t('apps.mgmtSuffix') : '';
+			out.push({ name: b.name, label: i18n.t('apps.parentBridge', { name: b.name, role, mgmt }) });
 		}
 		for (const i of netState.interfaces) {
 			if (members.has(i.name) || i.kind === 'bridge' || i.kind === 'virtual') continue;
-			const mgmt = netState.mgmt_iface === i.name ? ' — management' : '';
-			out.push({ name: i.name, label: `${i.name} — ${i.kind}${mgmt}` });
+			const mgmt = netState.mgmt_iface === i.name ? i18n.t('apps.mgmtSuffixDash') : '';
+			out.push({ name: i.name, label: i18n.t('apps.parentNic', { name: i.name, kind: i.kind, mgmt }) });
 		}
 		return out;
 	});
@@ -638,14 +643,14 @@
 		if (
 			!n.managed &&
 			!(await confirm(
-				`Remove external network "${n.name}"?`,
-				"ATNAS didn't create this network. Removing it only affects Docker networking; anything still attached would lose connectivity.",
+				i18n.t('apps.removeExternalNetTitle', { name: n.name }),
+				i18n.t('apps.removeExternalNetBody'),
 			))
 		)
 			return;
 		const r = await withToast(
 			() => client.call('apps.networks.remove', { name: n.name }),
-			'Network removed',
+			i18n.t('apps.toastNetworkRemoved'),
 		);
 		if (r !== undefined) await loadAppNetworks();
 	}
@@ -843,7 +848,7 @@
 			} else {
 				// Image declares no EXPOSE — let the user know they need to
 				// set the internal port manually below.
-				inspectMsg = 'Image declares no exposed ports — set the internal port manually.';
+				inspectMsg = i18n.t('apps.inspectNoPorts');
 			}
 			// Prefill VOLUME declarations from the image so single-image apps
 			// that need persistent storage (e.g. haze's /var/lib/haze for
@@ -861,7 +866,7 @@
 			// auto-created volume dirs will be chowned to. Most images
 			// running as root won't have this field set.
 			if (result.user) {
-				const userMsg = `Image runs as ${result.user} — auto-created volume dirs will be chowned to that identity.`;
+				const userMsg = i18n.t('apps.inspectRunsAs', { user: result.user });
 				inspectMsg = inspectMsg ? `${inspectMsg} ${userMsg}` : userMsg;
 			}
 			// Stash any sub-path recipe so the UI can render the
@@ -876,7 +881,7 @@
 			// Registry unreachable / image not found / private without auth.
 			// Surface inline so the user knows to fall back to manual entry.
 			const msg = e instanceof Error ? e.message : typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-			inspectMsg = `Could not inspect image (${msg}) — set ports manually.`;
+			inspectMsg = i18n.t('apps.inspectFailed', { error: msg });
 		}
 		if (sequence === inspectSequence) {
 			inspecting = false;
@@ -975,7 +980,9 @@
 					gid: effectiveGid,
 					recursive,
 				}),
-				`Chowned ${host_path} to ${uid}:${effectiveGid}${recursive ? ' (recursive)' : ''}`
+				recursive
+					? i18n.t('apps.toastChownedRecursive', { path: host_path, owner: `${uid}:${effectiveGid}` })
+					: i18n.t('apps.toastChowned', { path: host_path, owner: `${uid}:${effectiveGid}` })
 			);
 			// Re-check so the row disappears from the warning list.
 			checkComposeVolumePerms();
@@ -1139,12 +1146,12 @@
 	async function relocateAppdata() {
 		if (!appdataTargetFs) return;
 		if (!await confirm(
-			`Move appdata to "${appdataTargetFs}"?`,
-			`Apps that bind /appdata will be stopped while the data is copied, then restarted. Compose references keep working — /appdata simply points at the new filesystem. The old copy stays in place until you delete it.`
+			i18n.t('apps.relocateTitle', { fs: appdataTargetFs }),
+			i18n.t('apps.relocateBody'),
 		)) return;
 		await withToast(
 			() => client.call('apps.appdata.relocate', { filesystem: appdataTargetFs }),
-			`Relocating appdata to "${appdataTargetFs}"`
+			i18n.t('apps.toastRelocating', { fs: appdataTargetFs })
 		);
 		appdataTargetFs = '';
 		await refreshAppdataStatus();
@@ -1337,7 +1344,7 @@
 				order: Math.max(0, Math.floor(order) || 0),
 				delay_secs: Math.max(0, Math.floor(delay_secs) || 0),
 			}),
-			managed ? 'Startup updated' : 'Removed from managed startup'
+			managed ? i18n.t('apps.toastStartupUpdated') : i18n.t('apps.toastStartupRemoved')
 		);
 		startupBusy = null;
 		await refresh();
@@ -1374,7 +1381,7 @@
 		enabling = true;
 		await withToast(
 			() => client.call('apps.enable', { filesystem: selectedFs || undefined }),
-			'Apps runtime enabled — starting Docker'
+			i18n.t('apps.toastEnabled')
 		);
 		enabling = false;
 		await refresh();
@@ -1383,13 +1390,13 @@
 
 	async function disableAppsForMissingStorage() {
 		if (!await confirm(
-			'Disable Apps runtime?',
-			'This stops Docker and clears its saved storage association so the missing filesystem can be forgotten. App definitions and data on disk are not deleted.',
+			i18n.t('apps.disableTitle'),
+			i18n.t('apps.disableBody'),
 		)) return;
 		disabling = true;
 		const disabled = await withToast(
 			() => client.call('apps.disable', undefined, 60_000),
-			'Apps runtime disabled',
+			i18n.t('apps.toastDisabled'),
 		);
 		disabling = false;
 		if (disabled !== undefined) {
@@ -1431,7 +1438,7 @@
 			await refresh();
 			if (status?.running) return true;
 		}
-		await withToast(async () => { throw new Error('Docker failed to start in time'); }, '');
+		await withToast(async () => { throw new Error(i18n.t('apps.errDockerTimeout')); }, '');
 		return false;
 	}
 
@@ -1445,7 +1452,7 @@
 		if (!await waitForDocker()) return;
 		const appName = newName.toLowerCase();
 		if (!isValidAppName(appName)) {
-			await withToast(async () => { throw new Error('Invalid app name: use lowercase letters, numbers, hyphens, and underscores (max 63 chars)'); }, '');
+			await withToast(async () => { throw new Error(i18n.t('apps.errInvalidName')); }, '');
 			return;
 		}
 		const params: Record<string, unknown> = {
@@ -1581,7 +1588,7 @@
 
 		const result = await withToast(
 			() => client.call('apps.update', params, 300_000),
-			'App updated'
+			i18n.t('apps.toastAppUpdated')
 		);
 		if (result !== undefined) {
 			showInstall = false;
@@ -1656,7 +1663,12 @@
 	}
 
 	async function removeApp(name: string) {
-		if (!await confirm(`Remove app "${name}"?`, 'The app and its containers will be deleted. Persistent data on the filesystem is preserved.')) return;
+		if (
+			!await confirm(
+				i18n.t('apps.removeAppTitle', { name }),
+				i18n.t('apps.removeAppBody'),
+			)
+		) return;
 		await withToast(
 			async () => {
 				try {
@@ -1685,23 +1697,23 @@
 					throw e;
 				}
 			},
-			'App removed'
+			i18n.t('apps.toastAppRemoved')
 		);
 		await refresh();
 	}
 
 	async function stopApp(name: string) {
-		await withToast(() => client.call('apps.stop', { name }), 'App stopped');
+		await withToast(() => client.call('apps.stop', { name }), i18n.t('apps.toastStopped'));
 		await refresh();
 	}
 
 	async function startApp(name: string) {
-		await withToast(() => client.call('apps.start', { name }), 'App started');
+		await withToast(() => client.call('apps.start', { name }), i18n.t('apps.toastStarted'));
 		await refresh();
 	}
 
 	async function restartApp(name: string) {
-		await withToast(() => client.call('apps.restart', { name }), 'App restarted');
+		await withToast(() => client.call('apps.restart', { name }), i18n.t('apps.toastRestarted'));
 		await refresh();
 	}
 
@@ -1713,11 +1725,14 @@
 	async function pruneDocker() {
 		const result = await withToast(
 			() => client.call<PruneResult>('apps.prune'),
-			'Cleanup complete'
+			i18n.t('apps.toastPruneDone')
 		);
 		if (result) {
 			await withToast(async () => {
-				const msg = `Removed ${result.images_removed} images, reclaimed ${formatBytes(result.space_reclaimed_bytes)}`;
+				const msg = i18n.t('apps.toastPruneResult', {
+					count: result.images_removed,
+					size: formatBytes(result.space_reclaimed_bytes),
+				});
 				return msg;
 			}, '');
 		}
@@ -1748,18 +1763,18 @@
 
 	async function inspectApp(name: string) {
 		inspectName = name;
-		inspectData = 'Loading...';
+		inspectData = i18n.t('apps.loading');
 		try {
 			const result = await client.call<unknown>('apps.inspect', { name });
 			inspectData = JSON.stringify(result, null, 2);
 		} catch (e) {
-			inspectData = `Failed to inspect: ${e}`;
+			inspectData = i18n.t('apps.failedToInspect', { error: String(e) });
 		}
 	}
 
 	async function showLogs(name: string, kind: string) {
 		logsApp = name;
-		logsContent = 'Loading...';
+		logsContent = i18n.t('apps.loading');
 		try {
 			if (kind === 'container') {
 				logsContent = await client.call<string>('apps.container.logs', { container_id: name, tail: 200 });
@@ -1768,7 +1783,7 @@
 				logsContent = await client.call<string>(method, { name, tail: 200 });
 			}
 		} catch (e) {
-			logsContent = `Failed to load logs: ${e}`;
+			logsContent = i18n.t('apps.failedToLoadLogs', { error: String(e) });
 		}
 	}
 
@@ -1779,7 +1794,7 @@
 		if (!await waitForDocker()) return;
 		const name = editingCompose ? composeName : composeName.toLowerCase();
 		if (!(editingCompose ? isValidExistingAppName(name) : isValidAppName(name))) {
-			await withToast(async () => { throw new Error('Invalid app name'); }, '');
+			await withToast(async () => { throw new Error(i18n.t('apps.errInvalidNameShort')); }, '');
 			return;
 		}
 		const ok = await streamDeploy({
@@ -1882,7 +1897,7 @@
 					// subdomain choice the operator already made.
 					subdomain: current?.subdomain ?? null,
 				}),
-				`Ingress for ${appName} → :${hostPort}`
+				i18n.t('apps.toastIngressSet', { name: appName, port: hostPort })
 			);
 			await loadIngresses();
 		} finally {
@@ -1984,7 +1999,9 @@
 					host_port,
 					subdomain,
 				}),
-				subdomain ? `Ingress for ${appName} → ${subdomain}` : `Ingress for ${appName} → /apps/${appName}/`
+				subdomain
+					? i18n.t('apps.toastIngressSubdomain', { name: appName, subdomain })
+					: i18n.t('apps.toastIngressPath', { name: appName })
 			);
 			await loadIngresses();
 			subdomainDialog = null;
@@ -2015,38 +2032,38 @@
 </script>
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('apps.loading')}</p>
 {:else if status?.enabled && status.storage_path && !status.storage_ok}
 	<Card class="max-w-2xl border-destructive/40">
 		<CardContent class="py-8">
-			<h3 class="font-semibold text-destructive">App storage is unavailable</h3>
+			<h3 class="font-semibold text-destructive">{i18n.t('apps.storageUnavailableTitle')}</h3>
 			<p class="mt-2 text-sm text-muted-foreground">
-				Docker was not started because its configured storage path <code>{status.storage_path}</code> is not on a mounted filesystem.
+				{i18n.t('apps.storageUnavailableBody', { path: status.storage_path ?? '' })}
 			</p>
 			<p class="mt-2 text-sm text-muted-foreground">
-				Reconnect and mount that filesystem to recover the apps, or disable the runtime to clear this storage association before forgetting the filesystem. Disabling does not erase app definitions or disk data.
+				{i18n.t('apps.storageUnavailableHint')}
 			</p>
 			<div class="mt-4 flex flex-wrap gap-2">
-				<Button size="sm" onclick={() => goto('/filesystems')}>Review Filesystems</Button>
+				<Button size="sm" onclick={() => goto('/filesystems')}>{i18n.t('apps.reviewFilesystems')}</Button>
 				<Button size="sm" variant="secondary" onclick={disableAppsForMissingStorage} disabled={disabling}>
-					{disabling ? 'Disabling...' : 'Disable Apps Runtime'}
+					{disabling ? i18n.t('apps.disabling') : i18n.t('apps.disableRuntime')}
 				</Button>
 			</div>
 		</CardContent>
 	</Card>
 {:else if filesystems.length === 0}
 	<div class="flex flex-col items-center justify-center py-12 text-center">
-		<p class="text-muted-foreground">Apps need a filesystem to store data.</p>
-		<Button size="sm" class="mt-2" onclick={() => goto('/filesystems?create')}>Create Filesystem</Button>
+		<p class="text-muted-foreground">{i18n.t('apps.needsFilesystem')}</p>
+		<Button size="sm" class="mt-2" onclick={() => goto('/filesystems?create')}>{i18n.t('apps.createFilesystem')}</Button>
 	</div>
 {:else if status?.enabled && !status.running && startupTimedOut}
 	<Card class="max-w-2xl border-destructive/40">
 		<CardContent class="py-8 text-center">
-			<p class="font-medium text-destructive">App runtime did not start</p>
-			<p class="mt-1 text-sm text-muted-foreground">Docker did not become ready within 60 seconds. Review the service status before trying again.</p>
+			<p class="font-medium text-destructive">{i18n.t('apps.runtimeDidNotStart')}</p>
+			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.runtimeDidNotStartBody')}</p>
 			<div class="mt-4 flex justify-center gap-2">
-				<Button size="sm" onclick={startStartupPolling}>Retry Status Check</Button>
-				<Button size="sm" variant="secondary" onclick={() => goto('/services?configure=docker')}>Review Docker Service</Button>
+				<Button size="sm" onclick={startStartupPolling}>{i18n.t('apps.retryStatusCheck')}</Button>
+				<Button size="sm" variant="secondary" onclick={() => goto('/services?configure=docker')}>{i18n.t('apps.reviewDockerService')}</Button>
 			</div>
 		</CardContent>
 	</Card>
@@ -2054,8 +2071,8 @@
 	<Card class="mb-4">
 		<CardContent class="py-8 text-center">
 			<div class="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary"></div>
-			<p class="font-medium">Starting app runtime</p>
-			<p class="mt-1 text-sm text-muted-foreground">Docker is starting up. This should only take a few seconds.</p>
+			<p class="font-medium">{i18n.t('apps.startingRuntime')}</p>
+			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.startingRuntimeBody')}</p>
 		</CardContent>
 	</Card>
 {:else}
@@ -2067,19 +2084,19 @@
 				<span class="text-muted-foreground">Docker {status.docker_version ?? ''}</span>
 			</div>
 			{#if status.app_count > 0}
-				<span class="text-muted-foreground">{status.app_count} app{status.app_count !== 1 ? 's' : ''}</span>
+				<span class="text-muted-foreground">{i18n.t(status.app_count === 1 ? 'apps.appCountOne' : 'apps.appCountMany', { count: status.app_count })}</span>
 			{/if}
 			{#if status.memory_bytes}
-				<span class="text-muted-foreground">{formatBytes(status.memory_bytes)} RAM</span>
+				<span class="text-muted-foreground">{i18n.t('apps.ramUsed', { size: formatBytes(status.memory_bytes) })}</span>
 			{/if}
 			{#if status.disk_usage_bytes != null && status.disk_usage_bytes > 0}
-				<span class="text-muted-foreground">{formatBytes(status.disk_usage_bytes)} disk</span>
+				<span class="text-muted-foreground">{i18n.t('apps.diskUsed', { size: formatBytes(status.disk_usage_bytes) })}</span>
 			{/if}
 			{#if !status.storage_ok && status.storage_path}
-				<span class="text-destructive">Storage missing</span>
+				<span class="text-destructive">{i18n.t('apps.storageMissing')}</span>
 			{/if}
 			<button onclick={() => showRuntimeDetails = !showRuntimeDetails} class="ml-auto text-xs text-muted-foreground hover:text-foreground">
-				{showRuntimeDetails ? 'Hide details' : 'Details'}
+				{showRuntimeDetails ? i18n.t('apps.hideDetails') : i18n.t('common.details')}
 			</button>
 		</div>
 
@@ -2087,48 +2104,48 @@
 			<div class="mb-4 grid grid-cols-1 gap-3 max-w-2xl sm:grid-cols-2">
 				<Card>
 					<CardContent class="py-4">
-						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Storage</h4>
+						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('apps.storage')}</h4>
 						<div class="text-sm space-y-1">
-							<div class="flex justify-between"><span class="text-muted-foreground">Path</span> <code class="text-xs">{status.storage_path ?? 'Not configured'}</code></div>
-							<div class="flex justify-between"><span class="text-muted-foreground">Status</span> <span>{status.storage_ok ? 'OK' : 'Not available'}</span></div>
+							<div class="flex justify-between"><span class="text-muted-foreground">{i18n.t('apps.path')}</span> <code class="text-xs">{status.storage_path ?? i18n.t('apps.notConfigured')}</code></div>
+							<div class="flex justify-between"><span class="text-muted-foreground">{i18n.t('apps.colStatus')}</span> <span>{i18n.t(status.storage_ok ? 'apps.ok' : 'apps.notAvailable')}</span></div>
 						</div>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent class="py-4">
-						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Maintenance</h4>
+						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('apps.maintenance')}</h4>
 						<div class="flex flex-col gap-2">
-							<Button size="sm" variant="outline" onclick={pruneDocker}>Cleanup Unused Images</Button>
+							<Button size="sm" variant="outline" onclick={pruneDocker}>{i18n.t('apps.cleanupUnusedImages')}</Button>
 							<div class="flex items-center gap-2 text-sm text-muted-foreground">
-								<span>Manage in</span>
-								<Button size="sm" onclick={() => goto('/services')}>Services</Button>
+								<span>{i18n.t('apps.manageIn')}</span>
+								<Button size="sm" onclick={() => goto('/services')}>{i18n.t('apps.services')}</Button>
 							</div>
 						</div>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent class="py-4">
-						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Appdata</h4>
+						<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('apps.appdata')}</h4>
 						<div class="text-sm space-y-1">
-							<div class="flex justify-between"><span class="text-muted-foreground">Stable path</span> <code class="text-xs">/appdata</code></div>
-							<div class="flex justify-between"><span class="text-muted-foreground">Lives on</span> <code class="text-xs">{status.appdata_path ?? 'not set up yet'}</code></div>
+							<div class="flex justify-between"><span class="text-muted-foreground">{i18n.t('apps.stablePath')}</span> <code class="text-xs">/appdata</code></div>
+							<div class="flex justify-between"><span class="text-muted-foreground">{i18n.t('apps.livesOn')}</span> <code class="text-xs">{status.appdata_path ?? i18n.t('apps.appdataNotSetUp')}</code></div>
 							{#if status.appdata_path && !status.appdata_ok}
-								<p class="text-xs text-destructive">/appdata does not resolve — is that filesystem mounted?</p>
+								<p class="text-xs text-destructive">{i18n.t('apps.appdataUnresolved')}</p>
 							{/if}
 						</div>
 						{#if appdataRelocate?.running}
 							<div class="mt-2 rounded-md bg-secondary/50 px-2 py-1.5 text-xs">
 								<span class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-yellow-500"></span>
-								Relocating to <code>{appdataRelocate.target_fs}</code> — {appdataRelocate.phase.replace('_', ' ')}
+								{i18n.t('apps.relocatingTo', { fs: appdataRelocate.target_fs, phase: appdataRelocate.phase.replace('_', ' ') })}
 								{#if appdataRelocate.affected_apps.length}
-									<div class="mt-0.5 text-muted-foreground">apps paused: {appdataRelocate.affected_apps.join(', ')}</div>
+									<div class="mt-0.5 text-muted-foreground">{i18n.t('apps.appsPaused', { names: appdataRelocate.affected_apps.join(', ') })}</div>
 								{/if}
 							</div>
 						{:else}
 							{#if appdataRelocate?.phase === 'failed'}
-								<p class="mt-2 text-xs text-destructive">Relocation failed: {appdataRelocate.error}</p>
+								<p class="mt-2 text-xs text-destructive">{i18n.t('apps.relocationFailed', { error: appdataRelocate.error ?? '' })}</p>
 							{:else if appdataRelocate?.phase === 'done'}
-								<p class="mt-2 text-xs text-green-600">Moved. Old copy left at <code>{appdataRelocate.old_path}</code> — delete it once you've verified the apps.{#if appdataRelocate.error} {appdataRelocate.error}{/if}</p>
+								<p class="mt-2 text-xs text-green-600">{i18n.t('apps.movedOldCopyLeft', { path: appdataRelocate.old_path ?? '' })}{#if appdataRelocate.error} {appdataRelocate.error}{/if}</p>
 							{/if}
 							{#if status.appdata_path}
 								{@const currentFs = status.appdata_path.match(/^\/fs\/([^/]+)\//)?.[1]}
@@ -2136,14 +2153,14 @@
 								{#if targets.length > 0}
 									<div class="mt-2 flex items-center gap-2">
 										<select bind:value={appdataTargetFs} class="h-8 flex-1 rounded-md border border-input bg-transparent px-2 text-xs">
-											<option value="">Move to filesystem…</option>
+											<option value="">{i18n.t('apps.moveToFilesystem')}</option>
 											{#each targets as f}<option value={f.name}>{f.name}</option>{/each}
 										</select>
-										<Button size="sm" variant="outline" disabled={!appdataTargetFs} onclick={relocateAppdata}>Relocate</Button>
+										<Button size="sm" variant="outline" disabled={!appdataTargetFs} onclick={relocateAppdata}>{i18n.t('apps.relocate')}</Button>
 									</div>
 								{/if}
 							{/if}
-							<p class="mt-2 text-[0.65rem] text-muted-foreground">Bind app data as <code>/appdata/&lt;app&gt;/…</code> — references survive relocation. Snapshot or back it up from Subvolumes.</p>
+							<p class="mt-2 text-[0.65rem] text-muted-foreground">{i18n.t('apps.appdataBindHint')}</p>
 						{/if}
 					</CardContent>
 				</Card>
@@ -2159,41 +2176,41 @@
 			else if (!status?.enabled) { showEnablePrompt = true; }
 			else { editingApp = null; newPorts = [{ name: 'http', container_port: 80, host_port: '', protocol: 'TCP' }]; showInstall = true; installMode = 'simple'; }
 		}}>
-			{showInstall || showCompose || showEnablePrompt ? 'Cancel' : 'Install App'}
+			{showInstall || showCompose || showEnablePrompt ? i18n.t('common.cancel') : i18n.t('apps.installApp')}
 		</Button>
 		{#if apps.length > 3}
-			<Input bind:value={search} placeholder="Filter..." class="h-9 w-40" />
+			<Input bind:value={search} placeholder={i18n.t('apps.filterPlaceholder')} class="h-9 w-40" />
 		{/if}
 	</div>
 
 	{#if showEnablePrompt}
 		<Card class="mb-4 max-w-xl">
 			<CardContent class="py-6">
-				<p class="mb-1 font-medium">Apps need the Docker runtime</p>
+				<p class="mb-1 font-medium">{i18n.t('apps.needsDockerRuntime')}</p>
 				<p class="mb-4 text-sm text-muted-foreground">
-					Container apps run on a Docker daemon ATNAS manages as a service. Enabling creates an <code>apps</code> subvolume for Docker internals and default volumes, plus a separate <code>appdata</code> subvolume for persistent data exposed through <code>/appdata</code>. Appdata may remain empty until an app explicitly uses it.
+					{i18n.t('apps.enableBody')}
 				</p>
 				{#if filesystems.length === 0}
-					<p class="mb-4 text-sm text-amber-400">You need at least one mounted filesystem before enabling Apps.</p>
-					<Button variant="secondary" onclick={() => goto('/filesystems')}>Go to Filesystems →</Button>
+					<p class="mb-4 text-sm text-amber-400">{i18n.t('apps.needFilesystemBeforeEnabling')}</p>
+					<Button variant="secondary" onclick={() => goto('/filesystems')}>{i18n.t('apps.goToFilesystems')}</Button>
 				{:else}
 					<div class="mb-4 flex items-center gap-2 text-sm">
 						{#if filesystems.length > 1}
-							<label for="apps-fs" class="text-muted-foreground">Storage filesystem:</label>
+							<label for="apps-fs" class="text-muted-foreground">{i18n.t('apps.storageFilesystem')}</label>
 							<select id="apps-fs" bind:value={selectedFs} class="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
 								{#each filesystems as fs}
 									<option value={fs.name}>{fs.name}</option>
 								{/each}
 							</select>
 						{:else}
-							<span class="text-muted-foreground">Storage filesystem: <code class="font-mono">{selectedFs}</code></span>
+							<span class="text-muted-foreground">{i18n.t('apps.storageFilesystem')} <code class="font-mono">{selectedFs}</code></span>
 						{/if}
 					</div>
 					<div class="flex gap-2">
 						<Button onclick={async () => { await enableApps(); showEnablePrompt = false; }} disabled={enabling || !selectedFs}>
-							{enabling ? 'Enabling…' : 'Enable Apps'}
+							{enabling ? i18n.t('apps.enabling') : i18n.t('apps.enableApps')}
 						</Button>
-						<Button variant="ghost" onclick={() => { showEnablePrompt = false; }}>Cancel</Button>
+						<Button variant="ghost" onclick={() => { showEnablePrompt = false; }}>{i18n.t('common.cancel')}</Button>
 					</div>
 				{/if}
 			</CardContent>
@@ -2203,7 +2220,7 @@
 	{#if showInstall || showCompose}
 		<Card class="mb-6 {(showCompose || editingCompose) ? 'max-w-6xl' : 'max-w-4xl'}">
 			<CardContent class="pt-6">
-				<h3 class="mb-4 text-lg font-semibold">{editingApp ? `Edit ${editingApp}` : editingCompose ? `Edit ${editingCompose}` : 'Install App'}</h3>
+				<h3 class="mb-4 text-lg font-semibold">{editingApp ? i18n.t('apps.editApp', { name: editingApp }) : editingCompose ? i18n.t('apps.editApp', { name: editingCompose }) : i18n.t('apps.installApp')}</h3>
 
 				<!-- Mode toggle (only for new installs, not edits) -->
 				{#if !editingApp && !editingCompose}
@@ -2211,11 +2228,11 @@
 						<button
 							onclick={() => { installMode = 'simple'; showCompose = false; showInstall = true; }}
 							class="px-4 py-1.5 text-xs font-medium transition-colors rounded-l-md {installMode === 'simple' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-						>Container</button>
+						>{i18n.t('apps.modeContainer')}</button>
 						<button
 							onclick={() => { installMode = 'compose'; showInstall = false; showCompose = true; }}
 							class="px-4 py-1.5 text-xs font-medium transition-colors rounded-r-md {installMode === 'compose' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-						>Compose</button>
+						>{i18n.t('apps.modeCompose')}</button>
 					</div>
 				{/if}
 
@@ -2225,8 +2242,8 @@
 				{#if !editingApp}
 					{#if showPasteDocker}
 						<div class="mb-4 rounded-lg border border-border bg-secondary/20 p-3 space-y-2">
-							<div class="text-xs font-medium">Paste a <code class="font-mono">docker run</code> command</div>
-							<p class="text-xs text-muted-foreground">Paste a command from documentation or tutorials — ATNAS will fill in the form automatically.</p>
+							<div class="text-xs font-medium">{i18n.t('apps.pasteDockerTitle')}</div>
+							<p class="text-xs text-muted-foreground">{i18n.t('apps.pasteDockerHelp')}</p>
 							<textarea
 								bind:value={pasteDockerCmd}
 								placeholder={"docker run -d --name signal-api -p 8080:8080 \\\n  -v /data:/home/.local/share/signal-cli \\\n  -e 'MODE=native' bbernhard/signal-cli-rest-api"}
@@ -2234,8 +2251,8 @@
 								class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"
 							></textarea>
 							<div class="flex gap-2">
-								<Button size="xs" onclick={() => parseDockerRun(pasteDockerCmd)} disabled={!pasteDockerCmd.trim()}>Apply</Button>
-								<Button size="xs" variant="secondary" onclick={() => { showPasteDocker = false; pasteDockerCmd = ''; }}>Cancel</Button>
+								<Button size="xs" onclick={() => parseDockerRun(pasteDockerCmd)} disabled={!pasteDockerCmd.trim()}>{i18n.t('common.apply')}</Button>
+								<Button size="xs" variant="secondary" onclick={() => { showPasteDocker = false; pasteDockerCmd = ''; }}>{i18n.t('common.cancel')}</Button>
 							</div>
 						</div>
 					{:else}
@@ -2254,7 +2271,7 @@
 								<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
 								<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
 							</svg>
-							Paste a <code class="font-mono">docker run</code> command
+							{i18n.t('apps.pasteDockerTitle')}
 						</Button>
 					{/if}
 				{/if}
@@ -2268,59 +2285,59 @@
 				{@const appNameInvalid = !!newName && !(editingApp ? isValidExistingAppName(newName) : isValidAppName(newName))}
 				{@const imageMissing = !editingApp && !newImage && installTried}
 				<div class="mb-4">
-					<Label for="app-name">App Name {#if appNameMissing}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+					<Label for="app-name">{i18n.t('apps.appName')} {#if appNameMissing}<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>{/if}</Label>
 					<Input id="app-name" value={newName} oninput={(e) => { newName = (e.currentTarget as HTMLInputElement).value.toLowerCase(); }} placeholder="whoami" class="mt-1 {requiredFieldCls(appNameMissing || appNameInvalid)}" disabled={!!editingApp} />
 					{#if appNameInvalid}
-						<span class="mt-1 block text-xs text-red-500">Must be lowercase letters, numbers, hyphens, or underscores. Max 63 chars.</span>
+						<span class="mt-1 block text-xs text-red-500">{i18n.t('apps.nameInvalid')}</span>
 					{:else}
-						<span class="mt-1 block text-xs text-muted-foreground">Lowercase letters, numbers, hyphens, and underscores.</span>
+						<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.nameHint')}</span>
 					{/if}
 				</div>
 				<div class="mb-4">
-					<Label for="app-image">Container Image {#if imageMissing}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+					<Label for="app-image">{i18n.t('apps.containerImage')} {#if imageMissing}<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>{/if}</Label>
 					<Input id="app-image" bind:value={newImage} placeholder="traefik/whoami:latest" class="mt-1 {requiredFieldCls(imageMissing)}" onblur={inspectImage} />
 					{#if inspecting}
-						<span class="mt-1 block text-xs text-muted-foreground">Detecting exposed ports...</span>
+						<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.detectingPorts')}</span>
 					{:else if inspectMsg}
 						<span class="mt-1 block text-xs text-amber-500">{inspectMsg}</span>
 					{/if}
 				</div>
 				{#if canManageRegistryCredentials && registryCredentials.length > 0}
 					<div class="mb-4">
-						<Label for="app-registry-credential">Registry login <span class="font-normal text-muted-foreground">(optional)</span></Label>
+						<Label for="app-registry-credential">{i18n.t('apps.registryLogin')} <span class="font-normal text-muted-foreground">{i18n.t('apps.optional')}</span></Label>
 						<select id="app-registry-credential" bind:value={newRegistryCredentialId} onchange={inspectImage} class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
-						<option value="">Automatic</option>
+						<option value="">{i18n.t('apps.registryAutomatic')}</option>
 							{#each registryCredentials.filter((credential) => credentialMatchesImage(credential, newImage)) as credential}
 								<option value={credential.id}>{credential.label} — {credential.registry} ({credential.username})</option>
 							{/each}
 						</select>
-					<p class="mt-1 text-xs text-muted-foreground">A sole matching login is used automatically. With multiple matching logins, select the exact account to use.</p>
-					{#if registryCredentialRequired}<p class="mt-1 text-xs text-amber-500">Select a registry login because multiple accounts match this image.</p>{/if}
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.registryHelp')}</p>
+					{#if registryCredentialRequired}<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.registryRequired')}</p>{/if}
 					</div>
 				{/if}
 
 				<!-- Network attachment (#435 / #438) -->
 				<div class="mb-4">
 					<div class="flex items-center justify-between mb-1">
-						<Label for="app-network">Network</Label>
-						<Button size="xs" variant="outline" onclick={() => openNetCreate()}>+ New network</Button>
+						<Label for="app-network">{i18n.t('apps.network')}</Label>
+						<Button size="xs" variant="outline" onclick={() => openNetCreate()}>{i18n.t('apps.newNetwork')}</Button>
 					</div>
 					<select id="app-network" bind:value={newNetwork} class="h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
-						<option value="">Default bridge (reverse-proxy ingress)</option>
+						<option value="">{i18n.t('apps.defaultBridge')}</option>
 						{#each appNetworks as n}
-							<option value={n.name}>{n.name} ({n.driver}{n.parent ? ` on ${n.parent}` : ''})</option>
+							<option value={n.name}>{n.parent ? i18n.t('apps.networkOptionOn', { name: n.name, driver: n.driver, parent: n.parent }) : i18n.t('apps.networkOption', { name: n.name, driver: n.driver })}</option>
 						{/each}
-						<option value="host">Host network (share the NAS's network)</option>
+						<option value="host">{i18n.t('apps.hostNetworkOption')}</option>
 					</select>
 					{#if installLanIp}
-						<p class="mt-1 text-xs text-amber-500">This app gets its own LAN IP — host ports and reverse-proxy ingress don't apply and are hidden below.</p>
+						<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.lanIpNote')}</p>
 						<div class="mt-2">
-							<Label for="app-static-ip">Static IP (optional)</Label>
-							<Input id="app-static-ip" bind:value={newStaticIp} placeholder="e.g. 192.168.1.50" class="mt-1" />
+							<Label for="app-static-ip">{i18n.t('apps.staticIp')}</Label>
+							<Input id="app-static-ip" bind:value={newStaticIp} placeholder={i18n.t('apps.staticIpPlaceholder')} class="mt-1" />
 						</div>
 					{/if}
 					{#if installHostNet}
-						<p class="mt-1 text-xs text-amber-500">The app shares the NAS's network namespace — every port it binds is reachable directly on the NAS's IP, with no per-port mapping. It can bind any host port (including ones ATNAS's own services use), so only enable this for trusted apps. Published ports and reverse-proxy ingress don't apply and are hidden below.</p>
+						<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.hostNetNote')}</p>
 					{/if}
 				</div>
 
@@ -2328,19 +2345,18 @@
 				<!-- Ports -->
 				<div class="mb-4">
 					<div class="flex items-center justify-between mb-1">
-						<Label>Ports</Label>
-						<Button size="xs" variant="outline" onclick={addPort}>+ Add Port</Button>
+						<Label>{i18n.t('apps.ports')}</Label>
+						<Button size="xs" variant="outline" onclick={addPort}>{i18n.t('apps.addPort')}</Button>
 					</div>
 					{#if newPorts.length > 0}
-						<!-- Column order matches `docker run -p HOST:CONTAINER` —
-						     Exposed (host) first, Internal (container) second.
-						     The listing and the dropdown elsewhere on this page
-						     also read host:container, so all three surfaces line
-						     up. See issue #271. -->
+						<!-- Column order matches `docker run -p HOST:CONTAINER` — exposed
+						     (host) first, internal (container) second. The listing and the
+						     dropdown elsewhere on this page also read host:container, so
+						     all three surfaces line up. See issue #271. -->
 						<div class="grid grid-cols-[1fr_90px_176px_64px_auto] gap-2 mb-1">
-							<span class="text-[0.65rem] text-muted-foreground">Name</span>
-							<span class="text-[0.65rem] text-muted-foreground">Exposed</span>
-							<span class="text-[0.65rem] text-muted-foreground">Internal (+ range)</span>
+							<span class="text-[0.65rem] text-muted-foreground">{i18n.t('apps.colName')}</span>
+							<span class="text-[0.65rem] text-muted-foreground">{i18n.t('apps.colExposed')}</span>
+							<span class="text-[0.65rem] text-muted-foreground">{i18n.t('apps.colInternal')}</span>
 							<span class="text-[0.65rem] text-muted-foreground"></span>
 							<span></span>
 						</div>
@@ -2348,12 +2364,12 @@
 					{#each newPorts as port, i}
 						{@const hasConflict = portConflicts.some(c => c.port === (parseInt(port.host_port) || port.container_port))}
 						<div class="grid grid-cols-[1fr_90px_176px_64px_auto] gap-2 mt-1 items-center">
-							<Input bind:value={port.name} placeholder="e.g. http" class="h-8 text-xs" />
+							<Input bind:value={port.name} placeholder={i18n.t('apps.portNamePlaceholder')} class="h-8 text-xs" />
 							<Input bind:value={port.host_port} placeholder={String(port.container_port)} class="h-8 text-xs {hasConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}" oninput={() => checkPortConflicts(editingApp ?? undefined)} />
 							<div class="flex items-center gap-1">
-								<Input type="number" bind:value={port.container_port} placeholder="Port" class="h-8 min-w-0 w-full text-xs" oninput={() => checkPortConflicts(editingApp ?? undefined)} />
+								<Input type="number" bind:value={port.container_port} placeholder={i18n.t('apps.portPlaceholder')} class="h-8 min-w-0 w-full text-xs" oninput={() => checkPortConflicts(editingApp ?? undefined)} />
 								<span class="text-muted-foreground text-xs">–</span>
-								<Input type="number" bind:value={port.container_port_end} placeholder="end" class="h-8 min-w-0 w-full text-xs" />
+								<Input type="number" bind:value={port.container_port_end} placeholder={i18n.t('apps.portEndPlaceholder')} class="h-8 min-w-0 w-full text-xs" />
 							</div>
 							<select bind:value={port.protocol} class="h-8 rounded-md border border-input bg-transparent px-1 text-xs">
 								<option>TCP</option>
@@ -2366,19 +2382,19 @@
 						<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
 							{#each portConflicts as c}
 								{@const isAuto = newPorts.some(p => !p.host_port && p.container_port === c.port)}
-								<div>Port {c.port} is already in use by <span class="font-semibold">{c.used_by}</span>{#if isAuto} — set an Exposed port to avoid the conflict{/if}</div>
+								<div>{i18n.t('apps.portInUse', { port: c.port })} <span class="font-semibold">{c.used_by}</span>{#if isAuto} {i18n.t('apps.portInUseHint')}{/if}</div>
 							{/each}
 						</div>
 					{/if}
-					<p class="mt-1 text-[0.6rem] text-muted-foreground">Exposed = port on the host (what clients connect to). Internal = port inside the container. Leave Exposed blank to use the same number as Internal. Set the second Internal box to publish a contiguous range (e.g. 2300–2399) as one row. App is also accessible at /apps/{'{name}'}/ via reverse proxy.</p>
+					<p class="mt-1 text-[0.6rem] text-muted-foreground">{i18n.t('apps.portHelp')}</p>
 				</div>
 				{/if}
 
 				<!-- Environment Variables -->
 				<div class="mb-4">
 					<div class="flex items-center justify-between mb-1">
-						<Label>Environment Variables</Label>
-						<Button size="xs" variant="outline" onclick={addEnv}>+ Add</Button>
+						<Label>{i18n.t('apps.envVars')}</Label>
+						<Button size="xs" variant="outline" onclick={addEnv}>{i18n.t('apps.add')}</Button>
 					</div>
 					{#if subpathRecipe}
 						<!-- Engine recognised this image as one with a known sub-path recipe
@@ -2387,26 +2403,26 @@
 						     the values are templated against window.location at click time
 						     so they match the origin the browser actually uses. -->
 						<div class="mt-1 flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1.5 text-xs">
-							<span class="text-blue-400">Reverse-proxy at <code>/apps/{newName || '<name>'}/</code> supported.</span>
-							<Button size="xs" variant="outline" onclick={applySubpathRecipe}>Apply {subpathRecipe.display_name}</Button>
+							<span class="text-blue-400">{i18n.t('apps.subpathSupported', { path: newName || '<name>' })}</span>
+							<Button size="xs" variant="outline" onclick={applySubpathRecipe}>{i18n.t('apps.applyRecipe', { name: subpathRecipe.display_name })}</Button>
 						</div>
 					{/if}
 					{#each newEnvs as env, i}
 						{@const greyed = env.is_image_default && !env.overriding}
-						<div class="grid grid-cols-[1fr_1fr_auto] gap-2 mt-1 items-center" title={greyed ? "Image default — click Override to change." : ""}>
-							<Input bind:value={env.name} placeholder="Name" class="h-8 text-xs {greyed ? 'opacity-60' : ''}" disabled={greyed} />
-							<Input bind:value={env.value} placeholder="Value" class="h-8 text-xs {greyed ? 'opacity-60' : ''}" disabled={greyed} />
+						<div class="grid grid-cols-[1fr_1fr_auto] gap-2 mt-1 items-center" title={greyed ? i18n.t('apps.imageDefaultTooltip') : ''}>
+							<Input bind:value={env.name} placeholder={i18n.t('apps.colName')} class="h-8 text-xs {greyed ? 'opacity-60' : ''}" disabled={greyed} />
+							<Input bind:value={env.value} placeholder={i18n.t('apps.valuePlaceholder')} class="h-8 text-xs {greyed ? 'opacity-60' : ''}" disabled={greyed} />
 							{#if env.is_image_default && !env.overriding}
 								<!-- Image-default rows show Override (not "x") — removing an image-default
 								     would be a no-op since Docker still injects it from the image. Override
 								     flips the row to user-owned so updateApp pins this exact value. -->
-								<Button size="xs" variant="outline" onclick={() => { env.overriding = true; }}>Override</Button>
+								<Button size="xs" variant="outline" onclick={() => { env.overriding = true; }}>{i18n.t('apps.override')}</Button>
 							{:else if env.is_image_default && env.overriding}
 								<!-- Reverting drops the explicit override; Docker falls back to
 								     whatever the image declares (including any future upstream
 								     change). The typed value stays in the input but is ignored
 								     on save — the greyed appearance signals "won't be saved". -->
-								<Button size="xs" variant="ghost" onclick={() => { env.overriding = false; }} title="Revert to image default on save">↺</Button>
+								<Button size="xs" variant="ghost" onclick={() => { env.overriding = false; }} title={i18n.t('apps.revertTooltip')}>↺</Button>
 							{:else}
 								<Button size="xs" variant="ghost" onclick={() => removeEnv(i)}>x</Button>
 							{/if}
@@ -2417,35 +2433,35 @@
 				<!-- Volumes -->
 				<div class="mb-4">
 					<div class="flex items-center justify-between mb-1">
-						<Label>Volumes</Label>
-						<Button size="xs" variant="outline" onclick={addVolume}>+ Add Volume</Button>
+						<Label>{i18n.t('apps.volumes')}</Label>
+						<Button size="xs" variant="outline" onclick={addVolume}>{i18n.t('apps.addVolume')}</Button>
 					</div>
 					{#each newVolumes as vol, i}
 						<div class="grid grid-cols-[1fr_1fr_auto_auto] gap-2 mt-1 items-center">
 							<Input bind:value={vol.mount_path} placeholder="/config" class="h-8 text-xs" />
-							<Input bind:value={vol.host_path} placeholder="auto (bcachefs)" class="h-8 text-xs font-mono" />
-							<Button size="xs" variant="outline" onclick={() => { volumePickerIndex = i; }} title="Browse for a host folder or subvolume">
+							<Input bind:value={vol.host_path} placeholder={i18n.t('apps.hostPathPlaceholder')} class="h-8 text-xs font-mono" />
+							<Button size="xs" variant="outline" onclick={() => { volumePickerIndex = i; }} title={i18n.t('apps.browseTitle')}>
 								<FolderOpen size={12} />
 							</Button>
 							<Button size="xs" variant="ghost" onclick={() => removeVolume(i)}>x</Button>
 						</div>
 					{/each}
 					{#if newVolumes.length > 0}
-						<span class="mt-1 block text-xs text-muted-foreground">Leave empty to auto-create under apps storage, or pick an existing folder/subvolume with the browse button.</span>
+						<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.volumeHint')}</span>
 					{/if}
 				</div>
 
 				<!-- Resource Limits -->
 				<div class="mb-4">
-					<Label>Resource Limits (optional)</Label>
+					<Label>{i18n.t('apps.resourceLimits')}</Label>
 					<div class="grid grid-cols-2 gap-3 mt-1">
 						<div>
 							<Label class="text-xs">CPU</Label>
-							<Input bind:value={newCpuLimit} placeholder="e.g. 0.5 or 2" class="mt-1 h-8 text-xs" />
+							<Input bind:value={newCpuLimit} placeholder={i18n.t('apps.cpuLimitPlaceholder')} class="mt-1 h-8 text-xs" />
 						</div>
 						<div>
-							<Label class="text-xs">Memory</Label>
-							<Input bind:value={newMemoryLimit} placeholder="e.g. 256m or 1g" class="mt-1 h-8 text-xs" />
+							<Label class="text-xs">{i18n.t('apps.memory')}</Label>
+							<Input bind:value={newMemoryLimit} placeholder={i18n.t('apps.memoryLimitPlaceholder')} class="mt-1 h-8 text-xs" />
 						</div>
 					</div>
 				</div>
@@ -2456,7 +2472,7 @@
 				     historical default). Non-empty = host-match Caddy route +
 				     probe skipped. Live conflict check below. -->
 				<div class="mb-4">
-					<Label>Subdomain <span class="text-muted-foreground font-normal">(optional)</span></Label>
+					<Label>{i18n.t('apps.subdomainLabel')} <span class="text-muted-foreground font-normal">{i18n.t('apps.optional')}</span></Label>
 					<Input
 						bind:value={newSubdomain}
 						oninput={scheduleNewSubdomainConflictCheck}
@@ -2467,10 +2483,7 @@
 						<p class="mt-1 text-xs text-amber-500">⚠ {newSubdomainConflict}</p>
 					{:else}
 						<p class="mt-1 text-[0.65rem] text-muted-foreground">
-							Leave empty to serve under <code>/apps/{newName || '<name>'}/</code>.
-							Set an FQDN to serve at its own root — required for apps that emit
-							absolute paths (haze, jellyfin). Caddy uses the existing TLS/ACME
-							config; the operator points DNS at ATNAS.
+							{i18n.t('apps.subdomainHint')}
 						</p>
 					{/if}
 				</div>
@@ -2481,33 +2494,31 @@
 					<label class="flex items-start gap-2 cursor-pointer">
 						<input type="checkbox" bind:checked={newAllowUnsafe} class="mt-0.5" />
 						<span class="flex-1">
-							<span class="block text-sm font-medium">Allow unsafe</span>
+							<span class="block text-sm font-medium">{i18n.t('apps.allowUnsafe')}</span>
 							<span class="block text-xs text-muted-foreground">
-								Permit bind mounts outside the app's data dir and <code>/fs/</code>.
-								Engine state under <code>/var/lib/nasty/</code>, the host root, and
-								<code>..</code> traversals are still rejected.
+								{i18n.t('apps.allowUnsafeBody')}
 							</span>
 						</span>
 					</label>
 					{#if newAllowUnsafe}
 						<p class="mt-2 text-xs text-amber-500">
-							⚠ This app will run with relaxed sandbox rules. The deploy is logged in the audit trail and shown with an unsafe badge in the app list.
+							{i18n.t('apps.allowUnsafeWarn')}
 						</p>
 					{/if}
 				</div>
 
 				<div class="flex gap-2">
 					{#if editingApp}
-						<Button onclick={updateApp} disabled={!newImage || registryCredentialRequired}>Save</Button>
+						<Button onclick={updateApp} disabled={!newImage || registryCredentialRequired}>{i18n.t('common.save')}</Button>
 					{:else}
 						<!-- Install stays enabled even when required fields are empty
 						     so clicking it triggers the amber decoration. Real
 						     blockers (invalid name format, subdomain conflict) keep
 						     it disabled — those are user-correctable but should never
 						     reach the server. -->
-						<Button onclick={install} disabled={(!!newName && !isValidAppName(newName)) || !!newSubdomainConflict || registryCredentialRequired}>Install</Button>
+						<Button onclick={install} disabled={(!!newName && !isValidAppName(newName)) || !!newSubdomainConflict || registryCredentialRequired}>{i18n.t('apps.install')}</Button>
 					{/if}
-					<Button variant="secondary" onclick={cancelEdit}>Cancel</Button>
+					<Button variant="secondary" onclick={cancelEdit}>{i18n.t('common.cancel')}</Button>
 				</div>
 				{:else if installMode === 'compose' && (showCompose || editingCompose)}
 				<!-- composeTried gates the amber treatment so the form opens
@@ -2520,14 +2531,14 @@
 				<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
 					<div>
 						<div class="mb-4">
-							<Label for="compose-name">App Name {#if composeNameMissing}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+							<Label for="compose-name">{i18n.t('apps.appName')} {#if composeNameMissing}<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>{/if}</Label>
 							<Input id="compose-name" value={composeName} oninput={(e) => { composeName = (e.currentTarget as HTMLInputElement).value.toLowerCase(); }} placeholder="my-stack" class="mt-1 {requiredFieldCls(composeNameMissing || composeNameInvalid)}" disabled={!!editingCompose} />
 							{#if composeNameInvalid}
-								<span class="mt-1 block text-xs text-red-500">Must be lowercase letters, numbers, hyphens, or underscores. Max 63 chars.</span>
+								<span class="mt-1 block text-xs text-red-500">{i18n.t('apps.nameInvalid')}</span>
 							{/if}
 						</div>
 						<div class="mb-4">
-							<Label for="compose-file">docker-compose.yml {#if composeContentMissing}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+							<Label for="compose-file">docker-compose.yml {#if composeContentMissing}<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>{/if}</Label>
 							<CodeEditor
 								bind:value={composeContent}
 								lang="yaml"
@@ -2537,21 +2548,21 @@
 							/>
 							{#if composeLint && !composeLint.valid}
 								<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-									<p class="mb-1 font-medium">Compose file is not valid — deploy will fail with this content.</p>
+									<p class="mb-1 font-medium">{i18n.t('apps.composeInvalid')}</p>
 									{#each composeLint.diagnostics as d}
 										<div class="font-mono">
-											{#if d.line != null}<span class="font-semibold">Line {d.line}:</span>{/if}
+											{#if d.line != null}<span class="font-semibold">{i18n.t('apps.lineNumber', { line: d.line })}</span>{/if}
 											{d.message}
 										</div>
 									{/each}
 								</div>
 							{:else if composeLint?.valid && composeLint.schema_checked && composeContent.trim()}
-								<p class="mt-1 text-xs text-green-600">✓ Valid compose file</p>
+								<p class="mt-1 text-xs text-green-600">{i18n.t('apps.composeValid')}</p>
 							{/if}
 						</div>
 						<!-- Optional .env — Compose reads it for ${VAR} substitution -->
 						<div class="mb-4">
-							<Label for="compose-env">.env file <span class="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+							<Label for="compose-env">.env file <span class="text-xs font-normal text-muted-foreground">{i18n.t('apps.optional')}</span></Label>
 							<textarea
 								id="compose-env"
 								bind:value={composeEnv}
@@ -2561,13 +2572,13 @@
 								class="mt-1 h-40 w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
 							></textarea>
 							<p class="mt-1 text-xs text-muted-foreground">
-								For stacks configured via a dotenv file (Immich, Nextcloud, …). Paste it here and Compose uses it for <code>${'{'}VAR{'}'}</code> substitution. ATNAS manages <code>COMPOSE_PROJECT_NAME</code> itself.
+								{i18n.t('apps.envFileHelp')}
 							</p>
 						</div>
 						<!-- Allow unsafe — opt out of strict compose sandbox -->
 						{#if canManageRegistryCredentials && registryCredentials.length > 0}
 							<div class="mb-4 rounded-md border border-border p-3">
-								<p class="mb-2 text-sm font-medium">Registry logins</p>
+								<p class="mb-2 text-sm font-medium">{i18n.t('apps.registryLogins')}</p>
 								<div class="space-y-2">
 									{#each registryCredentials as credential}
 										<label class="flex min-w-0 items-center gap-2 text-xs">
@@ -2576,72 +2587,68 @@
 										</label>
 									{/each}
 								</div>
-								<p class="mt-2 text-xs text-muted-foreground">Select at most one login per registry. Unselected registries use their sole matching login automatically, or pull anonymously when none exists.</p>
+								<p class="mt-2 text-xs text-muted-foreground">{i18n.t('apps.registryPickOne')}</p>
 							</div>
 						{/if}
 						<div class="mb-4 rounded-md border border-border p-3">
 							<label class="flex items-start gap-2 cursor-pointer">
 								<input type="checkbox" bind:checked={composeAllowUnsafe} class="mt-0.5" />
 								<span class="flex-1">
-									<span class="block text-sm font-medium">Allow unsafe</span>
+									<span class="block text-sm font-medium">{i18n.t('apps.allowUnsafe')}</span>
 									<span class="block text-xs text-muted-foreground">
-										Permit <code>privileged</code>, host namespaces, dangerous capabilities,
-										host devices, and bind mounts outside the standard sandbox.
-										Required for Tailscale, Plex/Jellyfin GPU transcoding, and similar workloads.
-										Engine state under <code>/var/lib/nasty/</code>, the host root, and
-										<code>..</code> traversals are still rejected.
+										{i18n.t('apps.composeAllowUnsafeBody')}
 									</span>
 								</span>
 							</label>
 							{#if composeAllowUnsafe}
 								<p class="mt-2 text-xs text-amber-500">
-									⚠ This stack will run with elevated privileges. The deploy is logged in the audit trail and shown with an unsafe badge in the app list.
+									{i18n.t('apps.allowUnsafeWarnStack')}
 								</p>
 							{/if}
 						</div>
 						<div class="flex gap-2">
 							<Button onclick={installCompose} disabled={!editingCompose && !!composeName && !isValidAppName(composeName)}>
-								{editingCompose ? 'Update' : 'Deploy'}
+								{editingCompose ? i18n.t('apps.update') : i18n.t('apps.deploy')}
 							</Button>
-							<Button variant="secondary" onclick={cancelCompose}>Cancel</Button>
+							<Button variant="secondary" onclick={cancelCompose}>{i18n.t('common.cancel')}</Button>
 						</div>
 					</div>
 					<!-- Right column: ingress picker + warnings. Hidden when empty so the editor breathes. -->
 					<div class="space-y-3">
 						{#if composeTcpPorts.length > 0}
 							<div class="rounded-md border border-border bg-secondary/20 px-3 py-2 text-xs">
-								<p class="mb-1 font-medium"><label for="ingress-port">Reverse-proxy target</label></p>
+								<p class="mb-1 font-medium"><label for="ingress-port">{i18n.t('apps.ingressTarget')}</label></p>
 								<select id="ingress-port" bind:value={newIngressPort} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs">
 									{#each composeTcpPorts as p}
-										<option value={p.host_port}>:{p.host_port} → container :{p.container_port}</option>
+										<option value={p.host_port}>{i18n.t('apps.ingressOption', { host: p.host_port, container: p.container_port })}</option>
 									{/each}
 								</select>
 								<p class="mt-1.5 text-muted-foreground">
-									Which TCP port <code>/apps/{composeName || '<name>'}/</code> proxies to. UDP ports are excluded — Caddy's reverse_proxy is HTTP-only.
+									{i18n.t('apps.ingressTargetHelp')}
 								</p>
 							</div>
 						{/if}
 						{#if portConflicts.length > 0}
 							<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-								<p class="mb-1 font-medium">Port conflicts</p>
+								<p class="mb-1 font-medium">{i18n.t('apps.portConflicts')}</p>
 								{#each portConflicts as c}
 									{@const alt = c.port < 1000 ? c.port + 8000 : c.port + 1}
 									{@const lineNo = composePortLineMap.get(c.port)}
-								<div><span class="font-semibold">Line {lineNo}:</span> port {c.port} is already in use by <span class="font-semibold">{c.used_by}</span> — change to e.g. <code>{alt}</code></div>
+								<div>{i18n.t('apps.composePortConflict', { line: lineNo ?? '?', port: c.port, usedBy: c.used_by, alt })}</div>
 								{/each}
 							</div>
 						{/if}
 						{#if deviceMissing.length > 0}
 							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-								<p class="mb-1 font-medium">Missing devices</p>
+								<p class="mb-1 font-medium">{i18n.t('apps.missingDevices')}</p>
 								{#each deviceMissing as d}
 									{@const lineNo = composeDeviceLineMap.get(d.path)}
 									<div>
-										<span class="font-semibold">Line {lineNo}:</span> device <code>{d.path}</code> doesn't exist on this host
+										{i18n.t('apps.missingDevice', { line: lineNo ?? '?', path: d.path })}
 										{#if !d.parent_exists}
-											— parent directory missing too, the kernel driver may not be loaded (e.g. <code>i915</code> for Intel GPU)
+											{i18n.t('apps.missingDeviceNoParent')}
 										{:else}
-											— check the device name (<code>ls {(d.path.split('/').slice(0, -1).join('/')) || '/'}</code>) or whether the device is physically present
+											{i18n.t('apps.missingDeviceCheck', { dir: (d.path.split('/').slice(0, -1).join('/')) || '/' })}
 										{/if}
 									</div>
 								{/each}
@@ -2653,14 +2660,12 @@
 							{#if fsMissing.length > 0}
 								<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
 									<p class="mb-2 font-medium">
-										Bind source points at a filesystem that isn't mounted — fix the source path, the deploy will fail otherwise.
+										{i18n.t('apps.bindFsMissing')}
 									</p>
 									{#each fsMissing as m}
 										{@const fsName = m.host_path.replace(/^\/fs\//, '').split('/')[0]}
 										<div class="mb-1 last:mb-0">
-											<span class="font-semibold">Line {m.line ?? '?'}:</span>
-											<code>{m.host_path}</code> — no filesystem is mounted at
-											<code>/fs/{fsName}</code>. Pick an existing filesystem (see Storage → Filesystems).
+											{i18n.t('apps.bindFsMissingLine', { line: m.line ?? '?', path: m.host_path, fs: fsName })}
 										</div>
 									{/each}
 								</div>
@@ -2668,7 +2673,7 @@
 							{#if ownerMismatches.length > 0}
 								<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
 									<p class="mb-2 font-medium">
-										Bind-mount permissions don't match the container's <code>user:</code> — the container will likely fail with <em>Permission denied</em>.
+										{i18n.t('apps.bindPermMismatch')}
 									</p>
 									{#each aggregateOwnerMismatches(ownerMismatches) as group}
 										{@const m = group.parent}
@@ -2676,20 +2681,16 @@
 										{@const nested = group.descendants.length}
 										<div class="mb-2 last:mb-0">
 											<div>
-												<span class="font-semibold">Line {m.line ?? '?'}:</span>
-												<code>{m.host_path}</code>
-												{#if m.exists}
-													is owned by <code>{m.current_uid}:{m.current_gid}</code>, but
-												{:else}
-													doesn't exist yet —
-												{/if}
-												service <span class="font-semibold">{m.service}</span> will run as <code>{expectedLabel}</code>.
+												{i18n.t(m.exists ? 'apps.ownerMismatchLine' : 'apps.ownerMissingLine',
+													m.exists
+														? { line: m.line ?? '?', path: m.host_path, current: `${m.current_uid}:${m.current_gid}`, service: m.service, expected: expectedLabel }
+														: { line: m.line ?? '?', path: m.host_path, service: m.service, expected: expectedLabel })}
 											</div>
 											{#if nested > 0}
 												<div class="mt-1 text-muted-foreground">
-													↳ {nested} nested bind{nested === 1 ? '' : 's'} share{nested === 1 ? 's' : ''} the same expected owner
-													{#each group.descendants as d, i}{#if i === 0} ({:else}, {/if}line {d.line ?? '?'}: <code>{d.host_path}</code>{#if i === group.descendants.length - 1}){/if}{/each}
-													— a recursive chown of the parent covers them all.
+													{i18n.t(nested === 1 ? 'apps.nestedBindOne' : 'apps.nestedBindMany', { count: nested })}
+													{#each group.descendants as d, i}{#if i === 0} ({:else}, {/if}{i18n.t('apps.lineRef', { line: d.line ?? '?' })}: <code>{d.host_path}</code>{#if i === group.descendants.length - 1}){/if}{/each}
+													{i18n.t('apps.nestedBindTail')}
 												</div>
 											{/if}
 											{#if m.exists}
@@ -2700,21 +2701,21 @@
 														disabled={fixingVolume === m.host_path}
 														onclick={() => fixVolume(m.host_path, m.expected_uid, m.expected_gid, false)}
 													>
-														{fixingVolume === m.host_path ? 'Chowning…' : `Chown to ${expectedLabel}`}
+														{fixingVolume === m.host_path ? i18n.t('apps.chowning') : i18n.t('apps.chownTo', { owner: expectedLabel })}
 													</Button>
 													<Button
 														size="xs"
 														variant={nested > 0 ? 'secondary' : 'ghost'}
 														disabled={fixingVolume === m.host_path}
 														onclick={() => fixVolume(m.host_path, m.expected_uid, m.expected_gid, true)}
-														title="Recursive — rewrites every existing file's owner"
+														title={i18n.t('apps.chownRecursiveTitle')}
 													>
-														…and contents
+														{i18n.t('apps.andContents')}
 													</Button>
 												</div>
 											{:else}
 												<div class="mt-1 text-muted-foreground">
-													Will be created with the right ownership when you deploy{nested > 0 ? ` (along with the ${nested} nested bind${nested === 1 ? '' : 's'})` : ''}.
+													{i18n.t(nested > 0 ? 'apps.willBeCreatedNested' : 'apps.willBeCreated', nested > 0 ? { count: nested } : undefined)}
 												</div>
 											{/if}
 										</div>
@@ -2730,11 +2731,11 @@
 	{/if}
 
 	{#if apps.length === 0 && !showInstall && !showCompose}
-		<p class="text-muted-foreground">No apps installed.</p>
+		<p class="text-muted-foreground">{i18n.t('apps.noAppsInstalled')}</p>
 	{:else if apps.length > 0 && !(status?.enabled && status?.running)}
 		<div class="mb-3 flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-			<span class="flex-1">Docker runtime is not running. Apps are shown but cannot be managed until the runtime is started.</span>
-			<a href="/services" class="text-xs text-amber-400 no-underline hover:text-amber-300 shrink-0">Enable in Services →</a>
+			<span class="flex-1">{i18n.t('apps.dockerNotRunning')}</span>
+			<a href="/services" class="text-xs text-amber-400 no-underline hover:text-amber-300 shrink-0">{i18n.t('apps.enableInServices')}</a>
 		</div>
 	{/if}
 
@@ -2743,27 +2744,27 @@
 	{#snippet networksSection()}
 	{#if status?.running}
 		<div class="mt-6 flex items-center justify-between">
-			<h3 class="text-lg font-semibold">Networks</h3>
-			<Button size="xs" variant="outline" onclick={() => openNetCreate()}>+ Create network</Button>
+			<h3 class="text-lg font-semibold">{i18n.t('apps.networks')}</h3>
+			<Button size="xs" variant="outline" onclick={() => openNetCreate()}>{i18n.t('apps.createNetwork')}</Button>
 		</div>
 		{#if appNetworks.length === 0}
-			<p class="mt-1 text-xs text-muted-foreground">No managed networks. Create a macvlan/ipvlan network to give apps their own LAN IP, or a user bridge for inter-container DNS.</p>
+			<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.noManagedNetworks')}</p>
 		{:else}
 			<table class="mt-2 w-full text-sm">
 				<thead>
 					<tr class="text-left text-xs uppercase text-muted-foreground">
-						<th class="p-2">Name</th>
-						<th class="p-2">Driver</th>
-						<th class="p-2">Parent</th>
-						<th class="p-2">Subnet</th>
-						<th class="p-2">Attached</th>
+						<th class="p-2">{i18n.t('apps.colName')}</th>
+						<th class="p-2">{i18n.t('apps.colDriver')}</th>
+						<th class="p-2">{i18n.t('apps.colParent')}</th>
+						<th class="p-2">{i18n.t('apps.colSubnet')}</th>
+						<th class="p-2">{i18n.t('apps.colAttached')}</th>
 						<th class="p-2"></th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each appNetworks as n}
 						<tr class="border-t border-border/40">
-							<td class="p-2 font-mono">{n.name}{#if !n.exists} <span class="text-amber-500" title="Persisted but missing from Docker — recreated on boot">(missing)</span>{/if}</td>
+							<td class="p-2 font-mono">{n.name}{#if !n.exists} <span class="text-amber-500" title={i18n.t('apps.missingFromDockerTitle')}>{i18n.t('apps.missingFromDocker')}</span>{/if}</td>
 							<td class="p-2">{n.driver}</td>
 							<td class="p-2 font-mono">{n.parent ?? '—'}{#if n.vlan}.{n.vlan}{/if}</td>
 							<td class="p-2 font-mono">{n.subnet ?? '—'}</td>
@@ -2771,10 +2772,10 @@
 							<td class="p-2 text-right">
 								<div class="flex items-center justify-end gap-2">
 									{#if !n.managed}
-										<span class="text-xs text-muted-foreground" title="Not created by ATNAS">external</span>
+										<span class="text-xs text-muted-foreground" title={i18n.t('apps.externalTitle')}>{i18n.t('apps.external')}</span>
 									{/if}
 									{#if n.name !== 'bridge'}
-										<Button size="xs" variant="ghost" disabled={n.attached_apps.length > 0} title={n.attached_apps.length > 0 ? 'Detach all apps first' : 'Remove network'} onclick={() => removeNetwork(n)}>Remove</Button>
+										<Button size="xs" variant="ghost" disabled={n.attached_apps.length > 0} title={n.attached_apps.length > 0 ? i18n.t('apps.detachAllFirst') : i18n.t('apps.removeNetwork')} onclick={() => removeNetwork(n)}>{i18n.t('common.remove')}</Button>
 									{/if}
 								</div>
 							</td>
@@ -2790,24 +2791,24 @@
 	{#if canManageRegistryCredentials}
 		<div class="mt-6 mb-2 flex items-center justify-between">
 			<div>
-				<h3 class="text-lg font-semibold">Registry Logins</h3>
-				<p class="text-xs text-muted-foreground">Encrypted passwords and tokens used only for image pulls.</p>
+				<h3 class="text-lg font-semibold">{i18n.t('apps.registryLoginsTitle')}</h3>
+				<p class="text-xs text-muted-foreground">{i18n.t('apps.registryLoginsHelp')}</p>
 			</div>
-			<Button size="sm" variant="outline" onclick={() => openRegistryCredentialForm()}>+ Add login</Button>
+			<Button size="sm" variant="outline" onclick={() => openRegistryCredentialForm()}>{i18n.t('apps.addLogin')}</Button>
 		</div>
 		{#if registryCredentials.length === 0}
-			<p class="mb-4 text-sm text-muted-foreground">No authenticated registries configured.</p>
+			<p class="mb-4 text-sm text-muted-foreground">{i18n.t('apps.noRegistries')}</p>
 		{:else}
 			<div class="mb-6 max-w-3xl overflow-x-auto">
 			<table class="w-full min-w-[560px] text-sm">
-				<thead><tr class="text-left text-xs uppercase text-muted-foreground"><th class="p-2">Label</th><th class="p-2">Registry</th><th class="p-2">Username</th><th class="p-2"></th></tr></thead>
+				<thead><tr class="text-left text-xs uppercase text-muted-foreground"><th class="p-2">{i18n.t('apps.colLabel')}</th><th class="p-2">{i18n.t('apps.colRegistry')}</th><th class="p-2">{i18n.t('apps.colUsername')}</th><th class="p-2"></th></tr></thead>
 				<tbody>
 					{#each registryCredentials as credential}
 						<tr class="border-t border-border/40">
 							<td class="p-2 font-medium">{credential.label}</td>
 							<td class="p-2 font-mono">{credential.registry}</td>
 							<td class="p-2">{credential.username}</td>
-							<td class="p-2 text-right"><Button size="xs" variant="ghost" onclick={() => openRegistryCredentialForm(credential)}>Edit</Button><Button size="xs" variant="ghost" onclick={() => removeRegistryCredential(credential)}>Remove</Button></td>
+							<td class="p-2 text-right"><Button size="xs" variant="ghost" onclick={() => openRegistryCredentialForm(credential)}>{i18n.t('apps.edit')}</Button><Button size="xs" variant="ghost" onclick={() => removeRegistryCredential(credential)}>{i18n.t('common.remove')}</Button></td>
 						</tr>
 					{/each}
 				</tbody>
@@ -2817,20 +2818,17 @@
 	{/if}
 
 	{#if composeStacks.length > 0}
-		<h3 class="text-lg font-semibold mt-6 mb-1">Compose Startup Order</h3>
+		<h3 class="text-lg font-semibold mt-6 mb-1">{i18n.t('apps.composeStartupOrder')}</h3>
 		<p class="mb-3 max-w-3xl text-xs text-muted-foreground">
-			Let ATNAS bring compose stacks up at boot in a set order, waiting a few seconds after each
-			to let things settle (e.g. a stack that creates shared Docker networks before the stacks
-			that use them). Managed stacks are pinned to <code>restart: "no"</code> so Docker won't
-			race the engine — your compose files are left untouched.
+			{i18n.t('apps.composeStartupHelp')}
 		</p>
 		<table class="w-full max-w-3xl text-sm">
 			<thead>
 				<tr>
-					<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">Managed</th>
-					<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">Stack</th>
-					<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">Order</th>
-					<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">Delay (s)</th>
+					<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('apps.colManaged')}</th>
+					<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">{i18n.t('apps.colStack')}</th>
+					<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">{i18n.t('apps.colOrder')}</th>
+					<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">{i18n.t('apps.colDelay')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -2869,19 +2867,19 @@
 
 	<!-- Installed apps table -->
 	{#if apps.length > 0}
-		<h3 class="text-lg font-semibold mt-6 mb-3">Installed Apps</h3>
+		<h3 class="text-lg font-semibold mt-6 mb-3">{i18n.t('apps.installedApps')}</h3>
 		<table class="w-full text-sm">
 			<thead>
 				<tr>
-					<SortTh label="Name" active={true} dir={sortDir} onclick={toggleSort} />
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Image</th>
+					<SortTh label={i18n.t('apps.colName')} active={true} dir={sortDir} onclick={toggleSort} />
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('apps.colImage')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">CPU</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">Memory</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap" title="Cumulative bytes since container start">Net&nbsp;I/O</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap" title="Cumulative block-device read/write since container start">Disk&nbsp;I/O</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" title="host:container — same direction as `docker run -p HOST:CONTAINER`">Ports</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Status</th>
-					<th class="w-px border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">Actions</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">{i18n.t('apps.memory')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap" title={i18n.t('apps.netIoTooltip')}>{i18n.t('apps.colNetIo')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap" title={i18n.t('apps.diskIoTooltip')}>{i18n.t('apps.colDiskIo')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" title={i18n.t('apps.portsTooltip')}>{i18n.t('apps.ports')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('apps.colStatus')}</th>
+					<th class="w-px border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">{i18n.t('apps.colActions')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -2897,15 +2895,15 @@
 									<Badge
 										class="bg-amber-500/15 text-amber-400 border-amber-500/40 text-[0.6rem]"
 										variant="outline"
-										title="Deployed with allow_unsafe — relaxed sandbox rules"
+										title={i18n.t('apps.unsafeBadgeTitle')}
 									>
-										unsafe
+										{i18n.t('apps.unsafeBadge')}
 									</Badge>
 								{/if}
 								{#each appRegistryCredentials(app) as credential}
 									{@const pinned = (app.registry_credential_ids ?? []).includes(credential.id)}
-									<Badge variant="outline" class="max-w-48 truncate border-cyan-500/40 bg-cyan-500/10 text-[0.6rem] text-cyan-300" title={`${pinned ? 'Pinned' : 'Automatic on next pull'}: ${credential.label} · ${credential.registry}`}>
-										{pinned ? '' : 'auto · '}{credential.label} · {credential.registry}
+									<Badge variant="outline" class="max-w-48 truncate border-cyan-500/40 bg-cyan-500/10 text-[0.6rem] text-cyan-300" title={`${pinned ? i18n.t('apps.credentialPinned') : i18n.t('apps.credentialAutomatic')}: ${credential.label} · ${credential.registry}`}>
+										{pinned ? '' : i18n.t('apps.autoPrefix')}{credential.label} · {credential.registry}
 									</Badge>
 								{/each}
 								{#if lockedFsByApp.get(app.name)}
@@ -2914,30 +2912,30 @@
 										type="button"
 										onclick={() => unlockBlockingFs(blockingFs)}
 										class="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-amber-400 hover:bg-amber-500/25"
-										title="App is on a locked filesystem. Click to unlock."
+										title={i18n.t('apps.lockedFsTitle')}
 									>
 										<Lock size={10} />
-										on {blockingFs}
+										{i18n.t('apps.onFs', { fs: blockingFs })}
 									</button>
 								{/if}
 								{#if app.containers && app.containers.length > 1}
 									<button class="text-xs text-muted-foreground hover:text-foreground" onclick={() => expanded[app.name] = !expanded[app.name]}>
-										{app.containers.length} containers {expanded[app.name] ? '▾' : '▸'}
+										{i18n.t('apps.containersCount', { count: app.containers.length })} {expanded[app.name] ? '▾' : '▸'}
 									</button>
 								{/if}
 							</div>
 						</td>
-						<td class="p-3 text-xs text-muted-foreground font-mono max-w-[200px] truncate">{app.kind === 'compose' && (app.containers?.length ?? 0) > 1 ? `${app.containers?.length} images` : app.image}</td>
+						<td class="p-3 text-xs text-muted-foreground font-mono max-w-[200px] truncate">{app.kind === 'compose' && (app.containers?.length ?? 0) > 1 ? i18n.t('apps.imagesCount', { count: app.containers?.length ?? 0 }) : app.image}</td>
 						<td class="p-3 text-xs font-mono whitespace-nowrap">
 							{#if s}{s.cpu_percent.toFixed(1)}%{:else}<span class="text-muted-foreground">—</span>{/if}
 						</td>
-						<td class="p-3 text-xs font-mono whitespace-nowrap" title={s ? `cgroup limit: ${formatBytes(s.memory_limit_bytes)}` : ''}>
+						<td class="p-3 text-xs font-mono whitespace-nowrap" title={s ? i18n.t('apps.cgroupLimit', { limit: formatBytes(s.memory_limit_bytes) }) : ''}>
 							{#if s}{formatBytes(s.memory_bytes)}{:else}<span class="text-muted-foreground">—</span>{/if}
 						</td>
-						<td class="p-3 text-xs font-mono whitespace-nowrap" title="rx ↓ / tx ↑ since container start">
+						<td class="p-3 text-xs font-mono whitespace-nowrap" title={i18n.t('apps.netRxTxTitle')}>
 							{#if s}<span class="text-muted-foreground">↓</span>&nbsp;{formatBytes(s.net_rx_bytes)}&nbsp;&nbsp;<span class="text-muted-foreground">↑</span>&nbsp;{formatBytes(s.net_tx_bytes)}{:else}<span class="text-muted-foreground">—</span>{/if}
 						</td>
-						<td class="p-3 text-xs font-mono whitespace-nowrap" title="block read / write since container start">
+						<td class="p-3 text-xs font-mono whitespace-nowrap" title={i18n.t('apps.blockRwTitle')}>
 							{#if s}<span class="text-muted-foreground">R</span>&nbsp;{formatBytes(s.block_read_bytes)}&nbsp;&nbsp;<span class="text-muted-foreground">W</span>&nbsp;{formatBytes(s.block_write_bytes)}{:else}<span class="text-muted-foreground">—</span>{/if}
 						</td>
 						<td class="p-3 text-xs font-mono">
@@ -2953,7 +2951,7 @@
 												disabled={isIngress || switchingIngressFor === app.name}
 												onclick={() => setIngressPort(app.name, p.host_port)}
 												class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 transition-colors {isIngress ? 'border-blue-500/40 bg-blue-500/15 text-blue-400 cursor-default' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}"
-												title={isIngress ? 'Current reverse-proxy target' : `Click to make :${p.host_port} the reverse-proxy target`}
+												title={isIngress ? i18n.t('apps.ingressCurrent') : i18n.t('apps.ingressClickToSet', { port: p.host_port })}
 											>
 												{#if isIngress}<span aria-hidden="true">★</span>{/if}
 												{p.host_port}:{p.container_port}
@@ -2961,7 +2959,7 @@
 										{:else}
 											<span
 												class="inline-flex items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-muted-foreground/70"
-												title="UDP — reverse proxy doesn't apply"
+												title={i18n.t('apps.udpNoProxy')}
 											>
 												{p.host_port}:{p.container_port}/udp
 											</span>
@@ -2985,20 +2983,20 @@
 											? `${window.location.protocol}//${ing.subdomain}/`
 											: `/apps/${app.name}/`}
 										{@const openTitle = ing.subdomain
-											? `Reverse proxy: ${ing.subdomain} → :${pp.host_port}`
-											: `Reverse proxy target: ${pp.host_port}`}
+											? i18n.t('apps.reverseProxyOpen', { subdomain: ing.subdomain, port: pp.host_port })
+											: i18n.t('apps.reverseProxyTarget', { port: pp.host_port })}
 										<a href={openHref} target="_blank" class="inline-flex items-center whitespace-nowrap rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-xs text-blue-400 hover:bg-blue-500/20" title={openTitle}>
-											Open
+											{i18n.t('apps.open')}
 										</a>
 									{:else if app.proxy_disabled_reason}
 										<!-- Engine probe disabled the reverse-proxy ingress because the app emits
 										     absolute root-path assets (haze-class apps). Tooltip carries the reason so
 										     the user understands why only the direct-port link is offered. -->
 										<span class="inline-flex items-center whitespace-nowrap rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-500 cursor-help" title={app.proxy_disabled_reason}>
-											Direct port only
+											{i18n.t('apps.directPortOnly')}
 										</span>
 									{/if}
-									<a href="http://{window.location.hostname}:{pp.host_port}" target="_blank" class="inline-flex items-center whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted" title="Direct port access (LAN)">
+									<a href="http://{window.location.hostname}:{pp.host_port}" target="_blank" class="inline-flex items-center whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted" title={i18n.t('apps.directPortTitle')}>
 										:{pp.host_port}
 									</a>
 								{/if}
@@ -3006,48 +3004,48 @@
 									<!-- App on a managed Docker network — show the network (and
 									     its own LAN IP for macvlan/ipvlan). No reverse-proxy
 									     "Open" link: it's reached directly on its IP. -->
-									<span class="inline-flex items-center whitespace-nowrap rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-xs text-purple-300" title="Docker network: {app.network}">
+									<span class="inline-flex items-center whitespace-nowrap rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-xs text-purple-300" title={i18n.t('apps.networkTooltip', { name: app.network })}>
 										{app.network}{app.network_ip ? ` @ ${app.network_ip}` : ''}
 									</span>
 								{/if}
 								{#if status?.running}
 									<!-- Stop also for "restarting" — that is the crash-loop state, and Start would be a no-op. -->
 									{#if app.status === 'running' || app.status === 'restarting'}
-										<Button variant="outline" size="xs" onclick={() => stopApp(app.name)}>Stop</Button>
+										<Button variant="outline" size="xs" onclick={() => stopApp(app.name)}>{i18n.t('apps.stop')}</Button>
 									{:else}
-										<Button variant="outline" size="xs" onclick={() => startApp(app.name)}>Start</Button>
+										<Button variant="outline" size="xs" onclick={() => startApp(app.name)}>{i18n.t('apps.start')}</Button>
 									{/if}
-									<Button variant="outline" size="xs" onclick={() => showLogs(app.name, app.kind)}>Logs</Button>
+									<Button variant="outline" size="xs" onclick={() => showLogs(app.name, app.kind)}>{i18n.t('apps.logs')}</Button>
 									<div class="relative">
 										<Button variant="outline" size="xs" onclick={() => expanded[`menu-${app.name}`] = !expanded[`menu-${app.name}`]}>···</Button>
 										{#if expanded[`menu-${app.name}`]}
 											<div class="absolute right-0 top-full z-10 mt-1 min-w-[120px] rounded-md border border-border bg-popover py-1 shadow-md">
 												{#if app.status === 'running'}
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; restartApp(app.name); }}>Restart</button>
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; openShell(app.name); }}>Shell</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; restartApp(app.name); }}>{i18n.t('apps.restart')}</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; openShell(app.name); }}>{i18n.t('apps.shell')}</button>
 												{/if}
-												<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; pullApp(app.name); }}>Pull image</button>
+												<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; pullApp(app.name); }}>{i18n.t('apps.pullImage')}</button>
 												{#if app.ports?.some(p => p.protocol?.toLowerCase() === 'tcp')}
 													<!-- Always shown for apps with a TCP port. Lets the operator
 													     opt into / out of subdomain mode regardless of whether the
 													     current ingress is path-prefix, subdomain, or absent (the
 													     post-install probe disabled it for a haze-class app). -->
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; openSubdomainDialog(app.name); }}>Subdomain…</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; openSubdomainDialog(app.name); }}>{i18n.t('apps.subdomainMenuItem')}</button>
 												{/if}
 												{#if app.kind === 'simple'}
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; inspectApp(app.name); }}>Inspect</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; inspectApp(app.name); }}>{i18n.t('apps.inspect')}</button>
 												{/if}
 												{#if app.kind === 'simple'}
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; editApp(app.name); }}>Edit</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; editApp(app.name); }}>{i18n.t('apps.edit')}</button>
 												{:else}
-													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; editCompose(app.name); }}>Edit</button>
+													<button class="w-full px-3 py-1.5 text-left text-xs hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; editCompose(app.name); }}>{i18n.t('apps.edit')}</button>
 												{/if}
-												<button class="w-full px-3 py-1.5 text-left text-xs text-destructive hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; removeApp(app.name); }}>Remove</button>
+												<button class="w-full px-3 py-1.5 text-left text-xs text-destructive hover:bg-muted" onclick={() => { expanded[`menu-${app.name}`] = false; removeApp(app.name); }}>{i18n.t('common.remove')}</button>
 											</div>
 										{/if}
 									</div>
 								{:else}
-									<span class="text-xs text-muted-foreground">Docker stopped</span>
+									<span class="text-xs text-muted-foreground">{i18n.t('apps.dockerStopped')}</span>
 								{/if}
 							</div>
 						</td>
@@ -3064,9 +3062,9 @@
 								<td class="p-1.5">
 									{#if ct.status === 'running' && ct.container_id}
 										<div class="flex items-center gap-1.5">
-											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => goto(`/terminal?cmd=${encodeURIComponent(`docker exec -it ${ct.container_id} /bin/sh`)}`)}>Shell</button>
-											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => showLogs(ct.container_id, 'container')}>Logs</button>
-											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => inspectApp(ct.name)}>Inspect</button>
+											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => goto(`/terminal?cmd=${encodeURIComponent(`docker exec -it ${ct.container_id} /bin/sh`)}`)}>{i18n.t('apps.shell')}</button>
+											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => showLogs(ct.container_id, 'container')}>{i18n.t('apps.logs')}</button>
+											<button class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => inspectApp(ct.name)}>{i18n.t('apps.inspect')}</button>
 										</div>
 									{/if}
 								</td>
@@ -3086,26 +3084,26 @@
 	<Dialog.Content class="max-h-[90dvh] max-w-md overflow-y-auto" showCloseButton={!registrySaving}>
 		<form onsubmit={(event) => { event.preventDefault(); void saveRegistryCredential(); }}>
 			<Dialog.Header>
-				<Dialog.Title>{editingRegistryCredentialId ? 'Edit registry login' : 'Add registry login'}</Dialog.Title>
-				<Dialog.Description>The password or token is encrypted on the NAS and is never returned to the browser.</Dialog.Description>
+				<Dialog.Title>{editingRegistryCredentialId ? i18n.t('apps.editRegistryLogin') : i18n.t('apps.addRegistryLogin')}</Dialog.Title>
+				<Dialog.Description>{i18n.t('apps.registrySecretHelp')}</Dialog.Description>
 			</Dialog.Header>
 			<div class="space-y-3">
-				<div><Label for="registry-label">Label</Label><Input id="registry-label" bind:value={registryLabel} placeholder="Production GHCR" class="mt-1" /></div>
+				<div><Label for="registry-label">{i18n.t('apps.colLabel')}</Label><Input id="registry-label" bind:value={registryLabel} placeholder={i18n.t('apps.labelPlaceholder')} class="mt-1" /></div>
 				<div>
-					<Label for="registry-host">Registry host</Label>
-					<Input id="registry-host" bind:value={registryHost} placeholder="ghcr.io or registry.example.com:5000" disabled={!!editingRegistryCredentialId} class="mt-1 font-mono" />
-					{#if editingRegistryCredentialId}<p class="mt-1 text-xs text-muted-foreground">Registry hosts are immutable. Create a new login to change it.</p>{/if}
+					<Label for="registry-host">{i18n.t('apps.registryHost')}</Label>
+					<Input id="registry-host" bind:value={registryHost} placeholder={i18n.t('apps.registryHostPlaceholder')} disabled={!!editingRegistryCredentialId} class="mt-1 font-mono" />
+					{#if editingRegistryCredentialId}<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.registryImmutable')}</p>{/if}
 				</div>
-				<div><Label for="registry-username">Username</Label><Input id="registry-username" bind:value={registryUsername} autocomplete="username" class="mt-1" /></div>
+				<div><Label for="registry-username">{i18n.t('apps.colUsername')}</Label><Input id="registry-username" bind:value={registryUsername} autocomplete="username" class="mt-1" /></div>
 				<div>
-					<Label for="registry-secret">Password or token {#if editingRegistryCredentialId}<span class="font-normal text-muted-foreground">(leave blank to retain)</span>{/if}</Label>
+					<Label for="registry-secret">{i18n.t('apps.passwordOrToken')} {#if editingRegistryCredentialId}<span class="font-normal text-muted-foreground">{i18n.t('apps.leaveBlankRetain')}</span>{/if}</Label>
 					<Input id="registry-secret" type="password" bind:value={registrySecret} autocomplete="new-password" class="mt-1" />
 				</div>
 			</div>
 			{#if registryError}<p class="mt-3 text-xs text-destructive" aria-live="polite">{registryError}</p>{/if}
 			<Dialog.Footer class="mt-5">
-				<Button type="button" variant="secondary" onclick={closeRegistryCredentialForm} disabled={registrySaving}>Cancel</Button>
-				<Button type="submit" disabled={registrySaving || !registryLabel.trim() || !registryUsername.trim() || (!editingRegistryCredentialId && (!registryHost.trim() || !registrySecret))}>{registrySaving ? 'Saving…' : 'Save'}</Button>
+				<Button type="button" variant="secondary" onclick={closeRegistryCredentialForm} disabled={registrySaving}>{i18n.t('common.cancel')}</Button>
+				<Button type="submit" disabled={registrySaving || !registryLabel.trim() || !registryUsername.trim() || (!editingRegistryCredentialId && (!registryHost.trim() || !registrySecret))}>{registrySaving ? i18n.t('apps.saving') : i18n.t('common.save')}</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -3115,13 +3113,11 @@
 {#if subdomainDialog}
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<div class="w-[90vw] max-w-md rounded-lg border border-border bg-[#0f1117] p-5 shadow-2xl">
-			<h3 class="mb-1 text-base font-semibold">Reverse-proxy ingress for <code class="text-blue-400">{subdomainDialog.appName}</code></h3>
+			<h3 class="mb-1 text-base font-semibold">{i18n.t('apps.subdomainDialogTitle', { name: subdomainDialog.appName })}</h3>
 			<p class="mb-3 text-xs text-muted-foreground">
-				Empty = serve at <code>/apps/{subdomainDialog.appName}/</code> (path-prefix mode, the default).
-				Set a fully-qualified hostname to serve the app at its own root — works for apps that emit absolute paths (haze, jellyfin, etc.).
-				Caddy uses the existing TLS/ACME config; the operator needs DNS for the hostname to resolve to ATNAS.
+				{i18n.t('apps.subdomainDialogHelp', { name: subdomainDialog.appName })}
 			</p>
-			<Label class="text-xs">Subdomain</Label>
+			<Label class="text-xs">{i18n.t('apps.subdomainLabel')}</Label>
 			<Input
 				bind:value={subdomainDialog.value}
 				oninput={scheduleSubdomainConflictCheck}
@@ -3141,17 +3137,17 @@
 				     HTTP port): let the operator pick which published port the
 				     proxy forwards to, and persist it so a redeploy/restart
 				     doesn't re-derive the lowest port. -->
-				<Label class="mt-3 block text-xs">Upstream port</Label>
+				<Label class="mt-3 block text-xs">{i18n.t('apps.upstreamPort')}</Label>
 				<select bind:value={subdomainDialog.host_port} class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
 					{#each dialogTcpPorts as p}
-						<option value={p.host_port}>{p.host_port}{p.host_port !== p.container_port ? ` → container ${p.container_port}` : ''}</option>
+						<option value={p.host_port}>{p.host_port}{p.host_port !== p.container_port ? i18n.t('apps.upstreamToContainer', { port: p.container_port }) : ''}</option>
 					{/each}
 				</select>
-				<p class="mt-1 text-xs text-muted-foreground">Which published port the proxy forwards to (HTTP). Pick the app's web port — not a game/data port.</p>
+				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.upstreamPortHelp')}</p>
 			{/if}
 			<div class="mt-4 flex justify-end gap-2">
-				<Button variant="outline" size="sm" onclick={() => { subdomainDialog = null; }}>Cancel</Button>
-				<Button size="sm" onclick={saveSubdomain} disabled={switchingIngressFor === subdomainDialog.appName || !!subdomainConflict}>Save</Button>
+				<Button variant="outline" size="sm" onclick={() => { subdomainDialog = null; }}>{i18n.t('common.cancel')}</Button>
+				<Button size="sm" onclick={saveSubdomain} disabled={switchingIngressFor === subdomainDialog.appName || !!subdomainConflict}>{i18n.t('common.save')}</Button>
 			</div>
 		</div>
 	</div>
@@ -3185,12 +3181,12 @@
 						<div class="h-3 w-3 rounded-full bg-green-500"></div>
 					{/if}
 					<span class="text-sm font-semibold text-white">
-						{deploying ? 'Deploying...' : deployError ? 'Deploy Failed' : 'Deploy Complete'}
+						{deploying ? i18n.t('apps.deploying') : deployError ? i18n.t('apps.deployFailed') : i18n.t('apps.deployComplete')}
 					</span>
 				</div>
 				{#if !deploying}
 					<Button variant="ghost" size="xs" onclick={closeDeployLog} class="text-white hover:text-white/80">
-						Close
+						{i18n.t('common.close')}
 					</Button>
 				{/if}
 			</div>
@@ -3200,9 +3196,9 @@
 			>{deployLog.join('\n')}</pre>
 			{#if deployAction && deployAction.action === 'create_macvlan'}
 				<div class="flex items-center justify-between gap-2 border-t border-border px-4 py-2">
-					<span class="text-xs text-amber-300">'{deployAction.bridge}' is a host bridge — create a macvlan network on it to put this app on your LAN.</span>
+					<span class="text-xs text-amber-300">{i18n.t('apps.macvlanHint', { bridge: deployAction.bridge })}</span>
 					<Button size="xs" onclick={() => { const b = deployAction!.bridge; closeDeployLog(); openNetCreate(b); }}>
-						Create macvlan on {deployAction.bridge}
+						{i18n.t('apps.createMacvlanOn', { bridge: deployAction.bridge })}
 					</Button>
 				</div>
 			{/if}
@@ -3214,47 +3210,47 @@
 {#if showNetCreate}
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) showNetCreate = false; }}>
 		<div class="w-[90vw] max-w-md rounded-lg border border-border bg-card p-5 shadow-2xl">
-			<h3 class="mb-3 text-lg font-semibold">Create Docker network</h3>
+			<h3 class="mb-3 text-lg font-semibold">{i18n.t('apps.createDockerNetwork')}</h3>
 			<div class="space-y-3">
 				<div>
-					<Label for="nc-name">Name</Label>
+					<Label for="nc-name">{i18n.t('apps.colName')}</Label>
 					<Input id="nc-name" bind:value={ncName} placeholder="lan" class="mt-1" />
 				</div>
 				<div>
-					<Label for="nc-driver">Driver</Label>
+					<Label for="nc-driver">{i18n.t('apps.colDriverShort')}</Label>
 					<select id="nc-driver" bind:value={ncDriver} class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
-						<option value="macvlan">macvlan — own LAN IP (separate MAC)</option>
-						<option value="ipvlan">ipvlan — own LAN IP (shared MAC; WiFi/MAC-limited)</option>
-						<option value="bridge">bridge — NAT'd, reached via ingress</option>
+						<option value="macvlan">{i18n.t('apps.driverMacvlan')}</option>
+						<option value="ipvlan">{i18n.t('apps.driverIpvlan')}</option>
+						<option value="bridge">{i18n.t('apps.driverBridge')}</option>
 					</select>
 				</div>
 				{#if ncDriver !== 'bridge'}
 					<div>
-						<Label for="nc-parent">Parent interface</Label>
+						<Label for="nc-parent">{i18n.t('apps.parentInterface')}</Label>
 						<select id="nc-parent" bind:value={ncParent} class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
-							<option value="" disabled>Select a bridge or NIC…</option>
+							<option value="" disabled>{i18n.t('apps.selectBridgeOrNic')}</option>
 							{#each parentChoices as p}
 								<option value={p.name}>{p.label}</option>
 							{/each}
 						</select>
-						<p class="mt-1 text-[0.65rem] text-muted-foreground">Pick the bridge your VMs use to share the same LAN segment. Bridge-member NICs are excluded — use the bridge itself.</p>
+						<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('apps.parentHelp')}</p>
 					</div>
 					<div>
-						<Label for="nc-vlan">VLAN tag (optional)</Label>
-						<Input id="nc-vlan" bind:value={ncVlan} placeholder="e.g. 10" class="mt-1" />
+						<Label for="nc-vlan">{i18n.t('apps.vlanTag')}</Label>
+						<Input id="nc-vlan" bind:value={ncVlan} placeholder={i18n.t('apps.vlanPlaceholder')} class="mt-1" />
 					</div>
 				{/if}
 				<div>
-					<Label for="nc-subnet">Subnet (optional)</Label>
+					<Label for="nc-subnet">{i18n.t('apps.subnetOptional')}</Label>
 					<Input id="nc-subnet" bind:value={ncSubnet} placeholder="192.168.1.0/24" class="mt-1" />
 				</div>
 				<div class="grid grid-cols-2 gap-2">
 					<div>
-						<Label for="nc-gw">Gateway (optional)</Label>
+						<Label for="nc-gw">{i18n.t('apps.gatewayOptional')}</Label>
 						<Input id="nc-gw" bind:value={ncGateway} placeholder="192.168.1.1" class="mt-1" />
 					</div>
 					<div>
-						<Label for="nc-range">IP range (optional)</Label>
+						<Label for="nc-range">{i18n.t('apps.ipRangeOptional')}</Label>
 						<Input id="nc-range" bind:value={ncIpRange} placeholder="192.168.1.64/27" class="mt-1" />
 					</div>
 				</div>
@@ -3264,15 +3260,15 @@
 						<label class="flex items-start gap-2 text-xs {ncParentIsMgmt ? 'opacity-50' : 'cursor-pointer'}">
 							<input type="checkbox" class="mt-0.5" bind:checked={ncHostShim} disabled={ncParentIsMgmt} />
 							<span>
-								<span class="font-medium">Host shim</span> — let this host reach containers on this network.
-								<span class="block text-[0.65rem] text-amber-300">Advanced: adds a macvlan interface + route on the host. May affect host networking.{#if ncParentIsMgmt} Disabled — parent is the management interface.{/if}</span>
+								<span class="font-medium">{i18n.t('apps.hostShim')}</span> {i18n.t('apps.hostShimBody')}
+								<span class="block text-[0.65rem] text-amber-300">{i18n.t('apps.hostShimAdvanced')}{#if ncParentIsMgmt} {i18n.t('apps.hostShimDisabledMgmt')}{/if}</span>
 							</span>
 						</label>
 						{#if ncHostShim && !ncParentIsMgmt}
 							<div class="mt-2">
-								<Label for="nc-shim-ip">Host shim IP</Label>
+								<Label for="nc-shim-ip">{i18n.t('apps.hostShimIp')}</Label>
 								<Input id="nc-shim-ip" bind:value={ncShimIp} placeholder="192.168.1.2/24" class="mt-1" />
-								<p class="mt-1 text-[0.65rem] text-muted-foreground">The host's own address on the container subnet (inside the subnet, outside the IP range/gateway).</p>
+								<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('apps.hostShimIpHint')}</p>
 							</div>
 						{/if}
 					</div>
@@ -3280,9 +3276,9 @@
 				{#if ncError}<p class="text-xs text-red-500">{ncError}</p>{/if}
 			</div>
 			<div class="mt-4 flex justify-end gap-2">
-				<Button variant="secondary" size="sm" onclick={() => showNetCreate = false}>Cancel</Button>
+				<Button variant="secondary" size="sm" onclick={() => showNetCreate = false}>{i18n.t('common.cancel')}</Button>
 				<Button size="sm" onclick={createNetwork} disabled={ncSaving || !ncName.trim() || (ncDriver !== 'bridge' && !ncParent) || (ncHostShim && !ncParentIsMgmt && !ncShimIp.trim())}>
-					{ncSaving ? 'Creating…' : 'Create'}
+					{ncSaving ? i18n.t('apps.creating') : i18n.t('common.create')}
 				</Button>
 			</div>
 		</div>
@@ -3294,9 +3290,9 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<div class="flex flex-col w-[90vw] max-w-4xl h-[70vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold text-white">Inspect: {inspectName}</span>
+				<span class="text-sm font-semibold text-white">{i18n.t('apps.inspectTitle', { name: inspectName })}</span>
 				<Button variant="ghost" size="xs" onclick={() => inspectName = null} class="text-white hover:text-white/80">
-					Close
+					{i18n.t('common.close')}
 				</Button>
 			</div>
 			<pre class="flex-1 p-4 overflow-auto text-xs font-mono whitespace-pre-wrap">{@html highlightJson(inspectData ?? '')}</pre>
@@ -3308,9 +3304,9 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<div class="flex flex-col w-[90vw] max-w-4xl h-[70vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold text-white">Logs: {logsApp}</span>
+				<span class="text-sm font-semibold text-white">{i18n.t('apps.logsTitle', { name: logsApp })}</span>
 				<Button variant="ghost" size="xs" onclick={() => logsApp = null} class="text-white hover:text-white/80">
-					Close
+					{i18n.t('common.close')}
 				</Button>
 			</div>
 			<pre class="flex-1 p-4 overflow-auto text-xs text-green-400 font-mono whitespace-pre-wrap">{logsContent}</pre>

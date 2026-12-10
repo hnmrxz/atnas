@@ -3,6 +3,7 @@
 	import { getClient } from '$lib/client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -41,7 +42,9 @@
 			if (grepPattern.trim()) params.grep = grepPattern.trim();
 			content = await client.call<string>('system.logs', params);
 		} catch (e) {
-			content = `Error: ${e}`;
+			// The log pane shows engine text verbatim; only this client-made
+			// "Error:" lead-in is UI copy.
+			content = i18n.t('logs.errorPrefix', { error: String(e) });
 		}
 		loading = false;
 	}
@@ -139,7 +142,7 @@
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">View and stream systemd journal logs for ATNAS services.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('logs.subtitle')}</p>
 </div>
 
 <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -162,22 +165,22 @@
 		class="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
 		disabled={following}
 	>
-		<option value={50}>50 lines</option>
-		<option value={100}>100 lines</option>
-		<option value={200}>200 lines</option>
-		<option value={500}>500 lines</option>
-		<option value={1000}>1000 lines</option>
+		<option value={50}>{i18n.t('logs.lineCount', { count: 50 })}</option>
+		<option value={100}>{i18n.t('logs.lineCount', { count: 100 })}</option>
+		<option value={200}>{i18n.t('logs.lineCount', { count: 200 })}</option>
+		<option value={500}>{i18n.t('logs.lineCount', { count: 500 })}</option>
+		<option value={1000}>{i18n.t('logs.lineCount', { count: 1000 })}</option>
 	</select>
 	<input
 		type="text"
 		bind:value={grepPattern}
-		placeholder="grep pattern"
+		placeholder={i18n.t('logs.grepPlaceholder')}
 		class="h-8 w-36 rounded-md border border-input bg-transparent px-2 text-sm font-mono"
 		disabled={following}
 		onkeydown={(e) => { if (e.key === 'Enter') load(); }}
 	/>
 	<Button size="sm" onclick={load} disabled={loading || following}>
-		{loading ? 'Loading...' : 'Load'}
+		{loading ? i18n.t('logs.loading') : i18n.t('logs.load')}
 	</Button>
 	<Button
 		size="sm"
@@ -185,7 +188,7 @@
 		onclick={toggleFollow}
 		disabled={loading}
 	>
-		{following ? 'Stop' : 'Follow'}
+		{following ? i18n.t('logs.stop') : i18n.t('logs.follow')}
 	</Button>
 </div>
 
@@ -194,12 +197,12 @@
 		<Input
 			type="text"
 			bind:value={searchQuery}
-			placeholder="Search / filter logs..."
+			placeholder={i18n.t('logs.searchPlaceholder')}
 			class="h-7 max-w-xs text-sm font-mono"
 		/>
 		{#if searchQuery.trim()}
 			<span class="text-xs text-muted-foreground">
-				{matchCount} matching line{matchCount !== 1 ? 's' : ''}
+				{i18n.t(matchCount === 1 ? 'logs.matchOne' : 'logs.matchMany', { count: matchCount })}
 			</span>
 		{/if}
 	</div>
@@ -209,5 +212,5 @@
 		class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-green-400 font-mono whitespace-pre-wrap"
 	>{filteredContent}</pre>
 {:else}
-	<p class="mt-4 text-sm text-muted-foreground">Select a service and click Load or Follow to view logs.</p>
+	<p class="mt-4 text-sm text-muted-foreground">{i18n.t('logs.empty')}</p>
 {/if}

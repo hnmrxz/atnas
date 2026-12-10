@@ -5,6 +5,7 @@
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { Button } from '$lib/components/ui/button';
 	import type { TailscaleStatus } from '$lib/types';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -19,7 +20,7 @@
 
 	function deniedByRole(): boolean {
 		if (canMutate) return false;
-		toastError(mutateReason ?? 'Your account cannot change VPN settings.');
+		toastError(mutateReason ?? i18n.t('vpn.deniedToast'));
 		return true;
 	}
 
@@ -47,7 +48,7 @@
 		tsLoading = true;
 		const result = await withToast(
 			() => client.call<TailscaleStatus>('system.tailscale.set_accept_routes', { accept_routes: tsAcceptRoutes }),
-			tsAcceptRoutes ? 'Tailnet routes enabled' : 'Tailnet routes disabled'
+			tsAcceptRoutes ? i18n.t('vpn.routesEnabledToast') : i18n.t('vpn.routesDisabledToast')
 		);
 		if (result) tsStatus = result;
 		tsAcceptRoutes = tsStatus?.accept_routes ?? false;
@@ -56,16 +57,16 @@
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">Secure remote access via Tailscale.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('vpn.subtitle')}</p>
 </div>
 
 <div class="mt-6 max-w-xl space-y-6">
 	<div>
-		<h3 class="text-lg font-semibold mb-1">Tailscale VPN</h3>
-		<p class="text-sm text-muted-foreground">Connect your ATNAS to a Tailscale network for secure remote access.</p>
+		<h3 class="text-lg font-semibold mb-1">{i18n.t('vpn.title')}</h3>
+		<p class="text-sm text-muted-foreground">{i18n.t('vpn.description')}</p>
 		<p class="mt-2 text-xs text-muted-foreground">
-			Tailscale is managed by NixOS, so updates from the Tailscale admin console are not supported.
-			Refresh <a href="/update#version" class="underline">Tailscale package source</a> under System → Update → Upstream instead.
+			{i18n.t('vpn.nixosManaged')}
+			{i18n.t('vpn.refreshLead')}<a href="/update#version" class="underline">{i18n.t('vpn.refreshLink')}</a>{i18n.t('vpn.refreshTail')}
 		</p>
 	</div>
 
@@ -73,29 +74,29 @@
 		<div class="rounded-lg border p-4 space-y-2">
 			<label class="flex items-center gap-2 text-sm">
 				<input type="checkbox" bind:checked={tsAcceptRoutes} onchange={saveAcceptRoutes} disabled={tsLoading} />
-				Accept routes advertised by other tailnet nodes
+				{i18n.t('vpn.acceptRoutes')}
 			</label>
-			<p class="text-xs text-amber-500">Do not enable this if a subnet router advertises this host's own LAN. It can make the NAS unreachable from the LAN.</p>
+			<p class="text-xs text-amber-500">{i18n.t('vpn.acceptRoutesWarning')}</p>
 		</div>
 	{/if}
 
 	{#if !tsStatus}
-		<p class="text-muted-foreground">Loading...</p>
+		<p class="text-muted-foreground">{i18n.t('vpn.loading')}</p>
 	{:else if tsStatus.connected}
 		<!-- Connected state -->
 		<div class="rounded-lg border border-green-500/30 bg-green-500/5 p-4 space-y-2">
 			<div class="flex items-center gap-2">
 				<span class="w-2 h-2 rounded-full bg-green-500"></span>
-				<span class="text-sm font-medium text-green-500">Connected</span>
+				<span class="text-sm font-medium text-green-500">{i18n.t('vpn.connected')}</span>
 			</div>
 			{#if tsStatus.ip}
-				<div class="text-sm"><span class="text-muted-foreground">Tailscale IP:</span> <span class="font-mono">{tsStatus.ip}</span></div>
+				<div class="text-sm"><span class="text-muted-foreground">{i18n.t('vpn.ipLabel')}</span> <span class="font-mono">{tsStatus.ip}</span></div>
 			{/if}
 			{#if tsStatus.hostname}
-				<div class="text-sm"><span class="text-muted-foreground">Hostname:</span> {tsStatus.hostname}</div>
+				<div class="text-sm"><span class="text-muted-foreground">{i18n.t('vpn.hostnameLabel')}</span> {tsStatus.hostname}</div>
 			{/if}
 			{#if tsStatus.version}
-				<div class="text-sm"><span class="text-muted-foreground">Version:</span> {tsStatus.version}</div>
+				<div class="text-sm"><span class="text-muted-foreground">{i18n.t('vpn.versionLabel')}</span> {tsStatus.version}</div>
 			{/if}
 		</div>
 
@@ -107,7 +108,7 @@
 				tsLoading = true;
 				const result = await withToast(
 					() => client.call('system.tailscale.disconnect'),
-					'Tailscale disconnected'
+					i18n.t('vpn.disconnectedToast')
 				);
 				if (result) {
 					tsStatus = result as TailscaleStatus;
@@ -116,20 +117,20 @@
 				tsLoading = false;
 			}}
 		>
-			{tsLoading ? 'Disconnecting...' : 'Disconnect'}
+			{tsLoading ? i18n.t('vpn.disconnecting') : i18n.t('vpn.disconnect')}
 		</Button>
 	{:else}
 		<!-- Disconnected state -->
 		<div class="rounded-lg border p-4">
 			<div class="flex items-center gap-2">
 				<span class="w-2 h-2 rounded-full bg-muted-foreground"></span>
-				<span class="text-sm text-muted-foreground">Not connected</span>
+				<span class="text-sm text-muted-foreground">{i18n.t('vpn.notConnected')}</span>
 			</div>
 		</div>
 
 		<div class="space-y-4">
 			{#if tsStatus?.has_auth_key}
-				<p class="text-xs text-muted-foreground">A stored auth key is available. Click Reconnect to use it, or enter a new key below.</p>
+				<p class="text-xs text-muted-foreground">{i18n.t('vpn.storedKey')}</p>
 				<Button
 					disabled={tsLoading}
 					onclick={async () => {
@@ -137,18 +138,18 @@
 						tsLoading = true;
 						const result = await withToast(
 							() => client.call('system.tailscale.connect', { auth_key: '', accept_routes: tsAcceptRoutes }),
-							'Tailscale connected'
+							i18n.t('vpn.connectedToast')
 						);
 						if (result) tsStatus = result as TailscaleStatus;
 						tsLoading = false;
 					}}
 				>
-					{tsLoading ? 'Connecting...' : 'Reconnect'}
+					{tsLoading ? i18n.t('vpn.connecting') : i18n.t('vpn.reconnect')}
 				</Button>
 			{/if}
 
 			<div>
-				<label for="ts-authkey" class="block text-sm font-medium mb-1">{tsStatus?.has_auth_key ? 'New Auth Key (optional)' : 'Auth Key'}</label>
+				<label for="ts-authkey" class="block text-sm font-medium mb-1">{tsStatus?.has_auth_key ? i18n.t('vpn.newAuthKey') : i18n.t('vpn.authKey')}</label>
 				<input
 					id="ts-authkey"
 					type="password"
@@ -157,7 +158,7 @@
 					class="w-full max-w-md rounded-md border bg-background px-3 py-2 text-sm"
 				/>
 				<p class="text-xs text-muted-foreground mt-1">
-					Generate at <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" class="underline">Tailscale admin console</a>. Use a reusable key for persistent connections.
+					{i18n.t('vpn.adminConsoleLead')}<a href="https://login.tailscale.com/admin/settings/keys" target="_blank" class="underline">{i18n.t('vpn.adminConsoleLink')}</a>{i18n.t('vpn.adminConsoleTail')}
 				</p>
 			</div>
 
@@ -168,7 +169,7 @@
 					tsLoading = true;
 					const result = await withToast(
 						() => client.call('system.tailscale.connect', { auth_key: tsAuthKey, accept_routes: tsAcceptRoutes }),
-						'Tailscale connected'
+						i18n.t('vpn.connectedToast')
 					);
 					if (result) {
 						tsStatus = result as TailscaleStatus;
@@ -177,7 +178,7 @@
 					tsLoading = false;
 				}}
 			>
-				{tsLoading ? 'Connecting...' : 'Connect with new key'}
+				{tsLoading ? i18n.t('vpn.connecting') : i18n.t('vpn.connectWithKey')}
 			</Button>
 		</div>
 	{/if}

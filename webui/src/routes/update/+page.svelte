@@ -32,11 +32,11 @@
 		versionUpdatePhases
 	} from '$lib/update-progress';
 	import { getReleaseUpdateSnapshot, invalidateReleaseUpdateCheck, publishReleaseUpdate, RELEASE_UPDATE_CHANGED_EVENT, requestReleaseUpdateCheck, type ReleaseUpdateChangedDetail } from '$lib/release-update';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	type Tab = 'version' | 'generations' | 'firmware';
 	type VersionRow = {
 		name: string;
-		label: string;
 		url: string;
 		rev: string | null;
 		tag: string | null;
@@ -128,11 +128,29 @@
 
 	const phases = versionUpdatePhases;
 
-	const genPhases = [
-		{ label: 'Switch', marker: '==> Switching to generation' },
-		{ label: 'Activate', marker: '==> Activating generation' },
-		{ label: 'Done', marker: '==> Switch to generation' }
-	];
+	// `versionUpdatePhases` lives in `lib/update-progress.ts` — outside this
+	// route's translation scope — so its step labels are mapped by name here.
+	// An unknown label (upstream added a step) falls back to the English text
+	// rather than rendering a bare key.
+	const VERSION_PHASE_KEYS: Record<string, string> = {
+		Fetch: 'update.phaseFetch',
+		Build: 'update.phaseBuild',
+		Activate: 'update.phaseActivate',
+		Done: 'update.phaseDone'
+	};
+	function phaseLabel(label: string): string {
+		const key = VERSION_PHASE_KEYS[label];
+		return key ? i18n.t(key) : label;
+	}
+
+	// Generation phases are local to this page, so their labels translate
+	// directly. `marker` strings are journal text from systemd and must stay
+	// byte-identical in both locales.
+	const genPhases = $derived([
+		{ label: i18n.t('update.phaseSwitch'), marker: '==> Switching to generation' },
+		{ label: i18n.t('update.phaseActivate'), marker: '==> Activating generation' },
+		{ label: i18n.t('update.phaseDone'), marker: '==> Switch to generation' }
+	]);
 
 	const currentPhase = $derived.by(() => {
 		return reachedUpdatePhase(status?.log ?? '', phases);
@@ -234,8 +252,9 @@
 	function versionLabel(name: string): string {
 		switch (name) {
 			case 'bcachefs-tools': return 'bcachefs-tools';
-			case 'tailscale-nixpkgs': return 'Tailscale package source';
+			case 'tailscale-nixpkgs': return i18n.t('update.labelTailscale');
 			case 'nasty': return 'nasty';
+			// Input names are flake identifiers, not copy.
 			default: return name;
 		}
 	}
@@ -260,7 +279,6 @@
 	function syncVersionRows(next: VersionInfo) {
 		versionRows = next.inputs.map((input) => ({
 			name: input.name,
-			label: versionLabel(input.name),
 			url: input.url,
 			rev: input.rev,
 			tag: input.tag ?? null,
@@ -386,12 +404,12 @@
 		const refreshed = versionRows.filter((row) => row.update || row.url.trim() !== row.initialUrl);
 		const changedLabel = changedUrls.length > 0
 			? changedUrls.map((row) => row.name).join(', ')
-			: 'none';
+			: i18n.t('update.none');
 		const refreshedLabel = refreshed.map((row) => row.name).join(', ');
 
 		if (!await confirm(
-			'Switch upstream inputs?',
-			`This will write the selected input URLs directly into /etc/nixos/flake.nix and refresh these inputs in flake.lock: ${refreshedLabel}. URL changes are always refreshed to keep flake.lock consistent. If flake.lock changes, the system rebuild starts immediately. Changed URLs: ${changedLabel}.`
+			i18n.t('update.switchConfirmTitle'),
+			i18n.t('update.switchConfirmBody', { refreshed: refreshedLabel, changed: changedLabel })
 		)) return;
 
 		await doVersionSwitch();
@@ -412,7 +430,7 @@
 			() => client.call('system.version.switch', {
 				inputs
 			}, 120000),
-			'Version switch started'
+			i18n.t('update.switchStarted')
 		);
 		if (result !== undefined) {
 			startPolling();
@@ -442,9 +460,9 @@
 		if (!inputs) return;
 		if (
 			!(await confirm(
-				`Switch bcachefs to ${recommendedBcachefs}?`,
-				`This re-pins bcachefs-tools to ${recommendedBcachefs} — the version bundled with this ATNAS release — and rebuilds immediately. You may need to reboot afterward to load the new kernel module.`,
-				{ confirmLabel: 'Switch', cancelLabel: 'Cancel' }
+				i18n.t('update.bcachefsConfirmTitle', { ref: recommendedBcachefs }),
+				i18n.t('update.bcachefsConfirmBody', { ref: recommendedBcachefs }),
+				{ confirmLabel: i18n.t('update.confirmSwitch'), cancelLabel: i18n.t('common.cancel') }
 			))
 		)
 			return;
@@ -456,9 +474,9 @@
 	async function upgradeTaggedRelease() {
 		if (taggedReleaseBanner.kind !== 'ready' || taggedReleaseBanner.current_is_latest_standard_url) return;
 		if (!await confirm(
-			'Switch to upstream tagged release?',
-			`This will switch this system to the upstream tagged release ${taggedReleaseBanner.latest_tag} and start a rebuild immediately.`,
-			{ confirmLabel: 'Go on', cancelLabel: 'Decline' }
+			i18n.t('update.taggedConfirmTitle'),
+			i18n.t('update.taggedConfirmBody', { tag: taggedReleaseBanner.latest_tag }),
+			{ confirmLabel: i18n.t('update.confirmGoOn'), cancelLabel: i18n.t('update.confirmDecline') }
 		)) return;
 		startingUpgrade = true;
 		logCollapsed = false;
@@ -466,7 +484,7 @@
 		clearReleaseUpdateCheck();
 		const result = await withToast(
 			() => client.call('system.version.upgrade_tagged_release', undefined, 120000),
-			'Tagged release upgrade started'
+			i18n.t('update.taggedStarted')
 		);
 		if (result !== undefined) {
 			startPolling();
@@ -514,8 +532,8 @@
 				path: buildDirDraft || null
 			}),
 			buildDirDraft
-				? `Build spillover set to ${buildDirDraft}.`
-				: 'Build spillover disabled.'
+				? i18n.t('update.buildSpilloverSet', { path: buildDirDraft })
+				: i18n.t('update.buildSpilloverDisabled')
 		);
 		if (next) {
 			buildDir = next;
@@ -526,8 +544,8 @@
 
 	async function upgradeDevBuild() {
 		if (!await confirm(
-			'Update to latest development build?',
-			`This will fetch the latest commit from the nasty input and rebuild the system if there are changes.`
+			i18n.t('update.devConfirmTitle'),
+			i18n.t('update.devConfirmBody')
 		)) return;
 
 		startingDevUpgrade = true;
@@ -545,7 +563,7 @@
 					update: row.name !== 'tailscale-nixpkgs'
 				}))
 			}, 120000),
-			'Development build update started'
+			i18n.t('update.devStarted')
 		);
 		if (result !== undefined) {
 			startPolling();
@@ -623,8 +641,8 @@
 
 	async function switchGeneration(gen: number) {
 		if (!await confirm(
-			`Switch to Generation ${gen}?`,
-			'The system will activate this generation. Services will restart. A reboot may be required if the kernel changed.'
+			i18n.t('update.genSwitchConfirmTitle', { generation: gen }),
+			i18n.t('update.genSwitchConfirmBody')
 		)) return;
 
 		logCollapsed = false;
@@ -632,7 +650,7 @@
 		clearReleaseUpdateCheck();
 		const ok = await withToast(
 			() => client.call('system.generations.switch', { generation: gen }),
-			`Switching to generation ${gen}`
+			i18n.t('update.genSwitching', { generation: gen })
 		);
 		if (ok !== undefined) startPolling();
 	}
@@ -643,7 +661,7 @@
 				generation: gen,
 				label: editLabelValue.trim() || null
 			}),
-			editLabelValue.trim() ? 'Label saved' : 'Label removed'
+			editLabelValue.trim() ? i18n.t('update.labelSaved') : i18n.t('update.labelRemoved')
 		);
 		editingLabel = null;
 		await loadGenerations();
@@ -651,13 +669,13 @@
 
 	async function deleteGeneration(gen: number) {
 		if (!await confirm(
-			`Delete Generation ${gen}?`,
-			'This generation will be removed. You can reclaim disk space by running garbage collection afterwards.'
+			i18n.t('update.genDeleteConfirmTitle', { generation: gen }),
+			i18n.t('update.genDeleteConfirmBody')
 		)) return;
 
 		await withToast(
 			() => client.call('system.generations.delete', { generation: gen }),
-			`Generation ${gen} deleted`
+			i18n.t('update.genDeleted', { generation: gen })
 		);
 		await loadGenerations();
 	}
@@ -696,13 +714,13 @@
 	async function updateFirmware(deviceId: string) {
 		if (!canFlashFirmware) return;
 		if (!await confirm(
-			'Apply firmware update?',
-			'This will flash new firmware to the device. Do not power off during the update. A reboot may be required.'
+			i18n.t('update.firmwareConfirmTitle'),
+			i18n.t('update.firmwareConfirmBody')
 		)) return;
 		firmwareUpdating[deviceId] = true;
 		const result = await withToast(
 			() => client.call<FirmwareUpdateResult>('firmware.update', { device_id: deviceId }),
-			'Firmware update applied'
+			i18n.t('update.firmwareApplied')
 		);
 		firmwareUpdating[deviceId] = false;
 		if (result?.reboot_required) rebootState.set();
@@ -711,7 +729,7 @@
 </script>
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('update.loading')}</p>
 {:else}
 	<div class="mb-6 flex border-b border-border">
 		<button
@@ -719,19 +737,19 @@
 			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'version'
 				? 'border-b-2 border-primary text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
-		>Version</button>
+		>{i18n.t('update.tabVersion')}</button>
 		<button
 			onclick={() => setTab('generations')}
 			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'generations'
 				? 'border-b-2 border-primary text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
-		>Generations</button>
+		>{i18n.t('update.tabGenerations')}</button>
 		<button
 			onclick={() => setTab('firmware')}
 			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'firmware'
 				? 'border-b-2 border-primary text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
-		>Firmware</button>
+		>{i18n.t('update.tabFirmware')}</button>
 	</div>
 
 	{#if activeTab === 'version'}
@@ -741,9 +759,11 @@
 					<div class="flex items-start gap-3 text-sm">
 						<span class="mt-0.5 text-amber-400">⚠</span>
 						<div class="flex-1">
-							<div class="font-medium text-amber-200">Last update attempt failed</div>
+							<div class="font-medium text-amber-200">{i18n.t('update.lastAttemptFailed')}</div>
 							<p class="mt-1 text-muted-foreground">
-								The most recent update didn't complete — the system kept running the previous generation. If disk space ran out, use <code class="font-mono text-xs">nasty-cleanup all</code> to reclaim old generations and re-sync <code class="font-mono text-xs">/boot</code>. Then start the same action again: check and upgrade a development build, use Upgrade for a tagged release, or resubmit the selected Upstream inputs. The log below has the failed attempt's journal output.
+								{i18n.t('update.lastAttemptBody1')}
+								<code class="font-mono text-xs">nasty-cleanup all</code>{i18n.t('update.lastAttemptBody2')}
+								<code class="font-mono text-xs">/boot</code>{i18n.t('update.lastAttemptBody3')}
 							</p>
 						</div>
 					</div>
@@ -757,14 +777,14 @@
 						<span class="mt-0.5 text-amber-400">⚠</span>
 						<div class="flex-1">
 							<div class="flex flex-wrap items-center justify-between gap-2">
-								<div class="font-medium text-amber-200">Couldn't reach GitHub</div>
+								<div class="font-medium text-amber-200">{i18n.t('update.githubUnreachable')}</div>
 								<Button size="xs" variant="secondary" onclick={checkForUpdates} disabled={checking}>
-									{checking ? 'Retrying...' : 'Retry'}
+									{checking ? i18n.t('update.retrying') : i18n.t('common.retry')}
 								</Button>
 							</div>
 							<p class="mt-1 break-words font-mono text-xs text-muted-foreground">{checkInfo.error}</p>
 							<p class="mt-2 text-muted-foreground">
-								The "Tracking / Latest" column shows the last successful check (may be stale).
+								{i18n.t('update.staleTracking')}
 							</p>
 						</div>
 					</div>
@@ -778,7 +798,7 @@
 						<!-- Left: Current build / updates -->
 						<div class="{isDevBuild ? 'bg-blue-500/5' : 'bg-muted/10'}">
 							<div class="flex items-center gap-2 border-b border-border/30 px-4 py-2">
-								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{isDevBuild ? 'Development Build' : 'Current Version'}</span>
+								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{isDevBuild ? i18n.t('update.developmentBuild') : i18n.t('update.currentVersion')}</span>
 								{#if isDevBuild}
 									<span class="text-xs text-muted-foreground">·</span>
 									<code class="text-xs text-muted-foreground">{taggedReleaseBanner.kind === 'ready' ? taggedReleaseBanner.current_url : ''}</code>
@@ -788,9 +808,9 @@
 								<table class="w-full text-sm">
 									<thead>
 										<tr class="text-left text-[0.65rem] uppercase tracking-wide text-muted-foreground">
-											<th class="pb-1 pr-4 font-medium">Input</th>
-											<th class="pb-1 pr-4 font-medium">Locked</th>
-											<th class="pb-1 font-medium">Tracking / Latest</th>
+											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colInput')}</th>
+											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colLocked')}</th>
+											<th class="pb-1 font-medium">{i18n.t('update.colTracking')}</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -803,14 +823,14 @@
 														{#if input.name === 'nasty'}
 															{#if !isDevBuild && taggedReleaseBanner.kind === 'ready'}
 																{#if taggedReleaseBanner.current_is_latest_standard_url}
-																	{taggedReleaseBanner.latest_tag} <span class="text-xs text-muted-foreground">(up to date)</span>
+																	{taggedReleaseBanner.latest_tag} <span class="text-xs text-muted-foreground">{i18n.t('update.upToDate')}</span>
 																{:else}
-																	<span class="text-amber-400">{taggedReleaseBanner.latest_tag}</span> <span class="text-xs text-muted-foreground">(new)</span>
+																	<span class="text-amber-400">{taggedReleaseBanner.latest_tag}</span> <span class="text-xs text-muted-foreground">{i18n.t('update.new')}</span>
 																{/if}
 															{:else if isDevBuild && checkInfo?.update_available === true}
 																<span class="text-amber-400">{checkInfo.latest_version}</span>
 															{:else if isDevBuild && checkInfo?.update_available === false}
-																<span class="text-muted-foreground">{trackingRef(input.url)} <span class="text-xs">(up to date)</span></span>
+																<span class="text-muted-foreground">{trackingRef(input.url)} <span class="text-xs">{i18n.t('update.upToDate')}</span></span>
 															{:else}
 																<span class="text-muted-foreground">{trackingRef(input.url)}</span>
 															{/if}
@@ -832,22 +852,22 @@
 								<div class="mt-3 flex gap-2">
 									{#if isDevBuild}
 										<Button size="sm" variant="secondary" onclick={checkForUpdates} disabled={checking || upstreamBusy}>
-											{checking ? 'Checking...' : 'Check for Updates'}
+											{checking ? i18n.t('update.checking') : i18n.t('update.checkForUpdates')}
 										</Button>
 										{#if checkInfo?.update_available}
 											<Button size="sm" class="border-amber-500/70 hover:border-amber-400 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]" onclick={upgradeDevBuild} disabled={startingDevUpgrade || status?.state === 'running'}>
-												{startingDevUpgrade ? 'Starting...' : 'Upgrade'}
+												{startingDevUpgrade ? i18n.t('update.starting') : i18n.t('update.upgrade')}
 											</Button>
 										{/if}
 										{#if bcachefsSyncAvailable}
 											<Button size="sm" variant="secondary" onclick={syncBcachefsToBundled} disabled={syncingBcachefs || status?.state === 'running'}
-												title="Your bcachefs pin differs from the version bundled with this ATNAS release. Re-pin to it and rebuild.">
-												{syncingBcachefs ? 'Switching...' : `Sync bcachefs → ${recommendedBcachefs}`}
+												title={i18n.t('update.syncBcachefsTitle')}>
+												{syncingBcachefs ? i18n.t('update.switching') : i18n.t('update.syncBcachefs', { ref: recommendedBcachefs ?? '' })}
 											</Button>
 										{/if}
 									{:else if taggedReleaseBanner.kind === 'ready' && !taggedReleaseBanner.current_is_latest_standard_url}
 										<Button size="sm" class="border-amber-500/70 hover:border-amber-400 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]" onclick={upgradeTaggedRelease} disabled={startingUpgrade || status?.state === 'running'}>
-											{startingUpgrade ? 'Starting...' : 'Upgrade'}
+											{startingUpgrade ? i18n.t('update.starting') : i18n.t('update.upgrade')}
 										</Button>
 									{/if}
 								</div>
@@ -857,11 +877,11 @@
 						<!-- Right: Tagged release -->
 						<div class="border-t lg:border-t-0 lg:border-l border-border/30">
 							<div class="flex items-center gap-2 border-b border-border/30 px-4 py-2">
-								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Tagged Release</span>
+								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('update.taggedRelease')}</span>
 								{#if taggedReleaseBanner.kind === 'loading'}
-									<span class="text-xs text-muted-foreground">· Fetching...</span>
+									<span class="text-xs text-muted-foreground">· {i18n.t('update.fetching')}</span>
 								{:else if taggedReleaseBanner.kind === 'failure'}
-									<span class="text-xs text-amber-400">· Lookup failed</span>
+									<span class="text-xs text-amber-400">· {i18n.t('update.lookupFailed')}</span>
 								{/if}
 							</div>
 							<div class="px-4 py-3">
@@ -869,7 +889,7 @@
 									<table class="text-sm">
 										<tbody>
 										<tr>
-											<td class="pr-4 text-muted-foreground">Latest</td>
+											<td class="pr-4 text-muted-foreground">{i18n.t('update.latest')}</td>
 											<td class="font-mono font-semibold">{taggedReleaseBanner.latest_tag}</td>
 										</tr>
 										</tbody>
@@ -877,16 +897,16 @@
 									{#if isDevBuild && !taggedReleaseBanner.current_is_latest_standard_url}
 										<div class="mt-3">
 											<Button size="sm" variant="secondary" onclick={upgradeTaggedRelease} disabled={startingUpgrade || status?.state === 'running'}>
-												{startingUpgrade ? 'Starting...' : 'Switch to release'}
+												{startingUpgrade ? i18n.t('update.starting') : i18n.t('update.switchToRelease')}
 											</Button>
 										</div>
 									{:else if taggedReleaseBanner.current_is_latest_standard_url}
-										<div class="mt-2 text-xs text-muted-foreground">You are on this release.</div>
+										<div class="mt-2 text-xs text-muted-foreground">{i18n.t('update.onThisRelease')}</div>
 									{/if}
 								{:else if taggedReleaseBanner.kind === 'failure'}
 									<div class="text-xs text-muted-foreground">{taggedReleaseBanner.message}</div>
 								{:else if taggedReleaseBanner.kind !== 'loading'}
-									<div class="text-xs text-muted-foreground">Could not fetch release info.</div>
+									<div class="text-xs text-muted-foreground">{i18n.t('update.releaseFetchFailed')}</div>
 								{/if}
 							</div>
 						</div>
@@ -904,8 +924,8 @@
 							<ChevronRight class="h-4 w-4 shrink-0 text-muted-foreground" />
 						{/if}
 						<div class="flex-1">
-							<div class="font-medium">Upstream</div>
-							<div class="text-xs text-muted-foreground">Edit live flake input URLs and rebuild from /etc/nixos.</div>
+							<div class="font-medium">{i18n.t('update.upstream')}</div>
+							<div class="text-xs text-muted-foreground">{i18n.t('update.upstreamHelp')}</div>
 						</div>
 					</button>
 
@@ -915,9 +935,9 @@
 								{#each versionRows as row}
 									<div class="rounded-lg border border-border/60 p-4">
 										<div class="mb-2 flex items-center justify-between gap-3">
-											<div class="font-medium">{row.label}</div>
+											<div class="font-medium">{versionLabel(row.name)}</div>
 											<div class="flex items-center gap-2 text-xs">
-												<span class="text-muted-foreground">locked</span>
+												<span class="text-muted-foreground">{i18n.t('update.locked')}</span>
 												<Badge variant="secondary" class="font-mono">{pinnedLabel(row.tag, row.rev)}</Badge>
 											</div>
 										</div>
@@ -939,12 +959,12 @@
 													}}
 													class="h-4 w-4 rounded border-input"
 												/>
-												<span>Update</span>
+												<span>{i18n.t('update.updateLabel')}</span>
 											</label>
 										</div>
 										{#if row.name === 'tailscale-nixpkgs'}
 											<p class="mt-2 text-xs text-muted-foreground">
-												Tailscale cannot self-update on NixOS. Refreshing this input installs the latest cached package through an atomic system generation.
+												{i18n.t('update.tailscaleNote')}
 											</p>
 										{/if}
 									</div>
@@ -954,9 +974,9 @@
 							<div class="flex flex-wrap items-center justify-between gap-3">
 								<p class="text-xs text-muted-foreground">
 									{#if versionSelectionCount > 0}
-										{versionSelectionCount} input{versionSelectionCount === 1 ? '' : 's'} selected for refresh.
+										{i18n.t(versionSelectionCount === 1 ? 'update.inputSelectedOne' : 'update.inputSelectedMany', { count: versionSelectionCount })}
 									{:else}
-										No refresh selected yet.
+										{i18n.t('update.noSelection')}
 									{/if}
 								</p>
 								<Button
@@ -964,7 +984,7 @@
 									onclick={requestVersionSwitch}
 									disabled={!versionDirty || startingSwitch || status?.state === 'running'}
 								>
-									{startingSwitch ? 'Starting...' : 'Switch'}
+									{startingSwitch ? i18n.t('update.starting') : i18n.t('update.switchButton')}
 								</Button>
 							</div>
 						</div>
@@ -983,12 +1003,12 @@
 								<ChevronRight class="h-4 w-4 shrink-0 text-muted-foreground" />
 							{/if}
 							<div class="flex-1">
-								<div class="font-medium">Recovery: build space override</div>
+								<div class="font-medium">{i18n.t('update.buildOverrideTitle')}</div>
 								<div class="text-xs text-muted-foreground">
 									{#if buildDir.path}
-									Spillover active — sandbox lives on <code class="font-mono">{buildDir.resolved}</code>.
+									{i18n.t('update.buildOverrideActive')} <code class="font-mono">{buildDir.resolved}</code>{i18n.t('update.sentenceEnd')}
 									{:else}
-										Last-resort knob. Only useful when upgrades fail with ENOSPC on a tight rootfs.
+										{i18n.t('update.buildOverrideHint')}
 									{/if}
 								</div>
 							</div>
@@ -997,8 +1017,8 @@
 						{#if buildDirExpanded}
 							<div class="space-y-3 border-t border-border/60 p-4">
 								<p class="text-xs text-muted-foreground">
-									Normally the Nix sandbox lives on <code class="font-mono">/tmp</code> (tmpfs in RAM, spilling to root) — that's where it belongs. <strong>Don't change this unless upgrades are failing with ENOSPC.</strong> When enabled, the engine runs the rebuild in single-user mode (<code class="font-mono">NIX_REMOTE=local</code>) with <code class="font-mono">--option build-dir &lt;pool&gt;/.nasty-nix-build</code> so the sandbox spills onto the chosen bcachefs pool. Trade-off: build is slower than tmpfs and writes wear on the pool's SSDs during every upgrade.
-									<strong>The override does not relocate <code class="font-mono">/nix/store</code>.</strong> Downloaded packages and installed build outputs still need space on the store filesystem. Updates require at least 4 GiB of free store headroom before starting; large updates can need more. Run <code class="font-mono">nasty-cleanup</code> if old update roots or generations are retaining space.
+									{i18n.t('update.buildIntro1')} <code class="font-mono">/tmp</code> {i18n.t('update.buildIntro2')} <strong>{i18n.t('update.buildIntroWarn')}</strong> {i18n.t('update.buildIntro3')} <code class="font-mono">NIX_REMOTE=local</code>{i18n.t('update.buildIntro4')} <code class="font-mono">--option build-dir &lt;pool&gt;/.nasty-nix-build</code>{i18n.t('update.buildIntro5')}
+									<strong>{i18n.t('update.buildNote1')} <code class="font-mono">/nix/store</code>{i18n.t('update.buildNote2')}</strong> {i18n.t('update.buildNote3')} <code class="font-mono">nasty-cleanup</code>{i18n.t('update.buildNote4')}
 								</p>
 								<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 									<select
@@ -1006,9 +1026,9 @@
 										disabled={savingBuildDir || status?.state === 'running'}
 										class="h-9 flex-1 rounded-md border border-input bg-transparent px-2 text-sm"
 									>
-										<option value="">Default (tmpfs / root) — recommended</option>
+										<option value="">{i18n.t('update.buildDefault')}</option>
 										{#each buildDir.available_pools as pool}
-											<option value={pool}>Spill to {pool}</option>
+											<option value={pool}>{i18n.t('update.buildSpillTo', { pool })}</option>
 										{/each}
 									</select>
 									<Button
@@ -1016,7 +1036,7 @@
 										onclick={saveBuildDir}
 										disabled={savingBuildDir || status?.state === 'running' || buildDirDraft === (buildDir.path ?? '')}
 									>
-										{savingBuildDir ? 'Saving...' : 'Save'}
+										{savingBuildDir ? i18n.t('update.saving') : i18n.t('common.save')}
 									</Button>
 								</div>
 							</div>
@@ -1044,7 +1064,7 @@
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground/40'}">{phase.label}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground/40'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1052,7 +1072,7 @@
 							</div>
 						{/each}
 						{#if status?.state === 'failed'}
-							<span class="ml-4 text-sm text-destructive">Failed</span>
+							<span class="ml-4 text-sm text-destructive">{i18n.t('update.failed')}</span>
 						{/if}
 					</div>
 
@@ -1063,7 +1083,7 @@
 								class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
 							>
 								<span class="inline-block transition-transform {logCollapsed ? '' : 'rotate-180'}">▾</span>
-								{logCollapsed ? 'Show output' : 'Hide output'}
+								{logCollapsed ? i18n.t('update.showOutput') : i18n.t('update.hideOutput')}
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
@@ -1073,10 +1093,10 @@
 
 					{#if status?.state === 'failed'}
 						<p class="mt-4 text-xs text-muted-foreground">
-							Resolve the cause, then start the same action again above. For disk-space failures, run <code class="font-mono">nasty-cleanup all</code> first.
+							{i18n.t('update.failedHintBefore')} <code class="font-mono">nasty-cleanup all</code>{i18n.t('update.failedHintAfter')}
 						</p>
 						<div class="mt-3 flex gap-2">
-							<Button variant="secondary" size="sm" onclick={() => status = { state: 'idle', log: '', reboot_required: false, webui_changed: false }}>Dismiss</Button>
+							<Button variant="secondary" size="sm" onclick={() => status = { state: 'idle', log: '', reboot_required: false, webui_changed: false }}>{i18n.t('common.dismiss')}</Button>
 						</div>
 					{/if}
 				</CardContent>
@@ -1087,8 +1107,8 @@
 			<CardContent class="py-5">
 				<div class="mb-4 flex items-center justify-between">
 					<div>
-						<h2 class="text-base font-semibold">System Generations</h2>
-						<p class="text-xs text-muted-foreground">Each successful rebuild creates a new generation. Switch back to any previous version or label known-good configurations.</p>
+						<h2 class="text-base font-semibold">{i18n.t('update.generationsTitle')}</h2>
+						<p class="text-xs text-muted-foreground">{i18n.t('update.generationsHelp')}</p>
 					</div>
 					<div class="flex items-center gap-2">
 						{#if availableLabels.length > 0}
@@ -1096,34 +1116,34 @@
 								bind:value={labelFilter}
 								class="rounded-md border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
 							>
-								<option value="">All labels</option>
+								<option value="">{i18n.t('update.allLabels')}</option>
 								{#each availableLabels as label}
 									<option value={label}>{label}</option>
 								{/each}
 							</select>
 						{/if}
 						<Button size="sm" variant="outline" onclick={loadGenerations} disabled={generationsLoading}>
-							{generationsLoading ? 'Loading…' : 'Refresh'}
+							{generationsLoading ? i18n.t('update.loading') : i18n.t('common.reload')}
 						</Button>
 					</div>
 				</div>
 
 				{#if generationsLoading && !generationsLoaded}
-					<p class="text-sm text-muted-foreground">Loading generations...</p>
+					<p class="text-sm text-muted-foreground">{i18n.t('update.generationsLoading')}</p>
 				{:else if filteredGenerations.length === 0}
-					<p class="text-sm text-muted-foreground">{labelFilter ? 'No generations match this label.' : 'No generations found.'}</p>
+					<p class="text-sm text-muted-foreground">{labelFilter ? i18n.t('update.noGenerationsMatch') : i18n.t('update.noGenerations')}</p>
 				{:else}
 					<div class="overflow-x-auto">
 						<table class="w-full text-sm">
 							<thead>
 								<tr class="border-b border-border text-left text-xs text-muted-foreground">
 									<th class="pb-2 pr-4">#</th>
-									<th class="pb-2 pr-4">Date</th>
+									<th class="pb-2 pr-4">{i18n.t('update.colDate')}</th>
 									<th class="pb-2 pr-4">ATNAS</th>
-									<th class="pb-2 pr-4">Kernel</th>
-									<th class="pb-2 pr-4">Status</th>
-									<th class="pb-2 pr-4">Label</th>
-									<th class="pb-2 text-right">Actions</th>
+									<th class="pb-2 pr-4">{i18n.t('update.colKernel')}</th>
+									<th class="pb-2 pr-4">{i18n.t('update.colStatus')}</th>
+									<th class="pb-2 pr-4">{i18n.t('update.colLabel')}</th>
+									<th class="pb-2 text-right">{i18n.t('update.colActions')}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -1135,11 +1155,11 @@
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.kernel_version}</td>
 										<td class="py-2.5 pr-4">
 											{#if gen.current && gen.booted}
-												<span class="rounded-md border border-green-700 bg-green-950 px-2 py-0.5 text-xs font-medium text-green-400">Active & Booted</span>
+												<span class="rounded-md border border-green-700 bg-green-950 px-2 py-0.5 text-xs font-medium text-green-400">{i18n.t('update.genActiveBooted')}</span>
 											{:else if gen.current}
-												<span class="rounded-md border border-blue-700 bg-blue-950 px-2 py-0.5 text-xs font-medium text-blue-400">Active</span>
+												<span class="rounded-md border border-blue-700 bg-blue-950 px-2 py-0.5 text-xs font-medium text-blue-400">{i18n.t('update.genActive')}</span>
 											{:else if gen.booted}
-												<span class="rounded-md border border-amber-700 bg-amber-950 px-2 py-0.5 text-xs font-medium text-amber-400">Booted</span>
+												<span class="rounded-md border border-amber-700 bg-amber-950 px-2 py-0.5 text-xs font-medium text-amber-400">{i18n.t('update.genBooted')}</span>
 											{/if}
 										</td>
 										<td class="py-2.5 pr-4">
@@ -1149,16 +1169,16 @@
 														type="text"
 														bind:value={editLabelValue}
 														class="w-28 rounded-md border border-input bg-background px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-														placeholder="e.g. stable"
+														placeholder={i18n.t('update.labelPlaceholder')}
 														onkeydown={(e) => {
 															if (e.key === 'Enter') saveLabel(gen.generation);
 															if (e.key === 'Escape') editingLabel = null;
 														}}
 													/>
-													<button onclick={() => saveLabel(gen.generation)} class="text-green-400 hover:text-green-300" title="Save">
+													<button onclick={() => saveLabel(gen.generation)} class="text-green-400 hover:text-green-300" title={i18n.t('common.save')}>
 														<Check class="h-3.5 w-3.5" />
 													</button>
-													<button onclick={() => editingLabel = null} class="text-muted-foreground hover:text-foreground" title="Cancel">
+													<button onclick={() => editingLabel = null} class="text-muted-foreground hover:text-foreground" title={i18n.t('common.cancel')}>
 														<X class="h-3.5 w-3.5" />
 													</button>
 												</div>
@@ -1173,7 +1193,7 @@
 												<button
 													onclick={() => startEditLabel(gen)}
 													class="text-muted-foreground/50 transition-colors hover:text-muted-foreground"
-													title="Add label"
+													title={i18n.t('update.addLabel')}
 												>
 													<Tag class="h-3.5 w-3.5" />
 												</button>
@@ -1185,7 +1205,7 @@
 													<button
 														onclick={() => switchGeneration(gen.generation)}
 														class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-														title="Switch to this generation"
+														title={i18n.t('update.switchToGeneration')}
 														disabled={status?.state === 'running'}
 													>
 														<ArrowRightLeft class="h-4 w-4" />
@@ -1193,7 +1213,7 @@
 													<button
 														onclick={() => deleteGeneration(gen.generation)}
 														class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-														title="Delete this generation"
+														title={i18n.t('update.deleteGeneration')}
 														disabled={gen.booted || status?.state === 'running'}
 													>
 														<Trash2 class="h-4 w-4" />
@@ -1236,7 +1256,7 @@
 							</div>
 						{/each}
 						{#if status?.state === 'failed'}
-							<span class="ml-4 text-sm text-destructive">Failed</span>
+							<span class="ml-4 text-sm text-destructive">{i18n.t('update.failed')}</span>
 						{/if}
 					</div>
 
@@ -1247,7 +1267,7 @@
 								class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
 							>
 								<span class="inline-block transition-transform {logCollapsed ? '' : 'rotate-180'}">▾</span>
-								{logCollapsed ? 'Show output' : 'Hide output'}
+								{logCollapsed ? i18n.t('update.showOutput') : i18n.t('update.hideOutput')}
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
@@ -1259,11 +1279,11 @@
 		{/if}
 	{:else if activeTab === 'firmware'}
 		{#if firmwareLoading}
-			<p class="text-muted-foreground">Checking firmware...</p>
+			<p class="text-muted-foreground">{i18n.t('update.checkingFirmware')}</p>
 		{:else if !firmwareAvailable}
 			<Card>
 				<CardContent class="py-5">
-					<p class="text-muted-foreground">Firmware management is not available on this system (virtual machine detected).</p>
+					<p class="text-muted-foreground">{i18n.t('update.firmwareUnavailable')}</p>
 				</CardContent>
 			</Card>
 		{:else}
@@ -1271,11 +1291,11 @@
 				<CardContent class="py-5">
 					<div class="mb-4 flex items-center justify-between">
 						<div>
-							<h3 class="text-lg font-semibold">Firmware Updates</h3>
-							<p class="text-sm text-muted-foreground">Manage device firmware via fwupd (LVFS).</p>
+							<h3 class="text-lg font-semibold">{i18n.t('update.firmwareTitle')}</h3>
+							<p class="text-sm text-muted-foreground">{i18n.t('update.firmwareSubtitle')}</p>
 						</div>
 						<Button size="sm" onclick={loadFirmware} disabled={firmwareLoading}>
-							{firmwareLoading ? 'Checking...' : 'Check for Updates'}
+							{firmwareLoading ? i18n.t('update.checking') : i18n.t('update.checkForUpdates')}
 						</Button>
 					</div>
 
@@ -1285,22 +1305,22 @@
 							 the table renders normally; only the Apply button
 							 is replaced with a tooltip explaining why. -->
 						<div class="mb-4 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
-							<strong>Firmware apply is blocked.</strong>
+							<strong>{i18n.t('update.firmwareBlocked')}</strong>
 							<div class="mt-1">{firmwareConstraints.sb_blocks_apply_reason}</div>
 						</div>
 					{/if}
 
 					{#if firmwareDevices.length === 0}
-						<p class="text-sm text-muted-foreground">No firmware-capable devices detected.</p>
+						<p class="text-sm text-muted-foreground">{i18n.t('update.noFirmwareDevices')}</p>
 					{:else}
 						<table class="w-full text-sm">
 							<thead>
 								<tr>
-									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Device</th>
-									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Vendor</th>
-									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Version</th>
-									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Update</th>
-									<th class="w-px border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">Actions</th>
+									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('update.colDevice')}</th>
+									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('update.colVendor')}</th>
+									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('update.colVersion')}</th>
+									<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('update.updateLabel')}</th>
+									<th class="w-px border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground whitespace-nowrap">{i18n.t('update.colActions')}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -1316,7 +1336,7 @@
 													<span class="ml-2 text-xs text-muted-foreground">{dev.update_description}</span>
 												{/if}
 											{:else}
-												<span class="text-xs text-muted-foreground">Up to date</span>
+												<span class="text-xs text-muted-foreground">{i18n.t('update.upToDatePlain')}</span>
 											{/if}
 										</td>
 										<td class="p-3">
@@ -1326,12 +1346,12 @@
 												onclick={() => updateFirmware(dev.device_id)}
 												disabled={!canFlashFirmware || firmwareUpdating[dev.device_id] || firmwareConstraints?.sb_blocks_apply}
 													title={!canFlashFirmware
-														? 'Firmware flashing requires an unscoped Administrator session.'
+														? i18n.t('update.firmwareNeedsAdmin')
 														: firmwareConstraints?.sb_blocks_apply
 															? firmwareConstraints.sb_blocks_apply_reason
 															: undefined}
 												>
-													{firmwareUpdating[dev.device_id] ? 'Updating...' : 'Update'}
+													{firmwareUpdating[dev.device_id] ? i18n.t('update.updating') : i18n.t('update.updateLabel')}
 												</Button>
 											{/if}
 										</td>

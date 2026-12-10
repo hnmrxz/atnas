@@ -56,7 +56,22 @@ const ROUTES = [
 	['/settings', 'settings'],
 	['/users', 'users'],
 	['/files', 'files'],
-	['/menu', 'menu']
+	['/menu', 'menu'],
+	['/vpn', 'vpn'],
+	['/firewall', 'firewall'],
+	['/tls', 'tls'],
+	['/ingress', 'ingress'],
+	['/hardware', 'hardware'],
+	['/ups', 'ups'],
+	['/services', 'services'],
+	['/update', 'update'],
+	['/logs', 'logs'],
+	['/vms', 'vms'],
+	['/apps', 'apps'],
+	['/terminal', 'terminal'],
+	['/help', 'help'],
+	['/shares', 'shares'],
+	['/portal', 'portal']
 ];
 
 const failures = [];
@@ -208,6 +223,34 @@ try {
 		'no Han characters found in body text'
 	);
 	await shot('locale-zh');
+
+	// --- 4b. every page must show Chinese chrome, not just the sidebar ---
+	//
+	// This is the assertion that would have caught fifteen pages that were never
+	// translated at all. The sidebar is always Chinese, so measuring body.innerText
+	// would pass on a completely English page - measure <main> instead, and count Han
+	// characters there. /terminal is exempt: its main is a live shell, and the page's
+	// chrome is checked by the route-renders assertions instead.
+	const ZH_EXEMPT = new Set(['/terminal']);
+	const untranslated = [];
+	for (const [path] of ROUTES) {
+		if (ZH_EXEMPT.has(path)) continue;
+		await send('Page.navigate', { url: `${BASE}${path}` });
+		await sleep(2200);
+		const han = await evalJs(`(() => {
+      const m = document.querySelector('main');
+      const text = m ? m.innerText : '';
+      return (text.match(/[\\u4e00-\\u9fff]/g) || []).length;
+    })()`);
+		if (typeof han !== 'number' || han < 10) {
+			untranslated.push(`${path} (${han} Han chars in main)`);
+		}
+	}
+	check(
+		'every page shows Chinese text in main when zh-CN is selected',
+		untranslated.length === 0,
+		untranslated.join('; ')
+	);
 
 	await evalJs(`localStorage.setItem('atnas:locale','en')`);
 	await send('Page.navigate', { url: `${BASE}/filesystems` });

@@ -5,6 +5,7 @@
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import type { NutConfig, NutMode, UpsStatus } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	const client = getClient();
 
@@ -19,7 +20,7 @@
 
 	function deniedByRole(): boolean {
 		if (canMutate) return false;
-		toastError(mutateReason ?? 'Your account cannot change UPS settings.');
+		toastError(mutateReason ?? i18n.t('ups.denied'));
 		return true;
 	}
 
@@ -93,7 +94,7 @@
 				shutdown_on_battery_seconds: parseInt(nutShutdownSeconds) || undefined,
 				shutdown_command: nutShutdownCommand || undefined,
 			}),
-			'UPS configuration saved'
+			i18n.t('ups.saved')
 		);
 		savingNut = false;
 		await loadNut();
@@ -129,20 +130,21 @@
 	function upsStatusLabel(s: string): string {
 		return s.split(' ').map(code => {
 			switch (code) {
-				case 'OL': return 'Online';
-				case 'OB': return 'On Battery';
-				case 'LB': return 'Low Battery';
-				case 'HB': return 'High Battery';
-				case 'RB': return 'Replace Battery';
-				case 'CHRG': return 'Charging';
-				case 'DISCHRG': return 'Discharging';
-				case 'BYPASS': return 'Bypass';
-				case 'CAL': return 'Calibrating';
-				case 'OFF': return 'Offline';
-				case 'OVER': return 'Overloaded';
-				case 'TRIM': return 'Trimming';
-				case 'BOOST': return 'Boosting';
-				case 'FSD': return 'Forced Shutdown';
+				case 'OL': return i18n.t('ups.stateOL');
+				case 'OB': return i18n.t('ups.stateOB');
+				case 'LB': return i18n.t('ups.stateLB');
+				case 'HB': return i18n.t('ups.stateHB');
+				case 'RB': return i18n.t('ups.stateRB');
+				case 'CHRG': return i18n.t('ups.stateCHRG');
+				case 'DISCHRG': return i18n.t('ups.stateDISCHRG');
+				case 'BYPASS': return i18n.t('ups.stateBYPASS');
+				case 'CAL': return i18n.t('ups.stateCAL');
+				case 'OFF': return i18n.t('ups.stateOFF');
+				case 'OVER': return i18n.t('ups.stateOVER');
+				case 'TRIM': return i18n.t('ups.stateTRIM');
+				case 'BOOST': return i18n.t('ups.stateBOOST');
+				case 'FSD': return i18n.t('ups.stateFSD');
+				// Unknown NUT status flags are engine data; show them as-is.
 				default: return code;
 			}
 		}).join(' / ');
@@ -152,72 +154,72 @@
 		if (seconds >= 3600) {
 			const h = Math.floor(seconds / 3600);
 			const m = Math.floor((seconds % 3600) / 60);
-			return `${h}h ${m}m`;
+			return i18n.t('ups.runtimeHoursMinutes', { hours: h, minutes: m });
 		}
 		const m = Math.floor(seconds / 60);
 		const s = seconds % 60;
-		return `${m}m ${s}s`;
+		return i18n.t('ups.runtimeMinutesSeconds', { minutes: m, seconds: s });
 	}
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">Uninterruptible power supply monitoring and shutdown policy via NUT.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('ups.subtitle')}</p>
 </div>
 
 <div class="mt-6">
 	{#if !nutConfig}
-		<p class="text-muted-foreground">Loading...</p>
+		<p class="text-muted-foreground">{i18n.t('ups.loading')}</p>
 	{:else}
 		<div class="flex flex-col gap-6">
 			{#if upsStatus?.available}
 				<section class="rounded-lg border border-border p-5">
-					<h3 class="mb-4 text-sm font-semibold">UPS Status</h3>
+					<h3 class="mb-4 text-sm font-semibold">{i18n.t('ups.statusTitle')}</h3>
 					<div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
 						<div>
-							<p class="text-xs text-muted-foreground">Status</p>
+							<p class="text-xs text-muted-foreground">{i18n.t('ups.status')}</p>
 							<p class="text-lg font-semibold {upsStatusColor(upsStatus.status)}">
 								{upsStatusLabel(upsStatus.status)}
 							</p>
 						</div>
 						{#if upsStatus.battery_charge != null}
 							<div>
-								<p class="text-xs text-muted-foreground">Battery</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.battery')}</p>
 								<p class="text-lg font-semibold">{upsStatus.battery_charge.toFixed(0)}%</p>
 							</div>
 						{/if}
 						{#if upsStatus.battery_runtime != null}
 							<div>
-								<p class="text-xs text-muted-foreground">Runtime</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.runtime')}</p>
 								<p class="text-lg font-semibold">{formatUpsRuntime(upsStatus.battery_runtime)}</p>
 							</div>
 						{/if}
 						{#if upsStatus.ups_load != null}
 							<div>
-								<p class="text-xs text-muted-foreground">Load</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.load')}</p>
 								<p class="text-lg font-semibold">{upsStatus.ups_load.toFixed(0)}%</p>
 							</div>
 						{/if}
 						{#if upsStatus.input_voltage != null}
 							<div>
-								<p class="text-xs text-muted-foreground">Input Voltage</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.inputVoltage')}</p>
 								<p class="text-sm">{upsStatus.input_voltage.toFixed(1)} V</p>
 							</div>
 						{/if}
 						{#if upsStatus.output_voltage != null}
 							<div>
-								<p class="text-xs text-muted-foreground">Output Voltage</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.outputVoltage')}</p>
 								<p class="text-sm">{upsStatus.output_voltage.toFixed(1)} V</p>
 							</div>
 						{/if}
 						{#if upsStatus.ups_model}
 							<div>
-								<p class="text-xs text-muted-foreground">Model</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.model')}</p>
 								<p class="text-sm">{upsStatus.ups_model}</p>
 							</div>
 						{/if}
 						{#if upsStatus.ups_serial}
 							<div>
-								<p class="text-xs text-muted-foreground">Serial</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('ups.serial')}</p>
 								<p class="text-sm font-mono">{upsStatus.ups_serial}</p>
 							</div>
 						{/if}
@@ -226,76 +228,76 @@
 			{/if}
 
 			<section class="rounded-lg border border-border p-5">
-				<h3 class="mb-4 text-sm font-semibold">UPS Source</h3>
+				<h3 class="mb-4 text-sm font-semibold">{i18n.t('ups.sourceTitle')}</h3>
 				<div class="mb-4 inline-flex rounded-md border border-input bg-background p-0.5 text-sm">
 					<button type="button"
 						class="rounded px-3 py-1 {nutMode === 'local' ? 'bg-muted font-semibold' : 'text-muted-foreground'}"
-						onclick={() => nutMode = 'local'}>Local UPS</button>
+						onclick={() => nutMode = 'local'}>{i18n.t('ups.sourceLocal')}</button>
 					<button type="button"
 						class="rounded px-3 py-1 {nutMode === 'remote' ? 'bg-muted font-semibold' : 'text-muted-foreground'}"
-						onclick={() => nutMode = 'remote'}>Remote NUT server</button>
+						onclick={() => nutMode = 'remote'}>{i18n.t('ups.sourceRemote')}</button>
 				</div>
 
 				{#if nutMode === 'local'}
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 						<div>
-							<label for="nut-driver" class="mb-1 block text-xs text-muted-foreground">Driver</label>
+							<label for="nut-driver" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.driver')}</label>
 							<select id="nut-driver" bind:value={nutDriver}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm">
-								<option value="usbhid-ups">usbhid-ups (USB HID)</option>
-								<option value="blazer_usb">blazer_usb (Megatec/Q1 USB)</option>
-								<option value="nutdrv_qx">nutdrv_qx (Q* protocol USB)</option>
-								<option value="snmp-ups">snmp-ups (SNMP)</option>
-								<option value="apcsmart">apcsmart (APC Smart serial)</option>
+								<option value="usbhid-ups">{i18n.t('ups.driverUsbhid')}</option>
+								<option value="blazer_usb">{i18n.t('ups.driverBlazer')}</option>
+								<option value="nutdrv_qx">{i18n.t('ups.driverNutdrvQx')}</option>
+								<option value="snmp-ups">{i18n.t('ups.driverSnmp')}</option>
+								<option value="apcsmart">{i18n.t('ups.driverApcsmart')}</option>
 							</select>
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">NUT driver for your UPS hardware.</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.driverHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-port" class="mb-1 block text-xs text-muted-foreground">Port</label>
+							<label for="nut-port" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 							<input id="nut-port" type="text" bind:value={nutPort}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">"auto" for USB, or a device path like /dev/ttyS0.</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.portHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-name" class="mb-1 block text-xs text-muted-foreground">UPS Name</label>
+							<label for="nut-name" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
 							<input id="nut-name" type="text" bind:value={nutUpsName}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Identifier for upsc (e.g. "ups").</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.upsNameHelp')}</p>
 						</div>
 						<div class="sm:col-span-2 lg:col-span-3">
-							<label for="nut-desc" class="mb-1 block text-xs text-muted-foreground">Description</label>
-							<input id="nut-desc" type="text" bind:value={nutDescription} placeholder="My UPS"
+							<label for="nut-desc" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.description')}</label>
+							<input id="nut-desc" type="text" bind:value={nutDescription} placeholder={i18n.t('ups.descriptionPlaceholder')}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 						</div>
 					</div>
 				{:else}
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 						<div class="sm:col-span-2">
-							<label for="nut-rhost" class="mb-1 block text-xs text-muted-foreground">Server host</label>
-							<input id="nut-rhost" type="text" bind:value={nutRemoteHost} placeholder="ups.lan or 10.0.0.5"
+							<label for="nut-rhost" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.serverHost')}</label>
+							<input id="nut-rhost" type="text" bind:value={nutRemoteHost} placeholder={i18n.t('ups.serverHostPlaceholder')}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Hostname or IP of the existing NUT server (e.g. Ubiquiti UPS, Synology).</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.serverHostHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-rport" class="mb-1 block text-xs text-muted-foreground">Port</label>
+							<label for="nut-rport" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 							<input id="nut-rport" type="number" min="1" max="65535" bind:value={nutRemotePort}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Default 3493.</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.remotePortHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-rname" class="mb-1 block text-xs text-muted-foreground">UPS Name</label>
+							<label for="nut-rname" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
 							<input id="nut-rname" type="text" bind:value={nutUpsName}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Name the remote upsd uses for the UPS.</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.remoteUpsNameHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-ruser" class="mb-1 block text-xs text-muted-foreground">Username</label>
+							<label for="nut-ruser" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.username')}</label>
 							<input id="nut-ruser" type="text" bind:value={nutRemoteUsername}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">As configured in the remote upsd.users.</p>
+							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.usernameHelp')}</p>
 						</div>
 						<div>
-							<label for="nut-rpass" class="mb-1 block text-xs text-muted-foreground">Password</label>
+							<label for="nut-rpass" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.password')}</label>
 							<input id="nut-rpass" type="password" bind:value={nutRemotePassword}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 						</div>
@@ -304,22 +306,22 @@
 			</section>
 
 			<section class="rounded-lg border border-border p-5">
-				<h3 class="mb-4 text-sm font-semibold">Shutdown Policy</h3>
+				<h3 class="mb-4 text-sm font-semibold">{i18n.t('ups.shutdownPolicy')}</h3>
 				<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 					<div>
-						<label for="nut-pct" class="mb-1 block text-xs text-muted-foreground">Battery threshold (%)</label>
+						<label for="nut-pct" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.batteryThreshold')}</label>
 						<input id="nut-pct" type="number" min="0" max="100" bind:value={nutShutdownPercent}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Shutdown when battery drops below this.</p>
+						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.batteryThresholdHelp')}</p>
 					</div>
 					<div>
-						<label for="nut-secs" class="mb-1 block text-xs text-muted-foreground">On-battery timeout (s)</label>
+						<label for="nut-secs" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeout')}</label>
 						<input id="nut-secs" type="number" min="0" bind:value={nutShutdownSeconds}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Shutdown after N seconds on battery. 0 = disabled.</p>
+						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.onBatteryTimeoutHelp')}</p>
 					</div>
 					<div>
-						<label for="nut-cmd" class="mb-1 block text-xs text-muted-foreground">Shutdown command</label>
+						<label for="nut-cmd" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.shutdownCommand')}</label>
 						<input id="nut-cmd" type="text" bind:value={nutShutdownCommand}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
 					</div>
@@ -328,9 +330,9 @@
 
 			<div>
 				<Button onclick={saveNut} disabled={savingNut}>
-					{savingNut ? 'Saving...' : 'Save UPS Configuration'}
+					{savingNut ? i18n.t('ups.saving') : i18n.t('ups.save')}
 				</Button>
-				<span class="ml-2 text-xs text-muted-foreground">If NUT is running, services will be restarted automatically.</span>
+				<span class="ml-2 text-xs text-muted-foreground">{i18n.t('ups.restartNote')}</span>
 			</div>
 		</div>
 	{/if}

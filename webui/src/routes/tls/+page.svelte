@@ -1,14 +1,32 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, error as toastError } from '$lib/toast.svelte';
 	import type { Settings } from '$lib/types';
 	import { Button } from '$lib/components/ui/button';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import { selectPrimaryTlsStatus, type AcmeStatus, type HostTlsStatus } from '$lib/tls-status';
 	import { TlsDnsProviderForm } from '$lib/tls-dns-provider.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 
 	const client = getClient();
+
+	// TLS writes are admin-only server-side (MethodRole::Admin). A ReadOnly
+	// session may inspect the certificate state but must not be able to
+	// re-issue or swap the certificate.
+	let tlsRole = $state<string | null>(null);
+	let tlsScoped = $state(false);
+	const canMutate = $derived(canMutatePage(tlsRole, 'tls', tlsScoped));
+	const mutateReason = $derived(
+		mutationDeniedReason(tlsRole, 'tls', tlsScoped) ?? undefined
+	);
+
+	function deniedByRole(): boolean {
+		if (canMutate) return false;
+		toastError(mutateReason ?? i18n.t('tls.deniedToast'));
+		return true;
+	}
 
 	let settings: Settings | null = $state(null);
 	let tlsDomain = $state('');
@@ -62,15 +80,15 @@
 	function validateOptionalFilesDomain(value: string, mainDomain: string): string | null {
 		const host = value.trim();
 		if (!host) return null;
-		if (!/^[\x00-\x7F]+$/.test(host)) return 'Use an ASCII hostname.';
-		if (host.length > 253) return 'Hostname must be 253 characters or fewer.';
-		if (!host.includes('.')) return 'Enter a fully-qualified hostname containing a dot.';
-		if (host.toLowerCase() === mainDomain.trim().toLowerCase()) return 'Use a hostname different from the main TLS domain.';
+		if (!/^[\x00-\x7F]+$/.test(host)) return i18n.t('tls.errAsciiHostname');
+		if (host.length > 253) return i18n.t('tls.errHostnameLength');
+		if (!host.includes('.')) return i18n.t('tls.errNotFqdn');
+		if (host.toLowerCase() === mainDomain.trim().toLowerCase()) return i18n.t('tls.errSameAsMainDomain');
 		for (const label of host.split('.')) {
-			if (!label) return 'Hostname labels cannot be empty.';
-			if (label.length > 63) return 'Each hostname label must be 63 characters or fewer.';
+			if (!label) return i18n.t('tls.errEmptyLabel');
+			if (label.length > 63) return i18n.t('tls.errLabelLength');
 			if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label)) {
-				return 'Use only letters, numbers, and internal hyphens in each label.';
+				return i18n.t('tls.errLabelChars');
 			}
 		}
 		return null;
@@ -94,6 +112,14 @@
 	];
 
 	onMount(async () => {
+		try {
+			const identity = await client.call<{ role: string; scoped: boolean }>('auth.me');
+			tlsRole = identity.role;
+			tlsScoped = identity.scoped === true;
+		} catch {
+			// Fail closed: until auth.me answers, the page must not offer writes.
+			tlsRole = null;
+		}
 		settings = await client.call<Settings>('system.settings.get');
 		tlsDomain = settings?.tls_domain ?? '';
 		configuredTlsDomain = tlsDomain;
@@ -191,12 +217,12 @@
 
 	function badgeForState(s: string): { label: string; cls: string } {
 		switch (s) {
-			case 'active': return { label: 'active', cls: 'bg-green-500/15 text-green-400 border-green-500/40' };
-			case 'expiring': return { label: 'expiring', cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
-			case 'expired': return { label: 'expired', cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
-			case 'issuing': return { label: 'issuing…', cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
-			case 'failed': return { label: 'failed', cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
-			default: return { label: 'pending', cls: 'bg-muted text-muted-foreground border-border' };
+			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-green-500/15 text-green-400 border-green-500/40' };
+			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
+			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
+			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
+			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
+			default: return { label: i18n.t('tls.statePending'), cls: 'bg-muted text-muted-foreground border-border' };
 		}
 	}
 
@@ -223,6 +249,7 @@
 	}
 
 	async function saveTls() {
+		if (deniedByRole()) return;
 		if (dnsProviderError) return;
 		savingTls = true;
 		const result = await withToast(
@@ -242,7 +269,7 @@
 				tls_dns_propagation_wait: tlsDnsPropagationWait || 0,
 				tls_acme_staging: tlsAcmeStaging,
 			}),
-			tlsAcmeEnabled ? 'Let\'s Encrypt certificate requested — check status below' : 'TLS settings saved'
+			tlsAcmeEnabled ? i18n.t('tls.acmeRequestedToast') : i18n.t('tls.savedToast')
 		);
 		if (result !== undefined) {
 			settings = result;
@@ -261,10 +288,10 @@
 </script>
 
 <div>
-	<p class="text-sm text-muted-foreground mt-0.5">Manage HTTPS certificates for the ATNAS web interface.</p>
+	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('tls.subtitle')}</p>
 	{#if configuredFilesPortalUrl}
 		<p class="mt-1 text-sm">
-			Files portal:
+			{i18n.t('tls.filesPortal')}
 			<a class="font-mono text-primary hover:underline break-all" href={configuredFilesPortalUrl}>{configuredFilesPortalUrl}</a>
 		</p>
 	{/if}
@@ -275,27 +302,26 @@
 		{#if certActive && !editing}
 			<!-- Summary view when cert is active -->
 			<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-				<span class="text-muted-foreground">Domain</span>
+				<span class="text-muted-foreground">{i18n.t('tls.domain')}</span>
 				<span class="font-mono">{tlsDomain}</span>
-				<span class="text-muted-foreground">Challenge</span>
-				<span>{tlsChallengeType === 'dns' ? `DNS (${tlsDnsProvider || 'custom'})` : 'TLS-ALPN (port 443)'}</span>
-				<span class="text-muted-foreground">Email</span>
+				<span class="text-muted-foreground">{i18n.t('tls.challenge')}</span>
+				<span>{tlsChallengeType === 'dns' ? i18n.t('tls.challengeDns', { provider: tlsDnsProvider || i18n.t('tls.customProvider') }) : i18n.t('tls.challengeTlsAlpn')}</span>
+				<span class="text-muted-foreground">{i18n.t('tls.email')}</span>
 				<span>{tlsAcmeEmail}</span>
 			</div>
 			<div class="mt-4 flex gap-2">
-				<Button size="sm" variant="secondary" onclick={() => editing = true}>Reconfigure</Button>
+				<Button size="sm" variant="secondary" onclick={() => editing = true}>{i18n.t('tls.reconfigure')}</Button>
 				<Button size="sm" variant="destructive" onclick={async () => {
 					tlsAcmeEnabled = false;
 					tlsChanged = true;
 					await saveTls();
 					editing = false;
-				}}>Disable</Button>
+				}}>{i18n.t('tls.disable')}</Button>
 			</div>
 		{:else}
 		<!-- Full form -->
 		<p class="mb-5 text-sm text-muted-foreground">
-			ATNAS uses a self-signed certificate by default. Enable Let's Encrypt for a trusted certificate
-			that browsers accept without warnings.
+			{i18n.t('tls.intro')}
 		</p>
 
 		<div class="mb-4">
@@ -306,19 +332,19 @@
 					onchange={() => tlsChanged = true}
 					class="rounded border-input"
 				/>
-				<span class="font-medium">Enable Let's Encrypt</span>
+				<span class="font-medium">{i18n.t('tls.enableAcme')}</span>
 			</label>
 			{#if tlsAcmeEnabled}
 				<label class="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer mt-2 ml-6">
 					<input type="checkbox" bind:checked={tlsAcmeStaging} onchange={() => tlsChanged = true} class="rounded border-input" />
-					Use staging environment (for testing, certs not trusted by browsers)
+					{i18n.t('tls.staging')}
 				</label>
 			{/if}
 		</div>
 
 		{#if tlsAcmeEnabled}
 			<div class="mb-4">
-				<label for="tls-domain" class="mb-1 block text-xs text-muted-foreground">Main TLS domain</label>
+				<label for="tls-domain" class="mb-1 block text-xs text-muted-foreground">{i18n.t('tls.mainDomain')}</label>
 				<input
 					id="tls-domain"
 					type="text"
@@ -327,12 +353,12 @@
 					class="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 					placeholder="nasty.example.com"
 				/>
-				<span class="mt-1 block text-xs text-muted-foreground">Must resolve to this machine's public IP.</span>
+				<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('tls.domainHelp')}</span>
 			</div>
 
 			<div class="mb-4">
 				<label for="files-domain" class="mb-1 block text-xs text-muted-foreground">
-					Files portal domain <span class="font-normal">(optional)</span>
+					{i18n.t('tls.filesDomain')} <span class="font-normal">{i18n.t('tls.optional')}</span>
 				</label>
 				<input
 					id="files-domain"
@@ -347,14 +373,13 @@
 					<span class="mt-1 block text-xs text-destructive">{filesDomainError}</span>
 				{:else}
 					<span class="mt-1 block text-xs text-muted-foreground">
-						Point this hostname's DNS to this box. Users sign in separately on this hostname;
-						session cookies are host-only and are not shared with app subdomains.
+						{i18n.t('tls.filesDomainHelp')}
 					</span>
 				{/if}
 			</div>
 
 			<div class="mb-4">
-				<label for="tls-email" class="mb-1 block text-xs text-muted-foreground">Email</label>
+				<label for="tls-email" class="mb-1 block text-xs text-muted-foreground">{i18n.t('tls.email')}</label>
 				<input
 					id="tls-email"
 					type="email"
@@ -363,16 +388,16 @@
 					class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 					placeholder="admin@example.com"
 				/>
-				<span class="mt-1 block text-xs text-muted-foreground">Used for ACME account registration and recovery. ATNAS alerts separately before certificates expire.</span>
+				<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('tls.emailHelp')}</span>
 			</div>
 
 			<div class="mb-4">
-				<span class="mb-1 block text-xs text-muted-foreground">Challenge Type</span>
+				<span class="mb-1 block text-xs text-muted-foreground">{i18n.t('tls.challengeType')}</span>
 				<div class="flex w-fit rounded-md border border-border text-sm">
 					<button
 						onclick={() => { tlsChallengeType = 'tls-alpn'; tlsChanged = true; }}
 						class="rounded-l-md px-4 py-1.5 font-medium transition-colors {tlsChallengeType === 'tls-alpn' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-					>TLS (port 443)</button>
+					>{i18n.t('tls.challengeTls')}</button>
 					<button
 						onclick={() => { tlsChallengeType = 'dns'; tlsChanged = true; }}
 						class="rounded-r-md px-4 py-1.5 font-medium transition-colors {tlsChallengeType === 'dns' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
@@ -382,12 +407,11 @@
 
 			{#if tlsChallengeType === 'tls-alpn'}
 				<div class="mb-4 rounded-lg border border-blue-800 bg-blue-950 px-4 py-3 text-xs text-blue-200">
-					The TLS-ALPN-01 challenge verifies domain ownership over port 443. No additional ports needed,
-					but port 443 must be reachable from the internet.
+					{i18n.t('tls.tlsAlpnHelp')}
 				</div>
 			{:else}
 				<div class="mb-4">
-					<label for="tls-dns-provider" class="mb-1 block text-xs text-muted-foreground">DNS Provider</label>
+					<label for="tls-dns-provider" class="mb-1 block text-xs text-muted-foreground">{i18n.t('tls.dnsProvider')}</label>
 					<select
 						id="tls-dns-provider"
 						bind:value={tlsDnsProviderForm.selection}
@@ -396,44 +420,43 @@
 						aria-describedby={dnsProviderError ? 'tls-dns-provider-error' : undefined}
 						class="w-full rounded-md border border-input bg-transparent px-3 py-1.5 text-sm"
 					>
-						<option value="">Select provider...</option>
+						<option value="">{i18n.t('tls.selectProvider')}</option>
 						{#each popularDnsProviders as p}
 							<option value={p.code}>{p.name}</option>
 						{/each}
 						<option disabled>───────────</option>
-						<option value="other">Other (enter code manually)</option>
+						<option value="other">{i18n.t('tls.otherProvider')}</option>
 					</select>
 					{#if tlsDnsProviderForm.selection === 'other'}
 						<input
 							type="text"
 							bind:value={tlsDnsProviderForm.customCode}
 							oninput={() => tlsChanged = true}
-							aria-label="Custom DNS provider code"
+							aria-label={i18n.t('tls.customProviderAria')}
 							aria-invalid={dnsProviderError ? 'true' : undefined}
 							aria-describedby={dnsProviderError ? 'tls-dns-provider-error' : undefined}
 							class="mt-2 w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-							placeholder="provider code (e.g. inwx, gandi)"
+							placeholder={i18n.t('tls.customProviderPlaceholder')}
 						/>
 					{/if}
 					{#if dnsProviderError}
 						<span id="tls-dns-provider-error" class="mt-1 block text-xs text-destructive">{dnsProviderError}</span>
 					{/if}
 					<span class="mt-1 block text-xs text-muted-foreground">
-						The provider must be one of the plugins compiled into ATNAS's Caddy build (the dropdown lists all of them).
-						Additional providers require a compiled Caddy plugin and compatible credential configuration. Open an issue to request support.
+						{i18n.t('tls.providerHelp')}
 					</span>
 				</div>
 
 				<div class="mb-4">
 					<div class="mb-1 flex items-center justify-between">
-						<label for="tls-dns-creds" class="block text-xs text-muted-foreground">API Credentials</label>
+						<label for="tls-dns-creds" class="block text-xs text-muted-foreground">{i18n.t('tls.apiCredentials')}</label>
 						{#if dnsCredsStored && !dnsCredsClear}
 							<span class="flex items-center gap-2 text-xs">
-								<span class="text-green-600" title="Credentials are stored encrypted at rest and never sent back to the browser.">stored (encrypted)</span>
-								<button type="button" class="text-muted-foreground underline hover:text-destructive" onclick={() => { dnsCredsClear = true; tlsChanged = true; }}>clear</button>
+								<span class="text-green-600" title={i18n.t('tls.storedEncryptedTitle')}>{i18n.t('tls.storedEncrypted')}</span>
+								<button type="button" class="text-muted-foreground underline hover:text-destructive" onclick={() => { dnsCredsClear = true; tlsChanged = true; }}>{i18n.t('tls.clear')}</button>
 							</span>
 						{:else if dnsCredsClear}
-							<span class="text-xs text-destructive">will be cleared on save <button type="button" class="text-muted-foreground underline" onclick={() => { dnsCredsClear = false; }}>undo</button></span>
+							<span class="text-xs text-destructive">{i18n.t('tls.willBeCleared')} <button type="button" class="text-muted-foreground underline" onclick={() => { dnsCredsClear = false; }}>{i18n.t('tls.undo')}</button></span>
 						{/if}
 					</div>
 					<textarea
@@ -442,17 +465,17 @@
 						oninput={() => tlsChanged = true}
 						rows={4}
 						class="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-						placeholder={dnsCredsStored && !dnsCredsClear ? 'stored — leave blank to keep, paste to replace' : dnsCredentialsPlaceholder}
+						placeholder={dnsCredsStored && !dnsCredsClear ? i18n.t('tls.credsPlaceholderStored') : dnsCredentialsPlaceholder}
 					></textarea>
 					<span class="mt-1 block text-xs text-muted-foreground">
-						One KEY=VALUE per line. Written to a Caddy <code>EnvironmentFile</code> and referenced from the
-						generated <code>tls</code> block via <code>{'{env.KEY}'}</code> placeholders. No inbound ports needed —
-						verification happens via DNS records. Stored encrypted at rest (systemd-creds).
+						{i18n.t('tls.credsHelpLine')}
+						{i18n.t('tls.credsHelpLead')}<code>EnvironmentFile</code>{i18n.t('tls.credsHelpMid')}<code>tls</code>{i18n.t('tls.credsHelpPost')}<code>{'{env.KEY}'}</code>{i18n.t('tls.credsHelpTail')}
+						{i18n.t('tls.credsHelpNoPorts')}
 					</span>
 					{#if tlsDnsProvider === 'alidns'}
 						<span class="mt-1 block text-xs text-muted-foreground">
-							Use an Aliyun RAM access key with DNS record-management permissions.
-							For temporary STS credentials, also add <code>ALIYUN_SECURITY_TOKEN</code>.
+							{i18n.t('tls.aliyunHelp')}
+							{i18n.t('tls.aliyunTokenLead')}<code>ALIYUN_SECURITY_TOKEN</code>{i18n.t('tls.aliyunTokenTail')}
 						</span>
 					{/if}
 				</div>
@@ -464,13 +487,13 @@
 						class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
 					>
 						<span>{showAdvancedDns ? '▾' : '▸'}</span>
-						<span>Advanced DNS settings</span>
+						<span>{i18n.t('tls.advancedDns')}</span>
 					</button>
 					{#if showAdvancedDns}
 						<div class="mt-3 space-y-3 rounded-md border border-border p-3">
 							<div>
 								<label for="tls-dns-resolver" class="mb-1 block text-xs text-muted-foreground">
-									Resolvers (comma-separated)
+									{i18n.t('tls.resolvers')}
 								</label>
 								<input
 									id="tls-dns-resolver"
@@ -481,13 +504,12 @@
 									placeholder="1.1.1.1, 8.8.8.8"
 								/>
 								<span class="mt-1 block text-xs text-muted-foreground">
-									DNS servers used to verify TXT-record propagation. Default: <code>1.1.1.1, 8.8.8.8</code>.
-									Override when the box can't reach those (split-horizon DNS, air-gapped networks).
+									{i18n.t('tls.resolversHelpLead')}<code>1.1.1.1, 8.8.8.8</code>{i18n.t('tls.resolversHelpTail')}
 								</span>
 							</div>
 							<div>
 								<label for="tls-dns-wait" class="mb-1 block text-xs text-muted-foreground">
-									Propagation wait (seconds)
+									{i18n.t('tls.propagationWait')}
 								</label>
 								<input
 									id="tls-dns-wait"
@@ -499,9 +521,7 @@
 									placeholder="30"
 								/>
 								<span class="mt-1 block text-xs text-muted-foreground">
-									Sleep this long after creating the TXT record before checking propagation. Default: 30s.
-									Bump if issuance keeps timing out — some resolvers cache NXDOMAIN aggressively (SOA MINIMUM
-									TTL up to an hour). Set <code>0</code> to use the default.
+									{i18n.t('tls.waitHelpLead')}<code>0</code>{i18n.t('tls.waitHelpTail')}
 								</span>
 							</div>
 						</div>
@@ -511,9 +531,9 @@
 
 			{#if !tlsDomain.trim() || !tlsAcmeEmail.trim() || (tlsChallengeType === 'dns' && !tlsDnsProvider)}
 				<p class="mb-3 text-xs text-destructive">
-					{#if !tlsDomain.trim()}Domain is required.
-					{:else if !tlsAcmeEmail.trim()}Email is required.
-					{:else}DNS provider is required.
+					{#if !tlsDomain.trim()}{i18n.t('tls.domainRequired')}
+					{:else if !tlsAcmeEmail.trim()}{i18n.t('tls.emailRequired')}
+					{:else}{i18n.t('tls.dnsProviderRequired')}
 					{/if}
 				</p>
 			{/if}
@@ -522,14 +542,15 @@
 
 		<div class="flex gap-2">
 			<Button size="sm" onclick={saveTls} disabled={savingTls || !tlsChanged || !!filesDomainError || !!dnsProviderError}>
-				{savingTls ? 'Saving…' : 'Save'}
+				{savingTls ? i18n.t('tls.saving') : i18n.t('common.save')}
 			</Button>
 			{#if tlsAcmeEnabled && displayAcmeStatus?.state !== 'running'}
 				<Button size="sm" variant="secondary" onclick={async () => {
-					await withToast(() => client.call('system.acme.retry'), 'Provisioning started');
+					if (deniedByRole()) return;
+					await withToast(() => client.call('system.acme.retry'), i18n.t('tls.provisioningStartedToast'));
 					startAcmePolling();
 				}}>
-					Retry
+					{i18n.t('common.retry')}
 				</Button>
 			{/if}
 		</div>
@@ -538,17 +559,17 @@
 
 	<!-- Status panel (right column) -->
 	<section class="rounded-lg border border-border p-5 self-start">
-		<h3 class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Certificate Status</h3>
+		<h3 class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('tls.certStatus')}</h3>
 		{#if !displayAcmeStatus || displayAcmeStatus.state === 'idle'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-muted-foreground"></span>
-				<span class="text-muted-foreground">Self-signed (default)</span>
+				<span class="text-muted-foreground">{i18n.t('tls.selfSigned')}</span>
 			</div>
-			<p class="mt-2 text-xs text-muted-foreground">Browsers will show a security warning. Enable Let's Encrypt for a trusted certificate.</p>
+			<p class="mt-2 text-xs text-muted-foreground">{i18n.t('tls.selfSignedHelp')}</p>
 		{:else if displayAcmeStatus.state === 'running'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
-				<span class="text-yellow-500 font-medium">Provisioning</span>
+				<span class="text-yellow-500 font-medium">{i18n.t('tls.provisioning')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs text-muted-foreground">{displayAcmeStatus.domain}</p>
@@ -560,36 +581,36 @@
 				<div class="h-full w-1/3 bg-yellow-500 animate-[indeterminate_1.5s_ease-in-out_infinite]"></div>
 			</div>
 			{#if displayAcmeStatus === acmeStatus}
-				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
-					Dismiss
+				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
+					{i18n.t('common.dismiss')}
 				</Button>
 			{/if}
 		{:else if displayAcmeStatus.state === 'success'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-green-500"></span>
-				<span class="text-green-500 font-medium">Certificate active</span>
+				<span class="text-green-500 font-medium">{i18n.t('tls.certActive')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
 			{/if}
 			<div class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
 				{#if displayAcmeStatus.issuer}
-					<span class="text-muted-foreground">Issuer</span>
+					<span class="text-muted-foreground">{i18n.t('tls.issuer')}</span>
 					<span>{displayAcmeStatus.issuer}</span>
 				{/if}
 				{#if displayAcmeStatus.issued}
-					<span class="text-muted-foreground">Issued</span>
+					<span class="text-muted-foreground">{i18n.t('tls.issued')}</span>
 					<span>{displayAcmeStatus.issued}</span>
 				{/if}
 				{#if displayAcmeStatus.expires}
-					<span class="text-muted-foreground">Expires</span>
+					<span class="text-muted-foreground">{i18n.t('tls.expires')}</span>
 					<span>{displayAcmeStatus.expires}</span>
 				{/if}
 			</div>
 		{:else if displayAcmeStatus.state === 'error'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-red-500"></span>
-				<span class="text-red-500 font-medium">Error</span>
+				<span class="text-red-500 font-medium">{i18n.t('tls.error')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
@@ -598,8 +619,8 @@
 				<pre class="mt-2 max-h-48 overflow-auto rounded bg-red-950/30 p-3 text-xs text-red-300 whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
 			{/if}
 			{#if displayAcmeStatus === acmeStatus}
-				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
-					Dismiss
+				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
+					{i18n.t('common.dismiss')}
 				</Button>
 			{/if}
 		{/if}
@@ -611,23 +632,22 @@
 	     on `pending` for longer than expected. -->
 	<section class="rounded-lg border border-border p-5 lg:col-span-2">
 		<div class="flex items-baseline justify-between gap-3 mb-3">
-			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Managed Certificates</h3>
-			<span class="text-xs text-muted-foreground">Updates every 10s</span>
+			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('tls.managedCerts')}</h3>
+			<span class="text-xs text-muted-foreground">{i18n.t('tls.updatesEvery')}</span>
 		</div>
 		{#if hostStatuses.length === 0}
 			<p class="text-sm text-muted-foreground">
-				No managed hostnames yet. Hosts appear here once you enable Let's Encrypt above or assign a
-				subdomain ingress to an app — the engine pushes each one to Caddy and tracks issuance.
+				{i18n.t('tls.noHosts')}
 			</p>
 		{:else}
 			<table class="w-full text-sm">
 				<thead>
 					<tr>
-						<SortTh label="Host" active={hostSortKey === 'host'} dir={hostSortDir} onclick={() => toggleHostSort('host')} thClass="pb-2 font-medium" />
-						<th class="pb-2 font-medium text-left text-xs uppercase text-muted-foreground">App</th>
-						<SortTh label="State" active={hostSortKey === 'state'} dir={hostSortDir} onclick={() => toggleHostSort('state')} thClass="pb-2 font-medium" />
-						<SortTh label="Issuer / Expires" active={hostSortKey === 'expires'} dir={hostSortDir} onclick={() => toggleHostSort('expires')} thClass="pb-2 font-medium" />
-						<th class="pb-2 font-medium text-left text-xs uppercase text-muted-foreground">Detail</th>
+						<SortTh label={i18n.t('tls.host')} active={hostSortKey === 'host'} dir={hostSortDir} onclick={() => toggleHostSort('host')} thClass="pb-2 font-medium" />
+						<th class="pb-2 font-medium text-left text-xs uppercase text-muted-foreground">{i18n.t('tls.app')}</th>
+						<SortTh label={i18n.t('tls.state')} active={hostSortKey === 'state'} dir={hostSortDir} onclick={() => toggleHostSort('state')} thClass="pb-2 font-medium" />
+						<SortTh label={i18n.t('tls.issuerExpires')} active={hostSortKey === 'expires'} dir={hostSortDir} onclick={() => toggleHostSort('expires')} thClass="pb-2 font-medium" />
+						<th class="pb-2 font-medium text-left text-xs uppercase text-muted-foreground">{i18n.t('common.details')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -648,7 +668,7 @@
 							<td class="py-2 pr-3 text-xs">
 								{#if h.expires}
 									<div>{h.issuer || '—'}</div>
-									<div class="text-muted-foreground">{h.expires}{#if h.expires_in_days !== undefined && h.expires_in_days !== null} ({h.expires_in_days}d){/if}</div>
+									<div class="text-muted-foreground">{h.expires}{#if h.expires_in_days !== undefined && h.expires_in_days !== null} ({i18n.t('tls.days', { n: h.expires_in_days })}){/if}</div>
 								{:else}
 									<span class="text-muted-foreground">—</span>
 								{/if}
@@ -659,7 +679,7 @@
 								{:else if h.message}
 									<span class="text-muted-foreground break-all">{h.message}</span>
 								{:else if h.state === 'pending'}
-									<span class="text-muted-foreground">Waiting for Caddy to start issuance…</span>
+									<span class="text-muted-foreground">{i18n.t('tls.waitingIssuance')}</span>
 								{:else}
 									<span class="text-muted-foreground">—</span>
 								{/if}
@@ -673,20 +693,15 @@
 
 	<!-- Local CA root (always shown — covers the IP-direct / no-ACME case) -->
 	<section class="rounded-lg border border-border p-5 lg:col-span-2">
-		<h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Local CA Root</h3>
+		<h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('tls.localCaTitle')}</h3>
 		<p class="text-sm text-muted-foreground mb-3">
-			Caddy serves a self-signed certificate (issued by Caddy's internal CA) for direct-IP access and any
-			hostname that doesn't have a managed Let's Encrypt cert. Browsers don't trust this CA by default —
-			import this root certificate into your OS or browser trust store once and every ATNAS service signed
-			by it stops triggering security warnings on this machine.
+			{i18n.t('tls.localCaHelp')}
 		</p>
 		<Button size="sm" variant="secondary" onclick={downloadCaRoot} disabled={downloadingCaRoot}>
-			{downloadingCaRoot ? 'Preparing…' : 'Download root certificate (.crt)'}
+			{downloadingCaRoot ? i18n.t('tls.preparing') : i18n.t('tls.downloadRoot')}
 		</Button>
 		<p class="mt-2 text-xs text-muted-foreground">
-			Each ATNAS box has its own CA root, so you'll need to import one per box. The downloaded file is the
-			PEM-encoded root cert; import via your OS keychain (macOS), <code>certmgr</code> / Group Policy
-			(Windows), <code>update-ca-certificates</code> (Linux), or your browser's Authorities tab.
+			{i18n.t('tls.localCaFootnoteLead')}<code>certmgr</code>{i18n.t('tls.localCaFootnoteMid')}<code>update-ca-certificates</code>{i18n.t('tls.localCaFootnoteTail')}
 		</p>
 	</section>
 </div>

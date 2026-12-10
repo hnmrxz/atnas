@@ -19,6 +19,7 @@
 	import { CircleCheck, Circle, CircleX, Lock } from '@lucide/svelte';
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let vms: VmStatus[] = $state([]);
 	let capabilities: VmCapabilities | null = $state(null);
@@ -48,14 +49,22 @@
 	 * exist", #514). The row is persisted only once a real ISO is picked. */
 	let pendingCdromRows = $state<Record<string, number>>({});
 
-	const WIZARD_STEPS: [string, string][] = [
-		['1', 'General'],
-		['2', 'System'],
-		['3', 'Storage'],
-		['4', 'Network'],
-		['5', 'Passthrough'],
-		['6', 'Review'],
-	];
+	const WIZARD_STEPS = $derived([
+		['1', i18n.t('vms.stepGeneral')],
+		['2', i18n.t('vms.stepSystem')],
+		['3', i18n.t('vms.stepStorage')],
+		['4', i18n.t('vms.stepNetwork')],
+		['5', i18n.t('vms.stepPassthrough')],
+		['6', i18n.t('vms.stepReview')],
+	]);
+	/** Edit-panel tab ids → catalog keys. Keys only, never translations. */
+	const EDIT_TAB_KEY: Record<string, string> = {
+		general: 'vms.tabGeneral',
+		system: 'vms.tabSystem',
+		storage: 'vms.tabStorage',
+		network: 'vms.tabNetwork',
+		passthrough: 'vms.tabPassthrough',
+	};
 	let expanded: Record<string, boolean> = $state({});
 	let actionInProgress: Record<string, boolean> = $state({});
 
@@ -185,7 +194,7 @@
 	async function createImagesSubvolume(filesystem: string) {
 		await withToast(
 			() => client.call('vm.images.ensure', { filesystem }),
-			'Image storage created'
+			i18n.t('vms.toastImageStorageCreated')
 		);
 		await loadImages();
 		noImagesSubvolume = false;
@@ -215,21 +224,21 @@
 			xhr.timeout = 3600_000; // 1 hour, matching Caddy reverse_proxy timeouts
 
 			await new Promise<void>((resolve, reject) => {
-				xhr.ontimeout = () => reject(new Error('Upload timed out'));
+				xhr.ontimeout = () => reject(new Error(i18n.t('vms.errUploadTimedOut')));
 				xhr.onload = () => {
 					if (xhr.status >= 200 && xhr.status < 300) {
 						resolve();
 					} else {
-						reject(new Error(xhr.responseText || 'Upload failed'));
+						reject(new Error(xhr.responseText || i18n.t('vms.errUploadFailed')));
 					}
 				};
-				xhr.onerror = () => reject(new Error('Upload failed'));
+				xhr.onerror = () => reject(new Error(i18n.t('vms.errUploadFailed')));
 				xhr.send(formData);
 			});
 
 			await withToast(
 				async () => { await loadImages(); },
-				`Uploaded ${file.name}`
+				i18n.t('vms.toastUploaded', { name: file.name })
 			);
 			// If the upload happened from the import modal, auto-select
 			// the freshly-uploaded image so the user doesn't have to
@@ -240,7 +249,7 @@
 				if (match) importImageKey = `${match.filesystem}/${match.name}`;
 			}
 		} catch (e) {
-			alert(`Upload failed: ${e}`);
+			alert(i18n.t('vms.alertUploadFailed', { error: String(e) }));
 		} finally {
 			uploading = false;
 			uploadProgress = 0;
@@ -301,8 +310,11 @@
 	const IMPORTABLE_BASE_EXTS = ['.qcow2', '.img', '.raw', '.vdi', '.vmdk'];
 	// Human hint derived from the same list, so the dialog copy can't drift
 	// from what the uploader/importer actually accept.
-	const IMPORT_FORMATS_HINT = IMPORTABLE_BASE_EXTS.map((e) => e.slice(1)).join(', ')
-		+ ' — optionally .xz/.gz/.bz2 compressed';
+	const IMPORT_FORMATS_HINT = $derived(
+		i18n.t('vms.importFormatsHint', {
+			formats: IMPORTABLE_BASE_EXTS.map((e) => e.slice(1)).join(', '),
+		}),
+	);
 	const IMPORTABLE_COMPRESSION = ['', '.xz', '.gz', '.bz2'];
 	const IMPORTABLE_EXTS = IMPORTABLE_BASE_EXTS.flatMap((b) =>
 		IMPORTABLE_COMPRESSION.map((c) => `${b}${c}`),
@@ -434,14 +446,14 @@
 					volsize_bytes: importNewSvSize * 1024 * 1024 * 1024,
 				});
 				if (!sv.block_device) {
-					importError = 'Subvolume created but no loop device attached — try refreshing.';
+					importError = i18n.t('vms.errSubvolumeNoLoop');
 					importCreating = false;
 					return;
 				}
 				importTargetKey = `${importNewSvFs}/${sv.name}`;
 				await loadSubvolumes(); // so the new sv shows up if the user retries
 			} catch (e) {
-				importError = `Failed to create subvolume: ${e}`;
+				importError = i18n.t('vms.errCreateSubvolume', { error: String(e) });
 				importCreating = false;
 				return;
 			}
@@ -497,12 +509,12 @@
 			}
 		};
 		ws.onerror = () => {
-			importError = 'WebSocket connection failed';
+			importError = i18n.t('vms.errWebSocket');
 			importBusy = false;
 		};
 		ws.onclose = () => {
 			if (!importDone && !importError) {
-				importError = 'Connection closed unexpectedly';
+				importError = i18n.t('vms.errConnectionClosed');
 				importBusy = false;
 			}
 		};
@@ -535,7 +547,7 @@
 			ws.binaryType = 'arraybuffer';
 
 			ws.onopen = () => {
-				term.writeln('\x1b[33mConnecting to serial console...\x1b[0m\r\n');
+				term.writeln(`\x1b[33m${i18n.t('vms.consoleConnecting')}\x1b[0m\r\n`);
 			};
 
 			ws.onmessage = (event) => {
@@ -547,7 +559,7 @@
 			};
 
 			ws.onclose = () => {
-				term.writeln('\r\n\x1b[31mConsole disconnected.\x1b[0m');
+				term.writeln(`\r\n\x1b[31m${i18n.t('vms.consoleDisconnected')}\x1b[0m`);
 			};
 
 			term.onData((input) => {
@@ -675,12 +687,12 @@
 					name: newName,
 					volsize_bytes: sizeBytes,
 				}),
-				'Disk subvolume created'
+				i18n.t('vms.toastDiskSubvolumeCreated')
 			);
 			if (svResult === undefined) return; // creation failed
 			diskPath = (svResult as any).block_device ?? '';
 			if (!diskPath) {
-				await withToast(async () => { throw new Error('Block device not attached'); }, '');
+				await withToast(async () => { throw new Error(i18n.t('vms.errBlockDeviceNotAttached')); }, '');
 				return;
 			}
 		}
@@ -703,7 +715,7 @@
 		if (newDescription) params.description = newDescription;
 		// Network
 		if (newNetMode === 'bridge' && !newNetBridge) {
-			await withToast(async () => { throw new Error('Pick a bridge or switch to NAT mode'); }, '');
+			await withToast(async () => { throw new Error(i18n.t('vms.errPickBridge')); }, '');
 			return;
 		}
 		const net: Record<string, unknown> = { mode: newNetMode };
@@ -727,7 +739,7 @@
 
 		const ok = await withToast(
 			() => client.call('vm.create', params),
-			'Virtual machine created'
+			i18n.t('vms.toastVmCreated')
 		);
 		if (ok !== undefined) {
 			wizardStep = 0;
@@ -740,7 +752,7 @@
 		actionInProgress[id] = true;
 		await withToast(
 			() => client.call('vm.start', { id }),
-			'VM started'
+			i18n.t('vms.toastVmStarted')
 		);
 		actionInProgress[id] = false;
 		await refresh();
@@ -750,7 +762,7 @@
 		actionInProgress[id] = true;
 		await withToast(
 			() => client.call('vm.stop', { id }),
-			'Shutdown signal sent'
+			i18n.t('vms.toastShutdownSent')
 		);
 		actionInProgress[id] = false;
 		// Poll for status change
@@ -758,21 +770,21 @@
 	}
 
 	async function killVm(id: string) {
-		if (!await confirm('Force kill this VM?', 'This is equivalent to pulling the power cord. Data loss may occur.')) return;
+		if (!await confirm(i18n.t('vms.killTitle'), i18n.t('vms.killBody'))) return;
 		actionInProgress[id] = true;
 		await withToast(
 			() => client.call('vm.kill', { id }),
-			'VM force-killed'
+			i18n.t('vms.toastVmKilled')
 		);
 		actionInProgress[id] = false;
 		await refresh();
 	}
 
 	async function deleteVm(id: string) {
-		if (!await confirm('Delete this VM?', 'The VM configuration will be removed. Disk subvolumes are NOT deleted.')) return;
+		if (!await confirm(i18n.t('vms.deleteTitle'), i18n.t('vms.deleteBody'))) return;
 		await withToast(
 			() => client.call('vm.delete', { id }),
-			'VM deleted'
+			i18n.t('vms.toastVmDeleted')
 		);
 		await refresh();
 	}
@@ -781,7 +793,7 @@
 		if (!snapshotVm || !snapshotName) return;
 		await withToast(
 			() => client.call('vm.snapshot', { id: snapshotVm, name: snapshotName }),
-			'VM snapshot created'
+			i18n.t('vms.toastSnapshotCreated')
 		);
 		snapshotVm = null;
 		snapshotName = '';
@@ -791,7 +803,7 @@
 		if (!cloneVm || !cloneName) return;
 		await withToast(
 			() => client.call('vm.clone', { id: cloneVm, new_name: cloneName }),
-			'VM cloned'
+			i18n.t('vms.toastVmCloned')
 		);
 		cloneVm = null;
 		cloneName = '';
@@ -801,7 +813,7 @@
 	async function updateVmField(vmId: string, field: string, value: unknown) {
 		await withToast(
 			() => client.call('vm.update', { id: vmId, [field]: value }),
-			'VM updated'
+			i18n.t('vms.toastVmUpdated')
 		);
 		await refresh();
 	}
@@ -810,7 +822,7 @@
 		const disks = vm.disks.filter((_, i) => i !== index);
 		await withToast(
 			() => client.call('vm.update', { id: vm.id, disks }),
-			'Disk detached'
+			i18n.t('vms.toastDiskDetached')
 		);
 		await refresh();
 	}
@@ -824,7 +836,7 @@
 		} else if (nic.mode === 'bridge' && !nic.bridge && networkState && networkState.config.bridges.length > 0) {
 			nic.bridge = networkState.config.bridges[0].name;
 		}
-		await withToast(() => client.call('vm.update', { id: vm.id, networks }), 'Network updated');
+		await withToast(() => client.call('vm.update', { id: vm.id, networks }), i18n.t('vms.toastNetworkUpdated'));
 		await refresh();
 	}
 	async function addNic(vm: VmStatus) {
@@ -833,12 +845,12 @@
 			? { mode: 'bridge', bridge: networkState!.config.bridges[0].name }
 			: { mode: 'user' };
 		const networks = [...vm.networks, nic];
-		await withToast(() => client.call('vm.update', { id: vm.id, networks }), 'NIC added');
+		await withToast(() => client.call('vm.update', { id: vm.id, networks }), i18n.t('vms.toastNicAdded'));
 		await refresh();
 	}
 	async function removeNic(vm: VmStatus, index: number) {
 		const networks = vm.networks.filter((_, i) => i !== index);
-		await withToast(() => client.call('vm.update', { id: vm.id, networks }), 'NIC removed');
+		await withToast(() => client.call('vm.update', { id: vm.id, networks }), i18n.t('vms.toastNicRemoved'));
 		await refresh();
 	}
 	// Resizing a VM disk = resizing its backing block subvolume. Gated to stopped
@@ -850,7 +862,7 @@
 		const bytes = Math.round(gib * 1073741824);
 		await withToast(
 			() => client.call('subvolume.resize', { filesystem: sv.filesystem, name: sv.name, volsize_bytes: bytes }),
-			`Disk resized to ${gib} GiB`
+			i18n.t('vms.toastDiskResized', { size: gib })
 		);
 		resizingDisk = null;
 		diskResizeValue = '';
@@ -859,7 +871,12 @@
 	}
 
 	async function confirmExistingDisk(candidate: Subvolume): Promise<boolean> {
-		return confirm('Attach existing disk?', `${candidate.filesystem}/${candidate.name} may contain data. No configured consumer was found, but manual or external use cannot be ruled out. The guest can overwrite this disk. Only continue if you know what it contains.`);
+		return confirm(
+			i18n.t('vms.attachExistingTitle'),
+			i18n.t('vms.attachExistingBody', {
+				path: `${candidate.filesystem}/${candidate.name}`,
+			}),
+		);
 	}
 
 	async function attachDisk(vmId: string, currentDisks: VmStatus['disks'], blockDevice: string) {
@@ -870,7 +887,7 @@
 		const disks = [...currentDisks, { path: blockDevice, interface: 'virtio', readonly: false }];
 		await withToast(
 			() => client.call('vm.update', { id: vmId, disks }),
-			'Disk attached'
+			i18n.t('vms.toastDiskAttached')
 		);
 		await refresh();
 		await loadSubvolumes();
@@ -880,20 +897,35 @@
 		if (creatingExtraDisk || vm.running || !validNewVmDisk(extraDiskFs, extraDiskName, extraDiskSize)) return;
 		creatingExtraDisk = true;
 		try {
-			const disk = await withToast(() => client.call<Subvolume>('vm.disk.create', { filesystem: extraDiskFs, name: extraDiskName.trim(), volsize_bytes: extraDiskSize * 1073741824 }), 'New disk created');
+			const disk = await withToast(() => client.call<Subvolume>('vm.disk.create', { filesystem: extraDiskFs, name: extraDiskName.trim(), volsize_bytes: extraDiskSize * 1073741824 }), i18n.t('vms.toastNewDiskCreated'));
 			if (!disk) return;
 			if (!disk.block_device) {
-				await confirm('Disk created but not attached', `The volume ${disk.filesystem}/${disk.name} has no attached block device. It has been kept; do not recreate or delete it blindly.`);
+				await confirm(
+					i18n.t('vms.diskNotAttachedTitle'),
+					i18n.t('vms.diskNotAttachedBody', {
+						path: `${disk.filesystem}/${disk.name}`,
+					}),
+				);
 				return;
 			}
 			// Reload config so editing another field cannot make us drop an existing disk.
 			const current = await withToast(() => client.call<VmStatus>('vm.get', { id: vm.id }));
 			if (!current) {
-				await confirm('New disk kept', `${disk.filesystem}/${disk.name} was created but VM status could not be loaded. The disk remains under Subvolumes; retry attaching it rather than recreating it.`);
+				await confirm(
+					i18n.t('vms.diskKeptTitle'),
+					i18n.t('vms.diskKeptVmUnknown', {
+						path: `${disk.filesystem}/${disk.name}`,
+					}),
+				);
 				return;
 			}
-			const attached = await withToast(() => client.call('vm.update', { id: vm.id, disks: [...current.disks, { path: disk.block_device, interface: 'virtio', readonly: false }] }), `Disk attached to ${vm.name}`);
-			if (attached === undefined) await confirm('New disk kept', `${disk.filesystem}/${disk.name} was created but attachment failed. It remains available under Subvolumes; retry attaching it rather than creating another disk.`);
+			const attached = await withToast(() => client.call('vm.update', { id: vm.id, disks: [...current.disks, { path: disk.block_device, interface: 'virtio', readonly: false }] }), i18n.t('vms.toastDiskAttachedTo', { name: vm.name }));
+			if (attached === undefined) await confirm(
+				i18n.t('vms.diskKeptTitle'),
+				i18n.t('vms.diskKeptAttachFailed', {
+					path: `${disk.filesystem}/${disk.name}`,
+				}),
+			);
 			else createDiskVm = null;
 		} finally {
 			creatingExtraDisk = false;
@@ -904,7 +936,7 @@
 	async function toggleAutostart(vm: VmStatus) {
 		await withToast(
 			() => client.call('vm.update', { id: vm.id, autostart: !vm.autostart }),
-			vm.autostart ? 'Autostart disabled' : 'Autostart enabled'
+			vm.autostart ? i18n.t('vms.toastAutostartDisabled') : i18n.t('vms.toastAutostartEnabled')
 		);
 		await refresh();
 	}
@@ -945,7 +977,7 @@
 		const updated = [...vm.passthrough_devices, { address, label: dev?.description ?? null }];
 		await withToast(
 			() => client.call('vm.update', { id: vmId, passthrough_devices: updated }),
-			'Passthrough device added'
+			i18n.t('vms.toastPassthroughAdded')
 		);
 		await refresh();
 	}
@@ -956,7 +988,7 @@
 		const updated = vm.passthrough_devices.filter(d => d.address !== address);
 		await withToast(
 			() => client.call('vm.update', { id: vmId, passthrough_devices: updated }),
-			'Passthrough device removed'
+			i18n.t('vms.toastPassthroughRemoved')
 		);
 		await refresh();
 	}
@@ -970,7 +1002,7 @@
 		const updated = [...existing, { vendor_id, product_id, label: dev?.description ?? null }];
 		await withToast(
 			() => client.call('vm.update', { id: vmId, usb_devices: updated }),
-			'USB device added'
+			i18n.t('vms.toastUsbAdded')
 		);
 		await refresh();
 	}
@@ -983,7 +1015,7 @@
 		);
 		await withToast(
 			() => client.call('vm.update', { id: vmId, usb_devices: updated }),
-			'USB device removed'
+			i18n.t('vms.toastUsbRemoved')
 		);
 		await refresh();
 	}
@@ -1050,20 +1082,20 @@
 	<div class="mb-4 flex items-center gap-4 rounded-lg border border-border px-4 py-2.5 text-sm">
 		<div class="flex items-center gap-2">
 			<span class="h-2 w-2 rounded-full {capabilities.kvm_available ? 'bg-green-400' : 'bg-red-400'}"></span>
-			<span class="text-muted-foreground">{vms.length} VM{vms.length !== 1 ? 's' : ''}</span>
+			<span class="text-muted-foreground">{i18n.t(vms.length === 1 ? 'vms.vmCountOne' : 'vms.vmCountMany', { count: vms.length })}</span>
 		</div>
-		<span class="text-muted-foreground">{vms.filter(v => v.running).length} running</span>
+		<span class="text-muted-foreground">{i18n.t('vms.runningCount', { count: vms.filter(v => v.running).length })}</span>
 	</div>
 {/if}
 <div class="mb-4 flex items-center gap-3">
 	<Button size="sm" onclick={() => wizardStep === 0 ? openWizard() : (wizardStep = 0)}>
-		{wizardStep !== 0 ? 'Cancel' : 'Create VM'}
+		{wizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('vms.createVm')}
 	</Button>
 	<Button size="sm" variant="outline" onclick={openImportModal} disabled={wizardStep !== 0}>
-		Import disk image…
+		{i18n.t('vms.importDiskImage')}
 	</Button>
 	{#if vms.length > 3}
-		<Input bind:value={search} placeholder="Filter..." class="h-9 w-40" />
+		<Input bind:value={search} placeholder={i18n.t('vms.filterPlaceholder')} class="h-9 w-40" />
 	{/if}
 </div>
 
@@ -1092,8 +1124,8 @@
 
 			<!-- Prerequisites -->
 			{#if wizardStep === -1}
-			<h3 class="mb-1 text-lg font-semibold">VM Environment Setup</h3>
-			<p class="mb-4 text-sm text-muted-foreground">Complete these steps before creating VMs.</p>
+			<h3 class="mb-1 text-lg font-semibold">{i18n.t('vms.envSetupTitle')}</h3>
+			<p class="mb-4 text-sm text-muted-foreground">{i18n.t('vms.envSetupBody')}</p>
 			<div class="space-y-2">
 				{#if envReady}
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
@@ -1103,9 +1135,9 @@
 							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
 						{/if}
 						<div class="flex-1 min-w-0">
-							<div class="text-sm font-medium">KVM Virtualization</div>
+							<div class="text-sm font-medium">{i18n.t('vms.kvmTitle')}</div>
 							<div class="text-xs text-muted-foreground">
-								{envReady.kvm ? 'Hardware virtualization available' : 'Not available — requires bare-metal host with CPU virtualization enabled'}
+								{i18n.t(envReady.kvm ? 'vms.kvmAvailable' : 'vms.kvmUnavailable')}
 							</div>
 						</div>
 					</div>
@@ -1116,9 +1148,9 @@
 							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
 						{/if}
 						<div class="flex-1 min-w-0">
-							<div class="text-sm font-medium">UEFI Firmware</div>
+							<div class="text-sm font-medium">{i18n.t('vms.uefiTitle')}</div>
 							<div class="text-xs text-muted-foreground">
-								{envReady.uefi ? 'Boot firmware ready' : 'OVMF firmware not found'}
+								{i18n.t(envReady.uefi ? 'vms.uefiReady' : 'vms.uefiMissing')}
 							</div>
 						</div>
 					</div>
@@ -1129,15 +1161,15 @@
 							<Circle size={18} class="mt-0.5 shrink-0 text-muted-foreground" />
 						{/if}
 						<div class="flex-1 min-w-0">
-							<div class="text-sm font-medium">Filesystem</div>
+							<div class="text-sm font-medium">{i18n.t('vms.filesystem')}</div>
 							<div class="text-xs text-muted-foreground">
 								{envReady.filesystem
-									? `${filesystems.length} filesystem${filesystems.length !== 1 ? 's' : ''} available`
-									: 'No filesystem found — create one in Filesystems first'}
+								? i18n.t(filesystems.length === 1 ? 'vms.fsAvailableOne' : 'vms.fsAvailableMany', { count: filesystems.length })
+								: i18n.t('vms.noFilesystem')}
 							</div>
 						</div>
 						{#if !envReady.filesystem}
-							<Button size="sm" onclick={() => goto('/filesystems')}>Filesystems</Button>
+							<Button size="sm" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
 						{/if}
 					</div>
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
@@ -1147,18 +1179,14 @@
 							<Circle size={18} class="mt-0.5 shrink-0 text-muted-foreground" />
 						{/if}
 						<div class="flex-1 min-w-0">
-							<div class="text-sm font-medium">Image Storage</div>
+							<div class="text-sm font-medium">{i18n.t('vms.imageStorage')}</div>
 							<div class="text-xs text-muted-foreground">
-								{envReady.imageStorage
-									? 'Images subvolume ready'
-									: envReady.filesystem
-										? 'Create an images subvolume to store ISOs and disk images'
-										: 'Requires a filesystem first'}
+								{i18n.t(envReady.imageStorage ? 'vms.imagesReady' : envReady.filesystem ? 'vms.createImagesSub' : 'vms.requiresFilesystem')}
 							</div>
 						</div>
 						{#if !envReady.imageStorage && envReady.filesystem}
 							{#each filesystems as fs}
-								<Button size="xs" variant="outline" onclick={() => createImagesSubvolume(fs.name)}>Create on {fs.name}</Button>
+								<Button size="xs" variant="outline" onclick={() => createImagesSubvolume(fs.name)}>{i18n.t('vms.createOn', { name: fs.name })}</Button>
 							{/each}
 						{/if}
 					</div>
@@ -1166,104 +1194,104 @@
 			</div>
 			<div class="mt-4">
 				<Button size="sm" onclick={() => wizardStep = 1} disabled={!canCreateVm}>
-					{canCreateVm ? 'Next: General →' : 'Complete prerequisites first'}
+					{canCreateVm ? i18n.t('vms.nextGeneral') : i18n.t('vms.completePrereqs')}
 				</Button>
 			</div>
 
 			<!-- Step 1: General -->
 			{:else if wizardStep === 1}
 			<div class="mb-4">
-				<Label for="vm-name">Name {#if !newName && vmNameTried}<span class="text-xs font-normal text-amber-500">required</span>{/if}</Label>
+				<Label for="vm-name">{i18n.t('vms.name')} {#if !newName && vmNameTried}<span class="text-xs font-normal text-amber-500">{i18n.t('vms.required')}</span>{/if}</Label>
 				<Input id="vm-name" bind:value={newName} placeholder="my-vm" class="mt-1 {requiredFieldCls(!newName, vmNameTried)}" />
 			</div>
 			<div class="mb-4">
-				<Label for="vm-desc">Description</Label>
-				<Input id="vm-desc" bind:value={newDescription} placeholder="Optional description" class="mt-1" />
+				<Label for="vm-desc">{i18n.t('vms.description')}</Label>
+				<Input id="vm-desc" bind:value={newDescription} placeholder={i18n.t('vms.descriptionPlaceholder')} class="mt-1" />
 			</div>
 			<div class="mb-4 flex items-center gap-2">
 				<input id="vm-autostart" type="checkbox" bind:checked={newAutostart} class="rounded border-input" />
-				<Label for="vm-autostart">Auto-start on ATNAS boot</Label>
+				<Label for="vm-autostart">{i18n.t('vms.autostartOnBoot')}</Label>
 			</div>
 			<div class="flex gap-2">
-				<Button size="sm" onclick={() => { if (!newName) { vmNameTried = true; return; } vmNameTried = false; wizardStep = 2; }}>Next: System →</Button>
+				<Button size="sm" onclick={() => { if (!newName) { vmNameTried = true; return; } vmNameTried = false; wizardStep = 2; }}>{i18n.t('vms.nextSystem')}</Button>
 			</div>
 
 			<!-- Step 2: System -->
 			{:else if wizardStep === 2}
 			<div class="grid grid-cols-2 gap-4 mb-4">
 				<div>
-					<Label for="vm-cpus">CPU Cores</Label>
+					<Label for="vm-cpus">{i18n.t('vms.cpuCores')}</Label>
 					<Input id="vm-cpus" type="number" bind:value={newCpus} min={1} max={64} class="mt-1" />
 				</div>
 				<div>
-					<Label for="vm-memory">Memory (MiB)</Label>
+					<Label for="vm-memory">{i18n.t('vms.memoryMib')}</Label>
 					<Input id="vm-memory" type="number" bind:value={newMemory} min={128} step={128} class="mt-1" />
 				</div>
 			</div>
 			<details class="mb-4">
-				<summary class="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced system options</summary>
+				<summary class="cursor-pointer text-xs text-muted-foreground hover:text-foreground">{i18n.t('vms.advancedSystemOptions')}</summary>
 				<div class="mt-2 grid grid-cols-2 gap-4">
 					<div>
-						<Label class="text-xs">CPU Model</Label>
+						<Label class="text-xs">{i18n.t('vms.cpuModel')}</Label>
 						<select class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="host">host (passthrough)</option>
-							<option value="max">max (all features)</option>
-							<option value="qemu64">qemu64 (generic)</option>
+							<option value="host">{i18n.t('vms.cpuModelHost')}</option>
+							<option value="max">{i18n.t('vms.cpuModelMax')}</option>
+							<option value="qemu64">{i18n.t('vms.cpuModelQemu64')}</option>
 						</select>
 					</div>
 					<div>
-						<Label class="text-xs">Machine Type</Label>
+						<Label class="text-xs">{i18n.t('vms.machineType')}</Label>
 						<select class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="q35">Q35 (modern, PCIe)</option>
-							<option value="i440fx">i440FX (legacy PCI)</option>
+							<option value="q35">{i18n.t('vms.machineQ35')}</option>
+							<option value="i440fx">{i18n.t('vms.machineI440fx')}</option>
 						</select>
 					</div>
 					<div>
-						<Label class="text-xs">VGA Type</Label>
+						<Label class="text-xs">{i18n.t('vms.vgaType')}</Label>
 						<select class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="virtio">Virtio GPU</option>
-							<option value="qxl">QXL (SPICE)</option>
-							<option value="std">Standard VGA</option>
-							<option value="none">None</option>
+							<option value="virtio">{i18n.t('vms.vgaVirtio')}</option>
+							<option value="qxl">{i18n.t('vms.vgaQxl')}</option>
+							<option value="std">{i18n.t('vms.vgaStd')}</option>
+							<option value="none">{i18n.t('vms.none')}</option>
 						</select>
 					</div>
 				</div>
 			</details>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => wizardStep = 1}>← Back</Button>
-				<Button size="sm" onclick={() => wizardStep = 3}>Next: Storage →</Button>
+				<Button variant="secondary" size="sm" onclick={() => wizardStep = 1}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={() => wizardStep = 3}>{i18n.t('vms.nextStorage')}</Button>
 			</div>
 
 			<!-- Step 3: Storage -->
 			{:else if wizardStep === 3}
 			<div class="mb-4">
 				<div class="flex items-center justify-between">
-					<Label>Boot Disk</Label>
+					<Label>{i18n.t('vms.bootDisk')}</Label>
 					<label class="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
 						<input type="checkbox" bind:checked={newDiskCreate} class="rounded border-input" />
-						Create new disk
+						{i18n.t('vms.createNewDisk')}
 					</label>
 				</div>
 				{#if newDiskCreate}
 					<div class="grid grid-cols-2 gap-3 mt-1">
 						<div>
-							<Label class="text-xs">Filesystem</Label>
+							<Label class="text-xs">{i18n.t('vms.filesystem')}</Label>
 							<select bind:value={newDiskFs} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">Select...</option>
+								<option value="">{i18n.t('vms.selectPlaceholder')}</option>
 								{#each filesystems as fs}
 									<option value={fs.name}>{fs.name}</option>
 								{/each}
 							</select>
 						</div>
 						<div>
-							<Label class="text-xs">Size (GiB)</Label>
+							<Label class="text-xs">{i18n.t('vms.sizeGib')}</Label>
 							<Input type="number" bind:value={newDiskSize} min={1} class="mt-1" />
 						</div>
 					</div>
-					<span class="mt-1 block text-xs text-muted-foreground">A block subvolume named "vms/{newName || '...'}" will be created.</span>
+					<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('vms.blockSubvolumeNamed', { name: newName || '...' })}</span>
 				{:else}
 					<select bind:value={newDisk} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-						<option value="">None (ISO boot only)</option>
+						<option value="">{i18n.t('vms.noneIsoBoot')}</option>
 						{#each freeDisks as sv}
 							<option value={sv.block_device}>{sv.filesystem}/{sv.name} ({sv.block_device})</option>
 						{/each}
@@ -1271,18 +1299,18 @@
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label>Boot Image{newIsos.length > 1 ? 's' : ''} (optional)</Label>
+				<Label>{i18n.t(newIsos.length > 1 ? 'vms.bootImageMany' : 'vms.bootImageOne')}</Label>
 				{#if !noImagesSubvolume}
 					{#each newIsos as _iso, i (i)}
 						<div class="mt-1 flex items-center gap-2">
 							<select bind:value={newIsos[i]} class="h-9 flex-1 rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="">{i === 0 ? 'None' : '(remove)'}</option>
+								<option value="">{i === 0 ? i18n.t('vms.none') : i18n.t('vms.removeOption')}</option>
 								{#each imageFiles as iso}
 									<option value={iso.path}>{iso.name} ({iso.filesystem}, {formatSize(iso.size_bytes)})</option>
 								{/each}
 							</select>
 							{#if newIsos.length > 1}
-								<Button size="sm" variant="outline" onclick={() => newIsos = newIsos.filter((_, idx) => idx !== i)}>Remove</Button>
+								<Button size="sm" variant="outline" onclick={() => newIsos = newIsos.filter((_, idx) => idx !== i)}>{i18n.t('common.remove')}</Button>
 							{/if}
 						</div>
 					{/each}
@@ -1291,14 +1319,14 @@
 							size="sm"
 							variant="outline"
 							onclick={() => newIsos = [...newIsos, '']}
-						>+ Add ISO</Button>
+						>{i18n.t('vms.addIso')}</Button>
 						<Button
 							size="sm"
 							variant="outline"
 							disabled={uploading}
 							onclick={() => document.getElementById('file-upload')?.click()}
 						>
-							{uploading ? 'Uploading...' : 'Upload new image'}
+							{uploading ? i18n.t('vms.uploading') : i18n.t('vms.uploadNewImage')}
 						</Button>
 						<input
 							id="file-upload"
@@ -1308,10 +1336,10 @@
 							onchange={uploadImage}
 							disabled={uploading}
 						/>
-						<span class="text-xs text-muted-foreground">ISO, qcow2, img, raw, vdi, vmdk (xz/gz/bz2 OK)</span>
+						<span class="text-xs text-muted-foreground">{i18n.t('vms.uploadFormatsHint')}</span>
 					</div>
 					{#if newIsos.filter(Boolean).length > 1}
-						<p class="mt-1 text-xs text-muted-foreground">First ISO boots when boot order is CD-ROM. Extra ISOs surface inside the guest (e.g. Win11 + virtio-win driver disc).</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.multiIsoNote')}</p>
 					{/if}
 					{#if uploading}
 						<div class="mt-2 flex items-center gap-2">
@@ -1323,46 +1351,46 @@
 					{/if}
 				{:else if filesystems.length > 0}
 					<div class="mt-1 rounded border border-dashed border-muted-foreground/30 p-3 text-sm text-muted-foreground">
-						<p class="mb-2">No image storage found. Create an "images" subvolume to store VM images.</p>
+						<p class="mb-2">{i18n.t('vms.noImageStorageShort')}</p>
 						<div class="flex gap-2 items-center">
 							{#each filesystems as fs}
 								<Button size="xs" variant="outline" onclick={() => createImagesSubvolume(fs.name)}>
-									Create on {fs.name}
+									{i18n.t('vms.createOn', { name: fs.name })}
 								</Button>
 							{/each}
 						</div>
 					</div>
 				{:else}
-					<Input value="" placeholder="No images available" class="mt-1" disabled />
+					<Input value="" placeholder={i18n.t('vms.noImagesAvailable')} class="mt-1" disabled />
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label for="vm-boot">Boot Order</Label>
+				<Label for="vm-boot">{i18n.t('vms.bootOrder')}</Label>
 				<select id="vm-boot" bind:value={newBootOrder} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="disk">Disk</option>
-					<option value="cdrom">CD-ROM (ISO)</option>
-					<option value="network">Network (PXE)</option>
+					<option value="disk">{i18n.t('vms.bootOrderDisk')}</option>
+					<option value="cdrom">{i18n.t('vms.bootOrderCdrom')}</option>
+					<option value="network">{i18n.t('vms.bootOrderNetwork')}</option>
 				</select>
 			</div>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => wizardStep = 2}>← Back</Button>
-				<Button size="sm" onclick={() => wizardStep = 4}>Next: Network →</Button>
+				<Button variant="secondary" size="sm" onclick={() => wizardStep = 2}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={() => wizardStep = 4}>{i18n.t('vms.nextNetwork')}</Button>
 			</div>
 
 			<!-- Step 4: Network -->
 			{:else if wizardStep === 4}
 			<div class="mb-4">
-				<Label>Network Mode</Label>
+				<Label>{i18n.t('vms.networkMode')}</Label>
 				<select bind:value={newNetMode} class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-					<option value="user">NAT (User mode — simple, no host config needed)</option>
-					<option value="bridge">Bridge (VM on host network, requires bridge interface)</option>
+					<option value="user">{i18n.t('vms.natOption')}</option>
+					<option value="bridge">{i18n.t('vms.bridgeOption')}</option>
 				</select>
 			</div>
 			{#if newNetMode === 'bridge'}
 				<div class="mb-4">
-					<Label>Bridge Interface</Label>
+					<Label>{i18n.t('vms.bridgeInterface')}</Label>
 					{#if !networkState}
-						<p class="mt-1 text-xs text-muted-foreground">Loading bridges…</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.loadingBridges')}</p>
 					{:else if showInlineBridgeForm}
 						<div class="mt-2">
 							<BridgeCreator
@@ -1377,39 +1405,39 @@
 						</div>
 					{:else if networkState.config.bridges.length === 0}
 						<div class="mt-1 rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
-							<p class="font-medium mb-1">No bridges configured</p>
-							<p class="text-muted-foreground mb-2">VMs in bridge mode need an existing host bridge — ATNAS does not auto-create one. Create one here without leaving the wizard.</p>
-							<Button size="sm" variant="secondary" onclick={() => { showInlineBridgeForm = true; }}>+ Create bridge</Button>
+							<p class="font-medium mb-1">{i18n.t('vms.noBridgesConfigured')}</p>
+							<p class="text-muted-foreground mb-2">{i18n.t('vms.noBridgesBody')}</p>
+							<Button size="sm" variant="secondary" onclick={() => { showInlineBridgeForm = true; }}>{i18n.t('vms.createBridge')}</Button>
 						</div>
 					{:else}
 						<div class="mt-1 flex gap-2">
 							<select bind:value={newNetBridge} class="h-9 flex-1 rounded-md border border-input bg-transparent px-3 text-sm">
-								<option value="" disabled>Select a bridge…</option>
+								<option value="" disabled>{i18n.t('vms.selectBridgePlaceholder')}</option>
 								{#each networkState.config.bridges as br}
-									<option value={br.name}>{br.name}{br.members.length > 0 ? ` (${br.members.join(', ')})` : ' (host-internal)'}</option>
+									<option value={br.name}>{br.name}{br.members.length > 0 ? ` (${br.members.join(', ')})` : ` ${i18n.t('vms.bridgeHostInternal')}`}</option>
 								{/each}
 							</select>
-							<Button size="sm" variant="ghost" onclick={() => { showInlineBridgeForm = true; }}>+ New</Button>
+							<Button size="sm" variant="ghost" onclick={() => { showInlineBridgeForm = true; }}>{i18n.t('vms.newBridgeShort')}</Button>
 						</div>
 					{/if}
 				</div>
 			{/if}
 			<details class="mb-4">
-				<summary class="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced network options</summary>
+				<summary class="cursor-pointer text-xs text-muted-foreground hover:text-foreground">{i18n.t('vms.advancedNetworkOptions')}</summary>
 				<div class="mt-2">
-					<Label class="text-xs">MAC Address</Label>
-					<Input bind:value={newNetMac} placeholder="Auto-generated if empty" class="mt-1 font-mono text-xs" />
+					<Label class="text-xs">{i18n.t('vms.macAddress')}</Label>
+					<Input bind:value={newNetMac} placeholder={i18n.t('vms.macPlaceholder')} class="mt-1 font-mono text-xs" />
 				</div>
 			</details>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => wizardStep = 3}>← Back</Button>
-				<Button size="sm" onclick={() => wizardStep = 5}>Next: Passthrough →</Button>
+				<Button variant="secondary" size="sm" onclick={() => wizardStep = 3}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={() => wizardStep = 5}>{i18n.t('vms.nextPassthrough')}</Button>
 			</div>
 
 			<!-- Step 5: Passthrough -->
 			{:else if wizardStep === 5}
 			<div class="mb-4">
-				<Label>PCI Passthrough</Label>
+				<Label>{i18n.t('vms.pciPassthrough')}</Label>
 				{#if availablePciDevices.length > 0}
 					<div class="mt-1 max-h-40 overflow-y-auto rounded border border-input p-2 space-y-1">
 						{#each availablePciDevices as dev}
@@ -1430,18 +1458,18 @@
 									<span class="font-mono">{dev.address}</span>
 									{#if dev.virtual_function}<Badge variant="secondary" class="ml-1 text-[0.6rem]">VF</Badge>{/if}
 									<span class="text-muted-foreground ml-1">{dev.description}</span>
-									<span class="text-muted-foreground ml-1">(IOMMU group {dev.iommu_group})</span>
+									<span class="text-muted-foreground ml-1">{i18n.t('vms.iommuGroup', { group: dev.iommu_group })}</span>
 								</div>
 							</label>
 						{/each}
 					</div>
-					<span class="mt-1 block text-xs text-muted-foreground">Devices are bound to vfio-pci when the VM starts.</span>
+					<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('vms.vfioNote')}</span>
 				{:else}
-					<p class="mt-1 text-xs text-muted-foreground">No PCI devices available. Enable VT-d (Intel) or AMD-Vi in BIOS/UEFI settings. Not available on virtual machines.</p>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.noPciDevices')}</p>
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label>USB Passthrough</Label>
+				<Label>{i18n.t('vms.usbPassthrough')}</Label>
 				{#if usbDevices.length > 0}
 					<div class="mt-1 max-h-40 overflow-y-auto rounded border border-input p-2 space-y-1">
 						{#each usbDevices as dev}
@@ -1466,58 +1494,58 @@
 							</label>
 						{/each}
 					</div>
-					<span class="mt-1 block text-xs text-muted-foreground">Matched by vendor:product — stable across reboots. Any device with this ID attaches, so two identical dongles would both pass through.</span>
+					<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('vms.usbMatchNote')}</span>
 				{:else}
-					<p class="mt-1 text-xs text-muted-foreground">No USB devices detected.</p>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.noUsbDevices')}</p>
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => wizardStep = 4}>← Back</Button>
-				<Button size="sm" onclick={() => wizardStep = 6}>Next: Review →</Button>
+				<Button variant="secondary" size="sm" onclick={() => wizardStep = 4}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={() => wizardStep = 6}>{i18n.t('vms.nextReview')}</Button>
 			</div>
 
 			<!-- Step 6: Review -->
 			{:else if wizardStep === 6}
 			<div class="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-				<span class="text-muted-foreground">Name</span>
+				<span class="text-muted-foreground">{i18n.t('vms.name')}</span>
 				<span class="font-mono">{newName}</span>
 				<span class="text-muted-foreground">CPU</span>
-				<span>{newCpus} core{newCpus !== 1 ? 's' : ''}</span>
-				<span class="text-muted-foreground">Memory</span>
+				<span>{i18n.t(newCpus === 1 ? 'vms.coreCountOne' : 'vms.coreCountMany', { count: newCpus })}</span>
+				<span class="text-muted-foreground">{i18n.t('vms.memory')}</span>
 				<span>{newMemory} MiB</span>
-				<span class="text-muted-foreground">Boot Order</span>
+				<span class="text-muted-foreground">{i18n.t('vms.bootOrder')}</span>
 				<span>{newBootOrder}</span>
 				{#if newDisk || newDiskCreate}
-					<span class="text-muted-foreground">Disk</span>
-					<span class="font-mono text-xs">{newDiskCreate ? `vms/${newName} (${newDiskSize} GiB, new)` : newDisk}</span>
+					<span class="text-muted-foreground">{i18n.t('vms.disk')}</span>
+					<span class="font-mono text-xs">{newDiskCreate ? i18n.t('vms.newDiskSummary', { name: newName, size: newDiskSize }) : newDisk}</span>
 				{/if}
 				{#if newIsos.some(Boolean)}
 					{@const selectedIsos = newIsos.filter(Boolean)}
-					<span class="text-muted-foreground">CD-ROM{selectedIsos.length > 1 ? 's' : ''}</span>
+					<span class="text-muted-foreground">{i18n.t(selectedIsos.length > 1 ? 'vms.cdromMany' : 'vms.cdromOne')}</span>
 					<span class="font-mono text-xs">{selectedIsos.join(', ')}</span>
 				{/if}
-				<span class="text-muted-foreground">Network</span>
-				<span>{newNetMode === 'bridge' ? `Bridge (${newNetBridge || 'none selected'})` : 'NAT'}</span>
+				<span class="text-muted-foreground">{i18n.t('vms.tabNetwork')}</span>
+				<span>{newNetMode === 'bridge' ? i18n.t('vms.reviewBridge', { name: newNetBridge || i18n.t('vms.noneSelected') }) : 'NAT'}</span>
 				{#if newPassthrough.length > 0}
-					<span class="text-muted-foreground">PCI passthrough</span>
-					<span>{newPassthrough.length} device{newPassthrough.length !== 1 ? 's' : ''}</span>
+					<span class="text-muted-foreground">{i18n.t('vms.pciPassthrough')}</span>
+					<span>{i18n.t(newPassthrough.length === 1 ? 'vms.deviceCountOne' : 'vms.deviceCountMany', { count: newPassthrough.length })}</span>
 				{/if}
 				{#if newUsbPassthrough.length > 0}
-					<span class="text-muted-foreground">USB passthrough</span>
-					<span>{newUsbPassthrough.length} device{newUsbPassthrough.length !== 1 ? 's' : ''}</span>
+					<span class="text-muted-foreground">{i18n.t('vms.usbPassthrough')}</span>
+					<span>{i18n.t(newUsbPassthrough.length === 1 ? 'vms.deviceCountOne' : 'vms.deviceCountMany', { count: newUsbPassthrough.length })}</span>
 				{/if}
 				{#if newDescription}
-					<span class="text-muted-foreground">Description</span>
+					<span class="text-muted-foreground">{i18n.t('vms.description')}</span>
 					<span>{newDescription}</span>
 				{/if}
 				{#if newAutostart}
-					<span class="text-muted-foreground">Autostart</span>
-					<span>Yes</span>
+					<span class="text-muted-foreground">{i18n.t('vms.autostart')}</span>
+					<span>{i18n.t('vms.yes')}</span>
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<Button variant="secondary" size="sm" onclick={() => wizardStep = 5}>← Back</Button>
-				<Button size="sm" onclick={create}>Create VM</Button>
+				<Button variant="secondary" size="sm" onclick={() => wizardStep = 5}>← {i18n.t('common.back')}</Button>
+				<Button size="sm" onclick={create}>{i18n.t('vms.createVm')}</Button>
 			</div>
 			{/if}
 		</CardContent>
@@ -1525,17 +1553,17 @@
 {/if}
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('vms.loading')}</p>
 {:else if vms.length === 0}
-	<p class="text-muted-foreground">No VMs installed.</p>
+	<p class="text-muted-foreground">{i18n.t('vms.noVms')}</p>
 {:else}
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<SortTh label="Name" active={true} dir={sortDir} onclick={toggleSort} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Resources</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Status</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">Actions</th>
+				<SortTh label={i18n.t('vms.name')} active={true} dir={sortDir} onclick={toggleSort} />
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('vms.resources')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('vms.status')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('vms.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -1544,7 +1572,7 @@
 					<td class="p-3">
 						<span class="font-semibold">{vm.name}</span>
 						{#if vm.autostart}
-							<Badge variant="secondary" class="ml-2 text-[0.6rem]">autostart</Badge>
+							<Badge variant="secondary" class="ml-2 text-[0.6rem]">{i18n.t('vms.autostartBadge')}</Badge>
 						{/if}
 						{#if lockedFsByVm.get(vm.name)}
 							{@const blockingFs = lockedFsByVm.get(vm.name)!}
@@ -1552,10 +1580,10 @@
 								type="button"
 								onclick={(e) => { e.stopPropagation(); unlockBlockingFs(blockingFs); }}
 								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-amber-400 hover:bg-amber-500/25"
-								title="VM has a disk on a locked filesystem. Click to unlock."
+								title={i18n.t('vms.lockedFsTitle')}
 							>
 								<Lock size={10} />
-								on {blockingFs}
+								{i18n.t('vms.onFs', { fs: blockingFs })}
 							</button>
 						{/if}
 						{#if vm.description}
@@ -1563,13 +1591,13 @@
 						{/if}
 					</td>
 					<td class="p-3 text-xs text-muted-foreground">
-						{vm.cpus} vCPU{vm.cpus !== 1 ? 's' : ''}
+						{i18n.t('vms.vcpuCount', { count: vm.cpus })}
 						&middot; {formatMemory(vm.memory_mib)}
-						&middot; {vm.disks.length} disk{vm.disks.length !== 1 ? 's' : ''}
+						&middot; {i18n.t(vm.disks.length === 1 ? 'vms.diskCountOne' : 'vms.diskCountMany', { count: vm.disks.length })}
 					</td>
 					<td class="p-3">
 						<Badge variant={vm.running ? 'default' : 'secondary'}>
-							{vm.running ? 'Running' : 'Stopped'}
+							{i18n.t(vm.running ? 'vms.running' : 'vms.stopped')}
 						</Badge>
 						{#if vm.pid}
 							<span class="ml-1 text-xs text-muted-foreground">PID {vm.pid}</span>
@@ -1579,23 +1607,23 @@
 						<div class="flex gap-2">
 							{#if vm.running}
 								<Button variant="outline" size="xs" onclick={() => openConsole(vm, 'vnc')}>
-									Display
+									{i18n.t('vms.display')}
 								</Button>
 								<Button variant="outline" size="xs" onclick={() => openConsole(vm, 'serial')}>
-									Serial
+									{i18n.t('vms.serial')}
 								</Button>
 								<Button variant="secondary" size="xs" onclick={() => stopVm(vm.id)} disabled={actionInProgress[vm.id]}>
-									Stop
+									{i18n.t('vms.stop')}
 								</Button>
 								<Button variant="destructive" size="xs" onclick={() => killVm(vm.id)} disabled={actionInProgress[vm.id]}>
-									Kill
+									{i18n.t('vms.kill')}
 								</Button>
 							{:else}
 								<Button variant="default" size="xs" onclick={() => startVm(vm.id)} disabled={actionInProgress[vm.id]}>
-									Start
+									{i18n.t('vms.start')}
 								</Button>
 								<Button variant="destructive" size="xs" onclick={() => deleteVm(vm.id)}>
-									Delete
+									{i18n.t('common.delete')}
 								</Button>
 							{/if}
 						</div>
@@ -1613,7 +1641,7 @@
 											{editTab === tab
 												? 'border-primary text-foreground'
 												: 'border-transparent text-muted-foreground hover:text-foreground'}"
-									>{tab}</button>
+									>{i18n.t(EDIT_TAB_KEY[tab])}</button>
 								{/each}
 							</div>
 
@@ -1622,30 +1650,30 @@
 								<!-- General tab -->
 								{#if editTab === 'general'}
 								<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-									<span class="text-muted-foreground">Name</span>
+									<span class="text-muted-foreground">{i18n.t('vms.name')}</span>
 									<span class="font-semibold">{vm.name}</span>
-									<span class="text-muted-foreground">Description</span>
+									<span class="text-muted-foreground">{i18n.t('vms.description')}</span>
 									{#if !vm.running}
-										<input type="text" value={vm.description ?? ''} placeholder="Optional"
+										<input type="text" value={vm.description ?? ''} placeholder={i18n.t('vms.optionalPlaceholder')}
 											class="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
 											onchange={(e) => updateVmField(vm.id, 'description', (e.target as HTMLInputElement).value)} />
 									{:else}
 										<span>{vm.description || '—'}</span>
 									{/if}
-									<span class="text-muted-foreground">Autostart</span>
-									<span>{vm.autostart ? 'Yes' : 'No'}
+									<span class="text-muted-foreground">{i18n.t('vms.autostart')}</span>
+									<span>{vm.autostart ? i18n.t('vms.yes') : i18n.t('vms.no')}
 										{#if !vm.running}
 											<Button variant="ghost" size="xs" class="ml-2" onclick={() => toggleAutostart(vm)}>
-												{vm.autostart ? 'Disable' : 'Enable'}
+												{i18n.t(vm.autostart ? 'vms.disable' : 'vms.enable')}
 											</Button>
 										{/if}
 									</span>
 								</div>
 								{#if vm.disks.length > 0}
 									<div class="mt-3 flex flex-wrap gap-2">
-										<Button size="xs" variant="outline" onclick={() => { snapshotVm = vm.id; snapshotName = ''; }}>Snapshot</Button>
+										<Button size="xs" variant="outline" onclick={() => { snapshotVm = vm.id; snapshotName = ''; }}>{i18n.t('vms.snapshot')}</Button>
 										{#if !vm.running}
-											<Button size="xs" variant="outline" onclick={() => { cloneVm = vm.id; cloneName = ''; }}>Clone</Button>
+											<Button size="xs" variant="outline" onclick={() => { cloneVm = vm.id; cloneName = ''; }}>{i18n.t('vms.clone')}</Button>
 										{/if}
 									</div>
 								{/if}
@@ -1654,58 +1682,58 @@
 								{:else if editTab === 'system'}
 								{#if vm.running}
 									<div class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm">
-										<div><span class="text-muted-foreground">CPU:</span> {vm.cpus} core{vm.cpus !== 1 ? 's' : ''}{vm.cpu_model ? ` (${vm.cpu_model})` : ''}</div>
-										<div><span class="text-muted-foreground">Memory:</span> {formatMemory(vm.memory_mib)}</div>
-										<div><span class="text-muted-foreground">UEFI:</span> {vm.uefi ? 'Yes' : 'No'}</div>
-										{#if vm.vga}<div><span class="text-muted-foreground">VGA:</span> {vm.vga}</div>{/if}
-										{#if vm.machine_type}<div><span class="text-muted-foreground">Machine:</span> {vm.machine_type}</div>{/if}
+										<div><span class="text-muted-foreground">{i18n.t('vms.cpuLabel')}</span> {vm.cpus} core{vm.cpus !== 1 ? 's' : ''}{vm.cpu_model ? ` (${vm.cpu_model})` : ''}</div>
+										<div><span class="text-muted-foreground">{i18n.t('vms.memoryLabel')}</span> {formatMemory(vm.memory_mib)}</div>
+										<div><span class="text-muted-foreground">{i18n.t('vms.uefiLabel')}</span> {vm.uefi ? i18n.t('vms.yes') : i18n.t('vms.no')}</div>
+										{#if vm.vga}<div><span class="text-muted-foreground">{i18n.t('vms.vgaLabel')}</span> {vm.vga}</div>{/if}
+										{#if vm.machine_type}<div><span class="text-muted-foreground">{i18n.t('vms.machineLabel')}</span> {vm.machine_type}</div>{/if}
 									</div>
 								{:else}
 									<div class="grid grid-cols-2 gap-4 text-sm">
 										<div>
-											<span class="text-xs text-muted-foreground">CPU Cores</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.cpuCores')}</span>
 											<input type="number" value={vm.cpus} min={1} max={64}
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 												onchange={(e) => updateVmField(vm.id, 'cpus', parseInt((e.target as HTMLInputElement).value))} />
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">Memory (MiB)</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.memoryMib')}</span>
 											<input type="number" value={vm.memory_mib} min={128} step={128}
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 												onchange={(e) => updateVmField(vm.id, 'memory_mib', parseInt((e.target as HTMLInputElement).value))} />
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">CPU Model</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.cpuModel')}</span>
 											<select value={vm.cpu_model ?? 'host'}
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 												onchange={(e) => updateVmField(vm.id, 'cpu_model', (e.target as HTMLSelectElement).value)}>
-												<option value="host">host (passthrough)</option>
-												<option value="max">max (all features)</option>
-												<option value="qemu64">qemu64 (generic)</option>
+												<option value="host">{i18n.t('vms.cpuModelHost')}</option>
+												<option value="max">{i18n.t('vms.cpuModelMax')}</option>
+												<option value="qemu64">{i18n.t('vms.cpuModelQemu64')}</option>
 											</select>
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">Machine Type</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.machineType')}</span>
 											<select value={vm.machine_type ?? 'q35'}
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 												onchange={(e) => updateVmField(vm.id, 'machine_type', (e.target as HTMLSelectElement).value)}>
-												<option value="q35">Q35 (modern, PCIe)</option>
-												<option value="i440fx">i440FX (legacy PCI)</option>
+												<option value="q35">{i18n.t('vms.machineQ35')}</option>
+												<option value="i440fx">{i18n.t('vms.machineI440fx')}</option>
 											</select>
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">VGA Type</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.vgaType')}</span>
 											<select value={vm.vga ?? 'virtio'}
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 												onchange={(e) => updateVmField(vm.id, 'vga', (e.target as HTMLSelectElement).value)}>
-												<option value="virtio">Virtio GPU</option>
-												<option value="qxl">QXL (SPICE)</option>
-												<option value="std">Standard VGA</option>
-												<option value="none">None</option>
+												<option value="virtio">{i18n.t('vms.vgaVirtio')}</option>
+												<option value="qxl">{i18n.t('vms.vgaQxl')}</option>
+												<option value="std">{i18n.t('vms.vgaStd')}</option>
+												<option value="none">{i18n.t('vms.none')}</option>
 											</select>
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">Extra QEMU Args</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.extraQemuArgs')}</span>
 											<input type="text" value={vm.extra_args?.join(' ') ?? ''} placeholder="-device usb-tablet"
 												class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs font-mono"
 												onchange={(e) => {
@@ -1721,21 +1749,21 @@
 								<div class="mb-3">
 									<div class="grid grid-cols-2 gap-4 text-sm mb-3">
 										<div>
-											<span class="text-xs text-muted-foreground">Boot Order</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.bootOrder')}</span>
 											{#if !vm.running}
 												<select value={vm.boot_order}
 													class="mt-0.5 h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm"
 													onchange={(e) => updateVmField(vm.id, 'boot_order', (e.target as HTMLSelectElement).value)}>
-													<option value="disk">Disk</option>
-													<option value="cdrom">CD-ROM (ISO)</option>
-													<option value="network">Network (PXE)</option>
+													<option value="disk">{i18n.t('vms.bootOrderDisk')}</option>
+													<option value="cdrom">{i18n.t('vms.bootOrderCdrom')}</option>
+													<option value="network">{i18n.t('vms.bootOrderNetwork')}</option>
 												</select>
 											{:else}
 												<div class="mt-0.5 text-sm">{vm.boot_order}</div>
 											{/if}
 										</div>
 										<div>
-											<span class="text-xs text-muted-foreground">CD-ROM ISOs</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('vms.cdromIsos')}</span>
 											{#if !vm.running}
 												{@const currentCdroms = vm.cdroms ?? (vm.boot_iso ? [vm.boot_iso] : [])}
 												{@const rows = [...currentCdroms, ...Array(pendingCdromRows[vm.id] ?? 0).fill('')]}
@@ -1751,7 +1779,7 @@
 																pendingCdromRows[vm.id] = 0;
 																updateVmField(vm.id, 'cdroms', next.filter(Boolean));
 															}}>
-															<option value="">None</option>
+															<option value="">{i18n.t('vms.none')}</option>
 															{#each imageFiles as img}
 																<option value={img.path}>{img.name}</option>
 															{/each}
@@ -1768,11 +1796,11 @@
 													</div>
 												{/each}
 												<Button size="xs" variant="outline" class="mt-1"
-													onclick={() => pendingCdromRows[vm.id] = (pendingCdromRows[vm.id] ?? 0) + 1}>+ Add ISO</Button>
+													onclick={() => pendingCdromRows[vm.id] = (pendingCdromRows[vm.id] ?? 0) + 1}>{i18n.t('vms.addIso')}</Button>
 											{:else}
 												{@const cdroms = vm.cdroms ?? (vm.boot_iso ? [vm.boot_iso] : [])}
 												{#if cdroms.length === 0}
-													<div class="mt-0.5 text-xs font-mono">None</div>
+													<div class="mt-0.5 text-xs font-mono">{i18n.t('vms.none')}</div>
 												{:else}
 													{#each cdroms as iso}
 														<div class="mt-0.5 text-xs font-mono">{iso}</div>
@@ -1785,20 +1813,20 @@
 
 								<!-- Disks -->
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Disks</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('vms.disks')}</h4>
 									{#if vm.disks.length === 0}
-										<p class="text-xs text-muted-foreground">No disks attached</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('vms.noDisksAttached')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each vm.disks as disk, i}
 												{@const sv = blockSubvolumes.find(s => disk.source ? `${s.path}/vol.img` === disk.source : s.block_device === disk.path || `${s.path}/vol.img` === disk.path)}
 												<div class="flex flex-wrap items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
-													<span class="font-mono text-xs font-semibold">Disk {i}</span>
+													<span class="font-mono text-xs font-semibold">{i18n.t('vms.diskIndex', { index: i })}</span>
 													{#if sv}
 														<span class="text-xs">{sv.filesystem}/{sv.name}</span>
 														{#if diskInventoryReady && otherDiskConsumers(diskUsage(sv), vm.name).length > 0}
 															<details class="text-xs text-amber-400">
-																<summary class="cursor-pointer">Also used elsewhere ({otherDiskConsumers(diskUsage(sv), vm.name).length})</summary>
+																<summary class="cursor-pointer">{i18n.t('vms.alsoUsedElsewhere', { count: otherDiskConsumers(diskUsage(sv), vm.name).length })}</summary>
 																<ul class="mt-1 max-w-lg list-disc space-y-1 pl-4 text-muted-foreground">{#each otherDiskConsumers(diskUsage(sv), vm.name) as consumer}<li class="break-words [overflow-wrap:anywhere]">{consumer}</li>{/each}</ul>
 															</details>
 														{/if}
@@ -1829,16 +1857,16 @@
 																	placeholder="GiB"
 																	min="1"
 																	onkeydown={(e) => { if (e.key === 'Enter') resizeDisk(sv); if (e.key === 'Escape') { resizingDisk = null; diskResizeValue = ''; } }} />
-																<Button variant="outline" size="xs" onclick={() => resizeDisk(sv)}>Save</Button>
-																<Button variant="ghost" size="xs" onclick={() => { resizingDisk = null; diskResizeValue = ''; }}>Cancel</Button>
+																<Button variant="outline" size="xs" onclick={() => resizeDisk(sv)}>{i18n.t('common.save')}</Button>
+																<Button variant="ghost" size="xs" onclick={() => { resizingDisk = null; diskResizeValue = ''; }}>{i18n.t('common.cancel')}</Button>
 															{:else}
 																{#if sv}
 																	<Button variant="ghost" size="xs" onclick={() => { resizingDisk = `${vm.id}:${i}`; diskResizeValue = sv.volsize_bytes ? (sv.volsize_bytes / 1073741824).toFixed(0) : ''; }}>
-																		Resize
+																		{i18n.t('vms.resize')}
 																	</Button>
 																{/if}
 																<Button variant="ghost" size="xs" class="text-destructive hover:text-destructive" onclick={() => detachDisk(vm, i)}>
-																	Detach
+																	{i18n.t('vms.detach')}
 																</Button>
 															{/if}
 														</div>
@@ -1850,19 +1878,19 @@
 									{#if !vm.running}
 										{@const attachedPaths = new Set(vm.disks.map(d => d.path))}
 										{@const available = freeDisks.filter(s => s.block_device && !attachedPaths.has(s.block_device))}
-											{#if !diskInventoryReady}<p class="text-xs text-destructive">Disk usage could not be verified. Existing disk attachment is disabled.</p>{/if}
-										<Button variant="outline" size="xs" class="mt-2" onclick={async () => { await loadFilesystems(); createDiskVm = vm.id; extraDiskFs = filesystems.find(f => f.mounted)?.name ?? ''; extraDiskName = `${vm.name}-data`; extraDiskSize = 10; }}>Create new disk</Button>
+											{#if !diskInventoryReady}<p class="text-xs text-destructive">{i18n.t('vms.diskUsageUnverified')}</p>{/if}
+										<Button variant="outline" size="xs" class="mt-2" onclick={async () => { await loadFilesystems(); createDiskVm = vm.id; extraDiskFs = filesystems.find(f => f.mounted)?.name ?? ''; extraDiskName = `${vm.name}-data`; extraDiskSize = 10; }}>{i18n.t('vms.createNewDisk')}</Button>
 										{#if createDiskVm === vm.id}
 											<div class="mt-2 flex flex-wrap items-center gap-2">
-												<select aria-label="New disk filesystem" bind:value={extraDiskFs} class="rounded-md border border-input bg-transparent px-2 py-1 text-xs">{#each filesystems.filter(f => f.mounted) as fs}<option value={fs.name}>{fs.name}</option>{/each}</select>
-												<Input aria-label="New disk name" bind:value={extraDiskName} placeholder="Disk name" class="w-48" />
-												<Input aria-label="New disk size in GiB" type="number" min="1" bind:value={extraDiskSize} class="w-24" /><span class="text-xs">GiB</span>
-												<Button size="xs" disabled={creatingExtraDisk || !validNewVmDisk(extraDiskFs, extraDiskName, extraDiskSize)} onclick={() => createExtraDisk(vm)}>Create and attach</Button>
-												<Button size="xs" variant="ghost" disabled={creatingExtraDisk} onclick={() => createDiskVm = null}>Cancel</Button>
+												<select aria-label={i18n.t('vms.ariaNewDiskFs')} bind:value={extraDiskFs} class="rounded-md border border-input bg-transparent px-2 py-1 text-xs">{#each filesystems.filter(f => f.mounted) as fs}<option value={fs.name}>{fs.name}</option>{/each}</select>
+												<Input aria-label={i18n.t('vms.ariaNewDiskName')} bind:value={extraDiskName} placeholder={i18n.t('vms.diskNamePlaceholder')} class="w-48" />
+												<Input aria-label={i18n.t('vms.ariaNewDiskSize')} type="number" min="1" bind:value={extraDiskSize} class="w-24" /><span class="text-xs">GiB</span>
+												<Button size="xs" disabled={creatingExtraDisk || !validNewVmDisk(extraDiskFs, extraDiskName, extraDiskSize)} onclick={() => createExtraDisk(vm)}>{i18n.t('vms.createAndAttach')}</Button>
+												<Button size="xs" variant="ghost" disabled={creatingExtraDisk} onclick={() => createDiskVm = null}>{i18n.t('common.cancel')}</Button>
 											</div>
 										{/if}
 											{#if available.length > 0}
-												<p class="mt-3 text-xs text-amber-400">Existing disks may contain data. Only attach a disk whose contents and ownership you know.</p>
+												<p class="mt-3 text-xs text-amber-400">{i18n.t('vms.existingDisksWarning')}</p>
 											<div class="mt-2 flex items-center gap-2">
 												<select
 													id="attach-disk-{vm.id}"
@@ -1876,11 +1904,11 @@
 													const sel = document.getElementById(`attach-disk-${vm.id}`) as HTMLSelectElement;
 													if (sel?.value) attachDisk(vm.id, vm.disks, sel.value);
 												}}>
-													Attach disk
+													{i18n.t('vms.attachDisk')}
 												</Button>
 											</div>
 											{:else if diskInventoryReady}
-												<p class="mt-2 text-xs text-muted-foreground">No unused disks available. Create a new disk for this VM.</p>
+												<p class="mt-2 text-xs text-muted-foreground">{i18n.t('vms.noUnusedDisks')}</p>
 											{/if}
 											{#if diskInventoryReady}
 												<UnavailableVmDisks candidates={blockSubvolumes.filter(s => !attachedPaths.has(s.block_device ?? '') && diskUsage(s).length > 0).map(subvolume => ({ subvolume, consumers: diskUsage(subvolume) }))} />
@@ -1891,18 +1919,18 @@
 								<!-- Network tab -->
 								{:else if editTab === 'network'}
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Networks</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('vms.networks')}</h4>
 									{#if vm.networks.length === 0}
-										<p class="text-xs text-muted-foreground">No network interfaces</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('vms.noNetworkInterfaces')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each vm.networks as net, i}
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
-													<span class="font-mono text-xs font-semibold">NIC {i}</span>
+													<span class="font-mono text-xs font-semibold">{i18n.t('vms.nicIndex', { index: i })}</span>
 													{#if vm.running}
 														<Badge variant="secondary" class="text-[0.6rem]">{net.mode}</Badge>
 														{#if net.bridge}
-															<span class="text-xs text-muted-foreground">bridge: {net.bridge}</span>
+															<span class="text-xs text-muted-foreground">{i18n.t('vms.bridgeLabel', { name: net.bridge })}</span>
 														{/if}
 													{:else}
 														<select
@@ -1910,8 +1938,8 @@
 															value={net.mode}
 															onchange={(e) => updateNic(vm, i, { mode: (e.currentTarget as HTMLSelectElement).value })}
 														>
-															<option value="user">user (NAT)</option>
-															<option value="bridge">bridge</option>
+															<option value="user">{i18n.t('vms.netModeUser')}</option>
+															<option value="bridge">{i18n.t('vms.netModeBridge')}</option>
 														</select>
 														{#if net.mode === 'bridge'}
 															{#if networkState && networkState.config.bridges.length > 0}
@@ -1925,7 +1953,7 @@
 																	{/each}
 																</select>
 															{:else}
-																<span class="text-xs text-destructive">no bridges — create one under Network settings</span>
+																<span class="text-xs text-destructive">{i18n.t('vms.noBridgesShort')}</span>
 															{/if}
 														{/if}
 													{/if}
@@ -1934,7 +1962,7 @@
 													{/if}
 													{#if !vm.running}
 														<Button variant="ghost" size="xs" class="ml-auto text-destructive hover:text-destructive" onclick={() => removeNic(vm, i)}>
-															Remove
+															{i18n.t('common.remove')}
 														</Button>
 													{/if}
 												</div>
@@ -1942,16 +1970,16 @@
 										</div>
 									{/if}
 									{#if !vm.running}
-										<Button size="xs" variant="outline" class="mt-2" onclick={() => addNic(vm)}>+ Add NIC</Button>
+										<Button size="xs" variant="outline" class="mt-2" onclick={() => addNic(vm)}>{i18n.t('vms.addNic')}</Button>
 									{/if}
 								</div>
 
 								<!-- Passthrough tab -->
 								{:else if editTab === 'passthrough'}
 								<div>
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">PCI Passthrough</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('vms.pciPassthrough')}</h4>
 									{#if vm.passthrough_devices.length === 0}
-										<p class="text-xs text-muted-foreground">No devices assigned</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('vms.noDevicesAssigned')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each vm.passthrough_devices as dev}
@@ -1961,7 +1989,7 @@
 														<span class="text-xs text-muted-foreground truncate">{dev.label}</span>
 													{/if}
 													{#if !vm.running}
-														<Button variant="destructive" size="xs" onclick={() => removePassthroughDevice(vm.id, dev.address)}>Remove</Button>
+														<Button variant="destructive" size="xs" onclick={() => removePassthroughDevice(vm.id, dev.address)}>{i18n.t('common.remove')}</Button>
 													{/if}
 												</div>
 											{/each}
@@ -1972,23 +2000,23 @@
 											<div class="mt-2 max-h-32 overflow-y-auto rounded border p-2 space-y-1">
 												{#each availablePciDevices as dev}
 													<div class="flex items-center gap-2 text-xs hover:bg-muted/30 rounded p-1">
-														<Button size="xs" variant="outline" onclick={() => { addPassthroughDevice(vm.id, dev.address); editPtVm = null; }}>Add</Button>
+														<Button size="xs" variant="outline" onclick={() => { addPassthroughDevice(vm.id, dev.address); editPtVm = null; }}>{i18n.t('vms.add')}</Button>
 														<span class="font-mono">{dev.address}</span>
 														<span class="text-muted-foreground truncate">{dev.description}</span>
 													</div>
 												{/each}
 											</div>
-											<Button size="xs" variant="ghost" class="mt-1" onclick={() => editPtVm = null}>Cancel</Button>
+											<Button size="xs" variant="ghost" class="mt-1" onclick={() => editPtVm = null}>{i18n.t('common.cancel')}</Button>
 										{:else}
-											<Button size="xs" variant="outline" class="mt-2" onclick={() => editPtVm = vm.id}>+ Add Device</Button>
+											<Button size="xs" variant="outline" class="mt-2" onclick={() => editPtVm = vm.id}>{i18n.t('vms.addDevice')}</Button>
 										{/if}
 									{/if}
 								</div>
 
 								<div class="mt-4">
-									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">USB Passthrough</h4>
+									<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('vms.usbPassthrough')}</h4>
 									{#if !vm.usb_devices || vm.usb_devices.length === 0}
-										<p class="text-xs text-muted-foreground">No devices assigned</p>
+										<p class="text-xs text-muted-foreground">{i18n.t('vms.noDevicesAssigned')}</p>
 									{:else}
 										<div class="space-y-1">
 											{#each vm.usb_devices as dev}
@@ -1998,7 +2026,7 @@
 														<span class="text-xs text-muted-foreground truncate">{dev.label}</span>
 													{/if}
 													{#if !vm.running}
-														<Button variant="destructive" size="xs" onclick={() => removeUsbDevice(vm.id, dev.vendor_id, dev.product_id)}>Remove</Button>
+														<Button variant="destructive" size="xs" onclick={() => removeUsbDevice(vm.id, dev.vendor_id, dev.product_id)}>{i18n.t('common.remove')}</Button>
 													{/if}
 												</div>
 											{/each}
@@ -2012,15 +2040,15 @@
 												<div class="mt-2 max-h-32 overflow-y-auto rounded border p-2 space-y-1">
 													{#each availableUsb as dev}
 														<div class="flex items-center gap-2 text-xs hover:bg-muted/30 rounded p-1">
-															<Button size="xs" variant="outline" onclick={() => { addUsbDevice(vm.id, dev.vendor_id, dev.product_id); editUsbVm = null; }}>Add</Button>
+															<Button size="xs" variant="outline" onclick={() => { addUsbDevice(vm.id, dev.vendor_id, dev.product_id); editUsbVm = null; }}>{i18n.t('vms.add')}</Button>
 															<span class="font-mono">{dev.vendor_id}:{dev.product_id}</span>
 															<span class="text-muted-foreground truncate">{dev.description}</span>
 														</div>
 													{/each}
 												</div>
-												<Button size="xs" variant="ghost" class="mt-1" onclick={() => editUsbVm = null}>Cancel</Button>
+												<Button size="xs" variant="ghost" class="mt-1" onclick={() => editUsbVm = null}>{i18n.t('common.cancel')}</Button>
 											{:else}
-												<Button size="xs" variant="outline" class="mt-2" onclick={() => editUsbVm = vm.id}>+ Add Device</Button>
+												<Button size="xs" variant="outline" class="mt-2" onclick={() => editUsbVm = vm.id}>{i18n.t('vms.addDevice')}</Button>
 											{/if}
 										{/if}
 									{/if}
@@ -2031,14 +2059,14 @@
 								<!-- Inline snapshot form -->
 								{#if snapshotVm === vm.id}
 									<div class="mt-3 rounded border p-3 max-w-sm">
-										<Label class="text-xs">Snapshot Name</Label>
+										<Label class="text-xs">{i18n.t('vms.snapshotName')}</Label>
 										<div class="flex gap-2 mt-1">
 											<Input bind:value={snapshotName} placeholder="before-upgrade" class="h-8 text-xs" />
-											<Button size="xs" onclick={snapshotVmAction} disabled={!snapshotName}>Create</Button>
-											<Button size="xs" variant="ghost" onclick={() => snapshotVm = null}>Cancel</Button>
+											<Button size="xs" onclick={snapshotVmAction} disabled={!snapshotName}>{i18n.t('common.create')}</Button>
+											<Button size="xs" variant="ghost" onclick={() => snapshotVm = null}>{i18n.t('common.cancel')}</Button>
 										</div>
 										<span class="mt-1 block text-xs text-muted-foreground">
-											{vm.running ? 'Snapshot will attempt to freeze guest filesystems first.' : 'VM is stopped — snapshot will be crash-consistent.'}
+											{i18n.t(vm.running ? 'vms.snapshotRunningHint' : 'vms.snapshotStoppedHint')}
 										</span>
 									</div>
 								{/if}
@@ -2046,14 +2074,14 @@
 								<!-- Inline clone form -->
 								{#if cloneVm === vm.id}
 									<div class="mt-3 rounded border p-3 max-w-sm">
-										<Label class="text-xs">Clone Name</Label>
+										<Label class="text-xs">{i18n.t('vms.cloneName')}</Label>
 										<div class="flex gap-2 mt-1">
 											<Input bind:value={cloneName} placeholder="my-vm-copy" class="h-8 text-xs" />
-											<Button size="xs" onclick={cloneVmAction} disabled={!cloneName}>Clone</Button>
-											<Button size="xs" variant="ghost" onclick={() => cloneVm = null}>Cancel</Button>
+											<Button size="xs" onclick={cloneVmAction} disabled={!cloneName}>{i18n.t('vms.clone')}</Button>
+											<Button size="xs" variant="ghost" onclick={() => cloneVm = null}>{i18n.t('common.cancel')}</Button>
 										</div>
 										<span class="mt-1 block text-xs text-muted-foreground">
-											Creates a new VM with COW-cloned disk subvolumes. Passthrough devices are not copied.
+											{i18n.t('vms.cloneHint')}
 										</span>
 									</div>
 								{/if}
@@ -2071,15 +2099,15 @@
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
 		<div class="flex flex-col w-[90vw] max-w-3xl max-h-[85vh] rounded-lg border border-border bg-card shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold">Import disk image</span>
+				<span class="text-sm font-semibold">{i18n.t('vms.importTitle')}</span>
 				<Button variant="ghost" size="xs" onclick={closeImportModal} disabled={importBusy}>
-					Close
+					{i18n.t('common.close')}
 				</Button>
 			</div>
 			<div class="flex-1 overflow-auto px-4 py-3 space-y-3">
 				<div>
 					<div class="flex items-center justify-between">
-						<Label class="text-xs">Source image</Label>
+						<Label class="text-xs">{i18n.t('vms.sourceImage')}</Label>
 						{#if !noImagesSubvolume}
 							<Button
 								size="xs"
@@ -2087,7 +2115,7 @@
 								disabled={uploading || importBusy}
 								onclick={() => document.getElementById('import-modal-file-upload')?.click()}
 							>
-								{uploading ? 'Uploading…' : 'Upload new…'}
+								{uploading ? i18n.t('vms.uploading') : i18n.t('vms.uploadNew')}
 							</Button>
 							<input
 								id="import-modal-file-upload"
@@ -2100,22 +2128,22 @@
 						{/if}
 					</div>
 					<p class="mt-1 text-xs text-muted-foreground">
-						Accepts {IMPORT_FORMATS_HINT}. ISO images boot directly — no import needed.
+						{i18n.t('vms.importAccepts', { formats: IMPORT_FORMATS_HINT })}
 					</p>
 					{#if noImagesSubvolume && filesystems.length > 0}
 						<div class="mt-1 rounded border border-dashed border-muted-foreground/30 p-3 text-xs text-muted-foreground">
-							<p class="mb-2">No image storage found. Create a <span class="font-mono">vms/images</span> subvolume to upload to:</p>
+							<p class="mb-2">{i18n.t('vms.noImageStorageUpload', { path: 'vms/images' })}</p>
 							<div class="flex gap-2 items-center">
 								{#each filesystems as fs}
 									<Button size="xs" variant="outline" onclick={() => createImagesSubvolume(fs.name)}>
-										Create on {fs.name}
+										{i18n.t('vms.createOn', { name: fs.name })}
 									</Button>
 								{/each}
 							</div>
 						</div>
 					{:else if importableImages.length === 0}
 						<p class="mt-1 text-xs text-muted-foreground">
-							No disk images uploaded yet — use "Upload new…" above to add one.
+							{i18n.t('vms.noDiskImagesYet')}
 						</p>
 					{:else}
 						<select
@@ -2123,7 +2151,7 @@
 							disabled={importBusy}
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
 						>
-							<option value="">Select an image…</option>
+							<option value="">{i18n.t('vms.selectImagePlaceholder')}</option>
 							{#each importableImages as img}
 								<option value={`${img.filesystem}/${img.name}`}>
 									{img.name} ({img.filesystem}, {formatSize(img.size_bytes)})
@@ -2140,21 +2168,25 @@
 						</div>
 					{/if}
 					{#if importInfoLoading}
-						<p class="mt-1 text-xs text-muted-foreground">Reading image metadata…</p>
+						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.readingMetadata')}</p>
 					{:else if importInfoError}
 						<p class="mt-1 text-xs text-destructive">{importInfoError}</p>
 					{:else if importInfo}
 						{#if importInfo.compression}
 							<p class="mt-1 text-xs text-muted-foreground">
-								Format <span class="font-mono">{importInfo.format}</span> compressed with
-								<span class="font-mono">{importInfo.compression}</span>
-								(on-disk {formatSize(importInfo.actual_size)}). Virtual size is reported after decompression.
+								{i18n.t('vms.imageInfoCompressed', {
+									format: importInfo.format,
+									compression: importInfo.compression ?? '',
+									disk: formatSize(importInfo.actual_size),
+								})}
 							</p>
 						{:else}
 							<p class="mt-1 text-xs text-muted-foreground">
-								Format <span class="font-mono">{importInfo.format}</span>, virtual size
-								<span class="font-mono">{formatSize(importInfo.virtual_size)}</span>
-								(on-disk {formatSize(importInfo.actual_size)})
+								{i18n.t('vms.imageInfo', {
+									format: importInfo.format,
+									size: formatSize(importInfo.virtual_size),
+									disk: formatSize(importInfo.actual_size),
+								})}
 							</p>
 						{/if}
 					{/if}
@@ -2162,26 +2194,26 @@
 
 				<div>
 					<div class="flex items-center justify-between">
-						<Label class="text-xs">Target block subvolume</Label>
+						<Label class="text-xs">{i18n.t('vms.targetBlockSubvolume')}</Label>
 						<div class="flex rounded-md overflow-hidden border border-input text-xs">
 							<button
 								type="button"
 								class="px-2 py-0.5 transition-colors {importTargetMode === 'existing' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (importTargetMode = 'existing')}
 								disabled={importBusy || importCreating}
-							>Existing</button>
+							>{i18n.t('vms.modeExisting')}</button>
 							<button
 								type="button"
 								class="px-2 py-0.5 transition-colors {importTargetMode === 'create' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (importTargetMode = 'create')}
 								disabled={importBusy || importCreating}
-							>Create new</button>
+							>{i18n.t('vms.modeCreate')}</button>
 						</div>
 					</div>
 					{#if importTargetMode === 'existing'}
 						{#if blockSubvolumes.length === 0}
 							<p class="mt-1 text-xs text-muted-foreground">
-								No block subvolumes available — switch to "Create new" or make one on the Subvolumes page.
+								{i18n.t('vms.noBlockSubvolumes')}
 							</p>
 						{:else}
 							<select
@@ -2189,24 +2221,24 @@
 								disabled={importBusy}
 								class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
 							>
-								<option value="">Select a target…</option>
+								<option value="">{i18n.t('vms.selectTargetPlaceholder')}</option>
 								{#each blockSubvolumes as sv}
 									{@const tooSmall = !!importInfo && !!sv.volsize_bytes && sv.volsize_bytes < importInfo.virtual_size}
 									<option value={`${sv.filesystem}/${sv.name}`} disabled={tooSmall}>
 										{sv.filesystem}/{sv.name}
 										({sv.volsize_bytes ? formatSize(sv.volsize_bytes) : '—'}, {sv.block_device})
-										{tooSmall ? '— too small' : ''}
+										{tooSmall ? i18n.t('vms.tooSmall') : ''}
 									</option>
 								{/each}
 							</select>
 							<p class="mt-1 text-xs text-muted-foreground">
-								The whole subvolume is overwritten — any prior contents are destroyed.
+								{i18n.t('vms.overwriteWarning')}
 							</p>
 						{/if}
 					{:else}
 						<div class="grid grid-cols-3 gap-2 mt-1">
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">Filesystem</Label>
+								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.filesystem')}</Label>
 								<select
 									bind:value={importNewSvFs}
 									disabled={importBusy || importCreating}
@@ -2218,7 +2250,7 @@
 								</select>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">Name</Label>
+								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.name')}</Label>
 								<Input
 									bind:value={importNewSvName}
 									disabled={importBusy || importCreating}
@@ -2227,7 +2259,7 @@
 								/>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">Size (GiB)</Label>
+								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.sizeGib')}</Label>
 								<Input
 									type="number"
 									min={1}
@@ -2243,11 +2275,11 @@
 						</div>
 						<p class="mt-1 text-xs text-muted-foreground">
 							{#if importInfo && importInfo.virtual_size > 0}
-								Pre-filled to {Math.ceil(importInfo.virtual_size / (1024 * 1024 * 1024))} GiB (image virtual size). Bump it if you want headroom for guest growth.
+								{i18n.t('vms.sizePrefilled', { size: Math.ceil(importInfo.virtual_size / (1024 * 1024 * 1024)) })}
 							{:else if importInfo && importInfo.compression}
-								Compressed source — virtual size unknown until decompression. Set the size to match what the image expects (HAOS is 32 GiB, OPNsense is 8 GiB).
+								{i18n.t('vms.sizeCompressed')}
 							{:else}
-								Pick an image above to auto-fill the minimum size.
+								{i18n.t('vms.pickImageForSize')}
 							{/if}
 						</p>
 					{/if}
@@ -2264,7 +2296,7 @@
 								<div class="h-3 w-3 rounded-full bg-green-500"></div>
 							{/if}
 							<span class="text-xs font-medium">
-								{importDone ? 'Import complete' : importError ? 'Import failed' : 'Importing…'}
+								{i18n.t(importDone ? 'vms.importComplete' : importError ? 'vms.importFailed' : 'vms.importing')}
 							</span>
 							{#if importProgress !== null}
 								<span class="text-xs text-muted-foreground ml-auto font-mono">{importProgress.toFixed(1)}%</span>
@@ -2286,7 +2318,7 @@
 			</div>
 			<div class="flex items-center justify-end gap-2 px-4 py-2 border-t border-border">
 				{#if !importBusy && !importDone}
-					<Button variant="ghost" size="sm" onclick={closeImportModal} disabled={importCreating}>Cancel</Button>
+					<Button variant="ghost" size="sm" onclick={closeImportModal} disabled={importCreating}>{i18n.t('common.cancel')}</Button>
 					{@const targetReady = importTargetMode === 'existing'
 						? !!importTargetKey
 						: !!importNewSvFs && !!importNewSvName && importNewSvSize > 0}
@@ -2295,10 +2327,10 @@
 						onclick={startImport}
 						disabled={!importImageKey || !targetReady || !importInfo || importInfoLoading || importCreating}
 					>
-						{importCreating ? 'Creating subvolume…' : importTargetMode === 'create' ? 'Create & import' : 'Start import'}
+						{i18n.t(importCreating ? 'vms.creatingSubvolume' : importTargetMode === 'create' ? 'vms.createAndImport' : 'vms.startImport')}
 					</Button>
 				{:else if importDone}
-					<Button size="sm" onclick={closeImportModal}>Done</Button>
+					<Button size="sm" onclick={closeImportModal}>{i18n.t('vms.done')}</Button>
 				{/if}
 			</div>
 		</div>
@@ -2316,21 +2348,21 @@
 						<button
 							class="px-2 py-0.5 text-xs transition-colors {consoleMode === 'vnc' ? 'bg-white/20 text-white' : 'text-white/50 hover:text-white/80'}"
 							onclick={() => switchConsoleMode('vnc')}
-						>Display</button>
+						>{i18n.t('vms.display')}</button>
 						<button
 							class="px-2 py-0.5 text-xs transition-colors {consoleMode === 'serial' ? 'bg-white/20 text-white' : 'text-white/50 hover:text-white/80'}"
 							onclick={() => switchConsoleMode('serial')}
-						>Serial</button>
+						>{i18n.t('vms.serial')}</button>
 					</div>
 				</div>
 				<Button variant="ghost" size="xs" onclick={closeConsole} class="text-white hover:text-white/80">
-					Close
+					{i18n.t('common.close')}
 				</Button>
 			</div>
 			{#if consoleMode === 'serial'}
 				<div class="flex-1 p-2 overflow-hidden relative" bind:this={consoleEl}>
 					<div class="absolute bottom-3 right-4 text-xs text-white/30 pointer-events-none">
-						Guest OS must enable serial console (e.g. console=ttyS0,115200)
+						{i18n.t('vms.serialHint')}
 					</div>
 				</div>
 			{:else}

@@ -9,6 +9,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Input } from '$lib/components/ui/input';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let protocols: ProtocolStatus[] = $state([]);
 	let dockerStatus: AppsStatus | null = $state(null);
@@ -67,7 +68,7 @@
 				iscsi_default_cmdsn_depth: parseInt(tIscsiCmdsnDepth) || undefined,
 				iscsi_login_timeout: parseInt(tIscsiLoginTimeout) || undefined,
 			}),
-			'Settings applied'
+			i18n.t('services.settingsApplied')
 		);
 		savingTuning = false;
 		tuning = null; // force reload
@@ -109,13 +110,13 @@
 				for (let attempt = 0; attempt < 60; attempt++) {
 					const status = await client.call<{ state: 'idle' | 'applying' | 'applied' | 'failed'; error: string | null }>('system.nut.apply_status');
 					if (status.state === 'applied') return;
-					if (status.state === 'failed') throw new Error(`UPS configuration saved, but NUT restart failed: ${status.error ?? 'unknown error'}`);
-					if (status.state === 'idle') throw new Error('UPS configuration saved, but apply status was lost');
+					if (status.state === 'failed') throw new Error(i18n.t('services.upsRestartFailed', { error: status.error ?? i18n.t('services.unknownError') }));
+					if (status.state === 'idle') throw new Error(i18n.t('services.upsApplyLost'));
 					await new Promise(resolve => setTimeout(resolve, 2000));
 				}
-				throw new Error('UPS configuration saved, but NUT restart is still in progress');
+				throw new Error(i18n.t('services.upsRestartPending'));
 			},
-			'UPS configuration applied'
+			i18n.t('services.upsApplied')
 		);
 		savingNut = false;
 		nutConfig = null;
@@ -150,14 +151,14 @@
 
 	const watchdogValidationError = $derived.by((): string | null => {
 		const loads = [watchdogLoad1, watchdogLoad5, watchdogLoad15].map(parseNonNegativeInteger);
-		if (loads.some(value => value === null)) return 'Load thresholds must be whole numbers.';
+		if (loads.some(value => value === null)) return i18n.t('services.wdLoadWhole');
 		const enabledLoads = loads.filter(value => value !== 0);
 		if (enabledLoads.length !== 0 && enabledLoads.length !== 3) {
-			return 'Set all three load thresholds, or set all three to 0.';
+			return i18n.t('services.wdLoadAll');
 		}
-		if (enabledLoads.some(value => value! < 2)) return 'Enabled load thresholds must be at least 2.';
+		if (enabledLoads.some(value => value! < 2)) return i18n.t('services.wdLoadMin');
 		if (parseNonNegativeInteger(watchdogMinMemory) === null) {
-			return 'Minimum free memory must be a whole number.';
+			return i18n.t('services.wdMemoryWhole');
 		}
 		return null;
 	});
@@ -174,7 +175,7 @@
 				min_memory_mib: parseNonNegativeInteger(watchdogMinMemory),
 				ping_hosts: pingHosts,
 			}),
-			'Watchdog configuration saved'
+			i18n.t('services.watchdogSaved')
 		);
 		if (saved) setWatchdogForm(saved);
 		savingWatchdog = false;
@@ -198,7 +199,7 @@
 
 	async function addSshKey() {
 		if (!sshNewKey.trim()) return;
-		await withToast(() => client.call('system.ssh.add_key', { key: sshNewKey.trim() }), 'SSH key added');
+		await withToast(() => client.call('system.ssh.add_key', { key: sshNewKey.trim() }), i18n.t('services.sshKeyAdded'));
 		sshNewKey = '';
 		sshLoaded = false;
 		await loadSsh();
@@ -210,10 +211,10 @@
 		// path back into the box). Confirm before yanking it.
 		const fingerprint = key.split(/\s+/).slice(0, 2).join(' ');
 		if (!await confirm(
-			'Remove this SSH key?',
-			`The key (${fingerprint}…) will no longer be able to log in. If this is the key you used to SSH into this box, you'll lose your shell access.`,
+			i18n.t('services.sshRemoveTitle'),
+			i18n.t('services.sshRemoveBody', { fingerprint }),
 		)) return;
-		await withToast(() => client.call('system.ssh.remove_key', { key }), 'SSH key removed');
+		await withToast(() => client.call('system.ssh.remove_key', { key }), i18n.t('services.sshKeyRemoved'));
 		sshLoaded = false;
 		await loadSsh();
 	}
@@ -222,7 +223,7 @@
 		const newVal = !sshPasswordAuth;
 		await withToast(
 			() => client.call('system.ssh.set_password_auth', { enabled: newVal }),
-			newVal ? 'Password auth enabled' : 'Password auth disabled'
+			newVal ? i18n.t('services.sshPwEnabled') : i18n.t('services.sshPwDisabled')
 		);
 		sshLoaded = false;
 		await loadSsh();
@@ -244,11 +245,11 @@
 	}
 
 	async function saveBaseIqn() {
-		await withToast(() => client.call('service.base_names.update', { iqn_prefix: baseIqn }), 'Base IQN updated');
+		await withToast(() => client.call('service.base_names.update', { iqn_prefix: baseIqn }), i18n.t('services.baseIqnUpdated'));
 	}
 
 	async function saveBaseNqn() {
-		await withToast(() => client.call('service.base_names.update', { nqn_prefix: baseNqn }), 'Base NQN updated');
+		await withToast(() => client.call('service.base_names.update', { nqn_prefix: baseNqn }), i18n.t('services.baseNqnUpdated'));
 	}
 
 	function toggleConfig(name: string) {
@@ -297,7 +298,7 @@
 		try {
 			caCertPem = await client.call<string>('system.tls.local_ca_root');
 		} catch (e) {
-			error(`Load CA cert: ${e}`);
+			error(i18n.t('services.caCertError', { error: String(e) }));
 		}
 		caCertLoading = false;
 	}
@@ -340,7 +341,7 @@
 	async function saveRestConfig() {
 		const saved = await withToast(
 			() => client.call('service.rest_server.configure', { path: restServerPath }),
-			'Backup Server path updated'
+			i18n.t('services.restPathUpdated')
 		);
 		if (saved === undefined) return;
 		showRestConfig = false;
@@ -359,15 +360,15 @@
 
 	async function rotateRestCredentials() {
 		if (!await confirm(
-			'Rotate Backup Server credentials?',
-			'A fresh random password is generated and the rest-server is restarted. EVERY source-side backup profile that points at this Backup Server must be updated with the new URL before its next run — otherwise the run will fail with HTTP 401.',
+			i18n.t('services.rotateTitle'),
+			i18n.t('services.rotateBody'),
 		)) return;
 		const fresh = await withToast(
 			() => client.call<{ username: string; password: string }>(
 				'service.rest_server.rotate_credentials',
 				{},
 			),
-			'Credentials rotated — update source-side profile URLs',
+			i18n.t('services.rotateDone'),
 		);
 		if (fresh) {
 			restCredentials = fresh;
@@ -385,13 +386,13 @@
 	let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 	async function copyToClipboard(s: string, key: string) {
 		if (!navigator.clipboard?.writeText) {
-			error('Clipboard not available — select the value and copy manually');
+			error(i18n.t('services.clipboardUnavailable'));
 			return;
 		}
 		try {
 			await navigator.clipboard.writeText(s);
 		} catch {
-			error('Copy failed — select the value and copy manually');
+			error(i18n.t('services.copyFailed'));
 			return;
 		}
 		copiedKey = key;
@@ -457,7 +458,7 @@
 		dockerEnabling = true;
 		await withToast(
 			() => client.call('apps.enable', { filesystem: selectedFs || undefined }),
-			'Docker enabled — starting runtime'
+			i18n.t('services.dockerEnabled')
 		);
 		dockerEnabling = false;
 		// Poll until running.
@@ -470,14 +471,14 @@
 	}
 
 	async function disableDocker() {
-		await withToast(() => client.call('apps.disable'), 'Docker disabled');
+		await withToast(() => client.call('apps.disable'), i18n.t('services.dockerDisabled'));
 		await refresh();
 	}
 
 	async function toggle(proto: ProtocolStatus) {
 		if (proto.name === 'watchdog' && !proto.enabled && !await confirm(
-			'Enable watchdog?',
-			'Low-memory failures can reboot immediately; persistent load or ping failures can also reboot this appliance. Every ping target must remain reachable.',
+			i18n.t('services.watchdogConfirmTitle'),
+			i18n.t('services.watchdogConfirmBody'),
 		)) return;
 		const enabling = !proto.enabled;
 		const action = enabling ? 'enable' : 'disable';
@@ -485,11 +486,11 @@
 		const activity: ServiceActivity = {
 			id: activityId,
 			service: proto.display_name,
-			action: enabling ? 'Enabling' : 'Disabling',
+			action: enabling ? i18n.t('services.enabling') : i18n.t('services.disabling'),
 			status: 'pending',
 			detail: proto.name === 'nut' && enabling
-				? 'Applying firewall rules, probing the UPS over USB, and starting NUT services. This can take up to two minutes.'
-				: 'Waiting for the service manager to finish.',
+				? i18n.t('services.nutApplyDetail')
+				: i18n.t('services.waitingForManager'),
 			time: new Date().toLocaleTimeString(),
 		};
 		serviceActivity = [activity, ...serviceActivity].slice(0, 8);
@@ -500,15 +501,20 @@
 				{ name: proto.name },
 				proto.name === 'nut' ? 120_000 : 10_000,
 			),
-			`${proto.display_name} ${proto.enabled ? 'disabled' : 'enabled'}`
+			proto.enabled
+				? i18n.t('services.toggledOff', { service: proto.display_name })
+				: i18n.t('services.toggledOn', { service: proto.display_name })
 		);
 		busyProtocols = busyProtocols.filter((name) => name !== proto.name);
 		serviceActivity = serviceActivity.map((entry) => entry.id === activityId ? {
 			...entry,
 			status: result ? 'success' : 'error',
 			detail: result
-				? `${result.enabled ? 'Enabled' : 'Disabled'} and ${result.running ? 'running' : 'stopped'}.`
-				: 'The request failed. Refreshing the current service state.',
+				? i18n.t('services.resultSentence', {
+						state: result.enabled ? i18n.t('services.enabledState') : i18n.t('services.disabledState'),
+						run: result.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')
+					})
+				: i18n.t('services.requestFailed'),
 			time: new Date().toLocaleTimeString(),
 		} : entry);
 		await refresh();
@@ -528,12 +534,12 @@
 					<td class="p-3"><strong>{proto.display_name}</strong></td>
 					<td class="p-3">
 						<Badge variant={proto.enabled ? 'default' : 'secondary'}>
-							{proto.enabled ? 'Enabled' : 'Disabled'}
+							{proto.enabled ? i18n.t('services.enabledState') : i18n.t('services.disabledState')}
 						</Badge>
 					</td>
 					<td class="p-3">
 						<span class="inline-block h-2 w-2 rounded-full {proto.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
-						<span class="ml-1 text-xs text-muted-foreground">{proto.running ? 'Running' : 'Stopped'}</span>
+						<span class="ml-1 text-xs text-muted-foreground">{proto.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 					</td>
 					<td class="p-3">
 						<div class="flex gap-1.5">
@@ -543,13 +549,13 @@
 								class="min-w-[65px] justify-center"
 								onclick={() => toggle(proto)}
 								disabled={!canToggle(proto) || busyProtocols.includes(proto.name)}
-								title={canToggle(proto) ? `${proto.enabled ? 'Disable' : 'Enable'} ${proto.display_name}` : proto.system_service ? 'Administrator access is required to manage this system service' : 'Unscoped operator access is required to manage this protocol'}
+								title={canToggle(proto) ? i18n.t('services.toggleTitle', { action: proto.enabled ? i18n.t('services.disable') : i18n.t('services.enable'), service: proto.display_name }) : proto.system_service ? i18n.t('services.titleAdmin') : i18n.t('services.titleUnscoped')}
 							>
-								{busyProtocols.includes(proto.name) ? (proto.enabled ? 'Disabling...' : 'Enabling...') : (proto.enabled ? 'Disable' : 'Enable')}
+								{busyProtocols.includes(proto.name) ? (proto.enabled ? i18n.t('services.disablingProgress') : i18n.t('services.enablingProgress')) : (proto.enabled ? i18n.t('services.disable') : i18n.t('services.enable'))}
 							</Button>
 							{#if ['nfs', 'smb', 'iscsi', 'nvmeof', 'nut', 'watchdog', 'ssh', 'rest-server'].includes(proto.name)}
 								<Button variant="secondary" size="xs" onclick={() => toggleConfig(proto.name)}>
-									{configOpen === proto.name ? 'Close' : 'Configure'}
+									{configOpen === proto.name ? i18n.t('common.close') : i18n.t('services.configure')}
 								</Button>
 							{/if}
 						</div>
@@ -561,220 +567,220 @@
 							{#if proto.name === 'nfs' && tuning}
 								<div class="grid grid-cols-1 gap-3 sm:grid-cols-3 max-w-xl">
 									<div>
-										<label for="s-nfs-threads" class="mb-1 block text-xs text-muted-foreground">Threads</label>
+										<label for="s-nfs-threads" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsThreads')}</label>
 										<input id="s-nfs-threads" type="number" min="1" bind:value={tNfsThreads} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Kernel nfsd threads (default: 8).</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nfsThreadsHelp')}</p>
 									</div>
 									<div>
-										<label for="s-nfs-lease" class="mb-1 block text-xs text-muted-foreground">Lease time (s)</label>
+										<label for="s-nfs-lease" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsLeaseTime')}</label>
 										<input id="s-nfs-lease" type="number" min="1" bind:value={tNfsLeaseTime} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div>
-										<label for="s-nfs-grace" class="mb-1 block text-xs text-muted-foreground">Grace time (s)</label>
+										<label for="s-nfs-grace" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsGraceTime')}</label>
 										<input id="s-nfs-grace" type="number" min="1" bind:value={tNfsGraceTime} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 								</div>
-								<Button size="sm" class="mt-3" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? 'Applying...' : 'Apply'}</Button>
+								<Button size="sm" class="mt-3" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? i18n.t('services.applying') : i18n.t('common.apply')}</Button>
 							{:else if proto.name === 'smb' && tuning}
 								<div class="grid grid-cols-1 gap-3 sm:grid-cols-3 max-w-xl">
 									<div>
-										<label for="s-smb-max" class="mb-1 block text-xs text-muted-foreground">Max connections</label>
+										<label for="s-smb-max" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbMaxConnections')}</label>
 										<input id="s-smb-max" type="number" min="0" bind:value={tSmbMaxConnections} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">0 = unlimited.</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.smbUnlimited')}</p>
 									</div>
 									<div>
-										<label for="s-smb-dead" class="mb-1 block text-xs text-muted-foreground">Dead time (min)</label>
+										<label for="s-smb-dead" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbDeadTime')}</label>
 										<input id="s-smb-dead" type="number" min="0" bind:value={tSmbDeadtime} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div class="sm:col-span-3">
-										<label for="s-smb-sock" class="mb-1 block text-xs text-muted-foreground">Socket options</label>
+										<label for="s-smb-sock" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbSocketOptions')}</label>
 										<input id="s-smb-sock" type="text" bind:value={tSmbSocketOptions} placeholder="SO_RCVBUF=131072 SO_SNDBUF=131072" class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
 									</div>
 								</div>
-								<Button size="sm" class="mt-3" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? 'Applying...' : 'Apply'}</Button>
+								<Button size="sm" class="mt-3" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? i18n.t('services.applying') : i18n.t('common.apply')}</Button>
 							{:else if proto.name === 'iscsi' && tuning}
 								<div class="grid grid-cols-1 gap-3 sm:grid-cols-3 max-w-xl">
 									<div>
-										<label for="s-iscsi-cmd" class="mb-1 block text-xs text-muted-foreground">Command queue depth</label>
+										<label for="s-iscsi-cmd" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.iscsiQueueDepth')}</label>
 										<input id="s-iscsi-cmd" type="number" min="1" bind:value={tIscsiCmdsnDepth} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div>
-										<label for="s-iscsi-timeout" class="mb-1 block text-xs text-muted-foreground">Login timeout (s)</label>
+										<label for="s-iscsi-timeout" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.iscsiLoginTimeout')}</label>
 										<input id="s-iscsi-timeout" type="number" min="1" bind:value={tIscsiLoginTimeout} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div class="sm:col-span-3">
-										<label for="s-base-iqn" class="mb-1 block text-xs text-muted-foreground">Base IQN</label>
+										<label for="s-base-iqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseIqn')}</label>
 										<input id="s-base-iqn" type="text" bind:value={baseIqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Prefix for new iSCSI targets (e.g. iqn.2137-04.storage.nasty). Existing target IQNs stay unchanged.</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseIqnHelp')}</p>
 									</div>
 								</div>
 								<div class="mt-3 flex gap-2">
-									<Button size="sm" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? 'Applying...' : 'Apply Tuning'}</Button>
-									<Button size="sm" variant="secondary" onclick={saveBaseIqn}>Save IQN</Button>
+									<Button size="sm" onclick={saveTuning} disabled={savingTuning}>{savingTuning ? i18n.t('services.applying') : i18n.t('services.applyTuning')}</Button>
+									<Button size="sm" variant="secondary" onclick={saveBaseIqn}>{i18n.t('services.saveIqn')}</Button>
 								</div>
 							{:else if proto.name === 'nvmeof'}
 								<div class="max-w-xl">
-									<label for="s-base-nqn" class="mb-1 block text-xs text-muted-foreground">Base NQN</label>
+									<label for="s-base-nqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseNqn')}</label>
 									<input id="s-base-nqn" type="text" bind:value={baseNqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">Prefix for new NVMe-oF subsystems (e.g. nqn.2137-04.storage.nasty). Existing NQNs stay unchanged.</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseNqnHelp')}</p>
 								</div>
-								<Button size="sm" class="mt-3" onclick={saveBaseNqn}>Save</Button>
+								<Button size="sm" class="mt-3" onclick={saveBaseNqn}>{i18n.t('common.save')}</Button>
 							{:else if proto.name === 'nut'}
 								{#if upsStatus?.available}
 									<div class="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 max-w-xl text-xs">
-										<div><span class="text-muted-foreground">Status</span><br/><strong>{upsStatus.status}</strong></div>
-										{#if upsStatus.battery_charge != null}<div><span class="text-muted-foreground">Battery</span><br/><strong>{upsStatus.battery_charge.toFixed(0)}%</strong></div>{/if}
-										{#if upsStatus.input_voltage != null}<div><span class="text-muted-foreground">Input</span><br/><strong>{upsStatus.input_voltage.toFixed(1)}V</strong></div>{/if}
-										{#if upsStatus.ups_model}<div><span class="text-muted-foreground">Model</span><br/><strong>{upsStatus.ups_model}</strong></div>{/if}
+										<div><span class="text-muted-foreground">{i18n.t('services.upsStatus')}</span><br/><strong>{upsStatus.status}</strong></div>
+										{#if upsStatus.battery_charge != null}<div><span class="text-muted-foreground">{i18n.t('ups.battery')}</span><br/><strong>{upsStatus.battery_charge.toFixed(0)}%</strong></div>{/if}
+										{#if upsStatus.input_voltage != null}<div><span class="text-muted-foreground">{i18n.t('services.upsInput')}</span><br/><strong>{upsStatus.input_voltage.toFixed(1)}V</strong></div>{/if}
+										{#if upsStatus.ups_model}<div><span class="text-muted-foreground">{i18n.t('ups.model')}</span><br/><strong>{upsStatus.ups_model}</strong></div>{/if}
 									</div>
 								{/if}
 								<div class="grid grid-cols-1 gap-3 sm:grid-cols-3 max-w-xl">
 									<div>
-										<label for="s-nut-driver" class="mb-1 block text-xs text-muted-foreground">Driver</label>
+										<label for="s-nut-driver" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nutDriver')}</label>
 										<select id="s-nut-driver" bind:value={nutDriver} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm">
-											<option value="usbhid-ups">usbhid-ups (USB HID)</option>
-											<option value="blazer_usb">blazer_usb (Megatec USB)</option>
-											<option value="nutdrv_qx">nutdrv_qx (Q* USB)</option>
-											<option value="snmp-ups">snmp-ups (SNMP)</option>
-											<option value="apcsmart">apcsmart (APC serial)</option>
+											<option value="usbhid-ups">{i18n.t('ups.driverUsbhid')}</option>
+											<option value="blazer_usb">{i18n.t('ups.driverBlazerShort')}</option>
+											<option value="nutdrv_qx">{i18n.t('ups.driverNutdrvQxShort')}</option>
+											<option value="snmp-ups">{i18n.t('ups.driverSnmp')}</option>
+											<option value="apcsmart">{i18n.t('ups.driverApcsmartShort')}</option>
 										</select>
 									</div>
 									<div>
-										<label for="s-nut-port" class="mb-1 block text-xs text-muted-foreground">Port</label>
+										<label for="s-nut-port" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 										<input id="s-nut-port" type="text" bind:value={nutPort} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">"auto" for USB.</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutPortHelp')}</p>
 									</div>
 									<div>
-										<label for="s-nut-name" class="mb-1 block text-xs text-muted-foreground">UPS Name</label>
+										<label for="s-nut-name" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
 										<input id="s-nut-name" type="text" bind:value={nutUpsName} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div>
-										<label for="s-nut-pct" class="mb-1 block text-xs text-muted-foreground">Shutdown at battery (%)</label>
+										<label for="s-nut-pct" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nutShutdownAtBattery')}</label>
 										<input id="s-nut-pct" type="number" min="0" max="100" bind:value={nutShutdownPercent} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 									</div>
 									<div>
-										<label for="s-nut-secs" class="mb-1 block text-xs text-muted-foreground">On-battery timeout (s)</label>
+										<label for="s-nut-secs" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeout')}</label>
 										<input id="s-nut-secs" type="number" min="0" bind:value={nutShutdownSeconds} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">0 = disabled.</p>
+										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutDisabledNote')}</p>
 									</div>
 								</div>
-								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? 'Applying...' : 'Save'}</Button>
+								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? i18n.t('services.applying') : i18n.t('common.save')}</Button>
 							{:else if proto.name === 'watchdog' && watchdogConfig}
 								<div class="max-w-2xl space-y-4">
 									<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-										These checks are reboot policies, not alerts. Low-memory failures can reboot immediately; load and ping failures are retried before reboot. The daemon also detects severe process and file-table failures. Hardware watchdog devices are not claimed automatically.
+										{i18n.t('services.watchdogIntro')}
 									</div>
 									<div>
-										<p class="mb-2 text-xs font-semibold text-muted-foreground">Maximum load average</p>
+										<p class="mb-2 text-xs font-semibold text-muted-foreground">{i18n.t('services.watchdogMaxLoad')}</p>
 										<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 											<div>
-												<label for="s-watchdog-load1" class="mb-1 block text-xs text-muted-foreground">1 minute</label>
+												<label for="s-watchdog-load1" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogOneMinute')}</label>
 												<input id="s-watchdog-load1" type="text" inputmode="numeric" bind:value={watchdogLoad1} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 											</div>
 											<div>
-												<label for="s-watchdog-load5" class="mb-1 block text-xs text-muted-foreground">5 minutes</label>
+												<label for="s-watchdog-load5" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogFiveMinutes')}</label>
 												<input id="s-watchdog-load5" type="text" inputmode="numeric" bind:value={watchdogLoad5} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 											</div>
 											<div>
-												<label for="s-watchdog-load15" class="mb-1 block text-xs text-muted-foreground">15 minutes</label>
+												<label for="s-watchdog-load15" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogFifteenMinutes')}</label>
 												<input id="s-watchdog-load15" type="text" inputmode="numeric" bind:value={watchdogLoad15} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 											</div>
 										</div>
-										<p class="mt-1 text-[0.65rem] text-muted-foreground">Set all three to 0 to disable load monitoring. Enabled thresholds must be at least 2.</p>
+										<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogLoadHelp')}</p>
 									</div>
 									<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 										<div>
-											<label for="s-watchdog-memory" class="mb-1 block text-xs text-muted-foreground">Minimum reclaimable memory (MiB)</label>
+											<label for="s-watchdog-memory" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogMinMemory')}</label>
 											<input id="s-watchdog-memory" type="text" inputmode="numeric" bind:value={watchdogMinMemory} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">0 disables the check. Falling below a non-zero value triggers an immediate reboot.</p>
+											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogMinMemoryHelp')}</p>
 										</div>
 										<div>
-											<label for="s-watchdog-ping" class="mb-1 block text-xs text-muted-foreground">IPv4 ping targets</label>
+											<label for="s-watchdog-ping" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogPingTargets')}</label>
 											<textarea id="s-watchdog-ping" rows="3" bind:value={watchdogPingHosts} placeholder="192.168.1.1" class="w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-sm"></textarea>
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">One numeric IPv4 address per line. Every target must respond.</p>
+											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
 										</div>
 									</div>
 									{#if watchdogValidationError}<p class="text-xs text-destructive">{watchdogValidationError}</p>{/if}
-									<Button size="sm" onclick={saveWatchdog} disabled={savingWatchdog || watchdogValidationError !== null}>{savingWatchdog ? 'Saving...' : 'Save'}</Button>
+									<Button size="sm" onclick={saveWatchdog} disabled={savingWatchdog || watchdogValidationError !== null}>{savingWatchdog ? i18n.t('services.saving') : i18n.t('common.save')}</Button>
 								</div>
 							{:else if proto.name === 'ssh' && sshLoaded}
 								<div class="max-w-xl space-y-3">
 									<label class="flex items-center gap-2 text-sm cursor-pointer">
 										<input type="checkbox" checked={sshPasswordAuth} onchange={toggleSshPasswordAuth} class="rounded border-input" />
-										<span>Allow password authentication</span>
+										<span>{i18n.t('services.sshAllowPassword')}</span>
 									</label>
 									{#if sshPasswordAuth}
-										<p class="text-xs text-amber-400">Password authentication is enabled. Add an SSH key and disable it for better security.</p>
+										<p class="text-xs text-amber-400">{i18n.t('services.sshPasswordWarning')}</p>
 									{/if}
 
 									<div>
-										<p class="mb-2 text-xs font-semibold text-muted-foreground">Authorized Keys ({sshKeys.length})</p>
+										<p class="mb-2 text-xs font-semibold text-muted-foreground">{i18n.t('services.sshAuthorizedKeys', { count: sshKeys.length })}</p>
 										{#if sshKeys.length > 0}
 											<div class="space-y-1 mb-3">
 												{#each sshKeys as key}
 													<div class="flex items-center gap-2 rounded bg-muted/30 px-2 py-1">
 														<code class="flex-1 text-[0.65rem] truncate">{key}</code>
-														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive hover:text-destructive/80 shrink-0">Remove</button>
+														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive hover:text-destructive/80 shrink-0">{i18n.t('common.remove')}</button>
 													</div>
 												{/each}
 											</div>
 										{:else}
-											<p class="mb-3 text-xs text-muted-foreground">No SSH keys configured.</p>
+											<p class="mb-3 text-xs text-muted-foreground">{i18n.t('services.sshNoKeys')}</p>
 										{/if}
 										<div class="flex gap-2">
 											<input type="text" bind:value={sshNewKey} placeholder="ssh-ed25519 AAAA... user@host"
 												class="flex-1 h-8 rounded-md border border-input bg-background px-2 text-xs font-mono" />
-											<Button size="xs" onclick={addSshKey} disabled={!sshNewKey.trim()}>Add Key</Button>
+											<Button size="xs" onclick={addSshKey} disabled={!sshNewKey.trim()}>{i18n.t('services.sshAddKey')}</Button>
 										</div>
 									</div>
 								</div>
 							{:else if proto.name === 'rest-server'}
 								<div class="space-y-4">
 									<div class="max-w-md">
-										<label for="rest-path" class="text-xs text-muted-foreground">Storage path</label>
+										<label for="rest-path" class="text-xs text-muted-foreground">{i18n.t('services.restStoragePath')}</label>
 										<div class="mt-1 flex items-stretch gap-2">
 											<input id="rest-path" type="text" bind:value={restServerPath} placeholder="/fs/first/backups"
 												class="flex-1 rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm" />
-											<Button size="sm" onclick={saveRestConfig}>Save</Button>
+											<Button size="sm" onclick={saveRestConfig}>{i18n.t('common.save')}</Button>
 										</div>
-										<p class="mt-1 text-xs text-muted-foreground">Subvolume created automatically if path is under /fs/.</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.restStoragePathHelp')}</p>
 									</div>
 
 									<div class="rounded-md border border-border p-3 max-w-md">
 										<div class="flex items-center justify-between gap-3">
 											<div>
-												<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Receiver credentials</p>
-												<p class="mt-1 text-xs text-muted-foreground">Required by source-side NASties pointing backups at this Backup Server. Paste into the backup profile URL: <code class="font-mono">https://&lt;user&gt;:&lt;password&gt;@&lt;host&gt;:8000/&lt;path&gt;</code></p>
+												<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('services.restCredentials')}</p>
+												<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.restCredentialsHelp')} <code class="font-mono">https://&lt;user&gt;:&lt;password&gt;@&lt;host&gt;:8000/&lt;path&gt;</code></p>
 											</div>
 											<div class="flex gap-2">
 												{#if restCredentials}
 													<Button size="xs" variant="secondary" onclick={() => { restPasswordRevealed = !restPasswordRevealed; }}>
-														{restPasswordRevealed ? 'Hide' : 'Show'}
+														{restPasswordRevealed ? i18n.t('services.hide') : i18n.t('services.show')}
 													</Button>
 												{:else}
 													<Button size="xs" variant="secondary" onclick={loadRestCredentials} disabled={restCredentialsLoading}>
-														{restCredentialsLoading ? 'Loading…' : 'Show'}
+														{restCredentialsLoading ? i18n.t('services.loading') : i18n.t('services.show')}
 													</Button>
 												{/if}
-												<Button size="xs" variant="destructive" onclick={rotateRestCredentials}>Rotate</Button>
+												<Button size="xs" variant="destructive" onclick={rotateRestCredentials}>{i18n.t('services.rotate')}</Button>
 											</div>
 										</div>
 										{#if restCredentials}
 											<div class="mt-3 space-y-2 text-xs">
 												<div class="flex items-center gap-2">
-													<span class="w-24 text-muted-foreground">Username</span>
+													<span class="w-24 text-muted-foreground">{i18n.t('services.username')}</span>
 													<code class="flex-1 rounded bg-muted/40 px-2 py-1 font-mono">{restCredentials.username}</code>
 													<Button size="xs" variant="ghost" onclick={() => copyToClipboard(restCredentials!.username, 'rest-username')}>
-														{copiedKey === 'rest-username' ? 'Copied!' : 'Copy'}
+														{copiedKey === 'rest-username' ? i18n.t('services.copied') : i18n.t('services.copy')}
 													</Button>
 												</div>
 												<div class="flex items-center gap-2">
-													<span class="w-24 text-muted-foreground">Password</span>
+													<span class="w-24 text-muted-foreground">{i18n.t('services.password')}</span>
 													<code class="flex-1 rounded bg-muted/40 px-2 py-1 font-mono">
 														{restPasswordRevealed ? restCredentials.password : '•'.repeat(restCredentials.password.length)}
 													</code>
 													<Button size="xs" variant="ghost" onclick={() => copyToClipboard(restCredentials!.password, 'rest-password')}>
-														{copiedKey === 'rest-password' ? 'Copied!' : 'Copy'}
+														{copiedKey === 'rest-password' ? i18n.t('services.copied') : i18n.t('services.copy')}
 													</Button>
 												</div>
 											</div>
@@ -786,12 +792,12 @@
 											onclick={() => { caCertExpanded = !caCertExpanded; if (caCertExpanded) loadCaCert(); }}
 											class="flex w-full items-start justify-between gap-3 text-left">
 											<div>
-												<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Trusted CA certificate</p>
+												<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('services.trustedCa')}</p>
 												<p class="mt-1 text-xs text-muted-foreground">
 													{#if acmeIsPublic}
-														Not required — this box's TLS leaf is publicly trusted via ACME. Expand only if a source box explicitly needs to pin this CA.
+														{i18n.t('services.trustedCaAcme')}
 													{:else}
-														Paste into the source-side backup profile's "Trusted CA certificate" field so its HTTPS connection to this Backup Server validates.
+														{i18n.t('services.trustedCaHelp')}
 													{/if}
 												</p>
 											</div>
@@ -800,25 +806,25 @@
 										{#if caCertExpanded}
 											<div class="mt-3 space-y-2">
 												{#if caCertLoading}
-													<p class="text-xs text-muted-foreground">Loading…</p>
+													<p class="text-xs text-muted-foreground">{i18n.t('services.loading')}</p>
 												{:else if caCertPem}
 													<textarea readonly rows="6" value={caCertPem}
 														class="w-full rounded-md border border-input bg-muted/20 px-3 py-2 font-mono text-xs"></textarea>
 													<div class="flex gap-2">
 														<Button size="xs" variant="ghost" onclick={() => copyToClipboard(caCertPem!, 'ca-cert')}>
-															{copiedKey === 'ca-cert' ? 'Copied!' : 'Copy'}
+															{copiedKey === 'ca-cert' ? i18n.t('services.copied') : i18n.t('services.copy')}
 														</Button>
-														<Button size="xs" variant="ghost" onclick={downloadCaCert}>Download .crt</Button>
+														<Button size="xs" variant="ghost" onclick={downloadCaCert}>{i18n.t('services.downloadCrt')}</Button>
 													</div>
 												{:else}
-													<Button size="xs" variant="secondary" onclick={loadCaCert}>Load certificate</Button>
+													<Button size="xs" variant="secondary" onclick={loadCaCert}>{i18n.t('services.loadCertificate')}</Button>
 												{/if}
 											</div>
 										{/if}
 									</div>
 								</div>
 							{:else}
-								<p class="text-xs text-muted-foreground">Loading...</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('services.loading')}</p>
 							{/if}
 						</td>
 					</tr>
@@ -826,49 +832,49 @@
 {/snippet}
 
 {#if loading}
-	<p class="text-muted-foreground">Loading...</p>
+	<p class="text-muted-foreground">{i18n.t('services.loading')}</p>
 {:else}
 	<div class="grid items-start gap-8 xl:grid-cols-[minmax(0,48rem)_minmax(18rem,1fr)]">
 	<table class="w-full text-sm">
 		<thead>
 			<tr>
-				<th class="w-[180px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Service</th>
-				<th class="w-[100px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Status</th>
-				<th class="w-[100px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Running</th>
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">Actions</th>
+				<th class="w-[180px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('services.colService')}</th>
+				<th class="w-[100px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('services.colStatus')}</th>
+				<th class="w-[100px] border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('services.colRunning')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('services.colActions')}</th>
 			</tr>
 		</thead>
 		<tbody>
 			<!-- Sharing Protocols -->
-			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">Sharing Protocols</td></tr>
+			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupSharing')}</td></tr>
 			{#each sharingProtocols as proto}
 				{@render serviceRow(proto)}
 			{/each}
 
 			<!-- App Runtime -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">App Runtime</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupAppRuntime')}</td></tr>
 			<tr class="border-b border-border">
 				<td class="p-3"><strong>Docker</strong></td>
 				<td class="p-3">
 					<Badge variant={dockerStatus?.enabled ? 'default' : 'secondary'}>
-						{dockerStatus?.enabled ? 'Enabled' : 'Disabled'}
+						{dockerStatus?.enabled ? i18n.t('services.enabledState') : i18n.t('services.disabledState')}
 					</Badge>
 				</td>
 				<td class="p-3">
 					<span class="inline-block h-2 w-2 rounded-full {dockerStatus?.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
-					<span class="ml-1 text-xs text-muted-foreground">{dockerStatus?.running ? 'Running' : 'Stopped'}</span>
+					<span class="ml-1 text-xs text-muted-foreground">{dockerStatus?.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 				</td>
 				<td class="p-3">
 					<div class="flex gap-1.5">
 					{#if dockerStatus?.enabled}
-							<Button variant="secondary" size="xs" class="w-[65px] justify-center" onclick={disableDocker}>Disable</Button>
+							<Button variant="secondary" size="xs" class="w-[65px] justify-center" onclick={disableDocker}>{i18n.t('services.disable')}</Button>
 					{:else}
 							<Button variant="secondary" size="xs" class="w-[65px] justify-center" onclick={async () => { if (!selectedFs) await loadFilesystems(); enableDocker(); }} disabled={dockerEnabling}>
-								{dockerEnabling ? 'Enabling...' : 'Enable'}
+								{dockerEnabling ? i18n.t('services.enablingProgress') : i18n.t('services.enable')}
 							</Button>
 					{/if}
 						<Button variant="secondary" size="xs" onclick={() => { configOpen = configOpen === 'docker' ? null : 'docker'; if (configOpen === 'docker' && !dockerStatus?.enabled) loadFilesystems(); }}>
-							{configOpen === 'docker' ? 'Close' : 'Configure'}
+							{configOpen === 'docker' ? i18n.t('common.close') : i18n.t('services.configure')}
 						</Button>
 					</div>
 				</td>
@@ -879,36 +885,36 @@
 						{#if dockerStatus?.enabled}
 							<div class="flex flex-wrap gap-4 text-xs">
 								{#if dockerStatus.storage_path}
-									<span class="text-muted-foreground">Storage: <code class="font-mono">{dockerStatus.storage_path}</code></span>
+									<span class="text-muted-foreground">{i18n.t('services.dockerStorage')} <code class="font-mono">{dockerStatus.storage_path}</code></span>
 								{/if}
 								{#if dockerStatus.docker_version}
-									<span class="text-muted-foreground">Version: {dockerStatus.docker_version}</span>
+									<span class="text-muted-foreground">{i18n.t('services.dockerVersion')} {dockerStatus.docker_version}</span>
 								{/if}
 								{#if dockerStatus.memory_bytes}
-									<span class="text-muted-foreground">Memory: {(dockerStatus.memory_bytes / 1048576).toFixed(0)} MiB</span>
+									<span class="text-muted-foreground">{i18n.t('services.dockerMemory')} {(dockerStatus.memory_bytes / 1048576).toFixed(0)} MiB</span>
 								{/if}
 							</div>
 							<div class="mt-3">
 								<Button size="sm" variant="secondary" onclick={async () => {
-									await withToast(() => client.call('apps.prune'), 'Cleanup complete');
-								}}>Cleanup Unused Images</Button>
+									await withToast(() => client.call('apps.prune'), i18n.t('services.cleanupComplete'));
+								}}>{i18n.t('services.cleanupUnusedImages')}</Button>
 							</div>
 						{:else}
 							<div class="flex items-center gap-2">
-								<label for="docker-fs" class="text-xs text-muted-foreground">Storage filesystem:</label>
+								<label for="docker-fs" class="text-xs text-muted-foreground">{i18n.t('services.dockerStorageFs')}</label>
 								<select id="docker-fs" bind:value={selectedFs} class="h-7 rounded-md border border-input bg-transparent px-2 text-xs">
 									{#each filesystems.filter(f => f.mounted) as fs}
 										<option value={fs.name}>{fs.name}</option>
 									{/each}
 								</select>
-								<p class="text-xs text-muted-foreground">Docker data will be stored on this filesystem.</p>
+								<p class="text-xs text-muted-foreground">{i18n.t('services.dockerStorageFsHelp')}</p>
 							</div>
 						{/if}
 					</td>
 				</tr>
 			{/if}
 			<!-- System Services -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">System Services</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupSystem')}</td></tr>
 			{#each systemServices as proto}
 				{@render serviceRow(proto)}
 			{/each}
@@ -917,16 +923,16 @@
 	<aside class="rounded-lg border border-border bg-muted/10 p-4 xl:sticky xl:top-4">
 		<div class="flex items-center justify-between gap-3">
 			<div>
-				<h2 class="text-sm font-semibold">Service activity</h2>
-				<p class="mt-0.5 text-xs text-muted-foreground">Recent actions on this page.</p>
+				<h2 class="text-sm font-semibold">{i18n.t('services.activityTitle')}</h2>
+				<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.activitySubtitle')}</p>
 			</div>
 			{#if serviceActivity.length > 0}
-				<Button variant="ghost" size="xs" onclick={() => { serviceActivity = []; }}>Clear</Button>
+				<Button variant="ghost" size="xs" onclick={() => { serviceActivity = []; }}>{i18n.t('services.clear')}</Button>
 			{/if}
 		</div>
 		{#if serviceActivity.length === 0}
 			<div class="mt-4 rounded-md border border-dashed border-border p-4 text-xs text-muted-foreground">
-				Service enable and disable progress will appear here.
+				{i18n.t('services.activityEmpty')}
 			</div>
 		{:else}
 			<div class="mt-4 space-y-3">
@@ -946,7 +952,7 @@
 				{/each}
 			</div>
 		{/if}
-		<a href="/logs" class="mt-4 inline-flex text-xs font-medium text-primary hover:underline">View full system logs</a>
+		<a href="/logs" class="mt-4 inline-flex text-xs font-medium text-primary hover:underline">{i18n.t('services.viewLogs')}</a>
 	</aside>
 	</div>
 {/if}

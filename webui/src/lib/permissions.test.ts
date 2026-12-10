@@ -206,6 +206,71 @@ describe('permissions: navigation agrees with the page gate', () => {
 	});
 });
 
+/**
+ * Does this page actually CALL a permission gate?
+ *
+ * Two deliberate restrictions, both learned the hard way:
+ *  - comments are stripped, so a comment explaining the policy cannot satisfy the check
+ *  - the identifier must be followed by "(", so prose cannot satisfy it
+ *
+ * The previous version accepted any mention of the word "permissions", and
+ * tls/+page.svelte passed with no gate at all because one translated sentence ended
+ * "…DNS record-management permissions." Its siblings' string literals are left in
+ * place: a gate name inside a template string would be odd but harmless, while
+ * stripping strings from Svelte templates reliably is not worth the parser it needs.
+ */
+const GATE_CALL = /\b(canMutatePage|canSeePage|hasRootEquivalentAccess|hasUnscopedMutationAccess|deniedByRole|mutationDeniedReason)\s*\(/;
+// An admin flag is equally valid: derive it from auth.me once, then branch on it.
+const GATE_FLAG_DECL = /\b(let|const|var)\s+(isAdmin|canMutate)\b/;
+const GATE_FLAG_USE = /(\{#if[^}]*\b(isAdmin|canMutate)\b|\bif\s*\([^)]*\b(isAdmin|canMutate)\b)/;
+
+function hasMutationGate(source: string): boolean {
+	const withoutComments = source
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/^\s*\/\/.*$/gm, '');
+	if (GATE_CALL.test(withoutComments)) return true;
+	return GATE_FLAG_DECL.test(withoutComments) && GATE_FLAG_USE.test(withoutComments);
+}
+
+describe('permissions: gate detector', () => {
+	it('is not satisfied by prose that merely mentions a permission', () => {
+		// This is the exact shape that let tls through.
+		const proseOnly = `<p>Configure DNS with record-management permissions.</p>`;
+		expect(hasMutationGate(proseOnly)).toBe(false);
+	});
+
+	it('is not satisfied by a comment that mentions a gate', () => {
+		const commentOnly = `<!-- canMutatePage(...) is checked elsewhere -->\n<div>hi</div>`;
+		expect(hasMutationGate(commentOnly)).toBe(false);
+	});
+
+	it('accepts an admin flag derived from auth and used in a branch', () => {
+		// operations/+page.svelte: no gate call, but it refuses the controls below.
+		const flagShape = `
+			let isAdmin = $state(false);
+			onMount(() => client.call('auth.me').then((i) => { isAdmin = i.role === 'admin'; }));
+			{#if isAdmin && op.kind === 'scrub'}<Button /></Issue>`;
+		expect(hasMutationGate(flagShape)).toBe(true);
+	});
+
+	it('rejects a flag that is declared but never used to gate anything', () => {
+		const declaredOnly = `let isAdmin = $state(false);\n<div>hello</div>`;
+		expect(hasMutationGate(declaredOnly)).toBe(false);
+	});
+
+	it('recognises a real call', () => {
+		for (const call of [
+			`if (!canMutatePage(role, 'tls')) return;`,
+			`const reason = mutationDeniedReason(role, 'firewall');`,
+			`function gate() { return canSeePage(role, 'logs'); }`,
+			`function deniedByRole() { return !hasUnscopedMutationAccess(); }`
+		]) {
+			expect(hasMutationGate(call), call).toBe(true);
+		}
+	});
+});
+
 describe('permissions: source guards', () => {
 	it('the shell refuses pages the signed-in role cannot open', () => {
 		// Page access is enforced once, in the shell, so a hidden nav link cannot
@@ -232,11 +297,7 @@ describe('permissions: source guards', () => {
 			const file = routeSegments().find((r) => r.segment === (id === 'dashboard' ? '' : id));
 			if (!file) continue;
 			const text = readFileSync(join(ROUTES, file.file), 'utf8');
-			if (
-				!/permissions|canMutatePage|canSeePage|isAdmin|hasRootEquivalentAccess|hasUnscopedMutationAccess/.test(
-					text
-				)
-			) {
+			if (!hasMutationGate(text)) {
 				ungated.push(file.file);
 			}
 		}

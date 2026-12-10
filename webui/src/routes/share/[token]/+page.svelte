@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { theme } from '$lib/theme.svelte';
 	import { formatBytes, formatDateTime } from '$lib/format';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		joinSharePath,
 		parentSharePath,
@@ -119,14 +120,14 @@
 				unlocked = nextMeta.unlocked;
 				openSingleVideo(nextMeta, requestToken);
 			} else if (response.status === 429) {
-				unlockError = 'Too many attempts. Please try again later.';
+				unlockError = i18n.t('guest.errTooManyAttempts');
 			} else if (response.status === 404) {
 				notAvailable = true;
 			} else {
-				unlockError = 'Incorrect password.';
+				unlockError = i18n.t('guest.errWrongPassword');
 			}
 		} catch {
-			if (generation === shareGeneration) unlockError = 'Something went wrong. Please try again.';
+			if (generation === shareGeneration) unlockError = i18n.t('guest.errGeneric');
 		} finally {
 			if (generation === shareGeneration) unlocking = false;
 		}
@@ -143,12 +144,12 @@
 				if (request !== browseRequest) return;
 				showRoots();
 				unlocked = false;
-				unlockError = 'Your unlock expired. Enter the password again.';
+				unlockError = i18n.t('guest.errUnlockExpired');
 				return;
 			}
 			if (!response.ok) {
 				if (request !== browseRequest) return;
-				browseError = 'This folder is no longer available.';
+				browseError = i18n.t('guest.errFolderGone');
 				return;
 			}
 			const nextListing = (await response.json()) as PublicDirectoryListing;
@@ -160,7 +161,7 @@
 				breadcrumbNav?.scrollTo({ left: breadcrumbNav.scrollWidth, behavior: 'smooth' });
 			}
 		} catch {
-			if (request === browseRequest) browseError = 'Could not load this folder. Please try again.';
+			if (request === browseRequest) browseError = i18n.t('guest.errFolderLoad');
 		} finally {
 			if (request === browseRequest) browseLoading = false;
 		}
@@ -208,11 +209,11 @@
 			if (response.status === 401) {
 				showRoots();
 				unlocked = false;
-				unlockError = 'Your unlock expired. Enter the password again.';
+				unlockError = i18n.t('guest.errUnlockExpired');
 				return;
 			}
 			if (!response.ok) {
-				downloadError = 'This download is no longer available.';
+				downloadError = i18n.t('guest.errDownloadGone');
 				return;
 			}
 			const link = document.createElement('a');
@@ -222,7 +223,7 @@
 			started = true;
 		} catch {
 			if (generation === shareGeneration) {
-				downloadError = 'Could not start the download. Please try again.';
+				downloadError = i18n.t('guest.errDownloadStart');
 			}
 		} finally {
 			if (generation !== shareGeneration) return;
@@ -249,7 +250,7 @@
 </script>
 
 <svelte:head>
-	<title>Shared files - ATNAS</title>
+	<title>{i18n.t('guest.title')}</title>
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-background p-3 sm:p-6">
@@ -257,18 +258,18 @@
 		<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="mx-auto mb-6 h-16" />
 
 		{#if loading}
-			<p class="text-center text-sm text-muted-foreground">Loading...</p>
+			<p class="text-center text-sm text-muted-foreground">{i18n.t('guest.loading')}</p>
 		{:else if notAvailable}
-			<h1 class="text-center text-lg font-semibold">This share is not available</h1>
+			<h1 class="text-center text-lg font-semibold">{i18n.t('guest.unavailableTitle')}</h1>
 			<p class="mt-2 text-center text-sm text-muted-foreground">
-				The link may have expired, been revoked, or reached its download limit.
+				{i18n.t('guest.unavailableBody')}
 			</p>
 		{:else if meta}
 			<div class="text-center">
-				<h1 class="text-xl font-semibold">Shared with you</h1>
+				<h1 class="text-xl font-semibold">{i18n.t('guest.sharedWithYou')}</h1>
 				{#if meta.expires_at}
 					<p class="mt-1 text-xs text-muted-foreground">
-						Available until {fmtExpiry(meta.expires_at)}
+						{i18n.t('guest.availableUntil', { date: fmtExpiry(meta.expires_at) })}
 					</p>
 				{/if}
 			</div>
@@ -276,14 +277,14 @@
 			{#if needsUnlock}
 				<form onsubmit={unlock} class="mx-auto mt-6 max-w-xs">
 					<div class="mb-2 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-						<Lock size={14} /> This share is password protected
+						<Lock size={14} /> {i18n.t('guest.passwordProtected')}
 					</div>
-					<label for="share-password" class="sr-only">Share password</label>
+					<label for="share-password" class="sr-only">{i18n.t('guest.passwordLabel')}</label>
 					<input
 						id="share-password"
 						type="password"
 						bind:value={password}
-						placeholder="Password"
+						placeholder={i18n.t('guest.passwordPlaceholder')}
 						autocomplete="current-password"
 						aria-invalid={unlockError ? 'true' : undefined}
 						aria-describedby={unlockError ? 'share-password-error' : undefined}
@@ -295,7 +296,7 @@
 						type="submit"
 						disabled={unlocking || !password}
 						class="mt-3 h-9 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50">
-						{unlocking ? 'Unlocking...' : 'Unlock'}
+						{unlocking ? i18n.t('guest.unlocking') : i18n.t('guest.unlock')}
 					</button>
 				</form>
 			{:else if directVideo && preview}
@@ -303,13 +304,15 @@
 					<MediaPreview url={preview.url} name={preview.name} onclose={() => preview = null} />
 				{/key}
 				<div class="flex justify-end">
-					<a href={shareDownloadUrl(token, directVideo.root, '')} download={directVideo.name} aria-disabled={downloadPending} onclick={event => void startDownload(event, shareDownloadUrl(token, directVideo!.root, ''), directVideo!.name)} class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm {downloadPending ? 'pointer-events-none opacity-50' : ''}"><Download size={15} /> Download</a>
+					<a href={shareDownloadUrl(token, directVideo.root, '')} download={directVideo.name} aria-disabled={downloadPending} onclick={event => void startDownload(event, shareDownloadUrl(token, directVideo!.root, ''), directVideo!.name)} class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm {downloadPending ? 'pointer-events-none opacity-50' : ''}"><Download size={15} /> {i18n.t('guest.download')}</a>
 				</div>
 				{#if downloadError}<p role="alert" class="mt-3 text-sm text-destructive">{downloadError}</p>{/if}
 			{:else}
 				<div class="mt-6 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
 					<p class="text-sm text-muted-foreground">
-						{selectedRoot ? 'Browse and download individual files.' : `${meta.entries.length} shared item${meta.entries.length === 1 ? '' : 's'}`}
+						{selectedRoot
+							? i18n.t('guest.browseHint')
+							: i18n.t(meta.entries.length === 1 ? 'guest.itemOne' : 'guest.itemMany', { count: meta.entries.length })}
 					</p>
 					<a
 						href={shareZipUrl(token)}
@@ -317,7 +320,7 @@
 						aria-disabled={downloadPending}
 						onclick={(event) => void startDownload(event, shareZipUrl(token), 'shared-files.zip')}
 						class="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent {downloadPending ? 'pointer-events-none opacity-50' : ''}">
-						<Download size={15} /> Download all as ZIP
+						<Download size={15} /> {i18n.t('guest.downloadAll')}
 					</a>
 				</div>
 
@@ -327,15 +330,15 @@
 							type="button"
 							onclick={goUp}
 							class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-border hover:bg-accent"
-							aria-label="Go up">
+							aria-label={i18n.t('guest.goUpAria')}>
 							<ArrowLeft size={16} />
 						</button>
-						<nav bind:this={breadcrumbNav} class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm" aria-label="Folder path">
+						<nav bind:this={breadcrumbNav} class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm" aria-label={i18n.t('guest.folderPathAria')}>
 							<button
 								type="button"
 								onclick={showRoots}
 								class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-								<Home size={14} /> Shared items
+								<Home size={14} /> {i18n.t('guest.sharedItems')}
 							</button>
 							{#each breadcrumbs as crumb, index (crumb.path)}
 								<ChevronRight size={14} class="shrink-0 text-muted-foreground" />
@@ -369,10 +372,10 @@
 					{/key}
 				{/if}
 				{#if browseLoading}
-					<p role="status" class="py-10 text-center text-sm text-muted-foreground">Loading folder...</p>
+					<p role="status" class="py-10 text-center text-sm text-muted-foreground">{i18n.t('guest.loadingFolder')}</p>
 				{:else if listing && selectedRoot}
 					{#if listing.entries.length === 0}
-						<p class="py-10 text-center text-sm text-muted-foreground">This folder is empty.</p>
+						<p class="py-10 text-center text-sm text-muted-foreground">{i18n.t('guest.folderEmpty')}</p>
 					{:else}
 						<ul class="mt-2 divide-y divide-border/60">
 							{#each listing.entries as entry (entry.name)}
@@ -395,16 +398,16 @@
 											</div>
 										</div>
 										{#if meta.media_preview_enabled && mediaPreviewKind(entry.name)}
-											<button type="button" onclick={() => preview = { url: shareMediaUrl(token, selectedRoot!.root, joinSharePath(listing!.path, entry.name)), name: entry.name }} class="rounded-md border px-2 py-1 text-sm">Preview</button>
+											<button type="button" onclick={() => preview = { url: shareMediaUrl(token, selectedRoot!.root, joinSharePath(listing!.path, entry.name)), name: entry.name }} class="rounded-md border px-2 py-1 text-sm">{i18n.t('guest.preview')}</button>
 										{/if}
 										<a
 											href={shareDownloadUrl(token, selectedRoot.root, joinSharePath(listing.path, entry.name))}
 											download={entry.name}
-											aria-label={`Download ${entry.name}`}
+											aria-label={i18n.t('guest.downloadAria', { name: entry.name })}
 											aria-disabled={downloadPending}
 											onclick={(event) => void startDownload(event, shareDownloadUrl(token, selectedRoot!.root, joinSharePath(listing!.path, entry.name)), entry.name)}
 											class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm hover:bg-accent {downloadPending ? 'pointer-events-none opacity-50' : ''}">
-											<Download size={14} /> <span class="hidden sm:inline">Download</span>
+											<Download size={14} /> <span class="hidden sm:inline">{i18n.t('guest.download')}</span>
 										</a>
 									{/if}
 								</li>
@@ -433,16 +436,16 @@
 										</div>
 									</div>
 									{#if meta.media_preview_enabled && mediaPreviewKind(entry.name)}
-										<button type="button" onclick={() => preview = { url: shareMediaUrl(token, entry.root, ''), name: entry.name }} class="rounded-md border px-2 py-1 text-sm">Preview</button>
+										<button type="button" onclick={() => preview = { url: shareMediaUrl(token, entry.root, ''), name: entry.name }} class="rounded-md border px-2 py-1 text-sm">{i18n.t('guest.preview')}</button>
 									{/if}
 									<a
 										href={shareDownloadUrl(token, entry.root, '')}
 										download={entry.name}
-										aria-label={`Download ${entry.name}`}
+										aria-label={i18n.t('guest.downloadAria', { name: entry.name })}
 										aria-disabled={downloadPending}
 										onclick={(event) => void startDownload(event, shareDownloadUrl(token, entry.root, ''), entry.name)}
 										class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm hover:bg-accent {downloadPending ? 'pointer-events-none opacity-50' : ''}">
-										<Download size={14} /> <span class="hidden sm:inline">Download</span>
+										<Download size={14} /> <span class="hidden sm:inline">{i18n.t('guest.download')}</span>
 									</a>
 								{/if}
 							</li>
@@ -450,11 +453,11 @@
 					</ul>
 				{/if}
 				{#if !meta.media_preview_enabled}
-					<p class="mt-3 text-xs text-muted-foreground">Media previews are available only on shares without a download limit in this prototype.</p>
+					<p class="mt-3 text-xs text-muted-foreground">{i18n.t('guest.mediaPreviewNote')}</p>
 				{/if}
 			{/if}
 		{/if}
 
-		<p class="mt-8 text-center text-xs text-muted-foreground">Powered by ATNAS</p>
+		<p class="mt-8 text-center text-xs text-muted-foreground">{i18n.t('guest.poweredBy')}</p>
 	</div>
 </div>
