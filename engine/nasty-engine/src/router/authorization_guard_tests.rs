@@ -1,0 +1,290 @@
+//! Set-level consistency guard for the authorization layer (R2).
+//!
+//! Why this file exists: the central role gate (`MethodRole`) has a
+//! bidirectional test, but the *inner* gate — `EndpointAccess::RootEquivalent`,
+//! applied per arm via `require_root_equivalent` — had no set-level assertion at
+//! all. Each of the ~59 call sites was hand-written, and nothing noticed when one
+//! was missing. That is exactly how `system.ssh.add_key` shipped without a gate
+//! (R1) until it was found by reading the source.
+//!
+//! These tests derive both sides mechanically instead of trusting a hand-kept
+//! list:
+//!   - from `registry/methods.rs`: every declared method and its `MethodRole`
+//!   - from `router/*.rs`: every arm that calls a root-equivalent guard
+//!
+//! and then cross-check them. They cannot prove that a method *should* be gated
+//! when it is not — that remains a design judgement — but they do prove that any
+//! method which *is* gated is declared `Admin`, that it actually exists in the
+//! registry, and that no arm is guarded under a misspelled name.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn src_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+/// `(method name, declared role)` pairs parsed out of the registry source.
+///
+/// The registry is a list of `Method { name: "…", desc: …, role: MethodRole::X,
+/// params: …, result: … }` literals, so a line-oriented scan is sufficient and
+/// does not need the (expensive) schema build.
+fn registry_entries() -> BTreeMap<String, String> {
+    let path = src_dir().join("registry/methods.rs");
+    let source =
+        fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+
+    let mut out = BTreeMap::new();
+    let mut pending: Option<String> = None;
+
+    for line in source.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("name: \"") {
+            if let Some(end) = rest.find('"') {
+                pending = Some(rest[..end].to_string());
+            }
+        } else if let Some(rest) = line.strip_prefix("role: MethodRole::") {
+            let role: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            if let Some(name) = pending.take() {
+                let previous = out.insert(name.clone(), role);
+                assert!(
+                    previous.is_none(),
+                    "duplicate method declaration in the registry: {name}"
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Method names whose arm calls a root-equivalent guard, per router file.
+fn guarded_arms() -> BTreeMap<String, BTreeSet<String>> {
+    let router = src_dir().join("router");
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
+    let mut files: Vec<PathBuf> = fs::read_dir(&router)
+        .unwrap_or_else(|e| panic!("read {}: {e}", router.display()))
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        .collect();
+    files.sort();
+
+    for path in files {
+        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        let source = fs::read_to_string(&path).unwrap_or_default();
+        let set = out.entry(file).or_default();
+
+        let mut arm: Option<String> = None;
+        for line in source.lines() {
+            let trimmed = line.trim();
+            // A new arm starts with `"method.name" => {`.
+            if trimmed.starts_with('"') && trimmed.contains("\" => {") {
+                if let Some(end) = trimmed[1..].find('"') {
+                    let name = &trimmed[1..1 + end];
+                    if name.contains('.') {
+                        arm = Some(name.to_string());
+                    }
+                }
+                continue;
+            }
+            if trimmed.contains("require_root_equivalent") {
+                if let Some(name) = arm.clone() {
+                    set.insert(name);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Methods whose arm narrows access below what the registry declares, with the
+/// reason it is tolerated for now.
+///
+/// Each entry is a real inconsistency surfaced by the assertions below. They are
+/// listed rather than fixed because closing them changes who can do what (the
+/// registry role drives the central gate), which is a product decision, not a
+/// mechanical edit. The list is a ratchet: adding a new mismatch fails the test,
+/// and so does leaving an entry here after fixing it.
+const KNOWN_ROLE_MISMATCHES: &[(&str, &str)] = &[
+    (
+        "apps.container.logs",
+        "declared Any but the arm is root-equivalent: either ReadOnly should read \
+         container logs (drop the arm gate) or this must be Admin. Needs a decision.",
+    ),
+    (
+        "share.smb.create",
+        "declared Operator but the arm is root-equivalent: the registry understates \
+         the effective requirement.",
+    ),
+    (
+        "share.smb.update",
+        "declared Operator but the arm is root-equivalent.",
+    ),
+    (
+        "share.iscsi.create",
+        "declared Operator but the arm is root-equivalent.",
+    ),
+    (
+        "share.iscsi.add_lun",
+        "declared Operator but the arm is root-equivalent.",
+    ),
+    (
+        "share.nvmeof.create",
+        "declared Operator but the arm is root-equivalent.",
+    ),
+    (
+        "share.nvmeof.add_namespace",
+        "declared Operator but the arm is root-equivalent.",
+    ),
+    (
+        "system.ssh.status",
+        "declared Any because it is a pure read (`is_read_only` is correct: it must \
+         not be audited or broadcast as a mutation), yet its payload is host \
+         credential material so the arm narrows it to root-equivalent. This is the \
+         R-ARCH-2 smell: one predicate decides both authorization and audit \
+         classification. Correct fix is a separate `access` field, not a role change.",
+    ),
+];
+
+#[test]
+fn every_root_equivalent_guard_is_declared_admin_in_the_registry() {
+    let registry = registry_entries();
+    assert!(
+        registry.len() > 300,
+        "the registry parser found only {} methods — it probably broke",
+        registry.len()
+    );
+
+    let known: BTreeSet<&str> = KNOWN_ROLE_MISMATCHES.iter().map(|(m, _)| *m).collect();
+    let mut problems: Vec<String> = Vec::new();
+    let mut matched_known: BTreeSet<String> = BTreeSet::new();
+    let mut total = 0_usize;
+
+    for (file, methods) in guarded_arms() {
+        for name in methods {
+            total += 1;
+            match registry.get(&name) {
+                None => problems.push(format!(
+                    "{file}: arm narrows {name} to root-equivalent, but the registry does not declare it"
+                )),
+                Some(role) if role != "Admin" => {
+                    if known.contains(name.as_str()) {
+                        matched_known.insert(name);
+                    } else {
+                        problems.push(format!(
+                            "{file}: arm narrows {name} to root-equivalent, but the registry declares MethodRole::{role} (not in KNOWN_ROLE_MISMATCHES)"
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    assert!(
+        total > 20,
+        "only {total} guarded arms found — the arm scanner probably broke"
+    );
+    assert!(
+        problems.is_empty(),
+        "root-equivalent gates disagree with the registry:\n  {}",
+        problems.join("\n  ")
+    );
+
+    // Ratchet: an entry that no longer mismatches must be deleted so the list
+    // reflects reality and cannot silently rot.
+    let stale: Vec<&str> = KNOWN_ROLE_MISMATCHES
+        .iter()
+        .map(|(m, _)| *m)
+        .filter(|m| !matched_known.contains(*m))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "these entries in KNOWN_ROLE_MISMATCHES no longer disagree with the registry — remove them: {stale:?}"
+    );
+}
+
+#[test]
+fn no_root_equivalent_guard_targets_an_undeclared_method() {
+    // Separate assertion with a narrower message: this is the "typo" failure
+    // mode, where a guard protects a name that is never dispatched.
+    let registry = registry_entries();
+    let unknown: Vec<String> = guarded_arms()
+        .into_iter()
+        .flat_map(|(file, methods)| {
+            methods
+                .into_iter()
+                .filter(|m| !registry.contains_key(m))
+                .map(move |m| format!("{file}: {m}"))
+        })
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "guards reference methods the registry never declares:\n  {}",
+        unknown.join("\n  ")
+    );
+}
+
+#[test]
+fn the_registry_has_no_duplicate_method_names() {
+    // `registry_entries` asserts on duplicates while parsing; this test states
+    // the property explicitly so a failure points at the right place.
+    let entries = registry_entries();
+    assert!(
+        entries.len() > 300,
+        "expected the full registry, parsed {} entries",
+        entries.len()
+    );
+}
+
+#[test]
+fn the_filesystem_root_equivalent_table_agrees_with_the_registry() {
+    // `router/fs.rs` gates these through an explicit `requires_root_equivalent`
+    // matcher table rather than per-arm calls, so the per-arm scanner cannot see
+    // them. The meaningful cross-check is that the table and the registry agree:
+    // anything the table narrows must be declared Admin.
+    let path = src_dir().join("router/fs.rs");
+    let source = fs::read_to_string(&path).expect("read router/fs.rs");
+    let start = source
+        .find("fn requires_root_equivalent")
+        .expect("requires_root_equivalent matcher not found");
+    let body = &source[start..];
+    let end = body.find("\n}").unwrap_or(body.len());
+    let table = &body[..end];
+
+    let mut listed: Vec<String> = Vec::new();
+    for piece in table.split('"').skip(1).step_by(2) {
+        let name = piece.trim();
+        if name.starts_with("fs.") || name.starts_with("device.") || name.starts_with("system.") {
+            listed.push(name.to_string());
+        }
+    }
+    assert!(
+        listed.len() >= 5,
+        "expected several methods in the matcher table, found {listed:?}"
+    );
+
+    let registry = registry_entries();
+    let bad: Vec<String> = listed
+        .iter()
+        .filter_map(|m| match registry.get(m) {
+            None => Some(format!(
+                "{m}: in the table but never declared in the registry"
+            )),
+            Some(role) if role != "Admin" => Some(format!(
+                "{m}: table narrows it but the registry says MethodRole::{role}"
+            )),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "matcher table disagrees with the registry:\n  {}",
+        bad.join("\n  ")
+    );
+}

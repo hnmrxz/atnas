@@ -22,6 +22,9 @@ mod subvolume;
 mod system;
 mod vm;
 
+#[cfg(test)]
+mod authorization_guard_tests;
+
 pub(crate) use fs::bind_address_pending;
 pub(crate) use vm::{CreateVmDiskRequest, VmDiskCandidate};
 
