@@ -49,19 +49,38 @@
 - `ssh_key_add_audits_a_fingerprint_not_the_key` —— 断言 detail 以 `key_sha256:` 开头、长度固定 27、**不含**公钥片段与注释、同输入同指纹、异输入异指纹
 - `audit_detail_still_prefers_identifier_fields` —— 保证新分支不改动既有事件的字段优先级
 
-### R2 · 授权裁决无集合级断言，"已登记"与"实际生效"之间靠人工 —— **高**
+### R2 · 授权裁决无集合级断言 —— 🟡 **部分缓解（守卫已落地，声明字段未做）**
 
-**已复核，但严重度需修正（见"分歧"节）。** 
+**已复核，但严重度需修正（见"分歧"节）。**
 
-- `MethodRole`（注册表侧，`registry/mod.rs:36`）只有 `Any | Operator | Admin` 三值。
-- `EndpointAccess`（执行侧，`auth.rs:111`）有六值。
-- 注册方法 **353** 个；`require_root_equivalent` 调用点 **45** 处，**全部是逐 arm 手工 if**，无任何测试断言"哪些方法必须挂 RootEquivalent"。
-- 对比：**上层的角色门有双向测试不变量** —— `declared_roles_match_effective_gate`(`router/mod.rs:2625`) + `operator_role_methods_are_operator_allowed`(:2590)。内层没有对应物。
+- `MethodRole`（注册表侧）只有 `Any | Operator | Admin` 三值；`EndpointAccess`（执行侧）有六值。
+- 上层角色门**有**双向测试不变量（`declared_roles_match_effective_gate`、`operator_role_methods_are_operator_allowed`）；内层 root 等价门原先**没有**。
 
-**这就是 R1 得以存在的结构性原因**：不是谁写错了某个 if，而是内层根本没有可被测试的集合定义。
+**这就是 R1 得以存在的结构性原因**：不是谁写错了某个 if，而是内层没有可被测试的集合定义。
 
-- **最小修复**：把 `method → EndpointAccess` 提升为注册表声明字段，由 dispatch / REST / HTTP / WS 统一执行；删掉逐 arm 手工调用。同时补 `declared_endpoint_access_matches_gate`（与既有 `declared_roles_match_effective_gate` 同构，遍历全注册表双向断言）。
-- **验证**：该方法级测试通过后，R1/R2 类问题在结构上不可能再出现。
+#### 已落地：集合级一致性守卫（`router/authorization_guard_tests.rs`）
+
+两侧都由**源码机械推导**，不依赖人工清单：
+
+- 注册表侧：扫 `registry/methods.rs` 得到 `(name, MethodRole)` 对
+- 执行侧：扫 `router/*.rs` 的每个 arm，记录 arm 体内调用了 `require_root_equivalent*` 的方法
+
+四条断言：
+1. 任何被 inner gate 收窄的方法，注册表必须声明 `Admin`
+2. 守卫不得指向注册表未声明的方法（拼写错误类）
+3. 注册表无重复方法名
+4. `fs.rs` 的 `requires_root_equivalent` 匹配表与注册表一致
+
+**首跑即抓出 7 处真实分歧。** 其中 6 处记入 `KNOWN_ROLE_MISMATCHES`（带原因），因为关闭它们会改变"谁能做什么"——那是产品决策而非机械修改；该清单是**只减不增**的棘轮：新增分歧会失败，修好后忘记删除条目也会失败。
+
+**第 7 处经查不是角色错误**：`system.ssh.status` 确实是纯读，`is_read_only` 必须保持为真（否则会被当作变更去审计/广播），而 arm 因其载荷是宿主机凭据而收窄为 root 等价——这正是 R-ARCH-2 指出的"同一个谓词同时决定授权与审计分类"的气味，因此记录为气味而非用改角色来掩盖。
+
+#### 仍开放
+
+- **`Method.access: EndpointAccess` 声明字段**未做。真要做需要给 353 个方法逐条声明六值之一，其中大量值无法从现有信息机械推导（`Admin` 不等于 `UnscopedMutation`），盲推会产出"看起来有声明、实际不执行"的假安全。
+- 守卫能证明"**已被收窄的方法声明正确**"，**不能**证明"**未被收窄的方法本应收窄**"——后者仍是设计判断。
+
+**验证**：全仓 **1536 passed / 0 failed**（原 1532）
 
 ---
 

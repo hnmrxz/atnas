@@ -31,7 +31,7 @@ ATNAS 处于 **A0 阶段（基线评估与硬件验证）**。当前进度与证
 
 | 门禁 | 结果 | 环境 |
 |---|---|---|
-| 引擎单元/集成测试 | ✅ **1532 passed / 0 failed** | WSL2 Ubuntu 24.04 |
+| 引擎单元/集成测试 | ✅ **1536 passed / 0 failed** | WSL2 Ubuntu 24.04 |
 | WebUI 类型检查 + 单测 | ✅ **0 错误 / 436 passed** | Windows + WSL2 |
 | NixOS VM 集成测试（7 项） | ⬜ 未执行 | 需 nix（`/dev/kvm` 已确认可用） |
 | 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 | 无实机，仅 WSL2 + VMware |
