@@ -160,3 +160,27 @@ WebUI 截图无需 Playwright，也无需改 `package.json`：
 2. 预览服务器必须在**构建之后**启动。先启动再重建会让服务器持有已不存在的 `_app` 资源句柄，进程随即崩溃。
 
 **关于截图产物**：连续两次捕获即使视觉完全一致，字节数也可能差几个字节（PNG 编码非确定性）。因此只在**渲染确实变化**时提交图片；仅因重跑脚本产生的字节差异不必提交。
+
+## 9. 活体引擎（已接入，可用于真实 API 验证）
+
+| 项 | 值 |
+|---|---|
+| 地址 | `192.168.118.128` |
+| 部署 | **上游 NASty 官方最新版 0.1.2**（不是 ATNAS） |
+| 端口 | 443 (WebUI/REST) / 80 / 22 开放；2137 未对外开放（REST 经 Caddy 反代） |
+| 状态 | ✅ 已实测 `https://192.168.118.128/` 返回 200 |
+
+### 能做什么
+
+- **`GET /api/openapi.json` 无需认证即可读取**（932 KB，349 个方法，每个带 `x-nasty-role`）。
+  这是授权矩阵的数据源：`node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md`
+- 可对照真实方法集校验我们的 `PAGE_POLICY`、`requires_root_equivalent` 调用点是否遗漏
+
+### 注意
+
+- 它跑的是**上游**代码，方法集与本仓库（基线 `897e3a78` + 我们的改动）不完全一致：
+  上游 349 个方法、`admin 140 / any 127 / operator 82`；本仓库注册表 353 个。
+  比较时按方法名对齐，不要按数量对齐。
+- 不要把它的 UI 截图当作 ATNAS 截图使用——它显示的是 NASty 品牌。
+- Server Deck 插件在此会话中报 `invalid output: value is not lossless JSON`，**不可用**；
+  本次全部改用 `curl.exe` 直连。

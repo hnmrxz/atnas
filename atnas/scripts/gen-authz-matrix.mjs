@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// Generate the method x role authorization matrix from a live engine's OpenAPI doc.
+//
+// Why: RISK-REGISTER R2 records that the declared role and the enforced gate had
+// no set-level assertion, and docs/api-role-review.md carries hand-written counts
+// that already drifted (it claimed 329 methods against 353 in the registry). The
+// engine emits `x-nasty-role` per method at /api/openapi.json, so the matrix
+// should be generated, never transcribed.
+//
+// It also measures the gap that still exists: the engine publishes only a
+// three-valued role and no `x-nasty-access`, yet its own operation descriptions
+// say "Requires an unscoped session" for a large number of methods. The
+// information is present as prose while being unusable by a program. That is the
+// cheapest possible fix for R2: emit the EndpointAccess the handlers already
+// apply, rather than inventing 353 new declarations.
+//
+// Usage:
+//   node atnas/scripts/gen-authz-matrix.mjs <openapi.json> [out.md]
+//   curl -sk https://<nas>/api/openapi.json -o /tmp/openapi.json
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+const [, , specPath, outPath] = process.argv;
+if (!specPath) {
+	console.error('usage: gen-authz-matrix.mjs <openapi.json> [out.md]');
+	process.exit(2);
+}
+
+const spec = JSON.parse(readFileSync(specPath, 'utf8'));
+const paths = spec.paths ?? {};
+const VERBS = ['get', 'post', 'put', 'delete', 'patch'];
+
+const rows = [];
+let withRole = 0;
+let withAccess = 0;
+
+for (const [route, item] of Object.entries(paths)) {
+	for (const verb of VERBS) {
+		const op = item[verb];
+		if (typeof op !== 'object' || op === null) continue;
+
+		const method = route.replace(/^\/api\/v1\//, '').replace(/\//g, '.').replace(/\/$/, '');
+		const role = op['x-nasty-role'] ?? '(undeclared)';
+		if (op['x-nasty-role']) withRole++;
+		if (op['x-nasty-access']) withAccess++;
+
+		const detail = `${op.summary ?? ''} ${op.description ?? ''}`;
+		rows.push({
+			method,
+			role,
+			verb: verb.toUpperCase(),
+			summary: (op.summary ?? op.description ?? '').split('\n')[0].slice(0, 90),
+			detail
+		});
+	}
+}
+
+rows.sort((a, b) => a.method.localeCompare(b.method));
+
+const byRole = new Map();
+for (const r of rows) byRole.set(r.role, (byRole.get(r.role) ?? 0) + 1);
+
+const byDomain = new Map();
+for (const r of rows) {
+	const domain = r.method.split('.')[0] || '(root)';
+	if (!byDomain.has(domain)) byDomain.set(domain, []);
+	byDomain.get(domain).push(r);
+}
+
+// Host-level or credential-level reach that is NOT declared admin.
+const ROOT_EQUIVALENT_HINTS =
+	/^(system\.ssh\.|system\.firmware|system\.passthrough|system\.secure_boot|terminal\.|vm_console|system\.nut\.config\.update|system\.watchdog|fs\.key\.|fs\.tpm\.|system\.update\.|system\.webui\.)/;
+
+const suspicious = rows.filter((r) => ROOT_EQUIVALENT_HINTS.test(r.method) && r.role !== 'admin');
+
+// Prose already states the session requirement; it just is not machine readable.
+const proseAny = rows.filter((r) => /unscoped/i.test(r.detail));
+const proseStrict = rows.filter((r) => /requires an unscoped session/i.test(r.detail));
+const proseButNotAdmin = proseStrict.filter((r) => r.role !== 'admin');
+
+const roleTotals = [...byRole.entries()]
+	.sort((a, b) => b[1] - a[1])
+	.map(([role, n]) => `| \`${role}\` | ${n} |`)
+	.join('\n');
+
+const domainRows = [...byDomain.entries()]
+	.sort((a, b) => a[0].localeCompare(b[0]))
+	.map(([domain, list]) => {
+		const counts = new Map();
+		for (const r of list) counts.set(r.role, (counts.get(r.role) ?? 0) + 1);
+		const parts = [...counts.entries()]
+			.sort()
+			.map(([role, n]) => `${role} ${n}`)
+			.join(', ');
+		return `| \`${domain}\` | ${list.length} | ${parts} |`;
+	})
+	.join('\n');
+
+const md = `# Authorization matrix (generated)
+
+> **Generated — do not edit by hand.** Regenerate with
+> \`node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md\`
+>
+> Source document: \`${basename(specPath)}\`
+> Engine: ${spec.info?.title ?? 'unknown'} version ${spec.info?.version ?? '?'}
+
+This file exists because \`docs/api-role-review.md\` carried hand-transcribed
+counts that had already drifted from reality (RISK-REGISTER R2). The engine emits
+\`x-nasty-role\` per method, so the matrix is a build artefact, not a document.
+
+## Totals
+
+| role | methods |
+|---|---:|
+${roleTotals}
+| **total** | **${rows.length}** |
+
+- Methods carrying \`x-nasty-role\`: **${withRole} / ${rows.length}**
+- Methods carrying \`x-nasty-access\`: **${withAccess} / ${rows.length}**
+
+## The session-scoping gap, measured
+
+The three-valued role cannot distinguish a plain admin mutation from a
+\`RootEquivalent\` one, so no OpenAPI consumer — including our own WebUI — can
+derive which operations need an unscoped session. That is why
+\`webui/src/lib/permissions.ts\` still hand-maintains \`PAGE_POLICY\`.
+
+**But the engine already knows.** The requirement is written into the operation
+descriptions, because the Rust handlers carry that reasoning:
+
+| measurement | count |
+|---|---:|
+| operations whose description mentions "unscoped" | **${proseAny.length}** |
+| operations stating exactly "Requires an unscoped session" | **${proseStrict.length}** |
+| of those, declared something other than \`admin\` | **${proseButNotAdmin.length}** |
+
+So the data exists in prose while being unusable by a program. The cheap fix for
+R2 is therefore **not** to invent 353 new declarations: it is to have
+\`registry/openapi.rs\` emit the \`EndpointAccess\` that the dispatcher already
+applies, as \`x-nasty-access\`. That is one serialisation change on the engine
+side, verifiable by regenerating this file.
+
+${withAccess === 0 ? '> ⚠️ `x-nasty-access` is currently absent.' : '> `x-nasty-access` is present.'}
+
+## Per domain
+
+| domain | methods | roles |
+|---|---:|---|
+${domainRows}
+
+## Possible misclassifications
+
+Methods whose name suggests host-level or credential-level reach but which are
+**not** declared \`admin\`. This is a heuristic — each row needs a human decision,
+not an automatic fix.
+
+${
+	suspicious.length === 0
+		? '_None found by the heuristic._'
+		: `| method | declared role | verb |\n|---|---|---|\n${suspicious
+				.map((r) => `| \`${r.method}\` | \`${r.role}\` | ${r.verb} |`)
+				.join('\n')}`
+}
+
+## Full matrix
+
+| method | role | verb | summary |
+|---|---|---|---|
+${rows.map((r) => `| \`${r.method}\` | \`${r.role}\` | ${r.verb} | ${r.summary.replace(/\|/g, '\\|')} |`).join('\n')}
+`;
+
+if (outPath) {
+	writeFileSync(outPath, md, 'utf8');
+	console.log(`wrote ${outPath}`);
+} else {
+	process.stdout.write(md);
+}
+
+console.log(
+	`${rows.length} methods, roles: ${[...byRole.entries()].map(([k, v]) => `${k}=${v}`).join(' ')}`
+);
+console.log(
+	`prose scoping: ${proseAny.length} mention "unscoped", ${proseStrict.length} state "Requires an unscoped session", ${proseButNotAdmin.length} of those are not admin`
+);
+if (suspicious.length) {
+	console.log(`heuristic flagged ${suspicious.length} possibly-misclassified method(s)`);
+}
