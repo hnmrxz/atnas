@@ -109,6 +109,8 @@
 | `atnas/DEPLOYMENT.md` | 部署到真实设备的完整流程、坑与验证结果 | 部署方式变化、目标机环境变化 |
 | `atnas/T2-INTEGRATION-REPORT.md` | T2 集成门禁（7 项 NixOS VM 测试）实测报告 | 每次复跑 `checks.x86_64-linux.*` 后 |
 | `atnas/I18N.md` | 中英双语机制、进度、边界与踩过的坑 | 每批页面翻译完成后 |
+| `atnas/UI-BENCHMARK.md` | 对标 fnOS / ZimaOS 的交互差距（每条带来源 URL 与可执行验收判据） | 每完成一个对标项后更新附录 |
+| `atnas/scripts/smoke-e2e.mjs` | **E2E 门禁**：45 条断言，真机实跑 | 每次部署后必跑 |
 | `atnas/PROJECT.md` | 本文件：仓库治理与相位映射 | 分支模型/门禁/相位变化 |
 | `atnas/README.md` | 入口索引 | 新增文档时 |
 | `README.md`（根） | 产品门面：能力、产品化状态、门禁现状 | 能力判定变化、发布阻断项增减 |

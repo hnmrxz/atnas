@@ -133,7 +133,31 @@ nixos-rebuild switch --rollback      # 回到上一个 generation
 
 ---
 
-## 5. 部署后验证（实测）
+## 5. 部署后验证
+
+### 5.1 自动门禁（必跑）
+
+```bash
+node atnas/scripts/smoke-e2e.mjs --base https://<host> --password <pw> --out reports/e2e
+```
+
+45 条断言，覆盖：
+
+| 组 | 断言 |
+|---|---|
+| 可达性 | 页面有标题、`/api/login` 返回 200 |
+| 路由渲染 | 12 条路由 × (渲染出内容 + **无页面异常**) |
+| 国际化 | 选 zh-CN 后 `<html lang>` 变更、正文出现汉字、切回 en 恢复 |
+| 响应式 | 375px 无横向滚动、`main` 占满视口、侧栏在画外、汉堡可见 |
+| 抽屉 | 点击滑入、点遮罩关闭 |
+| 顶栏菜单 | `aria-haspopup`/`aria-expanded`/`aria-controls`、`role="menu"`、menuitem、**Esc 关闭并归还焦点** |
+| 桌面 | 侧栏在流内、汉堡隐藏 |
+
+退出码 0 = 全通过。**它抓到过结构测试抓不到的 bug**（Esc 关不掉菜单，因为处理函数只绑在元素上而焦点在 `body`）。
+
+不覆盖：只有 Chromium 内核；不做像素比对；不跑会改数据的路径（上传/下载），避免污染设备状态。
+
+### 5.2 人工核对（实测记录）
 
 | 项 | 结果 |
 |---|---|
