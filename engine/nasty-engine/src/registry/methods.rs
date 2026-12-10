@@ -377,7 +377,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "system.version.tagged_release_notice",
-                    desc: "Return the latest official tagged release and whether the current `nasty.url` already matches its standard `github:nasty-project/nasty/vX.Y.Z` form.",
+                    desc: "Return the latest official tagged release and whether the current `nasty.url` already matches its standard `github:hnmrxz/atnas/vX.Y.Z` form.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<VersionTaggedReleaseStatus>(generator)),

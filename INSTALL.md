@@ -12,7 +12,7 @@
 
 ## 方式一：ISO 安装（当前需用上游 ISO）
 
-1. 从上游 [Releases](https://github.com/nasty-project/nasty/releases) 下载 ISO（ATNAS 自有 ISO 待 A0.6）
+1. 从上游 [Releases](https://github.com/hnmrxz/atnas/releases) 下载 ISO（ATNAS 自有 ISO 待 A0.6）
 2. 写入 U 盘：`sudo dd if=nasty-*.iso of=/dev/sdX bs=4M status=progress`
 3. 从 U 盘启动
 4. 按安装器提示操作
@@ -66,7 +66,7 @@ INSTALLER_REF=v0.1.2
 DISK=/dev/nvme0n1
 
 nix --extra-experimental-features 'nix-command flakes' run \
-  "github:nasty-project/nasty/${INSTALLER_REF}#installer" -- \
+  "github:hnmrxz/atnas/${INSTALLER_REF}#installer" -- \
   --disk "$DISK" --mode whole --dry-run
 ```
 

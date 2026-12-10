@@ -45,6 +45,12 @@
   - **实拍验证**：`images/atnas-login.png`（改造前是 NASty 的牙齿 logo + "Storage with attitude."）
   - 新增 `atnas/scripts/capture-screenshot.ps1`：构建 → 预览 → headless Edge 截图，可重复执行
   - 上游 7 张 NASty 品牌截图归档至 `docs/upstream/screenshots/`
+- **更新源改指 ATNAS（发布阻断项 A1）** ✅
+  - `DEFAULT_NASTY_OWNER/REPO` → `hnmrxz` / `atnas`；release 与 commits 的 GitHub API URL 不再写死上游
+  - wrapper 模板 `nasty.url`、`nasty-sync` 的 grep/sed 正则、`INSTALL.md` 的安装器 ref 与 release 链接同步
+  - 新单测 `default_update_source_is_atnas_not_upstream`（含 `include_str!` 全文守卫）
+  - Rust 全仓 1521 → **1522 passed / 0 failed**
+  - 残留：二进制缓存仍是 `nasty.cachix.org`（需构建基础设施）
 - **遥测默认关闭 + 移除上游端点（发布阻断项 A2）** ✅
   - `default_telemetry_enabled()` 改为 `false`
   - `TELEMETRY_URL` 不再硬编码上游收集器，改为编译期 `ATNAS_TELEMETRY_URL`；未设置时为空，`send_report`/`spawn_daily` 直接返回

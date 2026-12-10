@@ -377,7 +377,7 @@ in
             '# NASty is a flake-based appliance: there is NO /etc/nixos/configuration.nix,' \
             '# so NixOS guides that say "edit configuration.nix" do not map here.' \
             '#   * System config lives in the `nasty` flake input' \
-            '#     (github:nasty-project/nasty), imported by /etc/nixos/flake.nix.' \
+            '#     (github:hnmrxz/atnas), imported by /etc/nixos/flake.nix.' \
             '#   * Network, TLS, shares, apps and the upstream ref are managed by the' \
             '#     NASty engine / WebUI — not by hand-editing .nix files.' \
             '#   * Put extra NixOS options, packages, and units in /etc/nixos/custom.nix.' \

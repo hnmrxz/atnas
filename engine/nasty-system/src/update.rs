@@ -34,8 +34,16 @@ const SECURE_BOOT_OVERLAY_PATH: &str = "/etc/nixos/secure-boot.nix";
 const UPDATE_WEBUI_CHANGED: &str = "/var/lib/nasty/update-webui-changed";
 const UPDATE_TRANSACTION_MARKER: &str = "/run/nasty-wrapper-update-in-progress";
 const RELEASE_CHANNEL_PATH: &str = "/var/lib/nasty/release-channel";
-const DEFAULT_NASTY_OWNER: &str = "nasty-project";
-const DEFAULT_NASTY_REPO: &str = "nasty";
+// ATNAS ships its own update source. These were `nasty-project` / `nasty`, which
+// meant every WebUI "Update" pulled upstream NASty and replaced the ATNAS
+// changes with it (atnas/REBRAND.md A1).
+//
+// Per-box override does not need a code change: the source is resolved from the
+// wrapper flake's `nasty` input (`owner` / `repo` / `ref` in flake.lock) by
+// `nasty_input_source`, and these constants are only the fallback when that
+// input cannot be read.
+const DEFAULT_NASTY_OWNER: &str = "hnmrxz";
+const DEFAULT_NASTY_REPO: &str = "atnas";
 const DEFAULT_NASTY_REF: &str = "main";
 /// Top-level wrapper-flake inputs the operator can edit via the
 /// Update page's Upstream section. nixpkgs is intentionally absent
@@ -117,11 +125,9 @@ impl ReleaseChannel {
     /// GitHub API endpoint for checking latest commit.
     pub fn github_api_url(&self) -> String {
         match self {
-            Self::Mild => {
-                "https://api.github.com/repos/nasty-project/nasty/releases/latest".to_string()
-            }
+            Self::Mild => "https://api.github.com/repos/hnmrxz/atnas/releases/latest".to_string(),
             _ => format!(
-                "https://api.github.com/repos/nasty-project/nasty/commits/{}",
+                "https://api.github.com/repos/hnmrxz/atnas/commits/{}",
                 self.git_ref()
             ),
         }
@@ -1647,7 +1653,7 @@ impl UpdateService {
             .ok_or_else(|| UpdateError::CommandFailed("missing request entry for nasty".into()))?;
         // Whether we rebootstrap (re-render the wrapper flake from the
         // upstream template) depends on whether the user's nasty URL
-        // points at a canonical ref in nasty-project/nasty. For any
+        // points at a canonical ref in hnmrxz/atnas. For any
         // canonical ref we fetch the template from that ref and compare
         // wrapper-flake content hashes; on drift, re-render with the
         // operator's chosen nasty + bcachefs-tools refs as inputs.
@@ -2527,7 +2533,7 @@ async fn migrate_wrapper_to_canonical_shape(
     let (nasty_ref, _is_tag) = parse_official_nasty_ref(nasty_url).ok_or_else(|| {
         UpdateError::CommandFailed(format!(
             "wrapper's nasty.url ({nasty_url}) is not a canonical \
-             github:nasty-project/nasty/<ref> URL — refusing to migrate \
+             github:hnmrxz/atnas/<ref> URL — refusing to migrate \
              automatically. Edit /etc/nixos/flake.nix by hand if you \
              want the canonical-shape inputs."
         ))
@@ -2753,7 +2759,7 @@ fn strip_lanzaboote_input(content: &str) -> String {
 /// our placeholder substitution can't safely reason about). None is
 /// treated as "don't change the answer" upstream of here.
 async fn check_wrapper_template_drift(owner: &str, repo: &str, git_ref: &str) -> Option<bool> {
-    // Only nasty-project/nasty templates carry the @WRAPPER_FLAKE_VERSION@
+    // Only hnmrxz/atnas templates carry the @WRAPPER_FLAKE_VERSION@
     // placeholder we know how to hash — refuse to reason about forks.
     if owner != DEFAULT_NASTY_OWNER || repo != DEFAULT_NASTY_REPO {
         return None;
@@ -3594,7 +3600,7 @@ fn official_nasty_release_url(tag: &str) -> String {
     format!("github:{DEFAULT_NASTY_OWNER}/{DEFAULT_NASTY_REPO}/{tag}")
 }
 
-/// Extract the git ref from a canonical `github:nasty-project/nasty/<ref>`
+/// Extract the git ref from a canonical `github:hnmrxz/atnas/<ref>`
 /// URL, returning `(ref, is_release_tag)`. Forks and non-canonical URLs
 /// return None. Branch refs (e.g. `main`) return `(ref, false)` so
 /// callers can distinguish "user is pinned to a release" from "user is
@@ -3671,6 +3677,26 @@ mod tests {
     use std::collections::HashMap;
     use std::path::Path;
     use std::time::Instant;
+
+    #[test]
+    fn default_update_source_is_atnas_not_upstream() {
+        // A1: the updater used to default to the upstream NASty repo, so
+        // pressing "Update" in the WebUI pulled upstream over the ATNAS tree.
+        assert_eq!(super::DEFAULT_NASTY_OWNER, "hnmrxz");
+        assert_eq!(super::DEFAULT_NASTY_REPO, "atnas");
+        assert_eq!(super::DEFAULT_NASTY_REF, "main");
+
+        // Guard the whole module, not just the constants: the release API URL,
+        // the commits API URL and the ref parser all embed the path literally.
+        // The needle is assembled with concat! so this assertion's own source
+        // text cannot match itself.
+        let src = include_str!("update.rs");
+        let needle = concat!("nasty", "-project/nasty");
+        assert!(
+            !src.contains(needle),
+            "the upstream update source is back in update.rs"
+        );
+    }
 
     #[test]
     fn github_api_errors_preserve_status_and_message() {
@@ -3853,14 +3879,14 @@ mod tests {
     fn parses_official_canonical_refs_with_tag_vs_branch_distinction() {
         // Release tag → (ref, true).
         assert_eq!(
-            parse_official_nasty_ref("github:nasty-project/nasty/v0.0.2"),
+            parse_official_nasty_ref("github:hnmrxz/atnas/v0.0.2"),
             Some(("v0.0.2".to_string(), true))
         );
         // Branch ref → (ref, false). Distinguishing main from v0.0.X
         // matters because the rebootstrap path forks on it: tag-trackers
         // preserve request URLs, branch-trackers adopt the template's.
         assert_eq!(
-            parse_official_nasty_ref("github:nasty-project/nasty/main"),
+            parse_official_nasty_ref("github:hnmrxz/atnas/main"),
             Some(("main".to_string(), false))
         );
         // Non-canonical owner — refuse so we never fetch a template
@@ -3871,17 +3897,14 @@ mod tests {
         );
         // Pre-release tag isn't a semver match, so is_tag = false.
         assert_eq!(
-            parse_official_nasty_ref("github:nasty-project/nasty/v0.0.2-rc1"),
+            parse_official_nasty_ref("github:hnmrxz/atnas/v0.0.2-rc1"),
             Some(("v0.0.2-rc1".to_string(), false))
         );
         // Empty ref → None.
-        assert_eq!(
-            parse_official_nasty_ref("github:nasty-project/nasty/"),
-            None
-        );
+        assert_eq!(parse_official_nasty_ref("github:hnmrxz/atnas/"), None);
         // Path with extra slashes → None.
         assert_eq!(
-            parse_official_nasty_ref("github:nasty-project/nasty/main/extra"),
+            parse_official_nasty_ref("github:hnmrxz/atnas/main/extra"),
             None
         );
     }
@@ -4060,7 +4083,7 @@ body = true;
     fn renders_system_flake_template() {
         let template = r#"
 inputs = {
-  nasty.url = "github:nasty-project/nasty/@NASTY_VERSION@";
+  nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
   bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
 };
 wrapperFlakeVersion = "@WRAPPER_FLAKE_VERSION@";
@@ -4073,7 +4096,7 @@ outputs = { nixpkgs, nasty, ... }: {
 "#;
         let rendered = super::render_system_flake_template(&template, "0.0.3", "x86_64-linux")
             .expect("rendered");
-        assert!(rendered.contains("github:nasty-project/nasty/v0.0.3"));
+        assert!(rendered.contains("github:hnmrxz/atnas/v0.0.3"));
         // bcachefs-tools URL is hardcoded in the template (no
         // placeholder) — passes through unchanged.
         assert!(rendered.contains("github:koverstreet/bcachefs-tools/v1.38.3"));
@@ -4139,7 +4162,7 @@ outputs = { nixpkgs, nasty, ... }: {
         let template = r#"{
   inputs = {
     nixpkgs.follows = "nasty/nixpkgs";
-    nasty.url = "github:nasty-project/nasty/@NASTY_VERSION@";
+    nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v9.9.9-stale";
   };
   wrapperFlakeVersion = "@WRAPPER_FLAKE_VERSION@";
@@ -4163,7 +4186,7 @@ outputs = { nixpkgs, nasty, ... }: {
 
     #[test]
     fn render_fails_without_wrapper_placeholder() {
-        let template = "inputs = {\n  nasty.url = \"github:nasty-project/nasty/@NASTY_VERSION@\";\n  bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/v1.38.3\";\n};\nsystem = \"@LOCAL_SYSTEM@\";\n";
+        let template = "inputs = {\n  nasty.url = \"github:hnmrxz/atnas/@NASTY_VERSION@\";\n  bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/v1.38.3\";\n};\nsystem = \"@LOCAL_SYSTEM@\";\n";
         let err = super::render_system_flake_template(template, "0.0.3", "x86_64-linux")
             .expect_err("placeholder enforcement");
         assert!(format!("{err:?}").contains("@WRAPPER_FLAKE_VERSION@"));
@@ -4265,7 +4288,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // No SB overlay on disk means no lanzaboote.
         let canonical = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4281,7 +4304,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn wrapper_is_canonical_shape_rejects_missing_tailscale_pin() {
         let old_shape = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.15";
+    nasty.url = "github:hnmrxz/atnas/v0.0.15";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.39.0";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4297,7 +4320,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // into the wrapper inputs. Both halves match → canonical.
         let enrolled = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4318,7 +4341,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // carry it forward).
         let drift = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4337,7 +4360,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // Migration should re-inject lanzaboote.
         let drift = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4357,7 +4380,7 @@ outputs = { nixpkgs, nasty, ... }: {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
-    nasty.url = "github:nasty-project/nasty/main";
+    nasty.url = "github:hnmrxz/atnas/main";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(legacy, false));
@@ -4367,7 +4390,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn wrapper_is_canonical_shape_rejects_ineffective_bcachefs_pin() {
         let old_shape = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.14";
+    nasty.url = "github:hnmrxz/atnas/v0.0.14";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.8";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -4384,7 +4407,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // a known-good rev across nasty bumps.
         let follows_both = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.follows = "nasty/bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -4422,7 +4445,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn inject_lanzaboote_input_adds_both_lines_before_closing_brace() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4435,7 +4458,7 @@ outputs = { nixpkgs, nasty, ... }: {
         assert!(out.contains("lanzaboote.url = \"github:nix-community/lanzaboote/v1.2.0\""));
         assert!(out.contains("lanzaboote.inputs.nixpkgs.follows = \"nasty/nixpkgs\""));
         // Pre-existing inputs must still be there.
-        assert!(out.contains("nasty.url = \"github:nasty-project/nasty/v0.0.9\""));
+        assert!(out.contains("nasty.url = \"github:hnmrxz/atnas/v0.0.9\""));
         assert!(out.contains("bcachefs-tools.url ="));
     }
 
@@ -4443,7 +4466,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn strip_lanzaboote_input_removes_url_and_follows_lines() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4463,7 +4486,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn strip_lanzaboote_input_is_idempotent_on_clean_wrapper() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4479,7 +4502,7 @@ outputs = { nixpkgs, nasty, ... }: {
     fn inject_then_strip_lanzaboote_returns_original_content() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4500,7 +4523,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // lanzaboote) is non-canonical under overlay-present.
         let pre = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4527,7 +4550,7 @@ outputs = { nixpkgs, nasty, ... }: {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.37.2";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/custom-tailscale-pin";
-    nasty.url = "github:nasty-project/nasty/main";
+    nasty.url = "github:hnmrxz/atnas/main";
     nasty.inputs.nixpkgs.follows = "nixpkgs";
   };
   outputs = { ... }: {};
@@ -4536,7 +4559,7 @@ outputs = { nixpkgs, nasty, ... }: {
             .await
             .expect("migration succeeds");
         // The operator's chosen nasty ref survives:
-        assert!(migrated.contains("github:nasty-project/nasty/main"));
+        assert!(migrated.contains("github:hnmrxz/atnas/main"));
         // The legacy nixpkgs.url is gone (replaced by follows) but the
         // legacy bcachefs.url ref is preserved exactly.
         let parsed = super::parse_flake_input_urls(&migrated).expect("migrated output parses");
@@ -4568,7 +4591,7 @@ outputs = { nixpkgs, nasty, ... }: {
     async fn migrate_wrapper_is_a_noop_for_canonical_shape() {
         let canonical = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
@@ -4591,7 +4614,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // stack on a wrapper-shape migration.
         let bare = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
   };
@@ -4615,7 +4638,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // gets cleaned up.
         let drift = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     lanzaboote.url = "github:nix-community/lanzaboote/v1.0.0";
@@ -4633,7 +4656,7 @@ outputs = { nixpkgs, nasty, ... }: {
 
     #[tokio::test]
     async fn migrate_wrapper_refuses_non_canonical_nasty_url() {
-        // Fork URLs (or anything that isn't github:nasty-project/nasty)
+        // Fork URLs (or anything that isn't github:hnmrxz/atnas)
         // get a clear error instead of being silently rewritten —
         // operators running forks know what they're doing and can
         // migrate by hand.
@@ -4755,7 +4778,7 @@ proc /proc proc rw 0 0\n\
 
     fn rendered_transaction() -> String {
         super::render_wrapper_transaction_script(
-            "{ inputs.nasty.url = \"github:nasty-project/nasty/main\"; }\n",
+            "{ inputs.nasty.url = \"github:hnmrxz/atnas/main\"; }\n",
             "nix flake update nasty",
             "echo success",
             &super::build_dir_fragments(None),
@@ -5135,7 +5158,7 @@ proc /proc proc rw 0 0\n\
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.2";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.url = "github:nasty-project/nasty/v0.0.5";
+    nasty.url = "github:hnmrxz/atnas/v0.0.5";
   };
   outputs = { self, nixpkgs, ... }: {};
 }"#
@@ -5158,7 +5181,7 @@ proc /proc proc rw 0 0\n\
         );
         assert_eq!(
             parsed.get("nasty").map(|p| p.url.as_str()),
-            Some("github:nasty-project/nasty/v0.0.5")
+            Some("github:hnmrxz/atnas/v0.0.5")
         );
     }
 
@@ -5201,7 +5224,7 @@ proc /proc proc rw 0 0\n\
     fn parse_flake_input_urls_accepts_follows_only_wrapper() {
         let follows_shape = r#"{
   inputs = {
-    nasty.url = "github:nasty-project/nasty/v0.0.9";
+    nasty.url = "github:hnmrxz/atnas/v0.0.9";
     nixpkgs.follows = "nasty/nixpkgs";
     bcachefs-tools.follows = "nasty/bcachefs-tools";
   };
@@ -5210,7 +5233,7 @@ proc /proc proc rw 0 0\n\
         assert_eq!(parsed.len(), 1, "only nasty.url is present");
         assert_eq!(
             parsed.get("nasty").map(|p| p.url.as_str()),
-            Some("github:nasty-project/nasty/v0.0.9")
+            Some("github:hnmrxz/atnas/v0.0.9")
         );
         assert!(!parsed.contains_key("nixpkgs"));
         assert!(!parsed.contains_key("bcachefs-tools"));
@@ -5221,12 +5244,12 @@ proc /proc proc rw 0 0\n\
         let mut replacements = HashMap::new();
         replacements.insert(
             "nasty".to_string(),
-            "github:nasty-project/nasty/v0.0.6".to_string(),
+            "github:hnmrxz/atnas/v0.0.6".to_string(),
         );
         let rewritten = rewrite_flake_input_urls(sample_flake(), &replacements).expect("rewrite");
         // Target replaced.
-        assert!(rewritten.contains("github:nasty-project/nasty/v0.0.6"));
-        assert!(!rewritten.contains("github:nasty-project/nasty/v0.0.5"));
+        assert!(rewritten.contains("github:hnmrxz/atnas/v0.0.6"));
+        assert!(!rewritten.contains("github:hnmrxz/atnas/v0.0.5"));
         // Other inputs untouched.
         assert!(rewritten.contains("github:NixOS/nixpkgs/nixos-unstable"));
         assert!(rewritten.contains("github:koverstreet/bcachefs-tools/v1.38.2"));

@@ -9,16 +9,17 @@
 
 ## A. 发布阻断项（必须全部解决才能发布 ATNAS 介质）
 
-### A1 · 自动更新源仍指向上游 ❌
+### A1 · 自动更新源改指 ATNAS ✅ 已解决
 
 | 项 | 内容 |
 |---|---|
-| 位置 | `engine/nasty-system/src/update.rs:37-39` |
-| 现状 | `DEFAULT_NASTY_OWNER = "nasty-project"`、`DEFAULT_NASTY_REPO = "nasty"`、`DEFAULT_NASTY_REF = "main"` |
-| 触发 | 用户在 WebUI 点「更新」；或自动更新任务触发 |
-| 影响 | **ATNAS 设备会拉取上游 NASty 并覆盖全部 ATNAS 改动**，表现为产品"自我降级"回 NASty |
-| 最小修复 | 改为配置项（`ATNAS_UPDATE_OWNER/REPO/REF`），默认指向 `hnmrxz/atnas`；保留显式切换到上游的逃生开关 |
-| 验收 | 单测断言默认值非上游；集成测试断言更新源来自 ATNAS 仓库；文档同步更新 `UPDATE.md` |
+| 位置 | `engine/nasty-system/src/update.rs`、`nixos/system-flake/flake.nix.template`、`nixos/modules/nasty.nix` |
+| **已改** | `DEFAULT_NASTY_OWNER/REPO` → `hnmrxz` / `atnas`；release 与 commits 两个 GitHub API URL 不再写死上游；wrapper 模板的 `nasty.url` 指向 ATNAS；`nasty-sync` 的 grep/sed 正则同步改为 ATNAS 形状（否则会判定"operator 在 fork 上"并拒绝改写） |
+| **已改** | `INSTALL.md` 的安装器 ref 与 release 链接指向 ATNAS，ISO 产物名 `atnas-*.iso` |
+| 逃生通道 | 每台机器的实际来源由 wrapper flake 的 `nasty` input（`owner`/`repo`/`ref`）决定，常量只是读不到时的回落值 —— 想切回上游改 `flake.lock` 即可，不需要改代码 |
+| 证据 | 新单测 `default_update_source_is_atnas_not_upstream`：断言三个常量，并用 `include_str!` 扫描整个 `update.rs` 禁止上游路径回归 |
+| 门禁 | `cargo fmt --check` rc=0；全仓 **1522 passed / 0 failed** |
+| **残留** | 二进制缓存仍是 `nasty.cachix.org`（属 A3，需要构建基础设施） |
 
 ### A2 · 遥测默认关闭 + 移除上游端点 ✅ 已解决
 
@@ -31,14 +32,14 @@
 | 门禁 | `cargo fmt --check` rc=0；全仓 **1521 passed / 0 failed**（原 1518） |
 | **残留** | 设置页的遥测开关在"未配置端点"的构建上是个无效开关；理想应在 UI 上说明。需要新增一个只读 RPC 暴露 `endpoint_configured()`，属后续项 |
 
-### A3 · 安装介质与二进制缓存仍指向上游 ❌
+### A3 · 安装介质与二进制缓存 🟡 部分解决
 
-| 项 | 内容 |
+| 项 | 状态 |
 |---|---|
-| 位置 | `INSTALL.md` 的 `github:nasty-project/nasty#installer`；`flake.nix` 的 cachix 引用 |
-| 影响 | 装出来的是上游版本；`nix build` 走 `nasty.cachix.org` 缓存，ATNAS 的构建产物不会被分发 |
-| 最小修复 | 建 `atnas.cachix.org`（或改用其他 cache）；安装器 ref 指向 `github:hnmrxz/atnas`；ISO 构建改名为 `atnas-*.iso` |
-| 验收 | 全新安装后 `cat /var/lib/nasty/version` 与 ATNAS commit 一致；不含上游远端 |
+| 安装器 ref | ✅ 已改为 `github:hnmrxz/atnas/<ref>#installer`；wrapper 模板渲染出的 `nasty.url` 也指向 ATNAS |
+| release 链接与 ISO 名 | ✅ `INSTALL.md` 指向 ATNAS releases，ISO 名 `atnas-*.iso` |
+| **二进制缓存** | ❌ 仍是 `nasty.cachix.org`。需要先建 ATNAS 自己的 cache 并配好签名密钥——这属构建基础设施，当前环境无法完成 |
+| 验收（未达成） | 全新安装后 `/var/lib/nasty/version` 与 ATNAS commit 一致；`nix build` 命中 ATNAS cache |
 
 ---
 

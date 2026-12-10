@@ -1175,13 +1175,13 @@ in {
 
         # When `-n <ref>` was passed: rewrite nasty.url's ref segment
         # in /etc/nixos/flake.nix BEFORE doing any update / rebuild
-        # work. The rewrite preserves the github:nasty-project/nasty/
+        # work. The rewrite preserves the github:hnmrxz/atnas/
         # path prefix (so this only retargets within the canonical
         # nasty repo — for forks, edit by hand). The downstream
         # `nix flake update nasty` step then fetches the new ref.
         #
         # `#` as sed delimiter to dodge collision with the `/` inside
-        # `github:nasty-project/nasty/...`. Branch names with
+        # `github:hnmrxz/atnas/...`. Branch names with
         # special regex chars aren't supported — keep it
         # github-branch-name-clean (alphanumeric + dash + underscore
         # + slash + dot).
@@ -1195,12 +1195,12 @@ in {
               exit 2
               ;;
           esac
-          if ! grep -qE '^\s*nasty\.url\s*=\s*"github:nasty-project/nasty/' /etc/nixos/flake.nix; then
-            echo "nasty-sync: /etc/nixos/flake.nix doesn't declare nasty.url with the canonical github:nasty-project/nasty/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
+          if ! grep -qE '^\s*nasty\.url\s*=\s*"github:hnmrxz/atnas/' /etc/nixos/flake.nix; then
+            echo "nasty-sync: /etc/nixos/flake.nix doesn't declare nasty.url with the canonical github:hnmrxz/atnas/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
             exit 1
           fi
           echo "==> Switching nasty.url ref to: $nasty_ref"
-          sed -i -E "s#^(\s*nasty\.url\s*=\s*\")github:nasty-project/nasty/[^\"]+(\")#\1github:nasty-project/nasty/$nasty_ref\2#" /etc/nixos/flake.nix
+          sed -i -E "s#^(\s*nasty\.url\s*=\s*\")github:hnmrxz/atnas/[^\"]+(\")#\1github:hnmrxz/atnas/$nasty_ref\2#" /etc/nixos/flake.nix
         fi
 
         run_bulk() (

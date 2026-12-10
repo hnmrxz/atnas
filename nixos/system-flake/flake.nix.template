@@ -27,7 +27,7 @@
     # different rev is rebuilding bcachefs-tools itself + the kernel
     # module — real, but a fair trade for the ability to stick with a
     # known-good version when an upstream rev regresses on hardware.
-    nasty.url = "github:nasty-project/nasty/@NASTY_VERSION@";
+    nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
     nixpkgs.follows = "nasty/nixpkgs";
     # bcachefs-tools defaults to the same rev nasty's CI is tested
     # against; operators retain the right to pin a different version
