@@ -107,6 +107,8 @@
 		EyeOff,
 		ListChecks,
 		Download,
+		AppWindow,
+		LayoutDashboard,
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { refreshState } from '$lib/refresh.svelte';
@@ -118,6 +120,17 @@
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
 	import { RELEASE_UPDATE_CHANGED_EVENT, publishReleaseUpdate, releaseUpdateDisplay, requestReleaseUpdateCheck, setReleaseUpdateSnapshot, shouldCheckReleaseUpdate, type ReleaseUpdateChangedDetail, type ReleaseUpdateRequestState } from '$lib/release-update';
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
+	import {
+		CLASSIC_HOME,
+		DESKTOP_HOME,
+		SHELL_STATUS_CONTEXT,
+		canEnterDesktop,
+		homeForRole,
+		isDesktopPath,
+		landingDecision,
+		type LandingInput,
+		type LandingReason
+	} from '$lib/desktop-entry';
 	import { CORE_RECOVERY_PATHS, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
 	import { buildBcachefsSyncInputs } from '$lib/bcachefs-update';
 	import { Z } from '$lib/z';
@@ -147,6 +160,15 @@
 	let loginPass = $state('');
 	let loginError = $state('');
 	let loginPending = $state(false);
+	/**
+	 * One-shot post-login destination flag (R2-08).
+	 *
+	 * `'login'` from the moment a credential ceremony succeeds until the shell
+	 * has actually landed the session; `null` (= an existing session) otherwise.
+	 * Declared here because the login handlers, the setup-wizard probe and the
+	 * landing effect all read or write it — one flag, one meaning.
+	 */
+	let landingReason = $state<LandingReason | null>(null);
 	let ssoEnabled = $state(false);
 	let ssoAvailabilityKnown = $state(false);
 	// Whether the engine reports at least one user has registered a
@@ -629,6 +651,11 @@
 				page.url.pathname !== '/welcome' &&
 				setupAppears(persistence, signals)
 			) {
+				// The wizard opens OVER the landing, it does not cancel it: R2-08
+				// keeps the debt armed so that leaving the wizard lands the admin on
+				// the desktop instead of the classic dashboard. (`/welcome` itself
+				// postpones the decision — see `landingDecision`.)
+				landingReason = 'login';
 				await goto('/welcome', { replaceState: true });
 			}
 		} catch {
@@ -877,6 +904,13 @@
 	// (level + headline + in-progress array operations). Null = hide the band
 	// (e.g. older engine without the RPC), so it degrades gracefully.
 	let systemStatus = $state<SystemStatus | null>(null);
+	// The desktop's top bar shows the SAME snapshot (R2-08). It reads it through
+	// a context instead of polling `system.status` a second time: one poller, two
+	// renderings, and the sidebar band and the desktop top bar cannot disagree
+	// about "is anything wrong right now".
+	setContext(SHELL_STATUS_CONTEXT, {
+		get status() { return systemStatus; }
+	});
 	let statusExpanded = $state(false);
 	// The shell owns the globally-visible live region. Its text changes only when
 	// a poll reveals a start/finish transition (never on a plain re-poll); the
@@ -1218,6 +1252,14 @@
 				}
 				void refreshSsoAvailability();
 				void refreshWebauthnAvailability();
+				// A page load that finds no live session is a 401 like any other, and
+				// the session reset has to fire here too (DESKTOP.md §4.2). Without
+				// it, a tab that reloaded after its session was revoked kept the
+				// desktop store's persisted window set, and the NEXT login restored
+				// the previous session's windows — the stale-window defect R2-08 has
+				// to prove absent. `resetClient()` also bumps the session generation,
+				// so any window left in memory can never become "active" again.
+				resetClient();
 				showLogin = true;
 				startupAbortController = null;
 				return;
@@ -1235,8 +1277,10 @@
 			const client = getClient();
 			bindClientLifecycle(client);
 			authInfo = await client.connect();
-			const destination = redirectForRole(authInfo.role, page.url.pathname);
-			if (destination) await goto(destination, { replaceState: true });
+			// The destination is decided by the shell's single landing effect
+			// ($lib/desktop-entry.ts), not here: `connected` is what arms it, and
+			// having one call site is what stops the login path, the guard and the
+			// setup wizard from disagreeing (R2-08).
 			connected = true;
 			showLogin = false;
 			if (authInfo.role === 'admin' && hasBcachefsSwitchMarker()) {
@@ -1277,12 +1321,18 @@
 		try {
 			await doLogin(loginUser, loginPass);
 			loginPass = '';
+			// A credential ceremony just succeeded: the shell now owes the
+			// operator a destination (R2-08, `$lib/desktop-entry.ts`). The session
+			// expiry path lands here too — a 401 reloads into this same form, and
+			// signing in again returns to the desktop because of this line.
+			landingReason = 'login';
 			await tryConnect();
 		} catch (e) {
 			if (e instanceof EngineUnavailableError) {
 				bootStatus = waitingBootStatus();
 				await tryConnect();
 			} else {
+				landingReason = null;
 				loginError = e instanceof Error ? e.message : 'Login failed';
 			}
 		} finally {
@@ -1325,8 +1375,11 @@
 		try {
 			await doLoginWebauthn(username);
 			loginPass = '';
+			// Same landing debt as the password path: a ceremony just succeeded.
+			landingReason = 'login';
 			await tryConnect();
 		} catch (e) {
+			landingReason = null;
 			loginError = e instanceof Error ? e.message : 'Sign-in failed';
 		} finally {
 			webauthnPending = false;
@@ -1353,6 +1406,9 @@
 			// Reconnect so the WebSocket picks up the cleared must_change_password flag
 			getClient().disconnect();
 			resetClient();
+			// The forced change is part of the sign-in flow, not a later edit: the
+			// session was re-established, so the operator is owed a destination.
+			landingReason = 'login';
 			await tryConnect();
 			// `connected` was already true during the forced change, so the
 			// settings/sysinfo effect would not re-run by itself. Bump its
@@ -1406,6 +1462,8 @@
 		// A different admin may sign in next: let the setup-wizard probe run
 		// again for them (and forget the previous session's persisted answer).
 		setupProbeStarted = false;
+		// The landing debt belongs to the session that just ended (R2-08).
+		landingReason = null;
 		// The palette unmounts with the session; clearing the flag stops it from
 		// reappearing over the next login.
 		paletteOpen = false;
@@ -1472,12 +1530,53 @@
 		kvmAvailable: sysInfo?.kvm_available === true,
 		role: authInfo?.role,
 	}));
+
+	// ── The post-login destination (R2-08) ────────────────────────────────
+	//
+	// DESKTOP.md R2's default-home flip: ATNAS Desktop is the entry a login lands
+	// on, and the classic console is an explicit mode. Every decision about
+	// where a session belongs now goes through `$lib/desktop-entry.ts` — this
+	// block is its ONLY call site, so the login form, the security-key path, the
+	// forced password change, the session-expiry re-auth and the setup wizard
+	// cannot disagree about the destination any more.
+	//
+	// `landingReason` is the one-shot flag (declared with the login form above):
+	// `'login'` for exactly as long as a credential ceremony has landed the
+	// operator nowhere yet, `null` (= `'session'`) otherwise. A reload is NOT a
+	// login — that is what keeps `/` the classic dashboard reachable across a
+	// refresh and gives the classic console a working round trip.
+	// `authInfo` and `sysInfo` are read inside the derivation (not at the top
+	// level of the script) because they are reassigned by the connect/logout
+	// paths: reading them here keeps the declared `| null` type instead of a
+	// flow-narrowed `null`.
+	const landingInput = $derived.by((): LandingInput => ({
+		role: authInfo?.role,
+		path: page.url.pathname,
+		reason: landingReason ?? 'session',
+		hasQuery: page.url.search.length > 1,
+		kvmAvailable: sysInfo?.kvm_available === true
+	}));
+	const landing = $derived(landingDecision(landingInput));
+	/** Role confinement for an already-landed session: `access.ts`, unchanged. */
 	const roleRedirect = $derived.by(() => {
 		const session = authInfo as AuthResult | null;
 		return session && !isPublicShare ? redirectForRole(session.role, page.url.pathname) : null;
 	});
+	/**
+	 * What the shell is about to open: the landing first, then confinement. Also
+	 * what the "Opening your workspace…" surface below is keyed on, so the
+	 * classic dashboard never flashes for one frame on the way to the desktop.
+	 */
+	const shellRedirect = $derived(landing.to ?? roleRedirect);
 	$effect(() => {
-		if (connected && roleRedirect) void goto(roleRedirect, { replaceState: true });
+		if (!connected) return;
+		const decision = landing;
+		const destination = shellRedirect;
+		if (destination) void goto(destination, { replaceState: true });
+		// Only NOW may the one-shot flag be cleared: a landing that has not
+		// happened yet (because the setup wizard opened over it, or because the
+		// navigation is still in flight) must not be forgotten.
+		if (decision.consume) landingReason = null;
 	});
 
 	// ── Nav mode (#588): opt-in "Common" short menu vs the full grouped tree ──
@@ -1805,7 +1904,7 @@
 			</form>
 		</div>
 	</div>
-{:else if roleRedirect}
+{:else if shellRedirect}
 	<div class="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
 		Opening your workspace...
 	</div>
@@ -2326,6 +2425,43 @@
 										Dark mode
 									{/if}
 								</button>
+								<!--
+									The mode switch (DESKTOP.md R2-08). Since the desktop is the
+									login landing, the classic console is a deliberate place to go
+									— and the way back is here too. Both entries are real LINKS,
+									not transient state, so a refresh (or a bookmark, or a
+									back/forward step) lands in the mode that was chosen. The
+									gate is `canEnterDesktop`, i.e. `canOpenPage('dashboard')`: a
+									standard `user` never sees this, because the desktop can open
+									nothing for that role.
+								-->
+								{#if canEnterDesktop(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true })}
+									{#if isDesktopPath(page.url.pathname)}
+										<a
+											href={CLASSIC_HOME}
+											role="menuitem"
+											tabindex="-1"
+											data-shell-mode="classic"
+											onclick={() => closeTopbarMenu('profile')}
+											class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
+										>
+											<LayoutDashboard size={14} />
+											{i18n.t('desktop.classicMode')}
+										</a>
+									{:else}
+										<a
+											href={DESKTOP_HOME}
+											role="menuitem"
+											tabindex="-1"
+											data-shell-mode="desktop"
+											onclick={() => closeTopbarMenu('profile')}
+											class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
+										>
+											<AppWindow size={14} />
+											{i18n.t('desktop.desktopMode')}
+										</a>
+									{/if}
+								{/if}
 								<div class="border-t border-border" role="separator"></div>
 								<button
 									type="button"
@@ -2480,7 +2616,11 @@
 						<h1 class="text-lg font-semibold">{i18n.t('denied.title')}</h1>
 						<p class="mt-2 text-sm text-muted-foreground">{pageDenial.title}</p>
 						<p class="mt-1 text-xs text-muted-foreground">{pageDenial.detail}</p>
-						<Button class="mt-4" onclick={() => goto('/')}>{i18n.t('denied.backToDashboard')}</Button>
+						<!-- The way out of a refusal is the account's own home, which since
+						     R2-08 is the desktop for every management role (and the portal
+						     for a standard user). `homeForRole` keeps that decision in
+						     `$lib/desktop-entry.ts` instead of a hard-coded dashboard. -->
+						<Button class="mt-4" onclick={() => goto(homeForRole(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true }))}>{i18n.t('denied.backToDashboard')}</Button>
 					</div>
 				{:else}
 					{@render children()}
