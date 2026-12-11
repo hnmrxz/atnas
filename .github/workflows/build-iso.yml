@@ -253,8 +253,13 @@ jobs:
           fi
           cat "${ASSET}.sha256"
           sha256sum -c "${ASSET}.sha256" --ignore-missing
+          # Multi-line values need the heredoc form of $GITHUB_ENV; a plain
+          # `name=value` line breaks as soon as there is more than one part
+          # ("Invalid format 'atnas-installer-....iso.part-02'").
           {
-            echo "upload_files=$UPLOAD_FILES"
+            echo "upload_files<<ATNAS_UPLOAD_EOF"
+            for f in $UPLOAD_FILES; do echo "$f"; done
+            echo "ATNAS_UPLOAD_EOF"
             echo "asset=$ASSET"
           } >> "$GITHUB_ENV"
 
@@ -296,6 +301,10 @@ jobs:
       contents: write
     env:
       TAG: ${{ needs.release-meta.outputs.tag }}
+      # This job does no checkout, so gh must be told the repository instead of
+      # inferring it from a git remote ("failed to run git: fatal: not a git
+      # repository").
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Collect checksums and rewrite the release body
         env:
@@ -343,6 +352,9 @@ jobs:
             *x86_64*) AARCH64="**not built in this run** — x86_64 only" ;;
             *) AARCH64="**not built**" ;;
           esac
+          # A release body with an empty "## Assets" list would be worse than
+          # no body at all.
+          test -s assets.md || { echo "::error::no image assets found on release $TAG"; exit 1; }
 
           cat > notes.md <<'ATNAS_NOTES_EOF'
           ATNAS @TAG@ — installer ISO
