@@ -53,6 +53,28 @@ function probeLocale(locale: string): void {
 	(i18n as unknown as { locale: string }).locale = locale;
 }
 
+/**
+ * `Intl.DurationFormat` is what turns `2h 1m` into `2小时1分钟`. Without it
+ * `format.ts` deliberately falls back to the ASCII compact shape (see the
+ * "Pre-DurationFormat browsers" comment on the fallback return in `format.ts`).
+ *
+ * That API shipped in V8 12.9 (Chrome 129 / Node 23). The repository's declared
+ * toolchain is Node 22 (`atnas/ENVIRONMENT.md`, `atnas/scripts/setup-wsl.sh`),
+ * which does not have it — so asserting the Chinese words unconditionally made
+ * this file pass on a developer machine (Node 24) and fail in CI (Node 22).
+ *
+ * Both branches stay pinned instead of dropping the assertion: a runtime with
+ * the API must produce the localised form, and one without it must produce the
+ * documented fallback. Neither can regress into the other unnoticed.
+ */
+const HAS_DURATION_FORMAT =
+	typeof (Intl as unknown as { DurationFormat?: unknown }).DurationFormat === 'function';
+
+/** zh-CN expectation for a duration, given the two legal renderings. */
+function zhDuration(localized: string, fallback: string): string {
+	return HAS_DURATION_FORMAT ? localized : fallback;
+}
+
 describe('formatBytes — both locales', () => {
 	// value | en | zh-CN
 	const CASES: Array<[number, string, string]> = [
@@ -90,7 +112,7 @@ describe('formatBytes — both locales', () => {
 		// identical in both languages, so assert the duration helper follows the
 		// same path and that the size still renders (no throw, no blank).
 		expect(formatBytes(1536)).toBe('1.5 KiB');
-		expect(formatDuration(45)).toBe('45秒');
+		expect(formatDuration(45)).toBe(zhDuration('45秒', '45s'));
 		i18n.set('en');
 		expect(formatDuration(45)).toBe('45s');
 	});
@@ -113,7 +135,7 @@ describe('formatUptime — both locales', () => {
 	for (const [seconds, en, zh] of CASES) {
 		test(`formatUptime(${seconds})`, () => {
 			expect(formatUptime(seconds, 'en')).toBe(en);
-			expect(formatUptime(seconds, 'zh-CN')).toBe(zh);
+			expect(formatUptime(seconds, 'zh-CN')).toBe(zhDuration(zh, en));
 		});
 	}
 });
@@ -135,13 +157,13 @@ describe('formatDuration — both locales', () => {
 	for (const [seconds, en, zh] of CASES) {
 		test(`formatDuration(${seconds})`, () => {
 			expect(formatDuration(seconds, 'en')).toBe(en);
-			expect(formatDuration(seconds, 'zh-CN')).toBe(zh);
+			expect(formatDuration(seconds, 'zh-CN')).toBe(zhDuration(zh, en));
 		});
 	}
 
 	test('matches the operations detail line exactly — one formatter, no drift', () => {
 		// `lib/operations.ts` delegates here, so this pair cannot diverge.
-		expect(formatDuration(7260, 'zh-CN')).toBe('2小时1分钟');
+		expect(formatDuration(7260, 'zh-CN')).toBe(zhDuration('2小时1分钟', '2h 1m'));
 		expect(formatDuration(7260, 'en')).toBe('2h 1m');
 	});
 });
@@ -285,11 +307,15 @@ describe('locale is read at call time — no import-time freeze (I18N.md §4.2)'
 		const english = formatDuration(7260);
 		const englishDate = formatDateTime(INSTANT, { timeZone: 'UTC' });
 
-		expect(chinese).toBe('2小时1分钟');
+		expect(chinese).toBe(zhDuration('2小时1分钟', '2h 1m'));
 		expect(english).toBe('2h 1m');
 		expect(chineseDate).toBe('2026年12月10日 18:47:43');
 		expect(englishDate).toBe('Dec 10, 2026, 6:47:43 PM');
-		expect(chinese).not.toBe(english);
+		// Without Intl.DurationFormat both renderings of the duration coincide by
+		// design (the documented ASCII fallback), so the "the locale moved"
+		// evidence has to come from the date, which is always localised.
+		if (HAS_DURATION_FORMAT) expect(chinese).not.toBe(english);
+		expect(chineseDate).not.toBe(englishDate);
 	});
 
 	test('a formatter created before the switch still reads the new locale', () => {
@@ -334,8 +360,8 @@ describe('robustness — a missing value must not throw', () => {
 
 	test('negative / non-finite uptimes clamp to zero', () => {
 		expect(formatUptime(-5, 'en')).toBe('0m');
-		expect(formatUptime(Number.NaN, 'zh-CN')).toBe('0分钟');
-		expect(formatDuration(-1, 'zh-CN')).toBe('0秒');
+		expect(formatUptime(Number.NaN, 'zh-CN')).toBe(zhDuration('0分钟', '0m'));
+		expect(formatDuration(-1, 'zh-CN')).toBe(zhDuration('0秒', '0s'));
 	});
 
 	test('missing or invalid dates render blank, never "Invalid Date"', () => {

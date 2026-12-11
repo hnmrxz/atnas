@@ -20,6 +20,20 @@ function scrub(overrides: Partial<Operation> = {}): Operation {
 	};
 }
 
+/**
+ * Chinese duration words come from `Intl.DurationFormat`, which the declared
+ * toolchain (Node 22, see `atnas/ENVIRONMENT.md`) does not ship; without it
+ * `format.ts` falls back to the ASCII compact shape on purpose. Pin whichever
+ * of the two the runtime can actually produce, exactly like
+ * `format.i18n.test.ts` does, so the line is asserted in CI instead of skipped.
+ */
+const HAS_DURATION_FORMAT =
+	typeof (Intl as unknown as { DurationFormat?: unknown }).DurationFormat === 'function';
+
+function zhDuration(localized: string, fallback: string): string {
+	return HAS_DURATION_FORMAT ? localized : fallback;
+}
+
 describe('operation identity and labels', () => {
 	test('keys distinguish kind, filesystem and target', () => {
 		expect(operationKey('scrub', 'pool')).toBe('scrub:pool:');
@@ -92,7 +106,9 @@ describe('operation details in Chinese', () => {
 			last_run_at: 1_000,
 			last_duration_secs: 7_260,
 			last_outcome: 'ok',
-		}), 1_000 + 3 * 86400)).toBe('上次运行 3 天前 · 无错误 · 耗时 2小时1分钟');
+		}), 1_000 + 3 * 86400)).toBe(
+			`上次运行 3 天前 · 无错误 · 耗时 ${zhDuration('2小时1分钟', '2h 1m')}`
+		);
 		expect(operationDetail(scrub({
 			last_run_at: 1_000,
 			last_outcome: 'failed_corrected',
@@ -101,7 +117,7 @@ describe('operation details in Chinese', () => {
 			last_run_at: 1_000,
 			last_duration_secs: 45,
 			last_outcome: 'cancelled',
-		}), 1_000)).toBe('上次运行 0 秒前 · 已取消 · 耗时 45秒');
+		}), 1_000)).toBe(`上次运行 0 秒前 · 已取消 · 耗时 ${zhDuration('45秒', '45s')}`);
 	});
 
 	test('still passes engine-supplied detail through untranslated', () => {
