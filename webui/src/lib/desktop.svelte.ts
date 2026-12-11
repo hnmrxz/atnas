@@ -475,7 +475,9 @@ function createDesktopStore() {
 
 		/**
 		 * Measure the desktop surface (C5). Every existing window is re-clamped, so
-		 * shrinking the browser cannot park a window outside the recoverable area.
+		 * shrinking the browser cannot park a window outside the work area — and
+		 * cannot leave its bottom edge in the dock strip, which is the row below the
+		 * measured surface (`clampBounds` keeps the whole window inside it).
 		 */
 		setWorkspace(next: Workspace): void {
 			if (
