@@ -249,9 +249,22 @@ jobs:
             cat /tmp/brand-hits.txt
             exit 1
           fi
-          sudo grep -hE '^(menuentry|MENU (TITLE|LABEL))' \
-            /mnt/iso/EFI/BOOT/grub.cfg /mnt/iso/isolinux/isolinux.cfg \
-            | sed -E 's#/nix/store/[a-z0-9]{32}-#/nix/store/<hash>-#g' | sort -u | head -10
+          # Print the boot menu entries. Only the files that actually exist on
+          # THIS architecture: x86_64 images carry both grub and isolinux, arm64
+          # images carry grub only - and grep on a missing file exits 2, which
+          # under set -e failed the whole aarch64 job AFTER a perfectly good
+          # 1.35 GB image had been built. Discover the files instead of assuming.
+          menu_files=()
+          for candidate in /mnt/iso/EFI/BOOT/grub.cfg /mnt/iso/isolinux/isolinux.cfg /mnt/iso/grub/grub.cfg; do
+            [ -f "candidate" ] && menu_files+=("candidate")
+          done
+          if [ {#menu_files[@]} -gt 0 ]; then
+            sudo grep -hE '^(menuentry|MENU (TITLE|LABEL))' "{menu_files[@]}" \
+              | sed -E 's#/nix/store/[a-z0-9]{32}-#/nix/store/<hash>-#g' | sort -u | head -10
+          else
+            echo "::error::no boot menu file found (grub.cfg / isolinux.cfg) - the image would not boot"
+            exit 1
+          fi
 
           echo "--- system closure inside the squashfs ---"
           # List to a file (not a pipe): `unsquashfs -l | head` dies on SIGPIPE
