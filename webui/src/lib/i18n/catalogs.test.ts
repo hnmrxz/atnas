@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { catalogs } from './catalogs';
 import { LOCALES } from './i18n.svelte';
+import {
+	blankExpressions,
+	moduleFiles,
+	proseLiteral,
+	relPath,
+	scanCopySinks,
+	scanTextNodes,
+	sentenceCopy,
+	svelteFiles,
+	svelteSource,
+	tokenizeMarkup,
+	type Hit
+} from './walker';
 
 describe('i18n catalogs', () => {
 	it('has exactly the locales the selector offers', () => {
@@ -50,87 +61,126 @@ describe('i18n catalogs', () => {
 	});
 });
 
+/**
+ * Coverage ratchet.
+ *
+ * The number may only shrink: translating a page lowers it, and adding a new
+ * untranslated template raises it, which fails here on purpose.
+ *
+ * ## Scope (widened in R2.1-08)
+ *
+ * The old walker read `src/routes/**\/+page.svelte` plus
+ * `src/lib/components/**\/*.svelte` and skipped `ui/`. That left real shipped
+ * surface unscanned, and the shipped surface is the thing the ceiling is a claim
+ * about. It now reads:
+ *
+ *   1. **every `.svelte` file under `src/routes/` and `src/lib/`** — not just
+ *      `+page.svelte`, so route-level panel/wizard components are covered, and
+ *      not just `lib/components/`, which is how the entire
+ *      `lib/directory/DcPanel.svelte` (the Settings → Directory panel) shipped
+ *      in English with every gate green;
+ *   2. **`ui/` primitives are now included**, so a default label inside one
+ *      (`Drawer`'s close button, which correctly reads `i18n.t('common.close')`)
+ *      is held to the same rule as page copy;
+ *   3. **`.ts` / `.svelte.ts` modules, at copy sinks** — the literal string
+ *      arguments of `withToast`/`confirm`/`confirmDangerous`/`undoable`/
+ *      `toast.*`. A toast sentence lives in a library module, not in a
+ *      template, so the old walker could not see it at all
+ *      (`dc.svelte.ts`'s "Domain provisioned", `domain.svelte.ts`'s five
+ *      strings, `toast.svelte.ts`'s "The action may still be running…").
+ *
+ * Read the walker's module docblock for what counts as copy and why. Two files
+ * are out of scope on purpose and measured by `audit.test.ts` instead:
+ * `src/routes/+layout.svelte` (owned by the parallel shell/mobile change) and
+ * the generated `lib/smart_attribute_metadata.ts`.
+ *
+ * ## Known blind spot
+ *
+ * The heuristic needs three words. A one- or two-word English label
+ * (`Enable`, `Danger zone`, `Back up now`) is indistinguishable from a product
+ * noun or an identifier without a parser, so the ratchet finds the *component*
+ * and the author translates the whole file — which is what happened for
+ * `DcPanel.svelte`, whose `Enable`/`Disable`/`No users.` went with the sentences
+ * that did trip the walker.
+ */
 describe('i18n coverage ratchet', () => {
-	// Count user-visible English sentences still hardcoded in templates.
-	// The number may only shrink: translating a page lowers it, and adding a new
-	// untranslated page raises it, which fails here on purpose.
-	//
-	// Scope (widened for the desktop work, DESKTOP.md §4.5 last row): route pages
-	// AND shared components. The old walker looked at `src/routes/**/+page.svelte`
-	// only, which meant an entire new piece of shell chrome — a dock, a window
-	// title bar, a taskbar — could ship in English with every gate green. The
-	// `ui/` primitives are excluded because they carry no copy of their own, and
-	// non-component `lib/**` files are excluded because they are code, not
-	// templates. `src/lib/components/**/*.svelte` is now in scope.
-	//
-	// This is a heuristic: it looks for literal text nodes inside templates that
-	// contain at least three words and start with a capital, which is what a
-	// reviewer would call "a sentence the user can read". Keys and code are
-	// excluded by construction (they are not text nodes).
-	const ROUTES = join(process.cwd(), 'src', 'routes');
-	const COMPONENTS = join(process.cwd(), 'src', 'lib', 'components');
-	const PRIMITIVES = join(COMPONENTS, 'ui');
+	const ROOT = process.cwd();
+	const SVELTE = svelteFiles(ROOT);
+	const MODULES = moduleFiles(ROOT);
 
-	function pageFiles(dir: string, out: string[] = []): string[] {
-		for (const name of readdirSync(dir)) {
-			const p = join(dir, name);
-			if (statSync(p).isDirectory()) pageFiles(p, out);
-			else if (name === '+page.svelte') out.push(p);
-		}
-		return out;
+	function report(hits: Hit[]): string {
+		return hits.map((h) => `  ${h.file}:${h.line}  ${JSON.stringify(h.text)}`).join('\n');
 	}
 
-	function componentFiles(dir: string = COMPONENTS, out: string[] = []): string[] {
-		for (const name of readdirSync(dir)) {
-			const p = join(dir, name);
-			if (statSync(p).isDirectory()) {
-				if (p === PRIMITIVES) continue;
-				componentFiles(p, out);
-			} else if (name.endsWith('.svelte')) {
-				out.push(p);
-			}
-		}
-		return out;
-	}
+	it('the walker reads the whole shipped tree (non-vacuous)', () => {
+		// A walker that silently returned nothing would make the ceiling below
+		// trivially pass. These are the file counts at the moment the scope was
+		// widened; they may grow, never collapse.
+		expect(SVELTE.length, `svelte files in scope:\n${SVELTE.join('\n')}`).toBeGreaterThanOrEqual(185);
+		expect(MODULES.length, `module files in scope:\n${MODULES.join('\n')}`).toBeGreaterThanOrEqual(120);
+		// The two files that must be in scope: the panel that shipped English and
+		// a primitive whose default label is catalog-backed.
+		const rel = SVELTE.map((f) => relPath(ROOT, f));
+		expect(rel).toContain('src/lib/directory/DcPanel.svelte');
+		expect(rel).toContain('src/lib/components/ui/drawer/drawer.svelte');
+	});
 
-	it('hardcoded English in pages and shell components may only decrease', () => {
-		const files = [...pageFiles(ROUTES), ...componentFiles()];
-		// Non-vacuous: route pages plus the shared component tree. A walker that
-		// silently returned nothing would make the ceiling trivially pass.
-		expect(files.length).toBeGreaterThan(70);
+	it('hardcoded copy in templates and in toast/confirm calls may only decrease', () => {
+		const template = scanTextNodes(ROOT, SVELTE);
+		const sink = scanCopySinks(ROOT, [...MODULES, ...SVELTE]);
+		const total = template.length + sink.length;
 
-		let candidates = 0;
-		for (const f of files) {
-			const src = readFileSync(f, 'utf8');
-			// Only the markup half, and only markup that a user can read:
-			//   - <script> blocks are code, not copy
-			//   - HTML comments are developer notes; the last two "candidates" left in the
-			//     repo were both continuation lines inside a comment, which made the
-			//     ratchet look like it still had work left when it did not
-			//   - CSS comments are stripped for the same reason (a page's <style> block
-			//     once pushed the count up by one)
-			const body = src
-				.replace(/<script[\s\S]*?<\/script>/g, '')
-				.replace(/<!--[\s\S]*?-->/g, '')
-				.replace(/\/\*[\s\S]*?\*\//g, '');
-			for (const line of body.split('\n')) {
-				const trimmed = line.trim();
-				if (trimmed.startsWith('//') || trimmed.startsWith('<!--')) continue;
-				// A text node of three or more words, starting with a capital letter,
-				// not sitting inside an attribute.
-				const m = trimmed.match(/^>?\s*([A-Z][a-z]+(?:\s+\S+){2,})\s*<*$/);
-				if (m && !/=/.test(trimmed.split(m[1])[0] ?? '')) candidates++;
-			}
-		}
+		// Printed on every run so the next author can tighten the ceiling in the
+		// same commit that lowers it.
+		console.log(
+			`i18n coverage: ${total} hardcoded English sentence candidates ` +
+				`(${template.length} in templates, ${sink.length} in toast/confirm calls)`
+		);
 
-		// Baseline captured when the i18n framework landed. Lower it as pages are
-		// translated; never raise it.
-		// The number is printed on every run so the next author can tighten the
-		// ceiling in the same commit that lowers it.
-		console.log(`i18n coverage: ${candidates} hardcoded English sentence candidates`);
 		expect(
-			candidates,
-			`hardcoded English sentence candidates: ${candidates} (ceiling 0 — the whole UI is translated)`
+			template.length,
+			`hardcoded copy in templates: ${template.length} (ceiling 0 — the whole UI is translated)\n${report(template)}`
 		).toBeLessThanOrEqual(0);
+		expect(
+			sink.length,
+			`hardcoded copy passed to toast/confirm: ${sink.length} (ceiling 0)\n${report(sink)}`
+		).toBeLessThanOrEqual(0);
+	});
+
+	/**
+	 * The ceiling is only meaningful if the walker can actually reach the
+	 * strings. These are the cases the previous single-line heuristic missed, and
+	 * the identifiers it must not flag — pinned so a later "improvement" to the
+	 * regex cannot quietly turn the ratchet off in one direction or the other.
+	 */
+	it('the heuristic catches inline sentences and ignores identifiers', () => {
+		// Inline text: the old walker only matched a text node that occupied a
+		// whole line, so `<h2>Change your password</h2>` scored zero.
+		expect(sentenceCopy('Change your password')).toBe('Change your password');
+		expect(sentenceCopy('Connecting to engine...')).toBe('Connecting to engine...');
+		expect(sentenceCopy('No computers joined.')).toBe('No computers joined.');
+		// Any Chinese literal in a template is hardcoded copy, whatever its length.
+		expect(sentenceCopy('从域中退出')).toBe('从域中退出');
+		// Identifiers and menu paths are not prose.
+		expect(sentenceCopy('dirty_background_ratio (%)')).toBeNull();
+		expect(sentenceCopy('Options → QEMU Guest Agent')).toBeNull();
+		// Commands are handled by the tokenizer, not by the text test: a
+		// `<code>`/`<pre>` block is program text the operator copies, even though
+		// `sudo nasty-maintenance exit` reads as words.
+		const tokens = tokenizeMarkup(
+			blankExpressions(svelteSource('<p>x</p><code>sudo nasty-maintenance exit</code>'))
+		);
+		expect(tokens.filter((t) => t.kind === 'text' && !t.inCode).map((t) => sentenceCopy(t.raw))).toEqual([null]);
+		// Documented blind spot: a one-word label cannot be told from a product
+		// noun, so the ratchet relies on the author translating the whole file.
+		expect(sentenceCopy('Enable')).toBeNull();
+
+		// Attribute/argument literals: prose vs worked example.
+		expect(proseLiteral('Domain provisioned')).toBe('Domain provisioned');
+		expect(proseLiteral('Reboot pending — running module differs from the pinned version')).toBeTruthy();
+		expect(proseLiteral('corp.example.com')).toBeNull();
+		expect(proseLiteral('fs/first/backups')).toBeNull();
+		expect(proseLiteral('iqn.2024-01.com.client:initiator1')).toBeNull();
+		expect(proseLiteral('jdoe')).toBeNull();
 	});
 });

@@ -5,6 +5,7 @@
  * domain.svelte.ts (status/join/leave) vs. the SMB users/groups page. */
 import { getClient, getSessionGeneration, registerSessionReset } from '$lib/client';
 import { withToast, info } from '$lib/toast.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { DcStatus, DcPrincipal } from '$lib/types';
 
 function initialDcState() {
@@ -50,7 +51,7 @@ export async function dcProvision(): Promise<boolean> {
 	if (dc.dnsForwarder.trim()) params.dns_forwarder = dc.dnsForwarder.trim();
 	const res = await withToast(
 		() => getClient().call<{ status: DcStatus; warnings: string[] }>('dc.provision', params),
-		'Domain provisioned',
+		i18n.t('directory.dc.provisioned'),
 	);
 	dc.adminPassword = '';
 	dc.provisioning = false;
@@ -67,7 +68,7 @@ export async function dcProvision(): Promise<boolean> {
 export async function dcDemote(realmConfirmation: string): Promise<boolean> {
 	const ok = await withToast(
 		() => getClient().call('dc.demote', { realm_confirmation: realmConfirmation }),
-		'Domain demoted',
+		i18n.t('directory.dc.demoted'),
 	);
 	if (ok !== undefined) await dcRefresh();
 	return ok !== undefined;
