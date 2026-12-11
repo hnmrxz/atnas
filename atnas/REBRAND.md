@@ -360,3 +360,57 @@ nixos-rebuild switch --rollback        # 旧世代只认 inet nasty
 nft delete table inet atnas            # 必须手工执行，否则两个 policy=drop 的 input 链无定义顺序
 ```
 状态目录无需回滚：`/var/lib/nasty` 是符号链接，旧世代的 `StateDirectory=nasty` 会照常使用它。
+
+---
+
+## 附录 B：两次真机事故与更正后的回滚规程（第 29 轮）
+
+issue #12 要求"失败必须回滚而非继续启动"。第一次演练**失败了，并且把设备弄下线了**。
+这一节记录事故、根因和改过的规程，因为"演练通过"若没经过失败就没意义。
+
+### 事故 1：回滚后引擎起不来，全端口被 drop
+
+```
+nixos-rebuild switch --rollback
+  nasty-metrics.service: status=238/STATE_DIRECTORY
+  switch-to-configuration exit 4
+  之后：ping 通，22/443 全部 timeout，WebUI 502
+```
+
+**根因**：迁移把 `/var/lib/nasty` 换成了指向 `/var/lib/atnas` 的**符号链接**，
+而旧世代的单元写的是 `StateDirectory=nasty`。**systemd 拒绝在符号链接上设 StateDirectory**
+（退出码 238，`EXIT_STATE_DIRECTORY`），旧引擎因此无法启动；
+而 SSH 端口是**引擎运行时**加到防火墙里的，所以基线 `policy drop` 把所有 TCP 挡在外面。
+
+**更正**：状态路径**不再改名**。`StateDirectory` 保持 `nasty`（两个世代都认的真实目录），
+迁移脚本改为**就地重建布局**，并新增**自愈**：若发现旧路径是被指到真实新路径的符号链接，
+就把数据搬回来并记录日志；`adopt` 分支也把数据搬回（否则引擎会读到一个空目录，数据看起来像丢了）。
+NixOS 测试重写为 22 条断言覆盖全部四种状态 + 自愈 + 冲突拒绝。
+
+### 事故 2：在远端删"孤儿" nftables 表，把正在生效的规则删了
+
+第一次事故后我在 SSH 里执行了 runbook 的"手工 `nft delete table inet atnas`"，
+**连接立刻断**——因为跨世代时两张表同时存在，而我删掉的那张**正是当时在生效的**。
+
+**更正规程**：**回滚不是热切，是重启**。
+
+```
+# 正确
+vmrun stop <vmx> soft && vmrun start <vmx>     # 或直接重启设备
+# 引导器载入旧世代 → 只加载旧世代自己的 nftables 配置 → 没有孤儿表 → 引擎启动 → SSH 打开
+```
+
+跨过防火墙表改名的**唯一安全方式**是让新世代自己的基线事务完成
+（它在一个 `nft -f` 事务里 `destroy table inet nasty` + 建 `inet atnas`）。
+**永远不要**在远端会话里手动删这两张表中的任何一张。
+
+### 最终结果（更正后重新演练）
+
+```
+重启后（世代 29，迁移前）：REAL-DIR、engine active、inet nasty、https 200
+向前迁移到世代 31：      REAL-DIR、/var/lib/atnas 不存在（无符号链接）、
+                          atnas-engine active（别名 nasty-engine 也 active）、
+                          inet atnas、audit 1582 行、auth.json 哈希不变、https 200
+代际清理：                31 → 5（引导菜单从 30 项降到 5 项）
+迁移后门禁：              渲染 86、交互 75、验收 17 全过
+```
