@@ -24,7 +24,7 @@ let
   testingCreds = (builtins.getEnv "NASTY_CLOUD_TESTING_CREDS") == "1";
 in
 {
-  networking.hostName = "nasty-cloud";
+  networking.hostName = "atnas-cloud";
 
   # Default: SSH key-based root login, no password auth.
   # CI: opts in to a known root password via NASTY_CLOUD_TESTING_CREDS=1.
@@ -64,8 +64,8 @@ in
   # No mDNS/Avahi on cloud — no local network discovery needed
   services.avahi.enable = lib.mkForce false;
 
-  system.nixos.distroName = "NASty";
-  system.nixos.distroId = "nasty";
+  system.nixos.distroName = "ATNAS";
+  system.nixos.distroId = "atnas";
   # Same boot-menu rename as appliance-base. Falls back to "dev"
   # when consumed standalone outside the flake's specialArgs.
   system.nixos.label = "v${nasty-version}";

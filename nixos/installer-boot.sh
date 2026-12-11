@@ -101,7 +101,7 @@ nasty_write_boot_module() {
   local dest=$1 mode=$2 disk=$3 grub_disk
   if [ "$mode" = uefi ] && [ "$(nasty_detect_boot_mode)" = uefi ]; then
     cat > "$dest" <<'EOF'
-# Installer-selected boot mode. Preserved by NASty updates.
+# Installer-selected boot mode. Preserved by ATNAS updates.
 { ... }: {
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -111,7 +111,7 @@ EOF
   fi
   if [ "$mode" = uefi ]; then
     cat > "$dest" <<'EOF'
-# Installer-selected boot mode. Preserved by NASty updates.
+# Installer-selected boot mode. Preserved by ATNAS updates.
 # UEFI firmware without EFI variables (for example U-Boot): systemd-boot is
 # found through the fallback EFI/BOOT loader path.
 { lib, ... }: {
@@ -128,7 +128,7 @@ EOF
     return 1
   fi
   cat > "$dest" <<EOF
-# Installer-selected boot mode. Preserved by NASty updates.
+# Installer-selected boot mode. Preserved by ATNAS updates.
 { config, lib, ... }: {
   assertions = [{
     assertion = !config.services.atnas.secureBoot.enable;

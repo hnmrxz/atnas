@@ -205,7 +205,14 @@
             then nixpkgs.lib.strings.removeSuffix "\n" (builtins.readFile ./hostname.nix)
             else "nasty";
         in
-        { nasty = sys; }
+        # `atnas` is the user-facing name the installer tells operators to use
+        # (`nixos-rebuild switch --flake /etc/nixos#atnas`). `nasty` stays as
+        # the stable fallback so `--flake /etc/nixos#nasty` keeps working on
+        # every machine installed before this alias existed.
+        {
+          nasty = sys;
+          atnas = sys;
+        }
         // nixpkgs.lib.optionalAttrs (hostName != "" && hostName != "nasty") {
           "${hostName}" = sys;
         };

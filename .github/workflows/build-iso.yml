@@ -1,15 +1,120 @@
-name: Build NASty ISO
+name: Build ATNAS installer ISO
+
+# One job graph, three stages, no guessing:
+#
+#   release-meta  derive the release tag from the tree, prove the tag exists and
+#                 points at the commit being built, create the (empty) release.
+#   build-iso     matrix: build, verify, name, checksum, upload one ISO per arch.
+#   publish       SHA256SUMS + the release body, built from the assets that
+#                 actually made it onto the release.
+#
+# Why the tag is derived instead of typed in: the installer renders
+# `nasty.url = "github:hnmrxz/atnas/v<engine/Cargo.toml version>"` into the
+# wrapper flake it writes on the target. If that tag does not exist, a *fresh
+# install* dies at the release-resolution step with
+#   No commit found for SHA: vX.Y.Z   (GitHub API 422)
+# So an ISO built from a commit that has no matching tag is an unusable
+# artifact. This workflow refuses to publish one.
+#
+# The tag is not merely "present" but pinned: it must resolve to the exact
+# commit that is checked out, otherwise the ISO would advertise a tag whose
+# contents differ from the image.
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: 'Git ref to build (tag like v0.0.1, branch, or leave empty for HEAD)'
-        required: false
-        default: ''
+
+# Never cancel a run that may be in the middle of uploading assets.
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Asset names are stable across runs so the release URL in INSTALL.md keeps
+  # working: atnas-installer-<arch>.iso
+  ISO_BASENAME: atnas-installer
 
 jobs:
+  release-meta:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Derive the release tag and prove it matches this commit
+        id: tag
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -E '^version = "[0-9]' engine/Cargo.toml \
+            | sed -E 's/^version = "([^"]+)".*/\1/')
+          if [ -z "$VERSION" ]; then
+            echo "::error::could not read the workspace version from engine/Cargo.toml"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          echo "workspace version=${VERSION} -> release tag=${TAG}"
+
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::tag ${TAG} does not exist. The installer this ISO ships pins"
+            echo "::error::nasty.url=github:hnmrxz/atnas/${TAG}, so an untagged build would"
+            echo "::error::produce an ISO that cannot install anything (HTTP 422)."
+            echo "::error::Tag the commit being built and dispatch again: git tag -a ${TAG} <sha> && git push origin ${TAG}"
+            exit 1
+          fi
+
+          TAG_SHA=$(git rev-parse "${TAG}^{commit}")
+          HEAD_SHA=$(git rev-parse HEAD)
+          echo "tag ${TAG} -> ${TAG_SHA}"
+          echo "checkout HEAD  -> ${HEAD_SHA}"
+          if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+            echo "::error::tag ${TAG} points at ${TAG_SHA}, but the checked-out commit is ${HEAD_SHA}."
+            echo "::error::The ISO would advertise a tag whose tree is not the tree it was built from."
+            echo "::error::Dispatch this workflow with --ref ${TAG}."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release tag"
+            echo ""
+            echo '`'"${TAG}"'` -> `'"${TAG_SHA}"'` (the commit being built)'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the release if it does not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists — assets will be replaced, notes rewritten"
+          else
+            gh release create "$TAG" \
+              --title "ATNAS $TAG — installer ISO" \
+              --notes "This release is being built. The installer ISO and \`SHA256SUMS\` appear here when the build finishes." \
+              --latest
+            echo "created release $TAG"
+          fi
+
   build-iso:
+    name: ISO (${{ matrix.arch }})
+    needs: release-meta
+    runs-on: ${{ matrix.runner }}
+    # A from-scratch kernel + Rust engine + WebUI build on a 4-vCPU hosted
+    # runner. 240 min leaves headroom for the aarch64 runner while still
+    # failing a wedged build instead of burning the 6 h job default.
+    timeout-minutes: 240
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -20,23 +125,39 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
             nix_config: nasty-iso-aarch64
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: write
+    env:
+      TAG: ${{ needs.release-meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ needs.release-meta.outputs.tag }}
           fetch-tags: true
+
+      # The eval/install path in this repo has run a hosted runner out of disk
+      # twice before (atnas/CI-STATUS.md §2). An ISO build needs the whole
+      # system closure *plus* a squashfs *plus* the image, so reclaim first and
+      # keep TMPDIR on the same volume as the Nix store.
+      - name: Reclaim space on the runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /opt/hostedtoolcache /usr/local/.ghcup /opt/microsoft \
+            /usr/lib/jvm /usr/local/share/powershell 2>/dev/null || true
+          sudo apt-get clean
+          df -h /
 
       - uses: cachix/install-nix-action@v31
         with:
           nix_path: nixpkgs=channel:nixos-26.05
           extra_nix_config: |
             experimental-features = nix-command flakes
+            # ISO assembly is mostly single-threaded squashfs + image writes;
+            # give the compiler cores to the Rust/kernel builds instead.
+            max-jobs = auto
 
       - name: Compute npm deps hash
         run: |
+          set -euo pipefail
           HASH=$(nix run nixpkgs#prefetch-npm-deps -- webui/package-lock.json 2>/dev/null)
           echo "Computed npmDepsHash: $HASH"
           sed -i "s|npmDepsHash = \".*\"|npmDepsHash = \"$HASH\"|" flake.nix
@@ -51,43 +172,320 @@ jobs:
           grep -a '^/nix/store' /tmp/build.log | tail -1 > /tmp/iso-path.txt
           cat /tmp/iso-path.txt
 
-      - name: Prepare ISO
+      - name: Name, checksum and verify the image contents
         run: |
+          set -euo pipefail
           ISO_DIR=$(cat /tmp/iso-path.txt)
           ISO_FILE=$(find "$ISO_DIR" -name "*.iso" -type f | head -1)
-          echo "ISO: $ISO_FILE"
-          ls -lh "$ISO_FILE"
-          echo "ISO size: $(stat -c%s "$ISO_FILE") bytes (GitHub asset limit: 2147483648 bytes)"
+          [ -n "$ISO_FILE" ] || { echo "::error::no .iso produced"; exit 1; }
 
-          # Use the input ref if it looks like a version tag, otherwise commit-based
-          INPUT_REF="${{ inputs.ref }}"
-          if [[ "$INPUT_REF" == v* ]]; then
-            VERSION="$INPUT_REF"
-          else
-            VERSION="dev-$(git rev-parse --short HEAD)"
+          ASSET="${ISO_BASENAME}-${{ matrix.arch }}.iso"
+          cp "$ISO_FILE" "$ASSET"
+          SIZE=$(stat -c%s "$ASSET")
+          echo "built $ASSET ($SIZE bytes)"
+
+          # ── Size budget ────────────────────────────────────────────────
+          # A plausible installer medium is hundreds of MB; anything smaller
+          # lost the system closure.
+          if [ "$SIZE" -lt 300000000 ]; then
+            echo "::error::$ASSET is only $SIZE bytes — the system closure is missing"
+            exit 1
           fi
-          DEST="nasty-${VERSION}-${{ matrix.arch }}.iso"
-          cp "$ISO_FILE" "$DEST"
-          echo "iso_dest=$DEST" >> "$GITHUB_ENV"
-          echo "version=$VERSION" >> "$GITHUB_ENV"
+          # GitHub refuses release assets >= 2 GiB (2147483648 bytes), and
+          # splitting the image into .part-NN files was a bad experience, so
+          # the image is built to fit. This assert is the point: if a closure
+          # change pushes an image back over the cap, the build fails here
+          # instead of publishing something that cannot be one asset.
+          # 2000000000 leaves room for the exact 2 GiB boundary plus metadata.
+          MAX_ASSET_BYTES=2000000000
+          TARGET_ASSET_BYTES=1600000000
+          if [ "$SIZE" -ge "$MAX_ASSET_BYTES" ]; then
+            echo "::error::$ASSET is $SIZE bytes, at or above the ${MAX_ASSET_BYTES}-byte asset budget."
+            echo "::error::GitHub caps a release asset at 2147483648 bytes and this workflow no longer splits images."
+            echo "::error::Find what grew: mount the ISO, unsquashfs nix-store.squashfs, du -sh the top store paths."
+            exit 1
+          fi
+          if [ "$SIZE" -ge "$TARGET_ASSET_BYTES" ]; then
+            echo "::warning::$ASSET is $SIZE bytes — under the hard limit but above the 1.6 GB design target."
+          fi
+          awk -v a="$ASSET" -v s="$SIZE" 'BEGIN{printf "- `%s`: %d bytes (%.2f GB; hard budget < 2.00 GB, target <= 1.60 GB)\n", a, s, s/1e9}' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload as release
+          # --- verify what is inside, not just that a file exists ---
+          file "$ASSET" | tee /tmp/file.txt
+          grep -qi 'ISO 9660' /tmp/file.txt \
+            || { echo "::error::$ASSET is not an ISO 9660 image"; exit 1; }
+          # The volume label is the most visible branding surface of the
+          # medium (`file`, desktop USB icons, stage-1 root=LABEL=). Guard it
+          # here so it cannot silently regress to the legacy name.
+          grep -q 'ATNAS_INSTALLER' /tmp/file.txt \
+            || { echo "::error::$ASSET does not carry the ATNAS_INSTALLER volume label"; exit 1; }
+
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squashfs-tools genisoimage
+          # The ISO 9660 primary volume descriptor must describe exactly the
+          # bytes on disk: volume size (sectors) * 2048 == file size.
+          PVDSIZE=$(isoinfo -d -i "$ASSET" | awk -F': ' '/^Volume size is:/{print $2}')
+          PVDID=$(isoinfo -d -i "$ASSET" | awk -F': ' '/^Volume id:/{print $2}' | tr -d ' ')
+          echo "PVD volume id='$PVDID' volume size=$PVDSIZE sectors"
+          [ "$PVDSIZE" = "$((SIZE / 2048))" ] \
+            || { echo "::error::PVD volume size ($PVDSIZE sectors) != file size ($SIZE bytes / 2048)"; exit 1; }
+          [ "$PVDID" = "ATNAS_INSTALLER" ] \
+            || { echo "::error::PVD volume id is '$PVDID', not 'ATNAS_INSTALLER'"; exit 1; }
+
+          sudo mkdir -p /mnt/iso
+          sudo mount -o loop,ro "$ASSET" /mnt/iso
+          echo "--- ISO root ---"
+          sudo ls -1 /mnt/iso
+          test -f /mnt/iso/nix-store.squashfs \
+            || { echo "::error::no nix-store.squashfs in the ISO"; exit 1; }
+
+          echo "--- brand: no legacy name in the ISO's own text surfaces ---"
+          # Everything a user sees before the squashfs is mounted: the boot
+          # menu configs, the volume label (checked above) and anything else
+          # stored as text on the medium. Store paths and binaries inside the
+          # squashfs are internal identifiers and out of scope.
+          if sudo grep -rIl -i 'nasty' /mnt/iso --exclude=nix-store.squashfs > /tmp/brand-hits.txt 2>/dev/null; then
+            echo "::error::legacy product name found in ISO text surfaces:"
+            cat /tmp/brand-hits.txt
+            exit 1
+          fi
+          sudo grep -hE '^(menuentry|MENU (TITLE|LABEL))' \
+            /mnt/iso/EFI/BOOT/grub.cfg /mnt/iso/isolinux/isolinux.cfg \
+            | sed -E 's#/nix/store/[a-z0-9]{32}-#/nix/store/<hash>-#g' | sort -u | head -10
+
+          echo "--- system closure inside the squashfs ---"
+          # List to a file (not a pipe): `unsquashfs -l | head` dies on SIGPIPE
+          # under `set -o pipefail`.
+          # `unsquashfs -l` prefixes entries with `squashfs-root/`, and the
+          # squashfs root *is* the store (paths are `<hash>-<name>`), so match
+          # on the 32-char store hash rather than on any directory prefix.
+          sudo unsquashfs -l /mnt/iso/nix-store.squashfs > /tmp/squash-list.txt 2>/dev/null || true
+          grep -E '[a-z0-9]{32}-(nixos-system|atnas-engine|nasty-engine)' \
+            /tmp/squash-list.txt | head -10 > /tmp/squash.txt || true
+          cat /tmp/squash.txt
+          test -s /tmp/squash.txt \
+            || { echo "::error::the squashfs does not contain a nixos-system closure"; exit 1; }
+          # The bundled system must be the one this tag builds: system.nixos.label
+          # is `v<version>` and the toplevel is named after the configured
+          # hostname (now `atnas`), so the closure is `nixos-system-atnas-<tag>`.
+          # This catches "built the wrong tree" instead of publishing it.
+          grep -q "nixos-system-atnas-${TAG}\$" /tmp/squash-list.txt \
+            || { echo "::error::the image does not contain nixos-system-atnas-${TAG}"; exit 1; }
+          echo "closure label matches the release tag: ${TAG}"
+          echo "--- boot artefacts ---"
+          sudo ls -1 /mnt/iso/EFI /mnt/iso/isolinux 2>/dev/null || true
+          sudo umount /mnt/iso
+
+          # --- checksum ---
+          # One asset per architecture, always: the image is built to fit under
+          # GitHub's 2 GiB cap (asserted above), so there is no split anymore.
+          sha256sum "$ASSET" > "${ASSET}.sha256"
+          cat "${ASSET}.sha256"
+          sha256sum -c "${ASSET}.sha256"
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
+
+      - name: Upload the image and its checksum
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ env.version }}"
-          if gh release view "$TAG" &>/dev/null; then
-            # Existing release — only upload the asset. Don't touch the
-            # prerelease flag so manually-promoted releases stay promoted
-            # if the workflow is re-run for the same tag.
-            gh release upload "$TAG" "${{ env.iso_dest }}" --clobber
-          else
-            # All freshly-created releases start as prereleases — including
-            # tagged v* releases. The maintainer downloads the ISO, tests
-            # it, writes release notes, and then flips "Set as latest" in
-            # the GitHub Releases UI to promote it.
-            gh release create "$TAG" "${{ env.iso_dest }}" \
-              --title "NASty $TAG" \
-              --notes "NASty ISO build — $(git rev-parse --short HEAD)" \
-              --prerelease
+          set -euo pipefail
+          # One file per call, three attempts: a ~1.5 GiB PUT is the step most
+          # likely to die on a transient network error, and re-uploading
+          # everything for one blip wastes the whole build.
+          for f in "$ASSET" "${ASSET}.sha256"; do
+            attempt=1
+            until gh release upload "$TAG" "$f" --clobber; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::upload of $f failed after $attempt attempts"
+                exit 1
+              fi
+              echo "upload of $f failed (attempt $attempt/3), retrying"
+              attempt=$((attempt + 1))
+              sleep $((attempt * 20))
+            done
+          done
+
+          # A truncated upload is the classic release failure. Ask GitHub for
+          # the published size of every file and compare it with the local
+          # bytes — the release is the only copy the user will ever see.
+          for f in "$ASSET" "${ASSET}.sha256"; do
+            LOCAL_SIZE=$(stat -c%s "$f")
+            REMOTE_SIZE=$(gh release view "$TAG" --json assets \
+              --jq ".assets[] | select(.name == \"$f\") | .size")
+            echo "$f local=$LOCAL_SIZE remote=$REMOTE_SIZE"
+            if [ "$LOCAL_SIZE" != "$REMOTE_SIZE" ]; then
+              echo "::error::published size ($REMOTE_SIZE) != local size ($LOCAL_SIZE) for $f"
+              exit 1
+            fi
+          done
+          {
+            echo "### $ASSET"
+            echo ""
+            echo "- \`$ASSET\`: $(stat -c%s "$ASSET") bytes (single asset, no split)"
+            echo "- image sha256: \`$(cut -d' ' -f1 "${ASSET}.sha256")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: SHA256SUMS and release notes
+    needs: [release-meta, build-iso]
+    if: always() && needs['release-meta'].result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-meta.outputs.tag }}
+      # This job does no checkout, so gh must be told the repository instead of
+      # inferring it from a git remote ("failed to run git: fatal: not a git
+      # repository").
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Collect checksums and rewrite the release body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl && cd dl
+          gh release download "$TAG" --pattern '*.iso.sha256' --dir . || true
+
+          if [ -z "$(ls -A . 2>/dev/null)" ]; then
+            echo "::error::no ISO made it onto release $TAG — nothing to checksum"
+            gh release edit "$TAG" --notes "**Build failed.** No installer ISO was published for $TAG. See the workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            exit 1
           fi
+
+          : > SHA256SUMS
+          for f in $(ls *.sha256 | sort); do
+            cat "$f" >> SHA256SUMS
+          done
+          echo "--- SHA256SUMS ---"
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --clobber
+
+          # Build the notes from the assets that actually exist, so the text
+          # cannot claim an architecture that is not on the release.
+          ARCHES=""
+          : > assets.md
+          for a in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+            case "$a" in
+              *.iso)
+                case "$a" in
+                  *aarch64*) ARCHES="$ARCHES aarch64" ;;
+                  *x86_64*) ARCHES="$ARCHES x86_64" ;;
+                esac
+                SIZE=$(gh release view "$TAG" --json assets \
+                  --jq ".assets[] | select(.name == \"$a\") | .size")
+                # Re-assert the asset budget on what is actually published, not
+                # on what the build job believed: this is the file users will
+                # download, and GitHub's hard cap is 2147483648 bytes.
+                if [ "$SIZE" -ge 2000000000 ]; then
+                  echo "::error::published asset $a is $SIZE bytes (>= 2000000000)"
+                  exit 1
+                fi
+                SHA=$(grep " $a\$" SHA256SUMS | cut -d' ' -f1)
+                MB=$(awk -v s="$SIZE" 'BEGIN{printf "%.1f", s/1048576}')
+                printf -- '- `%s` — %s MB — `%s`\n' "$a" "$MB" "$SHA" >> assets.md
+                ;;
+            esac
+          done
+          # Parts are no longer a thing: an image over the budget must have
+          # failed the build job, not been split.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -q '\.part-'; then
+            echo "::error::release $TAG still carries .part-* assets; those are from a split image and must be removed"
+            exit 1
+          fi
+          case "$ARCHES" in
+            *aarch64*x86_64*|*x86_64*aarch64*) AARCH64="built (\`${ISO_BASENAME}-aarch64.iso\`)" ;;
+            *x86_64*) AARCH64="**not built in this run** — x86_64 only" ;;
+            *) AARCH64="**not built**" ;;
+          esac
+          # A release body with an empty "## Assets" list would be worse than
+          # no body at all.
+          test -s assets.md || { echo "::error::no image assets found on release $TAG"; exit 1; }
+
+          cat > notes.md <<'ATNAS_NOTES_EOF'
+          ATNAS @TAG@ — installer ISO
+          ===
+
+          A bootable NixOS-based installer image that installs **ATNAS @TAG@** on a
+          whole disk. It is the medium `INSTALL.md` refers to at this tag.
+
+          ## Assets
+
+          @ASSETS@
+
+          Every asset's SHA256 is in `SHA256SUMS`. Each architecture is a
+          **single** asset — the image is built to fit the 2 GiB release-asset
+          limit, so there is nothing to join.
+
+          ## Write it to USB
+
+          Verify first, then write the *whole* device (not a partition). On Linux/macOS:
+
+          ```sh
+          sha256sum -c SHA256SUMS --ignore-missing
+          sudo dd if=atnas-installer-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+          ```
+
+          On Windows use Rufus or balenaEtcher in DD image mode, and check the file
+          with `certutil -hashfile atnas-installer-x86_64.iso SHA256` against
+          `SHA256SUMS` first.
+
+          ## Boot and install
+
+          - UEFI with **Secure Boot off** — this medium is not signed.
+          - x86_64 also supports legacy BIOS (experimental, no Secure Boot).
+          - The installer asks which **whole disk** to erase and then partitions it
+            (511 MiB EFI + ext4 root, or BIOS-boot + ext4 root).
+            **Everything on the chosen disk is destroyed.**
+          - The boot menu and console identify the medium as `ATNAS`.
+          - Installing needs internet: the target fetches this release from GitHub,
+            the Nix binary cache, and `nasty.cachix.org` (still the upstream cache).
+          - The installed system tracks `github:hnmrxz/atnas/@TAG@` — the tag this
+            ISO was built from, deliberately **not** `main`.
+
+          ## First boot and credentials
+
+          Open `https://<device-ip>`. The first login is `admin` / `admin`; ATNAS
+          forces a password change on first sign-in. Root SSH with a password is
+          not enabled by default.
+
+          ## Known limitations
+
+          - **No hardware certification.** The image builds, is published, and its
+            contents are verifiable — but no physical machine boot has been
+            certified for this release.
+          - aarch64: @AARCH64@.
+          - Secure Boot is not supported on this medium.
+          - No ATNAS binary cache yet; substitution comes from `nasty.cachix.org`.
+          - The installer ships a **reduced firmware set** so the medium fits a
+            single asset: wired NIC and storage-controller firmware only. A machine
+            whose NIC/controller needs a blob outside that set boots the installer
+            without network (and therefore cannot install from it). The installed
+            system does not ship `linux-firmware` either, so this removes no
+            post-install capability.
+
+          ## What the build verified
+
+          - The published file is an ISO 9660 image with the `ATNAS_INSTALLER` volume
+            label, byte size re-read from GitHub after upload and compared with the
+            built file, and the ISO 9660 PVD volume size equals the file size.
+          - The image size is asserted under 2000000000 bytes in the workflow, so an
+            oversized image fails the build instead of being split.
+          - The image contains `nix-store.squashfs`, mounted and inspected in CI, and
+            that squashfs contains the `nixos-system-atnas` closure for this tag.
+          - No text surface of the ISO carries the legacy product name.
+          - `SHA256SUMS` is generated from the uploaded assets themselves.
+
+          Nothing here claims the image boots on real hardware.
+          ATNAS_NOTES_EOF
+
+          # The asset list is built in assets.md, so splice it in with sed's
+          # `r`+`d` (an `s` replacement cannot carry newlines reliably).
+          sed -e "/@ASSETS@/r assets.md" -e "/@ASSETS@/d" notes.md > notes.final.md
+          sed -i "s|@TAG@|${TAG}|g; s|@AARCH64@|${AARCH64}|g" notes.final.md
+
+          gh release edit "$TAG" \
+            --title "ATNAS ${TAG} — installer ISO" \
+            --notes-file notes.final.md \
+            --latest
+          echo "release notes updated for $TAG"

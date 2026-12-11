@@ -37,14 +37,22 @@
   boot.loader.systemd-boot.memtest86.enable = pkgs.stdenv.hostPlatform.isx86;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  networking.hostName = "nasty";
+  # Default hostname of a freshly installed ATNAS box. `networking.hostName`
+  # only affects installs made from this configuration: once installed the
+  # engine writes the operator's chosen name, so changing the *default* here
+  # cannot rename an existing machine.
+  networking.hostName = "atnas";
 
   # Dynamic TTY banner: a oneshot service writes /run/nasty-issue with the
   # current IP (via 'ip route get') before getty starts on tty1.
   # We use ip route get instead of agetty's \4 escape because \4 can resolve
   # to the wrong interface (e.g. systemd-resolved's 127.0.0.2).
+  #
+  # The service name and the issue-file path are internal identifiers (kept:
+  # they are referenced by the unit alias set); the *text* it prints is a user
+  # facing console banner and must carry the ATNAS name.
   systemd.services.nasty-tty-banner = {
-    description = "NASty TTY login banner";
+    description = "ATNAS TTY login banner";
     wantedBy = [ "getty@tty1.service" ];
     before = [ "getty@tty1.service" ];
     wants = [ "network-online.target" ];
@@ -70,7 +78,7 @@
         sleep 2
       done
       IP=''${IP:-"(not yet assigned)"}
-      printf '\n  NASty -- Storage with attitude\n\n  WebUI:   https://%s\n  Login:   admin / admin\n\n' \
+      printf '\n  ATNAS -- Storage with attitude\n\n  WebUI:   https://%s\n  Login:   admin / admin\n\n' \
         "$IP" > /run/nasty-issue
     '';
   };
@@ -115,9 +123,11 @@
     tailscale.enable = true;
   };
 
-  # Branding
-  system.nixos.distroName = "NASty";
-  system.nixos.distroId = "nasty";
+  # Branding — `distroName` is NAME/PRETTY_NAME and the boot-menu label,
+  # `distroId` is /etc/os-release ID and DEFAULT_HOSTNAME. Both are user
+  # visible, so both carry the ATNAS name.
+  system.nixos.distroName = "ATNAS";
+  system.nixos.distroId = "atnas";
   # Boot menu entries read as `NASty v<release>` instead of the
   # default `NASty <release>.<commit-date>.<commit-hash>` nixpkgs
   # blob. Falls back to "dev" when this file is consumed standalone

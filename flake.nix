@@ -73,8 +73,22 @@
     };
     nasty-version = (builtins.fromTOML (builtins.readFile ./engine/Cargo.toml)).workspace.package.version;
     rootLock = builtins.fromJSON (builtins.readFile ./flake.lock);
-    installerNastyOwner = "nasty-project";
-    installerNastyRepo = "nasty";
+
+    # Where the installer sends an *installed* system: the `nasty` input of the
+    # wrapper flake it writes to /etc/nixos on the target.
+    #
+    # Owner/repo live as a literal URL in nixos/system-flake/flake.nix.template
+    # (`github:hnmrxz/atnas/...`) and are deliberately NOT rendered from a
+    # placeholder here. An already-installed engine re-renders that template
+    # from the copy it fetches upstream; a placeholder the old renderer does
+    # not know would be written into `nasty.url` verbatim — the same trap
+    # documented for @BCACHEFS_TOOLS_REF@ in the template itself.
+    #
+    # The ref is the release tag, not `main`: an ISO must install the tree it
+    # was built from. A tag that does not exist fails loudly at install time
+    # ("No commit found for SHA: vX.Y.Z"), so `build-iso.yml` refuses to build
+    # unless that tag exists and points at the commit being built.
+    installerNastyRef = "v${nasty-version}";
 
     mkEngine = system: let
       pkgs = mkPkgs system;
@@ -272,7 +286,7 @@
       wrapperVersion = "sha256-${builtins.substring 0 16 (builtins.hashString "sha256" hashBody)}";
       renderedFlake = builtins.replaceStrings
         [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" "@WRAPPER_FLAKE_VERSION@" ]
-        [ "v${nasty-version}" system wrapperVersion ]
+        [ installerNastyRef system wrapperVersion ]
         template;
       systemFlake = pkgs.runCommand "nasty-installer-system-flake" {} ''
         mkdir -p "$out"
@@ -281,7 +295,7 @@
         cp ${pkgs.writeText "nasty-system-flake.nix" renderedFlake} "$out/flake.nix"
       '';
     in pkgs.writeShellApplication {
-      name = "nasty-install";
+      name = "atnas-install";
       runtimeInputs = with pkgs; [
         coreutils
         dosfstools
@@ -311,7 +325,6 @@
       nasty-webui = mkWebui system;
       nasty-bcachefs-tools = mkBcachefsTools system;
       nasty-tailscale = tailscale-nixpkgs.legacyPackages.${system}.tailscale;
-      installerNastyRef = "v${nasty-version}";
       installerSystemFlakeNix = builtins.replaceStrings
         [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" ]
         [ installerNastyRef system ]

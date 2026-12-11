@@ -712,10 +712,10 @@ in {
       [ -f /etc/bashrc ] && source /etc/bashrc
 
       echo ""
-      echo "  Welcome to NASty!  |  $(hostname)  |  $(date '+%Y-%m-%d %H:%M %Z')"
+      echo "  Welcome to ATNAS!  |  $(hostname)  |  $(date '+%Y-%m-%d %H:%M %Z')"
       echo ""
       echo "  Type 'help'       to show bcachefs command reference."
-      echo "  Type 'system'     to show NASty system commands."
+      echo "  Type 'system'     to show ATNAS system commands."
       echo "  Type 'debug'      to show advanced debugging (perf, oops)."
       echo "  Type 'benchmark'  to show storage benchmark commands."
       echo "  Type 'report'     to dump diagnostic info for bug reports."
@@ -2283,7 +2283,7 @@ in {
       winbindd.enable = true;
       settings = {
         global = {
-          "server string" = "NASty NAS";
+          "server string" = "ATNAS NAS";
           # Default-deny on guest. Per-share `guest ok = yes` is still allowed,
           # but a misconfigured share (missing `valid users`, typo in ACL) no
           # longer silently downgrades to anonymous read.
@@ -2322,7 +2322,7 @@ in {
         security = user
         server min protocol = SMB2
         server signing = auto
-        server string = NASty NAS
+        server string = ATNAS NAS
         # Engine-managed chain — keep as the last directive.
         include = /etc/samba/smb.nasty.conf
       '');

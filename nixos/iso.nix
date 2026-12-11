@@ -80,10 +80,83 @@ terminal-box: "terminal_*.png"
 }
 EOF
   '';
+  # ── Installer firmware set ────────────────────────────────────────────
+  # The upstream installer profile turns on `hardware.enableAllHardware`,
+  # which pulls in the whole linux-firmware tree: 835 MB on disk and 823 MB
+  # inside this squashfs, because it is already-compressed binary blobs that
+  # no compressor can shrink. Almost all of it is for hardware an *installer*
+  # cannot use:
+  #
+  #   qcom 207 MB (mobile SoCs), nvidia 106 + amdgpu 29 + i915 10 + xe 4 +
+  #   radeon 2 (GPUs — the console runs on simpledrm), iwlwifi 98 + ath10k/
+  #   ath11k/ath12k 50 + mediatek 38 + rtw89 7 (Wi-Fi and Bluetooth;
+  #   `networking.wireless.enable` is forced off on this medium anyway, so the
+  #   live environment cannot use Wi-Fi at all), ipu/ish/vsc/vpu (cameras),
+  #   audio DSPs, TV tuners, USB gadget toys.
+  #
+  # What stays is what an install actually needs to come up: wired NICs and
+  # disk controllers. Measured with mksquashfs at the exact settings used for
+  # this image: full tree 823 MB -> kept set 139 MB, i.e. -684 MB.
+  installerFirmwareKeep = [
+    "rtl_nic" # Realtek RTL8168/8111/8125 — ubiquitous on consumer NAS boards
+    "bnx2"
+    "bnx2x"
+    "brcm" # Broadcom NetXtreme / bnx
+    "qed" # QLogic FastLinQ 4xxxx
+    "cxgb4" # Chelsio T4/T5/T6
+    "netronome" # Netronome/Corigine Agilio
+    "mellanox" # ConnectX 10/25/40/100G (ConnectX-3 loads fw from the host)
+    "liquidio"
+    "cavium"
+    "nxp"
+    "dpaa2"
+    "tigon"
+    "vxge"
+    "tehuti"
+    "3com"
+    "acenic"
+    "myricom"
+    "aic" # Adaptec/PMC aic94xx SAS
+    "isci" # Intel C600 SAS
+    "intel" # pruned to intel/ice (E810) below
+  ];
+  installerFirmware = pkgs.runCommand "atnas-installer-firmware" { } ''
+    mkdir -p "$out/lib"
+    cp -a ${pkgs.linux-firmware}/lib/firmware "$out/lib/firmware"
+    chmod -R u+w "$out/lib/firmware"
+    cd "$out/lib/firmware"
+    keep="${lib.concatStringsSep " " installerFirmwareKeep}"
+    for entry in *; do
+      case " $keep " in
+        *" $entry "*) ;;
+        *) rm -rf "$entry" ;;
+      esac
+    done
+    # Everything under intel/ except the E810 (ice) DDP firmware is GPU,
+    # camera (ipu), audio DSP or Bluetooth.
+    for sub in intel/*; do
+      case "$sub" in
+        intel/ice) ;;
+        *) rm -rf "$sub" ;;
+      esac
+    done
+    # linux-firmware uses relative symlinks across directories (e.g.
+    # brcm/brcmfmac*.bin -> ../cypress/cyfmac*.bin). Pruning above can leave
+    # those dangling, and nixpkgs' firmware-compression wrapper walks the tree
+    # and refuses to build with broken links. A link whose target is not on
+    # the medium is dead weight either way.
+    find . -xtype l -delete
+  '';
 in
 {
   # Pre-built packages in the ISO's Nix store so nixos-install
   # can reuse them instead of recompiling from source.
+  #
+  # `nixpkgs` here was re-measured during the size work: removing this entry
+  # saved exactly 0 bytes, because the flake's nixpkgs source stays in the
+  # closure anyway through `nix.registry.nixpkgs` (/etc/nix/registry.json
+  # points at it). Left in place; the actual image savings come from the
+  # firmware set and documentation below.
   system.extraDependencies = [ nixpkgs nasty-engine ]
     ++ lib.optional (nasty-rootfs-toplevel != null) nasty-rootfs-toplevel
     ++ lib.optional (nasty-webui != null) nasty-webui;
@@ -97,23 +170,62 @@ in
 
   # ── Branding ──────────────────────────────────────────────
   image.baseName = lib.mkForce "atnas";
-  isoImage.volumeID = "NASTY_INSTALLER";
-  # `distroName` already supplies the "NASty " prefix and
+  # The volume label is what `file` prints, what the desktop shows for the
+  # mounted USB stick, and what stage-1 matches to find the medium. It used to
+  # be NASTY_INSTALLER, i.e. the upstream name on the most visible surface of
+  # the product.
+  isoImage.volumeID = "ATNAS_INSTALLER";
+  # `distroName` already supplies the "ATNAS " prefix and
   # `system.nixos.label` below supplies the version, so this suffix
   # only needs to add the "Installer" disambiguator — keeping
-  # "NASty" in here too would produce the awkward `NASty v0.0.8
-  # NASty Installer` we shipped pre-cleanup.
+  # "ATNAS" in here too would produce the awkward `ATNAS v0.0.8
+  # ATNAS Installer` we shipped pre-cleanup.
   isoImage.appendToMenuLabel = " Installer";
 
-  system.nixos.distroName = "NASty";
-  system.nixos.distroId = "nasty";
+  # These two drive every user-visible release string: the GRUB/isolinux menu
+  # label ("${distroName} ${label} Installer"), /etc/os-release NAME and
+  # PRETTY_NAME, and (via distroId) DEFAULT_HOSTNAME.
+  system.nixos.distroName = "ATNAS";
+  system.nixos.distroId = "atnas";
   # Override the default release.commit-date.commit-hash label
-  # (e.g. "26.05.20260515.d233902") with the NASty version. Surfaces
-  # as the middle token in the systemd-boot menu — `NASty v0.0.8
+  # (e.g. "26.05.20260515.d233902") with the ATNAS version. Surfaces
+  # as the middle token in the boot menu — `ATNAS v0.0.8
   # Installer` reads cleaner than the nixpkgs commit blob.
   system.nixos.label = "v${nasty-version}";
 
   boot.supportedFilesystems = [ "bcachefs" ];
+
+  # ── Size of the medium ────────────────────────────────────────────────
+  # Everything below is what keeps this image comfortably under GitHub's
+  # 2 GiB per-asset limit (2147483648 bytes) instead of straddling it, with
+  # the measured saving of each change at the settings used here.
+  #
+  # 1. Firmware: the full tree the upstream installer profile enables is
+  #    823 MB of the squashfs; the installer set built above is 139 MB.
+  #    Measured saving: -684 MB. The other redistributable firmware packages
+  #    that flag brings in (sof/alsa/DVB/Realtek-wifi blobs) add another
+  #    measured -25 MB. (See installerFirmware.)
+  hardware.enableRedistributableFirmware = lib.mkForce false;
+  hardware.firmware = [ installerFirmware ];
+  #
+  # 2. Documentation: the minimal-CD profile forces man pages and the NixOS
+  #    manual back on with `mkImageMediaOverride`. This medium boots straight
+  #    into a guided installer and the project docs live on GitHub; measured
+  #    saving -5 MB (nixos-manual-html plus the per-package `-man` outputs).
+  #    The packages' `-doc` outputs stay: they are referenced from the
+  #    appliance closure, not from this option.
+  documentation.enable = lib.mkForce false;
+  documentation.doc.enable = lib.mkForce false;
+  documentation.info.enable = lib.mkForce false;
+  documentation.man.enable = lib.mkForce false;
+  documentation.nixos.enable = lib.mkForce false;
+  #
+  # 3. Compression was already tightened below (xz + BCJ + 100% dict), and
+  #    the largest remaining items are the pre-built appliance closure
+  #    (qemu ~964 MB, docker, samba, python) that nixos-install reuses and the
+  #    kernel modules — both deliberately kept. Dropping the pre-baked
+  #    appliance would save more but would turn every install into a ~2 GB
+  #    download from the binary cache, so the medium stays self-sufficient.
 
   # Support both UEFI and legacy BIOS boot
   isoImage.makeEfiBootable = true;
@@ -150,11 +262,11 @@ in
     dosfstools
     nixos-install-tools
 
-    (writeShellScriptBin "nasty-install" ''
+    (writeShellScriptBin "atnas-install" ''
       set -euo pipefail
 
       if [ "$(id -u)" -ne 0 ]; then
-        echo "Error: nasty-install must be run as root"
+        echo "Error: atnas-install must be run as root"
         exit 1
       fi
 
@@ -167,7 +279,7 @@ in
       esac
       BOOT_MODE=$(nasty_select_boot_mode auto "$INSTALL_SYSTEM") || exit 1
 
-      echo "=== NASty NAS Guided Installer ==="
+      echo "=== ATNAS Guided Installer ==="
       echo "Boot mode: $BOOT_MODE (detected from the live environment)"
       if [ "$BOOT_MODE" = bios ]; then
         echo "Legacy BIOS uses GRUB and a GPT BIOS-boot partition; UEFI Secure Boot is unavailable."
@@ -203,7 +315,7 @@ in
       echo "Disk: $DISK (''${DISK_SIZE_G} GiB)"
       echo ""
       echo "Partitioning mode:"
-      echo "  1) Use entire disk for NASty OS (recommended if you have separate data disks)"
+      echo "  1) Use entire disk for ATNAS OS (recommended if you have separate data disks)"
       echo "  2) Split disk: 50 GiB for OS, rest for data (single-disk setup)"
       echo ""
       read -p "Choose [1/2]: " PART_MODE
@@ -363,7 +475,7 @@ in
         && mv /tmp/hw-clean.nix /tmp/hw-config/hardware-configuration.nix
 
       # nixos-generate-config writes a 3-line header telling the user to edit
-      # /etc/nixos/configuration.nix — a file the NASty appliance has no copy of
+      # /etc/nixos/configuration.nix — a file the ATNAS appliance has no copy of
       # (the system config lives in the `nasty` flake input; local overrides
       # belong in /etc/nixos/custom.nix). Left as-is it sends
       # NixOS-literate operators chasing a missing file (issue #575). Replace it
@@ -372,16 +484,16 @@ in
         {
           printf '%s\n' \
             '# Auto-generated hardware detection for THIS machine (disks, kernel' \
-            '# modules, CPU). Do not hand-edit — the NASty installer regenerates it.' \
+            '# modules, CPU). Do not hand-edit — the ATNAS installer regenerates it.' \
             '#' \
-            '# NASty is a flake-based appliance: there is NO /etc/nixos/configuration.nix,' \
+            '# ATNAS is a flake-based appliance: there is NO /etc/nixos/configuration.nix,' \
             '# so NixOS guides that say "edit configuration.nix" do not map here.' \
             '#   * System config lives in the `nasty` flake input' \
             '#     (github:hnmrxz/atnas), imported by /etc/nixos/flake.nix.' \
             '#   * Network, TLS, shares, apps and the upstream ref are managed by the' \
-            '#     NASty engine / WebUI — not by hand-editing .nix files.' \
+            '#     ATNAS engine / WebUI — not by hand-editing .nix files.' \
             '#   * Put extra NixOS options, packages, and units in /etc/nixos/custom.nix.' \
-            '#     NASty imports that file when present and never overwrites it.' \
+            '#     ATNAS imports that file when present and never overwrites it.' \
             '#   * To track a different nasty/bcachefs ref, use the WebUI Upstream section.'
           tail -n +4 /tmp/hw-config/hardware-configuration.nix
         } > /tmp/hw-config/hardware-configuration.nix.nasty \
@@ -398,7 +510,7 @@ in
           NS_LIST="$NS_LIST \"$ns\""
         done
         printf '%s\n' \
-          '# Managed by NASty — edit via WebUI Settings > Network' \
+          '# Managed by ATNAS — edit via WebUI Settings > Network' \
           '{ ... }:' \
           '{' \
           '  networking.useDHCP = false;' \
@@ -428,7 +540,7 @@ in
           > /mnt/var/lib/nasty/networking.json
       else
         printf '%s\n' \
-          '# Managed by NASty — edit via WebUI Settings > Network' \
+          '# Managed by ATNAS — edit via WebUI Settings > Network' \
           '{ ... }:' \
           '{' \
           '  networking.useDHCP = true;' \
@@ -461,7 +573,7 @@ in
       nix --extra-experimental-features 'nix-command flakes' \
         flake lock /mnt/etc/nixos
 
-      echo "==> Recording installed NASty version..."
+      echo "==> Recording installed ATNAS version..."
       NASTY_REF=$(jq -r '.nodes["nasty"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
       NASTY_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
       case "$NASTY_REF" in
@@ -469,7 +581,7 @@ in
         *) [ -n "$NASTY_REV" ] && echo "''${NASTY_REV:0:7}" > /mnt/var/lib/nasty/version || true ;;
       esac
 
-      echo "==> Installing NASty..."
+      echo "==> Installing ATNAS..."
       echo "    (this may take a while on first install)"
       nixos-install --flake /mnt/etc/nixos#nasty --no-root-passwd
 
@@ -480,7 +592,7 @@ in
       echo "=== Installation complete! ==="
       echo "  Installed boot mode: $BOOT_MODE"
       echo ""
-      echo "  The NASty WebUI will be available at https://$NASTY_IP/"
+      echo "  The ATNAS WebUI will be available at https://$NASTY_IP/"
       echo "  Default login: admin / admin"
       echo ""
       if [ "$PART_MODE" = "2" ]; then
@@ -488,7 +600,7 @@ in
         echo ""
       fi
       echo "  To reconfigure later:"
-      echo "    nixos-rebuild switch --flake /etc/nixos#nasty"
+      echo "    nixos-rebuild switch --flake /etc/nixos#atnas"
       echo ""
 
       read -p "Set root password now? (yes/no): " SET_PW
@@ -510,25 +622,24 @@ in
   services.getty.autologinUser = lib.mkForce "root";
   programs.bash.loginShellInit = ''
     # Auto-launch installer on tty1 (only once)
-    if [ "$(tty)" = "/dev/tty1" ] && [ ! -f /tmp/.nasty-installer-ran ]; then
-      touch /tmp/.nasty-installer-ran
-      nasty-install
+    if [ "$(tty)" = "/dev/tty1" ] && [ ! -f /tmp/.atnas-installer-ran ]; then
+      touch /tmp/.atnas-installer-ran
+      atnas-install
     fi
   '';
 
   # Installer welcome message (for other ttys)
   services.getty.helpLine = ''
 
-    \e[1;31m mm   m   mm    mmmm    m
-     #"m  #   ##   #"   " mm#mm  m   m
-     # #m #  #  #  "#mmm    #    "m m"
-     #  # #  #mm#      "#   #     #m#
-     #   ## #    # "mmm#"   "mm   "#
-                                  m"
-                                 ""\e[0m
-    NASty NAS Installer
+    \e[1;34m ###  ##### #   #  ###   ####
+    #   #   #   ##  # #   # #
+    #   #   #   # # # #   #  ###
+    #####   #   #  ## #####     #
+    #   #   #   #   # #   # ####
+    #   #   #   #   # #   #\e[0m
+    ATNAS — Storage with attitude
 
-    Run the guided installer:  nasty-install
+    Run the guided installer:  atnas-install
 
     The installer supports two modes:
       1) Entire disk for OS  (use separate disks for data)

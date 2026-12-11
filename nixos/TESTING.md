@@ -72,7 +72,7 @@ Flash to USB:
 sudo dd if=result/iso/nixos-*.iso of=/dev/sdX bs=4M status=progress
 ```
 
-Boot from USB and run `nasty-install` for guided setup.
+Boot from USB and run `atnas-install` for guided setup.
 
 ### Legacy BIOS install test (x86_64 Linux host)
 
