@@ -28,16 +28,13 @@ release 对应的代码，**不是 `main`**。
 支持 UEFI 启动；在 x86_64 上实验性支持 legacy BIOS（无 Secure Boot）。请以你希望保留的模式启动安装器。
 若 ISO 无法在你的固件上启动，见方式二。
 
-> **镜像若以分片发布**：单条 release 资产不能超过 2 GiB，而安装镜像（squashfs 里含固件、
-> qemu、docker 与整个系统闭包）正好在这个边界上。所以 x86_64 镜像是
-> `atnas-installer-x86_64.iso.part-01`、`.part-02` 两片。按名称顺序合并后再写入：
+> **每个架构只有一个 `.iso` 资产**：安装镜像已控制在 2 GiB 以内（GitHub 单资产上限），
+> 不需要合并分片。只有下载 **v0.1.2 及更早**的分片发布时才需要先按名称顺序合并：
 >
 > ```sh
 > cat atnas-installer-x86_64.iso.part-* > atnas-installer-x86_64.iso
-> sha256sum -c SHA256SUMS --ignore-missing      # 分片和合并后的镜像都会校验
+> sha256sum -c SHA256SUMS --ignore-missing
 > ```
->
-> `SHA256SUMS` 同时列出分片与合并后的镜像，所以同一条命令校验你手上的那一种。
 
 ## 方式二：从任意 Linux live 环境安装
 

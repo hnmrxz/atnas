@@ -295,7 +295,7 @@
         cp ${pkgs.writeText "nasty-system-flake.nix" renderedFlake} "$out/flake.nix"
       '';
     in pkgs.writeShellApplication {
-      name = "nasty-install";
+      name = "atnas-install";
       runtimeInputs = with pkgs; [
         coreutils
         dosfstools

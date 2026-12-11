@@ -15,9 +15,9 @@ BOOT_MOUNTED=0
 
 usage() {
   cat <<'EOF'
-Usage: nasty-install [options]
+Usage: atnas-install [options]
 
-Install NASty from a Linux live environment.
+Install ATNAS from a Linux live environment.
 
 Options:
   --disk PATH       Target whole disk, for example /dev/nvme0n1
@@ -30,7 +30,7 @@ Options:
   -h, --help        Show this help
 
 The split layout creates a 50 GiB OS partition and leaves partition 3
-unformatted for later use through the NASty WebUI.
+unformatted for later use through the ATNAS WebUI.
 EOF
 }
 
@@ -93,7 +93,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-[ "$(id -u)" -eq 0 ] || die "nasty-install must be run as root"
+[ "$(id -u)" -eq 0 ] || die "atnas-install must be run as root"
 mountpoint -q "$TARGET_ROOT" && die "$TARGET_ROOT is already a mount point"
 mountpoint -q "$TARGET_ROOT/boot" && die "$TARGET_ROOT/boot is already a mount point"
 
@@ -134,7 +134,7 @@ list_disks() {
   done < <(lsblk -bdpno NAME,SIZE,TYPE,RO | numfmt --field=2 --to=iec-i --suffix=B)
 }
 
-echo "=== NASty live-system installer ==="
+echo "=== ATNAS live-system installer ==="
 echo "Boot mode: $BOOT_MODE (detected from the live environment)"
 if [ "$BOOT_MODE" = bios ]; then
   echo "Legacy BIOS uses GRUB and a GPT BIOS-boot partition; UEFI Secure Boot is unavailable."
@@ -217,7 +217,7 @@ while read -r child; do
 done < <(lsblk -nrpo NAME,TYPE "$DISK" | awk '$2 == "part" { print $1 }')
 
 echo
-echo "==> Resolving and evaluating the NASty release before disk changes..."
+echo "==> Resolving and evaluating the ATNAS release before disk changes..."
 STAGE_DIR=$(mktemp -d -t nasty-install.XXXXXX)
 cp "$NASTY_SYSTEM_FLAKE/networking.nix" "$STAGE_DIR/"
 cp "$NASTY_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
@@ -360,7 +360,7 @@ awk '
 rm -rf "$HW_DIR"
 
 cat > "$TARGET_ROOT/etc/nixos/networking.nix" <<'EOF'
-# Managed by NASty - edit via WebUI Settings > Network
+# Managed by ATNAS - edit via WebUI Settings > Network
 { ... }:
 {
   networking.useDHCP = true;
@@ -381,7 +381,7 @@ case "$NASTY_REF" in
   *) [ -z "$NASTY_REV" ] || printf '%s\n' "${NASTY_REV:0:7}" > "$TARGET_ROOT/var/lib/nasty/version" ;;
 esac
 
-echo "==> Installing NASty..."
+echo "==> Installing ATNAS..."
 nixos-install --root "$TARGET_ROOT" \
   --flake "$TARGET_ROOT/etc/nixos#nasty" \
   --no-root-passwd
