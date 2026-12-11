@@ -14,13 +14,13 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 
 | role | methods |
 |---|---:|
-| `any` | 147 |
-| `admin` | 145 |
+| `any` | 159 |
+| `admin` | 148 |
 | `operator` | 95 |
-| **total** | **387** |
+| **total** | **402** |
 
-- Methods carrying `x-nasty-role`: **387 / 387**
-- Methods carrying `x-nasty-access`: **387 / 387**
+- Methods carrying `x-nasty-role`: **402 / 402**
+- Methods carrying `x-nasty-access`: **402 / 402**
 
 ## The session-scoping gap, measured
 
@@ -34,12 +34,12 @@ descriptions, because the Rust handlers carry that reasoning:
 
 | measurement | count |
 |---|---:|
-| operations whose description mentions "unscoped" | **53** |
-| operations stating exactly "Requires an unscoped session" | **26** |
+| operations whose description mentions "unscoped" | **60** |
+| operations stating exactly "Requires an unscoped session" | **28** |
 | of those, contradicted by the contract (access says role_based) | **0** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
-R2 is therefore **not** to invent 387 new declarations: it is to have
+R2 is therefore **not** to invent 402 new declarations: it is to have
 `registry/openapi.rs` emit the `EndpointAccess` that the dispatcher already
 applies, as `x-nasty-access`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
@@ -54,7 +54,7 @@ side, verifiable by regenerating this file.
 | `apps` | 50 | admin 16, any 20, operator 14 |
 | `audit` | 2 | admin 1, any 1 |
 | `auth` | 18 | admin 8, any 10 |
-| `backup` | 17 | any 9, operator 8 |
+| `backup` | 19 | any 11, operator 8 |
 | `bcachefs` | 3 | any 3 |
 | `dashboard` | 2 | any 2 |
 | `dc` | 16 | admin 15, any 1 |
@@ -65,6 +65,7 @@ side, verifiable by regenerating this file.
 | `fs` | 40 | admin 28, any 12 |
 | `guestshare` | 5 | operator 5 |
 | `notifications` | 4 | admin 4 |
+| `photos` | 8 | any 8 |
 | `scheduler` | 6 | any 2, operator 4 |
 | `search` | 1 | any 1 |
 | `service` | 9 | admin 4, any 3, operator 2 |
@@ -75,7 +76,7 @@ side, verifiable by regenerating this file.
 | `snapshot_policy` | 6 | any 3, operator 3 |
 | `storage_report` | 3 | any 3 |
 | `subvolume` | 15 | any 6, operator 9 |
-| `system` | 94 | admin 49, any 45 |
+| `system` | 99 | admin 52, any 47 |
 | `telemetry` | 1 | admin 1 |
 | `vm` | 16 | any 5, operator 11 |
 
@@ -166,6 +167,7 @@ _None found by the heuristic._
 | `auth.webauthn.register.finish` | `any` | POST | Complete WebAuthn registration: validate the browser's `navigator.credentials.create` resp |
 | `auth.webauthn.register.start` | `any` | POST | Begin WebAuthn registration: issue a server-side challenge and return creation_options for |
 | `auth.webauthn.reset_for_user` | `admin` | POST | Admin recovery: clear every WebAuthn credential registered to the target user (used when t |
+| `backup.browse` | `any` | POST | List one directory level of a backup snapshot's tree, with the same entry shape the snapsh |
 | `backup.jobs.get` | `any` | GET | Return one backup job by id. 404-equivalent error when the id is unknown (job never existe |
 | `backup.jobs.list` | `any` | GET | List active and recently-finished backup jobs (init / run / check), newest first. Optional |
 | `backup.profile.create` | `operator` | POST | Create a new backup profile (name, sources, target, password, retention) and persist it to |
@@ -175,7 +177,8 @@ _None found by the heuristic._
 | `backup.profile.update` | `operator` | PUT | Replace the backup profile identified by `id` with the supplied profile body. The handler  |
 | `backup.repo.check` | `operator` | GET | Run a rustic repository integrity check (`repo.check`) on the profile's target repo. Retur |
 | `backup.repo.init` | `operator` | POST | Initialize a fresh rustic repository at the profile's target using its password, then mark |
-| `backup.restore` | `operator` | POST | Restore a whole snapshot into a destination under /fs. Validates the destination (jailed t |
+| `backup.restore` | `operator` | POST | Restore files out of a snapshot into a destination folder under /fs. With `paths` (files o |
+| `backup.restore.status` | `any` | GET | Return a selective-restore job with its per-item report: what was restored and where it la |
 | `backup.run` | `operator` | POST | Spawn a background task that runs the profile's backup (auto-initializing the repo if need |
 | `backup.schedule.list` | `any` | GET | Return enabled backup schedules with their next nominal UTC cron occurrence. Requires an u |
 | `backup.secrets_status` | `any` | POST | Report whether systemd-creds is available on this host and which backend (`tpm-and-host` / |
@@ -275,6 +278,14 @@ _None found by the heuristic._
 | `notifications.config.update` | `admin` | PUT | Replace the on-disk notifications config with the supplied one. Requires an unscoped Admin |
 | `notifications.test` | `admin` | POST | Send a one-shot test message ("NASty Test") through the supplied channel configuration wit |
 | `notifications.test_saved` | `admin` | POST | Send a test message through an already-saved channel, identified by id. Requires an unscop |
+| `photos.albums.add_items` | `any` | POST | Append display paths to one of the signed-in user's photo albums. Duplicates are ignored,  |
+| `photos.albums.create` | `any` | POST | Create an empty photo album for the signed-in user. The name is trimmed, capped at 64 char |
+| `photos.albums.delete` | `any` | DELETE | Delete one of the signed-in user's photo albums. Only the curated list is removed; the pho |
+| `photos.albums.list` | `any` | GET | Return the signed-in user's photo albums (id, name, ordered item paths) plus the engine's  |
+| `photos.albums.remove_items` | `any` | DELETE | Remove display paths from one of the signed-in user's photo albums. Removing a path that i |
+| `photos.albums.rename` | `any` | POST | Rename one of the signed-in user's photo albums. The album id is unchanged; the new name f |
+| `photos.favorites.list` | `any` | GET | Return the signed-in user's favourite photo paths and the engine's limit (1000). The list  |
+| `photos.favorites.set` | `any` | PUT | Star or unstar one photo path for the signed-in user. Both directions are idempotent; star |
 | `scheduler.create` | `operator` | POST | Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is on |
 | `scheduler.delete` | `operator` | DELETE | Delete a scheduled task by id. Its past runs stay in the run history (and in the audit log |
 | `scheduler.list` | `any` | GET | List every scheduled maintenance task with its validated schedule, closed action id, enabl |
@@ -405,6 +416,8 @@ _None found by the heuristic._
 | `system.network.nm_preview` | `any` | POST | Compute the diff between desired NetworkManager profiles and NM's current state without ap |
 | `system.network.pending` | `any` | GET | Return the list of network-update transactions still awaiting confirm-or-rollback. |
 | `system.network.update` | `admin` | PUT | Update network configuration (DHCP or static). Applied immediately without rebooting. |
+| `system.notifications.history` | `admin` | GET | Return recent notification delivery attempts, newest first — for every enabled channel and |
+| `system.notifications.test` | `admin` | POST | Send a fixed test message through an already-saved channel identified by `channel_id`, and |
 | `system.nut.apply_status` | `any` | POST | Return the outcome of the most recent NUT configuration apply. |
 | `system.nut.config.get` | `any` | GET | Return the persisted NUT (UPS) configuration. |
 | `system.nut.config.update` | `admin` | PUT | Apply a partial update to the NUT configuration and persist it. |
@@ -423,6 +436,9 @@ _None found by the heuristic._
 | `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapsho |
 | `system.secure_boot.readiness` | `any` | GET | Compute the Secure Boot readiness checklist (UEFI/TPM/ESP space/lanzaboote-in-flake/sbctl  |
 | `system.sensors` | `any` | GET | Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: |
+| `system.sessions.list` | `admin` | GET | List every active login session: username, role, creation time, expiry, and the client IP  |
+| `system.sessions.revoke` | `any` | POST | Revoke one login session by the id returned by system.sessions.list. Revoking your own ses |
+| `system.sessions.revoke_all` | `any` | POST | Revoke login sessions in bulk: this is the 'sign out everywhere else' panic button. except |
 | `system.settings.get` | `any` | GET | Return current system settings. |
 | `system.settings.timezones` | `any` | GET | Return list of valid IANA timezone strings. |
 | `system.settings.update` | `admin` | PUT | Update system settings. Only provided fields are changed. |

@@ -63,17 +63,21 @@
 
 上游 `docs/upstream/engineering-improvement-roadmap.md` 已有**三个** P0（Authentication And Authorization / Core Data Safety / Firewall, Updates, And Release Safety）。宪章的"P0–P7"与之同名不同义 → **本仓库一律使用 A0–A7**。
 
-| ATNAS 相位 | 内容 | 对应上游既有 ID | 当前状态 |
+| ATNAS 相位 | 内容 | 对应上游既有 ID | 当前状态（2026-12-11） |
 |---|---|---|---|
-| **A0** | 基线评估与硬件验证 | — | 基线锁定 ✅ / 硬件验证 ❌ 待靶机 |
-| **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **进行中**（见 `ACCEPTANCE-A0.5.md`） |
-| A1 | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | 大部分已具备，需对齐 |
+| **A0** | 基线评估与硬件验证 | — | 基线锁定 ✅ / **硬件验证 ❌ 无证据**（issue #8 已恢复为未完成：无物理靶机执行记录） |
+| **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **主体完成**：R1 / R1b / R3 / R4 已修并有测试；**R2 部分缓解**（守卫已落地，仍有 6 处 `KNOWN_ROLE_MISMATCHES` 待产品决策）。见 `ACCEPTANCE-A0.5.md` |
+| **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：页面级权限已接线（棘轮=0 未接门页面）、`x-nasty-access` 三值已发布、桌面化 R0/R1 已落地且 R2 契约已冻结（`DESKTOP.md`） |
 | A2 | 存储生命周期与动态调整 | — | 已具备，需 UI 补齐与验收 |
 | A3 | 虚拟化与硬件直通 | — | 代码在，**零硬件验证** |
 | A4 | 共享与非 IT 用户层 | — | 已具备；PWA 缺失 |
 | A5 | 数据保护纵深 | — | 已具备 restic；**PBS/borg/不可变保护缺失** |
-| A6 | 易用性与美观度 | — | 部分 |
-| A7 | 生态与发布 | — | OpenAPI/Compose 已具备 |
+| A6 | 易用性与美观度 | — | 部分（i18n、回收站、搜索、照片墙、下载管理器已落地） |
+| A7 | 生态与发布 | — | OpenAPI/Compose 已具备；**发布介质与自有二进制缓存未完成**（issue #11） |
+
+> **"当前在哪一相位"的唯一口径**：A0 **未闭合**（缺硬件证据），A0.5 主体完成，**当前工作面是 A1**。任何文档不得再写"ATNAS 处于 A0 阶段"而不提硬件验证缺口。
+>
+> ⚠️ **命名撞车**：`REBRAND.md` 的 `A1/A2/A3` 是**发布阻断项编号**，不是本表的相位。两者同名不同义，引用时必须带文件名。
 
 > **对照 `BASELINE.md` 第 3 节的能力矩阵**：A1–A5 的大部分已在基线里，不要再造并行实现。
 
@@ -81,12 +85,17 @@
 
 ## 6. 门禁（Definition of Done）
 
+> **本节是本仓库"当前门禁数字"的唯一来源。** 其它文档引用门禁现状时，必须与本表一致；引用**历史某一轮**的数字时必须带上日期，不得写成现状。
+
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
-| T1 | `cargo fmt --all -- --check` + `cargo test --workspace --all-targets` | WSL2/Linux | ✅ **1518 passed / 0 failed**（已验证） |
-| T1 | `npm run check` + `npx vitest run` | 任意（含 Windows） | ✅ **397 passed / 0 错**（已验证） |
-| T2 | `nix build .#checks.x86_64-linux.*`（7 个） | Linux + `/dev/kvm` | ⬜ **未执行**（需装 nix） |
-| T3 | 硬件协议（`ACCEPTANCE-A0.5.md` §4） | 物理靶机 | ⬜ **未执行** |
+| T1 | `cargo fmt --all -- --check` + `cargo test --workspace --all-targets` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ **2141 passed / 0 failed，10 个 target**；`cargo fmt --check` rc=0（**2026-12-11 实跑**） |
+| T1 | `npm run check` + `npx vitest run` | Windows + Node 24（任意环境均可） | ✅ **135 files / 2172 tests passed**；`svelte-check found 0 errors and 0 warnings`（**2026-12-11 实跑**） |
+| T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ rc=0，仅 3 条 `yanked` 警告（warn-only）（**2026-12-11 实跑**，`lettre` 0.11.24→0.11.26 后） |
+| T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | ✅ **7/7**，但**记录停在 `8fa1ebf6`（2026-12-10 晚）**；aarch64 未测，未在 HEAD 复跑 —— 见 `T2-INTEGRATION-REPORT.md` |
+| T3 | 硬件协议（`ACCEPTANCE-A0.5.md` §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
+| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 脚本在库内（86 / 75 / 84 条断言），**不在 CI 里**，证据只能是人工真机运行记录 —— 见 `RISK-REGISTER.md` R8 |
+| CI | GitHub Actions | ubuntu-latest | 🟡 **push 触发从未投递**（本仓库 `actions/runs` 在 2026-12-11 之前累计 0 条）；PR 触发与 `workflow_dispatch` 正常 —— 见 `CI-STATUS.md` |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
 
@@ -113,7 +122,11 @@
 | `atnas/FEATURE-PARITY.md` | **功能**对标表：ATNAS vs 群晖 DSM vs 飞牛，含刻意不做的取舍 | 每个功能落地或缺席变化时 |
 | `atnas/DESKTOP.md` | **交互范式**：桌面化的原则、分层、分阶段、以及技术评审的硬约束（授权/会话/层级/Esc/门禁 DOM 契约） | 每次桌面化改动前必读 |
 | `atnas/APP-STORE.md` | 应用商店路线图：模板库现状、预装原则、P0/P1/P2 清单、A2/A3 阶段 | 每落地一个模板或一个阶段时 |
-| `atnas/scripts/smoke-e2e.mjs` | **E2E 门禁**：82 条断言 / 27 条路由，真机实跑 | 每次部署后必跑 |
+| `atnas/scripts/smoke-e2e.mjs` | **E2E 门禁**：86 条断言 / 29 条路由，真机实跑（不在 CI 内） | 每次部署后必跑 |
+| `atnas/scripts/smoke-interactions.mjs` | **交互门禁**：75 条断言 / 8 条流程，证明控件真的驱动引擎 | 每次部署后必跑 |
+| `atnas/scripts/smoke-desktop.mjs` | **桌面门禁**：84 处断言调用，覆盖 DESKTOP.md §5 的 20 条场景（R1 范围 0 SKIP） | 每次桌面化改动后必跑 |
+| `atnas/CI-STATUS.md` | **CI 台账**：每次 GitHub Actions 运行的真实 run id、SHA、结论；以及"push 触发未投递"这一已知缺陷 | 每次推送后、相位切换 |
+| `atnas/UPGRADE-ROLLBACK.md` | **升级与回滚的唯一规程**（含被 dde5e9a 否定的废弃步骤隔离区） | 规程变化、演练完成后 |
 | `atnas/scripts/acceptance-smoke.mjs` | **功能性验收**：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
 | `atnas/PROJECT.md` | 本文件：仓库治理与相位映射 | 分支模型/门禁/相位变化 |
 | `atnas/README.md` | 入口索引 | 新增文档时 |

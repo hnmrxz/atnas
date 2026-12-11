@@ -57,12 +57,16 @@ ZFS 经过长期考验，这没有争议。选择 bcachefs 的理由：
 
 | 项 | 状态 |
 |---|---|
-| 引擎 Rust 测试 | ✅ 1518 passed / 0 failed（WSL2 实测） |
-| WebUI 类型检查 + 单测 | ✅ 0 错误 / 397 passed |
-| 上游 CI（基线 commit） | ✅ 18 个 check 全绿 |
-| NixOS VM 集成测试（7 项） | ⬜ 未执行 |
-| 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 |
+| 引擎 Rust 测试 | ✅ **2141 passed / 0 failed**（10 个 target，WSL2 Ubuntu 24.04 / cargo 1.99.1，2026-12-11） |
+| WebUI 类型检查 + 单测 | ✅ **0 error / 0 warning；2172 passed**（135 个文件，2026-12-11） |
+| 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok（`lettre` 0.11.26） |
+| 上游 CI（基线 commit） | ✅ 18 个 check 全绿 —— **这是上游 `897e3a78` 的记录，不是本仓库的** |
+| 本仓库 GitHub Actions | 🟡 push 触发从未投递；PR 与手动 dispatch 正常（见 `atnas/CI-STATUS.md`） |
+| NixOS VM 集成测试（7 项） | 🟡 7/7 通过，但记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑；aarch64 未测 |
+| 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行（issue #8，无物理测试证据） |
 | Kubernetes E2E / CSI 测试 | ⬜ 属上游生态仓库，ATNAS 侧未纳入门禁 |
+
+> 数字口径：以 [`atnas/PROJECT.md`](atnas/PROJECT.md) §6 为准；本表是快照。
 
 > 上游 FAQ 曾引用 170 个 Kubernetes E2E、362 个 CSI 单测等数字。那些测试位于**上游生态仓库**（`nasty-csi` 等），不在本仓库的 CI 里，ATNAS **不把它们算作自己的验收证据**。
 

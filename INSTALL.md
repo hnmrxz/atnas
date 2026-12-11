@@ -61,14 +61,21 @@ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon --yes
 先做 dry run。它会检查启动模式、Secure Boot、目标盘安全性、release 解析、wrapper 锁与 NixOS 求值，且**不修改磁盘**：
 
 ```bash
-# 注意：ref 仍指向上游仓库
-INSTALLER_REF=v0.1.2
+# 注意：安装器 ref 指向 ATNAS 仓库，但**本仓库目前没有任何 tag** ——
+# `v0.1.2` 不存在，下面的命令会以
+#   No commit found for SHA: v0.1.2   (GitHub API 422)
+# 失败。在所有者发布 tag 之前，请用 main 作为 ref（未发布代码，风险自负）：
+INSTALLER_REF=main          # 发布后改为具体的 vX.Y.Z tag
 DISK=/dev/nvme0n1
 
 nix --extra-experimental-features 'nix-command flakes' run \
   "github:hnmrxz/atnas/${INSTALLER_REF}#installer" -- \
   --disk "$DISK" --mode whole --dry-run
 ```
+
+> 安装器渲染出的 wrapper 会把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`。
+> 该 tag 一旦不存在，dry run 在"解析 release"这一步就会失败（这正是 2026-12-11 CI 抓到的失败）。
+> 见 [atnas/CI-STATUS.md](atnas/CI-STATUS.md) 与 issue #11。
 
 dry run 通过后去掉 `--dry-run` 再执行一次。
 
@@ -83,7 +90,7 @@ dry run 通过后去掉 `--dry-run` 再执行一次。
 - 视网络与硬件，安装通常需 10–30 分钟。
 - split 模式下分区 3 故意不格式化，首次启动后从 WebUI 创建 bcachefs。
 - BIOS 安装使用小 GPT BIOS-boot 分区 + GRUB；UEFI 使用 FAT32 EFI 分区 + systemd-boot。安装器把所选模式写入 `/etc/nixos/nasty-installer-boot.nix`，使更新保留引导器。要换模式请重装，不要改 WebUI 设置。
-- 首次安装需要访问 GitHub、Nix 缓存与 `nasty.cachix.org`（ATNAS 自有缓存待 A0.6）。
+- 首次安装需要访问 GitHub、Nix 缓存与 `nasty.cachix.org`（**仍是上游缓存**；ATNAS 自有缓存未上线，见 [atnas/REBRAND.md](atnas/REBRAND.md) A3 与 issue #11）。
 
 ### aarch64 板卡与 U-Boot
 
@@ -101,4 +108,4 @@ Odroid N2+ 等单板机可通过主线 U-Boot 运行，U-Boot 向已安装系统
 
 现在要参与 ATNAS 开发或跑测试，**不要**装 appliance，直接用 WSL2/Linux 构建环境：
 
-见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。已验证可跑通：`cargo test --workspace`（1518 passed）、`npm run check`、`npx vitest run`（397 passed）。
+见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2172 passed**（135 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。
