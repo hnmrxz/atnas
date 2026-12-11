@@ -111,6 +111,7 @@
 | `atnas/I18N.md` | 中英双语机制、进度、边界与踩过的坑 | 每批页面翻译完成后 |
 | `atnas/UI-BENCHMARK.md` | 对标 fnOS / ZimaOS 的交互差距（每条带来源 URL 与可执行验收判据） | 每完成一个对标项后更新附录 |
 | `atnas/FEATURE-PARITY.md` | **功能**对标表：ATNAS vs 群晖 DSM vs 飞牛，含刻意不做的取舍 | 每个功能落地或缺席变化时 |
+| `atnas/DESKTOP.md` | **交互范式**：桌面化的原则、分层、分阶段、以及技术评审的硬约束（授权/会话/层级/Esc/门禁 DOM 契约） | 每次桌面化改动前必读 |
 | `atnas/APP-STORE.md` | 应用商店路线图：模板库现状、预装原则、P0/P1/P2 清单、A2/A3 阶段 | 每落地一个模板或一个阶段时 |
 | `atnas/scripts/smoke-e2e.mjs` | **E2E 门禁**：82 条断言 / 27 条路由，真机实跑 | 每次部署后必跑 |
 | `atnas/scripts/acceptance-smoke.mjs` | **功能性验收**：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
