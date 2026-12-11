@@ -109,3 +109,132 @@ R1 的验收 = **现有两道门禁保持全绿** + **新增 `smoke-desktop.mjs`
 | 命令面板 Enter 仍导航 | 现有 `smoke-interactions`（**不改**） |
 
 **vitest 是 Node 环境、没有 DOM**：任何"拖动/缩放/焦点/层级"的结论都必须来自浏览器门禁。用 vitest 报"拖动已测"会被打回。
+
+
+---
+
+# R2 冻结契约（2026-12-11，基线 `9b089d27`）
+
+> **这一节是接口契约，先冻结再并行开发。** Agent A 拥有 `desktop.svelte.ts` 与
+> `WindowFrame.svelte`；B/C 只能消费这里定义的接口，不得各自发明窗口状态。
+
+## C1. WindowDescriptor
+
+```ts
+type WindowState = 'open' | 'minimized' | 'maximized';
+
+interface WindowBounds { x: number; y: number; w: number; h: number }
+
+interface WindowDescriptor {
+  windowId: string;          // 唯一且稳定：`dw:<appId>:<seq>`（seq 从 1 递增，不复用）
+  appId: string;             // appRegistry 的键
+  pageId: PageId;            // 授权键：canOpenPage 用它，不由 component 推导
+  initial: AppInitial;       // 显式、可序列化、**不含密钥/令牌**
+  bounds: WindowBounds;      // 还原尺寸（工作区坐标）；maximized 时保留以便还原
+  state: WindowState;
+  order: number;             // 稠密栈序，0 在最底；focus 之后重排
+  sessionGeneration: number; // 打开时的 getSessionGeneration()
+}
+```
+
+**不变量**
+1. `windowId` 永不复用（关闭后再开是新的 seq），否则持久化会复活错误的实例。
+2. `pageId` 是授权唯一依据；`appId` 只能映射到 `pageId`，不能反过来。
+3. `order` 永远是 `0..n-1` 的稠密整数，`focus` = 移到末尾并把其余顺次前移。
+4. `sessionGeneration` 不写盘；加载时用当前值覆盖。
+
+## C2. 实例策略（appRegistry）
+
+```ts
+interface DesktopApp {
+  pageId: PageId;
+  titleKey: string;
+  icon: Component;
+  instances: 'single' | 'multi';   // R2 起必填
+  initialFromQuery?: (q: URLSearchParams) => AppInitial;  // 路由模式用
+}
+```
+- `files` = `multi`（每个窗口独立目录）
+- `apps` = `single`
+- 其余 R1 应用 = `single`
+- `multi` 应用每次 `openWindow` 新建实例；`single` 应用聚焦已有实例。
+
+## C3. 窗口操作接口（唯一实现者：Agent A）
+
+```ts
+openWindow(appId, initial?, opts?): string | null   // 无权限/未知 app → null
+closeWindow(windowId): void
+focusWindow(windowId): void          // 置顶 + 取消最小化
+minimizeWindow(windowId): void       // 卸载页面（真挂起），任务栏保留
+restoreWindow(windowId): void        // 恢复并置顶
+maximizeWindow(windowId): void       // 记录 bounds 后铺满工作区
+restoreSize(windowId): void          // 回到 maximize 前的 bounds
+moveWindow(windowId, x, y): void     // 受 C5 夹取
+resizeWindow(windowId, w, h): void   // 受 C5 夹取
+snapWindow(windowId, edge): void     // 'left' | 'right' | 'maximize'
+```
+`zIndexOf`、`clampBounds`、`raise`、`remove` 必须是**纯函数**并单独测试。
+
+## C4. AppHostContext（视图与宿主之间唯一的通道）
+
+```ts
+interface AppHostContext {
+  windowId: string | null;       // null = 路由模式
+  initial: AppInitial;           // 窗口模式由 openWindow 传入；路由模式由查询参数构造
+  active: boolean;               // 顶层且未最小化
+  minimized: boolean;
+  openWindow(appId, initial?): string | null;
+  closeWindow(): void;
+  setTitle(title: string): void;
+  refresh(): void;               // 只刷新本窗口数据
+}
+```
+- 由 `WindowFrame` 通过 `setContext(APP_HOST_CONTEXT, ctx)` 提供。
+- **视图必须两种模式通用**：`getContext` 拿不到时进入路由模式（`initial` 来自
+  `page.url.searchParams`，`active` 恒为 true）。这就是"直接访问 /files 与窗口打开 /files
+  行为一致"的实现方式，也是**不复制业务逻辑**的唯一做法。
+- **禁止**视图在窗口模式下读 `window.location.search`（会串到别的窗口）。B/C 必须把
+  R1 遗留的 `window.location.search` 读取改成通过 `ctx.initial`，路由模式下再由适配层填。
+
+## C5. 几何约束
+
+- 工作区 = 桌面 surface 的 `getBoundingClientRect()`，随窗口尺寸变化重算。
+- 最小尺寸 `320 × 200`；最大化 = 工作区。
+- **标题栏必须可找回**：`clampBounds` 保证顶部 32px 标题栏至少有 96px 在工作区内，
+  且 `y >= workspace.top`。工作区缩小后要重新夹取所有窗口。
+- 拖动 `pointermove` 必须节流到 `requestAnimationFrame`；松手才写持久化。
+
+## C6. 持久化
+
+- 键：`nasty:desktop_windows:v2:<owner>`（owner 可用时），否则 `nasty:desktop_windows:v2`。
+- 只存 `{windowId, appId, pageId, initial, bounds, state, order}`；**不存** token、密码、
+  sessionGeneration。`initial` 只允许注册表声明过的键（白名单，防止把敏感参数塞进去）。
+- 加载时：逐条 `canOpenPage` 复核 → 丢弃无权限项 → `clampBounds` → 重新盖
+  `sessionGeneration` → 去重 `order`。**任一窗口不通过就整体丢弃该窗口，不做降级猜测。**
+
+## C7. Esc 与键盘（与 R0 的 Dismiss Stack 对齐）
+
+| 键 | 行为 |
+|---|---|
+| `Escape` | **只**关闭最顶层 Modal / Drawer / Popover / 菜单；**不关窗口** |
+| `Ctrl/Cmd+W` | 关闭当前活动窗口（有未保存内容先确认） |
+| `Ctrl/Cmd+K` | 命令面板（不变） |
+| `Ctrl/Cmd+Tab` | 在窗口间切换（可选，R2 末） |
+
+窗口**不注册**到 dismiss stack —— 这是 R1 两条 SKIP 中"Esc 关窗口"被明确排除的原因：
+按用户要求 Esc 不该关窗口。**该 SKIP 因此转为"按设计不做"，而不是缺陷。**
+
+## C8. 轮询与生命周期
+
+视图从 `ctx` 取 `active` / `minimized`，遵守：
+- `active && !document.hidden` 才跑高频轮询；
+- 最小化 = 卸载页面（已实现），定时器随 `onDestroy` 消失；
+- **引擎侧任务（备份/恢复/下载）不是轮询**，由任务中心订阅，失焦不得中止；
+- 关闭窗口必须清理定时器、订阅与 WS 引用；
+- 登出/401/角色变化：`registerSessionReset` 关闭全部窗口（已实现，B/C 不得绕过）。
+
+## C9. R2 完成判据（本轮不产生 SKIP）
+
+`smoke-desktop.mjs` 必须覆盖用户列出的 20 条断言，且**本轮范围内 0 SKIP**。
+唯一允许标注的是**设备适配**与**物理硬件**：平板/手机视口若未实现，明确写"未实现"，
+不得以"跳过"冒充通过。
