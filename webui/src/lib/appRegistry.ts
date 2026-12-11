@@ -117,6 +117,10 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		pageId: 'filesystems',
 		component: FilesystemsPage,
 		titleKey: 'nav.filesystems',
+		// R2.1-04: `/filesystems` is a thin adapter around `StorageView` (the route
+		// reads the URL, the view owns everything else), so the SAME implementation
+		// runs as a route and in a window. `single`: a second window would fight
+		// over one pool inventory and one drawer.
 		instances: 'single'
 	}),
 	// C2: `/files` is the one multi-instance app — each window keeps its own
