@@ -256,10 +256,11 @@ jobs:
           # 1.35 GB image had been built. Discover the files instead of assuming.
           menu_files=()
           for candidate in /mnt/iso/EFI/BOOT/grub.cfg /mnt/iso/isolinux/isolinux.cfg /mnt/iso/grub/grub.cfg; do
-            [ -f "candidate" ] && menu_files+=("candidate")
+            [ -f "$candidate" ] && menu_files+=("$candidate")
           done
-          if [ {#menu_files[@]} -gt 0 ]; then
-            sudo grep -hE '^(menuentry|MENU (TITLE|LABEL))' "{menu_files[@]}" \
+          menu_count=${#menu_files[@]}
+          if [ "$menu_count" -gt 0 ]; then
+            sudo grep -hE '^(menuentry|MENU (TITLE|LABEL))' "${menu_files[@]}" \
               | sed -E 's#/nix/store/[a-z0-9]{32}-#/nix/store/<hash>-#g' | sort -u | head -10
           else
             echo "::error::no boot menu file found (grub.cfg / isolinux.cfg) - the image would not boot"
