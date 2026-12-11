@@ -176,7 +176,17 @@ describe('the dock: favourites and running windows are two groups', () => {
 	it('lists every windowable app as a favourite, and nothing else', () => {
 		const body = renderDesktop(ADMIN);
 		expect(body).toContain('data-desktop-dock-favourites');
-		expect(dockAppIds(body)).toEqual(['dashboard', 'filesystems', 'files', 'backups', 'alerts', 'apps', 'logs']);
+		expect(dockAppIds(body)).toEqual([
+			'dashboard',
+			'filesystems',
+			'files',
+			'photos',
+			'downloads',
+			'alerts',
+			'vms',
+			'apps',
+			'logs'
+		]);
 		// No running group when nothing is running.
 		expect(body).not.toContain('data-desktop-dock-running');
 	});
@@ -186,9 +196,9 @@ describe('the dock: favourites and running windows are two groups', () => {
 		const ids = dockAppIds(renderDesktop(ADMIN));
 		expect(ids.slice(0, 2)).toEqual(['files', 'dashboard']);
 		expect(new Set(ids)).toEqual(
-			new Set(['dashboard', 'filesystems', 'files', 'backups', 'alerts', 'apps', 'logs'])
+			new Set(['dashboard', 'filesystems', 'files', 'photos', 'downloads', 'alerts', 'vms', 'apps', 'logs'])
 		);
-		expect(ids).toHaveLength(7);
+		expect(ids).toHaveLength(9);
 	});
 
 	it('lists each running window instance separately, with its state', () => {

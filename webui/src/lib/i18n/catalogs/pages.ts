@@ -959,6 +959,21 @@ export const en: Catalog = {
 	'photos.lightbox.previous': 'Previous photo',
 	'photos.lightbox.next': 'Next photo',
 	'photos.lightbox.hint': 'Arrow keys move, Home and End jump, Escape closes.',
+	// The detail drawer (R2-06): the room the full-bleed viewer does not have.
+	// File facts come from the listing; the EXIF rows are the engine's
+	// `photo-info` answer, rendered by the same `photoMetadataLines()`.
+	'photos.detail.title': 'Photo details',
+	'photos.detail.show': 'Details',
+	'photos.detail.file': 'File',
+	'photos.detail.path': 'Path',
+	'photos.detail.size': 'Size',
+	'photos.detail.modified': 'File modified',
+	'photos.detail.loading': 'Reading metadata…',
+	'photos.detail.error': 'The metadata could not be read: {message}',
+	'photos.detail.noMetadata':
+		'The engine has no capture metadata for this file. Its date is the file time, and the viewer groups it by that month.',
+	'photos.detail.sourceNote':
+		'Capture metadata is read from the file by the engine (EXIF); the file facts come from the directory listing.',
 	'photos.thumbnailNote':
 		'Tiles are 256 px thumbnails the engine decodes and caches on the appliance; the viewer still shows the original. Animated GIFs use their first frame. HEIC and AVIF are not decoded: an AVIF tile shows the original image instead, and HEIC files are not listed on this wall at all. Their capture date and stored size are still read from the file, so their date is the camera’s rather than the file time. Video tiles get a real poster frame the engine extracts with ffmpeg, cropped and cached the same way.',
 	// Video copy. The three sentences that matter: a video tile now shows a real
@@ -1951,6 +1966,17 @@ export const zhCN: Catalog = {
 	'photos.lightbox.previous': '上一张照片',
 	'photos.lightbox.next': '下一张照片',
 	'photos.lightbox.hint': '使用方向键切换，Home 和 End 跳到首尾，Esc 关闭。',
+	'photos.detail.title': '照片详情',
+	'photos.detail.show': '详情',
+	'photos.detail.file': '文件',
+	'photos.detail.path': '路径',
+	'photos.detail.size': '大小',
+	'photos.detail.modified': '文件修改时间',
+	'photos.detail.loading': '正在读取元数据…',
+	'photos.detail.error': '无法读取元数据：{message}',
+	'photos.detail.noMetadata':
+		'引擎没有这个文件的拍摄元数据。它的时间就是文件时间，查看器按这个月份分组。',
+	'photos.detail.sourceNote': '拍摄元数据由引擎从文件中读取（EXIF）；文件信息来自目录列表。',
 	'photos.thumbnailNote':
 		'缩略图由引擎生成并在设备上缓存为 256 px，查看器仍显示原图。动图 GIF 只取第一帧；HEIC 与 AVIF 都不做解码：AVIF 方块改为显示原图，HEIC 文件则不会出现在这面墙上。两者的拍摄时间与尺寸仍会从文件里读取，因此显示的是相机记录的时间，而不是文件时间。视频方块会由引擎用 ffmpeg 截取真实封面帧，同样裁成方形并缓存。',
 	// 视频文案。三句关键信息：视频方块现在显示真实封面帧（引擎的 ffmpeg 截取一帧，

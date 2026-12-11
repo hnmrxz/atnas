@@ -17,11 +17,15 @@
  * `canOpenDesktopPage()`, which is false for anything else — an unknown id, an
  * empty role, the `user` role, or a page this role's policy refuses.
  *
- * R2 scope: the four R1 pages plus `/files` (multi-instance, C2), `/apps` (the
- * app centre, now a thin adapter around `AppsView`) and `/backups` (R2.1-05, a
- * thin adapter around `BackupsView`). `/settings` is still out: it is a 4,000+
- * line page with its own overlays and deep-link reads, and windowing it is a
- * later phase rather than something to half-wire here.
+ * R2 scope: the four R1 pages plus `/files` (multi-instance, C2) and `/apps` (the
+ * app centre, now a thin adapter around `AppsView`). R2.1 adds the media
+ * surfaces — `/photos`, `/downloads` and `/vms` — each a thin adapter around one
+ * view. VMs registers only because its consoles load `@xterm/xterm` and
+ * `@novnc/novnc` on demand: a module-scope import of either package breaks the
+ * Node test suite the moment the registry (and every desktop test with it)
+ * imports this file. `/settings` is still out: it is a 4,000+ line page with its
+ * own overlays and deep-link reads, and windowing it is a later phase rather
+ * than something to half-wire here.
  *
  * Authorization note: `permissions.ts` gained `canOpenPage()` (DESKTOP.md R0)
  * while this file was being written, so the gate calls it directly instead of
@@ -38,9 +42,12 @@ import DashboardPage from '../routes/+page.svelte';
 import AlertsPage from '../routes/alerts/+page.svelte';
 import AppsPage from '../routes/apps/+page.svelte';
 import BackupsPage from '../routes/backups/+page.svelte';
+import DownloadsPage from '../routes/downloads/+page.svelte';
 import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
+import PhotosPage from '../routes/photos/+page.svelte';
+import VmsPage from '../routes/vms/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -58,7 +65,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms'
 >;
 
 /**
@@ -117,10 +124,6 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		pageId: 'filesystems',
 		component: FilesystemsPage,
 		titleKey: 'nav.filesystems',
-		// R2.1-04: `/filesystems` is a thin adapter around `StorageView` (the route
-		// reads the URL, the view owns everything else), so the SAME implementation
-		// runs as a route and in a window. `single`: a second window would fight
-		// over one pool inventory and one drawer.
 		instances: 'single'
 	}),
 	// C2: `/files` is the one multi-instance app — each window keeps its own
@@ -148,16 +151,51 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		titleKey: 'nav.apps',
 		instances: 'single'
 	}),
-	// R2.1-05: the backup centre is a thin adapter around `BackupsView` (C4). It
-	// is `single` because the view owns live restore panels and job polling: two
-	// copies would show the same engine jobs twice.
+	// R2.1-05: the backup centre is a thin adapter around `BackupsView` (C4). `single`
+	// because the view owns live restore panels and job polling: two copies would show
+	// the same engine jobs twice.
 	backups: withNavIcon({
 		pageId: 'backups',
 		component: BackupsPage,
 		titleKey: 'nav.backups',
 		instances: 'single'
 	}),
-	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' })
+	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' }),
+	// R2.1: the media surfaces. Each route is now a thin adapter around ONE view
+	// (`PhotosView`, then `DownloadsView` / `VmsView` as they land), so the route
+	// and the window cannot drift apart. All of them are `single`: none has a
+	// per-instance parameter today — Photos scans one root per instance but
+	// nothing selects that root from outside the view, Downloads has no view of a
+	// single task, and the VM console is a drawer over the list, not a second
+	// window. A second instance would therefore be the same surface twice, with
+	// independent selections and independent polling (`single` focuses the
+	// existing window instead, C2).
+	photos: withNavIcon({
+		pageId: 'photos',
+		component: PhotosPage,
+		titleKey: 'nav.photos',
+		instances: 'single'
+	}),
+	// Downloads joined in the same batch, for the same reason: its route is a
+	// thin adapter around `DownloadsView`, whose poll timer now obeys C8 through
+	// the host's `active` flag. `single` — the queue is one list, and a second
+	// window would only show the same transfers with its own poll timer.
+	downloads: withNavIcon({
+		pageId: 'downloads',
+		component: DownloadsPage,
+		titleKey: 'nav.downloads',
+		instances: 'single'
+	}),
+	// KVM-gated in `PAGE_POLICY`: the window gate re-checks `canOpenPage` with the
+	// capability fact, so a host without /dev/kvm cannot open it (§4.1). `single` —
+	// the console and the device panel are drawers over ONE list; a second window
+	// would be the same list with its own console.
+	vms: withNavIcon({
+		pageId: 'vms',
+		component: VmsPage,
+		titleKey: 'nav.vms',
+		instances: 'single'
+	})
 };
 
 /** Every registered page id, in registration order. */
