@@ -60,6 +60,10 @@ export const en: Catalog = {
 	'vms.createOn': 'Create on {name}',
 
 	// ── VMs: create form ──
+	'vms.nameExample': 'my-vm',
+	'vms.snapshotNameExample': 'before-upgrade',
+	'vms.cloneNameExample': 'my-vm-copy',
+	'vms.diskNameExample': 'haos-disk',
 	'vms.name': 'Name',
 	'vms.required': 'required',
 	'vms.description': 'Description',
@@ -1013,6 +1017,10 @@ export const zhCN: Catalog = {
 	'vms.createOn': '在 {name} 上创建',
 
 	// ── VMs: create form ──
+	'vms.nameExample': 'my-vm',
+	'vms.snapshotNameExample': '升级前',
+	'vms.cloneNameExample': 'my-vm-副本',
+	'vms.diskNameExample': 'haos-disk',
 	'vms.name': '名称',
 	'vms.required': '必填',
 	'vms.description': '描述',

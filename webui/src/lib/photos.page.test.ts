@@ -128,7 +128,7 @@ describe('photos page: first paint, both locales', () => {
 		expect(WALL).toContain('thumbnailUrl(');
 		// Neither component inlines the route: it comes from the tested module.
 		expect(markup(WALL)).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
-		expect(markup(PAGE)).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
+		expect(markup(VIEW)).not.toMatch(/\/api\/files\/(?:thumb|thumbnail)/);
 	});
 });
 
@@ -557,6 +557,10 @@ const LIGHTBOX = readFileSync(
 	join(process.cwd(), 'src', 'lib', 'components', 'PhotoLightbox.svelte'),
 	'utf8'
 );
+const VIEW = readFileSync(
+	join(process.cwd(), 'src', 'lib', 'components', 'photos', 'PhotosView.svelte'),
+	'utf8'
+);
 const LOGIC = readFileSync(join(process.cwd(), 'src', 'lib', 'photos.ts'), 'utf8');
 const TIMELINE = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-timeline.ts'), 'utf8');
 const THUMBS = readFileSync(join(process.cwd(), 'src', 'lib', 'thumbnails.ts'), 'utf8');
@@ -582,18 +586,18 @@ function markup(source: string): string {
 
 describe('photos source guards (not behaviour proof)', () => {
 	it('walks with the tested budget rather than an unbounded recursion', () => {
-		expect(PAGE).toContain('PHOTO_SCAN_BUDGET');
-		expect(PAGE).toContain('scanBatchSize(');
-		expect(PAGE).toContain('scanCanDescend(');
-		expect(PAGE).toContain('scanEntersDirectory(');
+		expect(VIEW).toContain('PHOTO_SCAN_BUDGET');
+		expect(VIEW).toContain('scanBatchSize(');
+		expect(VIEW).toContain('scanCanDescend(');
+		expect(VIEW).toContain('scanEntersDirectory(');
 		// The queue is what bounds it: one directory per request, no `du`-style walk.
-		expect(PAGE).toContain('dirsListed');
+		expect(VIEW).toContain('dirsListed');
 	});
 
 	it('uses the browse route for the scan and the thumbnail route for tiles', () => {
-		expect(PAGE).toContain('/api/files/browse?path=');
+		expect(VIEW).toContain('/api/files/browse?path=');
 		// The wall's URL arithmetic is in the tested module, not in markup.
-		expect(PAGE).toContain('PHOTO_SCAN_BUDGET');
+		expect(VIEW).toContain('PHOTO_SCAN_BUDGET');
 		expect(WALL).toContain('thumbnailUrl(');
 		expect(WALL).toContain('photoContentUrl(');
 		expect(THUMBS).toContain("THUMBNAIL_ENDPOINT = '/api/files/thumbnail'");
@@ -609,15 +613,15 @@ describe('photos source guards (not behaviour proof)', () => {
 	});
 
 	it('picks the folder with the existing PathPicker', () => {
-		expect(PAGE).toContain('<PathPicker');
-		expect(PAGE).toContain('onPick={pickScope}');
+		expect(VIEW).toContain('<PathPicker');
+		expect(VIEW).toContain('onPick={pickScope}');
 	});
 
 	it('asks for the capture dates once per wall, never per tile', () => {
 		// One batch call after the walk settles the image list...
-		expect(PAGE).toContain('CAPTURE_BATCH_ENDPOINT');
-		expect(PAGE).toContain('readCaptureBatch(');
-		expect(PAGE).toContain('buildPhotoTimeline(');
+		expect(VIEW).toContain('CAPTURE_BATCH_ENDPOINT');
+		expect(VIEW).toContain('readCaptureBatch(');
+		expect(VIEW).toContain('buildPhotoTimeline(');
 		// ...and the tile component has no endpoint of its own: it only renders
 		// what the tested timeline module computed.
 		expect(WALL).not.toMatch(/photo-info/);
@@ -629,7 +633,7 @@ describe('photos source guards (not behaviour proof)', () => {
 	});
 
 	it('adds no native form controls to the design-system ratchet', () => {
-		for (const [name, source] of Object.entries({ PAGE, WALL, LIGHTBOX })) {
+		for (const [name, source] of Object.entries({ VIEW, WALL, LIGHTBOX })) {
 			expect(markup(source), `${name} markup`).not.toMatch(
 				/<(?:button|input|select|table|textarea)\b/
 			);
@@ -676,8 +680,8 @@ describe('photos source guards (not behaviour proof)', () => {
 
 	it('keeps the video decisions in the tested media module', () => {
 		// Panel/tile policy lives in `photo-media.ts`, not in a template...
-		expect(PAGE).toContain('isMediaEntry(');
-		expect(PAGE).not.toContain('isImageEntry(');
+		expect(VIEW).toContain('isMediaEntry(');
+		expect(VIEW).not.toContain('isImageEntry(');
 		expect(WALL).toContain('photoTilePlan(');
 		expect(WALL).toContain('photoMediaKind(');
 		expect(MEDIA).toContain('export function photoTilePlan');
@@ -719,7 +723,7 @@ describe('photos source guards (not behaviour proof)', () => {
 		// The player is the existing content route (which already honours Range) —
 		// no transcoding, streaming or video-thumbnail endpoint was invented.
 		expect(markup(LIGHTBOX)).toContain('photoContentUrl(');
-		for (const [name, source] of Object.entries({ PAGE, WALL, LIGHTBOX, MEDIA })) {
+		for (const [name, source] of Object.entries({ VIEW, PAGE, WALL, LIGHTBOX, MEDIA })) {
 			expect(source, name).not.toMatch(
 				/\/api\/files\/(?:video|transcode|stream|hls|frame)s?\b/
 			);
@@ -727,12 +731,34 @@ describe('photos source guards (not behaviour proof)', () => {
 	});
 
 	it('carries a page heading and the empty, loading and error states', () => {
-		const body = markup(PAGE);
+		const body = markup(VIEW);
 		expect(body).toContain('<h1');
-		expect(PAGE).toContain("i18n.t('photos.loading')");
-		expect(PAGE).toContain("i18n.t('photos.empty.title')");
+		expect(VIEW).toContain("i18n.t('photos.loading')");
+		expect(VIEW).toContain("i18n.t('photos.empty.title')");
 		// The error state shows the engine's own message, not a generic string.
-		expect(PAGE).toContain('translateRestError(');
-		expect(PAGE).toContain('{fatalError}');
+		expect(VIEW).toContain('translateRestError(');
+		expect(VIEW).toContain('{fatalError}');
+	});
+});
+
+// ── The route adapter (DESKTOP.md R2 C4) ────────────────────────────────────
+//
+// The adapter's whole job is to translate route mode into a host and mount the
+// view. Structural, because "there is no RPC here" is exactly what a reviewer
+// cannot see from a rendered page: it is the guarantee that the route and the
+// window cannot drift into two implementations.
+describe('photos route adapter is thin (not behaviour proof)', () => {
+	it('mounts the one view and carries no RPC, fetch or state of its own', () => {
+		expect(PAGE).toContain("import PhotosView from '$lib/components/photos/PhotosView.svelte'");
+		expect(PAGE).toContain('<PhotosView {host}');
+		// No engine access, no polling, no per-instance state in the adapter.
+		expect(PAGE).not.toContain('getClient(');
+		expect(PAGE).not.toContain('fetch(');
+		expect(PAGE).not.toContain('$state');
+		expect(PAGE).not.toContain('onMount');
+		expect(PAGE).not.toMatch(/\$lib\/photos/);
+		// The view owns the RPC/endpoint decisions instead.
+		expect(VIEW).toContain('CAPTURE_BATCH_ENDPOINT');
+		expect(VIEW).toContain("ALBUMS_LIST_METHOD");
 	});
 });

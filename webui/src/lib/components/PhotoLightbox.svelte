@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Drawer } from '$lib/components/ui/drawer';
-	import { ChevronLeft, ChevronRight, Pause, Play, Star, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Info, Pause, Play, Star, X } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		lightboxKeyAction,
@@ -88,6 +88,8 @@
 		favorites?: ReadonlySet<string>;
 		/** Star or unstar the photo on screen; omitted with `favorites`. */
 		onToggleFavorite?: (path: string) => void;
+		/** Open the EXIF / detail drawer for the item on screen; omitted = no button. */
+		onDetails?: (image: PhotoImage) => void;
 		onClose: () => void;
 		onIndexChange: (next: number) => void;
 	}
@@ -98,6 +100,7 @@
 		captures,
 		favorites,
 		onToggleFavorite,
+		onDetails,
 		onClose,
 		onIndexChange
 	}: Props = $props();
@@ -271,6 +274,19 @@
 							)}
 							onclick={() => onToggleFavorite?.(currentPath)}>
 							<Star class="size-4" fill={currentFavorite ? 'currentColor' : 'none'} />
+						</Button>
+					{/if}
+					{#if current && onDetails}
+						<!-- The detail drawer is the room the viewer does not have: file facts
+						     plus the EXIF the engine reported, without turning the viewer into a
+						     table. It is a sibling drawer, so the dismiss stack still owns Escape. -->
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="text-white hover:text-white/80"
+							aria-label={i18n.t('photos.detail.show')}
+							onclick={() => onDetails(current)}>
+							<Info class="size-4" />
 						</Button>
 					{/if}
 					{#if isVideo}
