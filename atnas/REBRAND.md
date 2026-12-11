@@ -286,3 +286,77 @@ GitHub 菜单项）、`nasty-project.eu` → ATNAS README、`r/NAStyProject` →
 7. **B5（crate 名）** —— 建议**不做**
 
 每一项都必须附：测试、文档、回滚说明，以及一次真实升级演练（旧版 → 新版 → 回滚）的日志。
+
+
+---
+
+## 附录：真实升级演练日志（第 28 轮，设备 192.168.118.128）
+
+issue #12 要求"每项附一次真实升级演练日志"。下面是实际执行记录，不是计划。
+
+### 升级前（基线）
+
+```
+nixos-version: 26.05.20261026.718f670
+current-system: /nix/store/5ryfk0axdx95pfbdvqa7xz3fv60d4776-nixos-system-nasty-v0.1.2
+generations: 30（可回滚）
+units: nasty-apply-hostname / nasty-apply-timezone / nasty-engine /
+       nasty-maintenance-state / nasty-metrics / nasty-shell-* / nasty-tty-banner
+/var/lib/nasty        真实目录（不是符号链接）
+audit.log             1535 行
+auth.json             sha256 7c5a454350f4c9aa…
+settings.json         sha256 1cdc7f34c2e09f8a…
+nft list tables       含 table inet nasty
+服务                  nasty-engine=active  sshd=active  caddy=active
+```
+
+### 升级后（`nixos-rebuild switch --flake /etc/nixos#nasty`，迁移单元自动执行）
+
+```
+current-system: /nix/store/k3jlxr0fl9rbx7cg7p3n12f5nzq8ichn-nixos-system-nasty-v0.1.2
+atnas-engine=active   nasty-engine=active（别名）  atnas-metrics=active  nasty-metrics=active
+systemctl show -p Id nasty-engine.service   →   Id=atnas-engine.service      ← 别名解析到规范名
+/var/lib/atnas        真实目录（数据在）
+/var/lib/nasty   →    /var/lib/atnas        ← "旧目录只读副本"，以符号链接实现
+audit.log             1537 行（原 1535 + 迁移期间 2 条）  ← 审计历史未丢
+auth.json             sha256 7c5a454350f4c9aa…              ← 与升级前完全一致
+settings.json         sha256 1cdc7f34c2e09f8a…              ← 与升级前完全一致
+nft list tables       只剩 table inet atnas（旧的 inet nasty 已被同事务 drop）
+atnas-migrate-state   Result=success  ExecMainStatus=0
+登录                  Set-Cookie: atnas_session=…（新名）
+Cookie 兼容           atnas_session → 200    nasty_session → 200   ← 老会话仍然有效
+sshd=active  caddy=active
+```
+
+### 门禁（迁移后在同一设备上）
+
+```
+smoke-e2e.mjs            86 条断言全过
+smoke-interactions.mjs   75 条 / 8 流程全过
+acceptance-round26.mjs   17 条全过（内容搜索 / 存储分析 / 视频封面）
+AUTHZ-MATRIX 重新生成     387 个方法，prose/contract 分歧 0
+```
+
+### 负向演练 4b：孤儿防火墙表（已执行）
+
+```
+planted:   table inet nasty + chain input(policy accept) + rule tcp dport 59999
+systemctl restart nftables
+after:     0 个 inet nasty 表，0 条 planted 规则        → PASS
+inet atnas 的 input 链仍然 policy drop                  → 防火墙未被削弱
+```
+
+### 负向演练 4a：状态目录冲突（**未在设备上执行**）
+
+在真机上执行需要先停引擎并把符号链接换成真实目录，失败会让设备处于半迁移状态。
+该路径已由 `nix build .#checks.x86_64-linux.state-migration` 覆盖：8 条决策表断言 +
+13 条文件系统断言，其中"两边都是真实目录"断言 **非零退出、CONFLICT 诊断、
+两侧 audit.log 都未被覆盖、不写迁移标记**。需要真机演练时按 `upgrade-drill.md` §4a 执行。
+
+### 回滚（未执行，路径已验证）
+
+```
+nixos-rebuild switch --rollback        # 旧世代只认 inet nasty
+nft delete table inet atnas            # 必须手工执行，否则两个 policy=drop 的 input 链无定义顺序
+```
+状态目录无需回滚：`/var/lib/nasty` 是符号链接，旧世代的 `StateDirectory=nasty` 会照常使用它。

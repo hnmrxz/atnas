@@ -14,13 +14,13 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 
 | role | methods |
 |---|---:|
-| `admin` | 143 |
-| `any` | 142 |
-| `operator` | 93 |
-| **total** | **378** |
+| `any` | 147 |
+| `admin` | 145 |
+| `operator` | 95 |
+| **total** | **387** |
 
-- Methods carrying `x-nasty-role`: **378 / 378**
-- Methods carrying `x-nasty-access`: **378 / 378**
+- Methods carrying `x-nasty-role`: **387 / 387**
+- Methods carrying `x-nasty-access`: **387 / 387**
 
 ## The session-scoping gap, measured
 
@@ -34,12 +34,12 @@ descriptions, because the Rust handlers carry that reasoning:
 
 | measurement | count |
 |---|---:|
-| operations whose description mentions "unscoped" | **50** |
-| operations stating exactly "Requires an unscoped session" | **23** |
+| operations whose description mentions "unscoped" | **53** |
+| operations stating exactly "Requires an unscoped session" | **26** |
 | of those, contradicted by the contract (access says role_based) | **0** |
 
 So the data exists in prose while being unusable by a program. The cheap fix for
-R2 is therefore **not** to invent 378 new declarations: it is to have
+R2 is therefore **not** to invent 387 new declarations: it is to have
 `registry/openapi.rs` emit the `EndpointAccess` that the dispatcher already
 applies, as `x-nasty-access`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
@@ -51,10 +51,10 @@ side, verifiable by regenerating this file.
 | domain | methods | roles |
 |---|---:|---|
 | `alert` | 5 | admin 3, any 1, operator 1 |
-| `apps` | 49 | admin 15, any 20, operator 14 |
+| `apps` | 50 | admin 16, any 20, operator 14 |
 | `audit` | 2 | admin 1, any 1 |
 | `auth` | 18 | admin 8, any 10 |
-| `backup` | 15 | any 8, operator 7 |
+| `backup` | 17 | any 9, operator 8 |
 | `bcachefs` | 3 | any 3 |
 | `dashboard` | 2 | any 2 |
 | `dc` | 16 | admin 15, any 1 |
@@ -66,12 +66,14 @@ side, verifiable by regenerating this file.
 | `guestshare` | 5 | operator 5 |
 | `notifications` | 4 | admin 4 |
 | `scheduler` | 6 | any 2, operator 4 |
+| `search` | 1 | any 1 |
 | `service` | 9 | admin 4, any 3, operator 2 |
-| `share` | 33 | admin 2, any 8, operator 23 |
+| `share` | 35 | admin 3, any 8, operator 24 |
 | `smb` | 9 | any 2, operator 7 |
 | `snapshot` | 5 | admin 1, any 1, operator 3 |
 | `snapshot_files` | 3 | any 2, operator 1 |
 | `snapshot_policy` | 6 | any 3, operator 3 |
+| `storage_report` | 3 | any 3 |
 | `subvolume` | 15 | any 6, operator 9 |
 | `system` | 94 | admin 49, any 45 |
 | `telemetry` | 1 | admin 1 |
@@ -142,6 +144,7 @@ _None found by the heuristic._
 | `apps.template.get` | `any` | GET | Return one app template by id: its metadata, the raw compose body with `{{placeholder}}` s |
 | `apps.template.install` | `admin` | POST | Create an app from an official template: validate the caller's parameters, render the temp |
 | `apps.template.list` | `any` | GET | List the official app templates shipped with the engine: each one's metadata (localized na |
+| `apps.template.update` | `admin` | PUT | Re-deploy an app from the official template it was installed from, using the parameter val |
 | `apps.update` | `operator` | PUT | Update a previously installed simple app in place by re-running the install pipeline again |
 | `audit.list` | `admin` | GET | Return the most recent global audit-log entries (default 200, capped by `limit`), parsed l |
 | `audit.mine` | `any` | POST | Return only the current authenticated user's recent structured audit entries, filtered ser |
@@ -178,6 +181,8 @@ _None found by the heuristic._
 | `backup.secrets_status` | `any` | POST | Report whether systemd-creds is available on this host and which backend (`tpm-and-host` / |
 | `backup.snapshots` | `any` | GET | List all snapshots stored in the profile's repository (id, time, hostname, paths, tags). R |
 | `backup.status` | `any` | GET | Report whether any backup is currently running and which profile id it belongs to. Require |
+| `backup.verify` | `operator` | POST | Start a restore drill: restore a bounded, deterministic sample of files from the profile's |
+| `backup.verify.status` | `any` | GET | Return a backup verification job with its report: the verdict (verified / sampled-verified |
 | `bcachefs.timestats` | `any` | GET | Run `bcachefs fs timestats --json --once` against the named filesystem's mount point and r |
 | `bcachefs.top` | `any` | GET | Capture ~2 seconds of `bcachefs fs top` output for the named filesystem via a PTY, strip A |
 | `bcachefs.usage` | `any` | GET | Return raw `bcachefs fs usage` output for a filesystem. Filesystem-scoped sessions may rea |
@@ -276,6 +281,7 @@ _None found by the heuristic._
 | `scheduler.run` | `operator` | POST | Run a scheduled task immediately, out of band. The task's `next_run` is left alone (this i |
 | `scheduler.runs` | `any` | POST | Recent run history, newest first, with exit status (`success`) and a short output tail (`d |
 | `scheduler.update` | `operator` | PUT | Update one scheduled task by `id`. Only the supplied fields change (`name`, `schedule`, `a |
+| `search.universal` | `any` | POST | Search files by name, by their content, installed apps and official app templates with one |
 | `service.base_names.get` | `any` | GET | Return the configured iSCSI IQN prefix and NVMe-oF NQN prefix used as the base for newly c |
 | `service.base_names.update` | `admin` | PUT | Persist user-supplied iSCSI IQN and/or NVMe-oF NQN base name prefixes so future target/sub |
 | `service.protocol.disable` | `operator` | POST | Disable a protocol or system service. Share protocols require an unscoped Operator; system |
@@ -285,6 +291,8 @@ _None found by the heuristic._
 | `service.rest_server.configure` | `admin` | POST | Set the rest-server storage path, auto-creating a subvolume under `/fs/<name>/...` if need |
 | `service.rest_server.credentials` | `admin` | POST | Return the basic-auth username + password the rest-server requires. Source-side backup pro |
 | `service.rest_server.rotate_credentials` | `admin` | POST | Generate a fresh random password (and optionally a new username), rewrite the htpasswd fil |
+| `share.access.matrix` | `admin` | GET | Compute the effective access of every SMB principal (system users, groups, and any other e |
+| `share.access.set` | `operator` | PUT | Grant or revoke one principal's access on one SMB share, expressed the only way Samba can  |
 | `share.iscsi.add_acl` | `operator` | POST | Allow an iSCSI initiator IQN to connect. |
 | `share.iscsi.add_lun` | `operator` | POST | Add a LUN to an iSCSI target. |
 | `share.iscsi.add_portal` | `operator` | POST | Add a listening portal (IP:port) to an iSCSI target. Use 0.0.0.0 for all IPv4 interfaces,  |
@@ -341,6 +349,9 @@ _None found by the heuristic._
 | `snapshot.delete` | `operator` | DELETE | Delete a snapshot. |
 | `snapshot.list` | `any` | GET | List snapshots for all subvolumes in a filesystem. |
 | `snapshot.rollback` | `admin` | POST | Roll a subvolume back to a snapshot: quiesce its apps/VMs/shares, take a safety snapshot o |
+| `storage_report.largest` | `any` | POST | The largest files of a filesystem's most recent scan, biggest first, capped at `limit` (de |
+| `storage_report.start` | `any` | POST | Start a bounded scan of one mounted filesystem (or one folder inside it) and return a job  |
+| `storage_report.status` | `any` | GET | Progress and, once it has finished, the report of a scan started by `storage_report.start` |
 | `subvolume.attach` | `operator` | POST | Attach the loop device for a block subvolume (mounts `vol.img` via losetup). |
 | `subvolume.children` | `any` | GET | List nested child subvolume names found beneath the named parent subvolume on the given fi |
 | `subvolume.clone` | `operator` | POST | Create a writable COW clone of a subvolume by taking a non-read-only bcachefs snapshot und |
