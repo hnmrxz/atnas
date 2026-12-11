@@ -132,8 +132,14 @@ jobs:
           LOOP=$(sudo losetup --find --show installer-test.img)
           trap 'sudo losetup -d "$LOOP"' EXIT
           NIX_BIN=$(command -v nix)
+          # Point the wrapper's `nasty` input at this checkout. Without it the
+          # dry run resolves `github:hnmrxz/atnas/v<Cargo version>`, which
+          # either validates the last release instead of this commit or fails
+          # with "No commit found for SHA" until that tag is published.
+          # See nixos/installer.sh (NASTY_INSTALL_NASTY_FLAKE_URL).
           sudo \
             NASTY_INSTALL_ALLOW_LOOP=1 \
+            NASTY_INSTALL_NASTY_FLAKE_URL="path:$GITHUB_WORKSPACE" \
             "$NIX_BIN" run .#installer -- \
               --disk "$LOOP" --mode split --boot-mode auto --dry-run
 
