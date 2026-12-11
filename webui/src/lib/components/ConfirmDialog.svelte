@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { confirmState, confirmRespond } from '$lib/confirm.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		Dialog,
 		DialogContent,
@@ -31,8 +32,10 @@
 			{/if}
 		</DialogHeader>
 		<DialogFooter class="gap-2">
-			<Button variant="outline" onclick={() => confirmRespond(false)}>{confirmState.cancelLabel}</Button>
-			<Button variant="destructive" onclick={() => confirmRespond(true)}>{confirmState.confirmLabel}</Button>
+			<!-- Defaults resolved here, not in the store: the store is a module
+			     singleton and resolving at import would freeze the language. -->
+			<Button variant="outline" onclick={() => confirmRespond(false)}>{confirmState.cancelLabel ?? i18n.t('common.cancel')}</Button>
+			<Button variant="destructive" onclick={() => confirmRespond(true)}>{confirmState.confirmLabel ?? i18n.t('common.confirm')}</Button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>

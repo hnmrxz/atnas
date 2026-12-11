@@ -2,6 +2,10 @@
  * Dangerous-action confirm dialog — requires the user to type a confirmation string.
  * Mount <ConfirmDangerousDialog /> once in the root layout, then call:
  *   if (!await confirmDangerous('Delete X?', 'Type "X" to confirm', 'X')) return;
+ *
+ * `confirmLabel` is optional: the default ("Destroy") is resolved by
+ * `ConfirmDangerousDialog` from the catalog at render time, never here, so the
+ * label follows a language switch instead of freezing at import (I18N.md §4.2).
  */
 
 import { registerSessionReset } from './client';
@@ -11,7 +15,7 @@ interface ConfirmDangerousState {
 	title: string;
 	message: string;
 	expectedValue: string;
-	confirmLabel: string;
+	confirmLabel?: string;
 	resolve: ((v: boolean) => void) | null;
 }
 
@@ -24,7 +28,6 @@ export const confirmDangerousState = $state<ConfirmDangerousState>({
 	title: '',
 	message: '',
 	expectedValue: '',
-	confirmLabel: 'Destroy',
 	resolve: null,
 });
 
@@ -39,7 +42,7 @@ export function confirmDangerous(
 		confirmDangerousState.title = title;
 		confirmDangerousState.message = message;
 		confirmDangerousState.expectedValue = expectedValue;
-		confirmDangerousState.confirmLabel = options?.confirmLabel ?? 'Destroy';
+		confirmDangerousState.confirmLabel = options?.confirmLabel;
 		confirmDangerousState.resolve = resolve;
 		confirmDangerousState.open = true;
 	});
@@ -52,7 +55,7 @@ export function confirmDangerousRespond(value: boolean) {
 	confirmDangerousState.title = '';
 	confirmDangerousState.message = '';
 	confirmDangerousState.expectedValue = '';
-	confirmDangerousState.confirmLabel = 'Destroy';
+	confirmDangerousState.confirmLabel = undefined;
 }
 
 registerSessionReset(() => confirmDangerousRespond(false));
