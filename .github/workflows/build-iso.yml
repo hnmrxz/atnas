@@ -217,32 +217,65 @@ jobs:
           sudo ls -1 /mnt/iso/EFI /mnt/iso/isolinux 2>/dev/null || true
           sudo umount /mnt/iso
 
-          sha256sum "$ASSET" > "${ASSET}.sha256"
-          cat "${ASSET}.sha256"
-          echo "asset=$ASSET" >> "$GITHUB_ENV"
+          # --- turn the image into publishable assets ---
+          # GitHub refuses release assets >= 2 GiB ("size must be less than
+          # 2147483648"). This image lands exactly on that boundary: xorriso
+          # rounds the ISO9660 volume up to a whole MiB, and the squashfs
+          # closure (incompressible zstd firmware + qemu + docker) is ~2 GiB.
+          # Above 1.9 GiB the image is published in parts, joined with `cat`;
+          # the checksum file carries both the parts and the joined image.
+          WHOLE_SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          {
+            echo "# $ASSET (join the parts in order, then check this line)"
+            echo "$WHOLE_SHA  $ASSET"
+          } > "${ASSET}.sha256"
 
-      - name: Upload the ISO and its checksum
+          MAX=$((1900 * 1024 * 1024))
+          if [ "$SIZE" -ge "$MAX" ]; then
+            split -b 1500M -d -a 2 --numeric-suffixes=1 "$ASSET" "${ASSET}.part-"
+            sha256sum "${ASSET}".part-* >> "${ASSET}.sha256"
+            ls -l "${ASSET}".part-*
+            rm -f "$ASSET"
+            UPLOAD_FILES=$(ls "${ASSET}".part-*)
+            echo "image is ${SIZE} bytes -> split into $(echo "$UPLOAD_FILES" | wc -w) parts"
+          else
+            sha256sum "$ASSET" >> "${ASSET}.sha256"
+            UPLOAD_FILES="$ASSET"
+          fi
+          cat "${ASSET}.sha256"
+          sha256sum -c "${ASSET}.sha256" --ignore-missing
+          {
+            echo "upload_files=$UPLOAD_FILES"
+            echo "asset=$ASSET"
+          } >> "$GITHUB_ENV"
+
+      - name: Upload the image and its checksum
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          LOCAL_SIZE=$(stat -c%s "$ASSET")
-          gh release upload "$TAG" "$ASSET" "${ASSET}.sha256" --clobber
+          gh release upload "$TAG" $UPLOAD_FILES "${ASSET}.sha256" --clobber
 
           # A truncated upload is the classic release failure. Ask GitHub for
-          # the published size and compare it with the local file.
-          REMOTE_SIZE=$(gh release view "$TAG" --json assets \
-            --jq ".assets[] | select(.name == \"$ASSET\") | .size")
-          echo "local=$LOCAL_SIZE remote=$REMOTE_SIZE"
-          if [ "$LOCAL_SIZE" != "$REMOTE_SIZE" ]; then
-            echo "::error::published size ($REMOTE_SIZE) != built size ($LOCAL_SIZE)"
-            exit 1
-          fi
+          # the published size of every file and compare it with the local
+          # bytes — the release is the only copy the user will ever see.
+          for f in $UPLOAD_FILES "${ASSET}.sha256"; do
+            LOCAL_SIZE=$(stat -c%s "$f")
+            REMOTE_SIZE=$(gh release view "$TAG" --json assets \
+              --jq ".assets[] | select(.name == \"$f\") | .size")
+            echo "$f local=$LOCAL_SIZE remote=$REMOTE_SIZE"
+            if [ "$LOCAL_SIZE" != "$REMOTE_SIZE" ]; then
+              echo "::error::published size ($REMOTE_SIZE) != local size ($LOCAL_SIZE) for $f"
+              exit 1
+            fi
+          done
           {
             echo "### $ASSET"
             echo ""
-            echo "- bytes: $LOCAL_SIZE"
-            echo "- sha256: \`$(cut -d' ' -f1 "${ASSET}.sha256")\`"
+            for f in $UPLOAD_FILES; do
+              echo "- \`$f\`: $(stat -c%s "$f") bytes"
+            done
+            echo "- image sha256: \`$(grep -v '^#' "${ASSET}.sha256" | head -1 | cut -d' ' -f1)\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -269,7 +302,10 @@ jobs:
             exit 1
           fi
 
-          cat *.sha256 | sort -k2 > SHA256SUMS
+          : > SHA256SUMS
+          for f in $(ls *.sha256 | sort); do
+            cat "$f" >> SHA256SUMS
+          done
           echo "--- SHA256SUMS ---"
           cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --clobber
@@ -280,10 +316,10 @@ jobs:
           : > assets.md
           for a in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
             case "$a" in
-              *.iso)
+              *.iso|*.iso.part-*)
                 case "$a" in
-                  *x86_64*) ARCHES="$ARCHES x86_64" ;;
                   *aarch64*) ARCHES="$ARCHES aarch64" ;;
+                  *x86_64*) ARCHES="$ARCHES x86_64" ;;
                 esac
                 SIZE=$(gh release view "$TAG" --json assets \
                   --jq ".assets[] | select(.name == \"$a\") | .size")
@@ -311,6 +347,20 @@ jobs:
           @ASSETS@
 
           Every asset's SHA256 is in `SHA256SUMS`.
+
+          ## If the image is split into parts
+
+          A single release asset cannot exceed 2 GiB, so an image that large is
+          published as `.part-01`, `.part-02`, …. Join the parts first — in name
+          order — then verify and write the joined file:
+
+          ```sh
+          cat atnas-installer-x86_64.iso.part-* > atnas-installer-x86_64.iso
+          sha256sum -c SHA256SUMS --ignore-missing
+          ```
+
+          `SHA256SUMS` lists the parts *and* the joined image, so the same
+          command checks whichever of the two you have.
 
           ## Write it to USB
 
