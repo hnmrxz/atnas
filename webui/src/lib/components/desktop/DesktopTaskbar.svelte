@@ -39,6 +39,17 @@
 	 * growing the strip. This is load-bearing for the window geometry (see
 	 * `DesktopDock`): the workspace is measured above this bar, so a bar that
 	 * grew when a window opened would leave that window's bottom edge under it.
+	 *
+	 * ## Touch (R2.1-07)
+	 *
+	 * The two controls the bar owns carry `.desk-touch`: on a tablet this bar is
+	 * the bottom navigation and a 28px icon button is a guess, not a target. The
+	 * 44px box comes from `app.css` gated on `data-layout-mode`, so at 1440px the
+	 * bar is bit-for-bit the mouse-sized strip it was. The dock's own controls
+	 * carry the same class in `DesktopDock.svelte`.
+	 *
+	 * `{windows}` stays a prop (not read from the store here) because "close all"
+	 * is the bar's action, while the LIST of windows is the dock's.
 	 */
 	let { windows, onlauncher, oncloseall, dock }: {
 		/** Open windows, bottom → top (used for "close all" only; the dock lists them). */
@@ -61,6 +72,7 @@
 		data-desktop-launcher-trigger
 		variant="ghost"
 		size="icon-sm"
+		class="desk-touch"
 		aria-label={i18n.t('desktop.launcherOpen')}
 		title={i18n.t('desktop.launcherOpen')}
 		onclick={onlauncher}
@@ -77,10 +89,10 @@
 			data-desktop-close-all
 			variant="ghost"
 			size="icon-sm"
+			class="desk-touch ml-auto"
 			aria-label={i18n.t('desktop.closeAll')}
 			title={i18n.t('desktop.closeAll')}
 			onclick={oncloseall}
-			class="ml-auto"
 		>
 			<X size={15} aria-hidden="true" />
 		</Button>

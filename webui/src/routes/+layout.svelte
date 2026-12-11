@@ -5,6 +5,7 @@
 	import { onMount, setContext, tick as nextTick } from 'svelte';
 	import { page } from '$app/state';
 	import { getClient, resetClient } from '$lib/client';
+	import { startLayoutTracking } from '$lib/desktop-layout.svelte';
 	import { EngineUnavailableError, login as doLogin, logout as doLogout, loginWebauthn as doLoginWebauthn } from '$lib/auth';
 	import { pollEngineUntilReady, waitingBootStatus } from '$lib/engine-startup';
 	import { error as showError, isBusy, withToast } from '$lib/toast.svelte';
@@ -472,6 +473,21 @@
 			document.removeEventListener('keydown', onDocumentKeydown, true);
 		};
 	});
+
+	/**
+	 * The ONE viewport listener (R2.1-07).
+	 *
+	 * `$lib/desktop-layout.svelte` is the single place a width becomes a mode, so
+	 * the shell — which owns the viewport — is the only thing that measures it.
+	 * Every consumer (the desktop page, the window frame's chrome, the app.css
+	 * touch-target rule through `data-layout-mode`) reads that module instead of
+	 * adding its own `window.innerWidth` check, which is what keeps "the mode that
+	 * laid out this window" and "the mode that sized its buttons" the same fact.
+	 *
+	 * Reference-counted and idempotent: the shell can remount without leaking a
+	 * listener, and unmounting removes it.
+	 */
+	onMount(() => startLayoutTracking());
 
 	// ── Dismiss stack registration ──
 	//

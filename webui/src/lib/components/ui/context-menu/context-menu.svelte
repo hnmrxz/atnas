@@ -7,6 +7,7 @@
 	import { cn } from '$lib/utils.js';
 	import { Z } from '$lib/z';
 	import type { ContextMenuEntry, ContextMenuPick } from './types';
+	import { longPress } from './long-press';
 
 	// The unified context menu: `role="menu"` for a region, opened by right-click
 	// OR by the keyboard.
@@ -34,6 +35,14 @@
 	// synthesises a `contextmenu` event positioned on the focused row and lets the
 	// primitive open it. That is the whole keyboard support — everything after the
 	// open is the primitive's.
+	//
+	// ## Touch opening (press and hold)
+	//
+	// A finger has neither a right button nor a ContextMenu key, so the trigger
+	// also runs `use:longPress` (`./long-press.ts`), which fires the same
+	// `contextmenu` event at the press point after a 500 ms hold. The gesture does
+	// not own the panel, its focus loop or its Escape handling — it produces one
+	// event on the one open path this primitive already had.
 	//
 	// ## Escape and registration
 	//
@@ -71,6 +80,14 @@
 		/** Classes on the panel. */
 		class?: string;
 		onOpenChange?: (open: boolean) => void;
+		/**
+		 * Open on a press-and-hold as well (the touch path). On by default: a
+		 * context menu that only a mouse or a keyboard can open is unreachable on a
+		 * phone, and this wrapper is the primitive every touch surface uses. The
+		 * gesture itself lives in `./long-press.ts`; it fires the SAME `contextmenu`
+		 * event these two paths do, so the panel keeps its single open path.
+		 */
+		longPress?: boolean;
 	}
 
 	const uid = $props.id();
@@ -83,7 +100,8 @@
 		children,
 		id = `context-menu-${uid}`,
 		class: className,
-		onOpenChange
+		onOpenChange,
+		longPress: longPressEnabled = true
 	}: Props = $props();
 
 	// Registered exactly while open; the cleanup runs on re-run AND on unmount.
@@ -139,7 +157,7 @@
 <ContextMenuPrimitive.Root {open} onOpenChange={handleOpenChange}>
 	<ContextMenuPrimitive.Trigger>
 		{#snippet child({ props })}
-			<div {...props} onkeydown={handleTriggerKeydown}>
+			<div {...props} onkeydown={handleTriggerKeydown} use:longPress={{ enabled: longPressEnabled }}>
 				{@render children()}
 			</div>
 		{/snippet}
