@@ -182,6 +182,7 @@ describe('the dock: favourites and running windows are two groups', () => {
 			'files',
 			'photos',
 			'downloads',
+			'backups',
 			'alerts',
 			'vms',
 			'apps',
@@ -196,9 +197,9 @@ describe('the dock: favourites and running windows are two groups', () => {
 		const ids = dockAppIds(renderDesktop(ADMIN));
 		expect(ids.slice(0, 2)).toEqual(['files', 'dashboard']);
 		expect(new Set(ids)).toEqual(
-			new Set(['dashboard', 'filesystems', 'files', 'photos', 'downloads', 'alerts', 'vms', 'apps', 'logs'])
+			new Set(['dashboard', 'filesystems', 'files', 'photos', 'downloads', 'alerts', 'vms', 'apps', 'backups', 'logs'])
 		);
-		expect(ids).toHaveLength(9);
+		expect(ids).toHaveLength(10);
 	});
 
 	it('lists each running window instance separately, with its state', () => {
