@@ -255,12 +255,14 @@ jobs:
           sha256sum -c "${ASSET}.sha256" --ignore-missing
           # Multi-line values need the heredoc form of $GITHUB_ENV; a plain
           # `name=value` line breaks as soon as there is more than one part
-          # ("Invalid format 'atnas-installer-....iso.part-02'").
+          # ("Invalid format 'atnas-installer-....iso.part-02'"). Names are
+          # case-sensitive: the next step reads $UPLOAD_FILES and $ASSET, so
+          # these must be exported under exactly those names.
           {
-            echo "upload_files<<ATNAS_UPLOAD_EOF"
+            echo "UPLOAD_FILES<<ATNAS_UPLOAD_EOF"
             for f in $UPLOAD_FILES; do echo "$f"; done
             echo "ATNAS_UPLOAD_EOF"
-            echo "asset=$ASSET"
+            echo "ASSET=$ASSET"
           } >> "$GITHUB_ENV"
 
       - name: Upload the image and its checksum
@@ -268,7 +270,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release upload "$TAG" $UPLOAD_FILES "${ASSET}.sha256" --clobber
+          # One file per call, three attempts: a 1.5 GiB PUT is the step most
+          # likely to die on a transient network error, and re-uploading
+          # everything for one blip wastes the whole build.
+          for f in $UPLOAD_FILES "${ASSET}.sha256"; do
+            attempt=1
+            until gh release upload "$TAG" "$f" --clobber; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::upload of $f failed after $attempt attempts"
+                exit 1
+              fi
+              echo "upload of $f failed (attempt $attempt/3), retrying"
+              attempt=$((attempt + 1))
+              sleep $((attempt * 20))
+            done
+          done
 
           # A truncated upload is the classic release failure. Ask GitHub for
           # the published size of every file and compare it with the local
