@@ -77,7 +77,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 门禁 | 结果 | 环境 |
 |---|---|---|
 | 引擎单元/集成测试 | ✅ **2141 passed / 0 failed**（10 个 target） | WSL2 Ubuntu 24.04 / cargo 1.99.1 |
-| WebUI 类型检查 + 单测 | ✅ **0 错误 / 2172 passed**（135 个文件） | Windows + Node 24（任意环境可跑） |
+| WebUI 类型检查 + 单测 | ✅ **0 错误 / 2341 passed**（142 个文件） | Windows + Node 24（任意环境可跑） |
 | 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok | 同上（`lettre` 升到 0.11.26） |
 | NixOS VM 集成测试（7 项） | 🟡 **7/7 通过**，记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑 | WSL2 嵌套 KVM |
 | 真机部署 | ✅ **`192.168.118.128` 运行本仓库代码** | 见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md) |
