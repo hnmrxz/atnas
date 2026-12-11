@@ -557,6 +557,20 @@ pub(crate) fn restore_paths(
             "the destination must be inside a NASty filesystem under /fs".to_string(),
         ));
     }
+    // Never write into the repository the restore is reading from: a local target
+    // can live under /fs, and mutating the backups is not a restore. The router
+    // checks this too; repeating it here closes the window between the two.
+    if let crate::BackupTarget::Local { path } = &profile.target {
+        let repository = Path::new(path)
+            .canonicalize()
+            .unwrap_or_else(|_| PathBuf::from(path));
+        if destination == repository || destination.starts_with(&repository) {
+            return Err(BackupError::Failed(
+                "the destination is inside the backup repository; pick a folder outside the repository"
+                    .to_string(),
+            ));
+        }
+    }
 
     let repo = make_repo(profile, resolved)?;
     let repo = repo
@@ -730,7 +744,10 @@ pub(crate) fn restore_paths(
             continue;
         }
         if started.elapsed().as_secs() >= bounds.max_seconds {
-            stopped = "time".to_string();
+            // A planning bound already decided the verdict; keep the first reason.
+            if stopped.is_empty() {
+                stopped = "time".to_string();
+            }
             break;
         }
         match ensure_dir_beneath(&destination, relative) {
@@ -750,7 +767,9 @@ pub(crate) fn restore_paths(
     }
     for file in &plan {
         if started.elapsed().as_secs() >= bounds.max_seconds {
-            stopped = "time".to_string();
+            if stopped.is_empty() {
+                stopped = "time".to_string();
+            }
             break;
         }
         let display = file.relative.to_string_lossy().to_string();
@@ -1783,6 +1802,34 @@ mod tests {
             0,
             "nothing may be written through the symlink"
         );
+    }
+
+    #[test]
+    fn a_destination_inside_the_repository_is_refused_by_the_worker() {
+        let fixture = fixture();
+        let fs = fs_root();
+        let destination = fs.path().join("tank/restored");
+        // Point the profile's local target at the destination folder itself: the
+        // worker must refuse before it opens a repository.
+        let mut profile = fixture.profile.clone();
+        profile.target = crate::BackupTarget::Local {
+            path: destination.to_string_lossy().to_string(),
+        };
+        let error = restore_paths(
+            &profile,
+            &ResolvedTargetSecrets::default(),
+            fixture.password,
+            "latest",
+            &[fixture.at("appdata/notes.txt")],
+            &destination,
+            false,
+            RestoreBounds::default(),
+            fs.path(),
+            &VerifyProgress::new(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("backup repository"), "{error}");
     }
 
     fn walk_files(root: &Path) -> usize {

@@ -2028,6 +2028,15 @@
 						</Button>
 					</div>
 					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restoreDestinationHint')}</p>
+					{#if browseTargetsView.length > 0 && browseDestination}
+						<ul class="mt-1 space-y-0.5">
+							{#each browseTargetsView as target (target.path)}
+								<li class="truncate font-mono text-xs text-muted-foreground">
+									{target.destination || target.path}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 					{#if browseDestinationProblemView}
 						<p class="mt-1 text-xs text-destructive" role="alert">{browseDestinationProblemView}</p>
 					{/if}

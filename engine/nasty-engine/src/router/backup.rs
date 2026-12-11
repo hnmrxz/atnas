@@ -78,8 +78,8 @@ pub(super) async fn require_profile_access(
         .map_err(|error| error.to_rpc_error())?;
     profile_access_error(session, &profile).map_or(Ok(()), |message| Err(message.to_string()))
 }
-/// Params of a whole-snapshot restore live in [`super::backup_restore`], which
-/// owns both shapes of `backup.restore`.
+// Params of a whole-snapshot restore live in [`super::backup_restore`], which
+// owns both shapes of `backup.restore`.
 
 pub(super) async fn try_route(
     req: &Request,

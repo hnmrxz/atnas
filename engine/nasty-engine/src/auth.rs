@@ -1101,12 +1101,19 @@ impl AuthService {
         drop(state);
 
         let target_label = scope.unwrap_or("*");
+        // `self` answers "was this the actor's own account?" for the sweep too,
+        // so both revocation events carry the same three facts: who acted (the
+        // audit record's `user`), who was hit, and whether it was self.
         audit(
             SESSIONS_REVOKED_ALL_EVENT,
             &actor.username,
             actor.client_ip.as_deref().unwrap_or(""),
-            &format!(
-                "target_user={target_label} except_current={except_current} revoked={revoked} current_kept={current_kept}"
+            &sessions_revocation_detail(
+                target_label,
+                except_current,
+                revoked,
+                current_kept,
+                !sweeping_others,
             ),
         );
         info!(
@@ -1892,6 +1899,21 @@ fn session_revocation_detail(
     current: bool,
 ) -> String {
     format!("target_user={target_user} target_id={target_id} self={is_self} current={current}")
+}
+
+/// Detail recorded on a bulk revocation. `target_label` is `*` when the sweep
+/// covered every user; `self` says whether the sweep was scoped to the actor's
+/// own account.
+fn sessions_revocation_detail(
+    target_label: &str,
+    except_current: bool,
+    revoked: usize,
+    current_kept: bool,
+    self_scope: bool,
+) -> String {
+    format!(
+        "target_user={target_label} except_current={except_current} revoked={revoked} current_kept={current_kept} self={self_scope}"
+    )
 }
 
 pub(crate) fn hash_password(password: &str) -> Result<String, AuthError> {
@@ -3253,6 +3275,18 @@ mod tests {
             .unwrap_or_else(|| panic!("no session listed for {username}"))
     }
 
+    /// Run a cookie header through the engine's real extraction path
+    /// (`token_from_headers` → `parse_session_cookie`), so the test covers how a
+    /// request actually presents a session rather than asserting on a helper.
+    fn token_from_cookie(name: &str, value: &str) -> Option<String> {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            format!("{name}={value}").parse().expect("cookie header"),
+        );
+        crate::token_from_headers(&headers)
+    }
+
     #[tokio::test]
     async fn session_list_shows_every_login_without_its_token() {
         let service = three_session_service();
@@ -3310,18 +3344,18 @@ mod tests {
         // is a hash — and is then rejected by `validate`, which compares the raw
         // token. That is the property the API relies on: the id can be shown to
         // a client and posted back, but never authenticates anything.
-        let as_current_cookie =
-            crate::parse_session_cookie(&format!("{}={bob_id}", crate::SESSION_COOKIE));
-        assert_eq!(as_current_cookie.as_deref(), Some(bob_id.as_str()));
-        assert!(matches!(
-            service.validate(&bob_id, "10.0.0.7").await,
-            Err(AuthError::InvalidToken)
-        ));
-        // Same for the legacy cookie name this build still accepts.
-        let as_legacy_cookie =
-            crate::parse_session_cookie(&format!("{}={bob_id}", crate::LEGACY_SESSION_COOKIE));
-        assert_eq!(as_legacy_cookie.as_deref(), Some(bob_id.as_str()));
-        assert!(service.validate(&bob_id, "10.0.0.7").await.is_err());
+        for cookie in [crate::SESSION_COOKIE, crate::LEGACY_SESSION_COOKIE] {
+            let as_cookie = token_from_cookie(cookie, &bob_id);
+            assert_eq!(
+                as_cookie.as_deref(),
+                Some(bob_id.as_str()),
+                "the cookie layer accepts any value under {cookie}; the rejection must come from validate"
+            );
+            assert!(matches!(
+                service.validate(&bob_id, "10.0.0.7").await,
+                Err(AuthError::InvalidToken)
+            ));
+        }
 
         // And the admin still reads the real session with its real token.
         assert!(service.list_login_sessions(&admin).await.is_ok());
@@ -3434,8 +3468,7 @@ mod tests {
 
         // Sanity: both cookie names authenticate before the revoke.
         for cookie in [crate::SESSION_COOKIE, crate::LEGACY_SESSION_COOKIE] {
-            let token =
-                crate::parse_session_cookie(&format!("{cookie}=bob-token")).expect("cookie parses");
+            let token = token_from_cookie(cookie, "bob-token").expect("cookie parses");
             assert!(service.validate(&token, "10.0.0.7").await.is_ok());
         }
 
@@ -3450,8 +3483,7 @@ mod tests {
         // The very next request with the same token is refused, under the
         // current name and under the legacy one.
         for cookie in [crate::SESSION_COOKIE, crate::LEGACY_SESSION_COOKIE] {
-            let token =
-                crate::parse_session_cookie(&format!("{cookie}=bob-token")).expect("cookie parses");
+            let token = token_from_cookie(cookie, "bob-token").expect("cookie parses");
             assert!(
                 service.validate(&token, "10.0.0.7").await.is_err(),
                 "a revoked session must be rejected immediately ({cookie})"
@@ -3590,5 +3622,13 @@ mod tests {
             detail,
             "target_user=bob target_id=sha256:abc self=true current=true"
         );
+        // The bulk event carries the same who/target/self triple, plus the count.
+        let bulk = sessions_revocation_detail("bob", true, 3, true, false);
+        assert_eq!(
+            bulk,
+            "target_user=bob except_current=true revoked=3 current_kept=true self=false"
+        );
+        let all_users = sessions_revocation_detail("*", true, 2, true, false);
+        assert!(all_users.starts_with("target_user=* "), "got: {all_users}");
     }
 }

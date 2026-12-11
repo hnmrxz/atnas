@@ -324,6 +324,7 @@ pub(super) async fn restore_start(req: &Request, state: &AppState, session: &Ses
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn browse(
     req: &Request,
     state: &AppState,
@@ -344,6 +345,7 @@ async fn browse(
         .map_err(|error| err(req, error.to_rpc_error()))
 }
 
+#[allow(clippy::result_large_err)]
 async fn restore_status(
     req: &Request,
     state: &AppState,
