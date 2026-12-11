@@ -17,10 +17,11 @@
  * `canOpenDesktopPage()`, which is false for anything else — an unknown id, an
  * empty role, the `user` role, or a page this role's policy refuses.
  *
- * R2 scope: the four R1 pages plus `/files` (multi-instance, C2) and `/apps` (the
- * app centre, now a thin adapter around `AppsView`). `/settings` is still out: it
- * is a 4,000+ line page with its own overlays and deep-link reads, and windowing
- * it is a later phase rather than something to half-wire here.
+ * R2 scope: the four R1 pages plus `/files` (multi-instance, C2), `/apps` (the
+ * app centre, now a thin adapter around `AppsView`) and `/backups` (R2.1-05, a
+ * thin adapter around `BackupsView`). `/settings` is still out: it is a 4,000+
+ * line page with its own overlays and deep-link reads, and windowing it is a
+ * later phase rather than something to half-wire here.
  *
  * Authorization note: `permissions.ts` gained `canOpenPage()` (DESKTOP.md R0)
  * while this file was being written, so the gate calls it directly instead of
@@ -36,6 +37,7 @@ import type { Component } from 'svelte';
 import DashboardPage from '../routes/+page.svelte';
 import AlertsPage from '../routes/alerts/+page.svelte';
 import AppsPage from '../routes/apps/+page.svelte';
+import BackupsPage from '../routes/backups/+page.svelte';
 import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
@@ -56,7 +58,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups'
 >;
 
 /**
@@ -140,6 +142,15 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		pageId: 'apps',
 		component: AppsPage,
 		titleKey: 'nav.apps',
+		instances: 'single'
+	}),
+	// R2.1-05: the backup centre is a thin adapter around `BackupsView` (C4). It
+	// is `single` because the view owns live restore panels and job polling: two
+	// copies would show the same engine jobs twice.
+	backups: withNavIcon({
+		pageId: 'backups',
+		component: BackupsPage,
+		titleKey: 'nav.backups',
 		instances: 'single'
 	}),
 	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' })
