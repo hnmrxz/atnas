@@ -61,18 +61,18 @@
 	data-desktop-app-running={running ? 'true' : 'false'}
 	ondragstart={handleDragStart}
 	onclick={() => onopen(item.pageId)}
-	class="h-auto w-full flex-col gap-1.5 rounded-xl border border-transparent px-2 py-3 hover:border-border hover:bg-accent/60 focus-visible:border-ring"
+	class="h-auto w-full flex-col gap-2 rounded-lg border border-transparent px-1 py-2 text-muted-foreground hover:border-border/60 hover:bg-accent/70 hover:text-foreground active:bg-accent focus-visible:border-ring"
 >
 	<span
-		class="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-foreground transition-colors"
+		class="relative flex size-11 items-center justify-center rounded-[0.875rem] bg-gradient-to-br from-primary/15 to-primary/5 text-foreground ring-1 ring-inset ring-border/60 transition-transform group-hover:scale-[1.03]"
 		aria-hidden="true"
 	>
 		<Icon size={22} />
 		{#if running}
-			<span data-desktop-app-dot class="absolute -bottom-1 h-1.5 w-1.5 rounded-full bg-primary"></span>
+			<span data-desktop-app-dot class="absolute -bottom-0.5 size-1.5 rounded-full bg-primary ring-2 ring-card"></span>
 		{/if}
 	</span>
-	<span class="w-full truncate text-center text-xs font-medium">{item.label}</span>
+	<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
 	{#if running}
 		<span class="sr-only">{i18n.t('desktop.appRunning')}</span>
 	{/if}

@@ -33,7 +33,7 @@
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
-	class="{Z.dock} flex shrink-0 items-center gap-1 border-t border-border bg-background/70 px-2 py-1 backdrop-blur"
+	class="{Z.dock} flex h-9 shrink-0 items-center gap-1 border-t border-border/70 bg-background/85 px-2 backdrop-blur"
 >
 	<Button
 		data-desktop-launcher-trigger
@@ -54,7 +54,7 @@
 				<li class="min-w-0">
 					<Button
 						variant={win.windowId === focusedId ? 'secondary' : 'ghost'}
-						size="sm"
+						size="xs"
 						data-taskbar-window={win.windowId}
 						data-taskbar-app={win.appId}
 						data-window-state={win.state}

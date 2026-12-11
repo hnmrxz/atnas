@@ -50,10 +50,10 @@
 						title={child.label}
 						aria-label={child.label}
 						aria-current={active ? 'page' : undefined}
-						class="relative mx-2 flex items-center justify-center rounded-md py-2 text-sm no-underline transition-all border-2
+						class="relative mx-2 flex items-center justify-center rounded-md py-2 text-sm no-underline transition-all border
 							{active
-								? 'text-foreground font-medium border-blue-500/50 shadow-[0_0_8px_rgba(96,165,250,0.25)]'
-								: 'text-muted-foreground border-transparent hover:text-foreground hover:border-blue-400/50 hover:shadow-[0_0_10px_rgba(96,165,250,0.25)]'}"
+								? 'text-foreground font-medium border-border bg-accent'
+								: 'text-muted-foreground border-transparent hover:bg-accent/60 hover:text-foreground hover:border-border/60'}"
 					>
 						<ChildIcon size={15} class="shrink-0" />
 					</a>
@@ -66,10 +66,10 @@
 						href={child.href}
 						onclick={onNavigate}
 						aria-current={active ? 'page' : undefined}
-						class="relative mx-2 flex items-center gap-2.5 rounded-md py-2 pl-4 pr-4 text-sm no-underline transition-all border-2
+						class="relative mx-2 flex items-center gap-2.5 rounded-md py-2 pl-4 pr-4 text-sm no-underline transition-all border
 							{active
-								? 'text-foreground font-medium border-blue-500/50 shadow-[0_0_8px_rgba(96,165,250,0.25)]'
-								: 'text-muted-foreground border-transparent hover:text-foreground hover:border-blue-400/50 hover:shadow-[0_0_10px_rgba(96,165,250,0.25)]'}"
+								? 'text-foreground font-medium border-border bg-accent'
+								: 'text-muted-foreground border-transparent hover:bg-accent/60 hover:text-foreground hover:border-border/60'}"
 					>
 						<ChildIcon size={14} class="shrink-0" />
 						{child.label}
@@ -93,10 +93,10 @@
 						<a
 							href={child.href}
 							aria-current={active ? 'page' : undefined}
-							class="relative mx-2 flex items-center gap-2.5 rounded-md py-1.5 pl-8 pr-4 text-sm no-underline transition-all border-2
+							class="relative mx-2 flex items-center gap-2.5 rounded-md py-1.5 pl-8 pr-4 text-sm no-underline transition-all border
 								{active
-									? 'text-foreground font-medium border-blue-500/50 shadow-[0_0_8px_rgba(96,165,250,0.25)]'
-									: 'text-muted-foreground border-transparent hover:text-foreground hover:border-blue-400/50 hover:shadow-[0_0_10px_rgba(96,165,250,0.25)]'}"
+									? 'text-foreground font-medium border-border bg-accent'
+									: 'text-muted-foreground border-transparent hover:bg-accent/60 hover:text-foreground hover:border-border/60'}"
 						>
 							<ChildIcon size={14} class="shrink-0" />
 							{child.label}
@@ -113,11 +113,11 @@
 				title={collapsed ? entry.label : undefined}
 				aria-label={collapsed ? entry.label : undefined}
 				aria-current={active ? 'page' : undefined}
-				class="relative mx-2 flex items-center rounded-md py-2 text-sm no-underline transition-all border-2
+				class="relative mx-2 flex items-center rounded-md py-2 text-sm no-underline transition-all border
 					{collapsed ? 'justify-center px-0' : 'gap-2.5 pl-4 pr-4'}
 					{active
-						? 'text-foreground font-medium border-blue-500/50 shadow-[0_0_8px_rgba(96,165,250,0.25)]'
-						: 'text-muted-foreground border-transparent hover:text-foreground hover:border-blue-400/50 hover:shadow-[0_0_10px_rgba(96,165,250,0.25)]'}"
+						? 'text-foreground font-medium border-border bg-accent'
+						: 'text-muted-foreground border-transparent hover:bg-accent/60 hover:text-foreground hover:border-border/60'}"
 			>
 				<Icon size={15} class="shrink-0" />
 				{#if !collapsed}{entry.label}{/if}

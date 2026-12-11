@@ -478,8 +478,8 @@
 	style={boxStyle}
 	oncontextmenu={stopContextMenu}
 	class="desktop-window-enter pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card {active
-		? 'border-primary/60 shadow-2xl'
-		: 'border-border shadow-md'} {animatingGeometry ? 'desktop-geometry' : ''}"
+		? 'border-ring/60 shadow-[0_24px_60px_-18px_oklch(0_0_0_/_0.5)]'
+		: 'border-border/80 shadow-[0_8px_24px_-12px_oklch(0_0_0_/_0.35)]'} {animatingGeometry ? 'desktop-geometry' : ''}"
 >
 	<!-- The active-window accent. Shape, not tint: a 2px strip across the top
 	     edge is visible even where the border colour is hard to compare. -->
@@ -507,7 +507,7 @@
 		<div
 			data-window-titlebar
 			role="presentation"
-			class="flex shrink-0 touch-none select-none items-center gap-1 border-b border-border bg-card px-2 py-1"
+			class="flex h-9 shrink-0 touch-none select-none items-center gap-0.5 border-b border-border px-1.5 {active ? 'bg-accent/45' : 'bg-muted/25'}"
 			onmousedown={handleTitlebarMouseDown}
 			onpointerdown={handleTitlebarPointerDown}
 			onpointermove={handleMove}
@@ -521,12 +521,12 @@
 				size="sm"
 				onclick={onfocus}
 				aria-label={i18n.t('desktop.windowFocus', { title })}
-				class="min-w-0 flex-1 justify-start"
+				class="min-w-0 flex-1 justify-start text-[0.8125rem]"
 			>
 				<Icon size={14} aria-hidden="true" />
 				<span
 					data-window-title
-					class="truncate font-medium {active ? 'text-foreground' : 'text-muted-foreground'}"
+					class="truncate {active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}"
 					>{title}</span
 				>
 			</Button>
@@ -572,7 +572,7 @@
 		</div>
 	</ContextMenu>
 
-	<div data-window-body class="min-h-0 flex-1 overflow-auto p-4">
+	<div data-window-body class="min-h-0 flex-1 overflow-auto bg-background p-4">
 		{#if canOpen}
 			{@const Hosted = entry.component}
 			<Hosted />

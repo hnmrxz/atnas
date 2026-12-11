@@ -104,6 +104,8 @@
 		Globe,
 		Search,
 		AlertTriangle,
+		ShieldAlert,
+		ArchiveRestore,
 		EyeOff,
 		ListChecks,
 		Download,
@@ -1785,6 +1787,72 @@
 	<CommandPalette entries={nav} bind:open={paletteOpen} onNavigate={gotoFromPalette} />
 {/if}
 
+<!--
+	The shell's notice stack, in ONE place.
+
+	R2.1-10 moved these out of the `<main>` body: they were the first thing on
+	every page — two full-width amber bars, 48px tall each, with a black pill
+	button — and pushed the page title towards the fold of a 900px laptop. They
+	are compact now, and the desktop surface renders the SAME snippet in a
+	floating column instead of duplicating the markup.
+-->
+{#snippet shellNotices(floating: boolean = false)}
+	<div class={floating ? 'space-y-1.5' : 'mb-3 space-y-2'}>
+		{#if showInstall}
+			<div class="notice" role="status">
+				<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
+				<Button size="xs" onclick={promptInstall}>
+					<Download size={13} />
+					{i18n.t('pwa.install')}
+				</Button>
+				<Button variant="ghost" size="xs" onclick={dismissInstall}>{i18n.t('pwa.notNow')}</Button>
+			</div>
+		{/if}
+		{#if pwaUpdateReady}
+			<div class="notice" role="status">
+				<span class="flex-1">{i18n.t('pwa.updateReady')}</span>
+				<Button size="xs" onclick={applyServiceWorkerUpdate}>{i18n.t('common.reload')}</Button>
+			</div>
+		{/if}
+		{#if sshPasswordAuth}
+			<div class="notice notice-warning">
+				<ShieldAlert size={14} class="shrink-0" aria-hidden="true" />
+				<span class="min-w-0 flex-1">{i18n.t('banner.sshPasswordAuth')}</span>
+				<Button variant="outline" size="xs" onclick={() => goto('/services?configure=ssh')}>{i18n.t('banner.configureSsh')}</Button>
+				<button onclick={dismissSshPasswordAuth} class="shrink-0 rounded px-1 text-xs opacity-60 transition-opacity hover:opacity-100">{i18n.t('banner.dismiss')}</button>
+			</div>
+		{/if}
+		{#if configBackupMissing}
+			<div class="notice notice-warning">
+				<ArchiveRestore size={14} class="shrink-0" aria-hidden="true" />
+				<span class="min-w-0 flex-1">{i18n.t('banner.noRecoveryBackup')}</span>
+				<Button variant="outline" size="xs" onclick={() => goto('/backups?create=config')}>{i18n.t('banner.createRecoveryBackup')}</Button>
+				<button onclick={dismissConfigBackup} class="shrink-0 rounded px-1 text-xs opacity-60 transition-opacity hover:opacity-100">{i18n.t('banner.dismiss')}</button>
+			</div>
+		{/if}
+		{#if bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed}
+			{@const failed = bootStatus.phases.filter((p: BootPhase) => p.state === 'failed')}
+			<div class="notice notice-warning flex-col items-stretch gap-1">
+				<div class="flex items-start gap-3">
+					<span class="flex-1">
+						<strong>{failed.length} boot phase{failed.length === 1 ? '' : 's'} didn't complete cleanly.</strong>
+						The engine is up, but the listed subsystems weren't restored. Check Logs for details and retry the affected operation (e.g. mount a filesystem, restart a protocol) once you've addressed the cause.
+					</span>
+					<button onclick={dismissBootBanner} class="shrink-0 text-xs opacity-60 hover:opacity-100">dismiss</button>
+				</div>
+				<ul class="ml-1 space-y-0.5">
+					{#each failed as p (p.name)}
+						<li class="font-mono text-xs">
+							<span class="font-medium">{p.name}</span>
+							{#if p.error}<span class="text-muted-foreground"> — {p.error}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#if isPublicShare}
 	<!--
 		Guest share landing — no sidebar, no login, no engine WebSocket.
@@ -1922,6 +1990,16 @@
 		{/if}
 	</div>
 {:else}
+	<!--
+		`/desktop` is the same shell with two things changed: the sidebar is not
+		rendered (a desktop has no navigation rail) and the content surface is
+		unpadded and unclipped (the desktop owns the viewport). Everything else —
+		the top bar with search, the task centre, help, the ACCOUNT menu and power —
+		stays mounted, because those are the only paths to sign-out and shutdown
+		(DESKTOP.md R2-08 relies on the account menu; a desktop without it strands
+		the operator).
+	-->
+	{@const desktopMode = isDesktopPath(page.url.pathname)}
 	<div class="relative flex h-screen overflow-hidden">
 		<!-- Sidebar -->
 		<!-- Backdrop only exists while the drawer is open, and only below md.
@@ -1934,6 +2012,7 @@
 				role="presentation"
 			></div>
 		{/if}
+		{#if !desktopMode}
 		<aside class="fixed inset-y-0 left-0 {Z.dock} flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}" id="app-sidebar">
 			<!-- Logo / collapse toggle -->
 			{#if sidebarCollapsed}
@@ -2107,11 +2186,12 @@
 				</div>
 			{/if}
 		</aside>
+		{/if}
 
 		<!-- Right side: top bar + content -->
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
-			<header class="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 md:px-6">
+			<header class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:px-5">
 			<Button
 				variant="ghost"
 				size="icon"
@@ -2123,9 +2203,9 @@
 			>
 				<Menu size={18} />
 			</Button>
-				<div class="flex items-center gap-2 text-base">
-					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={17} class="text-muted-foreground" />{/if}
-					<span class="font-medium">{currentNavLabel}</span>
+				<div class="flex min-w-0 items-center gap-2">
+					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
+					<span class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-green-400' :
@@ -2142,7 +2222,7 @@
 					{#if refreshState.needed}
 						<button
 							onclick={() => location.reload()}
-							class="flex items-center gap-2 rounded-md border-2 border-amber-500/70 px-3 py-1.5 text-sm text-amber-400 transition-all animate-pulse hover:animate-none hover:bg-amber-500/10 hover:border-amber-400 hover:shadow-[0_0_16px_rgba(251,191,36,0.5)] active:shadow-none"
+							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RefreshCw size={15} />
 							Reload required — click to refresh
@@ -2151,7 +2231,7 @@
 					{#if rebootState.needed}
 						<button
 							onclick={handleRestart}
-							class="flex items-center gap-2 rounded-md border-2 border-amber-500/70 px-3 py-1.5 text-sm text-amber-400 transition-all animate-pulse hover:animate-none hover:bg-amber-500/10 hover:border-amber-400 hover:shadow-[0_0_16px_rgba(251,191,36,0.5)] active:shadow-none"
+							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RotateCcw size={15} />
 							Kernel/driver update — click to restart
@@ -2175,7 +2255,7 @@
 							<button
 								onclick={switchBcachefsFromChip}
 								disabled={authInfo?.role !== 'admin' || bcachefsSwitching}
-								class="flex items-center gap-2 rounded-md border-2 border-blue-500/70 px-3 py-1.5 text-sm text-blue-400 transition-all hover:bg-blue-500/10 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(96,165,250,0.5)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:shadow-none"
+								class="notice notice-info h-7 gap-1.5 px-2 py-0 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60"
 								title={bcachefsSwitching
 									? 'bcachefs switch in progress'
 									: authInfo?.role === 'admin'
@@ -2192,7 +2272,7 @@
 						{:else}
 							<a
 								href="/update"
-								class="flex items-center gap-2 rounded-md border-2 border-white/15 px-3 py-1.5 text-sm text-muted-foreground/80 no-underline transition-all hover:bg-white/5 hover:border-white/30"
+								class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
 								title="bcachefs status — click for details"
 							>
 								<span>bcachefs</span>
@@ -2209,7 +2289,7 @@
 						     /settings. The engine reverts at revertAtUnix; this
 						     banner auto-clears when the countdown hits zero. -->
 						<div
-							class="flex items-center gap-3 rounded-md border-2 border-amber-500/70 px-3 py-1.5 text-sm text-amber-400 animate-pulse hover:animate-none"
+							class="notice notice-warning h-7 gap-2 px-2 py-0 text-xs"
 							role="status"
 							title={rollbackState.pending.riskReason ?? ''}
 						>
@@ -2219,7 +2299,7 @@
 							</span>
 							{#if rollbackState.confirmationError}
 								<span
-									class="max-w-52 truncate text-xs text-red-300"
+									class="max-w-52 truncate text-xs text-destructive"
 									role="alert"
 									title={rollbackState.confirmationError}
 								>{rollbackState.confirmationError}</span>
@@ -2227,7 +2307,7 @@
 							<button
 								onclick={() => confirmRollback()}
 								disabled={rollbackState.confirming}
-								class="rounded border border-amber-400/50 px-2 py-0.5 text-xs hover:bg-amber-500/10 hover:border-amber-400 active:bg-amber-500/20"
+								class="rounded border border-current/30 px-1.5 py-0.5 text-xs hover:bg-foreground/10"
 							>
 								{rollbackState.confirming ? 'Keeping…' : 'Keep changes'}
 							</button>
@@ -2289,7 +2369,7 @@
 							aria-label={i18n.t('menu.help')}
 							onclick={() => toggleTopbarMenu('help')}
 							onkeydown={(e) => onTopbarTriggerKeydown(e, 'help')}
-							class="flex items-center rounded-md border-2 border-blue-500/50 px-2.5 py-1.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none"
+							class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
 							title={i18n.t('menu.help')}
 						>
 							<CircleHelp size={15} />
@@ -2386,7 +2466,7 @@
 							aria-label={i18n.t('menu.account', { user: authInfo?.username ?? '' })}
 							onclick={() => toggleTopbarMenu('profile')}
 							onkeydown={(e) => onTopbarTriggerKeydown(e, 'profile')}
-							class="flex items-center gap-2 rounded-md border-2 border-blue-500/50 px-3 py-1.5 text-sm text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none"
+							class="flex h-8 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
 						>
 							<User size={15} />
 							{authInfo?.username ?? ''}
@@ -2491,7 +2571,7 @@
 							onkeydown={(e) => onTopbarTriggerKeydown(e, 'power')}
 							disabled={powering}
 							title={i18n.t('menu.power')}
-							class="flex items-center rounded-md border-2 border-blue-500/50 px-2.5 py-1.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground hover:border-blue-400/80 hover:shadow-[0_0_12px_rgba(96,165,250,0.4)] active:shadow-none disabled:opacity-50"
+							class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
 						>
 							<Power size={15} />
 						</button>
@@ -2544,7 +2624,7 @@
 			</header>
 
 			<!-- Page content -->
-			<main class="flex-1 overflow-y-auto {currentNav.href === '/terminal' ? 'p-2' : 'p-4 sm:p-6'}">
+			<main class={desktopMode ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto ' + (currentNav.href === '/terminal' ? 'p-2' : 'p-4 sm:p-6')}>
 				<LiveRegion message={operationAnnouncement} />
 				{#if isBusy()}
 					<ProgressBar
@@ -2555,60 +2635,7 @@
 						indeterminateWidthClass="w-1/3"
 					/>
 				{/if}
-				<!-- PWA: offer to install the shell as an app. Dismissible, and the
-				     dismissal persists; the same action stays reachable from Help. -->
-				{#if showInstall}
-					<div class="mb-4 flex items-center gap-3 rounded-md border border-border bg-accent/60 px-4 py-2 text-sm" role="status">
-						<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
-						<Button size="sm" onclick={promptInstall}>
-							<Download size={14} />
-							{i18n.t('pwa.install')}
-						</Button>
-						<Button variant="ghost" size="sm" onclick={dismissInstall}>{i18n.t('pwa.notNow')}</Button>
-					</div>
-				{/if}
-				<!-- PWA: a new shell build finished installing and is waiting. It
-				     never applies itself — the operator decides when to reload. -->
-				{#if pwaUpdateReady}
-					<div class="mb-4 flex items-center gap-3 rounded-md border border-border bg-accent/60 px-4 py-2 text-sm" role="status">
-						<span class="flex-1">{i18n.t('pwa.updateReady')}</span>
-						<Button size="sm" onclick={applyServiceWorkerUpdate}>{i18n.t('common.reload')}</Button>
-					</div>
-				{/if}
-				{#if sshPasswordAuth}
-					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<span class="flex-1">{i18n.t('banner.sshPasswordAuth')}</span>
-						<Button size="sm" onclick={() => goto('/services?configure=ssh')}>{i18n.t('banner.configureSsh')}</Button>
-						<button onclick={dismissSshPasswordAuth} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">{i18n.t('banner.dismiss')}</button>
-					</div>
-				{/if}
-				{#if configBackupMissing}
-					<div class="mb-4 flex items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<span class="flex-1">{i18n.t('banner.noRecoveryBackup')}</span>
-						<Button size="sm" onclick={() => goto('/backups?create=config')}>{i18n.t('banner.createRecoveryBackup')}</Button>
-						<button onclick={dismissConfigBackup} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">{i18n.t('banner.dismiss')}</button>
-					</div>
-				{/if}
-				{#if bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed}
-					{@const failed = bootStatus.phases.filter((p: BootPhase) => p.state === 'failed')}
-					<div class="mb-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400">
-						<div class="flex items-start gap-3">
-							<span class="flex-1">
-								<strong>{failed.length} boot phase{failed.length === 1 ? '' : 's'} didn't complete cleanly.</strong>
-								The engine is up, but the listed subsystems weren't restored. Check Logs for details and retry the affected operation (e.g. mount a filesystem, restart a protocol) once you've addressed the cause.
-							</span>
-							<button onclick={dismissBootBanner} class="text-xs text-amber-400/60 hover:text-amber-400 shrink-0">dismiss</button>
-						</div>
-						<ul class="mt-2 ml-1 space-y-0.5">
-							{#each failed as p (p.name)}
-								<li class="font-mono text-xs">
-									<span class="text-amber-300">{p.name}</span>
-									{#if p.error}<span class="text-muted-foreground"> — {p.error}</span>{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
+{#if !desktopMode}{@render shellNotices()}{/if}
 				{#if !connected}
 					<p class="text-muted-foreground">Connecting to engine...</p>
 				{:else if pageDenial}
@@ -2626,6 +2653,12 @@
 					{@render children()}
 				{/if}
 			</main>
+
+		{#if desktopMode}
+			<div class="pointer-events-none absolute bottom-28 right-3 {Z.dock} w-[24rem] max-w-[calc(100%-1.5rem)]">
+				<div class="pointer-events-auto">{@render shellNotices(true)}</div>
+			</div>
+		{/if}
 		</div>
 
 		{#if maintenanceRequested}

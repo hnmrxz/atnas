@@ -257,12 +257,12 @@
 			data-desktop-topbar
 			role="group"
 			aria-label={i18n.t('desktop.topbarLabel')}
-			class="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-background/60 px-2 py-1 backdrop-blur"
+			class="flex h-8 shrink-0 items-center gap-1.5 px-3"
 		>
 			<a
 				href="/operations"
 				data-desktop-status
-				class="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-xs text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
+				class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 			>
 				<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
 				<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
@@ -271,7 +271,7 @@
 				<a
 					href="/alerts"
 					data-desktop-problems
-					class="rounded px-1.5 py-1 text-xs text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
+					class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 				>
 					{i18n.t('status.counts', {
 						critical: shellStatus.critical_count,
@@ -281,7 +281,7 @@
 			{/if}
 			<Button
 				variant="ghost-border"
-				size="sm"
+				size="xs"
 				href={CLASSIC_HOME}
 				data-desktop-classic-mode
 				class="ml-auto"
@@ -291,14 +291,14 @@
 			</Button>
 		</div>
 
-		<div class="min-h-0 flex-1 overflow-auto p-3">
+		<div class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1">
 			<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
 			{#if dockItems.length === 0}
 				<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
 					{i18n.t('desktop.noApps')}
 				</p>
 			{:else}
-				<ul class="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4">
+				<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
 					{#each dockItems as item (item.pageId)}
 						<li class="min-w-0">
 							<DesktopIcon {item} onopen={openPage} />
@@ -381,7 +381,7 @@
 					data-desktop-launcher
 					role="region"
 					aria-label={i18n.t('desktop.launcherTitle')}
-					class="absolute inset-x-1 bottom-1 top-8 overflow-auto rounded-lg border border-border bg-popover p-3 shadow-2xl"
+					class="absolute inset-x-6 bottom-6 top-14 overflow-auto rounded-xl border border-border bg-popover/95 p-4 shadow-[var(--raised-shadow)] backdrop-blur-md"
 				>
 					<div class="mb-2 flex items-center justify-between gap-2">
 						<h2 class="text-sm font-semibold">{i18n.t('desktop.launcherTitle')}</h2>
@@ -397,7 +397,7 @@
 								{#if section.label}
 									<h3 class="px-1 pb-1 text-xs font-medium text-muted-foreground">{section.label}</h3>
 								{/if}
-								<ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
+								<ul class="grid grid-cols-1 gap-0.5 sm:grid-cols-2 lg:grid-cols-3">
 									{#each section.items as item (item.href)}
 										{@const Icon = item.icon}
 										<li class="min-w-0">
