@@ -32,6 +32,7 @@
 	data-desktop-taskbar
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
+	oncontextmenu={(event) => event.stopPropagation()}
 	class="{Z.dock} flex shrink-0 items-center gap-1 border-t border-border bg-background/70 px-2 py-1 backdrop-blur"
 >
 	<Button
@@ -60,10 +61,12 @@
 						data-taskbar-active={win.windowId === focusedId ? 'true' : 'false'}
 						aria-pressed={win.windowId === focusedId}
 						onclick={() => onactivate(win.windowId)}
-						class="max-w-48 justify-start"
+						class="desktop-chip-enter max-w-48 justify-start"
 					>
 						<span class="truncate">{title}</span>
 						{#if win.state === 'minimized'}
+							<span class="size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true"
+							></span>
 							<span class="sr-only">{i18n.t('desktop.minimized')}</span>
 						{/if}
 					</Button>
