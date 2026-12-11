@@ -243,13 +243,19 @@ describe('settings page engine calls are frozen (structural)', () => {
 		'notifications.config.get',
 		'notifications.config.update',
 		'notifications.test',
-		'notifications.test_saved',
 		'system.custom_config.get',
 		'system.info',
 		'system.log.level',
 		'system.log.set_level',
 		'system.metrics.prometheus',
 		'system.network.get',
+		// The saved-channel test button used to call `notifications.test_saved`,
+		// which returned only a string on success and an error on failure. It now
+		// calls `system.notifications.test` so the attempt is recorded in the
+		// delivery history and the channel's own error can be rendered inline;
+		// the history itself is the new read beside it.
+		'system.notifications.history',
+		'system.notifications.test',
 		'system.settings.get',
 		'system.settings.timezones',
 		'system.settings.update',

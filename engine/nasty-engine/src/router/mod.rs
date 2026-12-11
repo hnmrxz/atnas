@@ -24,6 +24,11 @@ pub(crate) mod downloads;
 mod fs;
 mod guestshare;
 mod notifications;
+// Notification delivery history + recorded test sends (`system.notifications.*`).
+// Kept apart from `notifications.rs` (which serves `notifications.*`): the
+// history store lives in `nasty_system::notifications`, but the read is an
+// Admin-only audit surface of its own.
+mod notify_history;
 pub(crate) mod scheduler;
 // One query across files, apps and app templates. `pub(crate)` so
 // `registry::methods` can derive the params/result schemas from the same
@@ -100,6 +105,19 @@ fn is_universally_allowed(method: &str) -> bool {
             // would deny ReadOnly users persistence for their *own* dashboard
             // with no security benefit — the same reasoning as change_password.
             | "dashboard.layout.set"
+            // Per-user photo albums and favourites. Exactly the same shape:
+            // every `photos.albums.*` / `photos.favorites.set` arm keys its
+            // store on `session.username` (`crate::photo_albums`), so an
+            // Operator curating a holiday album can never touch the Admin's.
+            // Without these, a ReadOnly account — which can already *see* the
+            // whole photo library through `/api/files` — could not star a
+            // photo or build an album of its own.
+            | "photos.albums.create"
+            | "photos.albums.rename"
+            | "photos.albums.delete"
+            | "photos.albums.add_items"
+            | "photos.albums.remove_items"
+            | "photos.favorites.set"
             // Session hygiene is self-service. `system.sessions.revoke` on your
             // own session is the same act as `auth.logout` (which every role may
             // call), and `revoke_all` without a username can only sweep your own
@@ -943,6 +961,10 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
             // is system. Try alerts first and fall back.
             if req.method == "system.alerts" {
                 alerts::try_route(req, state, session).await
+            } else if req.method.starts_with("system.notifications.") {
+                // "Did the alert reach me?" — delivery history and recorded
+                // test sends, an Admin read/mutation of their own.
+                notify_history::try_route(req, session).await
             } else if req.method.starts_with("system.sessions.") {
                 // Active login sessions. Their own module because the store is
                 // `AuthService`'s session vector, not `nasty_system` state.
@@ -970,6 +992,11 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         // exactly like `files.search` — owner-scoped refused, filesystem-scoped
         // confined — see `router/storage_report.rs`.
         "storage_report" => storage_report::try_route(req, state, session).await,
+        // Photo albums and favourites (`photos.albums.*`, `photos.favorites.*`):
+        // per-user curation for the Photos wall. The owner is the authenticated
+        // username and never a parameter, so this needs no domain state and no
+        // per-role narrowing — see `crate::photo_albums`.
+        "photos" => crate::photo_albums::try_route(req, session).await,
         _ => None,
     };
     resp.unwrap_or_else(|| {
@@ -3160,6 +3187,47 @@ mod tests {
     fn registry_credential_metadata_is_not_a_suffix_based_public_read() {
         assert!(!is_read_only("apps.registry_credentials.list"));
         assert!(!is_operator_allowed("apps.registry_credentials.list"));
+    }
+
+    /// Photo albums and favourites are the same self-scoped shape as the
+    /// dashboard layout: every arm keys its store on `session.username` and
+    /// never on a request parameter (`crate::photo_albums`), so no management
+    /// role can reach another account's curation. Both reads are ordinary
+    /// `.list` reads; the six mutations are in the self-scoped allowlist so a
+    /// ReadOnly account can curate its *own* albums, while standard users stay
+    /// excluded by the explicit `is_user_allowed` allowlist — exactly like
+    /// `dashboard.layout.*`.
+    #[test]
+    fn photo_album_curation_is_a_self_scoped_preference() {
+        assert!(is_read_only("photos.albums.list"));
+        assert!(is_read_only("photos.favorites.list"));
+        assert!(is_universally_allowed("photos.albums.list"));
+        assert!(is_universally_allowed("photos.favorites.list"));
+
+        for method in [
+            "photos.albums.create",
+            "photos.albums.rename",
+            "photos.albums.delete",
+            "photos.albums.add_items",
+            "photos.albums.remove_items",
+            "photos.favorites.set",
+        ] {
+            assert!(!is_read_only(method), "{method} must be a write");
+            assert!(
+                is_universally_allowed(method),
+                "{method} is self-scoped and must be allowed for every management role"
+            );
+            assert!(
+                is_operator_allowed(method),
+                "{method} must stay operator-allowed"
+            );
+            assert!(
+                !is_user_allowed(method),
+                "{method} is a management surface, like the dashboard layout"
+            );
+        }
+        assert!(!is_user_allowed("photos.albums.list"));
+        assert!(!is_user_allowed("photos.favorites.list"));
     }
 
     /// Domain principal enumeration is Admin-gated in the registry, so it

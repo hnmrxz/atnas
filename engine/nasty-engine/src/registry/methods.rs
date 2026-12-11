@@ -16,6 +16,9 @@ use crate::auth::{
 };
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
+use crate::photo_albums::{
+    AlbumIdParams, AlbumItemsParams, AlbumList, AlbumNameParams, FavoriteList, FavoriteSetParams,
+};
 use crate::router::backup_restore::{
     BackupBrowseParams, BackupRestoreParams, RestoreStatus, RestoreStatusParams,
 };
@@ -91,7 +94,9 @@ use nasty_system::guest_tools::{GuestToolsStatus, GuestToolsUpdate};
 use nasty_system::hardware::{HardwareSummary, IommuGroup};
 use nasty_system::network::nm::dbus::{NmApplyOutcome, NmDiff};
 use nasty_system::network::{ConfirmRequest, NetworkConfig, NetworkPendingTxn};
-use nasty_system::notifications::{ChannelType, NotificationConfig};
+use nasty_system::notifications::{
+    ChannelType, NotificationConfig, NotificationHistory, NotificationHistoryParams, TestSendResult,
+};
 use nasty_system::nut::{NutApplyStatus, NutConfig, NutConfigUpdate, UpsStatus};
 use nasty_system::passthrough::{PassthroughConfig, PassthroughUpdate};
 use nasty_system::protocol::ProtocolStatus;
@@ -534,6 +539,67 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Any,
                     params: MethodParams::Schema(gen_schema::<DashboardLayoutUpdate>(generator)),
                     result: Some(gen_schema::<DashboardLayoutSnapshot>(generator)),
+                },
+            ],
+        ),
+        (
+            "Photos",
+            vec![
+                Method {
+                    name: "photos.albums.list",
+                    desc: "Return the signed-in user's photo albums (id, name, ordered item paths) plus the engine's limits. An album is a list of display paths under /fs for ONE user: it is keyed by the authenticated username, never by a request parameter, so one account can never see another's albums.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.albums.create",
+                    desc: "Create an empty photo album for the signed-in user. The name is trimmed, capped at 64 characters and unique per user, case-insensitively; a caller may hold at most 100 albums and at most 256 KiB of albums plus favourites.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<AlbumNameParams>(generator)),
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.albums.rename",
+                    desc: "Rename one of the signed-in user's photo albums. The album id is unchanged; the new name follows the same rules as create.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<AlbumNameParams>(generator)),
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.albums.delete",
+                    desc: "Delete one of the signed-in user's photo albums. Only the curated list is removed; the photos themselves are untouched.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<AlbumIdParams>(generator)),
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.albums.add_items",
+                    desc: "Append display paths to one of the signed-in user's photo albums. Duplicates are ignored, at most 500 paths fit in one album, and paths are stored verbatim so a renamed or moved file drops out of the album rather than being silently rewritten.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<AlbumItemsParams>(generator)),
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.albums.remove_items",
+                    desc: "Remove display paths from one of the signed-in user's photo albums. Removing a path that is not in the album is a no-op, not an error.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<AlbumItemsParams>(generator)),
+                    result: Some(gen_schema::<AlbumList>(generator)),
+                },
+                Method {
+                    name: "photos.favorites.list",
+                    desc: "Return the signed-in user's favourite photo paths and the engine's limit (1000). The list is private to the caller: it is keyed by the authenticated username, not by a request parameter.",
+                    role: MethodRole::Any,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<FavoriteList>(generator)),
+                },
+                Method {
+                    name: "photos.favorites.set",
+                    desc: "Star or unstar one photo path for the signed-in user. Both directions are idempotent; starring beyond 1000 favourites is rejected without storing anything.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<FavoriteSetParams>(generator)),
+                    result: Some(gen_schema::<FavoriteList>(generator)),
                 },
             ],
         ),
@@ -2419,6 +2485,25 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     result: Some(
                         serde_json::json!({"type": "string", "description": "Human-readable confirmation."}),
                     ),
+                },
+                Method {
+                    name: "system.notifications.history",
+                    desc: "Return recent notification delivery attempts, newest first — for every enabled channel and every disabled one (recorded as `skipped`) — so an operator can answer \"did the alert about the failing disk actually reach me, and did the channel reject it?\". Each row carries the time, the alert rule (when the send came from an alert), the channel id/name/kind, the recipient masked (email as `j***@example.com`, chat ids and phone numbers as `***1234`, webhook and ntfy URLs reduced to scheme+host), the outcome (`delivered` / `failed` / `skipped` / `rate_limited`), the channel's bounded error text with its secrets scrubbed, and the retry count (only the webhook path retries: 3 attempts). Backed by a 500-entry ring buffer at /var/lib/nasty/notifications-history.json; recording a send is best-effort and never blocks the alert, so history may be empty or missing rows if the state partition is unwritable. Requires an unscoped Admin: it names recipients.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<NotificationHistoryParams>(
+                        generator,
+                    )),
+                    result: Some(gen_schema::<NotificationHistory>(generator)),
+                },
+                Method {
+                    name: "system.notifications.test",
+                    desc: "Send a fixed test message through an already-saved channel identified by `channel_id`, and record the attempt in the delivery history exactly like an alert send. Returns the outcome, the masked recipient, the channel's own error text and the retry count, so an operator can verify a channel without waiting for a real alert and see the real error inline. Works on a disabled channel — verifying before enabling it is the point. Requires an unscoped Admin.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::AdHoc(ad_hoc_one(
+                        "channel_id",
+                        "Channel id from notifications.config.get.",
+                    )),
+                    result: Some(gen_schema::<TestSendResult>(generator)),
                 },
             ],
         ),

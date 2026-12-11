@@ -207,6 +207,20 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
 		operations: ['add channel', 'test channel', 'remove channel', 'enable/disable channel']
 	},
 	{
+		// Delivery history: the evidence half of the Notifications tab. It shows
+		// what the engine already sent and writes nothing, so it is read-only by
+		// construction. Refreshing re-reads it; the per-channel "Test" button is
+		// an operation of the `notifications` section above, not a setting here.
+		id: 'notifications.history',
+		headingKey: 'settings.notif.history.title',
+		model: 'read-only',
+		persists: null,
+		confirmation: null,
+		commit: [],
+		commitOwner: 'page',
+		operations: []
+	},
+	{
 		id: 'tuning.diagnostics',
 		headingKey: null, // headings live in PerformanceDiagnostics.svelte
 		model: 'actions',

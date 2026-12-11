@@ -182,6 +182,8 @@ pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "system.firewall.custom.add",
     "system.logs",
     "system.maintenance.enter",
+    "system.notifications.history",
+    "system.notifications.test",
     "system.sessions.list",
     "system.ssh.add_key",
     "system.ssh.remove_key",

@@ -1,10 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { CircleAlert, FolderOpen, Images, RefreshCw } from '@lucide/svelte';
+	import {
+		CircleAlert,
+		FolderOpen,
+		Images,
+		Pencil,
+		Plus,
+		RefreshCw,
+		Star,
+		Trash2,
+		X
+	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
 	import PhotoWall from '$lib/components/PhotoWall.svelte';
+	import { getClient } from '$lib/client';
+	import { confirmDangerous } from '$lib/confirm-dangerous.svelte';
+	import { error as toastError, errorMessage, success as toastSuccess } from '$lib/toast.svelte';
 	import type { FileEntry } from '$lib/files-view';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { translateRestError } from '$lib/i18n/restMessages';
@@ -25,17 +39,74 @@
 		readCaptureBatch,
 		type PhotoCapture
 	} from '$lib/photo-timeline';
+	import {
+		ALBUMS_LIST_METHOD,
+		ALBUM_ADD_ITEMS_METHOD,
+		ALBUM_CREATE_METHOD,
+		ALBUM_DELETE_METHOD,
+		ALBUM_REMOVE_ITEMS_METHOD,
+		ALBUM_RENAME_METHOD,
+		DEFAULT_LIMITS,
+		FAVORITES_LIST_METHOD,
+		FAVORITE_SET_METHOD,
+		albumCoverCandidates,
+		albumFull,
+		albumImages,
+		albumNameMessage,
+		albumNameProblem,
+		albumRoom,
+		addablePaths,
+		favoriteSet,
+		filterFavorites,
+		findAlbum,
+		nextCoverIndex,
+		normalizeAlbumName,
+		pruneSelection,
+		readAlbumList,
+		readFavorites,
+		sortAlbums,
+		toggleFavoritePath,
+		toggleSelection,
+		type AlbumLimits,
+		type PhotoAlbum
+	} from '$lib/photo-albums';
+	import {
+		THUMBNAIL_SIZE,
+		thumbnailUrl
+	} from '$lib/thumbnails';
 
-	// PHOTOS / MEDIA — a photo wall over the existing file API.
+	// PHOTOS / MEDIA — a photo wall over the existing file API, plus the curation
+	// layer a family actually needs: albums and favourites.
 	//
-	// This page adds two engine routes. Tiles ask `/api/files/thumbnail` (see
-	// `$lib/thumbnails.ts`) for a 256 px square the engine decodes and caches,
-	// instead of downloading the original and letting the browser scale it; and
-	// the wall asks `/api/files/photo-info/batch` once per load for the EXIF
-	// capture dates it groups by (see `$lib/photo-timeline.ts`). `/api/files/browse`
-	// still lists one directory per request and `/api/files/content` still serves
-	// full-size bytes — the lightbox uses it, because that is where the detail
-	// matters.
+	// This page adds two engine routes for reading bytes. Tiles ask
+	// `/api/files/thumbnail` (see `$lib/thumbnails.ts`) for a 256 px square the
+	// engine decodes and caches, instead of downloading the original and letting
+	// the browser scale it; and the wall asks `/api/files/photo-info/batch` once
+	// per load for the EXIF capture dates it groups by (see
+	// `$lib/photo-timeline.ts`). `/api/files/browse` still lists one directory per
+	// request and `/api/files/content` still serves full-size bytes — the
+	// lightbox uses it, because that is where the detail matters.
+	//
+	// ALBUMS AND FAVOURITES. Curation is stored by the engine, per account
+	// (`engine/nasty-engine/src/photo_albums.rs`, RPC methods `photos.albums.*` /
+	// `photos.favorites.*`), and this page is its only client. Three decisions
+	// live here:
+	//
+	//   1. **Identity is the display path** (`photoPath()`), so an album is a
+	//      list of paths for ONE user. A renamed or moved photo drops out of its
+	//      album, which is why the album view prints how many of its items this
+	//      scan did not find — a silent disappearance would be worse than the
+	//      limitation itself. Nothing here rewrites an album behind the user's
+	//      back.
+	//   2. **The album view is the wall.** Opening an album intersects it with the
+	//      current scan and hands the result to the same `buildPhotoTimeline()` +
+	//      `PhotoWall` the timeline uses, so month headings, thumbnails, video
+	//      posters and the lightbox are identical. An album never gets a second,
+	//      subtly different renderer.
+	//   3. **Selection is a mode, not a checkbox per tile.** Tiles are buttons;
+	//      turning selection on makes each click toggle that photo for "Add to
+	//      album", and every control remains a real button with an accessible
+	//      name, so the whole flow is keyboard-operable.
 	//
 	// Why the scan is bounded (the honest part of "every image under a
 	// filesystem"): walking /fs recursively from a browser is unbounded by
@@ -93,7 +164,53 @@
 	// derived, so ordering changes cannot desync it.
 	let lightboxPath = $state<string | null>(null);
 
-	const wall = $derived(buildPhotoTimeline(images, captures));
+	// ── curation state (albums + favourites, from the engine) ──
+	/** The signed-in user's albums; empty until `photos.albums.list` answers. */
+	let albums = $state<PhotoAlbum[]>([]);
+	/** The engine's caps, as it published them (never a client-side guess). */
+	let limits = $state<AlbumLimits>({ ...DEFAULT_LIMITS });
+	/** Favourite paths, in the order they were starred. */
+	let favorites = $state<string[]>([]);
+	/** Non-fatal: the curation store could not be read; the wall still works. */
+	let libraryError = $state('');
+	let libraryLoading = $state(false);
+	/** Restrict the wall to starred photos. */
+	let favoritesOnly = $state(false);
+	/** Selection mode: a tile click selects instead of opening the viewer. */
+	let selecting = $state(false);
+	/** Selected paths, in the order they were chosen. */
+	let selected = $state<string[]>([]);
+	/** The album being viewed, if any. */
+	let activeAlbumId = $state<string | null>(null);
+	let albumsOpen = $state(false);
+	let newAlbumName = $state('');
+	/** Why the create form refuses the typed name, if it does. */
+	let newAlbumProblem = $state('');
+	let renamingId = $state<string | null>(null);
+	let renameDraft = $state('');
+	let renameProblem = $state('');
+	/** Which album's "add the selection here" menu is open. */
+	let addTargetId = $state<string | null>(null);
+	/** Album mutations in flight; actions are disabled while true. */
+	let busy = $state(false);
+	/** Cover candidate index per album id, advanced by failed thumbnails. */
+	let coverIndex = $state<Record<string, number>>({});
+
+	/**
+	 * What the wall shows: the album being viewed, the favourites filter, or
+	 * everything. The album takes precedence — opening one is an explicit view.
+	 *
+	 * Declared before `wall` because the timeline is built from it: the album
+	 * view is the SAME wall (same month grouping, same tiles), restricted to the
+	 * album's items, never a second renderer.
+	 */
+	const wallImages = $derived.by(() => {
+		if (activeAlbum) return albumImages(activeAlbum, images).present;
+		if (favoritesOnly) return filterFavorites(images, favoritesLookup);
+		return images;
+	});
+
+	const wall = $derived(buildPhotoTimeline(wallImages, captures));
 	const lightboxIndex = $derived(
 		lightboxPath === null
 			? -1
@@ -101,8 +218,18 @@
 	);
 	const scopePath = $derived(root ? `/fs/${root}` : '/fs');
 
+	const favoritesLookup = $derived(favoriteSet(favorites));
+	const selectedLookup = $derived(new Set(selected));
+	const orderedAlbums = $derived(sortAlbums(albums));
+	const activeAlbum = $derived(findAlbum(albums, activeAlbumId));
+	/** What this scan found of the open album, plus what it could not find. */
+	const activeAlbumView = $derived(activeAlbum ? albumImages(activeAlbum, images) : null);
+	/** Selection restricted to photos this scan still sees. */
+	const selectedPaths = $derived(pruneSelection(selected, images));
+
 	onMount(() => {
 		void runScan();
+		void loadCuration();
 	});
 
 	function normalizeScope(path: string): string {
@@ -279,6 +406,40 @@
 		}
 	}
 
+	// ── albums and favourites ──
+
+	/**
+	 * Read the caller's albums and favourites. Failure is never fatal: the wall
+	 * keeps working and the page says the curation store could not be read.
+	 */
+	async function loadCuration(): Promise<void> {
+		libraryLoading = true;
+		libraryError = '';
+		try {
+			const client = getClient();
+			const [albumPayload, favoritePayload] = await Promise.all([
+				client.call(ALBUMS_LIST_METHOD),
+				client.call(FAVORITES_LIST_METHOD)
+			]);
+			const list = readAlbumList(albumPayload);
+			albums = list.albums;
+			limits = list.limits;
+			favorites = readFavorites(favoritePayload).paths;
+		} catch (error) {
+			libraryError = i18n.t('photos.albums.error.load', { message: errorMessage(error) });
+		} finally {
+			libraryLoading = false;
+		}
+	}
+
+	/** Replace the album list with the engine's answer to a mutation. */
+	function applyAlbumList(payload: unknown): string | null {
+		const list = readAlbumList(payload);
+		albums = list.albums;
+		limits = list.limits;
+		return list.album_id;
+	}
+
 	function pickScope(path: string) {
 		pickerOpen = false;
 		root = normalizeScope(path);
@@ -298,6 +459,211 @@
 	function setLightboxIndex(next: number) {
 		const image = wall.images[clampLightboxIndex(next, wall.images.length)];
 		lightboxPath = image ? photoPath(image) : null;
+	}
+
+	function toggleSelect(path: string) {
+		selected = toggleSelection(selected, path);
+	}
+
+	function clearSelection() {
+		selected = [];
+	}
+
+	function setFavoritesOnly(next: boolean) {
+		favoritesOnly = next;
+		if (next) activeAlbumId = null;
+	}
+
+	function openAlbum(album: PhotoAlbum) {
+		activeAlbumId = album.id;
+		favoritesOnly = false;
+		albumsOpen = false;
+		addTargetId = null;
+	}
+
+	function closeAlbum() {
+		activeAlbumId = null;
+		selected = [];
+	}
+
+	/** Cover source for one album, or `null` when every candidate failed. */
+	function coverSource(album: PhotoAlbum): string | null {
+		const candidates = albumCoverCandidates(album, images);
+		const index = coverIndex[album.id] ?? 0;
+		if (index < 0 || index >= candidates.length) return null;
+		return thumbnailUrl(candidates[index], THUMBNAIL_SIZE, 0);
+	}
+
+	/**
+	 * One failed cover moves the album to its next candidate. The chain itself is
+	 * `nextCoverIndex()` in the tested module, so an album whose first item is a
+	 * HEIC (or was deleted since the scan) falls back instead of showing a broken
+	 * picture.
+	 */
+	function advanceCover(album: PhotoAlbum) {
+		const total = albumCoverCandidates(album, images).length;
+		coverIndex = {
+			...coverIndex,
+			[album.id]: nextCoverIndex(coverIndex[album.id] ?? 0, total)
+		};
+	}
+
+	function checkNewAlbumName(): boolean {
+		const problem = albumNameProblem(newAlbumName, albums);
+		newAlbumProblem = albumNameMessage(problem);
+		return problem === null;
+	}
+
+	async function createAlbum(): Promise<void> {
+		if (!checkNewAlbumName() || busy) return;
+		busy = true;
+		try {
+			applyAlbumList(
+				await getClient().call(ALBUM_CREATE_METHOD, { name: normalizeAlbumName(newAlbumName) })
+			);
+			newAlbumName = '';
+			newAlbumProblem = '';
+			toastSuccess(i18n.t('photos.albums.created'));
+		} catch (error) {
+			toastError(i18n.t('photos.albums.error.save', { message: errorMessage(error) }));
+		} finally {
+			busy = false;
+		}
+	}
+
+	function startRename(album: PhotoAlbum) {
+		renamingId = album.id;
+		renameDraft = album.name;
+		renameProblem = '';
+	}
+
+	function cancelRename() {
+		renamingId = null;
+		renameDraft = '';
+		renameProblem = '';
+	}
+
+	async function saveRename(album: PhotoAlbum): Promise<void> {
+		if (busy) return;
+		const problem = albumNameProblem(renameDraft, albums, album.id);
+		if (problem !== null) {
+			renameProblem = albumNameMessage(problem);
+			return;
+		}
+		busy = true;
+		try {
+			applyAlbumList(
+				await getClient().call(ALBUM_RENAME_METHOD, {
+					id: album.id,
+					name: normalizeAlbumName(renameDraft)
+				})
+			);
+			cancelRename();
+			toastSuccess(i18n.t('photos.albums.renamed'));
+		} catch (error) {
+			toastError(i18n.t('photos.albums.error.save', { message: errorMessage(error) }));
+		} finally {
+			busy = false;
+		}
+	}
+
+	/**
+	 * Delete one album. The confirmation is the typed-name dialog, not a single
+	 * click: curation is user data with no undo, and the dialog says in words that
+	 * the photos themselves are untouched.
+	 */
+	async function deleteAlbum(album: PhotoAlbum): Promise<void> {
+		if (busy) return;
+		const confirmed = await confirmDangerous(
+			i18n.t('photos.albums.deleteConfirmTitle'),
+			i18n.t('photos.albums.deleteConfirmMessage'),
+			album.name,
+			{ confirmLabel: i18n.t('photos.albums.delete') }
+		);
+		if (!confirmed) return;
+		busy = true;
+		try {
+			applyAlbumList(await getClient().call(ALBUM_DELETE_METHOD, { id: album.id }));
+			if (activeAlbumId === album.id) activeAlbumId = null;
+			toastSuccess(i18n.t('photos.albums.deleted'));
+		} catch (error) {
+			toastError(i18n.t('photos.albums.error.save', { message: errorMessage(error) }));
+		} finally {
+			busy = false;
+		}
+	}
+
+	/**
+	 * Add the current selection to one album.
+	 *
+	 * The paths sent are the intersection of the selection with what is already
+	 * in the album (dropped) and with the room left in it (truncated), so the page
+	 * can say exactly what happened instead of "added" after a silent no-op.
+	 */
+	async function addSelectionTo(album: PhotoAlbum): Promise<void> {
+		if (busy) return;
+		if (albumFull(album, limits)) {
+			toastError(i18n.t('photos.albums.full', { limit: limits.max_album_items }));
+			return;
+		}
+		const paths = addablePaths(album, selectedPaths, limits);
+		if (paths.length === 0) {
+			toastError(i18n.t('photos.albums.addedNone'));
+			return;
+		}
+		busy = true;
+		try {
+			applyAlbumList(
+				await getClient().call(ALBUM_ADD_ITEMS_METHOD, { id: album.id, paths })
+			);
+			selected = [];
+			addTargetId = null;
+			toastSuccess(
+				i18n.t('photos.albums.added', { count: paths.length, name: album.name })
+			);
+		} catch (error) {
+			toastError(i18n.t('photos.albums.error.save', { message: errorMessage(error) }));
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Remove the selection from the album being viewed. */
+	async function removeSelectionFromAlbum(): Promise<void> {
+		const album = activeAlbum;
+		if (busy || !album) return;
+		const paths = album.items.filter((item) => selectedLookup.has(item));
+		if (paths.length === 0) return;
+		busy = true;
+		try {
+			applyAlbumList(
+				await getClient().call(ALBUM_REMOVE_ITEMS_METHOD, { id: album.id, paths })
+			);
+			selected = [];
+			toastSuccess(i18n.t('photos.albums.removed', { name: album.name }));
+		} catch (error) {
+			toastError(i18n.t('photos.albums.error.save', { message: errorMessage(error) }));
+		} finally {
+			busy = false;
+		}
+	}
+
+	/**
+	 * Star or unstar one photo. The update is optimistic (the star answers the
+	 * click immediately) and reverted with the engine's answer on failure, so a
+	 * refused write never leaves a star lit.
+	 */
+	async function toggleFavorite(path: string): Promise<void> {
+		const next = !favoritesLookup.has(path);
+		favorites = toggleFavoritePath(favorites, path, next, limits.max_favorites);
+		try {
+			favorites = readFavorites(
+				await getClient().call(FAVORITE_SET_METHOD, { path, favorite: next })
+			).paths;
+		} catch (error) {
+			favorites = toggleFavoritePath(favorites, path, !next, limits.max_favorites);
+			toastError(i18n.t('photos.favorite.error', { message: errorMessage(error) }));
+		}
 	}
 </script>
 
@@ -326,6 +692,220 @@
 			</Button>
 		</div>
 	</div>
+
+	<!-- Curation controls. Two filters (everything / starred) and two modes
+	     (select for an album / manage albums). Each is a real button with
+	     `aria-pressed`, so the state is announced and the keyboard reaches it. -->
+	<div class="flex flex-wrap items-center gap-2">
+		<span class="text-xs text-muted-foreground">{i18n.t('photos.filter.label')}</span>
+		<Button
+			variant={favoritesOnly ? 'ghost' : 'secondary'}
+			size="sm"
+			aria-pressed={!favoritesOnly}
+			onclick={() => setFavoritesOnly(false)}>
+			{i18n.t('photos.filter.all')}
+		</Button>
+		<Button
+			variant={favoritesOnly ? 'secondary' : 'ghost'}
+			size="sm"
+			aria-pressed={favoritesOnly}
+			onclick={() => setFavoritesOnly(true)}>
+			<Star class="size-3.5" fill={favoritesOnly ? 'currentColor' : 'none'} />
+			{i18n.t('photos.filter.favorites')}
+		</Button>
+		<span class="grow"></span>
+		<Button
+			variant={selecting ? 'secondary' : 'ghost'}
+			size="sm"
+			aria-pressed={selecting}
+			onclick={() => {
+				selecting = !selecting;
+				if (!selecting) clearSelection();
+			}}>
+			{i18n.t('photos.selection.toggle')}
+		</Button>
+		<Button variant="outline" size="sm" aria-expanded={albumsOpen} onclick={() => (albumsOpen = !albumsOpen)}>
+			<Images class="size-3.5" />
+			{albumsOpen ? i18n.t('photos.albums.hide') : i18n.t('photos.albums.show')}
+		</Button>
+	</div>
+
+	{#if selecting}
+		<p class="text-xs text-muted-foreground">{i18n.t('photos.selection.hint')}</p>
+	{/if}
+
+	{#if libraryLoading}
+		<p class="text-xs text-muted-foreground" role="status">{i18n.t('photos.albums.loading')}</p>
+	{:else if libraryError}
+		<p class="text-xs text-muted-foreground" role="alert">{libraryError}</p>
+	{/if}
+
+	<!-- The album manager: create, rename, delete, and open. It is a list of
+	     real controls, never a drag-and-drop surface, so it works from the
+	     keyboard and from a screen reader. -->
+	{#if albumsOpen}
+		<div class="rounded-lg border border-border bg-muted/20 p-3">
+			<h2 class="text-sm font-semibold">{i18n.t('photos.albums.title')}</h2>
+			<form
+				class="mt-2 flex flex-wrap items-end gap-2"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void createAlbum();
+				}}>
+				<div class="min-w-0 grow">
+					<label class="text-xs text-muted-foreground" for="photos-new-album">
+						{i18n.t('photos.albums.createLabel')}
+					</label>
+					<Input
+						id="photos-new-album"
+						bind:value={newAlbumName}
+						placeholder={i18n.t('photos.albums.namePlaceholder')}
+						aria-describedby={newAlbumProblem ? 'photos-new-album-error' : undefined}
+						onblur={() => checkNewAlbumName()} />
+				</div>
+				<Button type="submit" size="sm" disabled={busy}>
+					<Plus class="size-3.5" />
+					{i18n.t('photos.albums.create')}
+				</Button>
+			</form>
+			{#if newAlbumProblem}
+				<p id="photos-new-album-error" class="mt-1 text-xs text-muted-foreground" role="alert">
+					{newAlbumProblem}
+				</p>
+			{/if}
+			{#if orderedAlbums.length === 0}
+				<p class="mt-3 text-xs text-muted-foreground">{i18n.t('photos.albums.empty')}</p>
+			{:else}
+				<ul class="mt-3 space-y-1">
+					{#each orderedAlbums as album (album.id)}
+						{@const cover = coverSource(album)}
+						{@const missingCount = albumImages(album, images).missing.length}
+						<li class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-1.5">
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-auto min-w-0 flex-1 justify-start gap-2 px-1 text-left font-normal"
+								aria-label={i18n.t('photos.albums.open', { name: album.name })}
+								onclick={() => openAlbum(album)}>
+								<span
+									class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/40">
+									{#if cover !== null}
+										<img
+											src={cover}
+											alt={i18n.t('photos.albums.coverAlt', { name: album.name })}
+											loading="lazy"
+											decoding="async"
+											class="h-full w-full object-cover"
+											onerror={() => advanceCover(album)} />
+									{:else}
+										<Images class="size-4 text-muted-foreground" aria-hidden="true" />
+									{/if}
+								</span>
+								<span class="min-w-0">
+									<span class="block truncate text-sm font-medium">{album.name}</span>
+									<span class="block text-xs tabular-nums text-muted-foreground">
+										{i18n.t('photos.albums.itemCount', { count: album.items.length })}
+										{#if missingCount > 0}
+											· {i18n.t('photos.albums.missing', { count: missingCount })}
+										{/if}
+									</span>
+								</span>
+							</Button>
+							{#if renamingId === album.id}
+								<form
+									class="flex min-w-0 flex-wrap items-center gap-1"
+									onsubmit={(event) => {
+										event.preventDefault();
+										void saveRename(album);
+									}}>
+									<Input
+										bind:value={renameDraft}
+										aria-label={i18n.t('photos.albums.renameLabel', { name: album.name })}
+										aria-describedby={renameProblem ? `photos-rename-error-${album.id}` : undefined} />
+									<Button type="submit" size="sm" disabled={busy}>
+										{i18n.t('photos.albums.renameSave')}
+									</Button>
+									<Button variant="ghost" size="sm" onclick={cancelRename}>
+										{i18n.t('photos.albums.renameCancel')}
+									</Button>
+								</form>
+								{#if renameProblem}
+									<p
+										id={`photos-rename-error-${album.id}`}
+										class="w-full text-xs text-muted-foreground"
+										role="alert">
+										{renameProblem}
+									</p>
+								{/if}
+							{:else}
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label={i18n.t('photos.albums.rename', { name: album.name })}
+									onclick={() => startRename(album)}>
+									<Pencil class="size-4" />
+								</Button>
+							{/if}
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label={i18n.t('photos.albums.delete', { name: album.name })}
+								onclick={() => void deleteAlbum(album)}>
+								<Trash2 class="size-4" />
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
+
+	<!-- Selection bar: what is selected, and the two things a selection is for
+	     (add it to an album, or remove it from the album being viewed). -->
+	{#if selecting && selectedPaths.length > 0}
+		<div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/20 p-2">
+			<span class="text-xs tabular-nums">{i18n.t('photos.selection.count', { count: selectedPaths.length })}</span>
+			{#if activeAlbum}
+				<Button variant="outline" size="sm" disabled={busy} onclick={() => void removeSelectionFromAlbum()}>
+					<X class="size-3.5" />
+					{i18n.t('photos.albums.removeFrom', { name: activeAlbum.name })}
+				</Button>
+			{:else}
+				<Button
+					variant="outline"
+					size="sm"
+					aria-expanded={addTargetId !== null}
+					disabled={busy || orderedAlbums.length === 0}
+					onclick={() => (addTargetId = addTargetId === null ? 'menu' : null)}>
+					<Plus class="size-3.5" />
+					{i18n.t('photos.albums.addTo')}
+				</Button>
+			{/if}
+			<Button variant="ghost" size="sm" onclick={clearSelection}>
+				{i18n.t('photos.selection.clear')}
+			</Button>
+			{#if orderedAlbums.length === 0}
+				<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.empty')}</p>
+			{:else if addTargetId !== null}
+				<div class="w-full space-y-1" role="group" aria-label={i18n.t('photos.albums.addTo')}>
+					{#each orderedAlbums as album (album.id)}
+						<Button
+							variant="ghost"
+							size="sm"
+							class="w-full justify-start text-left font-normal"
+							aria-label={i18n.t('photos.albums.addToName', { name: album.name })}
+							disabled={busy}
+							onclick={() => void addSelectionTo(album)}>
+							{album.name}
+							<span class="text-xs tabular-nums text-muted-foreground">
+								({album.items.length}/{limits.max_album_items})
+							</span>
+						</Button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	<!-- What was actually scanned, with the caps spelled out: the wall is a
 	     bounded sample of the tree, never "all your photos". -->
@@ -365,6 +945,38 @@
 		</p>
 	{/if}
 
+	{#if activeAlbum}
+		<!-- The album view header: which album, how to leave it, and — the honest
+		     part — how many of its items this scan could not find. A renamed file
+		     drops out of its album, and that must be visible, not silent. -->
+		<div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/20 p-2">
+			<Button variant="ghost" size="sm" onclick={closeAlbum}>
+				{i18n.t('photos.albums.back')}
+			</Button>
+			<h2 class="min-w-0 truncate text-sm font-semibold">
+				{i18n.t('photos.albums.viewing', { name: activeAlbum.name })}
+			</h2>
+			{#if activeAlbumView && activeAlbumView.missing.length > 0}
+				<p class="w-full text-xs text-muted-foreground" role="status">
+					{i18n.t('photos.albums.viewMissing', {
+						missing: activeAlbumView.missing.length,
+						total: activeAlbumView.total
+					})}
+				</p>
+			{:else if activeAlbumView && activeAlbumView.total === 0}
+				<p class="w-full text-xs text-muted-foreground">
+					{i18n.t('photos.albums.viewEmpty')}
+				</p>
+			{/if}
+			<p class="w-full text-xs text-muted-foreground">
+				{i18n.t('photos.albums.room', {
+					room: albumRoom(activeAlbum, limits),
+					limit: limits.max_album_items
+				})}
+			</p>
+		</div>
+	{/if}
+
 	{#if fatalError}
 		<div class="rounded-lg border border-border bg-muted/30 p-4" role="alert">
 			<div class="flex items-center gap-2">
@@ -391,8 +1003,21 @@
 				{i18n.t('photos.chooseFolder')}
 			</Button>
 		</div>
+	{:else if wall.images.length === 0}
+		<!-- The scan found media, but the current filter/album selects none of it:
+		     say which filter, rather than looking like an empty library. -->
+		<p class="py-16 text-center text-sm text-muted-foreground" role="status">
+			{i18n.t(favoritesOnly ? 'photos.favorites.none' : 'photos.albums.viewMissingAll')}
+		</p>
 	{:else}
-		<PhotoWall {wall} onOpen={openLightbox} />
+		<PhotoWall
+			{wall}
+			onOpen={openLightbox}
+			favorites={favoritesLookup}
+			onToggleFavorite={(path) => void toggleFavorite(path)}
+			{selecting}
+			selected={selectedLookup}
+			onToggleSelect={toggleSelect} />
 	{/if}
 
 	<!-- The grouping rule, in the operator's words: which clock decides a month,
@@ -402,6 +1027,10 @@
 	<!-- Why a video tile has no picture, and which containers are offered: the
 	     limit is the browser's decoder, not the engine. -->
 	<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
+	<!-- The curation contract, stated where the operator can read it: albums are
+	     a list of paths for this account only, and a rename takes a photo out of
+	     its album rather than silently rewriting the album. -->
+	<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.pathNote')}</p>
 </div>
 
 <PathPicker
@@ -416,6 +1045,8 @@
 		images={wall.images}
 		index={lightboxIndex}
 		{captures}
+		favorites={favoritesLookup}
+		onToggleFavorite={(path) => void toggleFavorite(path)}
 		onClose={() => (lightboxPath = null)}
 		onIndexChange={setLightboxIndex} />
 {/if}

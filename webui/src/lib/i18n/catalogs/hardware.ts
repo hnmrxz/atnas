@@ -908,6 +908,12 @@ const enUpdate: Catalog = {
 	'update.generationsTitle': 'System Generations',
 	'update.generationsHelp':
 		'Each successful rebuild creates a new generation. Switch back to any previous version or label known-good configurations.',
+	'update.rollbackTitle': 'Rolling back means rebooting, not switching live',
+	'update.rollbackBody':
+		'Crossing the firewall table rename is only safe through a generation\'s own boot transaction. A live switch leaves the previous generation\'s table in place, and deleting either table from a remote session can remove the rules that are currently enforcing - that is exactly what took this appliance off the network during the upgrade drill.',
+	'update.rollbackStep1': 'Switch to the target generation in this list first.',
+	'update.rollbackStep2': 'Then reboot the appliance (do not delete firewall tables by hand over SSH).',
+	'update.rollbackStep3': 'After the reboot, confirm the engine and Web UI are healthy; if the rolled-back system is still unhealthy, reboot once more so the old generation\'s firewall configuration loads completely.',
 	'update.allLabels': 'All labels',
 	'update.generationsLoading': 'Loading generations...',
 	'update.noGenerationsMatch': 'No generations match this label.',
@@ -1074,6 +1080,12 @@ const zhUpdate: Catalog = {
 	'update.generationsTitle': '系统代次',
 	'update.generationsHelp':
 		'每次成功的重建都会生成一个新的代次。你可以切回任何一个旧版本，或为已验证可用的配置加上标签。',
+	'update.rollbackTitle': '回滚意味着重启设备，而不是热切换',
+	'update.rollbackBody':
+		'跨防火墙表改名只能由新代次自己的启动事务完成。热切换会留下上一代的表，而在远端会话里删掉任何一张表，都可能把当时正在生效的规则删掉——这正是升级演练时设备掉线的原因。',
+	'update.rollbackStep1': '先在「代次」列表里切回目标代次。',
+	'update.rollbackStep2': '然后重启设备（不要在远端会话里手工删防火墙表）。',
+	'update.rollbackStep3': '重启后确认引擎与 Web UI 正常；若回滚后仍异常，再重启一次让旧代次的防火墙配置完整加载。',
 	'update.allLabels': '全部标签',
 	'update.generationsLoading': '正在加载代次…',
 	'update.noGenerationsMatch': '没有与该标签匹配的代次。',

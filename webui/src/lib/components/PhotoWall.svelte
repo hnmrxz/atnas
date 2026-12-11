@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { formatSize } from '$lib/files-view';
-	import { Image as ImageIcon, Play } from '@lucide/svelte';
+	import { Image as ImageIcon, Play, Star } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		nextTileImageStage,
@@ -49,15 +49,44 @@
 	// build has no ffmpeg, or the file cannot be decoded, the badge alone is the
 	// tile, exactly as before. A video's month comes from its file time, because a
 	// video has no EXIF; that is the same fallback an image without EXIF uses.
+	//
+	// CURATION (albums and favourites): the tile also carries a star, because
+	// starring is a per-photo act and reaching the lightbox to do it would make a
+	// wall of 200 tiles unusable. The star is a SIBLING of the tile button, not a
+	// child — a button inside a button is invalid HTML and no screen reader can
+	// describe it — so it sits over the picture in the same relative wrapper and
+	// has its own accessible name ("Add Photo sunset.jpg to favourites"). In
+	// selection mode ("add these to an album") the tile button becomes a real
+	// toggle: `aria-pressed` carries the state and the click selects instead of
+	// opening the viewer. Both paths are keyboard-reachable because both are
+	// ordinary buttons: Tab reaches them, Enter/Space activates them.
 
 	interface Props {
 		/** What `buildPhotoTimeline` produced: order, month groups, rail, tally. */
 		wall: PhotoTimeline;
 		/** Open the lightbox at an index into `wall.images`. */
 		onOpen: (index: number) => void;
+		/** Favourite paths (`photoPath()` keys). Omitted: no star is drawn. */
+		favorites?: ReadonlySet<string>;
+		/** Star or unstar one path; omitted with `favorites`. */
+		onToggleFavorite?: (path: string) => void;
+		/** Selection mode: a tile click selects instead of opening the viewer. */
+		selecting?: boolean;
+		/** Selected paths, only meaningful while `selecting`. */
+		selected?: ReadonlySet<string>;
+		/** Toggle one path's selection; required while `selecting`. */
+		onToggleSelect?: (path: string) => void;
 	}
 
-	let { wall, onOpen }: Props = $props();
+	let {
+		wall,
+		onOpen,
+		favorites,
+		onToggleFavorite,
+		selecting = false,
+		selected,
+		onToggleSelect
+	}: Props = $props();
 
 	// A tile can fail for reasons the listing cannot know (the file was replaced
 	// or deleted since the scan, the session expired, or the engine will not
@@ -102,6 +131,9 @@
 	{@const plan = photoTilePlan(photoMediaKind(image.name))}
 	{@const thumbnail = plan.usesThumbnail ? thumbnailUrl(key, THUMBNAIL_SIZE, image.modified) : null}
 	{@const stage = stageFor(key)}
+	{@const favorite = favorites?.has(key) ?? false}
+	{@const chosen = selecting && (selected?.has(key) ?? false)}
+	{@const name = image.name}
 	<!-- `src` exists ONLY for a kind that may be an image. A video path must never
 	     reach an `<img>`: that is the fake-poster mistake, and it would download
 	     part of the video to render a broken image. A video's src is the
@@ -109,54 +141,79 @@
 	{@const src = plan.usesThumbnail
 		? tileImageSource(stage, thumbnail, photoContentUrl(image))
 		: null}
-	<Button
-		variant="ghost"
-		class="h-auto w-full flex-col items-stretch justify-start gap-0 rounded-lg border border-border p-0 text-left font-normal whitespace-normal"
-		title={image.name}
-		aria-label={plan.showsPlayAffordance
-			? i18n.t('photos.video.tileAria', { name: image.name })
-			: undefined}
-		onclick={() => onOpen(at)}>
-		<span
-			class="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
-			{#if src !== null}
-				<img
-					{src}
-					alt={plan.showsPlayAffordance
-						? i18n.t('photos.video.posterAlt', { name: image.name })
-						: i18n.t('photos.imageAlt', { name: image.name })}
-					loading="lazy"
-					decoding="async"
-					class="h-full w-full object-cover"
-					onerror={() => advance(key, plan)} />
-			{/if}
-			{#if plan.showsPlayAffordance}
-				<!-- The poster is a real frame the engine decoded; the badge over it
-				     says "this plays" without pretending the still is the whole item.
-				     When no poster is available (no ffmpeg, corrupt file) the same
-				     badge is the whole tile, exactly as before. -->
-				<span class="absolute inset-0 flex items-center justify-center">
-					<span
-						class="flex size-11 items-center justify-center rounded-full border border-border bg-background/80">
-						<Play class="size-5 text-foreground" fill="currentColor" aria-hidden="true" />
+	<div class="relative">
+		<Button
+			variant="ghost"
+			class="h-auto w-full flex-col items-stretch justify-start gap-0 rounded-lg border p-0 text-left font-normal whitespace-normal {chosen
+				? 'border-primary ring-2 ring-primary'
+				: 'border-border'}"
+			title={name}
+			aria-pressed={selecting ? chosen : undefined}
+			aria-label={selecting
+				? i18n.t(chosen ? 'photos.selection.chosen' : 'photos.selection.choose', { name })
+				: plan.showsPlayAffordance
+					? i18n.t('photos.video.tileAria', { name })
+					: undefined}
+			onclick={() => (selecting ? onToggleSelect?.(key) : onOpen(at))}>
+			<span
+				class="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/30">
+				{#if src !== null}
+					<img
+						{src}
+						alt={plan.showsPlayAffordance
+							? i18n.t('photos.video.posterAlt', { name })
+							: i18n.t('photos.imageAlt', { name })}
+						loading="lazy"
+						decoding="async"
+						class="h-full w-full object-cover"
+						onerror={() => advance(key, plan)} />
+				{/if}
+				{#if plan.showsPlayAffordance}
+					<!-- The poster is a real frame the engine decoded; the badge over it
+					     says "this plays" without pretending the still is the whole item.
+					     When no poster is available (no ffmpeg, corrupt file) the same
+					     badge is the whole tile, exactly as before. -->
+					<span class="absolute inset-0 flex items-center justify-center">
+						<span
+							class="flex size-11 items-center justify-center rounded-full border border-border bg-background/80">
+							<Play class="size-5 text-foreground" fill="currentColor" aria-hidden="true" />
+						</span>
 					</span>
-				</span>
-			{:else if src === null}
-				<ImageIcon class="size-8 text-muted-foreground" />
-			{/if}
-			{#if plan.showsFileLine}
-				<!-- The tile also states what the file is — its name and its size. The
-				     strip is an overlay, so a video tile keeps the same square as every
-				     image tile whether or not a poster frame arrived. -->
-				<span class="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-background/85 px-2 py-1">
-					<span class="truncate text-xs font-medium">{image.name}</span>
-					<span class="text-xs tabular-nums text-muted-foreground">
-						{formatSize(image.size)}
+				{:else if src === null}
+					<ImageIcon class="size-8 text-muted-foreground" />
+				{/if}
+				{#if plan.showsFileLine}
+					<!-- The tile also states what the file is — its name and its size. The
+					     strip is an overlay, so a video tile keeps the same square as every
+					     image tile whether or not a poster frame arrived. -->
+					<span class="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-background/85 px-2 py-1">
+						<span class="truncate text-xs font-medium">{name}</span>
+						<span class="text-xs tabular-nums text-muted-foreground">
+							{formatSize(image.size)}
+						</span>
 					</span>
-				</span>
-			{/if}
-		</span>
-	</Button>
+				{/if}
+			</span>
+		</Button>
+		{#if onToggleFavorite}
+			<!-- A sibling, never a nested button: the star stars ONE photo and the
+			     tile opens the viewer. `aria-pressed` is the star's state and its
+			     accessible name says which way pressing it goes. -->
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="absolute right-1 top-1 z-10 rounded-full border border-border bg-background/85 {favorite
+					? 'text-primary'
+					: 'text-muted-foreground'}"
+				aria-pressed={favorite}
+				aria-label={i18n.t(favorite ? 'photos.favorite.remove' : 'photos.favorite.add', {
+					name
+				})}
+				onclick={() => onToggleFavorite?.(key)}>
+				<Star class="size-4" fill={favorite ? 'currentColor' : 'none'} />
+			</Button>
+		{/if}
+	</div>
 {/snippet}
 
 {#if wall.mode === 'grouped'}

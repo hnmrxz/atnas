@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { ChevronLeft, ChevronRight, Pause, Play, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Pause, Play, Star, X } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		lightboxKeyAction,
@@ -69,11 +69,23 @@
 		index: number;
 		/** Capture metadata for the wall, keyed by `photoPath()`. */
 		captures?: ReadonlyMap<string, PhotoCapture>;
+		/** Favourite paths (`photoPath()` keys). Omitted: no star is drawn. */
+		favorites?: ReadonlySet<string>;
+		/** Star or unstar the photo on screen; omitted with `favorites`. */
+		onToggleFavorite?: (path: string) => void;
 		onClose: () => void;
 		onIndexChange: (next: number) => void;
 	}
 
-	let { images, index, captures, onClose, onIndexChange }: Props = $props();
+	let {
+		images,
+		index,
+		captures,
+		favorites,
+		onToggleFavorite,
+		onClose,
+		onIndexChange
+	}: Props = $props();
 
 	const count = $derived(images.length);
 	const current = $derived(images[clampLightboxIndex(index, count)]);
@@ -83,6 +95,8 @@
 	const isVideo = $derived(kind === 'video');
 	/** Path of the item on screen; also the key the player's metadata is filed under. */
 	const currentPath = $derived(current ? photoPath(current) : null);
+	/** Whether the item on screen is starred; the star is the same state as the tile's. */
+	const currentFavorite = $derived(currentPath !== null && (favorites?.has(currentPath) ?? false));
 
 	/** The one video element, when the current item is a video. */
 	let player = $state<HTMLVideoElement | null>(null);
@@ -214,6 +228,24 @@
 				<span class="px-1 text-xs tabular-nums text-white/80">
 					{clampLightboxIndex(index, count) + 1} / {count}
 				</span>
+				{#if current && currentPath && onToggleFavorite}
+					<!-- Starring used to be reachable only from the wall; the viewer is
+					     where a photo is actually being looked at, so it belongs here too.
+					     A real button: labelled, keyboard reachable, and `aria-pressed`
+					     carries the on/off state. -->
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="text-white hover:text-white/80"
+						aria-pressed={currentFavorite}
+						aria-label={i18n.t(
+							currentFavorite ? 'photos.favorite.remove' : 'photos.favorite.add',
+							{ name: current.name }
+						)}
+						onclick={() => onToggleFavorite?.(currentPath)}>
+						<Star class="size-4" fill={currentFavorite ? 'currentColor' : 'none'} />
+					</Button>
+				{/if}
 				{#if isVideo}
 					<!-- A labelled control for the same action Space/K performs, so
 					     play/pause does not depend on the browser's shadow-DOM controls. -->

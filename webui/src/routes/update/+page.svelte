@@ -1132,6 +1132,24 @@
 					</div>
 				</div>
 
+				<!--
+					Learned the hard way, on a real appliance, twice: crossing the nftables
+					table rename is only safe through a generation's own baseline
+					transaction. A live switch leaves the OTHER generation's table in place,
+					and deleting either one from a remote shell can remove the rules that are
+					actually enforcing - which is exactly what took the box off the network
+					during the migration drill. So the instruction is: reboot.
+				-->
+				<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/5 p-3">
+					<p class="text-sm font-semibold text-destructive">{i18n.t('update.rollbackTitle')}</p>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('update.rollbackBody')}</p>
+					<ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+						<li>{i18n.t('update.rollbackStep1')}</li>
+						<li>{i18n.t('update.rollbackStep2')}</li>
+						<li>{i18n.t('update.rollbackStep3')}</li>
+					</ul>
+				</div>
+
 				{#if generationsLoading && !generationsLoaded}
 					<p class="text-sm text-muted-foreground">{i18n.t('update.generationsLoading')}</p>
 				{:else if filteredGenerations.length === 0}

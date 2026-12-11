@@ -48,6 +48,17 @@
 
 	// Notifications tab
 	import type { NotificationConfig, NotificationChannel } from '$lib/types';
+	import { formatDateTime } from '$lib/format';
+	import {
+		channelFilterOptions,
+		channelKindLabel,
+		filterDeliveries,
+		outcomeBadgeVariant,
+		outcomeLabelKey,
+		type DeliveryOutcome,
+		type NotificationHistory,
+		type TestSendResult
+	} from '$lib/notification-history';
 	let notifConfig: NotificationConfig = $state({ channels: [] });
 	let notifLoaded = $state(false);
 	let canManageNotifications = $state(false);
@@ -55,6 +66,27 @@
 	let notifTesting = $state<string | null>(null);
 	let notifAddType: 'smtp' | 'telegram' | 'webhook' | 'ntfy' | 'signal' | null = $state(null);
 	let notifEditId: string | null = $state(null);
+	// Delivery history: what the engine actually sent, and whether the channel
+	// took it. Separate from the channel list above — the list is configuration,
+	// this is evidence.
+	let notifHistory = $state<NotificationHistory | null>(null);
+	let notifHistoryLoading = $state(false);
+	let notifHistoryError = $state<string | null>(null);
+	let notifHistoryChannel = $state('');
+	let notifHistoryFailures = $state(false);
+	// The last recorded test send for one channel, shown inline so a failing
+	// channel reports its own error text instead of a generic toast.
+	let notifTestResult = $state<TestSendResult | null>(null);
+	const notifVisible = $derived(
+		notifHistory
+			? filterDeliveries(notifHistory.records, {
+					channel: notifHistoryChannel,
+					failuresOnly: notifHistoryFailures
+				})
+			: []
+	);
+	/** Bound translator for helpers that take the translator in. */
+	const tNotificationKey = (key: string) => i18n.t(key);
 	// Form fields
 	let nfName = $state('');
 	let nfHost = $state(''); let nfPort = $state(587); let nfUser = $state(''); let nfPass = $state('');
@@ -531,6 +563,12 @@
 		if (tab === 'notifications' && !notifLoaded) {
 			loadNotifications();
 		}
+		if (tab === 'notifications') {
+			// History is refreshed on every open: this is the tab an operator
+			// visits *because* an alert did not arrive, so a cached list would
+			// answer the wrong question.
+			loadHistory();
+		}
 		if (tab === 'metrics' && !metricsText) {
 			loadMetrics();
 		}
@@ -774,16 +812,49 @@
 		notifSaving = false;
 	}
 
+	async function loadHistory() {
+		notifHistoryLoading = true;
+		notifHistoryError = null;
+		try {
+			notifHistory = await client.call<NotificationHistory>('system.notifications.history', {
+				limit: 100
+			});
+		} catch (error) {
+			// Keep the last good rows on a transient failure, but say so.
+			notifHistoryError = error instanceof Error ? error.message : String(error);
+		} finally {
+			notifHistoryLoading = false;
+		}
+	}
+
 	async function testChannel(ch: NotificationChannel) {
 		// Test the saved channel by id — the engine resolves its (possibly
 		// encrypted) secrets server-side, so we never send the secret back
 		// (and a redacted "***" can't leak into the test).
+		//
+		// The attempt is recorded in the same history an alert would land in,
+		// and the outcome/error is rendered inline next to this channel: a
+		// generic "test failed" toast is exactly what leaves an operator
+		// refreshing the history wondering whether anything was even tried.
 		notifTesting = ch.id;
-		await withToast(
-			() => client.call('notifications.test_saved', { id: ch.id }),
-			i18n.t('settings.toast.testSent')
-		);
-		notifTesting = null;
+		notifTestResult = null;
+		try {
+			notifTestResult = await client.call<TestSendResult>('system.notifications.test', {
+				channel_id: ch.id
+			});
+		} catch (error) {
+			notifTestResult = {
+				channel_id: ch.id,
+				channel_kind: ch.type,
+				target: '',
+				outcome: 'failed' as DeliveryOutcome,
+				error: error instanceof Error ? error.message : String(error),
+				retries: 0
+			};
+		} finally {
+			notifTesting = null;
+			await loadHistory();
+		}
 	}
 
 	async function testNewChannel() {
@@ -1830,8 +1901,8 @@
 
 {:else if activeTab === 'notifications'}
 
-	<div class="max-w-2xl space-y-4">
-		<section class="rounded-lg border border-border p-5" data-settings-section="notifications">
+	<div class="space-y-4">
+		<section class="max-w-2xl rounded-lg border border-border p-5" data-settings-section="notifications">
 			<h2 class="mb-1 text-base font-semibold">{i18n.t('settings.notif.title')}</h2>
 			<p class="mb-2 text-sm text-muted-foreground">
 				{i18n.t('settings.notif.help')}
@@ -1843,22 +1914,41 @@
 			{:else}
 				<div class="space-y-2 mb-4">
 					{#each notifConfig.channels as ch}
-						<div class="flex items-center gap-3 rounded-lg border border-border px-4 py-3">
-							<button onclick={() => toggleChannel(ch.id)} class="shrink-0" title="{(ch.enabled ? i18n.t('settings.notif.disable') : i18n.t('settings.notif.enable'))} {ch.name}">
-								<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
-							</button>
-							<div class="flex-1 min-w-0">
-								<div class="text-sm font-medium">{ch.name}</div>
-								<div class="text-xs text-muted-foreground">
-									{ch.type === 'smtp' ? i18n.t('settings.notif.via', { a: ch.to ?? '', b: ch.host ?? '' }) : ch.type === 'telegram' ? i18n.t('settings.notif.chat', { id: ch.chat_id ?? '' }) : ch.type === 'webhook' ? ch.url : ch.type === 'ntfy' ? `${ch.server_url}/${ch.topic}` : ch.type === 'signal' ? i18n.t('settings.notif.via', { a: ch.to_number ?? '', b: ch.api_url ?? '' }) : ch.type}
+						<div class="rounded-lg border border-border px-4 py-3">
+							<div class="flex items-center gap-3">
+								<button onclick={() => toggleChannel(ch.id)} class="shrink-0" title="{(ch.enabled ? i18n.t('settings.notif.disable') : i18n.t('settings.notif.enable'))} {ch.name}">
+									<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+								</button>
+								<div class="flex-1 min-w-0">
+									<div class="text-sm font-medium">{ch.name}</div>
+									<div class="text-xs text-muted-foreground">
+										{ch.type === 'smtp' ? i18n.t('settings.notif.via', { a: ch.to ?? '', b: ch.host ?? '' }) : ch.type === 'telegram' ? i18n.t('settings.notif.chat', { id: ch.chat_id ?? '' }) : ch.type === 'webhook' ? ch.url : ch.type === 'ntfy' ? `${ch.server_url}/${ch.topic}` : ch.type === 'signal' ? i18n.t('settings.notif.via', { a: ch.to_number ?? '', b: ch.api_url ?? '' }) : ch.type}
+									</div>
+								</div>
+								<div class="flex gap-2">
+									<Button size="xs" variant="secondary" onclick={() => testChannel(ch)} disabled={notifTesting === ch.id}>
+										{notifTesting === ch.id ? i18n.t('settings.notif.sending') : i18n.t('settings.notif.test')}
+									</Button>
+									<Button size="xs" variant="destructive" onclick={() => removeChannel(ch.id)}>{i18n.t('common.remove')}</Button>
 								</div>
 							</div>
-							<div class="flex gap-2">
-								<Button size="xs" variant="secondary" onclick={() => testChannel(ch)} disabled={notifTesting === ch.id}>
-									{notifTesting === ch.id ? i18n.t('settings.notif.sending') : i18n.t('settings.notif.test')}
-								</Button>
-								<Button size="xs" variant="destructive" onclick={() => removeChannel(ch.id)}>{i18n.t('common.remove')}</Button>
-							</div>
+							{#if notifTestResult && notifTestResult.channel_id === ch.id}
+								<div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-xs">
+									<span class="text-muted-foreground">{i18n.t('settings.notif.lastTest')}</span>
+									<Badge variant={outcomeBadgeVariant(notifTestResult.outcome)}>
+										{i18n.t(outcomeLabelKey(notifTestResult.outcome))}
+									</Badge>
+									{#if notifTestResult.target}
+										<span class="font-mono text-muted-foreground">{notifTestResult.target}</span>
+									{/if}
+									{#if notifTestResult.retries > 0}
+										<span class="text-muted-foreground">{i18n.t('settings.notif.history.retries', { count: notifTestResult.retries })}</span>
+									{/if}
+									{#if notifTestResult.error}
+										<span class="font-mono break-all text-destructive">{notifTestResult.error}</span>
+									{/if}
+								</div>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -1974,6 +2064,95 @@
 						<Button size="sm" variant="secondary" onclick={resetNotifForm}>{i18n.t('common.cancel')}</Button>
 					</div>
 				</div>
+			{/if}
+		</section>
+
+		<section class="max-w-4xl rounded-lg border border-border p-5" data-settings-section="notifications.history">
+			<div class="mb-1 flex items-start justify-between gap-3">
+				<div>
+					<h2 class="text-base font-semibold">{i18n.t('settings.notif.history.title')}</h2>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.notif.history.help')}</p>
+				</div>
+				<Button size="xs" variant="secondary" onclick={loadHistory} disabled={notifHistoryLoading}>
+					{notifHistoryLoading ? i18n.t('settings.notif.history.loading') : i18n.t('settings.notif.history.refresh')}
+				</Button>
+			</div>
+
+			<div class="mt-3 flex flex-wrap items-center gap-2">
+				<Button
+					size="xs"
+					variant={notifHistoryChannel === '' ? 'secondary' : 'ghost-border'}
+					onclick={() => (notifHistoryChannel = '')}
+				>{i18n.t('settings.notif.history.allChannels')}</Button>
+				{#each channelFilterOptions(notifConfig.channels, notifHistory?.records ?? []) as option (option.value)}
+					<Button
+						size="xs"
+						variant={notifHistoryChannel === option.value ? 'secondary' : 'ghost-border'}
+						onclick={() => (notifHistoryChannel = option.value)}
+					>{option.label}</Button>
+				{/each}
+				<Button
+					size="xs"
+					variant={notifHistoryFailures ? 'secondary' : 'ghost-border'}
+					onclick={() => (notifHistoryFailures = !notifHistoryFailures)}
+				>{i18n.t('settings.notif.history.failuresOnly')}</Button>
+			</div>
+
+			{#if notifHistoryError}
+				<p class="mt-3 text-sm text-destructive">{notifHistoryError}</p>
+			{/if}
+			{#if notifHistoryLoading && !notifHistory}
+				<p class="mt-3 text-sm text-muted-foreground">{i18n.t('settings.notif.history.loading')}</p>
+			{:else if !notifHistory || notifHistory.records.length === 0}
+				<p class="mt-3 text-sm">{i18n.t('settings.notif.history.empty')}</p>
+				{#if notifHistory?.since_version}
+					<p class="mt-1 text-xs text-muted-foreground">
+						{i18n.t('settings.notif.history.beginNote', { version: notifHistory.since_version })}
+					</p>
+				{/if}
+			{:else}
+				<div class="mt-3 grid grid-cols-[9rem_1fr_auto] gap-3 border-b border-border px-1 pb-1 text-xs uppercase text-muted-foreground">
+					<span>{i18n.t('settings.notif.history.colTime')}</span>
+					<span>{i18n.t('settings.notif.history.colChannel')}</span>
+					<span>{i18n.t('settings.notif.history.colOutcome')}</span>
+				</div>
+				{#if notifVisible.length === 0}
+					<p class="mt-3 text-sm text-muted-foreground">{i18n.t('settings.notif.history.noMatches')}</p>
+				{:else}
+					<div class="mt-1 space-y-1">
+						{#each notifVisible as record}
+							<div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 rounded-md border border-border px-3 py-2 text-sm">
+								<span class="text-xs text-muted-foreground">
+									{formatDateTime(record.ts * 1000, { dateStyle: 'medium', timeStyle: 'medium' })}
+								</span>
+								<div class="min-w-0">
+									<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+										<span class="font-medium">{record.channel_name}</span>
+										<span class="text-xs text-muted-foreground">{channelKindLabel(record.channel_kind, tNotificationKey)}</span>
+										<span class="font-mono text-xs">{record.target}</span>
+										{#if record.alert_rule}
+											<span class="text-xs">{record.alert_rule}</span>
+										{:else if record.event_type === 'test'}
+											<span class="text-xs text-muted-foreground">{i18n.t('settings.notif.history.testSend')}</span>
+										{/if}
+										{#if record.retries > 0}
+											<span class="text-xs text-muted-foreground">{i18n.t('settings.notif.history.retries', { count: record.retries })}</span>
+										{/if}
+									</div>
+									{#if record.error}
+										<p class="mt-1 break-all font-mono text-xs text-muted-foreground">{record.error}</p>
+									{/if}
+								</div>
+								<Badge variant={outcomeBadgeVariant(record.outcome)}>
+									{i18n.t(outcomeLabelKey(record.outcome))}
+								</Badge>
+							</div>
+						{/each}
+					</div>
+				{/if}
+				<p class="mt-2 text-xs text-muted-foreground">
+					{i18n.t('settings.notif.history.capacity', { capacity: notifHistory.capacity, version: notifHistory.since_version })}
+				</p>
 			{/if}
 		</section>
 	</div>

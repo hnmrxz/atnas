@@ -39,6 +39,7 @@
 		Filesystem,
 		FsUsage,
 		NetIfStats,
+		Operation,
 		ProtocolStatus,
 		ResourceHistory,
 		Settings,
@@ -46,8 +47,22 @@
 		SystemInfo,
 		SystemStats,
 		SystemStatus,
+		UpdateInfo,
 		VmStatus,
 	} from '$lib/types';
+	import {
+		buildAttention,
+		type AttentionSourceId,
+		type AttentionSources,
+	} from '$lib/attention';
+	import type { SourceState } from '$lib/task-center';
+	import {
+		RELEASE_UPDATE_CHANGED_EVENT,
+		getReleaseUpdateSnapshot,
+		type ReleaseUpdateChangedDetail,
+	} from '$lib/release-update';
+	import type { HostTlsStatus } from '$lib/tls-status';
+	import { formatTemp } from '$lib/temperature.svelte';
 	import {
 		shouldPollDashboardHealth,
 		summarizeEnabledServices,
@@ -60,6 +75,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import AlertsWidget from '$lib/components/dashboard/alerts-widget.svelte';
+	import AttentionPanel from '$lib/components/dashboard/attention-panel.svelte';
 	import ClockWidget from '$lib/components/dashboard/clock-widget.svelte';
 	import ComputeWidget from '$lib/components/dashboard/compute-widget.svelte';
 	import CustomizeDialog from '$lib/components/dashboard/customize-dialog.svelte';
@@ -135,6 +151,28 @@
 	let clockDataLoaded = $state(false);
 	let scheduleEntries = $state<BackupScheduleEntry[] | null>(null);
 	let scheduleFreshness = $state<DashboardHealthFreshness>('loading');
+	// ── "Needs attention" sources (lib/attention.ts) ──────────────────────────
+	//
+	// The panel aggregates one snapshot per source. The payloads stay in the
+	// widget-facing state above (`alerts`, `diskHealth`, `scheduleEntries`, …) so
+	// there is exactly one copy of each; only *whether the last round answered*
+	// is tracked here, because a source that failed must contribute no new rows
+	// while its last good rows stay on screen — the same per-source contract the
+	// task centre uses, and the reason one failing RPC cannot blank the panel.
+	//
+	// `system.status` (above, for the operations *widget*) carries no outcome
+	// fields at all, so scrub verdicts come from `system.operations.list`
+	// separately: one extra call on the slow (60 s) tick, not a second poller.
+	let operationsList = $state<Operation[] | null>(null);
+	let certificates = $state<HostTlsStatus[] | null>(null);
+	let attentionStatus = $state<Partial<Record<AttentionSourceId, 'ok' | 'error'>>>({});
+	// The shell owns the release poll (every 5 min); this is a copy of the last
+	// thing it published, so the panel and the top-bar version chip cannot
+	// disagree and the dashboard adds no request of its own.
+	let releaseUpdate = $state<ReleaseUpdateChangedDetail | null>(null);
+	let diskHealthInFlight: Promise<void> | null = null;
+	let operationsListRequest = 0;
+	let certificatesRequest = 0;
 	let customizeOpen = $state(false);
 	let editingDashboard = $state(false);
 	let customizeButton = $state<HTMLButtonElement | null>(null);
@@ -219,6 +257,64 @@
 		(Object.entries(dashboardPresets) as [DashboardFixedPreset, (typeof dashboardPresets)[DashboardFixedPreset]][])
 			.filter(([id]) => dashboardPresetTabVisible(dashboardPrefs.value, id))
 	);
+
+	/**
+	 * The "needs attention" model.
+	 *
+	 * Built from state this page already loads (plus the three sources the panel
+	 * needed that no widget fetched), so the panel is fed by the dashboard's own
+	 * poll rather than a second timer. `formatTemp` is injected rather than
+	 * imported by `lib/attention.ts`: the ℃/℉ preference and the locale's unit
+	 * glyph belong to the UI, and reading them here keeps the aggregation module
+	 * pure while still re-rendering when either changes.
+	 */
+	let attention = $derived(buildAttention(
+		{
+			backupVerification: sourceState('backupVerification', scheduleEntries),
+			operations: sourceState('operations', operationsList),
+			disks: sourceState('disks', diskHealth),
+			filesystems: sourceState('filesystems', filesystems),
+			certificates: sourceState('certificates', certificates),
+			update: updateSourceState(releaseUpdate),
+			alerts: sourceState('alerts', alerts),
+		} satisfies AttentionSources,
+		{ formatTemperature: (celsius) => formatTemp(celsius) ?? `${Math.round(celsius)} °C` },
+	));
+
+	/** Record whether one source answered the round. */
+	function markSource(id: AttentionSourceId, failed: boolean): void {
+		attentionStatus = { ...attentionStatus, [id]: failed ? 'error' : 'ok' };
+	}
+
+	/**
+	 * One source's slot for the panel. `undefined` = never asked (an older engine
+	 * without the RPC, or a role the RPC refuses), which is not evidence of
+	 * health; the last good payload is kept on failure so a transient blip shows
+	 * the rows it showed a minute ago instead of flashing "all clear".
+	 */
+	function sourceState<T>(id: AttentionSourceId, data: T[] | null): SourceState<T> | undefined {
+		const status = attentionStatus[id];
+		if (status === undefined) return undefined;
+		return { data, error: status === 'error' ? 'unavailable' : null };
+	}
+
+	/**
+	 * The update source has no RPC of its own: it is the shell's release snapshot.
+	 * An in-flight/failed lookup is reported as an unanswered source, never as
+	 * "no update available" — the two are different claims.
+	 */
+	function updateSourceState(
+		snapshot: ReleaseUpdateChangedDetail | null,
+	): AttentionSources['update'] {
+		if (!snapshot) return undefined;
+		if (snapshot.requestState === 'failed') return { data: null, error: 'unavailable' };
+		if (snapshot.requestState !== 'ready' || !snapshot.info) return undefined;
+		return { data: [snapshot.info as UpdateInfo], error: null };
+	}
+
+	function handleReleaseUpdateChanged(event: Event): void {
+		releaseUpdate = (event as CustomEvent<ReleaseUpdateChangedDetail>).detail;
+	}
 
 	function hasWidget(id: DashboardWidgetId): boolean {
 		return widgets.some((widget) => widget.id === id);
@@ -449,6 +545,11 @@
 			if (vmPollingEnabled()) void loadVmHealth(true);
 		};
 		document.addEventListener('visibilitychange', handleVisibilityChange);
+		// The release check belongs to the shell (one poll for the whole app, and
+		// the top-bar version chip reads the same result). Mirror its last
+		// published snapshot instead of asking the engine a second time.
+		releaseUpdate = getReleaseUpdateSnapshot();
+		window.addEventListener(RELEASE_UPDATE_CHANGED_EVENT, handleReleaseUpdateChanged);
 		// The layout decides which widgets poll, so the account's copy is
 		// applied before the first data load. The grid has already rendered
 		// from the stored local copy, and a failed fetch keeps working from
@@ -466,6 +567,7 @@
 		return () => {
 			client.offEvent(handleEvent);
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
+			window.removeEventListener(RELEASE_UPDATE_CHANGED_EVENT, handleReleaseUpdateChanged);
 			if (refreshTimer) clearInterval(refreshTimer);
 			// Send anything the debounce has not sent yet, then stop the timers:
 			// a change made in the last few hundred milliseconds must not be
@@ -481,6 +583,10 @@
 				// Above the widget grid rather than inside it, so it loads on
 				// every dashboard view.
 				loadSensors(),
+				// Same reason: the "needs attention" panel is fixed above the grid and
+				// must answer on every view, so its sources are fetched regardless of
+				// which widgets are visible.
+				loadAttentionSources(),
 			];
 			if (hasWidget('system') || hasWidget('clock') || hasWidget('schedule')) {
 				tasks.push(hasWidget('clock') ? loadClockData() : loadSystemInfo());
@@ -498,9 +604,7 @@
 					previousSampleTime = Date.now();
 				}));
 			}
-			if (hasWidget('alerts')) tasks.push(loadAlerts());
 			if (hasWidget('operations')) tasks.push(loadOperations());
-			if (hasWidget('schedule')) tasks.push(loadBackupSchedule());
 			if (healthPollingEnabled('service_health')) tasks.push(loadServiceHealth(true));
 			if (healthPollingEnabled('container_health')) tasks.push(loadContainerHealth(true));
 			if (vmPollingEnabled()) tasks.push(loadVmHealth(true));
@@ -517,12 +621,34 @@
 		}
 	}
 
+	/**
+	 * The three attention sources no widget fetches (plus the two the panel needs
+	 * even when their widget is hidden). Every call is isolated: each one keeps
+	 * its last good payload and records its own failure, so a refused or broken
+	 * source contributes no rows while the others still report.
+	 */
+	async function loadAttentionSources() {
+		await Promise.all([
+			loadBackupSchedule(),
+			loadAlerts(),
+			loadOperationsInventory(),
+			loadCertificates(),
+			loadDiskHealth(),
+		]);
+	}
+
 	async function fetchFilesystemInventory() {
 		const request = ++filesystemRequest;
-		const value = await client.call<Filesystem[]>('fs.list');
-		if (request !== filesystemRequest) return;
-		filesystems = value;
-		filesystemsLoaded = true;
+		try {
+			const value = await client.call<Filesystem[]>('fs.list');
+			if (request !== filesystemRequest) return;
+			filesystems = value;
+			filesystemsLoaded = true;
+			markSource('filesystems', false);
+		} catch (error) {
+			if (request === filesystemRequest) markSource('filesystems', true);
+			throw error;
+		}
 	}
 
 	/**
@@ -578,8 +704,11 @@
 			if (request !== scheduleRequest) return;
 			scheduleEntries = entries;
 			scheduleFreshness = 'current';
+			markSource('backupVerification', false);
 		} catch {
-			if (request === scheduleRequest) scheduleFreshness = scheduleEntries ? 'stale' : 'unavailable';
+			if (request !== scheduleRequest) return;
+			scheduleFreshness = scheduleEntries ? 'stale' : 'unavailable';
+			markSource('backupVerification', true);
 		}
 	}
 
@@ -591,12 +720,23 @@
 		healthLoaded = true;
 	}
 
+	/**
+	 * `system.alerts` — one of the attention sources, so it is fetched on every
+	 * dashboard view rather than only when the alerts widget is visible, and it
+	 * never throws: a failed round keeps the last alerts on screen and tells the
+	 * panel which source went quiet.
+	 */
 	async function loadAlerts() {
 		const request = ++alertsRequest;
-		const value = await client.call<ActiveAlert[]>('system.alerts');
-		if (request !== alertsRequest) return;
-		alerts = value;
-		alertsLoaded = true;
+		try {
+			const value = await client.call<ActiveAlert[]>('system.alerts');
+			if (request !== alertsRequest) return;
+			alerts = value;
+			alertsLoaded = true;
+			markSource('alerts', false);
+		} catch {
+			if (request === alertsRequest) markSource('alerts', true);
+		}
 	}
 
 	async function loadOperations() {
@@ -605,6 +745,63 @@
 		if (request !== operationsRequest) return;
 		systemStatus = value;
 		operationsLoaded = true;
+	}
+
+	/**
+	 * `system.operations.list` — the only wire shape that carries a *typed* scrub
+	 * verdict (`last_outcome`). `system.status`, which the operations widget
+	 * polls, has no outcome field, so this is a separate call; it runs on the slow
+	 * tick because a scrub verdict changes on the scale of minutes.
+	 */
+	async function loadOperationsInventory() {
+		const request = ++operationsListRequest;
+		try {
+			const value = await client.call<Operation[]>('system.operations.list');
+			if (request !== operationsListRequest) return;
+			operationsList = value;
+			markSource('operations', false);
+		} catch {
+			if (request === operationsListRequest) markSource('operations', true);
+		}
+	}
+
+	/** `system.tls.host_statuses` — per-hostname certificate state from Caddy. */
+	async function loadCertificates() {
+		const request = ++certificatesRequest;
+		try {
+			const value = await client.call<HostTlsStatus[]>('system.tls.host_statuses');
+			if (request !== certificatesRequest) return;
+			certificates = value;
+			markSource('certificates', false);
+		} catch {
+			if (request === certificatesRequest) markSource('certificates', true);
+		}
+	}
+
+	/**
+	 * `system.disks` — SMART health, shared by the storage widget and the panel.
+	 * One in-flight call at a time, so the 60 s attention tick and the storage
+	 * widget's own refresh never ask the metrics service twice for the same data.
+	 */
+	function loadDiskHealth(): Promise<void> {
+		if (diskHealthInFlight) return diskHealthInFlight;
+		const request = fetchDiskHealth();
+		diskHealthInFlight = request;
+		void request.finally(() => {
+			if (diskHealthInFlight === request) diskHealthInFlight = null;
+		});
+		return request;
+	}
+
+	async function fetchDiskHealth() {
+		try {
+			diskHealth = await client.call<DiskHealth[]>('system.disks');
+			markSource('disks', false);
+		} catch {
+			// A drive behind an unprobed controller is still healthy; keep the last
+			// reading and let the panel report the source instead of inventing one.
+			markSource('disks', true);
+		}
 	}
 
 	function loadServiceHealth(markExistingRefreshing = false): Promise<void> {
@@ -710,8 +907,11 @@
 	async function loadStorageDetails() {
 		const request = ++storageRequest;
 		const mountedFilesystems = filesystems.filter((filesystem) => filesystem.mounted);
-		const [freshHealth, usageEntries] = await Promise.all([
-			client.call<DiskHealth[]>('system.disks').catch(() => null),
+		// The SMART half is the shared `loadDiskHealth()` call rather than a second
+		// `system.disks` request: the same data feeds the storage widget and the
+		// attention panel, so only one of them asks the metrics service.
+		const [, usageEntries] = await Promise.all([
+			loadDiskHealth(),
 			Promise.all(mountedFilesystems.map(async (filesystem) => {
 				try {
 					return [filesystem.name, await client.call<FsUsage>('fs.usage', { name: filesystem.name })] as const;
@@ -721,7 +921,6 @@
 			})),
 		]);
 		if (request !== storageRequest) return;
-		if (freshHealth) diskHealth = freshHealth;
 		const mountedNames = new Set(mountedFilesystems.map((filesystem) => filesystem.name));
 		const retainedUsages = Object.fromEntries(Object.entries(filesystemUsages).filter(([name]) => mountedNames.has(name)));
 		filesystemUsages = {
@@ -741,13 +940,18 @@
 			const tasks: Promise<unknown>[] = [];
 			tasks.push(loadSensors());
 			if (needsStats()) tasks.push(refreshStats());
-			if (hasWidget('alerts')) tasks.push(loadAlerts());
+			// Alerts feed the panel on every view, not only the alerts widget.
+			tasks.push(loadAlerts());
 			if (hasWidget('operations')) tasks.push(loadOperations());
 			if (refreshTick % 4 === 0) {
 				if (hasWidget('clock')) tasks.push(loadClockData());
 				else if (hasWidget('schedule') || (hasWidget('system') && !infoLoaded)) tasks.push(loadSystemInfo());
 				if (hasWidget('system')) tasks.push(loadSystemHealth());
-				if (hasWidget('schedule')) tasks.push(loadBackupSchedule());
+				// The slow group: a scrub verdict, a SMART attribute count, a
+				// certificate's remaining days and an update availability all change
+				// on the scale of minutes, so they share the 60 s tick instead of
+				// riding the 15 s one.
+				tasks.push(loadBackupSchedule(), loadOperationsInventory(), loadCertificates(), loadDiskHealth());
 			}
 			if (refreshTick % 4 === 0) tasks.push(loadFilesystemData());
 			else if (hasWidget('storage') && refreshTick % 2 === 0) tasks.push(loadStorageDetails());
@@ -970,6 +1174,14 @@
 <div class="sr-only" aria-live="polite">{movementAnnouncement}</div>
 
 <div id="dashboard-panel" role="tabpanel" aria-label={i18n.t('dashboard.header', { preset: presetLabel })}>
+<!-- Needs attention: fixed above everything, on every view — inside the panel,
+     outside the grid — so it shares the panel's landmark but never participates
+     in drag/reorder, keyboard moves, density or per-view widget preferences.
+     It sits above the first-run checklist because "is anything wrong right now?"
+     outranks "what have I not set up yet": on a configured box the checklist is
+     gone, and on a new box the panel is the calm one-liner. -->
+<AttentionPanel model={attention} />
+
 <!-- First-run guidance: fixed above the widget grid — inside the panel, outside
      the grid — so it shares the panel's landmark but never participates in
      drag/reorder, keyboard moves, density or per-view widget preferences. Steps

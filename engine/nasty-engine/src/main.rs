@@ -33,6 +33,10 @@ mod guest_media;
 mod guestshare;
 mod ingress_conflict;
 mod log_stream;
+// Per-user photo albums and favourites (`photos.albums.*`, `photos.favorites.*`).
+// Its own module beside `photo_meta` because it owns the curation store, not a
+// file-read route; see the module comment for the identity and bound decisions.
+mod photo_albums;
 mod photo_meta;
 mod registry;
 mod rest_gateway;
