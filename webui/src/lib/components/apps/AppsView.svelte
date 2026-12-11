@@ -40,6 +40,7 @@
 		routeHost,
 		type AppHostContext
 	} from '$lib/components/desktop/context';
+	import { pickAppHost } from './host-mode';
 	import {
 		appCardId,
 		closeWizard,
@@ -129,19 +130,31 @@
 
 	/**
 	 * The host. Order matters and each fallback is deliberate:
-	 *   1. an explicit `host` prop — the route adapter constructs it from
-	 *      `page.url.searchParams`;
-	 *   2. the context a window frame installs — window mode;
-	 *   3. a route-mode host with no parameters — a component mounted with neither
-	 *      (a test, a story, or a future call site that forgot). It behaves like
-	 *      `/apps` with a clean URL, which is the only safe assumption: inventing
+	 *   1. the context a window frame installs — window mode. It WINS over a
+	 *      `host` prop, because the desktop registry hosts the `/apps` ROUTE
+	 *      ADAPTER inside the frame: that adapter passes a route-mode host
+	 *      (`windowId: null`, `active: true`, `initial` from the tab's URL), and
+	 *      letting it win silently turned every window into a second route
+	 *      instance — `host.active` could never go false, so the C8 polling gate
+	 *      never fired, and `openWindow`/`closeWindow`/`setTitle` were no-ops.
+	 *      Window mode is identified by `windowId !== null` (C4), never by which
+	 *      channel carried the object;
+	 *   2. an explicit `host` prop with a window id — a frame that prefers props
+	 *      (the registry's `AppViewComponent` shape) does not have to choose
+	 *      between the two channels;
+	 *   3. a route-mode host from the adapter, or one built here with no
+	 *      parameters — a component mounted with neither (a test, a story, or a
+	 *      future call site that forgot). It behaves like `/apps` with a clean
+	 *      URL, which is the only safe assumption: inventing
 	 *      `window.location.search` here is the exact bug C4 forbids.
 	 */
 	let { host: hostProp }: { host?: AppHostContext } = $props();
 	const contextHost = getContext<AppHostContext | undefined>(APP_HOST_CONTEXT);
 	/** Mounted by neither an adapter nor a window frame: behave like a clean `/apps`. */
 	const fallbackHost = routeHost({ initial: {} });
-	const host: AppHostContext = $derived(hostProp ?? contextHost ?? fallbackHost);
+	const host: AppHostContext = $derived(
+		pickAppHost({ prop: hostProp, context: contextHost, fallback: fallbackHost })
+	);
 
 	/**
 	 * Per-instance UI state: never module-level, or two windows would share it.
@@ -1349,6 +1362,24 @@
 		}
 	}
 
+	/**
+	 * C8's second gate: may this surface spend a frame on background data?
+	 *
+	 * The effect above is the first gate (it stops the intervals when the window
+	 * stops being the focused one). This one is the guard INSIDE each tick, and it
+	 * exists because "stop the timer" is not provable on its own: a tick already
+	 * in flight, or a timer that survived a missed effect run, still costs an RPC.
+	 * A tick that finds the surface inactive returns before touching the socket,
+	 * so a covered window's frame count is zero rather than "fewer".
+	 *
+	 * Route mode is always active (`routeHost().active === true`), so this is a
+	 * no-op on the `/apps` page.
+	 */
+	function mayPoll(): boolean {
+		if (!host.active) return false;
+		return typeof document === 'undefined' || !document.hidden;
+	}
+
 	/** Poll apps.list (+ status + ingresses) so the catalogue reflects
 	 * out-of-band changes — a container crashing on its own, an install kicked
 	 * off from another tab. Paused while the tab is hidden, same reason as the
@@ -1356,6 +1387,7 @@
 	function startListPolling() {
 		if (listPoll) return;
 		listPoll = setInterval(() => {
+			if (!mayPoll()) return;
 			void refresh();
 		}, 5000);
 	}
@@ -1368,7 +1400,7 @@
 	}
 
 	async function refreshStats() {
-		if (document.hidden) return;
+		if (!mayPoll()) return;
 		try {
 			const list = await client.call<AppStats[]>('apps.stats');
 			const next: Record<string, AppStats> = {};
@@ -2770,8 +2802,66 @@
 	{/if}
 {/snippet}
 
+<!--
+	The app centre's toolbar is rendered ABOVE the state chain, so its chrome
+	exists from the first frame — the catalogue tab and its filter are controls,
+	not data, and a window that shows nothing but "loading" until four RPCs land
+	is indistinguishable from a failed mount (smoke A2/A10 read the window's
+	content and its search box right after it opens). `view.tab` starts on
+	`catalogue` in both modes, so the search is reachable without switching.
+-->
+{#snippet appCentreToolbar()}
+	<div class="mb-4 flex flex-wrap items-center gap-2">
+		<Button size="sm" onclick={openInstallWizard}>{i18n.t('apps.installApp')}</Button>
+		<div class="flex overflow-hidden rounded-md border border-border" role="group" aria-label={i18n.t('apps.viewSwitch')}>
+			<Button
+				size="sm"
+				variant={view.tab === 'catalogue' ? 'default' : 'ghost'}
+				class="rounded-none"
+				aria-pressed={view.tab === 'catalogue'}
+				onclick={() => (view.tab = 'catalogue')}
+			>{i18n.t('apps.tabCatalogue')}</Button>
+			<Button
+				size="sm"
+				variant={view.tab === 'runtime' ? 'default' : 'ghost'}
+				class="rounded-none"
+				aria-pressed={view.tab === 'runtime'}
+				onclick={() => (view.tab = 'runtime')}
+			>{i18n.t('apps.tabRuntime')}</Button>
+		</div>
+		{#if view.tab === 'catalogue'}
+			<!-- The catalogue's filter. Offered whenever the catalogue is the active
+			     tab: it narrows the installed strip AND marks the gallery, and an app
+			     centre whose own search is missing is a control the operator cannot
+			     reach. It used to appear only above three apps, which made it a
+			     function of the data instead of a function of the tab. -->
+			<Input
+				type="search"
+				class="h-8 w-40"
+				aria-label={i18n.t('apps.searchInstalled')}
+				placeholder={i18n.t('apps.filterPlaceholder')}
+				value={view.search}
+				oninput={(event) => (view.search = event.currentTarget.value)}
+			/>
+		{/if}
+	</div>
+{/snippet}
+
+{@render appCentreToolbar()}
+
 {#if loading}
-	<p class="text-muted-foreground">{i18n.t('apps.loading')}</p>
+	<!--
+		The catalogue's OWN skeleton, not a bare "loading" line: the panel has a
+		name and a subject before its data arrives, and it uses the same
+		title/subtitle the gallery draws once ready, so the window does not jump.
+	-->
+	<Card>
+		<CardContent class="pt-6">
+			<h3 class="text-lg font-semibold">{i18n.t('apps.templates.title')}</h3>
+			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.subtitle')}</p>
+			<p class="mt-3 text-sm text-muted-foreground" aria-busy="true">{i18n.t('apps.loading')}</p>
+		</CardContent>
+	</Card>
 {:else if status?.enabled && status.storage_path && !status.storage_ok}
 	<Card class="max-w-2xl border-destructive/40">
 		<CardContent class="py-8">
@@ -2844,37 +2934,6 @@
 			{/if}
 		</div>
 	{/if}
-
-	<!-- Toolbar: the two verbs of an app centre, then its two surfaces. -->
-	<div class="mb-4 flex flex-wrap items-center gap-2">
-		<Button size="sm" onclick={openInstallWizard}>{i18n.t('apps.installApp')}</Button>
-		<div class="flex overflow-hidden rounded-md border border-border" role="group" aria-label={i18n.t('apps.viewSwitch')}>
-			<Button
-				size="sm"
-				variant={view.tab === 'catalogue' ? 'default' : 'ghost'}
-				class="rounded-none"
-				aria-pressed={view.tab === 'catalogue'}
-				onclick={() => (view.tab = 'catalogue')}
-			>{i18n.t('apps.tabCatalogue')}</Button>
-			<Button
-				size="sm"
-				variant={view.tab === 'runtime' ? 'default' : 'ghost'}
-				class="rounded-none"
-				aria-pressed={view.tab === 'runtime'}
-				onclick={() => (view.tab = 'runtime')}
-			>{i18n.t('apps.tabRuntime')}</Button>
-		</div>
-		{#if apps.length > 3 && view.tab === 'catalogue'}
-			<Input
-				type="search"
-				class="h-8 w-40"
-				aria-label={i18n.t('apps.searchInstalled')}
-				placeholder={i18n.t('apps.filterPlaceholder')}
-				value={view.search}
-				oninput={(event) => (view.search = event.currentTarget.value)}
-			/>
-		{/if}
-	</div>
 
 	{#if showEnablePrompt}
 		<Card class="mb-4 max-w-xl">
@@ -2992,11 +3051,16 @@
 		</section>
 
 		<!-- The catalogue itself: the official template gallery, grouped by
-		     category, with the same search/lifecycle it already owned. -->
+		     category. The SEARCH is the toolbar's (one box for the whole
+		     catalogue), so the gallery is a controlled filter here and does not
+		     draw a second field: typing a template's name narrows these cards,
+		     which is what "the app centre's search" means. -->
 		<TemplateGallery
 			templates={templateList}
 			library={templateState}
 			reason={templateUnavailableReason}
+			query={view.search}
+			showSearch={false}
 			onPick={startInstallFromTemplate}
 			disabled={!status?.running}
 			installedApps={apps.map((app) => ({

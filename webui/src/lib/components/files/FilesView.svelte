@@ -1743,6 +1743,15 @@
 		// any search still in flight).
 		clearSearch();
 		loading = true;
+		// OPTIMISTIC NAVIGATION. The operator's click already decided where this
+		// window is, so the path (breadcrumb, title, and the toolbar's
+		// write-scoped actions, which are derived from it) follows the intent
+		// immediately instead of after the listing round trip. Waiting for the
+		// response made every "enter a folder then act" gesture need a second look:
+		// the toolbar still described the PREVIOUS directory — at the top level
+		// that meant no New Folder / Upload for the whole request. The response
+		// still owns the final value (the engine normalises it).
+		view.path = path;
 		// A drive plugged in since the last visit shows up at the top level.
 		if (isAdmin && !path) loadExternalDrives();
 		try {

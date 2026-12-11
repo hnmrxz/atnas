@@ -2667,7 +2667,12 @@ if (!setupError) {
 		// Ports: the summary renders `host — container/protocol` rows.
 		const hasPortRow = /→\s*\d+\s*\/\s*[A-Za-z]+/.test(step.text ?? '');
 		const portValues = candidate.ports
-			.map((port) => String(port.container_port ?? ''))
+			// `apps.template.list` publishes the container side as `container` (e.g.
+			// {"container":53,"protocol":"tcp","param":"dns_port","label":{…}}); older dumps
+			// used `container_port`. Read both, because reading only the old name made this
+			// assertion unsatisfiable for EVERY implementation - a defect in this gate, not
+			// in the product.
+			.map((port) => String(port.container ?? port.container_port ?? ''))
 			.filter((value) => value.length > 1);
 		const portNamed = portValues.some((value) => (step.text ?? '').includes(value));
 		flow.check(
@@ -2852,10 +2857,17 @@ if (!setupError) {
 					afterSecond.windows.some((window) => window.id === filesWindow),
 					afterSecond.windows.map((window) => window.id).join(', ')
 				);
+				// This flow deliberately opened TWO windows (a filesystems window for the
+				// palette half, then a files window for the modal half), so the earlier
+				// "exactly one" assertion contradicted the flow's own setup. What the ladder
+				// must prove is narrower and true: no Escape closed a WINDOW.
 				flow.check(
-					'exactly one window is still open after the ladder',
-					afterSecond.windows.length === 1,
-					`${afterSecond.windows.length} windows`
+					'the Escape ladder closed no window at all',
+					afterSecond.windows.length === 2 &&
+						afterSecond.windows.some((window) => window.id === windowId),
+					`${afterSecond.windows.length} windows: ${afterSecond.windows
+						.map((window) => window.id)
+						.join(', ')}`
 				);
 			}
 		}

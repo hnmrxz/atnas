@@ -105,6 +105,19 @@
 		/** Seeds the search field (deep link, SSR test). Initial value only. */
 		initialQuery?: string;
 		/**
+		 * The query the CARDS are filtered by, when the page owns the field.
+		 *
+		 * The app centre puts one search box in its toolbar, above both the
+		 * installed strip and this gallery, so a second input in the same tab would
+		 * be two ways to filter one list. Passing `query` makes this component a
+		 * controlled filter: the page's box is the only input and these cards follow
+		 * it. Undefined = this gallery owns its own field, which is what the install
+		 * wizard's source picker wants.
+		 */
+		query?: string;
+		/** Draw the gallery's own search field. Default true; false when controlled. */
+		showSearch?: boolean;
+		/**
 		 * Catalog key for the card's primary action.
 		 *
 		 * The catalogue's action is "Create" (it starts an install), but the same
@@ -128,6 +141,8 @@
 		updating = null,
 		updateErrors = {},
 		initialQuery = '',
+		query: controlledQuery = undefined,
+		showSearch = true,
 		pickLabelKey = 'apps.templates.create',
 	}: Props = $props();
 
@@ -151,13 +166,22 @@
 	let query = $state(seedQuery());
 	/** What the cards are filtered by — `query` after the debounce. */
 	let appliedQuery = $state(seedQuery());
+
+	/**
+	 * The filter actually applied to the cards.
+	 *
+	 * Controlled (`controlledQuery` provided): the page's field owns it, so it
+	 * applies immediately — the semantics are "the box above these cards narrows
+	 * them". Uncontrolled: this component's own field, debounced.
+	 */
+	const filterQuery = $derived(controlledQuery === undefined ? appliedQuery : controlledQuery);
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const categories = $derived(categoriesOf(templates));
 	/** Counts follow the query; the category list does not, so the chips do not
 	 *  reshuffle under the operator's finger while typing. */
-	const counts = $derived(countTemplatesByCategory(templates, appliedQuery));
-	const matching = $derived(filterTemplatesByQuery(templates, appliedQuery));
+	const counts = $derived(countTemplatesByCategory(templates, filterQuery));
+	const matching = $derived(filterTemplatesByQuery(templates, filterQuery));
 	/** Proven installed apps per template id. Only proven entries appear. */
 	const installedByTemplate = $derived.by(() => {
 		const map = new Map<string, string[]>();
@@ -197,7 +221,7 @@
 		}),
 	);
 	/** Trimmed query actually applied; '' when the search field is clear. */
-	const activeQuery = $derived(appliedQuery.trim());
+	const activeQuery = $derived(filterQuery.trim());
 
 	// A category that no longer exists (list refreshed, template library
 	// changed under us) must not leave the gallery filtered to nothing.
@@ -282,22 +306,24 @@
 				<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.emptyBody')}</p>
 			</div>
 		{:else}
-			<div class="mb-3 flex flex-wrap items-center gap-2" role="search">
-				<Input
-					type="search"
-					class="h-8 w-full max-w-xs"
-					aria-label={i18n.t('apps.templates.searchLabel')}
-					placeholder={i18n.t('apps.templates.searchPlaceholder')}
-					value={query}
-					oninput={(event) => onSearchInput(event.currentTarget.value)}
-					onkeydown={onSearchKeydown}
-				/>
-				{#if query}
-					<Button size="xs" variant="outline" onclick={clearSearch}>
-						{i18n.t('apps.templates.searchClear')}
-					</Button>
-				{/if}
-			</div>
+			{#if showSearch}
+				<div class="mb-3 flex flex-wrap items-center gap-2" role="search">
+					<Input
+						type="search"
+						class="h-8 w-full max-w-xs"
+						aria-label={i18n.t('apps.templates.searchLabel')}
+						placeholder={i18n.t('apps.templates.searchPlaceholder')}
+						value={query}
+						oninput={(event) => onSearchInput(event.currentTarget.value)}
+						onkeydown={onSearchKeydown}
+					/>
+					{#if query}
+						<Button size="xs" variant="outline" onclick={clearSearch}>
+							{i18n.t('apps.templates.searchClear')}
+						</Button>
+					{/if}
+				</div>
+			{/if}
 
 			{#if categories.length > 1}
 				<div class="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={i18n.t('apps.templates.filterLabel')}>
