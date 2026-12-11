@@ -70,6 +70,23 @@
 			return !win.minimized;
 		}
 	});
+
+	// A title bar is not a scroll surface. The browser defaults to scroll-dragging and
+	// text-selecting when you drag across ordinary content, so a title-bar drag scrolled
+	// the page under the window by ~60 px instead of doing nothing. The desktop gate
+	// caught this on its first run against the deployed build; no unit test could, because
+	// it is pure pointer behaviour. R1 ships no window geometry, so the correct behaviour
+	// for a drag here is: the window does not move AND the page does not move.
+	function handleTitlebarMouseDown(event: MouseEvent) {
+		// Left button only: leave middle-click (new tab) and right-click (menu) alone.
+		if (event.button !== 0) return;
+		event.preventDefault();
+		onfocus();
+	}
+
+	function preventDragStart(event: DragEvent) {
+		event.preventDefault();
+	}
 </script>
 
 <!--
@@ -96,7 +113,10 @@
 >
 	<div
 		data-window-titlebar
-		class="flex shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-1"
+		role="presentation"
+		class="flex shrink-0 touch-none select-none items-center gap-1 border-b border-border bg-card px-2 py-1"
+		onmousedown={handleTitlebarMouseDown}
+		ondragstart={preventDragStart}
 	>
 		<Button
 			variant="ghost"
