@@ -279,9 +279,19 @@ describe('permissions: canOpenPage is fail-closed', () => {
 		}
 	});
 
-	it('is not wired into the shell yet (that is a separate, reviewable change)', () => {
+	it('is wired into the shell through the desktop entry (R2-08), not re-implemented', () => {
+		// This guard used to pin the opposite: `canOpenPage` was NOT yet wired into
+		// the shell, and this assertion was the reviewable marker for the change that
+		// wired it. R2-08 is that change - the shell's role decisions (the post-login
+		// landing, the mode switch, the refusal fallback) go through
+		// `$lib/desktop-entry.ts`, whose permission primitive is `canOpenPage`. What
+		// must never reappear is a second policy table in the layout.
 		const layout = readFileSync(join(ROUTES, '+layout.svelte'), 'utf8');
-		expect(layout).not.toContain('canOpenPage');
+		expect(layout).toContain("from '$lib/desktop-entry'");
+		expect(layout).toContain('landingDecision(');
+		expect(layout).toContain('canEnterDesktop(');
+		expect(layout).not.toContain('ROLE_RANK');
+		expect(layout).not.toMatch(/minRole\s*:/);
 	});
 });
 

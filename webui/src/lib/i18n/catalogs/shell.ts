@@ -158,7 +158,7 @@ export const en: Catalog = {
 
 	// ── access denied (shell gate) ──
 	'denied.title': 'Access denied',
-	'denied.backToDashboard': 'Back to dashboard',
+	'denied.backToDashboard': 'Back to the workspace',
 	'denied.needsAdmin': 'This page requires an administrator.',
 	'denied.needsOperator': 'This page requires an operator or administrator.',
 	'denied.detail': '{page} needs {role} access; your account is signed in as {current}.',
@@ -184,6 +184,9 @@ export const en: Catalog = {
 	'desktop.noApps': 'No page is available to this account on the desktop yet.',
 	'desktop.emptyDesk': 'Open an application from the dock to start.',
 	'desktop.allPages': 'All pages',
+	'desktop.classicMode': 'Classic console',
+	'desktop.desktopMode': 'Desktop workspace',
+	'desktop.topbarLabel': 'System status and modes',
 
 	// ── desktop personalization (R2.1-03): wallpaper, shortcuts, folders, menus, and the two dock groups
 	'desktop.wallpaper': 'Wallpaper',
@@ -413,7 +416,7 @@ export const zhCN: Catalog = {
 
 	// ── access denied (shell gate) ──
 	'denied.title': '拒绝访问',
-	'denied.backToDashboard': '返回总览',
+	'denied.backToDashboard': '返回工作区',
 	'denied.needsAdmin': '此页面需要管理员权限。',
 	'denied.needsOperator': '此页面需要操作员或管理员权限。',
 	'denied.detail': '{page} 需要 {role} 权限；当前账号为 {current}。',
@@ -437,6 +440,9 @@ export const zhCN: Catalog = {
 	'desktop.noApps': '当前账号在桌面上暂无可用页面。',
 	'desktop.emptyDesk': '从程序坞打开一个应用开始。',
 	'desktop.allPages': '全部页面',
+	'desktop.classicMode': '经典管理模式',
+	'desktop.desktopMode': '桌面工作区',
+	'desktop.topbarLabel': '系统状态与模式',
 
 	// ── 桌面个性化（R2.1-03）：壁纸、快捷方式、文件夹、菜单，以及程序坞的两个分组
 	'desktop.wallpaper': '壁纸',
