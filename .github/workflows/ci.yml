@@ -126,6 +126,25 @@ jobs:
       - name: Check packaged entry point
         run: nix run .#installer -- --help
 
+      # The dry run below is a full NixOS evaluation: `nix flake lock` resolves
+      # the wrapper's inputs and the module set realises fixed-output inputs
+      # (the pinned nixpkgs tarball, bcachefs-tools, lanzaboote) — several GB —
+      # on top of a 72 GiB sparse image. ubuntu-latest ships ~30 GB of
+      # preinstalled toolchains this job never touches; without reclaiming them
+      # the evaluation dies partway through with
+      #   error: write of 65536 bytes: No space left on device
+      # (run 48716319438). Reclaim them first and keep the before/after numbers
+      # in the log so the next person can see why this step exists.
+      - name: Reclaim runner disk for the wrapper evaluation
+        run: |
+          df -h /
+          df -h / | awk 'NR==2 {print "free_before_kb=" $4}'
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/microsoft \
+            /usr/lib/jvm /usr/local/share/powershell 2>/dev/null || true
+          sudo apt-get clean
+          df -h / | awk 'NR==2 {print "free_after_kb=" $4}'
+
       - name: Dry-run current release against an isolated disk
         run: |
           truncate -s 72G installer-test.img
