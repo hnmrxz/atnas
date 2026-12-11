@@ -41,7 +41,7 @@
 		/>
 		<DialogFooter class="gap-2">
 			<Button variant="outline" onclick={() => confirmDangerousRespond(false)}>{i18n.t('common.cancel')}</Button>
-			<Button variant="destructive" disabled={!matches} onclick={() => confirmDangerousRespond(true)}>{confirmDangerousState.confirmLabel}</Button>
+			<Button variant="destructive" disabled={!matches} onclick={() => confirmDangerousRespond(true)}>{confirmDangerousState.confirmLabel ?? i18n.t('common.destroy')}</Button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>

@@ -2900,7 +2900,7 @@
 											<option value="gzip">Gzip</option>
 										</select>
 										{#if compressionMaxLevel(editCompression) !== null}
-											<input type="number" bind:value={editCompressionLevel} min="1" max={compressionMaxLevel(editCompression)} placeholder="lvl" title="Optional {editCompression} level (1–{compressionMaxLevel(editCompression)}). Blank = default." class="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-sm" />
+											<input type="number" bind:value={editCompressionLevel} min="1" max={compressionMaxLevel(editCompression)} placeholder={i18n.t('filesystems.levelShortPlaceholder')} title={i18n.t('filesystems.levelTitleShort', { algo: editCompression, max: compressionMaxLevel(editCompression) ?? '' })} class="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-sm" />
 										{/if}
 									</div>
 								</div>
@@ -2914,7 +2914,7 @@
 											<option value="gzip">Gzip</option>
 										</select>
 										{#if compressionMaxLevel(editBgCompression) !== null}
-											<input type="number" bind:value={editBgCompressionLevel} min="1" max={compressionMaxLevel(editBgCompression)} placeholder="lvl" title="Optional {editBgCompression} level (1–{compressionMaxLevel(editBgCompression)}). Blank = default." class="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-sm" />
+											<input type="number" bind:value={editBgCompressionLevel} min="1" max={compressionMaxLevel(editBgCompression)} placeholder={i18n.t('filesystems.levelShortPlaceholder')} title={i18n.t('filesystems.levelTitleShort', { algo: editBgCompression, max: compressionMaxLevel(editBgCompression) ?? '' })} class="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-sm" />
 										{/if}
 									</div>
 								</div>

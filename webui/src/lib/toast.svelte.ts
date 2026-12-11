@@ -206,7 +206,7 @@ export async function withToast<T>(
 	} catch (e: unknown) {
 		const msg = errorMessage(e);
 		if (generation === getSessionGeneration()) {
-			if (isOutcomeUnknown(e)) add('info', `${msg}. The action may still be running; check its status before retrying.`, 8000);
+			if (isOutcomeUnknown(e)) add('info', i18n.t('undo.maybeRunning', { detail: msg }), 8000);
 			else error(msg);
 		}
 		return undefined;
