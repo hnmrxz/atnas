@@ -86,11 +86,14 @@
 ## 6. 门禁（Definition of Done）
 
 > **本节是本仓库"当前门禁数字"的唯一来源。** 其它文档引用门禁现状时，必须与本表一致；引用**历史某一轮**的数字时必须带上日期，不得写成现状。
+> 下面两行 T1 的数字是**在某一个提交上量出来的快照**，不是随仓库自动生长的常量：
+> Rust 在 `bc986f82` 上量（此后 `engine/` 无改动，故对当前 `main` 仍成立）；WebUI 在 **`521f0c0d`**（含 R2 桌面化合并）上量。
+> 下一个改动 `engine/` 或 `webui/` 的人必须重跑并更新本表 —— 否则本表就成了挂在墙上的旧照片。
 
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
-| T1 | `cargo fmt --all -- --check` + `cargo test --workspace --all-targets` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ **2141 passed / 0 failed，10 个 target**；`cargo fmt --check` rc=0（**2026-12-11 实跑**） |
-| T1 | `npm run check` + `npx vitest run` | Windows + Node 24（任意环境均可） | ✅ **135 files / 2172 tests passed**；`svelte-check found 0 errors and 0 warnings`（**2026-12-11 实跑**） |
+| T1 | `cargo fmt --all -- --check` + `cargo test --workspace --all-targets` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ **2141 passed / 0 failed，10 个 target**；`cargo fmt --check` rc=0（**2026-12-11 实跑**，engine 自 `bc986f82` 起未变） |
+| T1 | `npm run check` + `npx vitest run` | Windows + Node 24（任意环境均可） | ✅ **142 files / 2341 tests passed**；`svelte-check found 0 errors and 0 warnings`（**2026-12-11 在 `521f0c0d` 上实跑**） |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ rc=0，仅 3 条 `yanked` 警告（warn-only）（**2026-12-11 实跑**，`lettre` 0.11.24→0.11.26 后） |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | ✅ **7/7**，但**记录停在 `8fa1ebf6`（2026-12-10 晚）**；aarch64 未测，未在 HEAD 复跑 —— 见 `T2-INTEGRATION-REPORT.md` |
 | T3 | 硬件协议（`ACCEPTANCE-A0.5.md` §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |

@@ -187,7 +187,7 @@ if !opts.contains("insecure") && !opts.contains("secure") {
 | `atnas/scripts/smoke-interactions.mjs` | **75 条 / 8 条流程** | 控件真的驱动引擎（删除 toast、右键菜单、命令面板过滤、语言切换、404） | 引擎侧的权限结论 |
 | `atnas/scripts/smoke-desktop.mjs` | **84 处断言调用**（DESKTOP.md §5 要求覆盖其中 20 条场景，R1 范围 0 SKIP） | 桌面壳、窗口管理、最小化=挂起、Esc/层级契约 | 视觉质量 |
 
-另有 `webui` 侧 2172 条 vitest（含 `design-system.ratchet.test.ts` 与 `permissions.test.ts` 两组棘轮）、`atnas/scripts/acceptance-*.mjs` 的功能验收脚本。驱动方式为 CDP（`atnas/scripts/lib/cdp.mjs` 驱动 headless Edge），**不是 Playwright** —— 原文的"最小修复 = 引入 Playwright"因此从未被采纳，也不需要。
+另有 `webui` 侧 2341 条 vitest（含 `design-system.ratchet.test.ts` 与 `permissions.test.ts` 两组棘轮）、`atnas/scripts/acceptance-*.mjs` 的功能验收脚本。驱动方式为 CDP（`atnas/scripts/lib/cdp.mjs` 驱动 headless Edge），**不是 Playwright** —— 原文的"最小修复 = 引入 Playwright"因此从未被采纳，也不需要。
 
 **仍然成立的部分（这才是风险本体）**：
 

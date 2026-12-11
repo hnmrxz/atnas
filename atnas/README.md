@@ -35,7 +35,7 @@
 | 历史 | ✅ 已归一为单一初始提交，不再与上游同步 |
 | 代码库地图 | ✅ |
 | 引擎门禁 T1（Rust） | ✅ **2141 passed / 0 failed，10 个 target**（WSL2 Ubuntu 24.04 / cargo 1.99.1，2026-12-11 实跑） |
-| WebUI 门禁 T1 | ✅ **135 files / 2172 tests passed**；`svelte-check` 0 error / 0 warning |
+| WebUI 门禁 T1 | ✅ **142 files / 2341 tests passed**；`svelte-check` 0 error / 0 warning |
 | 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok（`lettre` 升到 0.11.26 后） |
 | 集成门禁 T2（NixOS VM × 7） | ✅ **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑；aarch64 未测 —— 见 [`T2-INTEGRATION-REPORT.md`](T2-INTEGRATION-REPORT.md) |
 | 硬件验证 T3 | ⬜ **未执行**（issue #8 无证据，已恢复为未完成） |

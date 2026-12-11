@@ -58,7 +58,7 @@ ZFS 经过长期考验，这没有争议。选择 bcachefs 的理由：
 | 项 | 状态 |
 |---|---|
 | 引擎 Rust 测试 | ✅ **2141 passed / 0 failed**（10 个 target，WSL2 Ubuntu 24.04 / cargo 1.99.1，2026-12-11） |
-| WebUI 类型检查 + 单测 | ✅ **0 error / 0 warning；2172 passed**（135 个文件，2026-12-11） |
+| WebUI 类型检查 + 单测 | ✅ **0 error / 0 warning；2341 passed**（142 个文件，2026-12-11） |
 | 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok（`lettre` 0.11.26） |
 | 上游 CI（基线 commit） | ✅ 18 个 check 全绿 —— **这是上游 `897e3a78` 的记录，不是本仓库的** |
 | 本仓库 GitHub Actions | 🟡 push 触发从未投递；PR 与手动 dispatch 正常（见 `atnas/CI-STATUS.md`） |

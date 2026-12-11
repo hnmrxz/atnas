@@ -108,4 +108,4 @@ Odroid N2+ 等单板机可通过主线 U-Boot 运行，U-Boot 向已安装系统
 
 现在要参与 ATNAS 开发或跑测试，**不要**装 appliance，直接用 WSL2/Linux 构建环境：
 
-见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2172 passed**（135 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。
+见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2341 passed**（142 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。

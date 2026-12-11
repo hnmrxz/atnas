@@ -134,7 +134,7 @@ cargo fmt --all -- --check                 → rc=0
 cargo test --workspace --all-targets       → 2141 passed / 0 failed（10 个 target）
 cargo deny check                           → advisories ok, bans ok, licenses ok, sources ok
 npm run check                              → svelte-check found 0 errors and 0 warnings
-npx vitest run                             → 135 files / 2172 tests passed
+npx vitest run                             → 142 files / 2341 tests passed（在 521f0c0d 上重测）
 ```
 
 ---

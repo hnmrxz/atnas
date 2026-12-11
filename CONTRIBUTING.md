@@ -22,7 +22,7 @@ ATNAS 是基于 [NASty](https://github.com/nasty-project/nasty) 的 hard fork（
 
 不要装 appliance，先用构建环境：
 
-见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2172 passed**（135 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。
+见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2341 passed**（142 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。
 
 **关键**：仓库必须放在 Linux 文件系统内（WSL 里放 `~/atnas`，不要放 `/mnt/e`）；`jq` 必须安装（缺它会造成 2 个 ESP 测试假失败）。
 
