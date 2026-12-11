@@ -207,12 +207,21 @@ jobs:
           echo "--- system closure inside the squashfs ---"
           # List to a file (not a pipe): `unsquashfs -l | head` dies on SIGPIPE
           # under `set -o pipefail`.
+          # `unsquashfs -l` prefixes entries with `squashfs-root/`, and the
+          # squashfs root *is* the store (paths are `<hash>-<name>`), so match
+          # on the 32-char store hash rather than on any directory prefix.
           sudo unsquashfs -l /mnt/iso/nix-store.squashfs > /tmp/squash-list.txt 2>/dev/null || true
-          grep -E '/nix/store/[^/]+-(nixos-system|atnas-engine|nasty-engine)' \
+          grep -E '[a-z0-9]{32}-(nixos-system|atnas-engine|nasty-engine)' \
             /tmp/squash-list.txt | head -10 > /tmp/squash.txt || true
           cat /tmp/squash.txt
           test -s /tmp/squash.txt \
             || { echo "::error::the squashfs does not contain a nixos-system closure"; exit 1; }
+          # The bundled system must be the one this tag builds: system.nixos.label
+          # is `v<version>`, so the closure is `nixos-system-nasty-<tag>`. This
+          # catches "built the wrong tree" instead of publishing it.
+          grep -q "nixos-system-nasty-${TAG}\$" /tmp/squash-list.txt \
+            || { echo "::error::the image does not contain nixos-system-nasty-${TAG}"; exit 1; }
+          echo "closure label matches the release tag: ${TAG}"
           echo "--- boot artefacts ---"
           sudo ls -1 /mnt/iso/EFI /mnt/iso/isolinux 2>/dev/null || true
           sudo umount /mnt/iso
