@@ -3,6 +3,7 @@
 //! Manages backup profiles, scheduling, and execution. Uses rustic_core
 //! library directly for backup operations (restic-compatible repo format).
 
+pub mod browse_restore;
 pub mod jobs;
 pub mod restore;
 pub mod scheduler;
@@ -1668,6 +1669,139 @@ impl BackupService {
         }
     }
 
+    /// Start a selective restore job (`backup.restore` with `paths`).
+    ///
+    /// `destination` must already be validated by the router (inside `/fs`, an
+    /// existing directory, outside the repository and the private state
+    /// directory); the worker repeats the `/fs` jail as defence in depth. Returns
+    /// the `Pending` job immediately; poll `backup.restore.status` for the
+    /// per-item report. A report with any failed item ends the job as `Failed`
+    /// with the report attached, so a partial restore cannot look like success.
+    pub async fn start_selective_restore(
+        &self,
+        profile_id: &str,
+        snapshot: &str,
+        paths: Vec<String>,
+        destination: std::path::PathBuf,
+        overwrite: bool,
+    ) -> Result<BackupJob, BackupError> {
+        // Resolve the profile up front so an unknown id fails the RPC instead of
+        // spawning a job that immediately fails.
+        self.get_profile_internal(profile_id).await?;
+        if paths.is_empty() {
+            return Err(BackupError::Failed(
+                "select at least one file or directory to restore".to_string(),
+            ));
+        }
+        let job = self
+            .jobs
+            .start(profile_id, BackupJobKind::RestoreFiles)
+            .await
+            .map_err(|e| BackupError::Failed(e.to_string()))?;
+        let job_id = job.id.clone();
+        let profile_id = profile_id.to_string();
+        let snapshot = snapshot.to_string();
+        let registry = self.jobs.clone();
+        let service = self.clone_for_task();
+        let progress = verify::VerifyProgress::new();
+        let polled = progress.clone();
+        spawn_monitored(
+            registry.clone(),
+            self.running.clone(),
+            job_id.clone(),
+            async move {
+                registry.mark_running(&job_id).await;
+                let work = service.restore_selected(
+                    &profile_id,
+                    &snapshot,
+                    paths,
+                    destination,
+                    overwrite,
+                    progress,
+                );
+                tokio::pin!(work);
+                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(500));
+                ticker.tick().await; // first tick fires immediately; skip it
+                loop {
+                    tokio::select! {
+                        result = &mut work => {
+                            match result {
+                                Ok(report) => {
+                                    registry
+                                        .mark_progress_detail(&job_id, 1.0, report.summary.clone())
+                                        .await;
+                                    let value = serde_json::to_value(&report)
+                                        .unwrap_or(serde_json::Value::Null);
+                                    if report.failed() {
+                                        // An item that could not be restored must never
+                                        // read as success; the report rides along so the
+                                        // UI can still name it.
+                                        registry
+                                            .mark_failed_with_result(
+                                                &job_id,
+                                                format!("backup restore FAILED: {}", report.summary),
+                                                value,
+                                            )
+                                            .await;
+                                    } else {
+                                        registry.mark_succeeded(&job_id, value).await;
+                                    }
+                                }
+                                Err(error) => {
+                                    registry
+                                        .mark_failed(
+                                            &job_id,
+                                            redact_url_credentials(&error.to_string()),
+                                        )
+                                        .await;
+                                }
+                            }
+                            break;
+                        }
+                        _ = ticker.tick() => {
+                            registry
+                                .mark_progress_detail(&job_id, polled.fraction(), polled.describe())
+                                .await;
+                        }
+                    }
+                }
+            },
+        );
+        Ok(job)
+    }
+
+    /// Resolve secrets, run the selective restore on a bulk worker.
+    async fn restore_selected(
+        &self,
+        id: &str,
+        snapshot: &str,
+        paths: Vec<String>,
+        destination: std::path::PathBuf,
+        overwrite: bool,
+        progress: verify::VerifyProgress,
+    ) -> Result<browse_restore::BackupRestoreReport, BackupError> {
+        let profile = self.get_profile_internal(id).await?;
+        let password = resolve_profile_password(&profile).await?;
+        let resolved = profile.resolve_runtime().await?;
+        let snapshot = snapshot.to_string();
+        nasty_common::priority::spawn_bulk(move || {
+            browse_restore::restore_paths(
+                &profile,
+                &resolved,
+                &password,
+                &snapshot,
+                &paths,
+                &destination,
+                overwrite,
+                browse_restore::RestoreBounds::default(),
+                std::path::Path::new(FS_ROOT),
+                &progress,
+            )
+        })
+        .await
+        .map_err(|e| BackupError::Failed(format!("spawn: {e}")))?
+    }
+
     /// Validate the destination under `/fs`, start a `Restore` job, and
     /// spawn the background worker plus a 1 s progress poller. Returns
     /// the `Pending` job immediately (poll `backup.jobs.get`). Dest and
@@ -1930,6 +2064,36 @@ impl BackupService {
                     tags: s.tags.iter().map(|t| t.to_string()).collect(),
                 })
                 .collect())
+        })
+        .await
+        .map_err(|e| BackupError::Failed(format!("spawn: {e}")))?
+    }
+
+    /// List one directory level of a snapshot's tree (`backup.browse`).
+    ///
+    /// `snapshot` accepts anything rustic understands (`latest` included); `path`
+    /// is relative to the snapshot root and defaults to it. The listing is
+    /// bounded (`browse_restore::RestoreBounds::max_entries`) and reports
+    /// `truncated` rather than silently shortening a huge folder.
+    pub async fn browse_snapshot(
+        &self,
+        id: &str,
+        snapshot: Option<String>,
+        path: Option<String>,
+    ) -> Result<browse_restore::SnapshotListing, BackupError> {
+        let profile = self.get_profile_internal(id).await?;
+        let password = resolve_profile_password(&profile).await?;
+        let resolved = profile.resolve_runtime().await?;
+        let requested_path = path.unwrap_or_default();
+        nasty_common::priority::spawn_bulk(move || {
+            browse_restore::browse_snapshot(
+                &profile,
+                &resolved,
+                &password,
+                snapshot.as_deref(),
+                &requested_path,
+                browse_restore::RestoreBounds::default(),
+            )
         })
         .await
         .map_err(|e| BackupError::Failed(format!("spawn: {e}")))?

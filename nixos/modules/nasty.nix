@@ -1982,7 +1982,7 @@ in {
         RestartSec = 5;
         # Canonical state dir is /var/lib/atnas; /var/lib/nasty is a symlink
         # created by atnas-migrate-state.service (issue #12 item 4).
-        StateDirectory = "atnas";
+        StateDirectory = "nasty";
 
         # nasty-metrics is a read-only system inspector + Prometheus
         # endpoint. Unlike nasty-engine it does NOT manage mounts /
@@ -2174,7 +2174,7 @@ in {
         TimeoutStartSec = "infinity";
         # Canonical state dir is /var/lib/atnas; /var/lib/nasty is a symlink
         # created by atnas-migrate-state.service (issue #12 item 4).
-        StateDirectory = "atnas";
+        StateDirectory = "nasty";
         RuntimeDirectory = "nasty-docker-config";
         RuntimeDirectoryMode = "0700";
 
@@ -2619,7 +2619,7 @@ in {
           exec ${pkgs.restic-rest-server}/bin/rest-server \
             --listen :8000 --path "$REPO_PATH" --htpasswd-file "$HTPASSWD" $TLS_ARGS
         '';
-        StateDirectory = "atnas/rest-server";
+        StateDirectory = "nasty/rest-server";
         Restart = "on-failure";
         RestartSec = "5s";
         # The rest-server needs to read Caddy's cert files. Caddy's
@@ -3031,7 +3031,7 @@ in {
       serviceConfig = {
         ExecStart = "${cfg.tailscale.package}/bin/tailscaled --state=/var/lib/nasty/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock";
         RuntimeDirectory = "tailscale";
-        StateDirectory = "atnas/tailscale";
+        StateDirectory = "nasty/tailscale";
         Restart = "on-failure";
         RestartSec = 5;
       };

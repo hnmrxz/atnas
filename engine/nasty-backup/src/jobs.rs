@@ -59,6 +59,11 @@ pub enum BackupJobKind {
     CheckRepo,
     Restore,
     Verify,
+    /// A selective restore: named files/directories out of one snapshot into a
+    /// live filesystem (`backup.restore` with `paths`). Kept distinct from
+    /// `Restore` so `backup.restore.status` can refuse to hand back a
+    /// whole-snapshot job's summary as if it were a per-item report.
+    RestoreFiles,
 }
 
 impl BackupJobKind {
@@ -69,6 +74,7 @@ impl BackupJobKind {
             BackupJobKind::CheckRepo => "check",
             BackupJobKind::Restore => "restore",
             BackupJobKind::Verify => "verify",
+            BackupJobKind::RestoreFiles => "restore-files",
         }
     }
 }

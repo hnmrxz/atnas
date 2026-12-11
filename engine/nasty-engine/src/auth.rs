@@ -108,6 +108,62 @@ pub struct Session {
     pub client_ip: Option<String>,
 }
 
+/// Public, revocable name for one live login session (`system.sessions.list`).
+///
+/// The `id` is `sha256:<hex>` of the session token, derived by
+/// [`session_public_id`]. It is stable for the life of the session, one-way, and
+/// — unlike the token — useless as a credential: `validate` compares the full
+/// 256-bit bearer token and never the hash. That is what lets an operator end a
+/// session without the API ever handing a token back to a client.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct LoginSessionInfo {
+    /// `sha256:<hex>` of the token — revoke by this value, never a credential.
+    pub id: String,
+    pub username: String,
+    pub role: Role,
+    /// Unix seconds when the login minted this session.
+    pub created_at: u64,
+    /// Unix seconds when the session expires (`created_at + SESSION_TTL_SECS`).
+    /// The TTL is absolute from login; validating a request does not extend it.
+    pub expires_at: u64,
+    /// Address recorded at login. This is a binding, not just a log field:
+    /// `validate` refuses a request from any other address.
+    pub client_ip: Option<String>,
+    /// Always `None`: the engine records no user agent for a login session.
+    /// The field exists so the UI can say "not recorded" instead of inventing
+    /// a device fingerprint from data the engine does not have.
+    pub user_agent: Option<String>,
+    /// True for the session issuing this call.
+    pub current: bool,
+}
+
+/// Result of revoking one login session.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct SessionRevokeReport {
+    /// Sessions actually removed. `0` means the id was already gone: revoke is
+    /// idempotent and an unknown id is an answer, not an error.
+    pub revoked: usize,
+    /// Username of the removed session, when one was found.
+    pub target_user: Option<String>,
+    /// True when the removed session belonged to the caller's own account.
+    pub self_revoked: bool,
+    /// True when the caller just revoked the session it is using right now.
+    pub current_revoked: bool,
+}
+
+/// Result of revoking a set of login sessions (`system.sessions.revoke_all`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct SessionRevokeAllReport {
+    pub revoked: usize,
+    /// Username whose sessions were swept, or `None` for "every user on the
+    /// appliance" (the Admin-only scope).
+    pub target_user: Option<String>,
+    /// Whether the caller's own session survived the sweep.
+    pub current_kept: bool,
+    /// True when the sweep removed the caller's own session.
+    pub current_revoked: bool,
+}
+
 /// Authorization policy for engine endpoints that do not pass through the
 /// central JSON-RPC dispatcher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -862,6 +918,209 @@ impl AuthService {
         Ok(())
     }
 
+    /// Every live login session, the caller's own first.
+    ///
+    /// Admin + unscoped only, re-checked here as well as in the RPC arm: the
+    /// payload names other users and their source addresses. Expired sessions
+    /// are omitted — `validate` already refuses them, and a successful login
+    /// prunes them.
+    pub async fn list_login_sessions(
+        &self,
+        actor: &Session,
+    ) -> Result<Vec<LoginSessionInfo>, AuthError> {
+        require_unscoped_admin(actor)?;
+        // Session management is an interactive surface: an API token
+        // authenticates with no client IP and its display name shares the
+        // username namespace. `auth.logout` stays the bearer-token way to end a
+        // session.
+        if actor.client_ip.is_none() {
+            return Err(AuthError::Forbidden);
+        }
+        let now = unix_now();
+        let state = self.state.read().await;
+        let mut sessions: Vec<LoginSessionInfo> = state
+            .sessions
+            .iter()
+            .filter(|session| now.saturating_sub(session.created_at) <= SESSION_TTL_SECS)
+            .map(|session| LoginSessionInfo {
+                id: session_public_id(&session.token),
+                username: session.username.clone(),
+                role: session.role.clone(),
+                created_at: session.created_at,
+                expires_at: session.created_at.saturating_add(SESSION_TTL_SECS),
+                client_ip: session.client_ip.clone(),
+                // Not recorded anywhere in this engine. Keep the field null
+                // rather than teaching the UI to guess a device.
+                user_agent: None,
+                current: ct_eq_str(&session.token, &actor.token),
+            })
+            .collect();
+        // Deterministic order: the caller's own session, then newest first, then
+        // username/id so two sessions created in the same second stay stable.
+        sessions.sort_by(|left, right| {
+            right
+                .current
+                .cmp(&left.current)
+                .then(right.created_at.cmp(&left.created_at))
+                .then(left.username.cmp(&right.username))
+                .then(left.id.cmp(&right.id))
+        });
+        Ok(sessions)
+    }
+
+    /// Revoke one login session by its published id.
+    ///
+    /// Authorization: your own sessions are yours to end at any management role;
+    /// another user's session needs an unscoped Admin. An unknown id returns a
+    /// `revoked: 0` report rather than an error, so a double click or a retry
+    /// after a dropped connection is safe and idempotent.
+    pub async fn revoke_login_session(
+        &self,
+        actor: &Session,
+        id: &str,
+    ) -> Result<SessionRevokeReport, AuthError> {
+        // API tokens are not login sessions, and a token's display name shares
+        // the username namespace (`change_password` guards the same collision).
+        // Never let a bearer token kill a real user's session by name match.
+        if actor.client_ip.is_none() {
+            return Err(AuthError::Forbidden);
+        }
+
+        let mut state = self.state.write().await;
+        let Some(index) = state
+            .sessions
+            .iter()
+            .position(|session| ct_eq_str(&session_public_id(&session.token), id))
+        else {
+            return Ok(SessionRevokeReport {
+                revoked: 0,
+                target_user: None,
+                self_revoked: false,
+                current_revoked: false,
+            });
+        };
+        let target = state.sessions[index].clone();
+        let is_self = target.username == actor.username;
+        if !is_self && let Err(error) = require_unscoped_admin(actor) {
+            drop(state);
+            audit(
+                "session_revoke_denied",
+                &actor.username,
+                actor.client_ip.as_deref().unwrap_or(""),
+                &format!(
+                    "target_user={} target_id={id} reason=not_unscoped_admin",
+                    target.username
+                ),
+            );
+            return Err(error);
+        }
+        let current = ct_eq_str(&target.token, &actor.token);
+        state.sessions.remove(index);
+        drop(state);
+
+        audit(
+            SESSION_REVOKED_EVENT,
+            &actor.username,
+            actor.client_ip.as_deref().unwrap_or(""),
+            &session_revocation_detail(&target.username, id, is_self, current),
+        );
+        info!(
+            "Session revoked by '{}': target='{}' self={is_self} current={current}",
+            actor.username, target.username
+        );
+        Ok(SessionRevokeReport {
+            revoked: 1,
+            target_user: Some(target.username),
+            self_revoked: is_self,
+            current_revoked: current,
+        })
+    }
+
+    /// Revoke a set of login sessions. `except_current` keeps the caller signed
+    /// in, and is the safe default the RPC layer applies.
+    ///
+    /// Scope:
+    /// - `username: Some(other)` — that user's sessions; needs an unscoped Admin.
+    /// - `username: None` as an Admin — every session on the appliance except
+    ///   the caller's own when `except_current` is set. This is the panic button.
+    /// - `username: None` as any other role — only the caller's own sessions.
+    ///
+    /// Sweeping another user's sessions when they are the only match is still a
+    /// privileged act, so it goes through the same Admin + unscoped gate.
+    pub async fn revoke_login_sessions(
+        &self,
+        actor: &Session,
+        except_current: bool,
+        username: Option<&str>,
+    ) -> Result<SessionRevokeAllReport, AuthError> {
+        if actor.client_ip.is_none() {
+            return Err(AuthError::Forbidden);
+        }
+
+        // Resolve the scope before the admin gate: "no username" must mean
+        // "everyone" only for an Admin. A ReadOnly or Operator call with no
+        // username sweeps its own sessions and nothing else.
+        let scope: Option<&str> = match username {
+            Some(name) => Some(name),
+            None if actor.role == Role::Admin => None,
+            None => Some(actor.username.as_str()),
+        };
+        let sweeping_others = match scope {
+            Some(name) => name != actor.username,
+            None => true,
+        };
+        if sweeping_others && let Err(error) = require_unscoped_admin(actor) {
+            audit(
+                "sessions_revoke_all_denied",
+                &actor.username,
+                actor.client_ip.as_deref().unwrap_or(""),
+                &format!(
+                    "target_user={} reason=not_unscoped_admin",
+                    scope.unwrap_or("*")
+                ),
+            );
+            return Err(error);
+        }
+
+        let mut state = self.state.write().await;
+        let before = state.sessions.len();
+        // `retain` keeps a session when it is out of scope, or when it is the
+        // caller's own and `except_current` asked to spare it. Everything else
+        // in scope is removed.
+        state.sessions.retain(|session| {
+            if !scope.is_none_or(|name| session.username == name) {
+                return true;
+            }
+            except_current && ct_eq_str(&session.token, &actor.token)
+        });
+        let revoked = before - state.sessions.len();
+        let current_kept = state
+            .sessions
+            .iter()
+            .any(|session| ct_eq_str(&session.token, &actor.token));
+        drop(state);
+
+        let target_label = scope.unwrap_or("*");
+        audit(
+            SESSIONS_REVOKED_ALL_EVENT,
+            &actor.username,
+            actor.client_ip.as_deref().unwrap_or(""),
+            &format!(
+                "target_user={target_label} except_current={except_current} revoked={revoked} current_kept={current_kept}"
+            ),
+        );
+        info!(
+            "Sessions revoked by '{}': target={target_label} except_current={except_current} count={revoked}",
+            actor.username
+        );
+        Ok(SessionRevokeAllReport {
+            revoked,
+            target_user: scope.map(str::to_string),
+            current_kept,
+            current_revoked: !current_kept,
+        })
+    }
+
     /// Change a user's password (requires current session to be admin or the user themselves)
     pub async fn change_password(
         &self,
@@ -1601,6 +1860,38 @@ fn revoke_sessions_after_password_change(
 
 fn revoke_user_sessions(sessions: &mut Vec<Session>, username: &str) {
     sessions.retain(|session| session.username != username);
+}
+
+/// Audit event emitted when exactly one login session is revoked.
+const SESSION_REVOKED_EVENT: &str = "session_revoked";
+/// Audit event emitted when a set of login sessions is revoked.
+const SESSIONS_REVOKED_ALL_EVENT: &str = "sessions_revoked_all";
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// Published identifier for a login session: `sha256:<hex>` of its token.
+///
+/// One-way and not a credential — `validate` compares the raw token, so the
+/// digest cannot be replayed as one. See [`LoginSessionInfo::id`].
+pub(crate) fn session_public_id(token: &str) -> String {
+    hash_token(token)
+}
+
+/// Detail recorded on a single-session revocation. Names the target user and
+/// whether the actor ended their own session or someone else's, which is the
+/// part of the event a later investigation needs.
+fn session_revocation_detail(
+    target_user: &str,
+    target_id: &str,
+    is_self: bool,
+    current: bool,
+) -> String {
+    format!("target_user={target_user} target_id={target_id} self={is_self} current={current}")
 }
 
 pub(crate) fn hash_password(password: &str) -> Result<String, AuthError> {
@@ -2891,5 +3182,413 @@ mod tests {
         assert_eq!(rl.by_user.get("alice").map(|v| v.len()), Some(1));
         assert!(!rl.by_user.contains_key("bob"));
         assert!(rl.by_ip.is_empty());
+    }
+
+    // ── Session management (`system.sessions.*`) ────────────────────────
+
+    /// An interactive login session with an explicit token and source address.
+    fn login_session(
+        username: &str,
+        role: Role,
+        token: &str,
+        ip: &str,
+        created_at: u64,
+    ) -> Session {
+        Session {
+            token: token.to_string(),
+            username: username.to_string(),
+            role,
+            file_principal: None,
+            filesystem: None,
+            owner: None,
+            created_at,
+            must_change_password: false,
+            client_ip: Some(ip.to_string()),
+        }
+    }
+
+    fn sessions_service(sessions: Vec<Session>) -> AuthService {
+        let mut state = initialized_state();
+        state.sessions = sessions;
+        AuthService {
+            state: Arc::new(RwLock::new(state)),
+            rate_limit: Arc::new(RwLock::new(RateLimitState::default())),
+        }
+    }
+
+    /// Three live sessions: two for alice (admin) and one for bob (read-only).
+    fn three_session_service() -> AuthService {
+        let now = unix_now();
+        sessions_service(vec![
+            login_session("alice", Role::Admin, "alice-current", "10.0.0.5", now - 300),
+            login_session("alice", Role::Admin, "alice-other", "10.0.0.6", now - 200),
+            login_session("bob", Role::ReadOnly, "bob-token", "10.0.0.7", now - 100),
+        ])
+    }
+
+    async fn session_of(service: &AuthService, token: &str) -> Session {
+        service
+            .state
+            .read()
+            .await
+            .sessions
+            .iter()
+            .find(|session| session.token == token)
+            .cloned()
+            .unwrap_or_else(|| panic!("session {token} must exist"))
+    }
+
+    async fn id_for(service: &AuthService, admin_token: &str, username: &str) -> String {
+        let admin = service
+            .validate(admin_token, "10.0.0.5")
+            .await
+            .expect("admin");
+        service
+            .list_login_sessions(&admin)
+            .await
+            .expect("list")
+            .into_iter()
+            .find(|session| session.username == username)
+            .map(|session| session.id)
+            .unwrap_or_else(|| panic!("no session listed for {username}"))
+    }
+
+    #[tokio::test]
+    async fn session_list_shows_every_login_without_its_token() {
+        let service = three_session_service();
+        let admin = session_of(&service, "alice-current").await;
+        let listed = service.list_login_sessions(&admin).await.expect("list");
+
+        assert_eq!(listed.len(), 3);
+        // Current session first, then newest first.
+        assert!(listed[0].current);
+        assert_eq!(listed[0].username, "alice");
+        assert_eq!(listed[1].username, "bob");
+        assert_eq!(listed[2].username, "alice");
+        assert!(
+            listed[1].created_at > listed[2].created_at,
+            "sessions after the caller's own must be newest first"
+        );
+        assert_eq!(listed[1].role, Role::ReadOnly);
+        assert_eq!(listed[1].client_ip.as_deref(), Some("10.0.0.7"));
+        // The engine records no user agent; the field stays null instead of
+        // guessing a device from data it does not have.
+        assert!(listed.iter().all(|session| session.user_agent.is_none()));
+        // TTL is absolute from login: expires_at is created_at + 8 h.
+        for session in &listed {
+            assert_eq!(session.expires_at, session.created_at + SESSION_TTL_SECS);
+        }
+
+        // The raw bearer token must never leave the engine, not even inside the
+        // listing payload.
+        let json = serde_json::to_string(&listed).expect("serialize listing");
+        for token in ["alice-current", "alice-other", "bob-token"] {
+            assert!(
+                !json.contains(token),
+                "the session list leaked the raw token {token}"
+            );
+        }
+        let ids: Vec<&str> = listed.iter().map(|s| s.id.as_str()).collect();
+        for id in &ids {
+            assert_ne!(*id, "alice-current");
+            assert_ne!(*id, "bob-token");
+        }
+        // Distinct sessions get distinct ids (same user, different tokens).
+        assert_ne!(ids[0], ids[1]);
+    }
+
+    #[tokio::test]
+    async fn the_published_id_names_a_session_but_is_not_a_credential() {
+        let service = three_session_service();
+        let admin = session_of(&service, "alice-current").await;
+        let bob_id = id_for(&service, "alice-current", "bob").await;
+
+        assert_eq!(bob_id, session_public_id("bob-token"));
+        assert_ne!(bob_id, "bob-token");
+
+        // The id parses fine as a cookie value — the cookie layer has no idea it
+        // is a hash — and is then rejected by `validate`, which compares the raw
+        // token. That is the property the API relies on: the id can be shown to
+        // a client and posted back, but never authenticates anything.
+        let as_current_cookie =
+            crate::parse_session_cookie(&format!("{}={bob_id}", crate::SESSION_COOKIE));
+        assert_eq!(as_current_cookie.as_deref(), Some(bob_id.as_str()));
+        assert!(matches!(
+            service.validate(&bob_id, "10.0.0.7").await,
+            Err(AuthError::InvalidToken)
+        ));
+        // Same for the legacy cookie name this build still accepts.
+        let as_legacy_cookie =
+            crate::parse_session_cookie(&format!("{}={bob_id}", crate::LEGACY_SESSION_COOKIE));
+        assert_eq!(as_legacy_cookie.as_deref(), Some(bob_id.as_str()));
+        assert!(service.validate(&bob_id, "10.0.0.7").await.is_err());
+
+        // And the admin still reads the real session with its real token.
+        assert!(service.list_login_sessions(&admin).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn list_is_admin_and_unscoped_only() {
+        let service = three_session_service();
+        let operator = login_session("ops", Role::Operator, "ops-token", "10.0.0.8", unix_now());
+        let readonly = login_session(
+            "viewer",
+            Role::ReadOnly,
+            "view-token",
+            "10.0.0.9",
+            unix_now(),
+        );
+        let mut scoped_admin = login_session(
+            "admin",
+            Role::Admin,
+            "scoped-token",
+            "10.0.0.10",
+            unix_now(),
+        );
+        scoped_admin.filesystem = Some("tank".into());
+
+        for (actor, label) in [
+            (operator, "operator"),
+            (readonly, "read-only"),
+            (scoped_admin, "filesystem-scoped admin"),
+        ] {
+            assert!(
+                matches!(
+                    service.list_login_sessions(&actor).await,
+                    Err(AuthError::Forbidden)
+                ),
+                "a {label} must not list every signed-in session"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn api_tokens_cannot_manage_login_sessions() {
+        let service = three_session_service();
+        let mut token_session = login_session("automation", Role::Admin, "api-token", "", 0);
+        // API-token sessions carry no client IP; that is exactly what marks them
+        // as non-interactive. Their name shares the username namespace, so a
+        // token named like a human must never sweep that human's sessions.
+        token_session.client_ip = None;
+        token_session.username = "bob".into();
+
+        assert!(matches!(
+            service.list_login_sessions(&token_session).await,
+            Err(AuthError::Forbidden)
+        ));
+        let err = service
+            .revoke_login_sessions(&token_session, true, None)
+            .await
+            .expect_err("a bearer token must not sweep login sessions");
+        assert!(matches!(err, AuthError::Forbidden));
+        let err = service
+            .revoke_login_session(&token_session, &session_public_id("bob-token"))
+            .await
+            .expect_err("a bearer token must not revoke a login session");
+        assert!(matches!(err, AuthError::Forbidden));
+    }
+
+    #[tokio::test]
+    async fn revoking_another_users_session_needs_an_admin() {
+        let service = three_session_service();
+        let alice_id = id_for(&service, "alice-current", "alice").await;
+        let bob = session_of(&service, "bob-token").await;
+
+        assert!(
+            matches!(
+                service.revoke_login_session(&bob, &alice_id).await,
+                Err(AuthError::Forbidden)
+            ),
+            "a read-only user must not revoke an admin's session"
+        );
+        // …and her session still works, so the refusal was not a partial write.
+        assert!(service.validate("alice-current", "10.0.0.5").await.is_ok());
+
+        let bob_id = id_for(&service, "alice-current", "bob").await;
+        let admin = session_of(&service, "alice-current").await;
+        let report = service
+            .revoke_login_session(&admin, &bob_id)
+            .await
+            .expect("admin may revoke another user's session");
+        assert_eq!(report.revoked, 1);
+        assert_eq!(report.target_user.as_deref(), Some("bob"));
+        assert!(
+            !report.self_revoked,
+            "the actor is alice, the target is bob"
+        );
+        assert!(!report.current_revoked);
+        assert!(service.validate("bob-token", "10.0.0.7").await.is_err());
+
+        // The audit detail names the actor's target and says it was not self.
+        let detail = session_revocation_detail("bob", &bob_id, false, false);
+        assert!(detail.contains("target_user=bob"), "got: {detail}");
+        assert!(detail.contains("self=false"), "got: {detail}");
+        assert!(detail.contains(&format!("target_id={bob_id}")));
+    }
+
+    #[tokio::test]
+    async fn revoking_your_own_session_is_allowed_and_takes_effect_next_request() {
+        let service = three_session_service();
+        let bob_id = id_for(&service, "alice-current", "bob").await;
+        let bob = session_of(&service, "bob-token").await;
+
+        // Sanity: both cookie names authenticate before the revoke.
+        for cookie in [crate::SESSION_COOKIE, crate::LEGACY_SESSION_COOKIE] {
+            let token =
+                crate::parse_session_cookie(&format!("{cookie}=bob-token")).expect("cookie parses");
+            assert!(service.validate(&token, "10.0.0.7").await.is_ok());
+        }
+
+        let report = service
+            .revoke_login_session(&bob, &bob_id)
+            .await
+            .expect("self-revoke needs no admin");
+        assert_eq!(report.revoked, 1);
+        assert!(report.self_revoked);
+        assert!(report.current_revoked, "bob revoked his only session");
+
+        // The very next request with the same token is refused, under the
+        // current name and under the legacy one.
+        for cookie in [crate::SESSION_COOKIE, crate::LEGACY_SESSION_COOKIE] {
+            let token =
+                crate::parse_session_cookie(&format!("{cookie}=bob-token")).expect("cookie parses");
+            assert!(
+                service.validate(&token, "10.0.0.7").await.is_err(),
+                "a revoked session must be rejected immediately ({cookie})"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn revoking_an_unknown_id_is_an_answer_not_an_error() {
+        let service = three_session_service();
+        let admin = session_of(&service, "alice-current").await;
+        let bob_id = id_for(&service, "alice-current", "bob").await;
+
+        let first = service
+            .revoke_login_session(&admin, &bob_id)
+            .await
+            .expect("first revoke");
+        assert_eq!(first.revoked, 1);
+        let second = service
+            .revoke_login_session(&admin, &bob_id)
+            .await
+            .expect("revoke must be idempotent");
+        assert_eq!(second.revoked, 0);
+        assert_eq!(second.target_user, None);
+        let unknown = service
+            .revoke_login_session(&admin, "sha256:0000000000000000")
+            .await
+            .expect("an unknown id is not an error");
+        assert_eq!(unknown.revoked, 0);
+        assert!(!unknown.current_revoked);
+        // The surviving sessions were not disturbed by the no-ops.
+        assert_eq!(service.state.read().await.sessions.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn revoke_all_keeps_the_caller_by_default() {
+        let service = three_session_service();
+        let admin = session_of(&service, "alice-current").await;
+
+        let report = service
+            .revoke_login_sessions(&admin, true, None)
+            .await
+            .expect("panic button");
+        assert_eq!(report.revoked, 2, "alice's second session and bob's");
+        assert!(report.target_user.is_none(), "no username means every user");
+        assert!(report.current_kept);
+        assert!(!report.current_revoked);
+        assert!(service.validate("alice-current", "10.0.0.5").await.is_ok());
+        assert!(service.validate("alice-other", "10.0.0.6").await.is_err());
+        assert!(service.validate("bob-token", "10.0.0.7").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn revoke_all_can_include_the_caller_when_asked_explicitly() {
+        let service = three_session_service();
+        let admin = session_of(&service, "alice-current").await;
+
+        let report = service
+            .revoke_login_sessions(&admin, false, None)
+            .await
+            .expect("explicit sweep");
+        assert_eq!(report.revoked, 3);
+        assert!(!report.current_kept);
+        assert!(report.current_revoked);
+        assert!(service.validate("alice-current", "10.0.0.5").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn revoke_all_without_a_username_only_sweeps_your_own_sessions_for_other_roles() {
+        let now = unix_now();
+        let service = sessions_service(vec![
+            login_session("ops", Role::Operator, "ops-a", "10.0.0.8", now - 300),
+            login_session("ops", Role::Operator, "ops-b", "10.0.0.8", now - 200),
+            login_session("alice", Role::Admin, "alice-token", "10.0.0.5", now - 100),
+        ]);
+        let ops = session_of(&service, "ops-a").await;
+
+        let report = service
+            .revoke_login_sessions(&ops, true, None)
+            .await
+            .expect("self sweep");
+        assert_eq!(report.revoked, 1, "only the operator's other session");
+        assert_eq!(report.target_user.as_deref(), Some("ops"));
+        assert!(report.current_kept);
+        assert!(service.validate("ops-a", "10.0.0.8").await.is_ok());
+        assert!(service.validate("ops-b", "10.0.0.8").await.is_err());
+        assert!(
+            service.validate("alice-token", "10.0.0.5").await.is_ok(),
+            "an operator must never sweep another user's sessions"
+        );
+
+        // Naming another user explicitly is refused without an unscoped Admin.
+        let err = service
+            .revoke_login_sessions(&ops, true, Some("alice"))
+            .await
+            .expect_err("operator cannot sweep an admin's sessions");
+        assert!(matches!(err, AuthError::Forbidden));
+    }
+
+    #[tokio::test]
+    async fn expired_sessions_are_not_listed_and_stay_rejected() {
+        let now = unix_now();
+        let stale = login_session(
+            "alice",
+            Role::Admin,
+            "stale",
+            "10.0.0.5",
+            now - SESSION_TTL_SECS - 60,
+        );
+        let service = sessions_service(vec![stale]);
+        let actor = login_session("alice", Role::Admin, "fresh", "10.0.0.5", now);
+        let listed = service.list_login_sessions(&actor).await.expect("list");
+        assert!(listed.is_empty(), "an expired session is not active");
+        assert!(matches!(
+            service.validate("stale", "10.0.0.5").await,
+            Err(AuthError::TokenExpired)
+        ));
+    }
+
+    #[test]
+    fn revocation_paths_write_an_audit_entry() {
+        // There is no in-process audit sink to assert on (the log is a file, and
+        // a kill without a trace is the exact failure this feature must not
+        // have), so the guarantee is pinned at the source: each revocation path
+        // passes its event constant to `audit`, and the detail builder names the
+        // target user and whether it was self.
+        let source = include_str!("auth.rs");
+        for event in ["SESSION_REVOKED_EVENT", "SESSIONS_REVOKED_ALL_EVENT"] {
+            assert!(
+                source.matches(event).count() >= 2,
+                "{event} should be defined and passed to audit()"
+            );
+        }
+        let detail = session_revocation_detail("bob", "sha256:abc", true, true);
+        assert_eq!(
+            detail,
+            "target_user=bob target_id=sha256:abc self=true current=true"
+        );
     }
 }

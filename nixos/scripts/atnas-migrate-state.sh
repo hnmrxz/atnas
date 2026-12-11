@@ -82,11 +82,6 @@ classify_path() {
   fi
 }
 
-# Recreate the old path as a symlink to the new one.
-link_old() {
-  ln -s "$NEW" "$OLD"
-  log "linked $OLD -> $NEW (old path stays valid for the engine binary and scripts)"
-}
 
 # Create the state layout that used to live in systemd.tmpfiles.rules.
 # Idempotent; runs every boot so permissions cannot drift. Ownership is only
@@ -117,29 +112,29 @@ ensure_layout() {
   local caddy_group=root
   if getent group caddy >/dev/null 2>&1; then caddy_group=caddy; fi
 
-  mkd 0751 root "$NEW"
+  mkd 0751 root "$OLD"
   for d in reports subvolumes vms nut; do
-    mkd 0750 root "$NEW/$d"
+    mkd 0750 root "$OLD/$d"
   done
   for d in shares shares/nfs shares/smb shares/iscsi shares/nvmeof; do
-    mkd 0750 root "$NEW/$d"
+    mkd 0750 root "$OLD/$d"
   done
-  mkd 0750 "$caddy_group" "$NEW/caddy"
-  touchf 0640 "$caddy_group" "$NEW/caddy/acme.env"
+  mkd 0750 "$caddy_group" "$OLD/caddy"
+  touchf 0640 "$caddy_group" "$OLD/caddy/acme.env"
   if [ -n "$sshd_default" ] && [ -f "$sshd_default" ]; then
-    touchf 0644 root "$NEW/sshd_override.conf"
-    if [ ! -s "$NEW/sshd_override.conf" ]; then
-      cp -- "$sshd_default" "$NEW/sshd_override.conf"
-      chmod 0644 -- "$NEW/sshd_override.conf"
+    touchf 0644 root "$OLD/sshd_override.conf"
+    if [ ! -s "$OLD/sshd_override.conf" ]; then
+      cp -- "$sshd_default" "$OLD/sshd_override.conf"
+      chmod 0644 -- "$OLD/sshd_override.conf"
     fi
   fi
 }
 
 write_marker() {
-  local marker="$NEW/.migrated-from-nasty"
+  local marker="$OLD/.migrated-from-nasty"
   [ -e "$marker" ] && return 0
   printf 'migrated %s\nold=%s\nnew=%s\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$OLD" "$NEW" >"$marker"
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$OLD" "$OLD" >"$marker"
   chmod 0644 -- "$marker" 2>/dev/null || true
 }
 
@@ -148,18 +143,18 @@ conflict_exit() {
   cat >&2 <<EOF
 atnas-migrate-state: CONFLICT — refusing to migrate.
   old path: $OLD  ($old_kind)
-  new path: $NEW  ($new_kind)
+  new path: $OLD  ($new_kind)  [state path is not renamed - see below]
 Both paths exist with content. Picking one silently could log every user out
 (auth.json), lose audit history (audit.log) or resurrect a stale update
 transaction. Resolve it by hand, then re-run:
   systemctl start atnas-migrate-state   # then: systemctl start atnas-engine
 
 How to resolve:
-  * $NEW is empty (0 files) and $OLD holds the real state:
-      rmdir $NEW 2>/dev/null || rm -rf $NEW   # only if you verified it is empty
-  * $OLD is empty (0 files) and $NEW holds the real state:
+  * $OLD is empty (0 files) and $OLD holds the real state:
+      rmdir $OLD 2>/dev/null || rm -rf $OLD   # only if you verified it is empty
+  * $OLD is empty (0 files) and $OLD holds the real state:
       rmdir $OLD
-  * both hold data: copy the missing files from $OLD into $NEW yourself,
+  * both hold data: copy the missing files from $OLD into $OLD yourself,
     then remove $OLD. Do not delete audit.log or auth.json.
 See atnas/scripts/upgrade-drill.md ("both present") for the full procedure.
 EOF
@@ -172,40 +167,55 @@ main() {
   local old_kind new_kind action
   old_kind=$(classify_path "$OLD" "$NEW")
   new_kind=$(classify_path "$NEW" "$NEW")
+
+  # ── SELF-HEAL the rolled-back layout ────────────────────────────────────
+  #
+  # An earlier build of this migration renamed the state path to NEW and left OLD
+  # as a symlink. That layout BREAKS ROLLBACKS: the previous generation declares
+  # `StateDirectory=nasty`, and systemd refuses a symlink there (status 238), so
+  # the engine cannot start - and because the engine is what opens the SSH port,
+  # every TCP port is dropped and the box is unreachable. That happened on a real
+  # appliance (see atnas/REBRAND.md drill log).
+  #
+  # So: if OLD is a symlink pointing at a real NEW, put the data back where both
+  # the old and the new generation expect it. The data never moved, only the name.
+  if [ "$old_kind" = "symlink-new" ] && [ "$new_kind" = "dir" ]; then
+    log "rolling BACK the state-path rename: $OLD is a symlink to the real $NEW"
+    rm -f -- "$OLD"
+    mv -T -- "$NEW" "$OLD"
+    log "restored: $OLD is a real directory again (systemd StateDirectory= requires one)"
+    old_kind=$(classify_path "$OLD" "$NEW")
+    new_kind=$(classify_path "$NEW" "$NEW")
+  fi
+
   action=$(decide_state_migration "$old_kind" "$new_kind")
   log "old=$OLD ($old_kind) new=$NEW ($new_kind) -> $action"
 
   case "$action" in
     noop)
-      # Fresh install (or state never existed): create the canonical tree and
-      # the compatibility link so every /var/lib/nasty reference resolves.
-      install -d -m 0751 -- "$NEW"
-      link_old
+      # Fresh install (or state never existed): create the state tree at the ONE
+      # path both generations use. No compatibility link - see the self-heal note.
+      install -d -m 0751 -- "$OLD"
       write_marker
       ;;
     adopt)
-      # NEW already exists, OLD is gone: no data to move, just restore the link.
-      link_old
+      # NEW holds the state and OLD is gone: bring the data BACK to the one
+      # canonical path. Leaving it at NEW would make the engine (whose literals are
+      # /var/lib/nasty/...) read an empty directory - the data would look lost.
+      [ -d "$NEW" ] || die "internal: adopt decided but $NEW is not a directory"
+      mv -T -- "$NEW" "$OLD"
+      log "adopted $NEW back to $OLD (the single state path; no symlink - StateDirectory= rejects one)"
+      write_marker
       ;;
     already)
       log "already migrated; nothing to do"
       ;;
     migrate)
+      # Old-only: the normal upgrade. The state is ALREADY at the canonical path,
+      # so there is nothing to move - recreate the layout (a new generation may
+      # add subdirectories) and record the marker.
       [ -d "$OLD" ] || die "internal: migrate decided but $OLD is not a directory"
-      if mountpoint -q -- "$OLD" 2>/dev/null; then
-        die "$OLD is a mount point; move it off /var/lib/nasty by hand (see upgrade-drill.md)"
-      fi
-      local old_dev new_dev
-      old_dev=$(stat -c %d -- "$OLD")
-      new_dev=$(stat -c %d -- "$(dirname -- "$NEW")")
-      if [ "$old_dev" != "$new_dev" ]; then
-        log "WARNING: $OLD and $NEW are on different filesystems; mv will copy."
-        log "         An interrupted copy leaves both paths populated, which the"
-        log "         next run refuses (safe), but the copy can take a while."
-      fi
-      # Same-filesystem mv is a rename: the state never exists in two places.
-      mv -T -- "$OLD" "$NEW"
-      link_old
+      log "state already at $OLD; nothing to move"
       write_marker
       ;;
     conflict)
@@ -217,7 +227,7 @@ main() {
   esac
 
   ensure_layout "$sshd_default"
-  log "state ready at $NEW"
+  log "state ready at $OLD"
 }
 
 # Allow the test to source the pure functions without running main().

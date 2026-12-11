@@ -182,6 +182,7 @@ pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "system.firewall.custom.add",
     "system.logs",
     "system.maintenance.enter",
+    "system.sessions.list",
     "system.ssh.add_key",
     "system.ssh.remove_key",
     "system.ssh.set_password_auth",
@@ -234,7 +235,7 @@ pub(crate) const CONDITIONALLY_ROOT_EQUIVALENT_METHODS: &[&str] = &[
 /// | helper | file | methods |
 /// |---|---|---|
 /// | `alert_requires_unscoped` | `router/alerts.rs` | alert.acknowledge, alert.rules.{list,create,update,delete}, system.alerts |
-/// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.jobs.{list,get}, backup.profile.{list,get}, backup.schedule.list, backup.snapshots, backup.status, backup.verify.status |
+/// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.browse, backup.jobs.{list,get}, backup.profile.{list,get}, backup.restore.status, backup.schedule.list, backup.snapshots, backup.status, backup.verify.status |
 /// | `scoped_inventory_access_error` | `router/fs.rs` (also guards system.status) | device.list, device.external.list, system.status |
 ///
 /// A scoped session calling any of these is refused with "requires unscoped
@@ -251,10 +252,12 @@ pub(crate) const UNSCOPED_SESSION_REQUIRED_METHODS: &[&str] = &[
     "alert.rules.delete",
     "alert.rules.list",
     "alert.rules.update",
+    "backup.browse",
     "backup.jobs.get",
     "backup.jobs.list",
     "backup.profile.get",
     "backup.profile.list",
+    "backup.restore.status",
     "backup.schedule.list",
     "backup.snapshots",
     "backup.status",

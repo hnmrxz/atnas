@@ -8,6 +8,11 @@ pub(crate) mod apps;
 mod audit;
 mod auth;
 mod backup;
+// `backup.browse` / `backup.restore` (both shapes) / `backup.restore.status`:
+// the snapshot-browsing and selective-restore arms live beside the backup
+// router, and `registry::methods` derives its schemas from these structs, so the
+// module is crate-visible.
+pub(crate) mod backup_restore;
 // `backup.verify` / `backup.verify.status`: the restore-drill arms live beside
 // the backup router, and `registry::methods` derives its schema from
 // `VerifyStatus`, so the module is crate-visible.
@@ -28,6 +33,10 @@ pub(crate) mod search;
 // struct the arm serializes.
 pub(crate) mod sensors;
 mod service;
+// Active login sessions (`system.sessions.*`): list the signed-in browsers and
+// revoke one or all of them. `pub(crate)` so `registry::methods` can derive its
+// params/result schemas from the same structs the arms deserialize.
+pub(crate) mod sessions;
 pub(crate) mod share;
 // Users × shares access matrix (`share.access.*`). `pub(crate)` so
 // `registry::methods` derives the params/result schemas from the same structs
@@ -91,6 +100,15 @@ fn is_universally_allowed(method: &str) -> bool {
             // would deny ReadOnly users persistence for their *own* dashboard
             // with no security benefit — the same reasoning as change_password.
             | "dashboard.layout.set"
+            // Session hygiene is self-service. `system.sessions.revoke` on your
+            // own session is the same act as `auth.logout` (which every role may
+            // call), and `revoke_all` without a username can only sweep your own
+            // sessions for a non-Admin. `AuthService` refuses another user's
+            // session unless the caller is an unscoped Admin, so widening the
+            // central gate here does not widen what a ReadOnly or Operator can
+            // actually revoke.
+            | "system.sessions.revoke"
+            | "system.sessions.revoke_all"
         )
 }
 
@@ -362,6 +380,11 @@ fn is_read_only(method: &str) -> bool {
             // Global audit records contain other users' identities, client
             // addresses, denied operations, and mutation details.
             | "audit.list"
+            // The live-session listing names every signed-in user and their
+            // source address — the same class of payload as `audit.list`. Its
+            // `.list` suffix must not hand it to a ReadOnly session; the arm
+            // additionally narrows it to an unscoped Admin.
+            | "system.sessions.list"
     ) {
         return false;
     }
@@ -463,6 +486,12 @@ fn is_read_only(method: &str) -> bool {
                 | "backup.snapshots"
                 | "backup.jobs.list"
                 | "backup.jobs.get"
+                // Browsing a backup snapshot's tree is a read (file names, sizes and
+                // structure) — the same class as `backup.snapshots` and
+                // `snapshot_files.list`. `backup.browse` does not end in a read
+                // suffix, so it must be listed here or the registry's `Any` role and
+                // the central gate would disagree.
+                | "backup.browse"
                 // Run *history* for the task scheduler is a read, even though its
                 // `.runs` suffix does not match the `.list`/`.get`/`.status`
                 // heuristics. The mutation methods in the same domain
@@ -914,6 +943,10 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
             // is system. Try alerts first and fall back.
             if req.method == "system.alerts" {
                 alerts::try_route(req, state, session).await
+            } else if req.method.starts_with("system.sessions.") {
+                // Active login sessions. Their own module because the store is
+                // `AuthService`'s session vector, not `nasty_system` state.
+                sessions::try_route(req, state, session).await
             } else {
                 system::try_route(req, state, session).await
             }

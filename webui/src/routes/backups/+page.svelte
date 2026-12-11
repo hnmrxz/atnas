@@ -8,6 +8,30 @@
 	import { formatBytes, formatDateTime } from '$lib/format';
 	import type { BackupProfile, BackupSnapshot, BackupStatus, BackupJob, BackupScheduleEntry, SecretsStatus, Subvolume, Filesystem, SecureBootReadinessReport, BackupVerification, BackupVerificationRecord, BackupVerifyStatus } from '$lib/types';
 	import { verificationBadge, latestVerification, verificationDetailRows, verificationOutcomeLabelKey, isFailureOutcome } from '$lib/backupVerify';
+	import {
+		RESTORE_POLL_MS,
+		browseLabel,
+		browseRowDetail,
+		browseRows,
+		browseTrail,
+		browseUp,
+		destinationProblem,
+		filesLink,
+		isRestoreActive,
+		isSelected,
+		restoreItemBadgeVariant,
+		restoreItemLabelKey,
+		restorePercent,
+		restoreStateLabelKey,
+		restoreTargets,
+		selectionCollides,
+		selectionCount,
+		toggleSelection,
+		type BackupBrowseRow,
+		type BackupListing,
+		type BackupRestoreReport,
+		type BackupRestoreStatus
+	} from '$lib/backup-restore';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
@@ -17,7 +41,7 @@
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import { CORE_RECOVERY_SOURCES, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import { FolderOpen } from '@lucide/svelte';
+	import { FolderOpen, RotateCcw } from '@lucide/svelte';
 
 	const client = getClient();
 	let profiles: BackupProfile[] = $state([]);
@@ -457,6 +481,168 @@
 		restoreProfileId = null;
 	}
 
+	// ── Browse a snapshot and restore selected files ──
+	//
+	// The dialog is keyed on a profile + snapshot id (not on the snapshots-modal
+	// state), so a run on the profile row and a row in the snapshots modal open the
+	// same view. Every placement rule the dialog shows is mirrored from the engine
+	// (`$lib/backup-restore.ts`); the engine remains the authority.
+	let browseProfileId: string | null = $state(null);
+	let browseSnapshotId: string | null = $state(null);
+	let browseListing = $state<BackupListing | null>(null);
+	let browseLoading = $state(false);
+	let browseError: string | null = $state(null);
+	let browseSelected: string[] = $state([]);
+	let browseDestination = $state('');
+	let browseOverwrite = $state(false);
+	let browsePickerOpen = $state(false);
+	let restoreJob = $state<BackupJob | null>(null);
+	let restoreReport = $state<BackupRestoreReport | null>(null);
+	let restoreError: string | null = $state(null);
+	let restorePoll: ReturnType<typeof setTimeout> | null = null;
+	/** Monotonic request id so a slow browse hop never overwrites a newer one. */
+	let browseRequest = 0;
+
+	const browseRowsView = $derived(
+		browseListing ? browseRows(browseListing.entries, browseListing.path) : []
+	);
+	const browseTrailView = $derived(browseListing ? browseTrail(browseListing) : []);
+	const browseLabelView = $derived(browseListing ? browseLabel(browseListing) : '');
+	const browseTargetsView = $derived(restoreTargets(browseDestination, browseSelected));
+	const browseDestinationProblemKey = $derived(
+		destinationProblem(browseDestination, filesystems)
+	);
+	const browseDestinationProblemView = $derived(
+		browseDestinationProblemKey ? i18n.t(browseDestinationProblemKey) : null
+	);
+	const browseCollision = $derived(selectionCollides(browseSelected));
+	const restoreBusy = $derived(restoreJob !== null && isRestoreActive(restoreJob));
+	const browseCanRestore = $derived(
+		canOperateBackups &&
+			browseSelected.length > 0 &&
+			browseDestinationProblemKey === null &&
+			!browseCollision &&
+			!restoreBusy
+	);
+
+	function stopRestorePoll() {
+		if (restorePoll) {
+			clearTimeout(restorePoll);
+			restorePoll = null;
+		}
+	}
+
+	function openBrowse(profileId: string, snapshotId: string) {
+		browseProfileId = profileId;
+		browseSnapshotId = snapshotId;
+		browseListing = null;
+		browseError = null;
+		browseSelected = [];
+		browseDestination = '';
+		browseOverwrite = false;
+		restoreJob = null;
+		restoreReport = null;
+		restoreError = null;
+		stopRestorePoll();
+		void browsePath('');
+	}
+
+	function closeBrowse() {
+		browseRequest++;
+		browseProfileId = null;
+		browseSnapshotId = null;
+		browseListing = null;
+		browseError = null;
+		browseSelected = [];
+		stopRestorePoll();
+	}
+
+	/** One level of the snapshot tree; `path` is relative to its root. */
+	async function browsePath(path: string) {
+		if (!browseProfileId || !browseSnapshotId) return;
+		const request = ++browseRequest;
+		browseLoading = true;
+		try {
+			const result = await client.call<BackupListing>('backup.browse', {
+				profile_id: browseProfileId,
+				snapshot: browseSnapshotId,
+				path
+			});
+			if (request !== browseRequest) return;
+			browseListing = result;
+			browseError = null;
+		} catch (error) {
+			if (request !== browseRequest) return;
+			// Keep the previous listing rather than blanking the dialog on one bad hop.
+			browseError = error instanceof Error ? error.message : String(error);
+		} finally {
+			if (request === browseRequest) browseLoading = false;
+		}
+	}
+
+	function activateBrowseRow(row: BackupBrowseRow) {
+		if (row.is_dir) {
+			void browsePath(row.path);
+			return;
+		}
+		browseSelected = toggleSelection(browseSelected, row.path);
+	}
+
+	function toggleBrowseSelection(path: string) {
+		browseSelected = toggleSelection(browseSelected, path);
+	}
+
+	/** Poll `backup.restore.status` while the job is moving; stops on its own. */
+	function scheduleRestorePoll() {
+		stopRestorePoll();
+		if (!restoreJob || !isRestoreActive(restoreJob)) return;
+		restorePoll = setTimeout(async () => {
+			const job = restoreJob;
+			if (!job) return;
+			try {
+				const status = await client.call<BackupRestoreStatus>('backup.restore.status', {
+					job_id: job.id
+				});
+				// A newer restore may have been started while this poll was in flight.
+				if (restoreJob?.id !== job.id) return;
+				restoreJob = status.job;
+				if (status.report) restoreReport = status.report;
+				if (status.job.state === 'failed') {
+					restoreError = status.job.error ?? i18n.t('backups.restoreFailed');
+				}
+			} catch {
+				// The job entry was GC'd or the engine disconnected; stop polling
+				// rather than hammering a dead endpoint.
+				return;
+			}
+			scheduleRestorePoll();
+		}, RESTORE_POLL_MS);
+	}
+
+	async function startSelectiveRestore() {
+		if (!browseProfileId || !browseSnapshotId || !browseCanRestore) return;
+		const profileId = browseProfileId;
+		const snapshotId = browseSnapshotId;
+		const paths = [...browseSelected];
+		const destination = browseDestination.trim().replace(/\/+$/, '');
+		const overwrite = browseOverwrite;
+		restoreReport = null;
+		restoreError = null;
+		const job = await withToast(
+			() => client.call<BackupJob>('backup.restore', {
+				profile_id: profileId,
+				snapshot: snapshotId,
+				paths,
+				destination,
+				overwrite
+			}),
+			i18n.t('backups.restoreStarted')
+		);
+		if (!job) return;
+		restoreJob = job;
+		scheduleRestorePoll();
+	}
+
 	// Page-scoped handle for the post-runBackup status poll so onDestroy can
 	// cancel it on SPA navigation — otherwise the 3-second interval keeps
 	// running until the backup finishes server-side, which can be minutes.
@@ -661,6 +847,7 @@
 		runLogRequest++;
 		stopRunBackupPoll();
 		stopAllJobPolls();
+		stopRestorePoll();
 		if (backupStatePoll) clearInterval(backupStatePoll);
 		if (runLogPoll) clearTimeout(runLogPoll);
 	});
@@ -1318,6 +1505,18 @@
 										{i18n.t(activeJobs[profile.id]?.kind === 'run_backup' ? 'backups.running' : 'backups.runNow')}
 									</Button>
 									<Button size="xs" variant="secondary" onclick={() => loadSnapshots(profile.id)}>{i18n.t('backups.snapshots')}</Button>
+									{#if profile.last_run?.snapshot_id}
+										<Button
+											size="xs"
+											variant="secondary"
+											onclick={() => {
+												const snapshotId = profile.last_run?.snapshot_id;
+												if (snapshotId) openBrowse(profile.id, snapshotId);
+											}}
+										>
+											{i18n.t('backups.browse')}
+										</Button>
+									{/if}
 									<Button size="xs" variant="secondary" onclick={() => checkRepo(profile.id)} disabled={activeJobs[profile.id] !== undefined}>
 										{i18n.t(activeJobs[profile.id]?.kind === 'check_repo' ? 'backups.jobChecking' : 'backups.check')}
 									</Button>
@@ -1537,6 +1736,13 @@
 									>
 										{i18n.t('backups.restore')}
 									</Button>
+									<Button
+										size="xs"
+										variant="outline"
+										onclick={() => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snap.id); }}
+									>
+										{i18n.t('backups.browse')}
+									</Button>
 								</td>
 							</tr>
 						{/each}
@@ -1684,6 +1890,264 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Browse-a-snapshot dialog: the tree, a multi-select, and a bounded restore -->
+<Dialog.Root open={browseProfileId !== null} onOpenChange={(open) => { if (!open) closeBrowse(); }}>
+	<Dialog.Content class="flex max-h-[88vh] w-[94vw] max-w-4xl flex-col gap-0 bg-card p-0">
+		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
+			<Dialog.Title class="text-sm">{i18n.t('backups.browseSnapshotTitle')}</Dialog.Title>
+			<Dialog.Description class="text-xs">
+				{#if browseListing}
+					{i18n.t('backups.browseSnapshotDescription', { snapshot: browseLabelView })}
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+			<div class="flex flex-wrap items-center gap-1 font-mono text-xs">
+				{#each browseTrailView as crumb, index (crumb.path)}
+					{#if index > 0}<span class="text-muted-foreground/60">/</span>{/if}
+					<Button
+						size="xs"
+						variant="ghost"
+						disabled={crumb.path === (browseListing?.path ?? '') || browseLoading}
+						onclick={() => void browsePath(crumb.path)}
+					>
+						{crumb.name}
+					</Button>
+				{/each}
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<Button
+					size="xs"
+					variant="outline"
+					disabled={!browseListing?.path || browseLoading}
+					onclick={() => { if (browseListing) void browsePath(browseUp(browseListing)); }}
+				>
+					<FolderOpen size={12} class="mr-1" /> {i18n.t('backups.browseUp')}
+				</Button>
+				{#if browseLoading}
+					<span class="text-xs text-muted-foreground">{i18n.t('backups.browseLoading')}</span>
+				{/if}
+				{#if browseListing?.truncated}
+					<span class="text-xs text-muted-foreground">{i18n.t('backups.browseTruncated')}</span>
+				{/if}
+			</div>
+
+			{#if browseError}
+				<p class="break-words text-sm text-destructive" role="alert">
+					{i18n.t('backups.browseError', { error: browseError })}
+				</p>
+			{/if}
+
+			<div class="max-h-72 overflow-y-auto rounded-md border border-border">
+				{#if browseRowsView.length === 0}
+					<p class="p-3 text-sm text-muted-foreground">{i18n.t('backups.browseEmpty')}</p>
+				{:else}
+					<ul>
+						{#each browseRowsView as row (row.path)}
+							<li class="flex items-center gap-2 border-b border-border/40 px-2 py-1 last:border-0">
+								<Button
+									size="xs"
+									variant={isSelected(browseSelected, row.path) ? 'default' : 'outline'}
+									class="shrink-0"
+									aria-pressed={isSelected(browseSelected, row.path)}
+									onclick={() => toggleBrowseSelection(row.path)}
+								>
+									{isSelected(browseSelected, row.path)
+										? i18n.t('backups.selectionSelected')
+										: i18n.t('backups.selectionSelect')}
+								</Button>
+								<Button
+									variant="ghost"
+									class="min-w-0 flex-1 justify-start"
+									aria-label={row.is_dir
+										? i18n.t('backups.browseOpenFolder', { name: row.name })
+										: i18n.t('backups.selectionSelect')}
+									onclick={() => activateBrowseRow(row)}
+								>
+									{#if row.is_dir}
+										<FolderOpen size={14} class="mr-2 shrink-0" aria-hidden="true" />
+									{/if}
+									<span class="truncate font-mono text-xs">{row.name}</span>
+									<span class="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">
+										{browseRowDetail(row, formatBytes, (seconds) =>
+											formatDateTime(new Date(seconds * 1000))
+										)}
+									</span>
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="text-xs text-muted-foreground">
+					{i18n.t('backups.selectionCount', { count: selectionCount(browseSelected) })}
+				</span>
+				{#if browseSelected.length > 0}
+					<Button size="xs" variant="outline" onclick={() => (browseSelected = [])}>
+						{i18n.t('backups.clearSelection')}
+					</Button>
+				{/if}
+			</div>
+			{#if browseSelected.length > 0}
+				<ul class="flex flex-wrap gap-1">
+					{#each browseSelected as path (path)}
+						<li>
+							<Button
+								size="xs"
+								variant="secondary"
+								class="font-mono"
+								title={i18n.t('backups.selectionRemove')}
+								onclick={() => toggleBrowseSelection(path)}
+							>
+								{path}
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="space-y-3 rounded-md border border-border p-3">
+				<div>
+					<Label for="browse-restore-destination">{i18n.t('backups.restoreDestinationLabel')}</Label>
+					<div class="mt-1 flex flex-col gap-2 sm:flex-row">
+						<Input
+							id="browse-restore-destination"
+							bind:value={browseDestination}
+							placeholder="/fs/tank/restored"
+							class="font-mono"
+							disabled={restoreBusy}
+							autocomplete="off"
+							spellcheck="false"
+						/>
+						<Button variant="outline" disabled={restoreBusy} onclick={() => (browsePickerOpen = true)}>
+							<FolderOpen size={14} class="mr-1" /> {i18n.t('backups.chooseDestination')}
+						</Button>
+					</div>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restoreDestinationHint')}</p>
+					{#if browseDestinationProblemView}
+						<p class="mt-1 text-xs text-destructive" role="alert">{browseDestinationProblemView}</p>
+					{/if}
+					{#if browseCollision}
+						<p class="mt-1 text-xs text-destructive" role="alert">
+							{i18n.t('backups.restoreSelectionCollision')}
+						</p>
+					{/if}
+				</div>
+
+				<div>
+					<span class="text-sm font-medium">{i18n.t('backups.restoreOverwriteLegend')}</span>
+					<div class="mt-1 flex flex-wrap gap-2">
+						<Button
+							size="sm"
+							variant={browseOverwrite ? 'outline' : 'default'}
+							disabled={restoreBusy}
+							onclick={() => (browseOverwrite = false)}
+						>
+							{i18n.t('backups.overwriteKeep')}
+						</Button>
+						<Button
+							size="sm"
+							variant={browseOverwrite ? 'default' : 'outline'}
+							disabled={restoreBusy}
+							onclick={() => (browseOverwrite = true)}
+						>
+							{i18n.t('backups.overwriteReplace')}
+						</Button>
+					</div>
+					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restoreOverwriteHint')}</p>
+				</div>
+
+				<div class="flex flex-wrap items-center gap-2">
+					<Button disabled={!browseCanRestore} onclick={() => void startSelectiveRestore()}>
+						<RotateCcw size={14} class="mr-1" /> {i18n.t('backups.restoreSelected')}
+					</Button>
+					{#if browseSelected.length === 0}
+						<span class="text-xs text-muted-foreground">{i18n.t('backups.restoreNoSelection')}</span>
+					{/if}
+				</div>
+			</div>
+
+			{#if restoreJob}
+				<div class="space-y-2 rounded-md border border-border p-3">
+					<div class="flex flex-wrap items-center gap-2">
+						<Badge variant={restoreJob.state === 'failed' ? 'destructive' : 'secondary'}>
+							{i18n.t(restoreStateLabelKey(restoreJob.state))}
+						</Badge>
+						{#if isRestoreActive(restoreJob)}
+							<span class="text-xs text-muted-foreground">
+								{i18n.t('backups.restoreProgress', { percent: restorePercent(restoreJob) })}
+							</span>
+						{/if}
+					</div>
+					{#if isRestoreActive(restoreJob)}
+						<div class="bg-muted h-1.5 w-full overflow-hidden rounded">
+							<div class="bg-primary h-full" style="width: {restorePercent(restoreJob)}%"></div>
+						</div>
+					{/if}
+					{#if restoreJob.progress}
+						<pre class="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">{restoreJob.progress}</pre>
+					{/if}
+					{#if restoreError}
+						<p class="break-words text-sm text-destructive" role="status">{restoreError}</p>
+					{/if}
+				</div>
+			{/if}
+
+			{#if restoreReport}
+				<div class="space-y-2 rounded-md border border-border p-3">
+					<h3 class="text-sm font-semibold">{i18n.t('backups.restoreReportTitle')}</h3>
+					<p class="break-words text-sm">{restoreReport.summary}</p>
+					<p class="text-xs text-muted-foreground">
+						{i18n.t('backups.restoreReportCounts', {
+							restored: restoreReport.files_restored,
+							planned: restoreReport.files_planned,
+							skipped: restoreReport.files_skipped,
+							failed: restoreReport.files_failed,
+						})}
+					</p>
+					{#if restoreReport.partial}
+						<p class="text-xs text-muted-foreground">
+							{i18n.t('backups.restoreReportPartial', { bound: restoreReport.stopped })}
+						</p>
+					{/if}
+					{#if restoreReport.items.length > 0}
+						<ul class="space-y-1">
+							{#each restoreReport.items as item (item.path)}
+								<li class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs">
+									<Badge variant={restoreItemBadgeVariant(item.state)}>
+										{i18n.t(restoreItemLabelKey(item.state))}
+									</Badge>
+									<span class="break-all font-mono">{item.path}</span>
+									<span class="break-words text-muted-foreground">{item.note}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if restoreReport.files_failed === 0}
+						<a class="text-sm underline" href={filesLink(restoreReport.destination)}>
+							{i18n.t('backups.restoreOpenFiles')}
+						</a>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</Dialog.Content>
+</Dialog.Root>
+
+<PathPicker
+	open={browsePickerOpen}
+	initialPath={browseDestination}
+	title={i18n.t('backups.pickDestinationTitle')}
+	onPick={(path) => {
+		browseDestination = path;
+		browsePickerOpen = false;
+	}}
+	onClose={() => { browsePickerOpen = false; }}
+/>
 
 <!-- Path picker shared by the create form and per-profile edit form. Only one is ever open at a time. -->
 <PathPicker

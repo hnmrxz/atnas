@@ -5,7 +5,6 @@
 #![allow(unused_imports, unused_variables)]
 
 use nasty_common::{ErrorCode, Request, Response};
-use serde::Deserialize;
 
 use super::*;
 use crate::AppState;
@@ -38,6 +37,11 @@ fn backup_read_requires_unscoped(method: &str) -> bool {
             | "backup.jobs.list"
             | "backup.jobs.get"
             | "backup.verify.status"
+            // Snapshot contents are a read of backed-up file names and structure;
+            // the same class as `backup.snapshots` and `snapshot_files.list`, and a
+            // scoped session has no way to prove it belongs to this profile.
+            | "backup.browse"
+            | "backup.restore.status"
     )
 }
 
@@ -74,14 +78,8 @@ pub(super) async fn require_profile_access(
         .map_err(|error| error.to_rpc_error())?;
     profile_access_error(session, &profile).map_or(Ok(()), |message| Err(message.to_string()))
 }
-#[derive(Deserialize)]
-struct RestoreParams {
-    id: String,
-    snapshot_id: String,
-    dest: String,
-    #[serde(default)]
-    allow_overwrite: bool,
-}
+/// Params of a whole-snapshot restore live in [`super::backup_restore`], which
+/// owns both shapes of `backup.restore`.
 
 pub(super) async fn try_route(
     req: &Request,
@@ -174,20 +172,9 @@ pub(super) async fn try_route(
             },
             Err(r) => r,
         },
-        "backup.restore" => match parse_params::<RestoreParams>(req) {
-            Ok(p) => match require_profile_access(state, session, &p.id).await {
-                Ok(()) => match state
-                    .backups
-                    .start_restore(&p.id, &p.snapshot_id, &p.dest, p.allow_overwrite)
-                    .await
-                {
-                    Ok(job) => ok(req, job),
-                    Err(e) => err(req, e.to_rpc_error()),
-                },
-                Err(e) => err(req, e),
-            },
-            Err(e) => err(req, e),
-        },
+        // Both shapes of `backup.restore` live in `router::backup_restore`: the
+        // original whole-snapshot restore and the selective one (`paths`).
+        "backup.restore" => super::backup_restore::restore_start(req, state, session).await,
         "backup.repo.check" => match require_str(req, "id") {
             Ok(id) => match require_profile_access(state, session, id).await {
                 Ok(()) => match state.backups.start_check_repo(id).await {
@@ -216,7 +203,14 @@ pub(super) async fn try_route(
             Err(r) => r,
         },
         "backup.secrets_status" => ok(req, state.backups.secrets_status().await),
-        _ => return super::backup_verify::try_route(req, state, session).await,
+        // Not a `backup.verify*` method: browsing a snapshot's tree and reading a
+        // selective restore's report have their own module.
+        _ => {
+            return match super::backup_verify::try_route(req, state, session).await {
+                Some(response) => Some(response),
+                None => super::backup_restore::try_route(req, state, session).await,
+            };
+        }
     })
 }
 
@@ -308,6 +302,8 @@ mod tests {
             "backup.jobs.list",
             "backup.jobs.get",
             "backup.verify.status",
+            "backup.browse",
+            "backup.restore.status",
         ] {
             assert!(backup_read_requires_unscoped(method), "{method}");
         }

@@ -10,13 +10,20 @@ use crate::app_templates::{
     InstallTemplateResult, TemplateDetail, TemplateInstallRequest, TemplateListing,
     TemplateUpdateRequest, UpdateTemplateResult,
 };
-use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
+use crate::auth::{
+    ApiToken, ApiTokenInfo, LoginSessionInfo, Role, SessionRevokeAllReport, SessionRevokeReport,
+    UserInfo,
+};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
+use crate::router::backup_restore::{
+    BackupBrowseParams, BackupRestoreParams, RestoreStatus, RestoreStatusParams,
+};
 use crate::router::backup_verify::VerifyStatus;
 use crate::router::downloads::DownloadJob;
 use crate::router::search::{UniversalSearchParams, UniversalSearchResult};
 use crate::router::sensors::SensorsReport;
+use crate::router::sessions::{RevokeAllSessionsParams, RevokeSessionParams};
 use crate::router::share_access::{
     ShareAccessChange, ShareAccessMatrix, ShareAccessMatrixParams, ShareAccessSetParams,
 };
@@ -2016,6 +2023,37 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
             ],
         ),
+        // ── Active login sessions ────────────────────────────────────────
+        //
+        // The interactive sessions `/api/login` creates, not API tokens. The
+        // listing is a privileged read of identity material; revocation is
+        // self-service for your own session and Admin-gated for anyone else's.
+        (
+            "Active Sessions",
+            vec![
+                Method {
+                    name: "system.sessions.list",
+                    desc: "List every active login session: username, role, creation time, expiry, and the client IP the session is bound to. Only an unscoped Admin session may call it; it carries other users' identities and source addresses. Session ids are the SHA-256 of the session token, so a row can be revoked without the API ever returning a bearer token. The engine records no user agent, expires sessions 8 h after login, and keeps them in memory only, so this is 'sessions since the last engine restart'.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::None,
+                    result: Some(gen_schema::<Vec<LoginSessionInfo>>(generator)),
+                },
+                Method {
+                    name: "system.sessions.revoke",
+                    desc: "Revoke one login session by the id returned by system.sessions.list. Revoking your own session is allowed at any management role and takes effect on the next request (the caller decides how to warn about signing itself out); revoking another user's session needs an unscoped Admin. Idempotent: an unknown id returns revoked=0 instead of an error. Every successful revocation is audited with the acting user, the target user, and whether it was self.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<RevokeSessionParams>(generator)),
+                    result: Some(gen_schema::<SessionRevokeReport>(generator)),
+                },
+                Method {
+                    name: "system.sessions.revoke_all",
+                    desc: "Revoke login sessions in bulk: this is the 'sign out everywhere else' panic button. except_current defaults to true, so a bare call keeps the caller signed in; except_current=false also ends the caller's own session. Without username an Admin sweeps every user on the appliance while any other role can only sweep its own sessions; naming another user needs an unscoped Admin. The result counts what was removed and whether the caller's session survived, and the sweep is audited.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<RevokeAllSessionsParams>(generator)),
+                    result: Some(gen_schema::<SessionRevokeAllReport>(generator)),
+                },
+            ],
+        ),
         // ── System: SSH ──────────────────────────────────────────────────
         (
             "System SSH",
@@ -2961,20 +2999,27 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     result: Some(gen_schema::<Vec<BackupSnapshot>>(generator)),
                 },
                 Method {
+                    name: "backup.browse",
+                    desc: "List one directory level of a backup snapshot's tree, with the same entry shape the snapshot browser uses (`name`, `is_dir`, `size`, `modified`) plus the breadcrumb trail. `snapshot` accepts anything rustic understands (`latest` included) and `path` is relative to the snapshot root. The listing is bounded: a folder with more entries than the cap is returned with `truncated: true` rather than silently shortened. Requires an unscoped session.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<BackupBrowseParams>(generator)),
+                    result: Some(gen_schema::<nasty_backup::browse_restore::SnapshotListing>(
+                        generator,
+                    )),
+                },
+                Method {
                     name: "backup.restore",
-                    desc: "Restore a whole snapshot into a destination under /fs. Validates the destination (jailed to a mounted filesystem, non-empty destinations require allow_overwrite) then spawns a background Restore job; poll backup.jobs.get for progress_fraction and completion. Returns a BackupJob handle immediately.",
+                    desc: "Restore files out of a snapshot into a destination folder under /fs. With `paths` (files or directories relative to the snapshot root) each selected item lands under its own name and the call returns a job immediately; read the per-item report from `backup.restore.status`. `overwrite` defaults to false: an existing file is skipped and named in the report instead of being replaced. The restore is bounded by file count, byte budget and wall clock, and a partial restore says so. Without `paths` this is the original whole-snapshot restore (the destination must be empty unless overwrite is on), polled through `backup.jobs.get`. The destination must be an existing folder under /fs, outside the backup repository and the engine's private state directory; the profile access check applies, so a profile that reads or writes outside /fs requires an admin session.",
                     role: MethodRole::Operator,
-                    params: MethodParams::AdHoc(serde_json::json!({
-                        "type": "object",
-                        "required": ["id", "snapshot_id", "dest"],
-                        "properties": {
-                            "id": { "type": "string", "description": "Backup profile identifier (identifies the repo + credentials)." },
-                            "snapshot_id": { "type": "string", "description": "Snapshot id to restore (from backup.snapshots)." },
-                            "dest": { "type": "string", "description": "Absolute destination path; must resolve under /fs." },
-                            "allow_overwrite": { "type": "boolean", "description": "Permit restoring into a non-empty destination (default false)." }
-                        }
-                    })),
+                    params: MethodParams::Schema(gen_schema::<BackupRestoreParams>(generator)),
                     result: Some(gen_schema::<nasty_backup::jobs::BackupJob>(generator)),
+                },
+                Method {
+                    name: "backup.restore.status",
+                    desc: "Return a selective-restore job with its per-item report: what was restored and where it landed, what was skipped because it already existed, what failed and why, and which bound stopped it. The report is present on a failed job too, because naming the item that did not come back is the point. Requires an unscoped session.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<RestoreStatusParams>(generator)),
+                    result: Some(gen_schema::<RestoreStatus>(generator)),
                 },
                 Method {
                     name: "backup.repo.init",

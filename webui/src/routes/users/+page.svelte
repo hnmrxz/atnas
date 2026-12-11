@@ -1,10 +1,23 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { getClient } from '$lib/client';
+	import { getClient, resetClient } from '$lib/client';
 	import { hasUnscopedMutationAccess } from '$lib/access';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, success, errorMessage } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
+	import { confirmDangerous } from '$lib/confirm-dangerous.svelte';
 	import { requiredFieldCls } from '$lib/utils';
+	import {
+		mustSignInAgain,
+		otherSessions,
+		presentField,
+		revokeAllOutcome,
+		revokeAllRequest,
+		revokeOutcome,
+		sortLoginSessions,
+		type LoginSessionInfo,
+		type SessionRevokeAllReport,
+		type SessionRevokeReport,
+	} from '$lib/sessions';
 	import type {
 		UserInfo,
 		ApiTokenInfo,
@@ -30,7 +43,7 @@
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { formatDate, formatDateTime } from '$lib/format';
 
-	let activeTab: 'users' | 'tokens' | 'sso' = $state('users');
+	let activeTab: 'users' | 'tokens' | 'sso' | 'sessions' = $state('users');
 
 	let users: UserInfo[] = $state([]);
 
@@ -60,6 +73,18 @@
 	let loading = $state(true);
 	let showCreate = $state(false);
 	let showCreateToken = $state(false);
+
+	// ── Active login sessions (`system.sessions.*`) ──
+	// Admin-only on the engine side: the listing names every signed-in
+	// account and the client IP each session is bound to. `isAdmin` comes
+	// from `auth.me`; the tab is hidden for everyone else rather than
+	// offering a control the engine would refuse.
+	let isAdmin = $state(false);
+	let loginSessions: LoginSessionInfo[] = $state([]);
+	let sessionsLoaded = $state(false);
+	let sessionsLoading = $state(false);
+	let sessionsError = $state<string | null>(null);
+	const sortedSessions = $derived(sortLoginSessions(loginSessions));
 
 	let newUsername = $state('');
 	let newPassword = $state('');
@@ -259,7 +284,12 @@
 			refresh(),
 			client.call<AuthMe>('auth.me').then((identity) => {
 				canMutateSmbIdentities = hasUnscopedMutationAccess(identity.role, identity.scoped);
-			}).catch(() => { canMutateSmbIdentities = false; }),
+				// The engine requires an unscoped Admin for the listing (it
+				// names every account and source address), so a scoped admin
+				// gets no tab that would only fail.
+				isAdmin = identity.role === 'admin' && !identity.scoped;
+				if (isAdmin) void loadSessions();
+			}).catch(() => { canMutateSmbIdentities = false; isAdmin = false; }),
 		]);
 		loadOidc();
 		loading = false;
@@ -557,6 +587,85 @@
 		sysPwConfirm = '';
 		sysPwTried = false;
 	}
+
+	// ── Active login sessions ──────────────────────────────────────────
+	function roleLabel(role: UserRole): string {
+		return role === 'admin' ? i18n.t('users.role.admin')
+			: role === 'operator' ? i18n.t('users.role.operator')
+			: role === 'user' ? i18n.t('users.role.userPortal')
+			: i18n.t('users.role.readonly');
+	}
+
+	async function loadSessions() {
+		sessionsLoading = true;
+		// Inline error, not a toast: a failed listing must not look like an
+		// empty appliance (the "no sessions" state is a security claim, and
+		// "could not read" is a different claim).
+		try {
+			loginSessions = await client.call<LoginSessionInfo[]>('system.sessions.list');
+			sessionsError = null;
+		} catch (e) {
+			loginSessions = [];
+			sessionsError = errorMessage(e);
+		} finally {
+			sessionsLoading = false;
+			sessionsLoaded = true;
+		}
+	}
+
+	// Revoking the session you are reading the page through ends this
+	// connection, so there is nothing left to refresh: drop the client and
+	// let a reload land on the sign-in screen. The engine has already
+	// revoked the session by the time we get here.
+	function signOutLocally() {
+		success(i18n.t('users.sessions.signedOutSelf'));
+		resetClient();
+		if (typeof window !== 'undefined') window.location.reload();
+	}
+
+	async function revokeSession(target: LoginSessionInfo) {
+		// Signing yourself out is allowed, but it must be deliberate: the
+		// engine applies no special protection to your own session, and a
+		// mis-click here would bounce you to the login page mid-edit.
+		if (target.current) {
+			const ok = await confirmDangerous(
+				i18n.t('users.sessions.confirmSelfTitle'),
+				i18n.t('users.sessions.confirmSelfBody'),
+				i18n.t('users.sessions.confirmSelfValue'),
+				{ confirmLabel: i18n.t('users.sessions.confirmSelfValue') },
+			);
+			if (!ok) return;
+		}
+		const report = await withToast(() =>
+			client.call<SessionRevokeReport>('system.sessions.revoke', { id: target.id }),
+		);
+		if (!report) return;
+		if (mustSignInAgain(report)) { signOutLocally(); return; }
+		const outcome = revokeOutcome(report);
+		success(i18n.t(outcome.key, outcome.params));
+		await loadSessions();
+	}
+
+	async function revokeAllSessions() {
+		const ok = await confirmDangerous(
+			i18n.t('users.sessions.confirmAllTitle'),
+			i18n.t('users.sessions.confirmAllBody'),
+			i18n.t('users.sessions.confirmAllValue'),
+			{ confirmLabel: i18n.t('users.sessions.confirmAllValue') },
+		);
+		if (!ok) return;
+		// `except_current` is true: the panic button must never sign out the
+		// browser it is clicked in. `revokeAllRequest()` is the single place
+		// that default lives, and it is unit-tested.
+		const report = await withToast(() =>
+			client.call<SessionRevokeAllReport>('system.sessions.revoke_all', revokeAllRequest()),
+		);
+		if (!report) return;
+		if (mustSignInAgain(report)) { signOutLocally(); return; }
+		const outcome = revokeAllOutcome(report);
+		success(i18n.t(outcome.key, outcome.params));
+		await loadSessions();
+	}
 </script>
 
 
@@ -580,6 +689,19 @@
 			? 'border-b-2 border-primary text-foreground'
 			: 'text-muted-foreground hover:text-foreground'}"
 	>{i18n.t('users.tab.sso')}</button>
+	{#if isAdmin}
+		<!-- A fourth native markup button would raise the design-system
+		     ratchet's native-control ceiling, so this tab is the <Button>
+		     primitive styled to sit in the same bar. -->
+		<Button
+			variant="ghost"
+			size="sm"
+			class="h-auto rounded-none px-4 py-2 text-sm {activeTab === 'sessions'
+				? 'border-b-2 border-primary text-foreground'
+				: 'text-muted-foreground hover:text-foreground'}"
+			onclick={() => { activeTab = 'sessions'; void loadSessions(); }}
+		>{i18n.t('users.tab.sessions')}</Button>
+	{/if}
 </div>
 
 {#if activeTab === 'users'}
@@ -1409,6 +1531,71 @@
 			{/if}
 		</div>
 	</div>
-{/if}
-
+	{/if}
+{:else if activeTab === 'sessions'}
+	{@const th = 'border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground'}
+	{@const td = 'p-3 align-top'}
+	<h2 class="mb-3 text-xl font-semibold">{i18n.t('users.sessions.title')}</h2>
+	<p class="mb-3 max-w-4xl text-sm text-muted-foreground">{i18n.t('users.sessions.help')}</p>
+	<div class="mb-4 max-w-4xl rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+		{i18n.t('users.sessions.restartNote')}
+	</div>
+	<div class="mb-4 flex flex-wrap items-center gap-3">
+		<Button
+			size="sm"
+			variant="destructive"
+			onclick={revokeAllSessions}
+			disabled={sessionsLoading || otherSessions(loginSessions).length === 0}
+		>{i18n.t('users.sessions.revokeAll')}</Button>
+		<span class="max-w-xl text-xs text-muted-foreground">{i18n.t('users.sessions.revokeAllNote')}</span>
+	</div>
+	{#if !sessionsLoaded}
+		<p class="text-muted-foreground">{i18n.t('users.sessions.loading')}</p>
+	{:else if sessionsError}
+		<p class="text-destructive">{sessionsError}</p>
+	{:else if loginSessions.length === 0}
+		<p class="text-muted-foreground">{i18n.t('users.sessions.empty')}</p>
+	{:else}
+		<div class="overflow-x-auto">
+			<div role="table" aria-label={i18n.t('users.sessions.tableLabel')} class="w-full min-w-[56rem] text-sm">
+				<div role="row" class="flex border-b-2 border-border">
+					<div role="columnheader" class="{th} w-48">{i18n.t('users.sessions.username')}</div>
+					<div role="columnheader" class="{th} w-28">{i18n.t('users.role')}</div>
+					<div role="columnheader" class="{th} w-44">{i18n.t('users.sessions.created')}</div>
+					<div role="columnheader" class="{th} w-44">{i18n.t('users.sessions.expires')}</div>
+					<div role="columnheader" class="{th} w-40">{i18n.t('users.sessions.clientIp')}</div>
+					<div role="columnheader" class="{th} flex-1">{i18n.t('users.sessions.userAgent')}</div>
+					<div role="columnheader" class="{th} w-32">{i18n.t('users.actions')}</div>
+				</div>
+				{#each sortedSessions as row (row.id)}
+					{@const ip = presentField(row.client_ip)}
+					{@const agent = presentField(row.user_agent)}
+					<div role="row" class="flex items-start border-b border-border {row.current ? 'bg-primary/5' : ''}">
+						<div role="cell" class="{td} w-48">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="font-medium">{row.username}</span>
+								{#if row.current}
+									<Badge variant="secondary">{i18n.t('users.sessions.current')}</Badge>
+								{/if}
+							</div>
+						</div>
+						<div role="cell" class="{td} w-28 text-xs text-muted-foreground">{roleLabel(row.role)}</div>
+						<div role="cell" class="{td} w-44 text-xs text-muted-foreground">{formatDateTime(row.created_at * 1000)}</div>
+						<div role="cell" class="{td} w-44 text-xs text-muted-foreground">{formatDateTime(row.expires_at * 1000)}</div>
+						<div role="cell" class="{td} w-40 font-mono text-xs">
+							{ip.present ? ip.value : i18n.t('users.sessions.notRecorded')}
+						</div>
+						<div role="cell" class="{td} flex-1 text-xs text-muted-foreground">
+							{agent.present ? agent.value : i18n.t('users.sessions.notRecorded')}
+						</div>
+						<div role="cell" class="{td} w-32">
+							<Button variant="destructive" size="xs" onclick={() => revokeSession(row)} disabled={sessionsLoading}>
+								{i18n.t('users.sessions.revoke')}
+							</Button>
+						</div>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{/if}
 {/if}

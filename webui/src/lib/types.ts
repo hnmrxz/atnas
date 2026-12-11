@@ -1813,7 +1813,7 @@ export interface BackupStatus {
  * `backup.jobs.get`/`backup.jobs.list`. The engine starts the work in
  * a background tokio task and the client watches the state transition
  * Pending → Running → Succeeded|Failed. Read-only on the client side. */
-export type BackupJobKind = 'init_repo' | 'run_backup' | 'check_repo' | 'restore' | 'verify';
+export type BackupJobKind = 'init_repo' | 'run_backup' | 'check_repo' | 'restore' | 'verify' | 'restore_files';
 export type BackupJobState = 'pending' | 'running' | 'succeeded' | 'failed';
 
 export interface BackupJob {
