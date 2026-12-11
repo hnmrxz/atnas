@@ -136,7 +136,7 @@ def prepare():
                 qualifier += f'iifname "{interface}" '
             for port in [ports['https_port'], ports['http_port']]:
                 if port is not None:
-                    rules.append(f'add rule inet nasty input {qualifier}tcp dport {port} accept')
+                    rules.append(f'add rule inet atnas input {qualifier}tcp dport {port} accept')
     (RUNTIME / 'web.nft').write_text('\n'.join(rules) + '\n')
     write_status()
     for name in ('ports.json', 'caddy.json', 'web.nft', 'status.json'):
