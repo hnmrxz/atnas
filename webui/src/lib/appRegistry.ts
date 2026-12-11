@@ -18,9 +18,14 @@
  * empty role, the `user` role, or a page this role's policy refuses.
  *
  * R2 scope: the four R1 pages plus `/files` (multi-instance, C2) and `/apps` (the
- * app centre, now a thin adapter around `AppsView`). `/settings` is still out: it
- * is a 4,000+ line page with its own overlays and deep-link reads, and windowing
- * it is a later phase rather than something to half-wire here.
+ * app centre, now a thin adapter around `AppsView`). R2.1 adds the media
+ * surfaces — `/photos`, `/downloads` and `/vms` — each a thin adapter around one
+ * view. VMs registers only because its consoles load `@xterm/xterm` and
+ * `@novnc/novnc` on demand: a module-scope import of either package breaks the
+ * Node test suite the moment the registry (and every desktop test with it)
+ * imports this file. `/settings` is still out: it is a 4,000+ line page with its
+ * own overlays and deep-link reads, and windowing it is a later phase rather
+ * than something to half-wire here.
  *
  * Authorization note: `permissions.ts` gained `canOpenPage()` (DESKTOP.md R0)
  * while this file was being written, so the gate calls it directly instead of
@@ -41,6 +46,7 @@ import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
 import PhotosPage from '../routes/photos/+page.svelte';
+import VmsPage from '../routes/vms/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -58,7 +64,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'photos' | 'downloads'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'photos' | 'downloads' | 'vms'
 >;
 
 /**
@@ -168,6 +174,16 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		pageId: 'downloads',
 		component: DownloadsPage,
 		titleKey: 'nav.downloads',
+		instances: 'single'
+	}),
+	// KVM-gated in `PAGE_POLICY`: the window gate re-checks `canOpenPage` with the
+	// capability fact, so a host without /dev/kvm cannot open it (§4.1). `single` —
+	// the console and the device panel are drawers over ONE list; a second window
+	// would be the same list with its own console.
+	vms: withNavIcon({
+		pageId: 'vms',
+		component: VmsPage,
+		titleKey: 'nav.vms',
 		instances: 'single'
 	})
 };
