@@ -128,7 +128,7 @@
 | `atnas/scripts/smoke-e2e.mjs` | **E2E 门禁**：86 条断言 / 29 条路由，真机实跑（不在 CI 内） | 每次部署后必跑 |
 | `atnas/scripts/smoke-interactions.mjs` | **交互门禁**：75 条断言 / 8 条流程，证明控件真的驱动引擎 | 每次部署后必跑 |
 | `atnas/scripts/smoke-desktop.mjs` | **桌面门禁**：84 处断言调用，覆盖 DESKTOP.md §5 的 20 条场景（R1 范围 0 SKIP） | 每次桌面化改动后必跑 |
-| `atnas/CI-STATUS.md` | **CI 台账**：每次 GitHub Actions 运行的真实 run id、SHA、结论；以及"push 触发未投递"这一已知缺陷 | 每次推送后、相位切换 |
+| `atnas/CI-STATUS.md` | **CI 台账**：每次 GitHub Actions 运行的真实 run id、SHA、结论；以及"直推不投递、合并 PR 的 push 会运行"这一已知缺陷 | 每次推送后、相位切换 |
 | `atnas/UPGRADE-ROLLBACK.md` | **升级与回滚的唯一规程**（含被 dde5e9a 否定的废弃步骤隔离区） | 规程变化、演练完成后 |
 | `atnas/scripts/acceptance-smoke.mjs` | **功能性验收**：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
 | `atnas/PROJECT.md` | 本文件：仓库治理与相位映射 | 分支模型/门禁/相位变化 |
