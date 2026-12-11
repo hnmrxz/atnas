@@ -42,6 +42,8 @@ import {
 	reorderFolder,
 	reorderLooseShortcut,
 	serializeDesktopPreferences,
+	setDockFavourite,
+	setDockFavourites,
 	setDockOrder,
 	setWallpaper,
 	type DesktopFolder,
@@ -110,6 +112,17 @@ function createDesktopPreferences() {
 		get dockOrder(): string[] {
 			return doc.dockOrder;
 		},
+		/**
+		 * The dock's favourite membership.
+		 *
+		 * Read through a getter, not a copy: `DesktopDock` derives the visible
+		 * favourites from it on every render, and the app grid's drag-reorder writes
+		 * only `dockOrder` — the two preferences are independent on purpose, so
+		 * arranging the grid never silently throws an app out of the dock.
+		 */
+		get dockFavourites(): string[] {
+			return doc.dockFavourites;
+		},
 		/** The account this document belongs to, once the shell has told us. */
 		get owner(): string | null {
 			return owner;
@@ -142,6 +155,15 @@ function createDesktopPreferences() {
 
 		setDockOrder(order: readonly string[]): void {
 			apply(setDockOrder(doc, order));
+		},
+
+		setDockFavourites(ids: readonly string[]): void {
+			apply(setDockFavourites(doc, ids));
+		},
+
+		/** Add one app to the dock's favourites, or remove it (the context menu's two entries). */
+		setDockFavourite(appId: string, favourite: boolean): void {
+			apply(setDockFavourite(doc, appId, favourite));
 		},
 
 		/** Pin an app launch. Returns true when a tile was actually added. */

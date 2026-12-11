@@ -1,30 +1,52 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { LayoutGrid, X } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { windowTitle } from '$lib/appRegistry';
 	import type { DesktopWindow } from '$lib/desktop.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
 
 	/**
-	 * The taskbar: one button per open WINDOW INSTANCE (closing the gap a
-	 * maximized window leaves — the window you are NOT looking at is still open),
-	 * plus the application-list trigger and "close all".
+	 * The bottom bar — ONE strip, not two.
 	 *
-	 * R2 makes this the per-instance surface: the key is `win.windowId`, not the
-	 * page, so two `/files` windows appear as two entries. Their labels are
-	 * disambiguated by `windowTitle()` from the instance's own `initial`
-	 * (`Files — first/appdata`), because three buttons reading "Files" would be
-	 * unusable. A minimized window stays listed (that is what "suspended, not
-	 * closed" means, DESKTOP.md §4.7) and clicking it restores it.
+	 * It used to be `dock` + `taskbar`: the dock pill (favourites + running) sat
+	 * above a second, 36px-tall full-width strip whose only content was the
+	 * launcher button and, with nothing open, the sentence "Open an application
+	 * from the dock to start." That strip read as an empty bar under the dock, and
+	 * its window list duplicated the dock's running group button for button.
+	 *
+	 * So there is one strip now:
+	 *
+	 *   left    the application-list trigger (every page, including the classic
+	 *           routes that cannot be windowed — the one control that must never
+	 *           scroll away), then the dock (`data-desktop-dock`), passed in as a
+	 *           snippet because the bar owns the LAYOUT while the dock owns the
+	 *           apps;
+	 *   right   "close all", only while something is open.
+	 *
+	 * The window list moved into the dock's running group (one entry per window
+	 * INSTANCE, still `data-taskbar-window`, still carrying `data-window-state`),
+	 * so "which windows are open" has exactly one drawing.
+	 *
+	 * The hint that used to live here moved into the workspace, centred and inert:
+	 * it is the empty state of the desk, not a permanent caption under it, and it
+	 * disappears with the first window.
+	 *
+	 * ## Height stability
+	 *
+	 * The bar is content-sized, and every list inside it is `flex-nowrap` with
+	 * `overflow-x-auto`, so opening the first window adds a chip instead of
+	 * growing the strip. This is load-bearing for the window geometry (see
+	 * `DesktopDock`): the workspace is measured above this bar, so a bar that
+	 * grew when a window opened would leave that window's bottom edge under it.
 	 */
-	let { windows, focusedId, onactivate, onlauncher, oncloseall }: {
-		/** Bottom → top, straight from the store (this component never re-sorts). */
+	let { windows, onlauncher, oncloseall, dock }: {
+		/** Open windows, bottom → top (used for "close all" only; the dock lists them). */
 		windows: DesktopWindow[];
-		focusedId: string | null;
-		onactivate: (windowId: string) => void;
 		onlauncher: () => void;
 		oncloseall: () => void;
+		/** The dock itself, rendered inside the bar so there is one bottom strip. */
+		dock: Snippet;
 	} = $props();
 </script>
 
@@ -33,52 +55,32 @@
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
-	class="{Z.dock} flex h-9 shrink-0 items-center gap-1 border-t border-border/70 bg-background/85 px-2 backdrop-blur"
+	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border/70 bg-background/85 px-2 py-1 backdrop-blur"
 >
 	<Button
 		data-desktop-launcher-trigger
 		variant="ghost"
 		size="icon-sm"
 		aria-label={i18n.t('desktop.launcherOpen')}
+		title={i18n.t('desktop.launcherOpen')}
 		onclick={onlauncher}
 	>
 		<LayoutGrid size={15} aria-hidden="true" />
 	</Button>
 
-	{#if windows.length === 0}
-		<p class="px-1 text-xs text-muted-foreground">{i18n.t('desktop.emptyDesk')}</p>
-	{:else}
-		<ul class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-			{#each windows as win (win.windowId)}
-				{@const title = windowTitle(win)}
-				<li class="min-w-0">
-					<Button
-						variant={win.windowId === focusedId ? 'secondary' : 'ghost'}
-						size="xs"
-						data-taskbar-window={win.windowId}
-						data-taskbar-app={win.appId}
-						data-window-state={win.state}
-						data-taskbar-active={win.windowId === focusedId ? 'true' : 'false'}
-						aria-pressed={win.windowId === focusedId}
-						onclick={() => onactivate(win.windowId)}
-						class="desktop-chip-enter max-w-48 justify-start"
-					>
-						<span class="truncate">{title}</span>
-						{#if win.state === 'minimized'}
-							<span class="size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true"
-							></span>
-							<span class="sr-only">{i18n.t('desktop.minimized')}</span>
-						{/if}
-					</Button>
-				</li>
-			{/each}
-		</ul>
+	<div class="flex min-w-0 items-center">
+		{@render dock()}
+	</div>
+
+	{#if windows.length > 0}
 		<Button
 			data-desktop-close-all
 			variant="ghost"
 			size="icon-sm"
 			aria-label={i18n.t('desktop.closeAll')}
+			title={i18n.t('desktop.closeAll')}
 			onclick={oncloseall}
+			class="ml-auto"
 		>
 			<X size={15} aria-hidden="true" />
 		</Button>
