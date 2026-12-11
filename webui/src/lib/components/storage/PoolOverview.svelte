@@ -26,7 +26,7 @@
 <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-storage-overview>
 	<Card>
 		<CardContent class="pt-4">
-			<CardDescription>{i18n.t('filesystems.overviewPools')}</CardDescription>
+			<CardDescription class="text-xs font-medium">{i18n.t('filesystems.overviewPools')}</CardDescription>
 			<div class="mt-1 flex items-baseline gap-2">
 				<CardTitle class="text-2xl">{overview.pools}</CardTitle>
 				{#if unhealthy > 0}
@@ -48,7 +48,7 @@
 
 	<Card>
 		<CardContent class="pt-4">
-			<CardDescription>{i18n.t('filesystems.overviewCapacity')}</CardDescription>
+			<CardDescription class="text-xs font-medium">{i18n.t('filesystems.overviewCapacity')}</CardDescription>
 			<div class="mt-1 flex items-baseline gap-2">
 				<CardTitle class="text-2xl">{formatBytes(overview.usedBytes)}</CardTitle>
 				<span class="text-sm text-muted-foreground">
@@ -63,7 +63,7 @@
 
 	<Card>
 		<CardContent class="pt-4">
-			<CardDescription>{i18n.t('filesystems.overviewFree')}</CardDescription>
+			<CardDescription class="text-xs font-medium">{i18n.t('filesystems.overviewFree')}</CardDescription>
 			<div class="mt-1 flex items-baseline gap-2">
 				<CardTitle class="text-2xl">{formatBytes(overview.availableBytes)}</CardTitle>
 			</div>
@@ -75,8 +75,9 @@
 
 	<Card>
 		<CardContent class="pt-4">
-			<CardDescription>{i18n.t('filesystems.overviewScrub')}</CardDescription>
+			<CardDescription class="text-xs font-medium">{i18n.t('filesystems.overviewScrub')}</CardDescription>
 			<div class="mt-1 flex items-baseline gap-2">
+				<CardTitle class="text-2xl">{overview.scrubbing}</CardTitle>
 				{#if overview.scrubbing > 0}
 					<Badge>{i18n.t('filesystems.overviewScrubRunning', { n: overview.scrubbing })}</Badge>
 				{:else}

@@ -2375,6 +2375,7 @@ const enStorageView: Catalog = {
 	'filesystems.overviewScrubRunning': '{n} running',
 	'filesystems.overviewScrubIdle': 'idle',
 	'filesystems.overviewScrubHint': 'A scrub reads every block and repairs checksum errors',
+	'filesystems.pageHint': 'Pools, their devices, and the scrub state of this machine',
 
 	'filesystems.topologyTitle': 'Disks and topology',
 	'filesystems.topologyHint':
@@ -2449,6 +2450,7 @@ const zhStorageView: Catalog = {
 	'filesystems.overviewScrubRunning': '{n} 个进行中',
 	'filesystems.overviewScrubIdle': '空闲',
 	'filesystems.overviewScrubHint': '清洗会读取每个数据块并修复校验错误',
+	'filesystems.pageHint': '存储池、组成设备，以及本机的校验状态',
 
 	'filesystems.topologyTitle': '磁盘与拓扑',
 	'filesystems.topologyHint': '每个设备一行，并标注所属存储池。打开一行可查看健康、SMART 与操作。',

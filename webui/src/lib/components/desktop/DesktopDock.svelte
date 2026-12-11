@@ -115,16 +115,31 @@
 	}
 </script>
 
-<nav
-	data-desktop-dock
-	aria-label={i18n.t('desktop.dockLabel')}
-	oncontextmenu={stopContextMenu}
-	class="{Z.dock} shrink-0 border-t border-border bg-background/70 px-2 py-1.5 backdrop-blur"
->
-	<div class="flex items-end gap-2">
+<!--
+	The dock strip is a FLEX ITEM of the desktop column, not a floating layer.
+
+	That is load-bearing (PR #34 / A4): `[data-desktop-windows]` is the flex sibling
+	above this row, so the measured work area ENDS where the strip begins and a
+	window whose bottom edge is clamped inside it can never be painted under the
+	dock — the dock sits at `--z-dock`, so anything beneath it is unclickable. The
+	strip is therefore transparent and content-sized, and the pill below is only a
+	painted surface inside it.
+
+	Both lists are `flex-nowrap`: a wrapping list would make the strip's height a
+	function of how many windows are open, which resizes the work area AFTER a
+	window was placed against the old height — the exact failure their
+	`flex-initial` favourites section prevents from the other side.
+-->
+<div class="flex shrink-0 justify-center px-3 pb-2 pt-1">
+	<nav
+		data-desktop-dock
+		aria-label={i18n.t('desktop.dockLabel')}
+		oncontextmenu={stopContextMenu}
+		class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-2xl border border-border/70 bg-card/85 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-md"
+	>
 		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">
 			<h2 class="sr-only">{i18n.t('desktop.dockFavourites')}</h2>
-			<ul class="flex flex-wrap items-center gap-1" ondragover={acceptDrop}>
+			<ul class="flex flex-nowrap items-start gap-0.5 overflow-x-auto" ondragover={acceptDrop}>
 				{#each favourites as item (item.pageId)}
 					{@const Icon = item.icon}
 					<li
@@ -142,10 +157,10 @@
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="max-w-44 justify-start"
+							class="h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
-							<Icon size={16} aria-hidden="true" />
-							<span class="truncate">{item.label}</span>
+							<Icon size={18} aria-hidden="true" />
+							<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
 						</Button>
 					</li>
 				{/each}
@@ -156,23 +171,23 @@
 			<section
 				data-desktop-dock-running
 				aria-label={i18n.t('desktop.dockRunning')}
-				class="min-w-0 flex-1 border-l border-border pl-2"
+				class="min-w-0 flex-initial max-w-56 border-l border-border/70 pl-1.5"
 			>
 				<h2 class="sr-only">{i18n.t('desktop.dockRunning')}</h2>
-				<ul class="flex flex-wrap items-center gap-1">
+				<ul class="flex flex-nowrap items-start gap-1 overflow-x-auto">
 					{#each running as win (win.windowId)}
 						{@const active = desktop.isWindowFocused(win.windowId)}
 						<li class="min-w-0">
 							<Button
 								variant={active ? 'secondary' : 'ghost'}
-								size="sm"
+								size="xs"
 								data-dock-window={win.windowId}
 								data-dock-window-app={win.appId}
 								data-dock-window-state={win.state}
 								data-dock-window-active={active ? 'true' : 'false'}
 								aria-pressed={active}
 								onclick={() => activate(win.windowId)}
-								class="desktop-chip-enter max-w-48 justify-start"
+								class="desktop-chip-enter max-w-40 justify-start"
 							>
 								<span class="truncate">{windowTitle(win)}</span>
 								{#if win.state === 'minimized'}
@@ -186,5 +201,5 @@
 				</ul>
 			</section>
 		{/if}
-	</div>
-</nav>
+	</nav>
+</div>

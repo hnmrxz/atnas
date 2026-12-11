@@ -106,6 +106,7 @@
 		History as HistoryIcon,
 		Minus,
 		RotateCcw,
+		Archive,
 		X
 	} from '@lucide/svelte';
 
@@ -1450,8 +1451,11 @@
 </script>
 
 <div class="space-y-4">
-	<div>
-		<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('backups.subtitle')}</p>
+	<div class="page-head">
+		<div class="min-w-0">
+			<h1 class="page-title">{i18n.t('nav.backups')}</h1>
+			<p class="page-sub">{i18n.t('backups.subtitle')}</p>
+		</div>
 	</div>
 
 	<div class="mb-4 flex items-center gap-3">
@@ -1493,9 +1497,9 @@
 		close at any time and the engine keeps working.
 	-->
 	<section class="space-y-2" aria-labelledby="bk-jobs-heading">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="bk-jobs-heading" class="text-sm font-semibold">{i18n.t('backups.jobsTitle')}</h2>
-			<span class="text-xs text-muted-foreground">{i18n.t('backups.jobsHint')}</span>
+		<div class="min-w-0">
+			<h2 id="bk-jobs-heading" class="text-[0.9375rem] font-semibold tracking-tight">{i18n.t('backups.jobsTitle')}</h2>
+			<p class="meta">{i18n.t('backups.jobsHint')}</p>
 		</div>
 		{#if jobCardsView.length === 0}
 			<p class="text-sm text-muted-foreground">{i18n.t('backups.jobsEmpty')}</p>
@@ -1765,13 +1769,14 @@
 		<!-- First-run empty state: what a backup profile is, why it matters, and
 		     the primary action. The toolbar button above stays for repeat use. -->
 		<Card>
-			<CardContent class="py-8">
-				<div class="mx-auto max-w-2xl text-center">
-					<h2 class="text-base font-semibold">{i18n.t('onboarding.empty.backups.title')}</h2>
-					<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.backups.body')}</p>
-					<p class="mt-2 text-sm text-muted-foreground">{i18n.t('onboarding.empty.backups.hint')}</p>
+			<CardContent class="py-6">
+				<div class="empty">
+					<span class="empty-icon"><Archive size={20} aria-hidden="true" /></span>
+					<h2 class="empty-title">{i18n.t('onboarding.empty.backups.title')}</h2>
+					<p class="empty-text">{i18n.t('onboarding.empty.backups.body')}</p>
+					<p class="meta">{i18n.t('onboarding.empty.backups.hint')}</p>
 					{#if canOperateBackups}
-						<Button class="mt-4" onclick={() => { showCreate = true; loadSourceData(); }}>
+						<Button class="mt-2" onclick={() => { showCreate = true; loadSourceData(); }}>
 							{i18n.t('onboarding.empty.backups.action')}
 						</Button>
 					{/if}
@@ -2105,7 +2110,7 @@
 							<HistoryIcon size={14} aria-hidden="true" />
 							{i18n.t('backups.restorePointsTitle')}
 						</h2>
-						<span class="text-xs text-muted-foreground">{i18n.t('backups.restorePointsHint')}</span>
+						<p class="meta">{i18n.t('backups.restorePointsHint')}</p>
 					</div>
 					{#if restorePointsView.length === 0}
 						<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>

@@ -42,7 +42,7 @@
 	} from '$lib/files-view-state';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
@@ -3658,7 +3658,7 @@
 
 <!-- File listing (also the drag-and-drop drop target) -->
 <div
-	class="relative min-h-24"
+	class="surface relative min-h-24"
 	role="region"
 	aria-label={i18n.t('files.drop.listAria')}
 	ondragover={onListDragOver}
@@ -3677,13 +3677,15 @@
 	{#if loading}
 		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
 	{:else if visibleEntries.length === 0 && searching}
-		<div class="flex flex-col items-center justify-center py-12 text-center">
-			<p class="text-muted-foreground">{i18n.t('files.search.none', { query: view.searchQuery.trim() })}</p>
+		<div class="empty">
+			<span class="empty-icon"><SearchX size={20} aria-hidden="true" /></span>
+			<p class="empty-text">{i18n.t('files.search.none', { query: view.searchQuery.trim() })}</p>
 			<Button size="sm" variant="outline" class="mt-2" onclick={clearSearch}>{i18n.t('files.search.clear')}</Button>
 		</div>
 	{:else if visibleEntries.length === 0}
-		<div class="flex flex-col items-center justify-center py-12 text-center">
-			<p class="text-muted-foreground">{view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
+		<div class="empty">
+			<span class="empty-icon"><FolderOpen size={20} aria-hidden="true" /></span>
+			<p class="empty-text">{view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
 			{#if !view.path}
 				<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
 			{/if}
@@ -3698,7 +3700,7 @@
 		<thead>
 			<tr>
 				{#if !isRoot}
-					<th class="w-10 border-b-2 border-border p-3">
+					<th class="w-10 border-b border-border px-3 py-2">
 						<input
 							type="checkbox"
 							class="h-3.5 w-3.5"
@@ -3712,7 +3714,7 @@
 				<SortTh label={i18n.t('files.col.size')} active={view.sortKey === 'size'} dir={view.sortDir} onclick={() => toggleSort('size')} align="right" />
 				<SortTh label={i18n.t('files.col.modified')} active={view.sortKey === 'modified'} dir={view.sortDir} onclick={() => toggleSort('modified')} align="right" />
 				{#if !isRoot}
-					<th class="w-10 border-b-2 border-border"></th>
+					<th class="w-10 border-b border-border px-3 py-2"></th>
 				{/if}
 			</tr>
 		</thead>
@@ -3722,7 +3724,7 @@
 					data-file-index={index}
 					tabindex={rowTabIndex(index, view.focusIndex, visibleEntries.length)}
 					aria-selected={isSelected(entry.name) ? 'true' : 'false'}
-					class="border-b border-border outline-none transition-colors group hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {isSelected(entry.name) ? 'bg-muted/20' : ''} {index === view.focusIndex ? 'ring-2 ring-inset ring-ring' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
+					class="border-b border-border/70 outline-none transition-colors group hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {isSelected(entry.name) ? 'bg-muted/20' : ''} {index === view.focusIndex ? 'ring-2 ring-inset ring-ring' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
 					onfocus={() => { if (view.focusIndex !== index) view.focusIndex = index; }}
 					onclick={(e) => onRowClick(e, index)}
 					draggable={canMoveEntries}
@@ -3734,7 +3736,7 @@
 					ondragleave={(e) => onRowDragLeave(e, entry)}
 					ondrop={(e) => onRowDrop(e, entry)}>
 					{#if !isRoot}
-						<td class="p-3">
+						<td class="px-3 py-2">
 							<input
 								type="checkbox"
 								class="h-3.5 w-3.5"
@@ -3744,7 +3746,7 @@
 								onchange={() => toggleSelected(entry.name)} />
 						</td>
 					{/if}
-					<td class="p-3">
+					<td class="px-3 py-2">
 						{#if entry.is_dir}
 							<button class="flex items-center gap-2 hover:text-primary transition-colors" tabindex="-1" onclick={() => navigateTo(entry)}>
 								<FolderOpen size={16} class="text-yellow-500 shrink-0" />
@@ -3780,7 +3782,7 @@
 							</span>
 						{/if}
 					</td>
-					<td class="p-3 text-right text-muted-foreground tabular-nums">
+					<td class="px-3 py-2 text-right text-sm text-muted-foreground tabular-nums">
 						{#if !entry.is_dir}
 							{formatSize(entry.size)}
 						{:else if typeof folderSizes[entry.name] === 'number'}
@@ -3791,9 +3793,9 @@
 							—
 						{/if}
 					</td>
-					<td class="p-3 text-right text-muted-foreground text-xs tabular-nums">{formatDate(entry.modified)}</td>
+					<td class="px-3 py-2 text-right text-xs text-muted-foreground tabular-nums">{formatDate(entry.modified)}</td>
 					{#if !isRoot}
-						<td class="p-3 text-right">
+						<td class="px-3 py-2 text-right">
 							<div class="file-row-actions flex items-center justify-end gap-2 transition-opacity">
 								{#if entry.is_dir}
 									<button

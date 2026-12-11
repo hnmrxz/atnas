@@ -280,11 +280,10 @@
 	}
 </script>
 
-<Card>
-	<CardContent class="pt-6">
+<section class="mt-1">
 		<div class="mb-3">
-			<h3 class="text-lg font-semibold">{i18n.t('apps.templates.title')}</h3>
-			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.subtitle')}</p>
+			<h3 class="text-[0.9375rem] font-semibold tracking-tight">{i18n.t('apps.templates.title')}</h3>
+			<p class="meta max-w-[80ch]">{i18n.t('apps.templates.subtitle')}</p>
 		</div>
 
 		{#if library === 'loading'}
@@ -326,17 +325,19 @@
 			{/if}
 
 			{#if categories.length > 1}
-				<div class="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={i18n.t('apps.templates.filterLabel')}>
+				<div class="seg mb-4 flex-wrap" role="group" aria-label={i18n.t('apps.templates.filterLabel')}>
 					<Button
 						size="xs"
-						variant={category === 'all' ? 'default' : 'outline'}
+						variant="ghost"
+						class="seg-item"
 						aria-pressed={category === 'all'}
 						onclick={() => (category = 'all')}
 					>{allChipLabel(counts.all)}</Button>
 					{#each counts.categories as id (id)}
 						<Button
 							size="xs"
-							variant={category === id ? 'default' : 'outline'}
+							variant="ghost"
+							class="seg-item"
 							aria-pressed={category === id}
 							onclick={() => (category = id)}
 						>{chipLabel(id, counts.byCategory[id] ?? 0)}</Button>
@@ -434,7 +435,7 @@
 										     `updateUnavailable` explains every other installed app, so
 										     the missing button is never a mystery. -->
 										{#each updatable as preview (preview.app)}
-											<div class="mt-2 rounded-md border border-border p-2">
+											<div class="mt-2 border-t border-border pt-2">
 												<p class="text-xs font-medium">
 													{i18n.t('apps.templates.updateStoredParams')}
 													<span class="font-mono">· {preview.app}</span>
@@ -531,5 +532,4 @@
 				{/each}
 			{/if}
 		{/if}
-	</CardContent>
-</Card>
+</section>

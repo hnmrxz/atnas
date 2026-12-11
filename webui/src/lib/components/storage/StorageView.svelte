@@ -1925,7 +1925,19 @@
 <!-- The window title bar is the heading in window mode, but the route needs a
      real page heading too, and the desktop app reads better with its title in the
      body. This is the ONE heading; the tabs below are navigation, not headings. -->
-<h1 class="mb-4 text-lg font-semibold">{i18n.t('nav.filesystems')}</h1>
+<div class="page-head">
+	<div class="min-w-0">
+		<h1 class="page-title">{i18n.t('nav.filesystems')}</h1>
+		<p class="page-sub">{i18n.t('filesystems.pageHint')}</p>
+	</div>
+	<div class="page-actions">
+		{#if wizardStep !== 0 || !(loading || (fsListError && filesystems.length === 0 && unavailableFilesystems.length === 0))}
+			<Button size="sm" onclick={() => wizardStep === 0 ? openWizard() : (wizardStep = 0)}>
+				{wizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('filesystems.create')}
+			</Button>
+		{/if}
+	</div>
+</div>
 
 <!-- Page-level tabs.
      Deliberately NO `history.replaceState` here: that writes the browser TAB's
@@ -1988,13 +2000,7 @@
 
 <!-- Hidden until the list has loaded once: offering Create while the
      inventory is unknown suggests the pool is gone (#1051). -->
-{#if wizardStep !== 0 || !(loading || (fsListError && filesystems.length === 0 && unavailableFilesystems.length === 0))}
-<div class="mb-4">
-	<Button size="sm" onclick={() => wizardStep === 0 ? openWizard() : (wizardStep = 0)}>
-		{wizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('filesystems.create')}
-	</Button>
-</div>
-{/if}
+
 
 {#if wizardStep !== 0}
 	<!--

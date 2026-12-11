@@ -91,7 +91,7 @@ describe('files page: the context menu is wired to both views', () => {
 		// would make the same gesture mean two different things a few pixels
 		// apart. The test fails if a handler is ever attached to the region.
 		const region = source.slice(
-			source.indexOf('<div\n\tclass="relative min-h-24"'),
+			source.indexOf('<div\n\tclass="surface relative min-h-24"'),
 			// The table opening tag now carries the grid roles on following
 			// lines, so the anchor is the tag itself rather than the old
 			// single-line form. The region under test (the listing wrapper and

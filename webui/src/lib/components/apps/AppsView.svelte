@@ -2813,18 +2813,18 @@
 {#snippet appCentreToolbar()}
 	<div class="mb-4 flex flex-wrap items-center gap-2">
 		<Button size="sm" onclick={openInstallWizard}>{i18n.t('apps.installApp')}</Button>
-		<div class="flex overflow-hidden rounded-md border border-border" role="group" aria-label={i18n.t('apps.viewSwitch')}>
+		<div class="seg" role="group" aria-label={i18n.t('apps.viewSwitch')}>
 			<Button
 				size="sm"
-				variant={view.tab === 'catalogue' ? 'default' : 'ghost'}
-				class="rounded-none"
+				variant="ghost"
+				class="seg-item"
 				aria-pressed={view.tab === 'catalogue'}
 				onclick={() => (view.tab = 'catalogue')}
 			>{i18n.t('apps.tabCatalogue')}</Button>
 			<Button
 				size="sm"
-				variant={view.tab === 'runtime' ? 'default' : 'ghost'}
-				class="rounded-none"
+				variant="ghost"
+				class="seg-item"
 				aria-pressed={view.tab === 'runtime'}
 				onclick={() => (view.tab = 'runtime')}
 			>{i18n.t('apps.tabRuntime')}</Button>
@@ -2837,7 +2837,7 @@
 			     function of the data instead of a function of the tab. -->
 			<Input
 				type="search"
-				class="h-8 w-40"
+				class="h-8 w-52"
 				aria-label={i18n.t('apps.searchInstalled')}
 				placeholder={i18n.t('apps.filterPlaceholder')}
 				value={view.search}
@@ -2913,9 +2913,9 @@
 {:else}
 	<!-- Runtime summary: always visible, both tabs. -->
 	{#if status}
-		<div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border px-4 py-2 text-sm">
+		<div class="surface mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm">
 			<span class="flex items-center gap-2">
-				<span class="h-2 w-2 rounded-full {status.running ? 'bg-green-400' : 'bg-red-400'}"></span>
+				<span class="size-2 rounded-full {status.running ? 'bg-[var(--success)]' : 'bg-destructive'}"></span>
 				<span class="text-muted-foreground">Docker {status.docker_version ?? ''}</span>
 			</span>
 			{#if status.app_count > 0}
@@ -2985,17 +2985,17 @@
 		<!-- Installed apps, pinned above the catalogue: what you HAVE first. -->
 		<section class="mb-6" aria-labelledby="installed-heading">
 			<div class="mb-2 flex items-center justify-between gap-3">
-				<h3 id="installed-heading" class="text-base font-semibold">{i18n.t('apps.installedApps')}</h3>
+				<h3 id="installed-heading" class="text-[0.9375rem] font-semibold tracking-tight">{i18n.t('apps.installedApps')}</h3>
 				{#if strip.total > 0}
-					<span class="text-xs text-muted-foreground">
+					<span class="meta">
 						{i18n.t('apps.installedCount', { count: strip.total })}
 					</span>
 				{/if}
 			</div>
 			{#if strip.total === 0}
-				<div class="rounded-md border border-dashed border-border px-4 py-6 text-center">
-					<p class="text-sm text-muted-foreground">{i18n.t('apps.noAppsInstalled')}</p>
-					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.installedHint')}</p>
+				<div class="empty">
+					<p class="empty-title">{i18n.t('apps.noAppsInstalled')}</p>
+					<p class="empty-text mt-1">{i18n.t('apps.installedHint')}</p>
 				</div>
 			{:else if strip.shown.length === 0}
 				<div class="flex items-center gap-2 rounded-md border border-border px-4 py-3">
@@ -3009,9 +3009,9 @@
 						{@const lockedFs = lockedFsByApp.get(app.name)}
 						<li class="min-w-0" id={appCardId(app.name)}>
 							<Button
-								variant="outline"
+								variant="ghost"
 								aria-label={i18n.t('apps.openDetails', { name: app.name })}
-								class="h-auto w-full flex-col items-stretch gap-1.5 whitespace-normal p-3 text-left"
+								class="surface h-auto w-full flex-col items-stretch gap-2 whitespace-normal px-3 py-2.5 text-left hover:bg-accent/40"
 								onclick={() => openAppDrawer(app.name)}
 							>
 								<span class="flex items-center gap-2">
