@@ -375,8 +375,32 @@ function hasMutationGate(source: string): boolean {
 	return GATE_FLAG_DECL.test(withoutComments) && GATE_FLAG_USE.test(withoutComments);
 }
 
-describe('permissions: gate detector', () => {
-	it('is not satisfied by prose that merely mentions a permission', () => {
+/** `$lib/...` component imports an adapter page mounts (DESKTOP.md R2 C4). */
+const VIEW_IMPORT = /from\s+'(\$lib\/(?:components|)[^']+\.svelte)'/g;
+
+/**
+ * Does the view this thin adapter mounts carry the mutation gate?
+ *
+ * Only `$lib/**` Svelte components are followed, and only one level: an adapter's
+ * job is to mount ONE shared view, so a chain of indirection would itself be the
+ * defect this guard should catch. Unresolvable imports are tried against `SRC`
+ * and skipped when absent rather than counted as ungated.
+ */
+function mountedViewHasGate(pageSource: string): boolean {
+	const src = join(process.cwd(), 'src');
+	for (const match of pageSource.matchAll(VIEW_IMPORT)) {
+		const relative = match[1].replace(/^\$lib\//, 'lib/');
+		try {
+			const view = readFileSync(join(src, relative), 'utf8');
+			if (hasMutationGate(view)) return true;
+		} catch {
+			/* not a file in this tree: the import is not a view we can inspect */
+		}
+	}
+	return false;
+}
+
+describe('permissions: gate detector', () => {	it('is not satisfied by prose that merely mentions a permission', () => {
 		// This is the exact shape that let tls through.
 		const proseOnly = `<p>Configure DNS with record-management permissions.</p>`;
 		expect(hasMutationGate(proseOnly)).toBe(false);
@@ -439,7 +463,12 @@ describe('permissions: source guards', () => {
 			const file = routeSegments().find((r) => r.segment === (id === 'dashboard' ? '' : id));
 			if (!file) continue;
 			const text = readFileSync(join(ROUTES, file.file), 'utf8');
-			if (!hasMutationGate(text)) {
+			// DESKTOP.md R2 C4: a windowed page is a THIN ROUTE ADAPTER around one
+			// shared view (`routes/filesystems/+page.svelte` → `StorageView`), so the
+			// gate lives in the view. Following the adapter is what keeps this guard
+			// honest instead of either failing on every windowed page or letting one
+			// through ungated.
+			if (!hasMutationGate(text) && !mountedViewHasGate(text)) {
 				ungated.push(file.file);
 			}
 		}

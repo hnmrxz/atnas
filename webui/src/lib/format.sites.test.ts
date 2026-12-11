@@ -43,7 +43,10 @@ const DATE_FILES = [
 	'routes/operations/+page.svelte',
 	'routes/share/[token]/+page.svelte',
 	'routes/sharing/GuestSharesPanel.svelte',
-	'routes/backups/+page.svelte',
+	// The backup centre moved into a view so a desktop window can host it too
+	// (DESKTOP.md R2); the dates moved with it and the route adapter is a
+	// pass-through with no formatting of its own.
+	'lib/components/backups/BackupsView.svelte',
 	// The tail of I18N.md §3 item 5: the sites that were still on the browser
 	// locale after the first pass, plus the two components that render a clock
 	// or a calendar chip of their own.
@@ -129,7 +132,7 @@ describe('event rows are re-rendered, not snapshotted', () => {
 
 describe('the backup rows keep their UTC marker', () => {
 	it('labels both stamps with the engine record zone', () => {
-		const src = code('routes/backups/+page.svelte');
+		const src = code('lib/components/backups/BackupsView.svelte');
 		// Scheduled runs are recorded in UTC; dropping the marker would change
 		// what the row says, not just how it is spelled.
 		expect(src).toContain("timeZone: 'UTC'");
@@ -137,7 +140,7 @@ describe('the backup rows keep their UTC marker', () => {
 	});
 
 	it('keeps the raw engine string when the timestamp is unparseable', () => {
-		const src = code('routes/backups/+page.svelte');
+		const src = code('lib/components/backups/BackupsView.svelte');
 		expect(src.match(/if \(Number\.isNaN\(date\.getTime\(\)\)\) return timestamp;/g) ?? []).toHaveLength(2);
 	});
 });
