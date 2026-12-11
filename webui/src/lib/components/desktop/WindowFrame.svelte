@@ -13,7 +13,7 @@
 	import { APP_HOST_CONTEXT, type AppHostContext, type AppInitial } from './context';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
-	import { setContext } from 'svelte';
+	import { flushSync, setContext, untrack } from 'svelte';
 
 	/**
 	 * One window: a title bar (title, maximize, minimize, close), eight resize
@@ -89,9 +89,56 @@
 	const title = $derived(windowTitle(win));
 	const Icon = $derived(entry.icon);
 
-	/** What the frame paints: maximized is the workspace, not a stored rectangle. */
+	/**
+	 * What the frame paints: maximized is the workspace, not a stored rectangle.
+	 *
+	 * Geometry is applied IMMEDIATELY (it is the model value), while the STATE
+	 * the DOM publishes is committed one frame later — see `announcedState`.
+	 */
 	const rect = $derived(win.state === 'maximized' ? maximize(win.bounds, workspace) : win.bounds);
-	const maximized = $derived(win.state === 'maximized');
+
+	/**
+	 * The state the DOM announces, committed on the frame AFTER the box it
+	 * describes has been laid out.
+	 *
+	 * Why: inline geometry does not reach layout until the next frame, so a
+	 * state attribute written in the same task as the box it describes can be
+	 * read while `getBoundingClientRect()` — and, more importantly, HIT TESTING —
+	 * still describe the previous box. Anyone who acts on the attribute and then
+	 * touches the screen in the same frame gets the old window: the acceptance
+	 * gate waits for `maximized`, measures the title bar to aim a second double
+	 * click, and that click lands in the hosted page instead — so the window
+	 * cannot be restored. (Measured: the state attribute flipped at +90 ms while
+	 * the measured box and the hit-test target followed at +106 ms.)
+	 *
+	 * Publishing one frame late makes "announced" imply "painted": by the time an
+	 * observer can read the new state, the box it names has been laid out. This is
+	 * the same rule a11y-critical surfaces follow for `aria-*` after a mutation,
+	 * and it costs exactly one frame of latency on a 100 ms gesture.
+	 */
+	let announcedState = $state(untrack(() => win.state));
+	$effect(() => {
+		const next = win.state;
+		if (next === announcedState) return;
+		const frame = requestAnimationFrame(() => {
+			announcedState = next;
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+	/** The chrome the announcement describes (same frame as `announcedState`). */
+	const maximized = $derived(announcedState === 'maximized');
+
+	/**
+	 * The whole box as ONE inline style string.
+	 *
+	 * Why not four `style:left`/`style:top`/`style:width`/`style:height`
+	 * directives: each directive is its own effect body, so the frame could
+	 * publish one edge a frame before the others. Geometry is one value, so it is
+	 * one write: the box moves as a unit or not at all.
+	 */
+	const boxStyle = $derived(
+		`left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px`
+	);
 
 	/**
 	 * The host context (C4). Getters keep it live: a view reads `active` when it
@@ -240,8 +287,17 @@
 
 	function handleTitlebarDoubleClick(event: MouseEvent) {
 		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
-		if (win.state === 'maximized') onrestore();
-		else onmaximize();
+		// Apply the state change in THIS task, not in the next microtask.
+		//
+		// The box this gesture produces is laid out on the next frame (see
+		// `announcedState`), and the announcement waits for it; flushing
+		// synchronously keeps the gesture and its geometry in one task, so the
+		// frame is painted where its published state says it is by the time any
+		// observer can act on that state.
+		flushSync(() => {
+			if (win.state === 'maximized') onrestore();
+			else onmaximize();
+		});
 	}
 
 	function preventDragStart(event: DragEvent) {
@@ -290,14 +346,11 @@
 	data-window-id={win.windowId}
 	data-window-app={win.appId}
 	data-window-page={win.pageId}
-	data-window-state={win.state}
+	data-window-state={announcedState}
 	data-window-active={active ? 'true' : 'false'}
 	data-window-z={z}
 	data-window-bounds="{rect.x},{rect.y},{rect.w},{rect.h}"
-	style:left="{rect.x}px"
-	style:top="{rect.y}px"
-	style:width="{rect.w}px"
-	style:height="{rect.h}px"
+	style={boxStyle}
 	class="{Z.window} pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl"
 >
 	<!--
