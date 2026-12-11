@@ -9,25 +9,34 @@
 	} from '$lib/appRegistry';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
-	import DesktopLauncher from '$lib/components/desktop/DesktopLauncher.svelte';
 	import DesktopShell from '$lib/components/desktop/DesktopShell.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
 	import { sanitizeInitial, type AppInitial } from '$lib/components/desktop/context';
+	import {
+		CLASSIC_HOME,
+		SHELL_STATUS_CONTEXT,
+		desktopCatalogue,
+		type DesktopCatalogueItem,
+		type ShellStatusContext
+	} from '$lib/desktop-entry';
 	import { desktop, zIndexOf, type WindowBounds } from '$lib/desktop.svelte';
 	import { workspaceFromRect } from '$lib/desktop-geometry';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { NAVIGATION_CONTEXT, type NavigationContext } from '$lib/navigation';
+	import { Z } from '$lib/z';
+	import { Button } from '$lib/components/ui/button';
+	import { ChevronRight, LayoutDashboard } from '@lucide/svelte';
 
 	/**
-	 * `/desktop` — the desktop shell (DESKTOP.md phase R2).
+	 * `/desktop` — the desktop shell (DESKTOP.md R2, default entry since R2-08).
 	 *
-	 * A NEW route that renders the shell's own pages as icons, dock items and real
+	 * A route that renders the shell's own pages as icons, dock items and real
 	 * windows. It does not replace `+layout.svelte` and does not touch any other
-	 * route: the two existing browser gates (86 + 75 assertions) encode the
-	 * sidebar metaphor and stay green, unchanged, because the desktop is additive
-	 * (DESKTOP.md §3). Making it the default home is a later phase, with the gates
-	 * updated in the same change.
+	 * route: the two browser gates that encode the sidebar metaphor (86 + 75
+	 * assertions) stay green, unchanged, because `/` still renders the classic
+	 * dashboard and the desktop is additive. What R2-08 changes is only WHO GETS
+	 * HERE AFTER LOGGING IN (`$lib/desktop-entry.ts`), not what any route is.
 	 *
 	 * Role and host capability come from the shell's own navigation context
 	 * (`NAVIGATION_CONTEXT`), the same object `/menu` reads — not from a second
@@ -35,20 +44,36 @@
 	 * or the server render in a unit test) the role is `null`, and a `null` role
 	 * opens NOTHING: `canOpenDesktopPage()` denies it (DESKTOP.md §4.1).
 	 *
-	 * What this page owns in R2:
+	 * What this page owns:
 	 *
 	 *   - the workspace: the window layer is measured with a `ResizeObserver` and
 	 *     handed to the store, which re-clamps every window when the surface
 	 *     changes (C5). Measuring the LAYER rather than the viewport is what makes
 	 *     the desktop a panel inside the shell instead of a full-screen takeover;
+	 *   - the status bar: the entry points the sidebar's status band used to
+	 *     carry, rendered from the SAME snapshot through `SHELL_STATUS_CONTEXT`
+	 *     (no second `system.status` poller), plus the mode switch back to the
+	 *     classic console;
+	 *   - the launcher: the FULL application catalogue, grouped by the navigation's
+	 *     own categories (R2-08). Windowable pages open a window, everything else
+	 *     links to its classic route — one `resolveNavigation()` derivation, no
+	 *     second icon list;
 	 *   - the frame stack, in store order (C1's `order`), with minimized windows
 	 *     left OUT of the DOM so the hosted page actually unmounts (§4.7);
-	 *   - the key map of C7: `Ctrl/Cmd+W` closes the focused window. `Escape` is
-	 *     deliberately NOT handled here — windows are not on the dismiss stack, so
-	 *     Escape keeps closing only the top palette/drawer/popover.
+	 *   - the key map of C7: `Ctrl/Cmd+W` closes the focused window. The browser's
+	 *     own close-tab key is deliberately not handled here — windows are not on
+	 *     the dismiss stack, so the topmost palette/drawer/popover keeps it.
 	 */
 	const navigationContext: NavigationContext =
 		getContext<NavigationContext>(NAVIGATION_CONTEXT) ?? { kvmAvailable: false, role: null };
+
+	/**
+	 * The shell's live `system.status` snapshot (the sidebar band's source). This
+	 * page renders the same data in its top bar instead of polling the RPC again:
+	 * one poller, two renderings, no way for the two to disagree.
+	 */
+	const statusContext = getContext<ShellStatusContext>(SHELL_STATUS_CONTEXT);
+	const shellStatus = $derived(statusContext?.status ?? null);
 
 	let launcherOpen = $state(false);
 	/** The layer the windows are painted in; also what the workspace is measured from. */
@@ -56,7 +81,34 @@
 
 	const capabilities = $derived({ kvmAvailable: navigationContext.kvmAvailable });
 	const dockItems = $derived(deriveDockItems(navigationContext));
+	/** The whole application catalogue, by category, for the launcher (R2-08). */
+	const catalogue = $derived(
+		desktopCatalogue(navigationContext, {
+			// The window gate is the registry's, not this page's: `isDesktopPageId`
+			// says the host knows how to mount the page, `canOpenDesktopPage` says
+			// this role may. Both must agree before a row becomes a window.
+			canWindow: (pageId) =>
+				isDesktopPageId(pageId) &&
+				canOpenDesktopPage(navigationContext.role, pageId, capabilities)
+		})
+	);
 	const windows = $derived(desktop.windows);
+
+	/**
+	 * Status colours by semantic token, not by palette class: the exact hue is the
+	 * visual system's business, and the design-system ratchet counts hard-coded
+	 * palette utilities.
+	 */
+	const statusDot = $derived(
+		shellStatus?.level === 'critical'
+			? 'bg-destructive'
+			: shellStatus?.level === 'activity'
+				? 'bg-primary'
+				: 'bg-primary/50'
+	);
+	const problemCount = $derived(
+		(shellStatus?.critical_count ?? 0) + (shellStatus?.warning_count ?? 0)
+	);
 
 	function canOpen(pageId: DesktopPageId): boolean {
 		return canOpenDesktopPage(navigationContext.role, pageId, capabilities);
@@ -80,6 +132,19 @@
 	/** Dock/icon/launcher click: the page id is already a registry id. */
 	function openPage(pageId: DesktopPageId): void {
 		openApp(pageId);
+	}
+
+	/**
+	 * One catalogue row was activated.
+	 *
+	 * A windowable row opens a window; every other row is a link to its classic
+	 * route and navigates there (the component renders it as an anchor, so this
+	 * is only the window half). A row whose page turned out not to be windowable
+	 * between render and click does nothing rather than guessing.
+	 */
+	function openCatalogueItem(item: DesktopCatalogueItem): void {
+		if (!item.windowed || !isDesktopPageId(item.pageId)) return;
+		openPage(item.pageId);
 	}
 
 	/** Taskbar click: restore a suspended window, or raise an open one. */
@@ -108,8 +173,8 @@
 	 * the hosted pages yet, so "confirm when there are unsaved changes" has nothing
 	 * to consult; closing is immediate, exactly like the window's close button.
 	 *
-	 * `Escape` is absent ON PURPOSE: windows do not register on the dismiss stack,
-	 * and the shell's single document listener keeps closing only the top
+	 * The dismiss key is absent ON PURPOSE: windows do not register on the dismiss
+	 * stack, and the shell's single document listener keeps closing only the top
 	 * palette/drawer/popover. Note that a browser may reserve `Ctrl+W` (it closes
 	 * the tab in Chrome), so this handler is best-effort by nature; `preventDefault`
 	 * is what we can do.
@@ -147,6 +212,8 @@
 		// Apply the persisted set once. Every persisted window is re-validated
 		// against the registry AND the live role (see `parsePersistedWindows`), so
 		// a window restored from an admin session cannot appear for a read-only one.
+		// The gate is re-evaluated on every hydrate, which is what makes a role
+		// change drop the windows it revoked after the next reload.
 		desktop.hydrate({
 			allowed: (pageId) => canOpenDesktopPage(navigationContext.role, pageId, capabilities)
 		});
@@ -178,6 +245,52 @@
 
 <DesktopShell>
 	<div class="relative flex min-h-0 flex-1 flex-col">
+		<!--
+			The status bar (R2-08). The classic sidebar carried the system status
+			band, the clock and the version footer; on the desktop those entry
+			points live here. This is a LINK to the surfaces that own the detail, not
+			a second implementation of them: `system.status` is the shell's single
+			poller, delivered through `SHELL_STATUS_CONTEXT`, and clicking through
+			goes to `/operations` and `/alerts`, which own the real pages.
+		-->
+		<div
+			data-desktop-topbar
+			role="group"
+			aria-label={i18n.t('desktop.topbarLabel')}
+			class="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-background/60 px-2 py-1 backdrop-blur"
+		>
+			<a
+				href="/operations"
+				data-desktop-status
+				class="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-xs text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
+			>
+				<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
+				<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
+			</a>
+			{#if problemCount > 0 && shellStatus}
+				<a
+					href="/alerts"
+					data-desktop-problems
+					class="rounded px-1.5 py-1 text-xs text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
+				>
+					{i18n.t('status.counts', {
+						critical: shellStatus.critical_count,
+						warning: shellStatus.warning_count
+					})}
+				</a>
+			{/if}
+			<Button
+				variant="ghost-border"
+				size="sm"
+				href={CLASSIC_HOME}
+				data-desktop-classic-mode
+				class="ml-auto"
+			>
+				<LayoutDashboard size={14} aria-hidden="true" />
+				{i18n.t('desktop.classicMode')}
+			</Button>
+		</div>
+
 		<div class="min-h-0 flex-1 overflow-auto p-3">
 			<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
 			{#if dockItems.length === 0}
@@ -232,12 +345,88 @@
 			{/each}
 		</div>
 
-		<DesktopLauncher
-			open={launcherOpen}
-			context={navigationContext}
-			onopen={openPage}
-			onclose={() => (launcherOpen = false)}
-		/>
+		<!--
+			The application list (R2-08): the FULL catalogue this role may open,
+			grouped by the navigation's own categories, from `$lib/appRegistry`'s
+			single derivation (`resolveNavigation()` ∩ `canOpenPage`). A row that the
+			registry can host opens a WINDOW; every other row is an anchor to its
+			classic route, so the desktop is not a curated subset of the product any
+			more. The previous component listed only the six windowable apps.
+
+			Dismissal stays what it was: a labelled region, closed by its own button
+			and by the backdrop — both real controls. The dismiss key is left to the
+			shell's single arbiter (`$lib/dismiss-stack.ts`), which has no desktop
+			case by design (§4.4 / C7).
+		-->
+		{#if launcherOpen}
+			<div data-desktop-launcher-overlay class="absolute inset-0 {Z.overlay}">
+				<Button
+					variant="ghost"
+					aria-label={i18n.t('desktop.launcherClose')}
+					onclick={() => (launcherOpen = false)}
+					class="absolute inset-0 h-full w-full rounded-none bg-foreground/20 hover:bg-foreground/25"
+				></Button>
+				<div
+					data-desktop-launcher
+					role="region"
+					aria-label={i18n.t('desktop.launcherTitle')}
+					class="absolute inset-x-1 bottom-1 top-8 overflow-auto rounded-lg border border-border bg-popover p-3 shadow-2xl"
+				>
+					<div class="mb-2 flex items-center justify-between gap-2">
+						<h2 class="text-sm font-semibold">{i18n.t('desktop.launcherTitle')}</h2>
+						<Button variant="ghost" size="sm" onclick={() => (launcherOpen = false)}>
+							{i18n.t('common.close')}
+						</Button>
+					</div>
+					{#if catalogue.length === 0}
+						<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
+					{:else}
+						{#each catalogue as section (section.id)}
+							<section class="mb-2" data-desktop-launcher-section={section.id}>
+								{#if section.label}
+									<h3 class="px-1 pb-1 text-xs font-medium text-muted-foreground">{section.label}</h3>
+								{/if}
+								<ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
+									{#each section.items as item (item.href)}
+										{@const Icon = item.icon}
+										<li class="min-w-0">
+											{#if item.windowed && isDesktopPageId(item.pageId)}
+												<Button
+													variant="ghost"
+													data-desktop-app={item.pageId}
+													onclick={() => openCatalogueItem(item)}
+													class="h-auto w-full items-center justify-start gap-2 py-2"
+												>
+													<Icon size={18} aria-hidden="true" />
+													<span class="min-w-0 flex-1 truncate text-left">{item.label}</span>
+													<ChevronRight size={14} aria-hidden="true" />
+												</Button>
+											{:else}
+												<Button
+													variant="ghost"
+													href={item.href}
+													data-desktop-app={item.id}
+													data-desktop-classic-route
+													class="h-auto w-full items-center justify-start gap-2 py-2"
+												>
+													<Icon size={18} aria-hidden="true" />
+													<span class="min-w-0 flex-1 truncate text-left">{item.label}</span>
+													<ChevronRight size={14} aria-hidden="true" />
+												</Button>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							</section>
+						{/each}
+					{/if}
+					<!-- The classic full-page launcher, unchanged and still reachable. -->
+					<Button variant="outline" size="sm" href="/menu" class="mt-3 w-full">
+						{i18n.t('desktop.allPages')}
+					</Button>
+				</div>
+			</div>
+		{/if}
 	</div>
 
 	<DesktopDock items={dockItems} onopen={openPage} />

@@ -1,18 +1,44 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import type { DockItem } from '$lib/appRegistry';
+	import { desktop } from '$lib/desktop.svelte';
+	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { APP_DRAG_TYPE, setDragPayload } from './drag';
 
 	/**
 	 * One desktop icon: the button that launches (or focuses) a page.
 	 *
+	 * R2.1-03 turns it into the unified tile the desktop uses everywhere: the same
+	 * radius, the same icon plate, the same label metrics as a shortcut tile and a
+	 * folder tile. What it deliberately does NOT gain is a second click path — the
+	 * `onopen` callback is still the page's own gated `openApp`, so an icon can never
+	 * bypass `canOpenDesktopPage()`.
+	 *
 	 * It uses the `Button` primitive, never a native control — the design-system
-	 * ratchet counts native elements and has zero headroom (ceiling 231), which
+	 * ratchet counts native elements and has zero headroom, which
 	 * `desktop-shell.test.ts` re-checks against this file's own source.
 	 *
 	 * The accessible name is the page label the sidebar already prints (the same
 	 * `resolveNavigation()` value), so an icon's name and its sidebar entry cannot
 	 * diverge in either locale. No `aria-label` duplicates it: the visible text IS
 	 * the name, which keeps "what you see" and "what is announced" identical.
+	 *
+	 * ## The running dot
+	 *
+	 * The tile reads the window store and shows a dot when at least one window of
+	 * this app is open — the same fact the dock's running group shows, from the same
+	 * source, so the grid and the dock cannot disagree. It is `aria-hidden` and
+	 * paired with an `sr-only` word: a dot alone would be a colour-only signal
+	 * (WCAG 1.4.1).
+	 *
+	 * ## Dragging an app out
+	 *
+	 * `draggable` + `ondragstart` publish the app id under a private MIME type. The
+	 * desktop-items strip accepts that drop and pins a shortcut — so "drag an app
+	 * to the desktop" is a real gesture, and the app grid itself stays derived (no
+	 * reordering of the registered-app list, which is not the user's to reorder).
+	 * A private type (not `text/plain`) keeps a file drag from being mistaken for an
+	 * app drag.
 	 */
 	let { item, onopen }: { item: DockItem; onopen: (pageId: DockItem['pageId']) => void } = $props();
 
@@ -20,19 +46,34 @@
 	// the "only captures the initial value" warning, and this entry can be
 	// re-rendered when the dock list is re-derived for another role or locale.
 	const Icon = $derived(item.icon);
+	const running = $derived(desktop.windows.some((win) => win.appId === item.pageId));
+
+	/** The MIME type the desktop-items strip listens for (see the docblock). */
+	function handleDragStart(event: DragEvent): void {
+		setDragPayload(event, APP_DRAG_TYPE, item.pageId);
+	}
 </script>
 
 <Button
 	variant="ghost"
+	draggable="true"
 	data-desktop-app={item.pageId}
+	data-desktop-app-running={running ? 'true' : 'false'}
+	ondragstart={handleDragStart}
 	onclick={() => onopen(item.pageId)}
-	class="h-auto w-full flex-col gap-2 rounded-lg border border-transparent px-2 py-3 hover:border-border hover:bg-accent/60"
+	class="h-auto w-full flex-col gap-1.5 rounded-xl border border-transparent px-2 py-3 hover:border-border hover:bg-accent/60 focus-visible:border-ring"
 >
 	<span
-		class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-foreground"
+		class="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-foreground transition-colors"
 		aria-hidden="true"
 	>
 		<Icon size={22} />
+		{#if running}
+			<span data-desktop-app-dot class="absolute -bottom-1 h-1.5 w-1.5 rounded-full bg-primary"></span>
+		{/if}
 	</span>
 	<span class="w-full truncate text-center text-xs font-medium">{item.label}</span>
+	{#if running}
+		<span class="sr-only">{i18n.t('desktop.appRunning')}</span>
+	{/if}
 </Button>

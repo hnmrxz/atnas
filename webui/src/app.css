@@ -231,3 +231,156 @@
     outline-offset: -2px;
   }
 }
+
+/* ── Desktop wallpapers (R2.1-03) ───────────────────────────────────────────
+ * Four built-in wallpapers, defined here and selected by the
+ * `data-desktop-wallpaper` attribute that `DesktopShell.svelte` publishes from
+ * the per-user preference document (`nasty:desktop_prefs:v1`).
+ *
+ * Why CSS here instead of Tailwind classes in a component:
+ *
+ *   - **No binary assets and no external URLs.** The requirement is absolute, and
+ *     a gradient needs neither. A PNG would also have to be themed two ways.
+ *   - **Light/dark for free.** Every stop is a semantic token (`--card`,
+ *     `--primary`, `--ring`, `--border`) mixed with `color-mix()`, so the same
+ *     wallpaper re-tints itself when `.dark` is applied — no `dark:` variant (the
+ *     ratchet's `dark:` ceiling is 10 and is not a growth vector), and no
+ *     hard-coded palette class (the design-system ratchet counts those too).
+ *   - **One place to audit.** A second gradient in a component would be a second
+ *     palette nobody re-checks when the tokens change.
+ *
+ * The `aurora` wash is the R2 desktop's own wallpaper, tokenised: a fresh desktop
+ * must look like the one the R2 gate photographed, not like a redesign.
+ * ------------------------------------------------------------------------- */
+[data-desktop-wallpaper] {
+  background-color: var(--card);
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+[data-desktop-wallpaper='aurora'] {
+  background-image:
+    radial-gradient(circle at 20% 0%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 55%),
+    radial-gradient(circle at 85% 100%, color-mix(in oklab, var(--primary) 10%, transparent), transparent 50%);
+}
+
+[data-desktop-wallpaper='mesh'] {
+  background-image:
+    radial-gradient(circle at 12% 8%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 46%),
+    radial-gradient(circle at 88% 16%, color-mix(in oklab, var(--ring) 26%, transparent), transparent 44%),
+    radial-gradient(circle at 52% 104%, color-mix(in oklab, var(--primary) 12%, transparent), transparent 52%);
+}
+
+/* 1px graph paper drawn with two gradients, so it stays crisp at any zoom. */
+[data-desktop-wallpaper='grid'] {
+  background-image:
+    radial-gradient(circle at 50% -10%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 60%),
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size:
+    cover,
+    24px 24px,
+    24px 24px;
+}
+
+[data-desktop-wallpaper='dusk'] {
+  background-image:
+    linear-gradient(160deg, color-mix(in oklab, var(--primary) 10%, transparent), transparent 58%),
+    radial-gradient(circle at 78% 84%, color-mix(in oklab, var(--ring) 22%, transparent), transparent 46%);
+}
+
+/* ── Desktop motion (R2.1-03) ──────────────────────────────────────────────
+ * Every new animation in one place, with one reduced-motion block. The global
+ * `prefers-reduced-motion` rule above already collapses every duration, but an
+ * explicit block here is what makes "this is the complete list" auditable: the
+ * list of desktop animations is exactly the six classes below.
+ *
+ * The durations are deliberately short (120–160 ms) and all of them are
+ * non-essential: nothing waits on an `animationend` for correctness, so a browser
+ * that skips them entirely still reaches the same state.
+ *
+ * Geometry transition is `desktop-geometry`, applied by `WindowFrame.svelte` for
+ * ONE frame-span (maximize/restore) and removed for a drag: a drag that animated
+ * `left/top` would make the published `data-window-bounds` disagree with the
+ * measured rectangle the acceptance gate compares against.
+ * ------------------------------------------------------------------------- */
+@keyframes atnas-window-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes atnas-window-ghost {
+  from {
+    opacity: 0.5;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes atnas-surface-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes atnas-chip-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.desktop-window-enter {
+  animation: atnas-window-enter 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.desktop-ghost-exit {
+  animation: atnas-window-ghost 160ms ease-in both;
+}
+
+.desktop-surface-enter {
+  animation: atnas-surface-enter 140ms ease-out both;
+}
+
+.desktop-chip-enter {
+  animation: atnas-chip-enter 120ms ease-out both;
+}
+
+.desktop-geometry {
+  transition:
+    left 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-window-enter,
+  .desktop-ghost-exit,
+  .desktop-surface-enter,
+  .desktop-chip-enter {
+    animation: none !important;
+  }
+
+  .desktop-geometry {
+    transition: none !important;
+  }
+}
