@@ -51,6 +51,21 @@ export function createProfile(prefix = 'atnas-e2e-') {
  * `--ignore-certificate-errors` is not a convenience: the appliance serves a
  * self-signed certificate until TLS is configured, and a gate that only runs on
  * a properly-certificated box would not be run at all before the first deploy.
+ *
+ * The four backgrounding flags are determinism, not convenience. A page that
+ * Chromium considers backgrounded or occluded has its animation frames,
+ * timers and effects deferred: bits-ui's dialog focus/transition never runs (the
+ * surface renders but ignores Escape) and polling timers stop. The desktop gate
+ * observed exactly that — `document.visibilityState === 'hidden'`, `rAF` never
+ * firing, dialogs that took seconds to close — while another headless browser
+ * window was on the same desktop. These flags keep the gate's own page active so
+ * a context switch elsewhere cannot turn into a product failure.
+ *
+ * `--disable-extensions` matters for the same reason: stock Edge loads several
+ * component extensions, and any of their background pages can take tab
+ * activation, which hides the gate's page (verified: activating a second tab
+ * makes the page `hidden` and suspends its frames; `Page.bringToFront` brings it
+ * back). A gate that measures rendering should not race the browser's own tabs.
  */
 export function launchEdge({
 	edge = DEFAULT_EDGE,
@@ -68,6 +83,12 @@ export function launchEdge({
 			'--hide-scrollbars',
 			'--ignore-certificate-errors',
 			'--no-first-run',
+			'--disable-background-timer-throttling',
+			'--disable-backgrounding-occluded-windows',
+			'--disable-renderer-backgrounding',
+			'--disable-features=CalculateNativeWinOcclusion',
+			'--disable-extensions',
+			'--disable-component-extensions-with-background-pages',
 			`--user-data-dir=${profile}`,
 			`--remote-debugging-port=${port}`,
 			`--window-size=${width},${height}`,
@@ -524,15 +545,25 @@ export async function startNetworkRecorder(session) {
 export async function waitFor(session, expression, { timeoutMs = 8000, intervalMs = 100 } = {}) {
 	const started = Date.now();
 	let last;
+	let lastError = null;
 	for (;;) {
 		try {
 			last = await session.evalJs(expression);
+			lastError = null;
 		} catch (error) {
-			last = `eval error: ${error.message}`;
+			// A destroyed execution context (a navigation in flight) means "not yet",
+			// never "yes": returning the error text as the value made every wait that
+			// spans a navigation resolve against the document being replaced. Keep
+			// polling, and report the error only if it outlasts the timeout.
+			last = null;
+			lastError = error.message;
 		}
 		if (last) return last;
 		if (Date.now() - started > timeoutMs) {
-			throw new Error(`waitFor timed out after ${timeoutMs}ms: ${expression} (last: ${JSON.stringify(last)})`);
+			throw new Error(
+				`waitFor timed out after ${timeoutMs}ms: ${expression} (last: ${JSON.stringify(last)})` +
+					`${lastError ? ` [last eval error: ${lastError}]` : ''}`
+			);
 		}
 		await sleep(intervalMs);
 	}
