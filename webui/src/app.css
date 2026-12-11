@@ -816,3 +816,43 @@
     transition: none !important;
   }
 }
+
+/* ── Touch targets (R2.1-07) ──────────────────────────────────────────────
+ * The desktop's chrome is sized for a mouse: 28px icon buttons, a 32px title
+ * bar. On a finger that is a guess, not a target. Every control that is part of
+ * the touch path carries `desk-touch`, and the rule below raises it to 44px —
+ * the minimum both WCAG 2.2 (2.5.8 Target Size) and the platform HIGs agree on.
+ *
+ * The gate is `data-layout-mode`, published by the ONE layout contract
+ * (`$lib/desktop-layout.svelte`) on the desktop root. Deliberately NOT a
+ * `@media (pointer: coarse)` query: the mode that decides the window geometry
+ * and the mode that decides the hit target must be the same fact, or a tiled
+ * window could end up with mouse-sized controls. `min-width` alone would make a
+ * 44px-wide chip out of every text button, so only the height is forced; the
+ * width comes from the component's own label/padding.
+ *
+ * `touch-action: manipulation` removes the legacy 300ms double-tap delay while
+ * still allowing pinch-zoom (unlike `touch-action: none`, which would break
+ * accessibility zoom). The desktop's title bar keeps `touch-none` because it is
+ * a drag surface.
+ * ------------------------------------------------------------------------- */
+[data-layout-mode='phone'] .desk-touch,
+[data-layout-mode='tablet'] .desk-touch {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+
+/* A layout-owned window frame (phone app / tablet slot) is not draggable, so its
+ * title bar must scroll the page normally instead of claiming the gesture. */
+[data-window-presentation='app'] [data-window-titlebar],
+[data-window-presentation='tiled'] [data-window-titlebar] {
+  touch-action: auto;
+}
+
+/* The phone's bottom bar sits on the home indicator: pad by the safe area so the
+ * last row of labels is not behind the gesture bar in a standalone PWA. */
+[data-phone-nav] {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+}
+

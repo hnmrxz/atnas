@@ -3,7 +3,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { windowTitle, type DockItem } from '$lib/appRegistry';
 	import { desktop } from '$lib/desktop.svelte';
-	import { moveEntry, orderByPreference } from '$lib/desktop-preferences';	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { moveEntry, orderByPreference } from '$lib/desktop-preferences';
+	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
 	import { DOCK_DRAG_TYPE, acceptDrop, readDragPayload, setDragPayload } from './drag';
 	import { desktopPreferences } from './preferences.svelte';
@@ -65,6 +66,14 @@
 	 * remaining width to the running group. Opening the first window therefore
 	 * adds a chip without changing the dock's height, and the measured workspace
 	 * stays stable.
+	 *
+	 * ## Touch (R2.1-07), merged with the rule above
+	 *
+	 * Every launchable / focusable control carries `.desk-touch`, so on a tablet
+	 * (where this same rail is the bottom navigation) it is a 44px target instead
+	 * of a mouse-sized one. `app.css` gates that rule on `data-layout-mode`, i.e.
+	 * on the ONE layout contract, not on a media query: at 1440px the dock is
+	 * exactly the desktop rail it was, and `desk-touch` changes nothing.
 	 *
 	 * ## Drag-to-reorder favourites
 	 *
@@ -157,7 +166,7 @@
 </script>
 
 <!--
-	The dock strip is a FLEX ITEM of the desktop column, not a floating layer.
+	The dock strip is a FLEX ITEM of the bottom bar, not a floating layer.
 
 	That is load-bearing (PR #34 / A4): `[data-desktop-windows]` is the flex sibling
 	above this row, so the measured work area ENDS where the strip begins and a
@@ -197,7 +206,7 @@
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<Icon size={18} aria-hidden="true" />
 							<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
@@ -236,7 +245,7 @@
 							data-desktop-app={item.pageId}
 							data-dock-more-item={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<Icon size={18} aria-hidden="true" />
 							<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
@@ -252,7 +261,7 @@
 				aria-label={i18n.t('desktop.dockMore', { count: moreCount })}
 				title={i18n.t('desktop.dockMore', { count: moreCount })}
 				onclick={() => (moreOpen = !moreOpen)}
-				class="text-muted-foreground hover:bg-accent hover:text-foreground"
+				class="desk-touch text-muted-foreground hover:bg-accent hover:text-foreground"
 			>
 				{#if moreOpen}
 					<ChevronDown size={16} aria-hidden="true" />
@@ -288,7 +297,7 @@
 							data-dock-window-active={active ? 'true' : 'false'}
 							aria-pressed={active}
 							onclick={() => activate(win.windowId)}
-							class="desktop-chip-enter max-w-40 justify-start"
+							class="desk-touch desktop-chip-enter max-w-40 justify-start"
 						>
 							{#if AppIcon}
 								<AppIcon size={13} aria-hidden="true" />

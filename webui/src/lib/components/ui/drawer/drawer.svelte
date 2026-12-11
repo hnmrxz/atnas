@@ -67,13 +67,17 @@
 	// exists for surfaces that must be full-bleed viewers rather than panels (the
 	// photo lightbox is the reference consumer): they are still modal surfaces with
 	// the same focus/scroll/Escape contract, so they belong to this family rather
-	// than to a fourth hand-rolled `fixed inset-0` overlay.
+	// than to a fourth hand-rolled `fixed inset-0` overlay. `bottom` is the phone
+	// bottom sheet (R2.1-07): content-sized, docked to the bottom edge, with
+	// `env(safe-area-inset-bottom)` padding so its last row clears the home
+	// indicator. It is the same modal — a thumb cannot reach a top-right X on a
+	// 6-inch screen, so the sheet's trigger is at the bottom and its panel is too.
 
 	interface Props {
 		/** Open state; `bind:open` for the usual pattern. */
 		open?: boolean;
-		/** Edge the panel is anchored to. `full` covers the viewport. */
-		side?: 'right' | 'left' | 'full';
+		/** Edge the panel is anchored to. `full` covers the viewport, `bottom` is the phone sheet. */
+		side?: 'right' | 'left' | 'full' | 'bottom';
 		/** Accessible name. Rendered as the panel heading, or screen-reader only. */
 		title: string;
 		/** Optional longer description, wired through `aria-describedby`. */
@@ -157,7 +161,12 @@
 	const SIDE: Record<NonNullable<Props['side']>, string> = {
 		right: 'inset-y-0 right-0 h-full w-full max-w-md border-l',
 		left: 'inset-y-0 left-0 h-full w-full max-w-md border-r',
-		full: 'inset-0 h-full w-full max-w-none border-0'
+		full: 'inset-0 h-full w-full max-w-none border-0',
+		// The phone bottom sheet (R2.1-07). Height is content-sized up to the
+		// safe-area-aware cap, so a short list is not a full-screen panel and a long
+		// one scrolls inside the same focus/scroll lock as every other drawer.
+		bottom:
+			'inset-x-0 bottom-0 max-h-[85dvh] w-full max-w-none rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)]'
 	};
 
 	/** Everyone asks; only an explicit veto says no. */
@@ -230,6 +239,8 @@
 					'data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right',
 				side === 'left' &&
 					'data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left',
+				side === 'bottom' &&
+					'data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom',
 				side === 'full' && 'data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
 				SIDE[side],
 				className
@@ -253,6 +264,7 @@
 						<Button
 							variant="ghost"
 							size="icon-sm"
+							data-drawer-close
 							aria-label={i18n.t('common.close')}
 							onclick={attemptClose}
 						>

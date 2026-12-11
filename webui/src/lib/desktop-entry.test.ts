@@ -428,7 +428,13 @@ describe('the wiring (structural guards, not behaviour)', () => {
 
 	it('the launcher is the catalogue derivation, not a second icon list', () => {
 		expect(page).toContain('desktopCatalogue(');
-		expect(page).toContain('data-desktop-launcher');
+		// R2.1-07 moved the launcher MARKUP into `DesktopAppList` so the desktop
+		// surface and the phone's "Apps" button render one list instead of two
+		// copies: the page still owns the derivation, the component owns the DOM.
+		// Both halves are asserted, so the guard is stricter than before, not
+		// looser.
+		expect(page).toContain('DesktopAppList');
+		expect(read('lib/components/desktop/DesktopAppList.svelte')).toContain('data-desktop-launcher');
 		// The curated-subset component is no longer what the page renders.
 		expect(page).not.toContain('DesktopLauncher');
 	});
