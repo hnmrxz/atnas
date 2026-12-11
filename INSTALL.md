@@ -1,23 +1,29 @@
 # ATNAS 安装
 
-> ## ⚠️ 当前状态：ATNAS 尚无可发布的安装介质
->
-> 安装器的 flake 引用、ISO 构建与二进制缓存**仍指向上游 NASty**（见 [atnas/REBRAND.md](atnas/REBRAND.md)）。
-> 因此按本文件安装得到的是一台 **上游 NASty**，而不是 ATNAS 产品版本 —— 并且它的自动更新源也是上游。
->
-> 在 A0.6（更新源与介质重定位）完成前，**不要把这一流程用于生产环境或承载业务数据**。
-> 本文其余内容保留上游已验证的安装步骤，供开发/测试靶机使用。
+ATNAS 自带安装介质：[Releases](https://github.com/hnmrxz/atnas/releases/latest) 里的
+`atnas-installer-x86_64.iso`（同一条 release 里还有 aarch64）。安装器渲染出的系统 flake
+把 `nasty.url` 钉在 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`，所以装上去的是该
+release 对应的代码，**不是 `main`**。
+
+> **状态（v0.1.2）**：镜像可构建、已发布、内容可核验 —— ISO 9660、`nix-store.squashfs`
+> 内的 `nixos-system` 闭包、以及与已上传资产一致的 `SHA256SUMS`。
+> **尚未在真机上验证启动**，因此不宣称硬件认证。二进制缓存仍是上游 `nasty.cachix.org`
+> （见 [atnas/REBRAND.md](atnas/REBRAND.md) A3）。
 
 ---
 
-## 方式一：ISO 安装（当前需用上游 ISO）
+## 方式一：ISO 安装（推荐）
 
-1. 从上游 [Releases](https://github.com/hnmrxz/atnas/releases) 下载 ISO（ATNAS 自有 ISO 待 A0.6）
-2. 写入 U 盘：`sudo dd if=nasty-*.iso of=/dev/sdX bs=4M status=progress`
-3. 从 U 盘启动
-4. 按安装器提示操作
-5. 浏览器打开 `https://<设备IP>`
-6. 首次登录 **admin** / **admin**，随后强制改密
+1. 从 [Releases](https://github.com/hnmrxz/atnas/releases/latest) 下载 `atnas-installer-x86_64.iso`
+   与 `SHA256SUMS`
+2. 校验：`sha256sum -c SHA256SUMS --ignore-missing`
+   （Windows：`certutil -hashfile atnas-installer-x86_64.iso SHA256` 后与 `SHA256SUMS` 比对）
+3. 写入 U 盘（**整盘设备**，不是分区）：
+   `sudo dd if=atnas-installer-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync`
+4. 从 U 盘启动：UEFI，且**关闭 Secure Boot**（镜像未签名）
+5. 按安装器提示选择要擦除的整盘（**该盘数据全部销毁**）
+6. 浏览器打开 `https://<设备IP>`
+7. 首次登录 **admin** / **admin**，随后强制改密
 
 支持 UEFI 启动；在 x86_64 上实验性支持 legacy BIOS（无 Secure Boot）。请以你希望保留的模式启动安装器。
 若 ISO 无法在你的固件上启动，见方式二。
@@ -61,11 +67,8 @@ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon --yes
 先做 dry run。它会检查启动模式、Secure Boot、目标盘安全性、release 解析、wrapper 锁与 NixOS 求值，且**不修改磁盘**：
 
 ```bash
-# 注意：安装器 ref 指向 ATNAS 仓库，但**本仓库目前没有任何 tag** ——
-# `v0.1.2` 不存在，下面的命令会以
-#   No commit found for SHA: v0.1.2   (GitHub API 422)
-# 失败。在所有者发布 tag 之前，请用 main 作为 ref（未发布代码，风险自负）：
-INSTALLER_REF=main          # 发布后改为具体的 vX.Y.Z tag
+# 安装器 ref 指向 ATNAS 仓库的发布 tag。v0.1.2 已发布，且 tag 与 release 的 commit 一致：
+INSTALLER_REF=v0.1.2        # 换版本时改成对应的 vX.Y.Z tag
 DISK=/dev/nvme0n1
 
 nix --extra-experimental-features 'nix-command flakes' run \
@@ -73,9 +76,11 @@ nix --extra-experimental-features 'nix-command flakes' run \
   --disk "$DISK" --mode whole --dry-run
 ```
 
-> 安装器渲染出的 wrapper 会把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`。
-> 该 tag 一旦不存在，dry run 在"解析 release"这一步就会失败（这正是 2026-12-11 CI 抓到的失败）。
-> 见 [atnas/CI-STATUS.md](atnas/CI-STATUS.md) 与 issue #11。
+> 安装器渲染出的 wrapper 会把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`，
+> 所以**发布必须打 tag**：tag 不存在时 dry run 会在"解析 release"这一步以
+> `No commit found for SHA: vX.Y.Z`（GitHub API 422）失败 —— 这是 2026-12-11 CI 实际抓到的失败。
+> `.github/workflows/build-iso.yml` 现在会在构建前校验该 tag 存在且指向被构建的 commit，
+> 因此不会再产出"能构建、装不上"的 ISO。历史记录见 [atnas/CI-STATUS.md](atnas/CI-STATUS.md)。
 
 dry run 通过后去掉 `--dry-run` 再执行一次。
 

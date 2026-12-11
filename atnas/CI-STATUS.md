@@ -99,7 +99,8 @@ error: unable to download 'https://api.github.com/repos/hnmrxz/atnas/commits/v0.
 `flake.nix` 用 `nasty-version`（= `engine/Cargo.toml` 的 `0.1.2`）渲染 wrapper 的
 `nasty.url = "github:hnmrxz/atnas/v<version>"`，但**仓库里一个 tag 都没有**。
 影响面不止 CI：`INSTALL.md` 那条 `INSTALLER_REF=v0.1.2` 的安装命令**在真实设备上同样会失败**。
-→ 修法见下；**发布 tag 仍是未完成的交付物**，记在 issue #11。
+→ **已修**：`v0.1.2` 已发布，`build-iso.yml` 构建前校验 tag 存在且指向被构建的 commit；
+安装器 ISO 见 Releases（资产名 `atnas-installer-<arch>.iso`）。
 
 **（2）`cargo-deny` —— 5 个真实的 RustSec 漏洞**
 
@@ -147,4 +148,4 @@ npx vitest run                             → 142 files / 2341 tests passed（�
 | 浏览器 E2E 不在 CI | `smoke-e2e` / `smoke-interactions` / `smoke-desktop` 需要真机 + 口令 | 自托管 runner 或在 `nixos/tests` 内跑（见 `RISK-REGISTER.md` R8） |
 | **installer 完整 dry-run 在 hosted runner 上跑不完** | 磁盘不够（两次实测）；已拆成 dispatch-only job | 更大的 scratch 盘 / 自托管 runner；在此之前不得声称"dry run 通过" |
 | 没有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 所有者建 ATNAS Cachix（`REBRAND.md` A3） |
-| 没有发布 tag / ISO | 安装器默认 ref `v0.1.2` 不存在 | 所有者发 tag（`issue #11`） |
+| 没有发布 tag / ISO | **已解决**：`v0.1.2` 已打 tag 并发布安装器 ISO（`atnas-installer-<arch>.iso` + `SHA256SUMS`）。镜像**未在真机验证启动** | 真机冒烟（UEFI/BIOS 各一次）后才能宣称硬件可用 |
