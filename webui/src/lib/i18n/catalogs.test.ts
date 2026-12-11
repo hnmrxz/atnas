@@ -51,15 +51,25 @@ describe('i18n catalogs', () => {
 });
 
 describe('i18n coverage ratchet', () => {
-	// Count user-visible English sentences still hardcoded in route templates.
+	// Count user-visible English sentences still hardcoded in templates.
 	// The number may only shrink: translating a page lowers it, and adding a new
 	// untranslated page raises it, which fails here on purpose.
+	//
+	// Scope (widened for the desktop work, DESKTOP.md §4.5 last row): route pages
+	// AND shared components. The old walker looked at `src/routes/**/+page.svelte`
+	// only, which meant an entire new piece of shell chrome — a dock, a window
+	// title bar, a taskbar — could ship in English with every gate green. The
+	// `ui/` primitives are excluded because they carry no copy of their own, and
+	// non-component `lib/**` files are excluded because they are code, not
+	// templates. `src/lib/components/**/*.svelte` is now in scope.
 	//
 	// This is a heuristic: it looks for literal text nodes inside templates that
 	// contain at least three words and start with a capital, which is what a
 	// reviewer would call "a sentence the user can read". Keys and code are
 	// excluded by construction (they are not text nodes).
 	const ROUTES = join(process.cwd(), 'src', 'routes');
+	const COMPONENTS = join(process.cwd(), 'src', 'lib', 'components');
+	const PRIMITIVES = join(COMPONENTS, 'ui');
 
 	function pageFiles(dir: string, out: string[] = []): string[] {
 		for (const name of readdirSync(dir)) {
@@ -70,9 +80,24 @@ describe('i18n coverage ratchet', () => {
 		return out;
 	}
 
-	it('hardcoded English in route pages may only decrease', () => {
-		const files = pageFiles(ROUTES);
-		expect(files.length).toBeGreaterThan(20);
+	function componentFiles(dir: string = COMPONENTS, out: string[] = []): string[] {
+		for (const name of readdirSync(dir)) {
+			const p = join(dir, name);
+			if (statSync(p).isDirectory()) {
+				if (p === PRIMITIVES) continue;
+				componentFiles(p, out);
+			} else if (name.endsWith('.svelte')) {
+				out.push(p);
+			}
+		}
+		return out;
+	}
+
+	it('hardcoded English in pages and shell components may only decrease', () => {
+		const files = [...pageFiles(ROUTES), ...componentFiles()];
+		// Non-vacuous: route pages plus the shared component tree. A walker that
+		// silently returned nothing would make the ceiling trivially pass.
+		expect(files.length).toBeGreaterThan(70);
 
 		let candidates = 0;
 		for (const f of files) {

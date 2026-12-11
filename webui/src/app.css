@@ -45,6 +45,49 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.705 0.015 286.067);
+
+  /* ── Z-index scale ────────────────────────────────────────────────────────
+   * Named layers, because a raw `z-50` is a number nobody can order against a
+   * `z-[60]` in another file. Constraint 4.4 of atnas/DESKTOP.md makes this a
+   * predecessor of the desktop shell: the window manager, the dock and the
+   * modal host all need to know what sits above what before a window can be
+   * shown. Addressed through `$lib/z.ts` (`Z.window` and friends), never as a
+   * literal.
+   *
+   * Order (bottom → top):
+   *   base    0     in-flow page content
+   *   window  10    desktop windows (R1) — above the base, below the chrome
+   *   dock    30    dock / taskbar / the fixed sidebar: above windows
+   *   popover 45    menus, popovers, context menus: above the dock and above the
+   *                 existing page-level popover tier (40), below modal overlays
+   *   overlay 50    modal overlays and backdrops: above windows, the dock and
+   *                 the shell's popovers, so "Reconnecting…" cannot be pierced
+   *                 by an open menu
+   *   palette 60    the command palette: the topmost modal surface
+   *   toast   1000  notifications: above everything, including the palette
+   *
+   * Two notes on the values, both deliberate:
+   *
+   * 1. `--z-dock` is ABOVE `--z-window`. DESKTOP.md §4.4 writes the chain as
+   *    `dock < window < overlay`; the R0 brief fixes the direction for the one
+   *    relation that matters ("the dock above windows"), because a dock hidden
+   *    behind a window cannot be clicked. `--z-window` remains below all chrome.
+   * 2. The values are the tiers the app already used (30 sidebar, 40 page
+   *    popover panel, 50 overlay/menu, 60 palette, 1000 toast), so migrating a
+   *    surface onto a token changes no stacking against a surface that still
+   *    carries a raw class. `--z-popover: 45` is the one value that is not a
+   *    pre-existing tier: the shell's menus used to sit at 50 and a page-level
+   *    popover panel (out of this change's scope) at 40, so 45 is the only
+   *    number that keeps the menu above that panel AND below the modal tier —
+   *    i.e. the migration is order-preserving rather than a re-ordering.
+   * ------------------------------------------------------------------------ */
+  --z-base: 0;
+  --z-window: 10;
+  --z-dock: 30;
+  --z-popover: 45;
+  --z-overlay: 50;
+  --z-palette: 60;
+  --z-toast: 1000;
 }
 
 .dark {

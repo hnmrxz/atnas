@@ -228,6 +228,42 @@ export function canSeePageWithCapabilities(
 	return true;
 }
 
+/**
+ * May this role open this page *at all* — the gate a window host must call
+ * before it mounts a page.
+ *
+ * This is the fail-closed counterpart to the shell's current gate. The shell
+ * (`routes/+layout.svelte`) returns "allowed" while `authInfo` is still
+ * resolving — `if (!role) return null` — which is correct for a landing render
+ * but wrong for anything that can outlive the first paint: a window opened
+ * before the session resolves would keep rendering an admin page after the
+ * answer was "no session". Here:
+ *
+ *  - an unknown / empty / non-management role returns `false` (never
+ *    `undefined`, never "not yet decided");
+ *  - an id that is not in `PAGE_POLICY` returns `false` rather than throwing or
+ *    falling through to some default page's policy;
+ *  - a page that requires a host capability is closed unless the caller proves
+ *    it: `caps` omitted (or `kvm:false`) means "not known", and not known is
+ *    not permission.
+ *
+ * `caps.kvm` is named the way the desktop brief writes it; the underlying
+ * check is still `canSeePageWithCapabilities`, so the two cannot drift.
+ */
+export function canOpenPage(
+	role: string | undefined | null,
+	pageId: string,
+	caps?: { kvm: boolean }
+): boolean {
+	// Fail closed. `role` is a plain string here because it comes from an RPC
+	// payload; an unrecognised value is a denial, not a reason to skip the check.
+	if (!isManagementRole(role)) return false;
+	if (!Object.prototype.hasOwnProperty.call(PAGE_POLICY, pageId)) return false;
+	return canSeePageWithCapabilities(role, pageId as PageId, {
+		kvmAvailable: caps?.kvm === true
+	});
+}
+
 /** Why a write action is unavailable — for a tooltip, never an empty state. */
 export function mutationDeniedReason(
 	role: string | null | undefined,

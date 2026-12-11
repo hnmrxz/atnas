@@ -14,6 +14,7 @@ import {
 	flattenNavigation,
 	isNavGroup,
 	LAUNCHER_NAV_ITEM,
+	navIconForPageId,
 	navigationForMode,
 	resolveNavigation,
 	searchNavigation
@@ -23,13 +24,14 @@ describe('navigation model', () => {
 	test('preserves the full hierarchy and order', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(entries.map((entry) => entry.label)).toEqual([
-			'Dashboard', 'Storage', 'Sharing', 'Protection', 'Compute', 'Terminal', 'System'
+			'Dashboard', 'Desktop', 'Storage', 'Sharing', 'Protection', 'Compute', 'Terminal', 'System'
 		]);
 		const storage = entries.find((entry) => entry.id === 'storage');
 		expect(storage && isNavGroup(storage) ? storage.children.map((item) => item.label) : [])
 			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Storage Analyzer', 'Files', 'Photos', 'Downloads']);
 		expect(flattenNavigation(entries).map((entry) => entry.href)).toEqual([
 			'/',
+			'/desktop',
 			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads',
 			'/sharing',
 			'/backups', '/snapshots', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
@@ -160,5 +162,38 @@ describe('navigation model', () => {
 		// Findable by "url", which appears only in this entry's keywords.
 		expect(searchNavigation(entries, 'url')).toEqual(new Set(['/downloads']));
 		expect(searchNavigation(entries, 'wget')).toEqual(new Set(['/downloads']));
+	});
+
+	// The desktop shell (DESKTOP.md R1) is a route, not a page policy: it sits
+	// next to the dashboard because it is a second presentation of the same
+	// pages. These two tests are the reason the entry exists in the shared data
+	// rather than in a private table inside the desktop components.
+	test('offers the desktop shell next to the dashboard, in both locales', () => {
+		const entries = resolveNavigation({ kvmAvailable: true, role: 'operator' });
+		const desktopEntry = entries.find((entry) => entry.id === 'desktop');
+		expect(desktopEntry && !isNavGroup(desktopEntry) ? desktopEntry.href : null).toBe('/desktop');
+		expect(desktopEntry?.label).toBe('Desktop');
+		// Visible to every management role: the windows it hosts carry their own
+		// gate, so the shell itself is not a restricted page.
+		for (const role of ['admin', 'operator', 'readonly'] as const) {
+			const items = flattenNavigation(resolveNavigation({ kvmAvailable: true, role }));
+			expect(items.some((item) => item.href === '/desktop'), `desktop for ${role}`).toBe(true);
+		}
+
+		i18n.set('zh-CN');
+		const zh = flattenNavigation(resolveNavigation({ kvmAvailable: true, role: 'admin' })).find(
+			(item) => item.id === 'desktop'
+		);
+		expect(zh?.label).toBe('桌面');
+	});
+
+	test('navIconForPageId returns the navigation icon, so the desktop has no second icon list', () => {
+		const items = flattenNavigation(resolveNavigation({ kvmAvailable: true, role: 'admin' }));
+		for (const item of items) {
+			expect(navIconForPageId(item.id), `no icon for ${item.id}`).toBe(item.icon);
+		}
+		// Pages that live in the top bar rather than the tree have no row.
+		expect(navIconForPageId('welcome')).toBeNull();
+		expect(navIconForPageId('not-a-page')).toBeNull();
 	});
 });

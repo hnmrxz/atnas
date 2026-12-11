@@ -34,6 +34,8 @@
 	import { Card } from '$lib/components/ui/card';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { popSurface, pushSurface } from '$lib/dismiss-stack';
+	import { Z } from '$lib/z';
 	import {
 		collapseRows,
 		formatSourceList,
@@ -110,8 +112,21 @@
 		return formatTaskAge(row.timestamp, Math.floor(Date.now() / 1000), t);
 	}
 
+	/**
+	 * True when this component is the one closing the panel (trigger toggle, X
+	 * button, a row link, an outside press, focus leaving). Those paths decide
+	 * where focus goes themselves. A close requested from outside — the shell's
+	 * dismiss arbiter clears the bound `open` when Escape is pressed — is the
+	 * only one that must put focus back on the trigger, which is exactly what
+	 * the old Escape listener here used to do.
+	 */
+	let closedByComponent = false;
+	/** Whether the panel has ever been open (the effect also runs on mount). */
+	let wasOpen = false;
+
 	function toggle(): void {
 		const next = !open;
+		if (!next) closedByComponent = true;
 		open = next;
 		// Opening is the one moment the panel must be current: a 20 s-old badge
 		// number is fine, a 20 s-old row list behind a click is not.
@@ -119,6 +134,7 @@
 	}
 
 	function close(restoreFocus: boolean): void {
+		closedByComponent = true;
 		// Focus first, for the same reason the top-bar menus do: the panel is
 		// about to unmount, and dropping focus to <body> loses the user's place.
 		if (restoreFocus) trigger?.focus();
@@ -134,32 +150,39 @@
 		close(false);
 	}
 
-	function onDocumentKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !open) return;
-		event.preventDefault();
-		close(true);
-	}
-
 	function onWrapperFocusOut(event: FocusEvent): void {
 		// Tab (or a press on a control outside) moved focus away: close, without
 		// stealing focus back.
 		const next = event.relatedTarget as Node | null;
 		if (next && wrapper?.contains(next)) return;
-		if (open) open = false;
+		if (open) {
+			closedByComponent = true;
+			open = false;
+		}
 	}
 
-	// Listeners exist only while the panel is open: a document-level key handler
-	// that is always installed would compete with the shell's menus and the
-	// command palette for Escape.
+	// The panel joins the dismiss stack only while it is open, so the shell's
+	// single document-level Escape listener can close it as the topmost surface.
+	// There is no keydown listener of our own any more: a document-level Escape
+	// handler here was the fourth peer listener in the shell, and it could not be
+	// ordered against the other three (see $lib/dismiss-stack.ts). The outside
+	// press handler stays local — it is pointer geometry, not key arbitration.
 	$effect(() => {
-		if (!open) return;
-		void tick().then(() => panel?.focus());
-		document.addEventListener('pointerdown', onDocumentPointerDown, true);
-		document.addEventListener('keydown', onDocumentKeydown, true);
-		return () => {
-			document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-			document.removeEventListener('keydown', onDocumentKeydown, true);
-		};
+		if (open) {
+			wasOpen = true;
+			void tick().then(() => panel?.focus());
+			pushSurface('task-center', { kind: 'task-center' });
+			document.addEventListener('pointerdown', onDocumentPointerDown, true);
+			return () => {
+				popSurface('task-center');
+				document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+			};
+		}
+		// Closed. Only an externally requested close owes focus back to the
+		// trigger; the component's own paths already placed it where it belongs.
+		if (wasOpen && !closedByComponent) trigger?.focus();
+		wasOpen = false;
+		closedByComponent = false;
 	});
 </script>
 
@@ -198,7 +221,7 @@
 			aria-labelledby="task-center-title"
 			tabindex="-1"
 			bind:this={panel}
-			class="fixed inset-x-2 top-16 z-50 rounded-xl focus-visible:outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[22rem]"
+			class="fixed inset-x-2 top-16 {Z.popover} rounded-xl focus-visible:outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[22rem]"
 		>
 			<Card class="gap-0 py-0 shadow-lg">
 				<div class="flex items-center gap-1 border-b border-border px-3 py-2">

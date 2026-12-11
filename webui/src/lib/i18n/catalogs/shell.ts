@@ -17,6 +17,7 @@ export const en: Catalog = {
 	// ── navigation: pages ──
 	'nav.openMenu': 'Open menu',
 	'nav.dashboard': 'Dashboard',
+	'nav.desktop': 'Desktop',
 	'nav.filesystems': 'Filesystems',
 	'nav.subvolumes': 'Subvolumes',
 	'nav.disks': 'Disks',
@@ -162,6 +163,26 @@ export const en: Catalog = {
 	'denied.needsOperator': 'This page requires an operator or administrator.',
 	'denied.detail': '{page} needs {role} access; your account is signed in as {current}.',
 
+	// ── desktop shell (DESKTOP.md R1: wallpaper, icon grid, dock, taskbar, window chrome) ──
+	// Window titles are deliberately NOT here: they reuse `nav.<pageId>`, so a
+	// page's name in the sidebar and in a window title cannot disagree.
+	'desktop.title': 'Desktop',
+	'desktop.gridLabel': 'Applications on this desktop',
+	'desktop.dockLabel': 'Dock',
+	'desktop.taskbarLabel': 'Open windows',
+	'desktop.launcherTitle': 'Applications',
+	'desktop.launcherOpen': 'Show all applications',
+	'desktop.launcherClose': 'Close the application list',
+	'desktop.windowMinimize': 'Minimize {title}',
+	'desktop.windowClose': 'Close {title}',
+	'desktop.windowFocus': 'Bring {title} to the front',
+	'desktop.closeAll': 'Close all windows',
+	'desktop.minimized': 'minimized',
+	'desktop.windowDenied': '{title} cannot be opened in a window by this account.',
+	'desktop.noApps': 'No page is available to this account on the desktop yet.',
+	'desktop.emptyDesk': 'Open an application from the dock to start.',
+	'desktop.allPages': 'All pages',
+
 	// ── command palette (Ctrl+K) ──
 	'palette.title': 'Command palette',
 	'palette.titleShortcuts': 'Keyboard shortcuts',
@@ -216,6 +237,7 @@ export const zhCN: Catalog = {
 	// ── navigation: pages ──
 	'nav.openMenu': '打开菜单',
 	'nav.dashboard': '总览',
+	'nav.desktop': '桌面',
 	'nav.filesystems': '文件系统',
 	'nav.subvolumes': '子卷',
 	'nav.disks': '磁盘',
@@ -352,6 +374,24 @@ export const zhCN: Catalog = {
 	'denied.needsAdmin': '此页面需要管理员权限。',
 	'denied.needsOperator': '此页面需要操作员或管理员权限。',
 	'denied.detail': '{page} 需要 {role} 权限；当前账号为 {current}。',
+
+	// ── 桌面外壳（DESKTOP.md R1：壁纸、图标网格、程序坞、任务栏、窗口外框）──
+	'desktop.title': '桌面',
+	'desktop.gridLabel': '桌面上的应用',
+	'desktop.dockLabel': '程序坞',
+	'desktop.taskbarLabel': '已打开的窗口',
+	'desktop.launcherTitle': '应用',
+	'desktop.launcherOpen': '显示全部应用',
+	'desktop.launcherClose': '关闭应用列表',
+	'desktop.windowMinimize': '最小化{title}',
+	'desktop.windowClose': '关闭{title}',
+	'desktop.windowFocus': '将{title}移到最前',
+	'desktop.closeAll': '关闭所有窗口',
+	'desktop.minimized': '已最小化',
+	'desktop.windowDenied': '当前账号无法在窗口中打开{title}。',
+	'desktop.noApps': '当前账号在桌面上暂无可用页面。',
+	'desktop.emptyDesk': '从程序坞打开一个应用开始。',
+	'desktop.allPages': '全部页面',
 
 	// ── command palette (Ctrl+K) ──
 	'palette.title': '命令面板',

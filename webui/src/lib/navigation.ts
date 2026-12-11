@@ -1,5 +1,6 @@
 import {
 	Activity,
+	AppWindow,
 	Archive,
 	Bell,
 	Box,
@@ -98,6 +99,13 @@ const item = (
 
 const NAVIGATION: NavEntry[] = [
 	item('dashboard', '/', 'Dashboard', LayoutDashboard, ['dashboard', 'overview', 'stats', 'cpu', 'memory', 'load', 'charts', 'home'], { commonRank: 0 }),
+	// The desktop shell (`/desktop`, DESKTOP.md phase R1) is a ROUTE, next to the
+	// dashboard rather than inside a group: it is a second way to present the same
+	// management pages, not a feature area of its own. It carries no `commonRank`
+	// (the Common menu stays the short list of work pages) and no page policy —
+	// `pageIdForPath('/desktop')` is null on purpose, because every window it
+	// hosts passes its OWN gate (`$lib/appRegistry.ts#canOpenDesktopPage`).
+	item('desktop', '/desktop', 'Desktop', AppWindow, ['desktop', 'window', 'windows', 'dock', 'taskbar', 'shell', 'workspace', 'icon grid']),
 	{
 		kind: 'group',
 		id: 'storage',
@@ -232,6 +240,33 @@ export function resolveNavigation(context: NavigationContext): NavEntry[] {
 
 export function flattenNavigation(entries: NavEntry[]): NavItem[] {
 	return entries.flatMap((entry) => isNavGroup(entry) ? entry.children : [entry]);
+}
+
+/**
+ * The icon a management page is drawn with, taken from the SAME data the
+ * sidebar, the launcher and the command palette already render.
+ *
+ * Why this exists: the desktop shell (`$lib/appRegistry.ts`) has to show a page
+ * as an icon before any navigation context exists (a persisted window set is
+ * restored from storage, never from a nav row). Copying the four icons it needs
+ * into a second table would be exactly the "second source of truth" that
+ * RISK-REGISTER R11 was about and that DESKTOP.md §4.3 forbids, so the lookup
+ * goes through `NAVIGATION` instead. Nav item ids ARE page ids for every
+ * management page that has an entry, which is what makes this a pure lookup.
+ *
+ * Returns null for pages with no navigation entry (`/help`, `/licenses`,
+ * `/shares`, `/welcome`): those are reachable from the top bar, not the tree.
+ */
+export function navIconForPageId(pageId: string): NavIcon | null {
+	for (const entry of NAVIGATION) {
+		if (!isNavGroup(entry)) {
+			if (entry.id === pageId) return entry.icon;
+			continue;
+		}
+		const child = entry.children.find((item) => item.id === pageId);
+		if (child) return child.icon;
+	}
+	return null;
 }
 
 export function commonNavigation(entries: NavEntry[]): NavItem[] {

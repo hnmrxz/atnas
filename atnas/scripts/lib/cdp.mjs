@@ -321,6 +321,81 @@ export async function mouseClick(session, x, y, { button = 'left', clickCount = 
 }
 
 /**
+ * Move the pointer to viewport coordinates with no button held.
+ *
+ * Hover assertions need a real `mouseMoved`: a page that reveals a control on
+ * `pointerenter`/`mousemove` will never show it to a test that only reads the
+ * DOM, and a synthetic `MouseEvent` skips Chromium's hit testing (so it cannot
+ * prove the point is not covered by an overlay either).
+ */
+export async function mouseMove(session, x, y) {
+	const point = { x: Math.round(x), y: Math.round(y), pointerType: 'mouse' };
+	await session.send('Input.dispatchMouseEvent', {
+		type: 'mouseMoved',
+		button: 'none',
+		buttons: 0,
+		...point
+	});
+	return point;
+}
+
+/**
+ * Drag a real pointer: mousePressed -> `steps` mouseMoved -> mouseReleased.
+ *
+ * Why this exists: `mouseClick` cannot prove a move or a resize. A drag is not
+ * a click at the destination — the page's own pointermove handler only runs
+ * for pointer moves made *between* a press and a release, so a test that sends
+ * press+moved+release in one batch can pass on an element that only reacts to
+ * the release. And Chromium coalesces synthesized moves into one frame: with
+ * no delay, eight `dispatchMouseEvent` calls can arrive as a single
+ * `pointermove`, which a handler that samples "the last position" never
+ * distinguishes from a teleport. The small delay per step deliberately yields
+ * the event loop so each move is delivered as its own pointer event.
+ *
+ * The press is preceded by one hover move so handlers that arm themselves on
+ * `pointerover`/`pointerenter` (drag handles usually do) see a real pointer
+ * before the button goes down.
+ *
+ * `button: 'right'` is accepted for completeness (a right-button drag is a
+ * menu gesture on some surfaces); callers that only need a left drag should
+ * omit it.
+ */
+export async function mouseDrag(
+	session,
+	from,
+	to,
+	{ steps = 8, button = 'left', stepDelayMs = 16, settleMs = 0 } = {}
+) {
+	const start = { x: Math.round(from.x), y: Math.round(from.y) };
+	const end = { x: Math.round(to.x), y: Math.round(to.y) };
+	const stepsToSend = Math.max(1, Math.round(steps));
+	const buttons = button === 'right' ? 2 : 1;
+	const base = { button, buttons, clickCount: 1, pointerType: 'mouse' };
+
+	await session.send('Input.dispatchMouseEvent', {
+		type: 'mouseMoved',
+		...start,
+		pointerType: 'mouse'
+	});
+	await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, ...base });
+	for (let step = 1; step <= stepsToSend; step++) {
+		const progress = step / stepsToSend;
+		await session.send('Input.dispatchMouseEvent', {
+			type: 'mouseMoved',
+			x: Math.round(start.x + (end.x - start.x) * progress),
+			y: Math.round(start.y + (end.y - start.y) * progress),
+			button,
+			buttons,
+			pointerType: 'mouse'
+		});
+		if (stepDelayMs > 0) await sleep(stepDelayMs);
+	}
+	await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, ...base });
+	if (settleMs > 0) await sleep(settleMs);
+	return { from: start, to: end, steps: stepsToSend };
+}
+
+/**
  * Poll an expression in the page until it is truthy.
  *
  * This is the anti-flake primitive: every wait in the interactions gate is a

@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	canMutatePage,
+	canOpenPage,
 	canSeePage,
 	canSeePageWithCapabilities,
 	isManagementRole,
@@ -10,6 +11,7 @@ import {
 	PAGE_IDS,
 	PAGE_POLICY,
 	pageIdForPath,
+	ROLE_RANK,
 	type ManagementRole,
 	type PageId
 } from './permissions';
@@ -23,8 +25,17 @@ const ROUTES = join(SRC, 'routes');
  *   portal — standard users (access.ts confines them to it)
  *   share  — anonymous guest links (/share/<token>)
  *   menu   — the full-screen launcher, visible to every management role
+ *   desktop — the desktop shell (DESKTOP.md R1). Like /menu it is a ROUTE made of
+ *            other pages rather than a page with its own RPC surface: it has no
+ *            policy of its own and every window it hosts passes
+ *            `canOpenPage`-equivalent authorization at mount time
+ *            (`$lib/appRegistry.ts#canOpenDesktopPage`, asserted in
+ *            `appRegistry.test.ts`). An open-window set is therefore a set of
+ *            already-gated pages, and giving the shell itself a minRole would
+ *            only decide whether an operator sees a desktop whose windows they
+ *            may open anyway.
  */
-const NON_MANAGEMENT_SEGMENTS = new Set(['portal', 'share', 'menu']);
+const NON_MANAGEMENT_SEGMENTS = new Set(['portal', 'share', 'menu', 'desktop']);
 
 const ROLES: ManagementRole[] = ['readonly', 'operator', 'admin'];
 
@@ -195,6 +206,82 @@ describe('permissions: capability gating', () => {
 				`${id} must not depend on KVM`
 			).toBe(canSeePage('admin', id));
 		}
+	});
+});
+
+/**
+ * `canOpenPage` — the gate a window host calls before mounting a page
+ * (DESKTOP.md §4.1). Unlike the shell's `pageDenial`, it must never answer
+ * "allowed" because the session has not resolved yet: every unknown is a no.
+ */
+describe('permissions: canOpenPage is fail-closed', () => {
+	const ROLES_UNDER_TEST: (string | undefined)[] = [
+		'readonly',
+		'operator',
+		'admin',
+		'user',
+		undefined,
+		''
+	];
+
+	it('truth table: every page id x every role, with and without KVM', () => {
+		let combos = 0;
+		for (const id of PAGE_IDS) {
+			for (const role of ROLES_UNDER_TEST) {
+				const policy = PAGE_POLICY[id];
+				const roleAllows = isManagementRole(role) && ROLE_RANK[role] >= ROLE_RANK[policy.minRole];
+				// With the capability proven, only the role can deny.
+				expect(canOpenPage(role, id, { kvm: true }), `${id} / ${String(role)} with kvm`).toBe(
+					roleAllows
+				);
+				// Without capability data, a capability-gated page is closed.
+				expect(canOpenPage(role, id), `${id} / ${String(role)} without caps`).toBe(
+					roleAllows && !policy.requiresKvm
+				);
+				// An explicit "no KVM" is the same as unknown: closed.
+				expect(canOpenPage(role, id, { kvm: false }), `${id} / ${String(role)} no kvm`).toBe(
+					roleAllows && !policy.requiresKvm
+				);
+				combos += 1;
+			}
+		}
+		// Non-vacuous: 32 pages x 6 roles. If a page is added the table grows
+		// automatically; this only catches a walker that silently stopped.
+		expect(combos).toBe(PAGE_IDS.length * ROLES_UNDER_TEST.length);
+		expect(combos).toBeGreaterThan(180);
+	});
+
+	it('an unknown, empty or non-management role never opens anything', () => {
+		for (const role of ['user', undefined, '', 'root', 'ADMIN', ' admin', null] as const) {
+			for (const id of PAGE_IDS) {
+				expect(canOpenPage(role, id, { kvm: true }), `${id} for ${String(role)}`).toBe(false);
+			}
+		}
+	});
+
+	it('an id outside PAGE_POLICY is a denial, not a throw or a default page', () => {
+		// /portal and /share/<token> are handled by access.ts, not PAGE_POLICY.
+		for (const id of ['portal', 'share', 'menu', '', 'nope', 'files/../users', 'toString', '__proto__']) {
+			expect(canOpenPage('admin', id, { kvm: true }), id).toBe(false);
+		}
+	});
+
+	it('agrees with canSeePageWithCapabilities for every management role', () => {
+		for (const role of ROLES) {
+			for (const kvm of [true, false]) {
+				for (const id of PAGE_IDS) {
+					expect(
+						canOpenPage(role, id, { kvm }),
+						`${id} / ${role} / kvm=${kvm}`
+					).toBe(canSeePageWithCapabilities(role, id, { kvmAvailable: kvm }));
+				}
+			}
+		}
+	});
+
+	it('is not wired into the shell yet (that is a separate, reviewable change)', () => {
+		const layout = readFileSync(join(ROUTES, '+layout.svelte'), 'utf8');
+		expect(layout).not.toContain('canOpenPage');
 	});
 });
 

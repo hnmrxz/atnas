@@ -68,9 +68,12 @@
 	 *
 	 * ## Keys it claims
 	 *
-	 * Ctrl/Cmd+K (toggle, works even while typing), `/` (open, not while
-	 * typing), `?` or Ctrl+/ (shortcut list), Escape (close), plus
-	 * ArrowUp/ArrowDown/Home/End/Enter while open. Nothing else is intercepted —
+	 * Ctrl/Cmd+K (toggle, works even while typing), `/` (open, not while typing),
+	 * `?` or Ctrl+/ (shortcut list), plus ArrowUp/ArrowDown/Home/End/Enter while
+	 * open. Escape (close) is registered here but arbitrated by the shell: only
+	 * this component's `open` effect decides that the palette is the topmost
+	 * dismissable surface, and the shell's one document-level Escape listener
+	 * clears it (see $lib/dismiss-stack.ts). Nothing else is intercepted —
 	 * see `paletteIntent` in `$lib/command-palette.ts`.
 	 *
 	 * No destructive action has a shortcut: every binding here either opens this
@@ -107,6 +110,8 @@
 		type UniversalSearchState
 	} from '$lib/universal-search';
 	import type { NavEntry } from '$lib/navigation';
+	import { popSurface, pushSurface } from '$lib/dismiss-stack';
+	import { Z } from '$lib/z';
 
 	interface Props {
 		/** Already permission-filtered navigation (`resolveNavigation` output). */
@@ -296,6 +301,17 @@
 	function closePalette(): void {
 		cancelSearch();
 		open = false;
+		restoreFocusToTrigger();
+	}
+
+	/**
+	 * Put focus back where the palette took it from, once.
+	 *
+	 * `restoreFocus` is cleared first so the close effect cannot repeat it: a
+	 * close that ran `closePalette()` already restored focus before the dialog
+	 * unmounted, and the effect below then sees nothing to do.
+	 */
+	function restoreFocusToTrigger(): void {
 		const target = restoreFocus;
 		restoreFocus = null;
 		// Focusing before the dialog unmounts is fine: the trigger is not inside
@@ -306,12 +322,31 @@
 		}
 	}
 
-	// `open` is the state that matters (the shell's trigger button sets it through
-	// the binding, the keyboard path goes through openPalette), so all per-open
-	// setup lives here. It reads `open` and nothing else reactive, so it cannot
-	// loop on the state it writes.
+	// Register with the dismiss stack while open, so the shell's single Escape
+	// listener can see that the palette is the topmost surface. `pushSurface` is
+	// positional on purpose: a re-run while already open must not lift the palette
+	// above a surface opened after it (see $lib/dismiss-stack.ts).
 	$effect(() => {
 		if (!open) return;
+		pushSurface('command-palette', { kind: 'palette' });
+		return () => {
+			popSurface('command-palette');
+		};
+	});
+
+	// `open` is the state that matters (the shell's trigger button and the dismiss
+	// arbiter set it through the binding, the keyboard path goes through
+	// openPalette), so all per-open setup lives here. It reads `open` and nothing
+	// else reactive, so it cannot loop on the state it writes.
+	$effect(() => {
+		if (!open) {
+			// The bound `open` can be cleared from outside the component — that is
+			// how the shell's Escape arbiter closes the palette — and that path
+			// never runs closePalette(). The focus contract still applies, so
+			// restore it here for every close that did not already do so.
+			restoreFocusToTrigger();
+			return;
+		}
 		restoreFocus ??= activeElement();
 		resetView(pendingMode ?? 'pages');
 		pendingMode = null;
@@ -337,18 +372,19 @@
 			open
 		});
 		if (!intent) return;
+		// Escape is not the palette's to consume any more. The shell installs ONE
+		// document-level capture listener that asks `$lib/dismiss-stack` who owns
+		// the key and closes only that surface; if the palette also closed here,
+		// one press would close the palette *and* whatever is beneath it.
+		if (intent === 'close') return;
 
 		event.preventDefault();
 		// Document level, capture phase: the key is claimed before any
 		// element-level handler can act on it, and `stopPropagation` keeps the
-		// rest of the tree from also reacting to a key the palette consumed. The
-		// shell's own document-level Escape handler ignores Escape while the
-		// palette is open (see `paletteOpen` in +layout.svelte), so exactly one
-		// surface closes per press.
+		// rest of the tree from also reacting to a key the palette consumed.
 		event.stopPropagation();
 
-		if (intent === 'close') closePalette();
-		else if (intent === 'toggle') {
+		if (intent === 'toggle') {
 			if (open) closePalette();
 			else void openPalette('pages');
 		} else if (intent === 'open') void openPalette('pages');
@@ -425,11 +461,11 @@
 	<!--
 		The click-to-dismiss surface carries role="presentation" (it is not a
 		control, it is the modal backdrop) and is also where the dialog's keydown
-		bubbles to. Escape is handled document-wide above, so it works from
-		anywhere; Tab/arrows are handled by the surface.
+		bubbles to. Escape is arbitrated by the shell's dismiss stack, so it works
+		from anywhere; Tab/arrows are handled by the surface.
 	-->
 	<div
-		class="fixed inset-0 z-[60] flex items-start justify-center bg-background/60 px-4 pt-[10vh] backdrop-blur-[2px]"
+		class="fixed inset-0 {Z.palette} flex items-start justify-center bg-background/60 px-4 pt-[10vh] backdrop-blur-[2px]"
 		role="presentation"
 		onclick={onSurfaceClick}
 		onkeydown={onDialogKeydown}

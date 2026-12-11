@@ -308,14 +308,19 @@ describe('task centre source guards (structural, not behaviour)', () => {
 		expect(source).toContain('aria-label={triggerLabel}');
 	});
 
-	it('keeps the dismissal contract: Escape, outside press, focus back on the trigger', () => {
-		expect(source).toContain("event.key !== 'Escape'");
+	it('keeps the dismissal contract: Escape via the stack, outside press, focus back on the trigger', () => {
+		// Escape is no longer this component's listener: it registers with the
+		// shell's arbitrated stack, and the shell's one document-level listener
+		// closes the topmost surface. dismiss-stack.test.ts guards the absence of
+		// the peer listener; here we guard the registration and the focus-return
+		// path the old Escape handler used to own.
+		expect(source).toContain("pushSurface('task-center'");
+		expect(source).toContain("popSurface('task-center')");
+		expect(source).not.toContain("document.addEventListener('keydown'");
 		expect(source).toContain('document.addEventListener(\'pointerdown\', onDocumentPointerDown, true)');
 		expect(source).toContain('document.removeEventListener(\'pointerdown\', onDocumentPointerDown, true)');
 		expect(source).toContain('trigger?.focus()');
-		// Listeners exist only while open, so the shell's menus and the command
-		// palette keep sole ownership of Escape when the panel is closed.
-		expect(source).toMatch(/\$effect\(\(\) => \{\s*if \(!open\) return;/);
+		expect(source).toMatch(/\$effect\(\(\) => \{\s*if \(open\) \{/);
 	});
 
 	it('is mounted in the top bar beside the existing triggers, and nowhere else', () => {

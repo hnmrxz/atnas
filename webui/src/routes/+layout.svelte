@@ -120,6 +120,8 @@
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
 	import { CORE_RECOVERY_PATHS, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
 	import { buildBcachefsSyncInputs } from '$lib/bcachefs-update';
+	import { Z } from '$lib/z';
+	import { dispatchEscape, popSurface, pushSurface } from '$lib/dismiss-stack';
 
 	let { children } = $props();
 	let connected = $state(false);
@@ -382,26 +384,56 @@
 	// There was no outside-click dismissal before (only `onmouseleave`, which
 	// closed a menu when the pointer merely passed over it: hostile to someone
 	// who opened it with the keyboard).
-	// Escape must close an open menu no matter where focus sits. The per-element
+	// Escape must close an open surface no matter where focus sits. The per-element
 	// keydown handlers above only fire when the trigger or panel has focus, and a
 	// programmatic or touch-driven click does not always move focus there - the E2E
 	// gate caught exactly that: the menu opened and Escape left it open.
+	//
+	// ONE listener, ONE arbiter: `dispatchEscape()` names the topmost surface
+	// registered in `$lib/dismiss-stack.ts`, and only that surface is closed. This
+	// replaces the pairwise guards that used to live here and in the surfaces
+	// themselves (an `if (paletteOpen) return;` in this handler, a second Escape
+	// listener in the palette, a third in the task centre). A new shell surface now
+	// registers itself; it does not need a boolean added to every other listener.
 	function openTopbarMenuId(): TopbarMenu | null {
 		return helpOpen ? 'help' : profileOpen ? 'profile' : powerOpen ? 'power' : null;
 	}
 	function onDocumentKeydown(e: KeyboardEvent): void {
 		if (e.key !== 'Escape') return;
-		// The command palette is a modal surface above the top-bar menus and owns
-		// Escape while it is open; without this guard one press would close a menu
-		// behind the palette as well. (The palette's own listener ignores Escape
-		// when it is closed, so the two never fight over it.)
-		if (paletteOpen) return;
-		const open = openTopbarMenuId();
-		if (!open) return;
-		e.preventDefault();
-		// closeTopbarMenu restores focus to the trigger, for the same reason it does
-		// in the per-element handler: the panel unmounts and focus would fall to body.
-		closeTopbarMenu(open);
+		const owner = dispatchEscape();
+		if (!owner) return;
+		// Only a surface this shell owns consumes the key. An id another host has
+		// registered (the /desktop window manager, R1) is left untouched so its own
+		// handler can act — swallowing it here would make Escape dead there.
+		let handled = false;
+		switch (owner) {
+			case 'topbar-menu': {
+				const open = openTopbarMenuId();
+				// closeTopbarMenu restores focus to the trigger, for the same reason it
+				// does in the per-element handler: the panel unmounts and focus would
+				// fall to body.
+				if (open) {
+					closeTopbarMenu(open);
+					handled = true;
+				}
+				break;
+			}
+			case 'drawer':
+				closeMobileSidebar();
+				handled = true;
+				break;
+			case 'command-palette':
+				// The component performs the close (and restores focus); clearing the
+				// binding is how the shell asks it to.
+				paletteOpen = false;
+				handled = true;
+				break;
+			case 'task-center':
+				taskCenterOpen = false;
+				handled = true;
+				break;
+		}
+		if (handled) e.preventDefault();
 	}
 	onMount(() => {
 		document.addEventListener('pointerdown', onDocumentPointerDown, true);
@@ -409,6 +441,29 @@
 		return () => {
 			document.removeEventListener('pointerdown', onDocumentPointerDown, true);
 			document.removeEventListener('keydown', onDocumentKeydown, true);
+		};
+	});
+
+	// ── Dismiss stack registration ──
+	//
+	// A surface joins the stack only while it is open; the effect cleanup pops it
+	// by id. That cleanup runs on close, on unmount and on session teardown, so a
+	// surface closed out of order (navigation closes the drawer while a menu is
+	// open) cannot leave a phantom Escape owner behind. The command palette and
+	// the task centre register themselves — they own their open state — while the
+	// shell owns the drawer and the three top-bar menus.
+	$effect(() => {
+		if (!mobileSidebarOpen) return;
+		pushSurface('drawer', { kind: 'drawer' });
+		return () => {
+			popSurface('drawer');
+		};
+	});
+	$effect(() => {
+		if (!helpOpen && !profileOpen && !powerOpen) return;
+		pushSurface('topbar-menu', { kind: 'menu' });
+		return () => {
+			popSurface('topbar-menu');
 		};
 	});
 
@@ -1342,12 +1397,22 @@
 		passwordError = '';
 		profileOpen = false;
 		powerOpen = false;
+		// Every registered surface must leave the dismiss stack with the session:
+		// its registration lives in an `$effect` keyed on the open state, so
+		// leaving the state set would keep a phantom Escape owner for a panel
+		// that is no longer on screen (and reopen it over the next login).
+		helpOpen = false;
+		mobileSidebarOpen = false;
 		// A different admin may sign in next: let the setup-wizard probe run
 		// again for them (and forget the previous session's persisted answer).
 		setupProbeStarted = false;
 		// The palette unmounts with the session; clearing the flag stops it from
 		// reappearing over the next login.
 		paletteOpen = false;
+		// Same for the bound task-centre panel: it is mounted only while
+		// `connected`, so without this a panel left open at logout would reopen
+		// itself over the next admin's session.
+		taskCenterOpen = false;
 		showLogin = true;
 		void refreshSsoAvailability();
 		void refreshWebauthnAvailability();
@@ -1507,6 +1572,9 @@
 	// else. The keyboard layer itself (which keys, and when they are ignored)
 	// lives in the component + `$lib/command-palette.ts`.
 	let paletteOpen = $state(false);
+	// Bound to the task centre's panel so the shell's Escape arbiter can close it
+	// (the component still owns its markup, focus and outside-press behaviour).
+	let taskCenterOpen = $state(false);
 	function gotoFromPalette(href: string) {
 		// Also collapse the off-canvas drawer: on a phone the palette overlay sits
 		// above it, and leaving the drawer open behind the new page is confusing.
@@ -1749,7 +1817,7 @@
 			<div class="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Connecting...</div>
 		{/if}
 		{#if reconnecting}
-			<div class="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="fixed inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
 				<ReconnectSpinner />
 			</div>
 		{/if}
@@ -1757,16 +1825,17 @@
 {:else}
 	<div class="relative flex h-screen overflow-hidden">
 		<!-- Sidebar -->
-		<!-- Backdrop only exists while the drawer is open, and only below md. -->
+		<!-- Backdrop only exists while the drawer is open, and only below md.
+		     Escape is not handled here: the drawer registers with the dismiss stack
+		     and the shell's one document listener closes it. -->
 		{#if mobileSidebarOpen}
 			<div
 				class="fixed inset-0 z-30 bg-foreground/40 md:hidden"
 				onclick={closeMobileSidebar}
-				onkeydown={(e) => e.key === 'Escape' && closeMobileSidebar()}
 				role="presentation"
 			></div>
 		{/if}
-		<aside class="fixed inset-y-0 left-0 z-40 flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}" id="app-sidebar">
+		<aside class="fixed inset-y-0 left-0 {Z.dock} flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}" id="app-sidebar">
 			<!-- Logo / collapse toggle -->
 			{#if sidebarCollapsed}
 				<div class="shrink-0 border-b border-border flex items-center justify-center py-3">
@@ -2103,6 +2172,7 @@
 					{#if connected}
 						<TaskCenter
 							model={taskCenter}
+							bind:open={taskCenterOpen}
 							loading={taskLoading}
 							onRefresh={() => void refreshTaskCenter()}
 						/>
@@ -2132,7 +2202,7 @@
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-help-trigger"
-								class="absolute right-0 top-full mt-2 z-50 w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
+								class="absolute right-0 top-full mt-2 {Z.popover} w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'help')}
 							>
 								<a href="/help" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
@@ -2229,7 +2299,7 @@
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-profile-trigger"
-								class="absolute right-0 top-10 z-50 min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
+								class="absolute right-0 top-10 {Z.popover} min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'profile')}
 							>
 								{#if authInfo}
@@ -2296,7 +2366,7 @@
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-power-trigger"
-								class="absolute right-0 top-10 z-50 min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
+								class="absolute right-0 top-10 {Z.popover} min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'power')}
 							>
 								<button
@@ -2343,7 +2413,7 @@
 				{#if isBusy()}
 					<ProgressBar
 						label={i18n.t('a11y.busyLabel')}
-						trackClass="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/20"
+						trackClass="fixed top-0 left-0 right-0 {Z.overlay} h-0.5 bg-primary/20"
 						barClass="bg-primary"
 						indeterminateClass="animate-[indeterminate_1.5s_ease-in-out_infinite]"
 						indeterminateWidthClass="w-1/3"
@@ -2421,7 +2491,7 @@
 		{#if maintenanceRequested}
 			<MaintenanceReboot />
 		{:else if reconnecting}
-			<div class="absolute inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="absolute inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
 				<ReconnectSpinner />
 			</div>
 		{/if}

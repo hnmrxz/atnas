@@ -143,3 +143,111 @@ describe('design system ratchet', () => {
 			atMost('await confirm(', 79, /await confirm\(/g));
 	});
 });
+
+// ─── Z-INDEX RATCHET (DESKTOP.md §4.4) ──────────────────────────────────────
+//
+// The named scale lives in `src/app.css` (`--z-base` … `--z-toast`) and is
+// addressed only through `src/lib/z.ts`. A literal `z-10` / `z-[60]` is a
+// stacking layer with no declared relationship to any other layer — the exact
+// condition the technical review blocked the desktop on. A new raw utility is
+// therefore a new, unordered layer and must fail here.
+//
+// This is a shrink-only ceiling, not a ban yet, because R0 owned only the shell.
+// The sites counted below are deliberately left behind, all for the same two
+// reasons (scope and drift risk):
+//
+//   - the route pages (`routes/files`, `routes/apps`, `routes/vms`,
+//     `routes/terminal`, `routes/portal`, `routes/filesystems`, `routes/+page`)
+//     and the page components (`dashboard/widget-options`, `FilesGrid`,
+//     `FilesMobileActionBar`, `PathPicker`, `PhotoLightbox`, `PhotoWall`,
+//     `MaintenanceReboot`) are outside this change's file ownership; migrating
+//     them would touch nine unrelated features at once;
+//   - `components/Toasts.svelte` (z-[1000]) and `components/FileContextMenu.svelte`
+//     (z-[60]) were also not in scope. Both sit exactly on the token values, so
+//     migrating them later is a one-line change per file.
+//
+// `routes/+layout.svelte`'s drawer backdrop keeps its literal `z-30` ON PURPOSE:
+// the mobile drawer is the one pair this scale cannot express without changing
+// order. Its backdrop must stay below the fixed sidebar (`--z-dock: 30`), i.e.
+// at the same value and earlier in the DOM; `responsive.test.ts` also asserts
+// the literal class. The drawer (and its backdrop) is replaced by the desktop
+// shell in R1, so it is left untouched and reported rather than half-migrated.
+//
+// `ui/` is already excluded by the walker: the primitives are not debt.
+// `src/lib/z.ts` is excluded because it is the token module — its class strings
+// contain no digits, but an exemption keeps a future fallback (`z-[999]`) from
+// hiding there.
+//
+// WHEN RAISING THIS NUMBER IS NEVER CORRECT. Lower it when a leftover is
+// migrated; if a new surface needs a stacking layer, add it to `app.css` and use
+// `Z.<layer>`.
+
+const TOKEN_MODULE = join(SRC, 'lib', 'z.ts');
+/**
+ * `z-10`, `z-[60]`, `focus-within:z-50`, `-z-10`; a token's `z-[var(--z-…)]` has
+ * no digits. The leading lookbehind keeps `translate-z-0` (a 3D transform, not a
+ * stacking layer) out of the count.
+ */
+const RAW_Z = /(?<![\w-])-?z-\[?\d+\]?/g;
+
+/**
+ * Comments are stripped so prose ("we used to write z-50 here") cannot fail the
+ * gate, the same rule `permissions.test.ts` applies to its gate detector. This
+ * only removes non-code text; a class attribute is never inside a comment.
+ */
+function codeOnly(source: string): string {
+	return source
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/^\s*\/\/.*$/gm, '');
+}
+
+function rawZIndexSites(): { file: string; count: number }[] {
+	const sites: { file: string; count: number }[] = [];
+	for (const file of FILES) {
+		if (file === TOKEN_MODULE) continue;
+		const count = (codeOnly(readFileSync(file, 'utf8')).match(RAW_Z) ?? []).length;
+		if (count > 0) sites.push({ file: file.slice(SRC.length + 1), count });
+	}
+	return sites.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+describe('z-index ratchet', () => {
+	it('raw z-index utilities may only decrease', () => {
+		const sites = rawZIndexSites();
+		const total = sites.reduce((sum, site) => sum + site.count, 0);
+		const breakdown = sites.map((site) => `${site.file} (${site.count})`).join(', ');
+		// Measured 2026-12-11 after migrating the shell: command palette (was
+		// z-[60]), task centre (was z-50), the top-bar menus (z-50), the sidebar
+		// (z-40), the busy/reconnect overlays (z-50). The R1 desktop components
+		// (`components/desktop/**`) already use the token map, so they contribute
+		// zero here.
+		expect(
+			total,
+			`raw z-index utilities: ${total}, ceiling 43. ` +
+				`Every one is an unordered stacking layer — use Z.<layer> from $lib/z.ts ` +
+				`or lower this ceiling. Sites: ${breakdown}`
+		).toBeLessThanOrEqual(43);
+	});
+
+	it('the shell surfaces use the token map, not literals', () => {
+		// A regression that puts `z-50` back on a migrated surface would still be
+		// under the ceiling above (the leftovers dominate); this pins the shells
+		// that R0 explicitly moved.
+		for (const file of [
+			'routes/+layout.svelte',
+			'lib/components/CommandPalette.svelte',
+			'lib/components/TaskCenter.svelte'
+		]) {
+			const source = codeOnly(readFileSync(join(SRC, file), 'utf8'));
+			const literals = (source.match(RAW_Z) ?? []).filter(
+				// The drawer backdrop's z-30 is the one documented leave-behind:
+				// it must stay below the dock (30) at the same value, and R1
+				// replaces the mobile drawer wholesale.
+				(literal) => !(file === 'routes/+layout.svelte' && literal === 'z-30')
+			);
+			expect(literals, `${file} reintroduced a raw z utility`).toEqual([]);
+			expect(source, `${file} does not use the token map`).toContain('Z.');
+		}
+	});
+});

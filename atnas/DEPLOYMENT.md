@@ -167,7 +167,7 @@ node atnas/scripts/smoke-e2e.mjs --base https://<host> --password <pw> --out rep
 node atnas/scripts/smoke-interactions.mjs --base https://<host> --password <pw> --out reports/interactions
 ```
 
-**8 个流程 / 76 条断言**，全部走浏览器真实输入通道（CDP `Input.dispatchKeyEvent` /
+**8 个流程 / 75 条断言**，全部走浏览器真实输入通道（CDP `Input.dispatchKeyEvent` /
 `dispatchMouseEvent`），断言的是**结果**而不是控件存在：
 
 | 流程 | 断言（摘要） |
@@ -193,7 +193,48 @@ node atnas/scripts/smoke-interactions.mjs --base https://<host> --password <pw> 
 
 不覆盖：像素级视觉；屏幕阅读器（只断言 ARIA 契约本身）；非 Chromium 内核。
 
-### 5.3 功能性验收（会改动数据，务必会自清理）
+### 5.3 桌面门禁（R1，新增）
+
+DESKTOP.md §5 指出：**vitest 是 Node 环境、没有 DOM**。Dock 的可见性、窗口的焦点/层级/关闭、
+Esc 的消费顺序、以及任何几何结论，只能由浏览器证明。这是第三道门禁：
+
+```bash
+node atnas/scripts/smoke-desktop.mjs --base https://<host> --password <pw> --out reports/desktop
+# 可选：复用已存在的 readonly 账号（省略时自动创建，并在 cleanliness 里删除）
+node atnas/scripts/smoke-desktop.mjs ... --readonly-user <name> --readonly-password <pw>
+```
+
+**7 个功能流程 + `cleanliness`**，每个流程独立 try/catch、独立截图，失败不会拖住清理：
+
+| 流程 | 断言（摘要） |
+|---|---|
+| `dock` | admin 的 Dock 项 === 该角色的导航里 R1 能开窗的页面（dashboard/filesystems/alerts/logs）；项有可访问名称；标签来自导航（单一来源）；**readonly 登录后 admin-only 的 `logs` 在 Dock/图标网格/启动器里都不存在**（评审 BLOCKER E1） |
+| `window-open` | 点 2 个 Dock 项 → 恰好 2 个 `role="region"` 窗口，各有可访问名称与带名称的最小化/关闭按钮；**窗口里渲染出该页自己的内容**（不是空壳）；只有一个窗口 `data-window-active="true"` 且是 DOM 最后一个（栈顶）；任务栏只标记它是 `aria-pressed` |
+| `window-focus` | 抬高被遮住的窗口后，它成为栈顶/最后一个、活动标记与任务栏 `aria-pressed` 一起移动；**用 `mouseDrag` 在标题栏上拖 8 步**，证明真实 pointermove 事件到达，且 R1 不搬动窗口（0 像素，几何是 R2） |
+| `window-close` | 关闭一个 → DOM 与任务栏同时移除；剩下的窗口仍渲染内容、可再次聚焦；关闭后窗口管理器还能开新窗 |
+| `escape-ladder` | 窗口上方按 Ctrl+K 打开命令面板 → 一次 Esc 只关面板、不关窗口（R0 Dismiss Stack 生效）。**“第二次 Esc 关窗口”未实现**（R1 的窗口管理器没有把窗口压入 Dismiss Stack），按文档标记 SKIP，不伪装成通过 |
+| `readonly-denial` | readonly 从 Dock、图标网格、启动器、命令面板、深链 `/desktop?app=logs`、直接访问 `/logs` 六条路径都拿不到 admin 页面：无窗口、无 admin 内容、直接路由渲染“拒绝访问” |
+| `no-poll-multiplication` | 最小化 = **卸载**宿主页面（不是 CSS 隐藏）：窗口从 DOM 消失、任务栏保留 `data-window-state="minimized"`、另一个窗口仍活跃、点任务栏恢复。**两个同一轮询页窗口的对比**在 R1 不可能（每页单窗口）且宿主页尚未消费 `DESKTOP_WINDOW_CONTEXT`，按文档 SKIP |
+| `cleanliness` | 关闭本次打开的每个窗口、清空持久化窗口集合、重载后不复活；删除自动创建的 readonly 探针账号；按登录响应里的 token 撤销本次新建的**所有**登录会话（`system.sessions.revoke`，不只是当前这条）；逐项断言用户列表、locale/theme/`html lang` 回到基线；最后注销自己的 admin 会话 |
+
+契约（从实现读出，不是假设）：`[data-desktop-dock] [data-desktop-app="<pageId>"]`、`[data-window-id="dw:<pageId>"]` +
+`[data-window-page]` + `[data-window-body]`、`[data-window-titlebar]` + `[data-window-action="minimize|close"]`、
+`[data-desktop-taskbar]` + `[data-taskbar-window]` + `data-window-state` + `aria-pressed`。
+焦点/层级**不是** per-window z-index（R0 把 z 阶收敛成 `--z-window`，所有窗口同一层）：窗口按 DOM 顺序自下而上，
+**最后一个就是栈顶**，`data-window-z` 只是栈位的诊断值。
+
+降级规则：`/desktop` 还没进部署构建时，每个流程打印
+`SKIP not implemented yet: [data-desktop-dock] (/desktop renders the 404 page; ...)`，
+计为 SKIPPED（不是 PASS 也不是 FAIL），退出码 0；一旦桌面存在而流程跑失败，退出码非 0。
+全部功能流程都 SKIP 时总结行是 `SKIP` 而不是 `PASS`——避免“什么也没测”看起来像绿灯。
+它已用真实引擎 + 新构建实跑通过（**72 条断言 / 6 个流程，2 个 SKIP**），并用本地契约副本验证过
+“选择器缺失 → SKIP、结果错误 → FAIL”。
+
+退出码 0 = 没有失败（允许 SKIP）；非 0 = 至少一个流程失败。
+
+不覆盖：像素级视觉；`/desktop` 未部署时的真实桌面（会 SKIP）；窗口几何（R1 没有 move/resize，门禁断言的是“拖了也不动”）。
+
+### 5.4 功能性验收（会改动数据，务必会自清理）
 
 E2E 门禁只证明"界面渲染正确、没有异常"。它**不证明功能真的работает**。这个脚本补上那一步：
 
@@ -213,7 +254,7 @@ node atnas/scripts/acceptance-smoke.mjs --base https://<host> --password <pw> --
 - REST 网关按方法种类选 HTTP 动词（`list` → GET、`create` → POST、`update` → PUT、`delete` → DELETE）。硬编码猜会漂移，所以脚本从 `/api/openapi.json` 读。
 - **DELETE 带 JSON body 时必须发 `Content-Type: application/json`**。不发的话 axum 的 `Json` 提取器看不到 body，arm 返回 "Invalid params: missing params" —— 读起来像服务端 bug，实际是调用方的错。
 
-### 5.4 人工核对（实测记录）
+### 5.5 人工核对（实测记录）
 
 | 项 | 结果 |
 |---|---|
