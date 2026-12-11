@@ -61,7 +61,9 @@ const COMPONENTS = [
 	'DesktopItems.svelte',
 	'DesktopWallpaperPicker.svelte',
 	'DesktopFolderPanel.svelte',
-	'DesktopFolderDialog.svelte'
+	'DesktopFolderDialog.svelte',
+	// The desktop's notice indicator (compact replacement for the floating cards).
+	'DesktopNoticeCenter.svelte'
 ];
 
 /** Render the route with a navigation context, the way the shell provides it. */

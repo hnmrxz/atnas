@@ -80,6 +80,29 @@ export const WALLPAPERS: readonly WallpaperOption[] = [
 /** A fresh desktop looks like the R2 desktop did: the subtle aurora wash. */
 export const DEFAULT_WALLPAPER: WallpaperId = 'aurora';
 
+/**
+ * The dock's starter favourites: the five surfaces an operator opens daily.
+ *
+ * The dock is `favourites + running` (see `DesktopDock.svelte`), NOT a second
+ * copy of the app grid: the grid is the complete, arrangeable app area, and the
+ * dock is the short always-visible rail. Everything else the role may open stays
+ * one click away in the dock's `more` group, so the derived set is never
+ * re-listed and never shrinks (DESKTOP.md §4.3: the dock may not become a second
+ * source of visibility).
+ *
+ * This is a MEMBERSHIP default, not an order: `dockOrder` orders whatever is a
+ * favourite. An empty `dockFavourites` in a stored document is honoured (the
+ * operator may remove every favourite); only a document that has never carried
+ * the field falls back to this list.
+ */
+export const DEFAULT_DOCK_FAVOURITES: readonly string[] = [
+	'dashboard',
+	'filesystems',
+	'files',
+	'alerts',
+	'apps'
+];
+
 /** One shortcut: an app launched with explicit parameters. */
 export interface DesktopShortcut {
 	/** Stable, never reused: `st:<seq>`. */
@@ -112,6 +135,17 @@ export interface DesktopPreferences {
 	 * (DESKTOP.md §4.3, BLOCKER).
 	 */
 	dockOrder: string[];
+	/**
+	 * Which apps the dock shows as FAVOURITES, in the operator's own order where
+	 * `dockOrder` mentions them.
+	 *
+	 * A subset of what `deriveDockItems()` offers, never an addition: an id the
+	 * derivation dropped is not rendered, and an id that is not a favourite is not
+	 * rendered in the favourite group either. The remaining apps are drawn in the
+	 * dock's `more` group from the same derivation, so the dock still offers every
+	 * windowable app.
+	 */
+	dockFavourites: string[];
 	shortcuts: DesktopShortcut[];
 	folders: DesktopFolder[];
 	/** Monotonic counters, so a removed id is never handed out again. */
@@ -156,6 +190,7 @@ export function defaultDesktopPreferences(): DesktopPreferences {
 	return {
 		wallpaper: DEFAULT_WALLPAPER,
 		dockOrder: [],
+		dockFavourites: [...DEFAULT_DOCK_FAVOURITES],
 		shortcuts: [],
 		folders: [],
 		nextShortcut: 1,
@@ -300,6 +335,48 @@ export function setDockOrder(
 		return prefs;
 	}
 	return { ...prefs, dockOrder: next };
+}
+
+/**
+ * Replace the dock's favourite set.
+ *
+ * Same hardening as `setDockOrder` (shape, de-duplication, cap), and the same
+ * rule: this decides MEMBERSHIP inside the derived set, it never adds a page. An
+ * empty list is legal — an operator who wants a dock with only their running
+ * windows gets exactly that.
+ */
+export function setDockFavourites(
+	prefs: DesktopPreferences,
+	ids: readonly string[]
+): DesktopPreferences {
+	const next: string[] = [];
+	for (const id of ids) {
+		if (!isAppIdShaped(id)) continue;
+		if (next.includes(id)) continue;
+		next.push(id);
+		if (next.length >= MAX_DOCK_ORDER) break;
+	}
+	if (
+		next.length === prefs.dockFavourites.length &&
+		next.every((id, i) => id === prefs.dockFavourites[i])
+	) {
+		return prefs;
+	}
+	return { ...prefs, dockFavourites: next };
+}
+
+/** Add one app to the dock's favourites (idempotent), or remove it. */
+export function setDockFavourite(
+	prefs: DesktopPreferences,
+	appId: string,
+	favourite: boolean
+): DesktopPreferences {
+	if (!isAppIdShaped(appId)) return prefs;
+	const present = prefs.dockFavourites.includes(appId);
+	if (present === favourite) return prefs;
+	return favourite
+		? setDockFavourites(prefs, [...prefs.dockFavourites, appId])
+		: setDockFavourites(prefs, prefs.dockFavourites.filter((id) => id !== appId));
 }
 
 /**
@@ -594,12 +671,28 @@ export function parseDesktopPreferences(raw: string | null): DesktopPreferences 
 		}
 	}
 
+	// An ABSENT field means "this document predates the favourites split", so the
+	// defaults apply. A PRESENT (even empty) array is the operator's choice and is
+	// honoured as-is — treating "I removed every favourite" as "give me the
+	// defaults back" would silently undo their change on every reload.
+	const dockFavourites: string[] = [];
+	if (Array.isArray(record.dockFavourites)) {
+		for (const entry of record.dockFavourites) {
+			if (!isAppIdShaped(entry)) continue;
+			if (dockFavourites.includes(entry)) continue;
+			dockFavourites.push(entry);
+			if (dockFavourites.length >= MAX_DOCK_ORDER) break;
+		}
+	} else {
+		dockFavourites.push(...DEFAULT_DOCK_FAVOURITES);
+	}
+
 	let nextShortcut = 1;
 	for (const shortcut of shortcuts) nextShortcut = Math.max(nextShortcut, seqOf(shortcut.id, 'st') + 1);
 	let nextFolder = 1;
 	for (const folder of folders) nextFolder = Math.max(nextFolder, seqOf(folder.id, 'df') + 1);
 
-	return { wallpaper, dockOrder, shortcuts, folders, nextShortcut, nextFolder };
+	return { wallpaper, dockOrder, dockFavourites, shortcuts, folders, nextShortcut, nextFolder };
 }
 
 function seqOf(id: string, prefix: string): number {
@@ -613,6 +706,7 @@ export function serializeDesktopPreferences(prefs: DesktopPreferences): string {
 		version: DESKTOP_PREFERENCES_VERSION,
 		wallpaper: prefs.wallpaper,
 		dockOrder: prefs.dockOrder,
+		dockFavourites: prefs.dockFavourites,
 		shortcuts: prefs.shortcuts.map((shortcut) => ({
 			id: shortcut.id,
 			appId: shortcut.appId,

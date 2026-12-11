@@ -236,6 +236,25 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* ── Status tones as utilities ─────────────────────────────────────────────
+   * `--warning` / `--info` / `--success` were defined above but never exposed to
+   * Tailwind, so the two places that need a tone in a component (the desktop's
+   * notice indicator and its panel) had no token-correct class to reach for and
+   * would have had to hard-code a palette colour — the exact debt the
+   * design-system ratchet counts. Mapping them here keeps "one tone vocabulary"
+   * true for utilities as well as for the `.notice-*` classes below. */
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+  --color-info-border: var(--info-border);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-success-border: var(--success-border);
+  --color-success-foreground: var(--success-foreground);
 }
 
 @layer base {
