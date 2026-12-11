@@ -2353,12 +2353,162 @@ const zhSmartAttributes: Catalog = {
 		'厂商自定义属性——解读方式随磁盘厂商而异。'
 };
 
+// ── Storage view: desktop surfaces (R2.1-04) ───────────────────────────────────
+// The overview strip, the disk topology list, the per-disk drawer, the risk
+// previews and the modal-wizard chrome. Kept as its own block so the destructive
+// copy can be reviewed in one place: every risk line here is the sentence the
+// operator reads immediately before typing a name (see `riskMessage()` in
+// `$lib/storage-view-state.ts`).
+const enStorageView: Catalog = {
+	'filesystems.overviewPools': 'Pools',
+	'filesystems.overviewUnhealthy': '{n} need attention',
+	'filesystems.healthOnline': 'online',
+	'filesystems.healthDegraded': 'degraded',
+	'filesystems.healthUnmounted': 'unmounted',
+	'filesystems.healthFaulted': 'faulted',
+	'filesystems.overviewCapacity': 'Used',
+	'filesystems.overviewOfTotal': 'of {total}',
+	'filesystems.overviewUsedPercent': '{percent}% of the usable capacity',
+	'filesystems.overviewFree': 'Free',
+	'filesystems.overviewRaw': '{raw} raw across all members',
+	'filesystems.overviewScrub': 'Scrub',
+	'filesystems.overviewScrubRunning': '{n} running',
+	'filesystems.overviewScrubIdle': 'idle',
+	'filesystems.overviewScrubHint': 'A scrub reads every block and repairs checksum errors',
+
+	'filesystems.topologyTitle': 'Disks and topology',
+	'filesystems.topologyHint':
+		'One row per device, joined to the pool that owns it. Open a row for health, SMART attributes and actions.',
+	'filesystems.topologyEmpty': 'The engine reports no block devices.',
+	'filesystems.diskDetailOpen': 'Open details for {device}',
+	'filesystems.diskDetailTitle': '{device} details',
+	'filesystems.diskDetailHint':
+		'Health, SMART attributes and the state this device has in its pool.',
+	'filesystems.colPool': 'Pool',
+	'filesystems.colHealth': 'Health',
+	'filesystems.healthPassed': 'passed',
+	'filesystems.healthFailing': 'failing',
+	'filesystems.healthUnknown': 'no SMART data',
+	'filesystems.deviceFree': 'free space',
+	'filesystems.deviceUnassigned': 'unassigned',
+	'filesystems.deviceStateUnknown': 'unknown',
+	'filesystems.noPool': 'no pool',
+	'filesystems.memberSlot': 'Member slot',
+	'filesystems.model': 'Model',
+	'filesystems.serial': 'Serial',
+	'filesystems.firmware': 'Firmware',
+	'filesystems.smartStatus': 'SMART status',
+	'filesystems.temperature': 'Temperature',
+	'filesystems.powerOnHours': 'Power-on hours',
+	'filesystems.smartAttributes': 'SMART attributes',
+	'filesystems.unknownValue': 'unknown',
+	'filesystems.removeDevice': 'Remove device',
+	'filesystems.evacuateLabel': 'Evacuate',
+	'filesystems.addDeviceHint':
+		'Add one device to this pool. Its data joins the pool and redundancy is recomputed afterwards.',
+	'filesystems.createWizardTitle': 'Create a pool',
+	'filesystems.createWizardHint':
+		'Pick devices, choose a tiering profile, then review the pre-create summary before anything is written.',
+
+	'filesystems.riskTitle': 'What this destroys',
+	'filesystems.riskFormatIntro':
+		'Formatting pool "{pool}" erases these whole disks, including every partition listed below.',
+	'filesystems.riskDestroyIntro':
+		'Deleting pool "{pool}" unmounts it and wipes the bcachefs superblock from every member device.',
+	'filesystems.riskForgetIntro':
+		'Forgetting pool "{pool}" removes the host-side registration only; the disks keep their data.',
+	'filesystems.riskRemoveIntro':
+		'Removing this device from pool "{pool}" migrates its data to the remaining members first, which can take hours.',
+	'filesystems.riskForceRemoveIntro':
+		'Force-removing this device from pool "{pool}" skips data migration and can drop the pool below its configured replicas.',
+	'filesystems.riskEvacuateIntro':
+		'Evacuating this device drains every extent to the other members of pool "{pool}". The pool stays online during the migration.',
+	'filesystems.riskDevices': 'Devices ({count}): {devices}',
+	'filesystems.riskCapacity': '{used} of {total} in use becomes unreachable.',
+	'filesystems.riskSubvolumes': 'Subvolumes that die with it: {names}',
+	'filesystems.riskDependents': 'Engine-reported dependents: {dependents}',
+	'filesystems.riskChildren': 'Partitions erased: {children}',
+	'filesystems.riskServerGuard':
+		'The engine re-checks this action and can refuse it on its own; the typed name below is a confirmation, not the security boundary.',
+	'filesystems.riskTypeToConfirm': 'Type "{token}" to confirm.'
+};
+
+const zhStorageView: Catalog = {
+	'filesystems.overviewPools': '存储池',
+	'filesystems.overviewUnhealthy': '{n} 个需要处理',
+	'filesystems.healthOnline': '在线',
+	'filesystems.healthDegraded': '降级',
+	'filesystems.healthUnmounted': '未挂载',
+	'filesystems.healthFaulted': '故障',
+	'filesystems.overviewCapacity': '已用',
+	'filesystems.overviewOfTotal': '共 {total}',
+	'filesystems.overviewUsedPercent': '已用可用容量的 {percent}%',
+	'filesystems.overviewFree': '可用',
+	'filesystems.overviewRaw': '全部成员盘原始容量 {raw}',
+	'filesystems.overviewScrub': '清洗',
+	'filesystems.overviewScrubRunning': '{n} 个进行中',
+	'filesystems.overviewScrubIdle': '空闲',
+	'filesystems.overviewScrubHint': '清洗会读取每个数据块并修复校验错误',
+
+	'filesystems.topologyTitle': '磁盘与拓扑',
+	'filesystems.topologyHint': '每个设备一行，并标注所属存储池。打开一行可查看健康、SMART 与操作。',
+	'filesystems.topologyEmpty': '引擎未报告任何块设备。',
+	'filesystems.diskDetailOpen': '打开 {device} 的详情',
+	'filesystems.diskDetailTitle': '{device} 详情',
+	'filesystems.diskDetailHint': '该设备的健康状态、SMART 属性以及在存储池中的状态。',
+	'filesystems.colPool': '存储池',
+	'filesystems.colHealth': '健康',
+	'filesystems.healthPassed': '正常',
+	'filesystems.healthFailing': '异常',
+	'filesystems.healthUnknown': '无 SMART 数据',
+	'filesystems.deviceFree': '空闲空间',
+	'filesystems.deviceUnassigned': '未分配',
+	'filesystems.deviceStateUnknown': '未知',
+	'filesystems.noPool': '无存储池',
+	'filesystems.memberSlot': '成员槽位',
+	'filesystems.model': '型号',
+	'filesystems.serial': '序列号',
+	'filesystems.firmware': '固件',
+	'filesystems.smartStatus': 'SMART 状态',
+	'filesystems.temperature': '温度',
+	'filesystems.powerOnHours': '通电时长',
+	'filesystems.smartAttributes': 'SMART 属性',
+	'filesystems.unknownValue': '未知',
+	'filesystems.removeDevice': '移除设备',
+	'filesystems.evacuateLabel': '迁移数据',
+	'filesystems.addDeviceHint': '向该存储池添加一块设备。它的空间会加入池中，随后重新计算冗余。',
+	'filesystems.createWizardTitle': '创建存储池',
+	'filesystems.createWizardHint': '选择设备、选择分层方案，然后在写入任何数据前确认摘要。',
+
+	'filesystems.riskTitle': '此操作会销毁什么',
+	'filesystems.riskFormatIntro':
+		'格式化存储池“{pool}”会擦除这些整块磁盘，包括下面列出的每一个分区。',
+	'filesystems.riskDestroyIntro':
+		'删除存储池“{pool}”会卸载它，并从每个成员设备擦除 bcachefs 超级块。',
+	'filesystems.riskForgetIntro': '忘记存储池“{pool}”只移除主机侧登记，磁盘上的数据仍然保留。',
+	'filesystems.riskRemoveIntro':
+		'从存储池“{pool}”移除此设备时，会先把它的数据迁移到其余成员，可能需要数小时。',
+	'filesystems.riskForceRemoveIntro':
+		'强制从存储池“{pool}”移除此设备会跳过数据迁移，可能使池内副本数低于配置值。',
+	'filesystems.riskEvacuateIntro':
+		'迁移此设备会把所有数据块搬到存储池“{pool}”的其他成员。迁移期间存储池保持在线。',
+	'filesystems.riskDevices': '设备（{count}）：{devices}',
+	'filesystems.riskCapacity': '正在使用的 {used}（共 {total}）将不可访问。',
+	'filesystems.riskSubvolumes': '随之消失的子卷：{names}',
+	'filesystems.riskDependents': '引擎报告的依赖项：{dependents}',
+	'filesystems.riskChildren': '将被擦除的分区：{children}',
+	'filesystems.riskServerGuard':
+		'引擎会再次校验此操作并可能自行拒绝；下方输入名称是确认步骤，不是安全边界。',
+	'filesystems.riskTypeToConfirm': '输入“{token}”以确认。'
+};
+
 export const en: Catalog = {
 	...enOperations,
 	...enDisks,
 	...enSubvolumes,
 	...enFilesystems,
-	...enSmartAttributes
+	...enSmartAttributes,
+	...enStorageView
 };
 
 export const zhCN: Catalog = {
@@ -2366,5 +2516,6 @@ export const zhCN: Catalog = {
 	...zhDisks,
 	...zhSubvolumes,
 	...zhFilesystems,
-	...zhSmartAttributes
+	...zhSmartAttributes,
+	...zhStorageView
 };
