@@ -20,6 +20,7 @@
 		type DockItem
 	} from '$lib/appRegistry';
 	import { desktop } from '$lib/desktop.svelte';
+	import { layout } from '$lib/desktop-layout.svelte';
 	import { maximize } from '$lib/desktop-geometry';
 	import {
 		looseShortcuts,
@@ -37,6 +38,7 @@
 	import DesktopItems from './DesktopItems.svelte';
 	import DesktopWallpaperPicker from './DesktopWallpaperPicker.svelte';
 	import { desktopPreferences } from './preferences.svelte';
+	import { longPress } from '$lib/components/ui/context-menu/long-press';
 
 	/**
 	 * The desktop surface: wallpaper, personalization surfaces, the surface menu,
@@ -74,6 +76,21 @@
 	 * same `relative flex min-h-0 flex-1 flex-col` box, so the window layer keeps
 	 * measuring the same workspace, and `[data-desktop-root]` is still the root.
 	 *
+	 * ## R2.1-07: the touch adaptations, all decided elsewhere
+	 *
+	 * This component owns three touch hooks and no breakpoint of its own:
+	 *
+	 *  - `data-layout-mode` publishes the mode from the ONE layout contract
+	 *    (`$lib/desktop-layout.svelte`). `src/app.css` uses it to give every
+	 *    `.desk-touch` control a 44px hit box on phone/tablet without touching the
+	 *    desktop's 28–32px chrome.
+	 *  - `itemsVisible` lets the phone hide the shortcut strip while an app is
+	 *    full-bleed: on a phone the strip is part of the HOME screen, and a home
+	 *    screen element above a running app is a shrunken desktop, which is the
+	 *    thing this round exists to avoid.
+	 *  - `use:longPress` on the surface trigger is the touch path to the surface
+	 *    menu (see the inline comment at the trigger).
+	 *
 	 * ## Why the surface menu is not `ui/context-menu`
 	 *
 	 * That wrapper owns the trigger element (a classless `<div>`), and its trigger
@@ -84,7 +101,7 @@
 	 * and `isTopSurface` rules, which is the R0 arbiter's contract rather than a
 	 * second one.
 	 */
-	let { children }: { children: Snippet } = $props();
+	let { children, itemsVisible = true }: { children: Snippet; itemsVisible?: boolean } = $props();
 
 	const uid = $props.id();
 
@@ -405,6 +422,7 @@
 <div
 	data-desktop-root
 	data-desktop-wallpaper={desktopPreferences.wallpaper}
+	data-layout-mode={layout.mode}
 	class="relative flex h-full min-h-0 flex-col overflow-hidden bg-card"
 >
 
@@ -412,13 +430,30 @@
 		<ContextMenuPrimitive.Root open={menuOpen} onOpenChange={(next) => (menuOpen = next)}>
 			<ContextMenuPrimitive.Trigger>
 				{#snippet child({ props })}
-					<div {...props} class="relative flex min-h-0 flex-1 flex-col">
-						<DesktopItems
-							items={apps}
-							canOpen={canOpen}
-							onlaunch={launch}
-							onopenfolder={(folderId) => (openFolderId = folderId)}
-						/>
+					<!--
+						The surface: the icon grid, the shortcut strip and the page's own
+						children. `use:longPress` is the touch path to this menu (R2.1-07):
+						a finger has no right button, and a context menu nothing can open
+						on a phone is not a feature. It is enabled by the ONE layout
+						contract (`layout.rules.longPress`), not by a local width check, and
+						it only synthesises the SAME `contextmenu` this trigger already
+						handles — so a right click, Shift+F10 and a hold all end in one
+						open path, and a press inside a window still belongs to that
+						window (its frame stops propagation).
+					-->
+					<div
+						{...props}
+						class="relative flex min-h-0 flex-1 flex-col"
+						use:longPress={{ enabled: layout.rules.longPress }}
+					>
+						{#if itemsVisible}
+							<DesktopItems
+								items={apps}
+								canOpen={canOpen}
+								onlaunch={launch}
+								onopenfolder={(folderId) => (openFolderId = folderId)}
+							/>
+						{/if}
 						{@render children()}
 					</div>
 				{/snippet}

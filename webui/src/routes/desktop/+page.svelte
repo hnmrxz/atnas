@@ -7,10 +7,13 @@
 		isDesktopPageId,
 		type DesktopPageId
 	} from '$lib/appRegistry';
+	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
 	import DesktopShell from '$lib/components/desktop/DesktopShell.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
+	import PhoneDockBar from '$lib/components/desktop/PhoneDockBar.svelte';
+	import PhoneSwitcher from '$lib/components/desktop/PhoneSwitcher.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
 	import { sanitizeInitial, type AppInitial } from '$lib/components/desktop/context';
 	import {
@@ -21,12 +24,17 @@
 		type ShellStatusContext
 	} from '$lib/desktop-entry';
 	import { desktop, zIndexOf, type WindowBounds } from '$lib/desktop.svelte';
-	import { workspaceFromRect } from '$lib/desktop-geometry';
+	import {
+		layout,
+		phoneBounds,
+		tiledBounds,
+		topVisible
+	} from '$lib/desktop-layout.svelte';
+	import { clampBounds, workspaceFromRect } from '$lib/desktop-geometry';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { NAVIGATION_CONTEXT, type NavigationContext } from '$lib/navigation';
-	import { Z } from '$lib/z';
 	import { Button } from '$lib/components/ui/button';
-	import { ChevronRight, LayoutDashboard } from '@lucide/svelte';
+	import { LayoutDashboard } from '@lucide/svelte';
 
 	/**
 	 * `/desktop` — the desktop shell (DESKTOP.md R2, default entry since R2-08).
@@ -63,6 +71,30 @@
 	 *   - the key map of C7: `Ctrl/Cmd+W` closes the focused window. The browser's
 	 *     own close-tab key is deliberately not handled here — windows are not on
 	 *     the dismiss stack, so the topmost palette/drawer/popover keeps it.
+	 *
+	 * ## R2.1-07: three presentations of ONE application model
+	 *
+	 * The task book's rule is "不能把 PC 桌面直接缩小到手机" — a phone must not be a
+	 * shrunken multi-window desktop. Everything mode-specific in this file is a
+	 * PROJECTION of `$lib/desktop-layout.svelte`; there is no `window.innerWidth`
+	 * here, and no breakpoint is re-invented:
+	 *
+	 *   desktop (> 1024)   floating windows, dock strip, taskbar. Unchanged.
+	 *   tablet (640–1024)  the same desktop, TILED: each window gets a slot of the
+	 *                      work area (`tiledBounds`), two windows are a split view,
+	 *                      no drag and no resize handles (a fingertip cannot aim
+	 *                      them), 44px chrome. Dock and taskbar stay.
+	 *   phone (< 640)      a separate, full-screen application model: the window
+	 *                      LAYER paints ONE app — the top of the stack — full-bleed
+	 *                      with a back affordance; the dock becomes a bottom bar of
+	 *                      primary destinations; running instances live in a
+	 *                      touch app switcher (a Drawer bottom sheet); the desktop
+	 *                      status bar is not rendered at all.
+	 *
+	 * The window STORE does not change for any of this. A window keeps its
+	 * remembered floating rectangle even while a phone paints it full-bleed, so
+	 * widening the browser restores the desktop exactly as it was (C1's `bounds`
+	 * is never rewritten by a presentation).
 	 */
 	const navigationContext: NavigationContext =
 		getContext<NavigationContext>(NAVIGATION_CONTEXT) ?? { kvmAvailable: false, role: null };
@@ -76,6 +108,8 @@
 	const shellStatus = $derived(statusContext?.status ?? null);
 
 	let launcherOpen = $state(false);
+	/** The phone's app switcher sheet (R2.1-07). */
+	let switcherOpen = $state(false);
 	/** The layer the windows are painted in; also what the workspace is measured from. */
 	let windowsLayer = $state<HTMLDivElement | undefined>(undefined);
 
@@ -93,6 +127,48 @@
 		})
 	);
 	const windows = $derived(desktop.windows);
+
+	/** The ONE layout contract: `phone | tablet | desktop`, plus what each allows. */
+	const mode = $derived(layout.mode);
+	const rules = $derived(layout.rules);
+	const phone = $derived(mode === 'phone');
+	const tiled = $derived(mode === 'tablet');
+
+	/**
+	 * The phone's one app: the top of the stack that is not suspended.
+	 *
+	 * The stack itself is the store's window list (bottom → top, C1 invariant 3),
+	 * so "open another app" pushes and "back" pops — no second stack to keep in
+	 * sync. Every other window is UNMOUNTED by the `{#if}` below, which is the
+	 * same rule that makes minimize a suspend (§4.7): one app on screen means one
+	 * poller, one socket, one timer.
+	 */
+	const appWindow = $derived(phone ? topVisible(windows) : null);
+
+	/** What the frame layer paints: one app on a phone, the whole stack elsewhere. */
+	const visibleWindows = $derived(appWindow ? [appWindow] : windows);
+
+	/**
+	 * The windows that are actually PAINTED — a suspended (minimized) window is
+	 * unmounted (§4.7), so it must not consume a tablet slot either: the tiled
+	 * layout has to count what is on screen, or minimizing one of two windows
+	 * would leave the other in half the surface with an empty half beside it.
+	 */
+	const paintedWindows = $derived(visibleWindows.filter((win) => win.state !== 'minimized'));
+
+	/** The phone app's rectangle: the whole work area above the bottom bar. */
+	const phoneRect = $derived(phoneBounds(desktop.workspace));
+
+	/**
+	 * The tablet slot for a window, clamped by the C5 authority.
+	 *
+	 * The slot comes from the pure `tiledBounds()` (layout contract), and
+	 * `clampBounds` is applied here so a tiny work area can never produce a
+	 * rectangle outside the surface — the same rule a floating window obeys.
+	 */
+	function slotFor(index: number, count: number): WindowBounds {
+		return clampBounds(tiledBounds(index, count, desktop.workspace), desktop.workspace);
+	}
 
 	/**
 	 * Status colours by semantic token, not by palette class: the exact hue is the
@@ -147,12 +223,26 @@
 		openPage(item.pageId);
 	}
 
-	/** Taskbar click: restore a suspended window, or raise an open one. */
+	/** Taskbar/dock click: restore a suspended window, or raise an open one. */
 	function activateWindow(windowId: string): void {
 		const win = desktop.window(windowId);
 		if (!win) return;
 		if (win.state === 'minimized') desktop.restoreWindow(windowId);
 		else desktop.focusWindow(windowId);
+	}
+
+	/**
+	 * The phone's back affordance: close the app on screen, which reveals the
+	 * previous one, or the home screen when the stack empties.
+	 *
+	 * This is the platform gesture, not a history pop: opening an app never
+	 * navigates the browser, so there is no history entry to go back to. The
+	 * stack is the store's own list and it survives a reload (C6).
+	 */
+	function phoneBack(): void {
+		const current = appWindow;
+		if (!current) return;
+		desktop.closeWindow(current.windowId);
 	}
 
 	/**
@@ -243,102 +333,214 @@
 -->
 <h1 class="sr-only">{i18n.t('desktop.title')}</h1>
 
-<DesktopShell>
-	<div class="relative flex min-h-0 flex-1 flex-col">
+<DesktopShell itemsVisible={!appWindow}>
+	{#if phone}
 		<!--
-			The status bar (R2-08). The classic sidebar carried the system status
-			band, the clock and the version footer; on the desktop those entry
-			points live here. This is a LINK to the surfaces that own the detail, not
-			a second implementation of them: `system.status` is the shell's single
-			poller, delivered through `SHELL_STATUS_CONTEXT`, and clicking through
-			goes to `/operations` and `/alerts`, which own the real pages.
+			The phone application model (R2.1-07). One column: the app (or the home
+			grid) fills the work area, and the bottom bar is a flex SIBLING below the
+			measured window layer — the same load-bearing relationship the dock has on
+			the desktop (PR #34 / A4), so a full-bleed app can never be painted under
+			the bar and the bar always wins the hit test.
+
+			The desktop's status bar is NOT rendered here: on a phone it would cost a
+			row of a 812px screen to repeat what the shell's own top bar already
+			shows. Its one unique action ("Classic console") moves into the switcher
+			sheet, which is where a thumb can reach it.
 		-->
-		<div
-			data-desktop-topbar
-			role="group"
-			aria-label={i18n.t('desktop.topbarLabel')}
-			class="flex h-8 shrink-0 items-center gap-1.5 px-3"
-		>
-			<a
-				href="/operations"
-				data-desktop-status
-				class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
-			>
-				<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
-				<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
-			</a>
-			{#if problemCount > 0 && shellStatus}
-				<a
-					href="/alerts"
-					data-desktop-problems
-					class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+		<div class="relative flex min-h-0 flex-1 flex-col" data-phone-desktop>
+			<!--
+				The STAGE: everything above the bottom bar. It is its own flex row so
+				the bar is always the LAST in-flow child — with the app frame absolutely
+				positioned, an unconditional `flex-1` wrapper is what keeps the bar at
+				the bottom whether or not an app is open. (Without it the bar becomes
+				the first in-flow child the moment the home grid unmounts, and jumps to
+				the top, on top of the app's own title bar.)
+			-->
+			<div class="relative min-h-0 flex-1" data-phone-stage>
+				{#if !appWindow}
+					<div data-phone-home class="absolute inset-0 overflow-y-auto px-3 pb-3 pt-2">
+						<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
+						{#if dockItems.length === 0}
+							<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
+								{i18n.t('desktop.noApps')}
+							</p>
+						{:else}
+							<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
+								{#each dockItems as item (item.pageId)}
+									<li class="min-w-0">
+										<DesktopIcon {item} onopen={openPage} />
+									</li>
+								{/each}
+							</ul>
+							<p class="mt-3 px-1 text-xs leading-relaxed text-muted-foreground">
+								{i18n.t('desktop.phone.homeHint')}
+							</p>
+						{/if}
+					</div>
+				{/if}
+
+				<!--
+					The window layer, exactly as on the desktop: `absolute inset-0` inside
+					the STAGE (the column that ends where the bottom bar begins). On a
+					phone it paints ONE app — the top of the stack — full-bleed.
+				-->
+				<div
+					data-desktop-windows
+					bind:this={windowsLayer}
+					class="pointer-events-none absolute inset-0"
 				>
-					{i18n.t('status.counts', {
-						critical: shellStatus.critical_count,
-						warning: shellStatus.warning_count
-					})}
-				</a>
-			{/if}
-			<Button
-				variant="ghost-border"
-				size="xs"
-				href={CLASSIC_HOME}
-				data-desktop-classic-mode
-				class="ml-auto"
-			>
-				<LayoutDashboard size={14} aria-hidden="true" />
-				{i18n.t('desktop.classicMode')}
-			</Button>
-		</div>
-
-		<div class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1">
-			<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
-			{#if dockItems.length === 0}
-				<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
-					{i18n.t('desktop.noApps')}
-				</p>
-			{:else}
-				<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
-					{#each dockItems as item (item.pageId)}
-						<li class="min-w-0">
-							<DesktopIcon {item} onopen={openPage} />
-						</li>
+					{#each visibleWindows as win (win.windowId)}
+						<WindowFrame
+							{win}
+							appMode
+							rect={phoneRect}
+							active={desktop.isWindowFocused(win.windowId)}
+							z={zIndexOf(windows, win.windowId)}
+							canOpen={canOpen(win.pageId)}
+							workspace={desktop.workspace}
+							onback={phoneBack}
+							onfocus={() => desktop.focusWindow(win.windowId)}
+							onminimize={() => desktop.minimizeWindow(win.windowId)}
+							onclose={() => desktop.closeWindow(win.windowId)}
+							onmaximize={() => desktop.maximizeWindow(win.windowId)}
+							onrestore={() => desktop.restoreSize(win.windowId)}
+							onbounds={(bounds, persist) => applyBounds(win.windowId, bounds, persist)}
+							onopen={(appId, initial) => openApp(appId, initial)}
+							ontitle={(title) => desktop.setWindowTitle(win.windowId, title)}
+						/>
 					{/each}
-				</ul>
-			{/if}
+				</div>
+
+				<DesktopAppList
+					open={launcherOpen}
+					sections={catalogue}
+					onopen={openCatalogueItem}
+					onclose={() => (launcherOpen = false)}
+				/>
+			</div>
+
+			<PhoneDockBar
+				items={dockItems}
+				limit={rules.navLimit}
+				runningCount={windows.length}
+				activePageId={appWindow?.pageId ?? null}
+				onopen={openPage}
+				onlauncher={() => (launcherOpen = true)}
+				onswitcher={() => (switcherOpen = true)}
+			/>
+
+			<PhoneSwitcher
+				bind:open={switcherOpen}
+				windows={windows}
+				focusedId={desktop.focusedId}
+				onfocus={(windowId) => desktop.focusWindow(windowId)}
+				onclose={(windowId) => desktop.closeWindow(windowId)}
+				oncloseall={() => desktop.closeAllWindows()}
+				onlauncher={() => (launcherOpen = true)}
+			/>
 		</div>
+	{:else}
+		<div class="relative flex min-h-0 flex-1 flex-col">
+			<!--
+				The status bar (R2-08). The classic sidebar carried the system status
+				band, the clock and the version footer; on the desktop those entry
+				points live here. This is a LINK to the surfaces that own the detail, not
+				a second implementation of them: `system.status` is the shell's single
+				poller, delivered through `SHELL_STATUS_CONTEXT`, and clicking through
+				goes to `/operations` and `/alerts`, which own the real pages.
+			-->
+			<div
+				data-desktop-topbar
+				role="group"
+				aria-label={i18n.t('desktop.topbarLabel')}
+				class="flex h-8 shrink-0 items-center gap-1.5 px-3"
+			>
+				<a
+					href="/operations"
+					data-desktop-status
+					class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+				>
+					<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
+					<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
+				</a>
+				{#if problemCount > 0 && shellStatus}
+					<a
+						href="/alerts"
+						data-desktop-problems
+						class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+					>
+						{i18n.t('status.counts', {
+							critical: shellStatus.critical_count,
+							warning: shellStatus.warning_count
+						})}
+					</a>
+				{/if}
+				<Button
+					variant="ghost-border"
+					size="xs"
+					href={CLASSIC_HOME}
+					data-desktop-classic-mode
+					class="ml-auto"
+				>
+					<LayoutDashboard size={14} aria-hidden="true" />
+					{i18n.t('desktop.classicMode')}
+				</Button>
+			</div>
 
-		<!--
-			The window layer. It is always mounted (even with zero windows) because
-			it is the element the workspace is measured from; `pointer-events-none`
-			keeps an empty layer from swallowing clicks meant for the icon grid, and
-			each frame turns pointer events back on for its own box.
+			<div class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1">
+				<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
+				{#if dockItems.length === 0}
+					<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
+						{i18n.t('desktop.noApps')}
+					</p>
+				{:else}
+					<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
+						{#each dockItems as item (item.pageId)}
+							<li class="min-w-0">
+								<DesktopIcon {item} onopen={openPage} />
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
 
-			It is also the WORK AREA: it is a flex child (`flex-1`) of the column
-			that ends where `<DesktopDock>` begins, so the measured workspace is the
-			row ABOVE the dock and never includes the dock's strip. That is the only
-			reason the dock can be painted at `--z-dock` (above the frames) without
-			stealing window clicks — and it only holds because `clampBounds` keeps
-			every window's bottom edge inside this box (`WINDOW_BOTTOM_ROOM` leaves a
-			new window room below). Anything that lets the dock's height depend on
-			how many windows are open would resize this box after a window was
-			placed in it; `DesktopDock` therefore does not let the running group
-			squeeze the favourites group.
+			<!--
+				The window layer. It is always mounted (even with zero windows) because
+				it is the element the workspace is measured from; `pointer-events-none`
+				keeps an empty layer from swallowing clicks meant for the icon grid, and
+				each frame turns pointer events back on for its own box.
 
-			Minimized windows are NOT rendered at all: `{#if win.state !== 'minimized'}`
-			is what makes "minimize" a suspend (the hosted page unmounts, its
-			`onDestroy` runs, its timers and sockets stop) instead of a CSS hide
-			(DESKTOP.md §4.7).
-		-->
-		<div
-			data-desktop-windows
-			bind:this={windowsLayer}
-			class="pointer-events-none absolute inset-0"
-		>
-			{#each windows as win (win.windowId)}
-				{#if win.state !== 'minimized'}
+				It is also the WORK AREA: it is a flex child (`flex-1`) of the column
+				that ends where `<DesktopDock>` begins, so the measured workspace is the
+				row ABOVE the dock and never includes the dock's strip. That is the only
+				reason the dock can be painted at `--z-dock` (above the frames) without
+				stealing window clicks — and it only holds because `clampBounds` keeps
+				every window's bottom edge inside this box (`WINDOW_BOTTOM_ROOM` leaves a
+				new window room below). Anything that lets the dock's height depend on
+				how many windows are open would resize this box after a window was
+				placed in it; `DesktopDock` therefore does not let the running group
+				squeeze the favourites group.
+
+				Minimized windows are NOT rendered at all: `{#if win.state !== 'minimized'}`
+				is what makes "minimize" a suspend (the hosted page unmounts, its
+				`onDestroy` runs, its timers and sockets stop) instead of a CSS hide
+				(DESKTOP.md §4.7).
+
+				On a TABLET (R2.1-07) every window is handed a slot rectangle:
+				`clampBounds(tiledBounds(index, count, workspace))`. Two windows are
+				the split view. The frame draws no drag and no resize handles for a
+				layout-owned rectangle, so there is no free-form geometry to fight a
+				finger with — the same desktop, tiled.
+			-->
+			<div
+				data-desktop-windows
+				bind:this={windowsLayer}
+				class="pointer-events-none absolute inset-0"
+			>
+				{#each paintedWindows as win, index (win.windowId)}
 					<WindowFrame
 						{win}
+						rect={tiled ? slotFor(index, paintedWindows.length) : null}
 						active={desktop.isWindowFocused(win.windowId)}
 						z={zIndexOf(windows, win.windowId)}
 						canOpen={canOpen(win.pageId)}
@@ -352,101 +554,38 @@
 						onopen={(appId, initial) => openApp(appId, initial)}
 						ontitle={(title) => desktop.setWindowTitle(win.windowId, title)}
 					/>
-				{/if}
-			{/each}
+				{/each}
+			</div>
+
+			<!--
+				The application list (R2-08): the FULL catalogue this role may open,
+				grouped by the navigation's own categories, from `$lib/appRegistry`'s
+				single derivation (`resolveNavigation()` ∩ `canOpenPage`). A row that the
+				registry can host opens a WINDOW; every other row is an anchor to its
+				classic route, so the desktop is not a curated subset of the product any
+				more.
+
+				Dismissal stays what it was: a labelled region, closed by its own button
+				and by the backdrop — both real controls. The dismiss key is left to the
+				shell's single arbiter (`$lib/dismiss-stack.ts`), which has no desktop
+				case by design (§4.4 / C7).
+			-->
+			<DesktopAppList
+				open={launcherOpen}
+				sections={catalogue}
+				onopen={openCatalogueItem}
+				onclose={() => (launcherOpen = false)}
+			/>
 		</div>
 
-		<!--
-			The application list (R2-08): the FULL catalogue this role may open,
-			grouped by the navigation's own categories, from `$lib/appRegistry`'s
-			single derivation (`resolveNavigation()` ∩ `canOpenPage`). A row that the
-			registry can host opens a WINDOW; every other row is an anchor to its
-			classic route, so the desktop is not a curated subset of the product any
-			more. The previous component listed only the six windowable apps.
+		<DesktopDock items={dockItems} onopen={openPage} />
 
-			Dismissal stays what it was: a labelled region, closed by its own button
-			and by the backdrop — both real controls. The dismiss key is left to the
-			shell's single arbiter (`$lib/dismiss-stack.ts`), which has no desktop
-			case by design (§4.4 / C7).
-		-->
-		{#if launcherOpen}
-			<div data-desktop-launcher-overlay class="absolute inset-0 {Z.overlay}">
-				<Button
-					variant="ghost"
-					aria-label={i18n.t('desktop.launcherClose')}
-					onclick={() => (launcherOpen = false)}
-					class="absolute inset-0 h-full w-full rounded-none bg-foreground/20 hover:bg-foreground/25"
-				></Button>
-				<div
-					data-desktop-launcher
-					role="region"
-					aria-label={i18n.t('desktop.launcherTitle')}
-					class="absolute inset-x-6 bottom-6 top-14 overflow-auto rounded-xl border border-border bg-popover/95 p-4 shadow-[var(--raised-shadow)] backdrop-blur-md"
-				>
-					<div class="mb-2 flex items-center justify-between gap-2">
-						<h2 class="text-sm font-semibold">{i18n.t('desktop.launcherTitle')}</h2>
-						<Button variant="ghost" size="sm" onclick={() => (launcherOpen = false)}>
-							{i18n.t('common.close')}
-						</Button>
-					</div>
-					{#if catalogue.length === 0}
-						<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
-					{:else}
-						{#each catalogue as section (section.id)}
-							<section class="mb-2" data-desktop-launcher-section={section.id}>
-								{#if section.label}
-									<h3 class="px-1 pb-1 text-xs font-medium text-muted-foreground">{section.label}</h3>
-								{/if}
-								<ul class="grid grid-cols-1 gap-0.5 sm:grid-cols-2 lg:grid-cols-3">
-									{#each section.items as item (item.href)}
-										{@const Icon = item.icon}
-										<li class="min-w-0">
-											{#if item.windowed && isDesktopPageId(item.pageId)}
-												<Button
-													variant="ghost"
-													data-desktop-app={item.pageId}
-													onclick={() => openCatalogueItem(item)}
-													class="h-auto w-full items-center justify-start gap-2 py-2"
-												>
-													<Icon size={18} aria-hidden="true" />
-													<span class="min-w-0 flex-1 truncate text-left">{item.label}</span>
-													<ChevronRight size={14} aria-hidden="true" />
-												</Button>
-											{:else}
-												<Button
-													variant="ghost"
-													href={item.href}
-													data-desktop-app={item.id}
-													data-desktop-classic-route
-													class="h-auto w-full items-center justify-start gap-2 py-2"
-												>
-													<Icon size={18} aria-hidden="true" />
-													<span class="min-w-0 flex-1 truncate text-left">{item.label}</span>
-													<ChevronRight size={14} aria-hidden="true" />
-												</Button>
-											{/if}
-										</li>
-									{/each}
-								</ul>
-							</section>
-						{/each}
-					{/if}
-					<!-- The classic full-page launcher, unchanged and still reachable. -->
-					<Button variant="outline" size="sm" href="/menu" class="mt-3 w-full">
-						{i18n.t('desktop.allPages')}
-					</Button>
-				</div>
-			</div>
-		{/if}
-	</div>
-
-	<DesktopDock items={dockItems} onopen={openPage} />
-
-	<DesktopTaskbar
-		windows={windows}
-		focusedId={desktop.focusedId}
-		onactivate={activateWindow}
-		onlauncher={() => (launcherOpen = !launcherOpen)}
-		oncloseall={() => desktop.closeAllWindows()}
-	/>
+		<DesktopTaskbar
+			windows={windows}
+			focusedId={desktop.focusedId}
+			onactivate={activateWindow}
+			onlauncher={() => (launcherOpen = !launcherOpen)}
+			oncloseall={() => desktop.closeAllWindows()}
+		/>
+	{/if}
 </DesktopShell>

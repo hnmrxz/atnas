@@ -229,6 +229,18 @@ export const en: Catalog = {
 	'desktop.windowActive': 'Active window',
 	'desktop.appRunning': 'running',
 
+	// ── phone / tablet adaptation (R2.1-07) ──
+	// The phone keeps a STACK of apps, so "back" is "close this one and show the
+	// previous" — the string names the app it acts on, never a browser history.
+	'desktop.phone.back': 'Back from {title}',
+	'desktop.phone.openApps': 'Open applications ({count})',
+	'desktop.phone.switcherTitle': 'Open applications',
+	'desktop.phone.switcherDescription': 'Choose an application to bring back to the screen.',
+	'desktop.phone.switcherEmpty': 'No application is open.',
+	'desktop.phone.allApps': 'All applications',
+	'desktop.phone.homeHint':
+		'Open an application to use it full screen. The app switcher moves between the applications that are open.',
+
 	// ── command palette (Ctrl+K) ──
 	'palette.title': 'Command palette',
 	'palette.titleShortcuts': 'Keyboard shortcuts',
@@ -484,6 +496,15 @@ export const zhCN: Catalog = {
 	'desktop.windowMenuLabel': '{name} 的窗口菜单',
 	'desktop.windowActive': '活动窗口',
 	'desktop.appRunning': '运行中',
+
+	// ── phone / tablet adaptation (R2.1-07) ──
+	'desktop.phone.back': '返回上一个应用（{title}）',
+	'desktop.phone.openApps': '已打开的应用（{count}）',
+	'desktop.phone.switcherTitle': '已打开的应用',
+	'desktop.phone.switcherDescription': '选择一个应用切换回屏幕。',
+	'desktop.phone.switcherEmpty': '当前没有打开的应用。',
+	'desktop.phone.allApps': '全部应用',
+	'desktop.phone.homeHint': '打开应用即可全屏使用；应用切换器用于在已打开的应用之间切换。',
 
 	// ── command palette (Ctrl+K) ──
 	'palette.title': '命令面板',

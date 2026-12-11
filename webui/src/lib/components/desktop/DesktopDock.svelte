@@ -157,7 +157,7 @@
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<Icon size={18} aria-hidden="true" />
 							<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
@@ -187,7 +187,7 @@
 								data-dock-window-active={active ? 'true' : 'false'}
 								aria-pressed={active}
 								onclick={() => activate(win.windowId)}
-								class="desktop-chip-enter max-w-40 justify-start"
+								class="desk-touch desktop-chip-enter max-w-40 justify-start"
 							>
 								<span class="truncate">{windowTitle(win)}</span>
 								{#if win.state === 'minimized'}

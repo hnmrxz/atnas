@@ -63,6 +63,11 @@
 //                         reachable  [device adaptation — out-of-scope section
 //                         when unimplemented]
 //   A20 viewport-tablet-pc 820px + 1440px  [820 = out-of-scope section]
+//   A21 viewport-phone-model  phone (<640): one full-screen app, stack + back,
+//                         bottom bar, app switcher, long-press menu — IN SCOPE
+//                         since R2.1-07, driven with Input.dispatchTouchEvent
+//   A22 viewport-tablet-split  820px: two windows tile as a split view, no
+//                         resize handles, 44px chrome — IN SCOPE since R2.1-07
 //
 // ## Contract under test (read from webui/src/lib on the R2 branch, not invented)
 //
@@ -336,7 +341,13 @@ const ASSERTIONS = [
 	['A17', 'logout-clears', 'sign out leaves no window and no persisted key'],
 	['A18', 'readonly-denial', 'readonly cannot open an admin page through any entry point'],
 	['A19', 'viewport-phone', '375px: usable desktop, no horizontal overflow, dock reachable'],
-	['A20', 'viewport-tablet-pc', '820px + 1440px desktop layouts']
+	['A20', 'viewport-tablet-pc', '820px + 1440px desktop layouts'],
+	// R2.1-07: the five viewports the task book names, with the phone and tablet
+	// behaviours those widths must now have. A19/A20 above stay untouched (they
+	// are the device-adaptation rows the R2 round recorded as out of scope);
+	// these two are the IN-SCOPE assertions for the phone/tablet implementation.
+	['A21', 'viewport-phone-model', 'phone: one full-screen app, stack + back, bottom nav, app switcher, touch menus'],
+	['A22', 'viewport-tablet-split', 'tablet: tiled split view, no free resize, 44px hit targets']
 ];
 
 // ── flow bookkeeping (same shape as the interaction gate) ───────────────
@@ -4136,6 +4147,413 @@ if (!setupError) {
 		await clearViewport(session);
 		await waitFor(session, `innerWidth > 820`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 	});
+
+	// ── A21/A22: the phone and tablet models (R2.1-07) ───────────────────
+	//
+	// These two flows are ADDED, not a rewrite of A19/A20: those encode the
+	// "device adaptation is out of scope" state of the R2 round and stay exactly
+	// as they were (with a phone and a tablet implementation they now pass their
+	// out-of-scope checks, which is a bonus, not the proof).
+	//
+	// The proof lives here, and it is driven with `Input.dispatchTouchEvent` — a
+	// real finger on a real touch plane. That matters: the phone model's whole
+	// claim is "a touch user can navigate, open, switch and dismiss without a
+	// mouse", and `element.click()` would pass even if no touch handler existed.
+	//
+	// Touch helpers live here (the gate's `lib/cdp.mjs` is a shared module this
+	// change does not add to). A tap is touchStart → touchEnd at the element's
+	// centre; a hold keeps the contact down past the long-press threshold.
+
+	/** Turn the tab into a touch device. Idempotent; safe to call per flow. */
+	async function enableTouch(session) {
+		await session
+			.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+			.catch(() => {});
+	}
+
+	/** The centre (or a fraction) of an element, in CSS px, or null. */
+	async function pointIn(session, selector, { fx = 0.5, fy = 0.5 } = {}) {
+		const raw = await session.evalJs(`(() => {
+			const el = document.querySelector(${js(selector)});
+			if (!el) return JSON.stringify(null);
+			const r = el.getBoundingClientRect();
+			if (r.width <= 0 || r.height <= 0) return JSON.stringify(null);
+			return JSON.stringify({
+				x: Math.round(r.x + r.width * ${fx}),
+				y: Math.round(r.y + r.height * ${fy})
+			});
+		})()`);
+		return JSON.parse(raw);
+	}
+
+	/** A real touch tap at a point. */
+	async function touchAt(session, point) {
+		if (!point) return false;
+		await session.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: point.x, y: point.y, id: 1, radiusX: 6, radiusY: 6, force: 1 }]
+		});
+		await sleep(60);
+		await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await sleep(240);
+		return true;
+	}
+
+	/** A real touch tap on the centre of `selector`. */
+	async function touchTap(session, selector, fractions) {
+		const point = await pointIn(session, selector, fractions);
+		return touchAt(session, point);
+	}
+
+	/** A real press-and-hold at a point (the touch path to a context menu). */
+	async function touchHold(session, point, holdMs = 750) {
+		if (!point) return false;
+		await session.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: point.x, y: point.y, id: 1, radiusX: 6, radiusY: 6, force: 1 }]
+		});
+		await sleep(holdMs);
+		await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await sleep(260);
+		return true;
+	}
+
+	/** The app id of the ONE painted frame, or null. */
+	const paintedApp = (session) =>
+		session.evalJs(`(() => {
+			const el = document.querySelector('[data-window-id]');
+			return el ? el.getAttribute('data-window-app') : null;
+		})()`);
+
+	/** How many instances the STORE keeps, read from its persisted set (C6). */
+	const storedInstances = (session) =>
+		session.evalJs(`(() => {
+			for (const key of Object.keys(localStorage)) {
+				if (!/^nasty:desktop_windows/.test(key)) continue;
+				try {
+					const parsed = JSON.parse(localStorage.getItem(key));
+					return Array.isArray(parsed) ? parsed.length : 0;
+				} catch {
+					return 0;
+				}
+			}
+			return 0;
+		})()`);
+
+	const paintedCount = (session) =>
+		session.evalJs(`document.querySelectorAll('[data-window-id]').length`);
+
+	const waitForPainted = (session, count) =>
+		waitFor(session, `document.querySelectorAll('[data-window-id]').length === ${count}`, {
+			timeoutMs: 8000,
+			intervalMs: 80
+		});
+
+	await runFlow(
+		'viewport-phone-model',
+		'A21 — phone: one full-screen app, stack + back, bottom nav, switcher, touch menus',
+		async (flow) => {
+			await ensureRole('admin');
+			await enableTouch(session);
+
+			for (const width of [375, 430]) {
+				await setViewport(session, { width, height: 812, mobile: true });
+				await waitFor(session, `innerWidth === ${width}`, { timeoutMs: 6000, intervalMs: 50 }).catch(
+					() => {}
+				);
+				const ready = await resetDesktop(session);
+				if (!ready.ok) {
+					flow.check(`the /desktop route exists at ${width}px`, false, ready.reason);
+					continue;
+				}
+
+				const home = await snapshot(session);
+				flow.check(
+					`${width}px: the viewport is exactly ${width} CSS pixels`,
+					home.innerW === width,
+					`innerWidth ${home.innerW}`
+				);
+				flow.check(
+					`${width}px: no horizontal overflow anywhere`,
+					home.docScrollW <= home.innerW && home.docScrollLeft === 0,
+					`scrollWidth ${home.docScrollW} > innerWidth ${home.innerW}`
+				);
+				flow.check(
+					`${width}px: the primary navigation is a bottom bar, fully reachable`,
+					home.hasDock &&
+						home.dockItems.length > 0 &&
+						!!home.dockRect &&
+						home.dockRect.y >= home.innerH / 2 &&
+						home.dockRect.x >= 0 &&
+						home.dockRect.x + home.dockRect.w <= home.innerW + 1 &&
+						home.dockRect.y + home.dockRect.h <= home.innerH + 1,
+					`dock ${JSON.stringify(home.dockRect)}, viewport ${home.innerW}x${home.innerH}, ${home.dockItems.length} destinations`
+				);
+				flow.check(
+					`${width}px: the home surface is the icon grid (no floating window, no taskbar)`,
+					home.windows.length === 0 && !!home.gridItems.length && !home.hasTaskbar,
+					`windows ${home.windows.length}, grid ${home.gridItems.length}, taskbar ${home.hasTaskbar}`
+				);
+
+				// Open the first app BY TOUCH: it must fill the work area, not float.
+				// `dashboard` and `filesystems` are both primary destinations in the
+				// phone bar (the bar shows the first `navLimit` of the role's dock
+				// order), so neither tap depends on the launcher.
+				const opened = await touchTap(session, `${S.dock} [data-desktop-app="dashboard"]`);
+				await waitForPainted(session, 1).catch(() => {});
+				const first = await snapshot(session);
+				const firstWindow = first.windows[0] ?? null;
+				flow.check(
+					`${width}px: tapping a bottom-bar destination opens an app full-screen`,
+					opened === true &&
+						!!firstWindow &&
+						firstWindow.app === 'dashboard' &&
+						firstWindow.state === 'open',
+					`opened ${opened}, window ${firstWindow ? JSON.stringify(firstWindow.rect) : 'none'}`
+				);
+				flow.check(
+					`${width}px: the phone app paints the WHOLE work area (not a floating window)`,
+					!!firstWindow &&
+						!!first.windowsRect &&
+						rectNear(firstWindow.rect, first.windowsRect, 2) &&
+						firstWindow.rect.w === first.innerW,
+					`window ${JSON.stringify(firstWindow?.rect)} workspace ${JSON.stringify(first.windowsRect)}`
+				);
+				flow.check(
+					`${width}px: the app frame is presented as a phone app, not a desktop window`,
+					(await session.evalJs(
+						`document.querySelector('[data-window-id]').getAttribute('data-window-presentation')`
+					)) === 'app'
+				);
+				flow.check(
+					`${width}px: the phone app has no resize handles and no maximize control`,
+					(await session.evalJs(`document.querySelectorAll('[data-window-resize]').length`)) === 0 &&
+						(await session.evalJs(
+							`document.querySelectorAll('[data-window-action="maximize"]').length`
+						)) === 0
+				);
+
+				// A second app REPLACES the view; both stay in the store's stack.
+				await touchTap(session, `${S.dock} [data-desktop-app="filesystems"]`);
+				await waitForPainted(session, 1).catch(() => {});
+				const secondApp = await paintedApp(session);
+				const stack = await storedInstances(session);
+				flow.check(
+					`${width}px: opening a second app shows only that app (one picture, a stack of two)`,
+					secondApp === 'filesystems' && stack === 2,
+					`painted ${secondApp}, stack ${stack}`
+				);
+
+				// Back: the previous app comes back, then the home surface.
+				await touchTap(session, '[data-window-action="back"]');
+				await waitForPainted(session, 1).catch(() => {});
+				const backApp = await paintedApp(session);
+				flow.check(
+					`${width}px: the back affordance returns to the previous app`,
+					backApp === 'dashboard',
+					`painted ${backApp}`
+				);
+				await touchTap(session, '[data-window-action="back"]');
+				await waitForPainted(session, 0).catch(() => {});
+				const homeAgain = await snapshot(session);
+				flow.check(
+					`${width}px: back from the last app returns to the home grid`,
+					homeAgain.windows.length === 0 &&
+						(await session.evalJs(`!!document.querySelector('[data-phone-home]')`)) === true
+				);
+
+				// The app switcher: open, switch by touch, close by touch.
+				await touchTap(session, `${S.dock} [data-desktop-app="dashboard"]`);
+				await waitForPainted(session, 1).catch(() => {});
+				await touchTap(session, '[data-phone-switcher-trigger]');
+				const sheetOpen = await waitFor(
+					session,
+					`!!document.querySelector('[data-slot="drawer-content"][data-drawer-side="bottom"]')`,
+					{ timeoutMs: 6000, intervalMs: 80 }
+				)
+					.then(() => true)
+					.catch(() => false);
+				const rows = await session.evalJs(
+					`document.querySelectorAll('[data-phone-switcher-item]').length`
+				);
+				flow.check(
+					`${width}px: the app switcher opens as a bottom sheet listing the stack`,
+					sheetOpen === true && rows === 1,
+					`sheet ${sheetOpen}, rows ${rows}`
+				);
+				await touchTap(session, '[data-slot="drawer-content"] [data-phone-switcher-open]');
+				const sheetClosed = await waitFor(
+					session,
+					`!document.querySelector('[data-slot="drawer-content"]')`,
+					{ timeoutMs: 6000, intervalMs: 80 }
+				)
+					.then(() => true)
+					.catch(() => false);
+				flow.check(
+					`${width}px: picking an app in the switcher closes the sheet and focuses it`,
+					sheetClosed === true && (await paintedApp(session)) === 'dashboard'
+				);
+				await touchTap(session, '[data-phone-switcher-trigger]');
+				await waitFor(
+					session,
+					`!!document.querySelector('[data-slot="drawer-content"] [data-drawer-close]')`,
+					{ timeoutMs: 6000, intervalMs: 80 }
+				).catch(() => {});
+				await touchTap(session, '[data-slot="drawer-content"] [data-drawer-close]');
+				flow.check(
+					`${width}px: the drawer closes by touch (its own close control)`,
+					await waitFor(session, `!document.querySelector('[data-slot="drawer-content"]')`, {
+						timeoutMs: 6000,
+						intervalMs: 80
+					})
+						.then(() => true)
+						.catch(() => false)
+				);
+
+				// Empty the stack, then a LONG PRESS opens the surface menu; one of
+				// its entries opens a real modal, which closes by tapping outside.
+				await session.evalJs(`(() => {
+					const close = document.querySelector('[data-window-action="close"]');
+					if (close) close.click();
+					return true;
+				})()`);
+				await waitForPainted(session, 0).catch(() => {});
+				const blank = await pointIn(session, '[data-desktop-root]', { fx: 0.5, fy: 0.55 });
+				await touchHold(session, blank);
+				const menuOpen = await waitFor(
+					session,
+					`!!document.querySelector('[data-slot="desktop-context-menu"]')`,
+					{ timeoutMs: 4000, intervalMs: 80 }
+				)
+					.then(() => true)
+					.catch(() => false);
+				flow.check(`${width}px: a long press opens the desktop context menu`, menuOpen === true);
+				if (menuOpen) {
+					await touchTap(session, '[data-desktop-menu-entry="new-folder"]');
+					const modalOpen = await waitFor(
+						session,
+						`!!document.querySelector('[data-slot="dialog-content"]')`,
+						{ timeoutMs: 6000, intervalMs: 80 }
+					)
+						.then(() => true)
+						.catch(() => false);
+					flow.check(`${width}px: the menu entry opens a real modal`, modalOpen === true);
+					// A tap outside the panel is the modal's own dismiss path.
+					await touchAt(session, { x: 4, y: 4 });
+					flow.check(
+						`${width}px: the modal closes by touch (tap outside)`,
+						await waitFor(session, `!document.querySelector('[data-slot="dialog-content"]')`, {
+							timeoutMs: 6000,
+							intervalMs: 80
+						})
+							.then(() => true)
+							.catch(() => false)
+					);
+				}
+
+				await session.shot(`phone-${width}`);
+			}
+
+			await clearViewport(session);
+			await session
+				.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+				.catch(() => {});
+			await waitFor(session, `innerWidth > 430`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
+		}
+	);
+
+	await runFlow(
+		'viewport-tablet-split',
+		'A22 — tablet: tiled split view, no free resize, 44px hit targets',
+		async (flow) => {
+			await ensureRole('admin');
+			await enableTouch(session);
+			await setViewport(session, { width: 820, height: 1180, mobile: true });
+			await waitFor(session, `innerWidth === 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(
+				() => {}
+			);
+			const ready = await resetDesktop(session);
+			if (!ready.ok) {
+				flow.check('the /desktop route exists at 820px', false, ready.reason);
+				await clearViewport(session);
+				return;
+			}
+			const state = await snapshot(session);
+			flow.check('the 820px viewport is exactly 820 CSS pixels', state.innerW === 820);
+			flow.check(
+				'820px: no horizontal overflow',
+				state.docScrollW <= state.innerW && state.docScrollLeft === 0,
+				`scrollWidth ${state.docScrollW}`
+			);
+			flow.check(
+				'820px: the desktop desktop is kept (icon grid, dock and taskbar all reachable)',
+				state.gridItems.length > 0 && state.hasDock && state.hasTaskbar,
+				`grid ${state.gridItems.length}, dock ${state.hasDock}, taskbar ${state.hasTaskbar}`
+			);
+
+			// Two apps, opened BY TOUCH, must tile as a split view.
+			await touchTap(session, `${S.dock} [data-desktop-app="filesystems"]`);
+			await waitForPainted(session, 1).catch(() => {});
+			await touchTap(session, `${S.dock} [data-desktop-app="alerts"]`);
+			await waitForPainted(session, 2).catch(() => {});
+			const split = await snapshot(session);
+			const [left, right] = split.windows;
+			const workspace = workspaceOf(split);
+			flow.check(
+				'820px: two windows are both painted (unlike the phone)',
+				!!left && !!right,
+				`painted ${split.windows.length}`
+			);
+			flow.check(
+				'820px: each window is presented as a tiled slot, not a floating frame',
+				!!left &&
+					!!right &&
+					(await session.evalJs(
+						`[...document.querySelectorAll('[data-window-id]')].every((el) => el.getAttribute('data-window-presentation') === 'tiled')`
+					)) === true
+			);
+			flow.check(
+				'820px: the two windows form a SPLIT VIEW (side by side, full height, no overlap)',
+				!!left &&
+					!!right &&
+					!!workspace &&
+					Math.abs((left.rect.w + right.rect.w) - workspace.w) <= 2 &&
+					Math.abs(left.rect.h - workspace.h) <= 2 &&
+					Math.abs(right.rect.h - workspace.h) <= 2 &&
+					left.rect.x === workspace.x &&
+					Math.abs(right.rect.x - (left.rect.x + left.rect.w)) <= 1,
+				`left ${JSON.stringify(left?.rect)} right ${JSON.stringify(right?.rect)} workspace ${JSON.stringify(workspace)}`
+			);
+			flow.check(
+				'820px: neither window can be resized or dragged freely (no resize handles)',
+				(await session.evalJs(`document.querySelectorAll('[data-window-resize]').length`)) === 0
+			);
+			flow.check(
+				'820px: the window chrome is finger-sized (close control >= 44px)',
+				(await session.evalJs(`(() => {
+					const el = document.querySelector('[data-window-action="close"]');
+					if (!el) return 0;
+					const r = el.getBoundingClientRect();
+					return Math.min(r.width, r.height);
+				})()`)) >= 44,
+				'close control smaller than 44 CSS px'
+			);
+			flow.check(
+				'820px: the bottom navigation is finger-sized too (dock item >= 44px tall)',
+				(await session.evalJs(`(() => {
+					const el = document.querySelector('[data-desktop-dock] [data-desktop-app]');
+					if (!el) return 0;
+					return Math.round(el.getBoundingClientRect().height);
+				})()`)) >= 44
+			);
+			await session.shot('tablet-820');
+			await clearViewport(session);
+			await session
+				.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+				.catch(() => {});
+			await waitFor(session, `innerWidth > 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
+		}
+	);
 
 	// ── cleanliness ──────────────────────────────────────────────────────
 

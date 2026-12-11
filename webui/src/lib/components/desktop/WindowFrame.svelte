@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Maximize2, Minimize2, Minus, Pin, X } from '@lucide/svelte';
+	import { Maximize2, Minimize2, Minus, Pin, X, ChevronLeft } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ContextMenu from '$lib/components/ui/context-menu/context-menu.svelte';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
@@ -87,6 +87,19 @@
 		z,
 		canOpen,
 		workspace,
+		/**
+		 * The rectangle this frame must paint, when the LAYOUT decides it instead of
+		 * the operator (R2.1-07). `null`/absent = the desktop's floating behaviour:
+		 * the frame reads `win.bounds`/`maximize()` and owns its gestures. A value =
+		 * a tiled slot (tablet) or the work area (phone), and the frame draws no
+		 * drag, no resize handles and no double-click-to-maximize — free-form
+		 * geometry is a mouse affordance, and a finger cannot aim it.
+		 */
+		rect: fixedRect = null,
+		/** Phone presentation: full-bleed app chrome (back + close, no window controls). */
+		appMode = false,
+		/** The back affordance in app mode; defaults to closing this app. */
+		onback,
 		onfocus,
 		onminimize,
 		onclose,
@@ -105,6 +118,9 @@
 		canOpen: boolean;
 		/** The measured surface, so the frame can clamp a drag locally. */
 		workspace: Workspace;
+		rect?: WindowBounds | null;
+		appMode?: boolean;
+		onback?: () => void;
 		onfocus: () => void;
 		onminimize: () => void;
 		onclose: () => void;
@@ -122,12 +138,25 @@
 	const Icon = $derived(entry.icon);
 
 	/**
-	 * What the frame paints: maximized is the workspace, not a stored rectangle.
+	 * What this frame IS, published as `data-window-presentation`:
+	 *   floating  a free rectangle the operator moves/resizes (desktop)
+	 *   tiled     a slot of the work area, chosen by the layout (tablet)
+	 *   app       the one app on screen, full-bleed (phone)
+	 * Only `floating` gets gestures. The browser gate reads the attribute.
+	 */
+	const presented = $derived(appMode ? 'app' : fixedRect ? 'tiled' : 'floating');
+	const freeGeometry = $derived(presented === 'floating');
+
+	/**
+	 * What the frame paints: a layout rectangle when the layout owns it, otherwise
+	 * maximized = the workspace, otherwise the stored rectangle.
 	 *
 	 * Geometry is applied IMMEDIATELY (it is the model value), while the STATE
 	 * the DOM publishes is committed one frame later — see `announcedState`.
 	 */
-	const rect = $derived(win.state === 'maximized' ? maximize(win.bounds, workspace) : win.bounds);
+	const rect = $derived(
+		fixedRect ?? (win.state === 'maximized' ? maximize(win.bounds, workspace) : win.bounds)
+	);
 
 	/**
 	 * `true` while a maximize/restore geometry transition is in flight.
@@ -171,6 +200,14 @@
 
 	$effect(() => {
 		const next = win.state;
+		// A layout-owned rectangle (tablet slot / phone app) never animates a
+		// maximized transition: the box does not change, so an announcement that
+		// waits for one would never arrive.
+		if (!freeGeometry) {
+			animatingGeometry = false;
+			announcedState = next;
+			return;
+		}
 		if (next === announcedState) {
 			// Nothing to announce — but a transition CAN still be in flight from a
 			// state change that was never announced: a rapid double click that
@@ -208,6 +245,22 @@
 
 	/** The chrome the announcement describes (same frame as `announcedState`). */
 	const maximized = $derived(announcedState === 'maximized');
+
+	/**
+	 * The frame's surface. A phone app is full-bleed (no radius, no border, no
+	 * floating shadow) so it reads as the application, not as a window that
+	 * happens to be large; a tiled window keeps its border but not the active
+	 * drop shadow, because a slot is already edge-to-edge.
+	 */
+	const frameClass = $derived(
+		appMode
+			? 'rounded-none border-0 bg-card'
+			: freeGeometry
+				? active
+					? 'rounded-xl border border-ring/60 bg-card shadow-[0_24px_60px_-18px_oklch(0_0_0_/_0.5)]'
+					: 'rounded-xl border border-border/80 bg-card shadow-[0_8px_24px_-12px_oklch(0_0_0_/_0.35)]'
+				: 'rounded-xl border border-border/80 bg-card'
+	);
 
 	/**
 	 * The whole box as ONE inline style string.
@@ -293,6 +346,10 @@
 		// A gesture is never animated: the published bounds must equal the measured
 		// rectangle at every read (see the class docblock).
 		animatingGeometry = false;
+		// Layout-owned geometry (tablet slot / phone app) has no drag: there is no
+		// free rectangle to move, and pointer precision is exactly what a finger
+		// does not have.
+		if (!freeGeometry) return;
 		const element = event.currentTarget as HTMLElement | null;
 		element?.setPointerCapture?.(event.pointerId);
 		gesture = {
@@ -371,6 +428,9 @@
 
 	function handleTitlebarDoubleClick(event: MouseEvent) {
 		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
+		// Double-click-to-maximize is a mouse gesture; a touch double tap must not
+		// re-layout a tiled slot or a phone app.
+		if (!freeGeometry) return;
 		// Apply the state change in THIS task, not in the next microtask.
 		//
 		// The box this gesture produces is laid out on the next frame (see
@@ -471,15 +531,16 @@
 	data-window-app={win.appId}
 	data-window-page={win.pageId}
 	data-window-state={announcedState}
+	data-window-presentation={presented}
 	data-window-active={active ? 'true' : 'false'}
 	data-window-z={z}
 	data-window-bounds="{rect.x},{rect.y},{rect.w},{rect.h}"
 	data-window-animating={animatingGeometry ? 'true' : 'false'}
 	style={boxStyle}
 	oncontextmenu={stopContextMenu}
-	class="desktop-window-enter pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card {active
-		? 'border-ring/60 shadow-[0_24px_60px_-18px_oklch(0_0_0_/_0.5)]'
-		: 'border-border/80 shadow-[0_8px_24px_-12px_oklch(0_0_0_/_0.35)]'} {animatingGeometry ? 'desktop-geometry' : ''}"
+	class="desktop-window-enter pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden {frameClass} {animatingGeometry
+		? 'desktop-geometry'
+		: ''}"
 >
 	<!-- The active-window accent. Shape, not tint: a 2px strip across the top
 	     edge is visible even where the border colour is hard to compare. -->
@@ -507,7 +568,9 @@
 		<div
 			data-window-titlebar
 			role="presentation"
-			class="flex h-9 shrink-0 touch-none select-none items-center gap-0.5 border-b border-border px-1.5 {active ? 'bg-accent/45' : 'bg-muted/25'}"
+			class="flex {freeGeometry ? 'h-9' : 'h-12'} shrink-0 touch-none select-none items-center gap-0.5 border-b border-border px-1.5 {active
+				? 'bg-accent/45'
+				: 'bg-muted/25'}"
 			onmousedown={handleTitlebarMouseDown}
 			onpointerdown={handleTitlebarPointerDown}
 			onpointermove={handleMove}
@@ -516,6 +579,25 @@
 			ondblclick={handleTitlebarDoubleClick}
 			ondragstart={preventDragStart}
 		>
+			{#if appMode}
+				<!--
+					The phone's back affordance (R2.1-07): the phone keeps a STACK of
+					apps, so "back" is "close this one and show the previous" — the
+					platform gesture. It is a real button, not a history pop, because
+					opening an app never navigates the browser: the window stack is the
+					history, and it survives a reload through C6 persistence.
+				-->
+				<Button
+					data-window-action="back"
+					variant="ghost"
+					size="icon-sm"
+					class="desk-touch"
+					aria-label={i18n.t('desktop.phone.back', { title })}
+					onclick={() => (onback ?? onclose)()}
+				>
+					<ChevronLeft size={18} aria-hidden="true" />
+				</Button>
+			{/if}
 			<Button
 				variant="ghost"
 				size="sm"
@@ -530,40 +612,54 @@
 					>{title}</span
 				>
 			</Button>
-			{#if maximized}
+			<!--
+				Window controls by presentation. A layout-owned frame (tablet slot,
+				phone app) has no maximize: the tile already fills its slot and a
+				full-bleed window would hide its neighbour, which is the one thing the
+				split view exists to prevent. The phone has no minimize either — there
+				is no taskbar row to minimize TO; the app switcher is the way back,
+				and "back" is the way out.
+			-->
+			{#if freeGeometry}
+				{#if maximized}
+					<Button
+						data-window-action="restore"
+						variant="ghost"
+						size="icon-sm"
+						aria-label={i18n.t('desktop.windowRestoreSize', { title })}
+						onclick={onrestore}
+					>
+						<Minimize2 size={14} aria-hidden="true" />
+					</Button>
+				{:else}
+					<Button
+						data-window-action="maximize"
+						variant="ghost"
+						size="icon-sm"
+						aria-label={i18n.t('desktop.windowMaximize', { title })}
+						onclick={onmaximize}
+					>
+						<Maximize2 size={14} aria-hidden="true" />
+					</Button>
+				{/if}
+			{/if}
+			{#if !appMode}
 				<Button
-					data-window-action="restore"
+					data-window-action="minimize"
 					variant="ghost"
 					size="icon-sm"
-					aria-label={i18n.t('desktop.windowRestoreSize', { title })}
-					onclick={onrestore}
+					class="desk-touch"
+					aria-label={i18n.t('desktop.windowMinimize', { title })}
+					onclick={onminimize}
 				>
-					<Minimize2 size={14} aria-hidden="true" />
-				</Button>
-			{:else}
-				<Button
-					data-window-action="maximize"
-					variant="ghost"
-					size="icon-sm"
-					aria-label={i18n.t('desktop.windowMaximize', { title })}
-					onclick={onmaximize}
-				>
-					<Maximize2 size={14} aria-hidden="true" />
+					<Minus size={14} aria-hidden="true" />
 				</Button>
 			{/if}
-			<Button
-				data-window-action="minimize"
-				variant="ghost"
-				size="icon-sm"
-				aria-label={i18n.t('desktop.windowMinimize', { title })}
-				onclick={onminimize}
-			>
-				<Minus size={14} aria-hidden="true" />
-			</Button>
 			<Button
 				data-window-action="close"
 				variant="ghost"
 				size="icon-sm"
+				class="desk-touch"
 				aria-label={i18n.t('desktop.windowClose', { title })}
 				onclick={onclose}
 			>
@@ -572,7 +668,7 @@
 		</div>
 	</ContextMenu>
 
-	<div data-window-body class="min-h-0 flex-1 overflow-auto bg-background p-4">
+	<div data-window-body class="min-h-0 flex-1 overflow-auto bg-background {appMode ? 'p-3' : 'p-4'}">
 		{#if canOpen}
 			{@const Hosted = entry.component}
 			<Hosted />
@@ -589,9 +685,11 @@
 		{/if}
 	</div>
 
-	<!-- Eight resize handles. Hidden while maximized: the window already IS the
-	     workspace, so every drag would be clamped away and the cursor would lie. -->
-	{#if !maximized}
+	<!-- Eight resize handles. Hidden while maximized (the window already IS the
+	     workspace, so every drag would be clamped away and the cursor would lie)
+	     and when the layout owns the rectangle (a tiled slot / a phone app has no
+	     free size to drag). -->
+	{#if freeGeometry && !maximized}
 		{#each HANDLES as handle (handle)}
 			<div
 				aria-hidden="true"

@@ -39,6 +39,7 @@
 		data-desktop-launcher-trigger
 		variant="ghost"
 		size="icon-sm"
+		class="desk-touch"
 		aria-label={i18n.t('desktop.launcherOpen')}
 		onclick={onlauncher}
 	>
@@ -61,7 +62,7 @@
 						data-taskbar-active={win.windowId === focusedId ? 'true' : 'false'}
 						aria-pressed={win.windowId === focusedId}
 						onclick={() => onactivate(win.windowId)}
-						class="desktop-chip-enter max-w-48 justify-start"
+						class="desk-touch desktop-chip-enter max-w-48 justify-start"
 					>
 						<span class="truncate">{title}</span>
 						{#if win.state === 'minimized'}
@@ -77,6 +78,7 @@
 			data-desktop-close-all
 			variant="ghost"
 			size="icon-sm"
+			class="desk-touch"
 			aria-label={i18n.t('desktop.closeAll')}
 			onclick={oncloseall}
 		>
