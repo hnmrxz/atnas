@@ -9,30 +9,47 @@
 
 ## 1. 必须先知道的一个缺陷：**push 事件从未投递**
 
+## 1. 先知道的两件事：**直推不产生运行**，以及**dispatch 会取消同 ref 的 push 运行**
+
+### 1.1 `git push` 到 `main` 没有产生过运行（合并提交却产生）
+
 | 观察 | 命令 | 结果 |
 |---|---|---|
 | 仓库自建立（2026-12-10）以来，`actions/runs` 累计条数 | `gh api repos/hnmrxz/atnas/actions/runs --jq .total_count` | **0**（在 2026-12-11 第一次手动 dispatch 之前） |
-| `main` 上的多次 push 是否产生过运行 | `gh api "repos/hnmrxz/atnas/actions/runs?event=push"` | **0 条** |
+| 2026-12-10 至 2026-12-11T04:01Z 期间 `main` 上的多次 `git push` 是否产生运行 | `gh api "repos/hnmrxz/atnas/actions/runs?event=push"` | **0 条** |
 | push 本身是否送达 | `gh api "repos/hnmrxz/atnas/events"` | `PushEvent` **正常存在** |
-| `pull_request` 事件是否正常 | 见 §2 的 PR run | **正常**，job 真实执行 |
+| 2026-12-11T04:34Z 直推 `e6f49815` 到 `main` 后 | `gh run list`（+20s / +2min / 之后多次） | **没有任何** `CI`/`Integration`/`Security` 运行 |
+| `pull_request` 事件是否正常 | 见 §2 | **正常**，job 真实执行 |
 | `workflow_dispatch` 是否正常 | run `48714267082`（`ncdu package smoke`） | **正常，success** |
+| **合并 PR #23 产生的 push 提交 `11b93a09`** | `gh api "repos/hnmrxz/atnas/actions/runs"` | ✅ **push 运行出现了**：`CI` `48720784495`、`Security` `48720784385`、`Integration` `48720784384`、`Nix engine build` `48720784618` |
 | Actions 是否被禁用 | `gh api repos/hnmrxz/atnas/actions/permissions` | `{"enabled":true,"allowed_actions":"all"}` —— 未禁用 |
 | 10 个 workflow 的 state | `gh workflow list --all` | 全部 `active` |
 
-**结论**：不是仓库配置禁用了 Actions，也不是 YAML 解析失败（否则 `workflow_dispatch` 不会工作）。
-**`push` 触发的运行就是没有产生**，与 GitHub 侧事件投递有关，本环境无法从仓库侧修复。
+**结论（修订过一次，别引用旧版本）**：早先这里写的是"`push` 触发从未投递"，并据此推断
+`push: branches: [main]` 是死代码。**这个结论被自己的后续观察推翻了**：由 GitHub 自己生成的
+合并提交（`11b93a09`）**确实产生了 push 运行**。所以：
 
-**这对项目意味着什么（重要）**：
+- 能确认的是：**本机 `git push`（`ATNAS <atnas@local>` 作为 committer）多次推送没有产生运行**；
+- 同样确认：**合并 PR 产生的 push 提交会产生运行**；
+- **未能查明机制**。候选解释（均为推测，未验证）：提交身份无法归属到 GitHub 账号、
+  或者该仓库早期 push 与事件投递之间的某种 GitHub 侧状态。**不要把推测写成结论。**
+- 因此 §4"缺口"里这条改为"**直推不产生运行**"，而不是"push 触发完全不可用"。
 
-1. **不要把 `main` 上的"SHA 有绿色勾"当成证据** —— 在本仓库它从来不存在。
-2. `PROJECT.md` §3 的"一切改动走分支 + PR"因此不只是风格要求，而是**唯一能拿到检查的运行方式**。
-3. `CI` / `Integration` / `Security` 三个 workflow 的 `push: branches: [main]` 触发器目前是**死代码**；
-   保留它是对的（哪天 GitHub 恢复投递立即生效），但不能拿它当门禁。
+### 1.2 dispatch 会取消同一 ref 上正在跑的 push 运行
+
+`ci.yml` 的 `concurrency` 是 `group: ci-${{ github.ref }}` + `cancel-in-progress: true`。
+`push` 与 `workflow_dispatch` 的 `github.ref` 都是 `refs/heads/main`，所以：
+
+> **实测**：合并 #23 后立刻 `gh workflow run ci.yml --ref main`，结果 dispatch 运行
+> `48720812185` 把合并产生的 push 运行 `48720784495` **取消**了（该 run 的结论就是 `cancelled`）。
+
+要拿到"某次合并的 push 运行"，**不要同时 dispatch**；要拿到"某个 SHA 的必定完整的一次运行"，
+就用 dispatch 并接受它取消 push 运行。两者取其一，不要指望两次都留档。
 
 **给任意 `main` SHA 拿到一次真实运行的办法**（不是空跑：执行的是完整 job 集）：
 
 ```bash
-# ci.yml 已加 workflow_dispatch（本仓库唯一的"指定 SHA"入口）
+# ci.yml 的 workflow_dispatch（本仓库可直接指定 SHA 的入口）
 gh workflow run ci.yml --ref main
 sleep 10 && gh run list --workflow ci.yml --limit 1 \
   --json databaseId,headSha,event,status,conclusion
@@ -41,6 +58,9 @@ sleep 10 && gh run list --workflow ci.yml --limit 1 \
 git tag -a ci-<sha7> <sha> -m "manual CI on <sha>"
 git push origin ci-<sha7>
 gh workflow run ci.yml --ref ci-<sha7>
+
+# 要跑完整 installer 求值（会耗尽 hosted runner 磁盘，见 §4）：
+gh workflow run ci.yml --ref main -f installer_dry_run=true
 ```
 
 ---
@@ -58,6 +78,11 @@ gh workflow run ci.yml --ref ci-<sha7>
 | `48716319438` | CI | pull_request | `f4d43aa` | ❌ failure | **5/6 job 绿**：`Engine` ✅（5m28s）、`WebUI` ✅、`npmDepsHash` ✅、`Installer template` ✅、`Installer wrapper-lock` ✅；只剩 `Live-system installer package` ❌ —— 已不是 422，而是 `error: write of 65536 bytes: No space left on device`（dry-run 期间，约 8 分钟后） |
 | `48716319506` | Security | pull_request | `f4d43aa` | ✅ success | `cargo-deny` ✅（`lettre` 0.11.26 后零漏洞）、`npm audit` ✅ |
 | `48717688877` | CI | pull_request | `34cf595` | ❌ failure | 先回收约 26 GB 无用的预装 SDK（日志内 `free_before_kb=86G` → `free_after_kb=112G`）后，dry-run 仍在约 3.5 分钟后 `No space left on device`。据此把 dry-run 拆成 dispatch-only 的独立 job（见 §3） |
+| `48719570512` | CI | pull_request | `9b32e61` | ✅ **success** | **PR 门禁全绿**：`Engine` 4m52s、`WebUI` 1m35s、`npmDepsHash` 28s、`Live-system installer package` 45s（拆出 dry-run 后）、`Installer template` 5s、`Installer wrapper-lock` 38s；`installer-dry-run` 按设计 `skipping` |
+| `48719570498` | Security | pull_request | `9b32e61` | ✅ success | `cargo-deny` 43s、`npm audit` 15s |
+| `48720784495` | CI | **push** | `11b93a09` | ⚠️ cancelled | **合并 #23 产生的 push 运行**（第一节 1.1 的关键反例：push 运行确实会出现）。被随后立刻 dispatch 的 `48720812185` 取消（§1.2） |
+| `48720784385` | Security | **push** | `11b93a09` | ✅ success | 合并产生的 push 运行 |
+| `48720812185` | CI | workflow_dispatch | `11b93a09` | ✅ **success** | **`main` 最新 SHA 的完整真实运行**：6 个 job 全绿，`installer-dry-run` 按默认输入 `skipping` |
 
 ### 这一轮从红色里查出来的两个**真实**缺陷
 
@@ -118,7 +143,7 @@ npx vitest run                             → 135 files / 2172 tests passed
 
 | 缺口 | 现状 | 需要谁 |
 |---|---|---|
-| `push` 触发不投递 | 仓库侧无法修复；只能用 PR / dispatch | GitHub 支持，或换触发器方案（如定时 `schedule` 轮询 `main`） |
+| **直推 `main` 不产生运行** | 合并提交会产生运行（§1.1）；本机 `git push` 不会。机制未查明，不作结论 | GitHub 支持；在此之前一律走 PR |
 | 浏览器 E2E 不在 CI | `smoke-e2e` / `smoke-interactions` / `smoke-desktop` 需要真机 + 口令 | 自托管 runner 或在 `nixos/tests` 内跑（见 `RISK-REGISTER.md` R8） |
 | **installer 完整 dry-run 在 hosted runner 上跑不完** | 磁盘不够（两次实测）；已拆成 dispatch-only job | 更大的 scratch 盘 / 自托管 runner；在此之前不得声称"dry run 通过" |
 | 没有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 所有者建 ATNAS Cachix（`REBRAND.md` A3） |
