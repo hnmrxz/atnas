@@ -18,7 +18,8 @@ import { canMutatePage, PAGE_POLICY } from './permissions';
 // opens on screen, that the toast appears, and that the poll stops after the
 // last job finishes (the timer is `onMount`-only, which never runs here).
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'downloads', '+page.svelte');
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'downloads', 'DownloadsView.svelte');
+const ADAPTER = join(process.cwd(), 'src', 'routes', 'downloads', '+page.svelte');
 
 beforeEach(() => {
 	i18n.set('en');
@@ -115,6 +116,26 @@ describe('downloads page: wiring', () => {
 		expect(source).toContain('PathPicker');
 	});
 
+	it('polls only while the surface is active and the tab visible (C8)', () => {
+		// The gate itself is the shared lifecycle rule; the view must use it and
+		// must re-arm when the tab comes back.
+		expect(source).toContain('pollWhilePending(');
+		expect(source).toContain("document.addEventListener('visibilitychange'");
+		expect(source).toContain("document.removeEventListener('visibilitychange'");
+		expect(source).toContain('stopPolling()');
+		expect(source).toContain('host.active');
+		expect(source).toContain('onDestroy');
+	});
+
+	it('retries a failure by re-issuing the same request, and confirms a delete', () => {
+		// No retry RPC exists in the engine; the retry is `downloads.start` with the
+		// failed job's own fields.
+		expect(source).toContain('retryRequest(');
+		expect(source).toContain("client.call<DownloadJob>('downloads.start', retryRequest(job))");
+		expect(source).toContain('confirmDangerous(');
+		expect(source).toContain('DownloadDetailDrawer');
+	});
+
 	it('routes all copy through the catalog', () => {
 		// Every visible sentence in the template is an `i18n.t(...)` call; the
 		// design-system/i18n ratchet proves the global count did not move.
@@ -122,5 +143,26 @@ describe('downloads page: wiring', () => {
 		for (const key of Object.keys(catalogs.en).filter((key) => key.startsWith('downloads.'))) {
 			expect(catalogs['zh-CN'][key], key).toBeTruthy();
 		}
+	});
+});
+
+// The route adapter is a THIN ADAPTER (DESKTOP.md R2 C4): it may mount the view
+// and build the route host, and it may not contain business logic. Structural,
+// because a rendered page cannot prove where the RPC moved.
+describe('downloads route adapter is thin (not behaviour proof)', () => {
+	const adapter = readFileSync(ADAPTER, 'utf8');
+
+	it('mounts the one view and carries no RPC, fetch or state of its own', () => {
+		expect(adapter).toContain(
+			"import DownloadsView from '$lib/components/downloads/DownloadsView.svelte'"
+		);
+		expect(adapter).toContain('<DownloadsView {host}');
+		expect(adapter).not.toContain('getClient(');
+		expect(adapter).not.toContain('fetch(');
+		expect(adapter).not.toContain('$state');
+		expect(adapter).not.toContain('onMount');
+		expect(adapter).not.toContain('downloads.');
+		// The view owns the engine conversation.
+		expect(readFileSync(PAGE, 'utf8')).toContain("'downloads.list'");
 	});
 });

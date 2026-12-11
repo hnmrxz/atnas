@@ -119,8 +119,11 @@ describe('authorization is fail-closed', () => {
 					.toBe(expected);
 			}
 			// With no capability data the gate must still answer, and never open
-			// something the policy refuses (none of the R1 apps is KVM-gated).
-			expect(canOpenDesktopPage('admin', pageId)).toBe(true);
+			// something the policy refuses. `/vms` is KVM-gated, so no proven
+			// capability means refused; every other registered page stays open.
+			expect(canOpenDesktopPage('admin', pageId)).toBe(
+				canSeePageWithCapabilities('admin', pageId, { kvmAvailable: false })
+			);
 		}
 	});
 
@@ -178,7 +181,11 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 			'dashboard',
 			'filesystems',
 			'files',
+			'photos',
+			'downloads',
+			'backups',
 			'alerts',
+			'vms',
 			'apps',
 			'logs'
 		]);
@@ -191,7 +198,11 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 				'dashboard',
 				'filesystems',
 				'files',
+				'photos',
+				'downloads',
+				'backups',
 				'alerts',
+				'vms',
 				'apps'
 			]);
 			expect(items.some((item) => item.pageId === 'logs')).toBe(false);
