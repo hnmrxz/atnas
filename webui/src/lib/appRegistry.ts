@@ -36,6 +36,7 @@ import type { Component } from 'svelte';
 import DashboardPage from '../routes/+page.svelte';
 import AlertsPage from '../routes/alerts/+page.svelte';
 import AppsPage from '../routes/apps/+page.svelte';
+import DownloadsPage from '../routes/downloads/+page.svelte';
 import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
@@ -57,7 +58,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'photos'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'photos' | 'downloads'
 >;
 
 /**
@@ -159,7 +160,16 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		titleKey: 'nav.photos',
 		instances: 'single'
 	}),
-
+	// Downloads joined in the same batch, for the same reason: its route is a
+	// thin adapter around `DownloadsView`, whose poll timer now obeys C8 through
+	// the host's `active` flag. `single` — the queue is one list, and a second
+	// window would only show the same transfers with its own poll timer.
+	downloads: withNavIcon({
+		pageId: 'downloads',
+		component: DownloadsPage,
+		titleKey: 'nav.downloads',
+		instances: 'single'
+	})
 };
 
 /** Every registered page id, in registration order. */

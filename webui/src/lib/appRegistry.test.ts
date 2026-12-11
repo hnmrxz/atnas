@@ -179,6 +179,7 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 			'filesystems',
 			'files',
 			'photos',
+			'downloads',
 			'alerts',
 			'apps',
 			'logs'
@@ -193,6 +194,7 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 				'filesystems',
 				'files',
 				'photos',
+				'downloads',
 				'alerts',
 				'apps'
 			]);
