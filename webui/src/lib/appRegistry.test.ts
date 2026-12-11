@@ -13,11 +13,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // `$lib/appRegistry` imports the real route components (windows host the pages,
-// they do not copy them) and `/filesystems` imports SvelteKit's `goto`, which
-// only exists inside a SvelteKit build.
+// they do not copy them) and the route adapters import SvelteKit's virtual
+// modules, which only exist inside a SvelteKit build.
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://atnas.test/desktop'), params: {}, data: {} }
+}));
 
 import {
+	appInstances,
 	canOpenDesktopPage,
 	DESKTOP_PAGE_IDS,
 	deriveDockItems,
@@ -72,8 +76,6 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 			'filesystems/+page.svelte',
 			'../routes/+page.svelte',
 			'settings',
-			'files',
-			'apps',
 			'terminal'
 		]) {
 			expect(isDesktopPageId(value), `isDesktopPageId(${String(value)})`).toBe(false);
@@ -81,12 +83,15 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 	});
 
 	it('an unregistered id cannot be opened, even by an admin', () => {
-		// `settings` is a REAL page and `canOpenPage` allows it for an admin; the
-		// registry is what refuses it, because R1 does not window it.
+		// `settings` and `terminal` are REAL pages and `canOpenPage` allows them for
+		// an admin; the registry is what refuses them, because R2 does not window them.
 		expect(canOpenPage('admin', 'settings', { kvm: true })).toBe(true);
 		expect(canOpenDesktopPage('admin', 'settings', { kvmAvailable: true })).toBe(false);
-		expect(canOpenDesktopPage('admin', 'files', { kvmAvailable: true })).toBe(false);
+		expect(canOpenDesktopPage('admin', 'terminal', { kvmAvailable: true })).toBe(false);
 		expect(canOpenDesktopPage('admin', 'not-a-page', { kvmAvailable: true })).toBe(false);
+		// ... while the R2 apps are openable for an admin.
+		expect(canOpenDesktopPage('admin', 'files', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'apps', { kvmAvailable: true })).toBe(true);
 	});
 });
 
@@ -172,7 +177,9 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 		expect(deriveDockItems(KVM).map((item) => item.pageId)).toEqual([
 			'dashboard',
 			'filesystems',
+			'files',
 			'alerts',
+			'apps',
 			'logs'
 		]);
 	});
@@ -180,7 +187,13 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 	it('drops the admin-only page from a readonly / operator dock', () => {
 		for (const role of ['readonly', 'operator'] as const) {
 			const items = deriveDockItems({ kvmAvailable: true, role });
-			expect(items.map((item) => item.pageId)).toEqual(['dashboard', 'filesystems', 'alerts']);
+			expect(items.map((item) => item.pageId)).toEqual([
+				'dashboard',
+				'filesystems',
+				'files',
+				'alerts',
+				'apps'
+			]);
 			expect(items.some((item) => item.pageId === 'logs')).toBe(false);
 		}
 	});
@@ -231,6 +244,27 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 		// An opener may override the title; without one the catalog name is used.
 		expect(windowTitle({ pageId: 'logs' })).toBe('日志');
 		expect(windowTitle({ pageId: 'logs', title: 'tank — journal' })).toBe('tank — journal');
+	});
+
+	it('a multi-instance window is labelled with its own directory (C2 display rule)', () => {
+		expect(windowTitle({ pageId: 'files', initial: { path: 'first/appdata' } })).toBe(
+			'Files — first/appdata'
+		);
+		// No parameters, no suffix: a single window is still just the page name.
+		expect(windowTitle({ pageId: 'files', initial: {} })).toBe('Files');
+		// An explicit title (ctx.setTitle) wins over the derived one.
+		expect(
+			windowTitle({ pageId: 'files', initial: { path: 'a' }, title: 'junk drawer' })
+		).toBe('junk drawer');
+	});
+
+	it('instance policy: only /files is multi, everything else is single (C2)', () => {
+		for (const pageId of DESKTOP_PAGE_IDS) {
+			// Every entry declares a policy: there is no default to forget about.
+			expect(['single', 'multi'], pageId).toContain(appInstances(pageId));
+		}
+		expect(appInstances('files')).toBe('multi');
+		expect(DESKTOP_PAGE_IDS.filter((pageId) => appInstances(pageId) === 'multi')).toEqual(['files']);
 	});
 
 	it('a registered id is never a page the window may not host', () => {

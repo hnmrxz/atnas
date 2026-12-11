@@ -21,7 +21,15 @@ import { join } from 'node:path';
 import { i18n } from './i18n.svelte';
 import { translateRestError } from './restMessages';
 
-const ROUTES = join(process.cwd(), 'src', 'routes');
+const SRC = join(process.cwd(), 'src');
+
+/**
+ * The files surface lives in a view component since DESKTOP.md R2 (a desktop
+ * window hosts the same component, so the route is a thin adapter). Its REST
+ * read sites moved with it; the path is spelled out here so the guard keeps
+ * watching the file the code is really in.
+ */
+const FILES_VIEW = 'lib/components/files/FilesView.svelte';
 
 afterEach(() => {
 	// Tests share the i18n singleton; never leak a language into another file.
@@ -29,7 +37,7 @@ afterEach(() => {
 });
 
 function source(relative: string): string {
-	return readFileSync(join(ROUTES, ...relative.split('/')), 'utf8');
+	return readFileSync(join(SRC, ...relative.split('/')), 'utf8');
 }
 
 /** Lines in a file that call the translator. */
@@ -45,8 +53,8 @@ function bareBodyErrorLines(relative: string): string[] {
 		.filter((line) => /\b(?:data|body|detail)\.error\b/.test(line));
 }
 
-describe('REST error read sites in the files route', () => {
-	const FILE = 'files/+page.svelte';
+describe('REST error read sites in the files view', () => {
+	const FILE = FILES_VIEW;
 
 	it('imports the translator from the shared REST module', () => {
 		expect(source(FILE)).toContain("import { translateRestError } from '$lib/i18n/restMessages';");
@@ -98,7 +106,7 @@ describe('REST error read sites in the files route', () => {
 });
 
 describe('REST error read site in the portal route', () => {
-	const FILE = 'portal/+page.svelte';
+	const FILE = 'routes/portal/+page.svelte';
 
 	it('imports the translator and translates the fetchJson error body', () => {
 		const src = source(FILE);
@@ -115,7 +123,7 @@ describe('REST error read site in the portal route', () => {
 });
 
 describe('REST error read site in the terminal route', () => {
-	const FILE = 'terminal/+page.svelte';
+	const FILE = 'routes/terminal/+page.svelte';
 
 	it('translates the WebSocket frame error, message supplied by the engine', () => {
 		const src = source(FILE);
@@ -131,9 +139,9 @@ describe('REST error read site in the terminal route', () => {
 describe('the thirteen route sites together', () => {
 	it('call the translator 13 times — 12 as the task asked for, plus the files page helper', () => {
 		const total =
-			wiredLines('files/+page.svelte').length +
-			wiredLines('portal/+page.svelte').length +
-			wiredLines('terminal/+page.svelte').length;
+			wiredLines(FILES_VIEW).length +
+			wiredLines('routes/portal/+page.svelte').length +
+			wiredLines('routes/terminal/+page.svelte').length;
 		expect(total).toBe(13);
 	});
 });

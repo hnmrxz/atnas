@@ -251,3 +251,93 @@ describe('z-index ratchet', () => {
 		}
 	});
 });
+
+// ─── OVERLAY RATCHET (unified surfaces, R2-06) ───────────────────────────────
+//
+// `ui/drawer`, `ui/popover` and `ui/context-menu` are now the sanctioned way to
+// put something above the page. Every remaining `fixed inset-0` outside `ui/` is
+// a surface that still owns its own backdrop — and therefore its own close paths,
+// its own Escape handling and its own stacking layer. The technical review counted
+// 26 of them at the R2 freeze (files 13, apps 5, vms 2, layout 2, terminal 1,
+// PhotoLightbox 1, PathPicker 1, CommandPalette 1); this gate makes the set
+// shrink-only, so a new hand-rolled overlay has to change a number in this file
+// to exist.
+//
+// Measured 2026-12-11, after this change:
+//
+//   lib/components/files/FilesView.svelte   13   (own screens: preview, rename,
+//                                                 batch rename, extract, share,
+//                                                 permissions, … — the Files
+//                                                 owner's migration is the next
+//                                                 step and is NOT this change's
+//                                                 file to edit)
+//   routes/vms/+page.svelte                  2   (VM console / disk dialogs)
+//   routes/+layout.svelte                    2   (busy/reconnect overlay and the
+//                                                 mobile drawer backdrop, the
+//                                                 documented R0 leave-behind)
+//   lib/components/CommandPalette.svelte     1   (the palette itself: a real
+//                                                 modal overlay, migrated to the
+//                                                 z tokens in R0)
+//
+// PathPicker and PhotoLightbox left the set in this change: both now render
+// through `ui/drawer` (counted below by the assertion that they carry no
+// backdrop of their own). The drop from 26 to 19 is that migration (-2) plus the
+// concurrent Files/Apps window refactor, which moved the Files page into
+// `lib/components/files/FilesView.svelte` and removed the Apps page overlays; the
+// count above is what is actually in the tree.
+//
+// WHITELIST — `routes/terminal/+page.svelte`: its one `fixed inset-0` is the
+// terminal's fullscreen MODE (`fullscreen ? 'fixed inset-0 …' : 'flex h-full …'`),
+// not an overlay. It covers the page body instead of floating above it, it has no
+// backdrop and no close path, and no `ui/` primitive models "this page is now the
+// whole viewport". Counting it would force a fake migration.
+//
+// WHEN RAISING THIS NUMBER IS NEVER CORRECT. Migrate the site to `ui/drawer`,
+// `ui/popover` or `ui/context-menu`, or lower the constant.
+
+const OVERLAY = /fixed inset-0/g;
+
+/** The one documented non-overlay: a fullscreen page mode, not a floating layer. */
+const OVERLAY_WHITELIST = new Set(['routes/terminal/+page.svelte']);
+
+/** Paths are normalised to `/` so the breakdown reads the same on both platforms. */
+const rel = (file: string) => file.slice(SRC.length + 1).split('\\').join('/');
+
+function adHocOverlaySites(): { file: string; count: number }[] {
+	const sites: { file: string; count: number }[] = [];
+	for (const file of FILES) {
+		const name = rel(file);
+		if (OVERLAY_WHITELIST.has(name)) continue;
+		const count = (codeOnly(readFileSync(file, 'utf8')).match(OVERLAY) ?? []).length;
+		if (count > 0) sites.push({ file: name, count });
+	}
+	return sites.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+describe('ad-hoc overlay ratchet', () => {
+	it('`fixed inset-0` surfaces outside ui/ may only decrease', () => {
+		const sites = adHocOverlaySites();
+		const total = sites.reduce((sum, site) => sum + site.count, 0);
+		const breakdown = sites.map((site) => `${site.file} (${site.count})`).join(', ');
+		expect(
+			total,
+			`ad-hoc \`fixed inset-0\` overlays: ${total}, ceiling 18. ` +
+				`Every one is a surface with its own backdrop, close paths and stacking ` +
+				`layer — use \`ui/drawer\`, \`ui/popover\` or \`ui/context-menu\`, or lower ` +
+				`this ceiling. Sites: ${breakdown}`
+		).toBeLessThanOrEqual(18);
+	});
+
+	it('the two surfaces migrated in R2-06 really left the set', () => {
+		// A regression would be caught by the ceiling only while the leftovers
+		// dominate; this pins the migration itself.
+		for (const file of [
+			'lib/components/PathPicker.svelte',
+			'lib/components/PhotoLightbox.svelte'
+		]) {
+			const source = codeOnly(readFileSync(join(SRC, file), 'utf8'));
+			expect(source, `${file} reintroduced its own backdrop`).not.toContain('fixed inset-0');
+			expect(source, `${file} does not use the drawer primitive`).toContain('<Drawer');
+		}
+	});
+});

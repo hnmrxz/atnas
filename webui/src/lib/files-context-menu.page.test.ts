@@ -7,10 +7,12 @@ import { i18n } from './i18n/i18n.svelte';
 import { catalogs } from './i18n/catalogs';
 import { contextMenuItems, type FileMenuActionId } from './files-context-menu';
 
-// `/files` needs `$app/navigation` (it imports `goto`), which this vitest setup
-// does not provide — so the page is rendered through `svelte/server` with that
-// one module mocked, exactly as `files.page.test.ts` already does.
+// `/files` needs `$app/navigation` (the view imports `goto`) and `$app/state`
+// (the route adapter reads the query), neither of which this vitest setup
+// provides — so the page is rendered through `svelte/server` with those two
+// modules mocked, exactly as `files.page.test.ts` already does.
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') } }));
 
 // What these tests can prove: the page mounts in both locales with the menu
 // closed, that the context-menu path is actually wired to the listing and the
@@ -23,7 +25,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 // returns to the row on Escape, that window blur / scroll / resize close it,
 // and that pressing the toast's button really restores the file.
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+// The documented behaviour lives in the view (the route file is a two-line
+// adapter), so the structural guards read the view's source.
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 const MENU = join(process.cwd(), 'src', 'lib', 'components', 'FileContextMenu.svelte');
 const source = readFileSync(PAGE, 'utf8');
 const menuSource = readFileSync(MENU, 'utf8');
@@ -110,6 +114,7 @@ describe('files page: the context menu is wired to both views', () => {
 		const emitted: FileMenuActionId[] = [
 			'open',
 			'download',
+			'properties',
 			'rename',
 			'batchRename',
 			'copy',

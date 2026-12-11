@@ -321,6 +321,24 @@ export async function mouseClick(session, x, y, { button = 'left', clickCount = 
 }
 
 /**
+ * Double-click at viewport coordinates with a real pointer.
+ *
+ * A window manager that maximizes on a double click listens for `dblclick`, which
+ * Chromium only synthesizes when the SECOND press carries `clickCount: 2` at the
+ * same position as the first. Sending two independent clicks (`clickCount: 1`
+ * twice) produces two `click` events and NO `dblclick`, so a gate built that way
+ * would report "double click does nothing" for a correct implementation. This is
+ * the browser's own gesture, delivered through the same input pipeline as
+ * `mouseClick` — not `dispatchEvent(new MouseEvent('dblclick'))`, which skips hit
+ * testing entirely.
+ */
+export async function mouseDoubleClick(session, x, y, { delayMs = 40 } = {}) {
+	await mouseClick(session, x, y, { clickCount: 1 });
+	if (delayMs > 0) await sleep(delayMs);
+	await mouseClick(session, x, y, { clickCount: 2 });
+}
+
+/**
  * Move the pointer to viewport coordinates with no button held.
  *
  * Hover assertions need a real `mouseMoved`: a page that reveals a control on
@@ -393,6 +411,105 @@ export async function mouseDrag(
 	await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, ...base });
 	if (settleMs > 0) await sleep(settleMs);
 	return { from: start, to: end, steps: stepsToSend };
+}
+
+/**
+ * Force an exact viewport for the next measurements.
+ *
+ * `--window-size` is a WINDOW size, not a viewport: at `--window-size=1440,1000`
+ * the document reports `innerWidth === 1414` on this platform, so a gate that
+ * asserted "no horizontal overflow at 1440" against the launch flag would be
+ * measuring 1414 and quietly using the wrong budget. The desktop gate needs three
+ * exact widths (1440 / 820 / 375), so it overrides the metrics and reads
+ * `innerWidth` back to prove the override took effect.
+ */
+export async function setViewport(session, { width, height = 900, deviceScaleFactor = 1, mobile = false } = {}) {
+	await session.send('Emulation.setDeviceMetricsOverride', {
+		width: Math.round(width),
+		height: Math.round(height),
+		deviceScaleFactor,
+		mobile,
+		screenWidth: Math.round(width),
+		screenHeight: Math.round(height)
+	});
+}
+
+/** Drop a `setViewport` override (back to the browser window's own size). */
+export async function clearViewport(session) {
+	try {
+		await session.send('Emulation.clearDeviceMetricsOverride');
+	} catch {
+		/* a session that is already gone must not fail the gate */
+	}
+}
+
+/**
+ * Record the tab's own network activity: HTTP requests AND WebSocket frames.
+ *
+ * Why both: the appliance's hosted pages poll over JSON-RPC on the `/ws` socket,
+ * not over `fetch`, so counting only `Network.requestWillBeSent` would see one
+ * handshake and conclude "nothing polls" — the opposite of the truth. A polling
+ * RPC is one `webSocketFrameSent` whose payload names the method
+ * (`{"jsonrpc":"2.0","id":7,"method":"apps.stats",...}`), which is what
+ * `rpcMethods()`/`rpcSent()` count.
+ *
+ * The recorder is passive: it never sends anything, and `stop()` removes the
+ * listener so a later navigation does not keep filling the arrays.
+ */
+export async function startNetworkRecorder(session) {
+	const http = [];
+	const wsSent = [];
+	const wsRecv = [];
+	await session.send('Network.enable');
+	const off = session.onEvent((message) => {
+		if (message.method === 'Network.requestWillBeSent') {
+			http.push({
+				url: message.params?.request?.url ?? '',
+				type: message.params?.type ?? '',
+				ts: message.params?.timestamp ?? 0
+			});
+		} else if (message.method === 'Network.webSocketFrameSent') {
+			wsSent.push({
+				data: message.params?.response?.payloadData ?? '',
+				ts: message.params?.timestamp ?? 0
+			});
+		} else if (message.method === 'Network.webSocketFrameReceived') {
+			wsRecv.push({
+				data: message.params?.response?.payloadData ?? '',
+				ts: message.params?.timestamp ?? 0
+			});
+		}
+	});
+	return {
+		http,
+		wsSent,
+		wsRecv,
+		reset() {
+			http.length = 0;
+			wsSent.length = 0;
+			wsRecv.length = 0;
+		},
+		/** HTTP requests whose URL matches `pattern`. */
+		httpMatching(pattern) {
+			return http.filter((row) => pattern.test(row.url));
+		},
+		/** Count of outbound RPC frames naming `method` (a polling call is one). */
+		rpcSent(method) {
+			return wsSent.filter((frame) => frame.data.includes(`"method":"${method}"`)).length;
+		},
+		/** Every RPC method seen outbound, with its count. */
+		rpcMethods() {
+			const counts = {};
+			for (const frame of wsSent) {
+				const match = /"method"\s*:\s*"([^"]+)"/.exec(frame.data);
+				if (match) counts[match[1]] = (counts[match[1]] ?? 0) + 1;
+			}
+			return counts;
+		},
+		stop() {
+			off();
+		}
+	};
 }
 
 /**

@@ -7,21 +7,22 @@
 	import { Z } from '$lib/z';
 
 	/**
-	 * The taskbar: one button per open window (closing the gap a maximized window
-	 * leaves — the window you are NOT looking at is still open), plus the
-	 * application-list trigger and "close all".
+	 * The taskbar: one button per open WINDOW INSTANCE (closing the gap a
+	 * maximized window leaves — the window you are NOT looking at is still open),
+	 * plus the application-list trigger and "close all".
 	 *
-	 * It is the R1 way to switch windows: with maximized hosts the top window
-	 * covers the others, so the taskbar is how a focus/raise is performed with a
-	 * pointer, and `aria-pressed` tells assistive technology which window is on
-	 * screen. A minimized window stays listed (that is what "suspended, not
+	 * R2 makes this the per-instance surface: the key is `win.windowId`, not the
+	 * page, so two `/files` windows appear as two entries. Their labels are
+	 * disambiguated by `windowTitle()` from the instance's own `initial`
+	 * (`Files — first/appdata`), because three buttons reading "Files" would be
+	 * unusable. A minimized window stays listed (that is what "suspended, not
 	 * closed" means, DESKTOP.md §4.7) and clicking it restores it.
 	 */
 	let { windows, focusedId, onactivate, onlauncher, oncloseall }: {
 		/** Bottom → top, straight from the store (this component never re-sorts). */
 		windows: DesktopWindow[];
 		focusedId: string | null;
-		onactivate: (id: string) => void;
+		onactivate: (windowId: string) => void;
 		onlauncher: () => void;
 		oncloseall: () => void;
 	} = $props();
@@ -47,20 +48,22 @@
 		<p class="px-1 text-xs text-muted-foreground">{i18n.t('desktop.emptyDesk')}</p>
 	{:else}
 		<ul class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-			{#each windows as win (win.id)}
+			{#each windows as win (win.windowId)}
 				{@const title = windowTitle(win)}
 				<li class="min-w-0">
 					<Button
-						variant={win.id === focusedId ? 'secondary' : 'ghost'}
+						variant={win.windowId === focusedId ? 'secondary' : 'ghost'}
 						size="sm"
-						data-taskbar-window={win.id}
-						data-window-state={win.minimized ? 'minimized' : 'open'}
-						aria-pressed={win.id === focusedId}
-						onclick={() => onactivate(win.id)}
+						data-taskbar-window={win.windowId}
+						data-taskbar-app={win.appId}
+						data-window-state={win.state}
+						data-taskbar-active={win.windowId === focusedId ? 'true' : 'false'}
+						aria-pressed={win.windowId === focusedId}
+						onclick={() => onactivate(win.windowId)}
 						class="max-w-48 justify-start"
 					>
 						<span class="truncate">{title}</span>
-						{#if win.minimized}
+						{#if win.state === 'minimized'}
 							<span class="sr-only">{i18n.t('desktop.minimized')}</span>
 						{/if}
 					</Button>

@@ -561,8 +561,10 @@ const LOGIC = readFileSync(join(process.cwd(), 'src', 'lib', 'photos.ts'), 'utf8
 const TIMELINE = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-timeline.ts'), 'utf8');
 const THUMBS = readFileSync(join(process.cwd(), 'src', 'lib', 'thumbnails.ts'), 'utf8');
 const MEDIA = readFileSync(join(process.cwd(), 'src', 'lib', 'photo-media.ts'), 'utf8');
+// The files surface is a component since DESKTOP.md R2 (a window hosts the same
+// view), so its content-URL arithmetic is asserted where it now lives.
 const FILES_PAGE = readFileSync(
-	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
+	join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte'),
 	'utf8'
 );
 
@@ -648,7 +650,16 @@ describe('photos source guards (not behaviour proof)', () => {
 	});
 
 	it('routes every lightbox key through the tested index arithmetic', () => {
-		expect(LIGHTBOX).toContain('<svelte:window onkeydown={handleKeydown}');
+		// R2-06: the viewer is the unified modal surface now (`ui/drawer`, `full`
+		// variant), which owns Escape, the focus trap and the scroll lock. Keys are
+		// read on the panel itself — a `svelte:window` listener here was the second
+		// Escape listener for one surface, i.e. the duplicate-arbiter defect the
+		// dismiss stack exists to remove.
+		expect(LIGHTBOX).toContain('<Drawer');
+		expect(LIGHTBOX).toContain('onkeydown={handleKeydown}');
+		expect(LIGHTBOX).not.toContain('<svelte:window');
+		// Escape is refused by the router and left to the surface's stack gate.
+		expect(LIGHTBOX).toContain("if (action === 'close') {");
 		// The key map itself (including the video's Space/K) is a pure function in
 		// the tested media module; the component only routes its answer.
 		expect(LIGHTBOX).toContain('lightboxKeyAction(');

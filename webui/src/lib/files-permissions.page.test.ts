@@ -21,8 +21,11 @@ import { refusalKey } from './file-permissions';
 // mode on disk.
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') } }));
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+// The dialog markup and every key it names live in the view; the route file is
+// a thin adapter with no listing logic of its own.
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 const source = readFileSync(PAGE, 'utf8');
 const dialog = source.slice(
 	source.indexOf('<!-- Permissions dialog -->'),

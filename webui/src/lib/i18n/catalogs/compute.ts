@@ -667,6 +667,97 @@ export const en: Catalog = {
 	'apps.templates.updateRefused': 'Update refused: {error}',
 	'apps.templates.toastUpdated': 'Updated {name} from the official template.',
 
+	// ── Apps: the install WIZARD (R2 desktop app centre) ──
+	// One flow, four steps: pick a source, configure it, review what will be
+	// exposed, then install. The review step is the trust boundary: nothing is
+	// created before it, and it names ports, data locations and provisioning.
+	'apps.wizard.title': 'Install an application',
+	'apps.wizard.editTitle': 'Edit {name}',
+	'apps.wizard.stepsLabel': 'Installation steps',
+	'apps.wizard.stepProgress': 'Step {current} of {total}',
+	'apps.wizard.stepSource': 'Source',
+	'apps.wizard.stepConfigure': 'Configure',
+	'apps.wizard.stepReview': 'Review',
+	'apps.wizard.stepInstall': 'Install',
+	'apps.wizard.sourceTitle': 'Where should this app come from?',
+	'apps.wizard.sourceTemplate': 'Official template',
+	'apps.wizard.sourceTemplateBody':
+		'A curated, versioned compose stack. Every parameter is shown before anything is created.',
+	'apps.wizard.sourceImage': 'Container image',
+	'apps.wizard.sourceImageBody':
+		'One image, with its ports, environment and volumes entered here.',
+	'apps.wizard.sourceCompose': 'Compose file',
+	'apps.wizard.sourceComposeBody':
+		'Paste a docker-compose.yml for a stack of several containers.',
+	'apps.wizard.pickTemplate': 'Choose the template to install',
+	'apps.wizard.selectTemplate': 'Select',
+	'apps.wizard.needTemplate': 'Pick a template above to continue.',
+	'apps.wizard.continue': 'Continue',
+	'apps.wizard.back': 'Back',
+	'apps.wizard.install': 'Install',
+	'apps.wizard.save': 'Save changes',
+	'apps.wizard.close': 'Close',
+	'apps.wizard.retry': 'Back to settings',
+	'apps.wizard.reviewHint': 'Nothing is created until you press Install.',
+	'apps.wizard.reviewName': 'Name',
+	'apps.wizard.reviewImage': 'Image',
+	'apps.wizard.reviewNetwork': 'Network',
+	'apps.wizard.reviewDefaultBridge': 'Default bridge',
+	'apps.wizard.reviewSubdomain': 'Subdomain',
+	'apps.wizard.reviewLimits': 'Limits',
+	'apps.wizard.reviewNone': 'Not set',
+	'apps.wizard.installStarted': 'The engine is creating the app now.',
+
+	// ── Apps: sample values shown as field placeholders ──
+	// Technical samples, not copy: they are identical in both locales because
+	// they illustrate a format (a name shape, an image reference, an FQDN), the
+	// same way `apps.templates.pathPlaceholder` illustrates a path. They live in
+	// the catalog rather than in the template so "no hardcoded English in
+	// components" stays a property a test can check.
+	'apps.example.appName': 'my-app',
+	'apps.example.composeName': 'my-stack',
+	'apps.example.imageName': 'whoami',
+	'apps.example.image': 'traefik/whoami:latest',
+	'apps.example.subdomain': 'jellyfin.example.com',
+
+	// ── Apps: the detail DRAWER (what replaces "navigate to another page") ──
+	'apps.openDetails': 'Open details for {name}',
+	'apps.viewSwitch': 'Switch between the app gallery and runtime settings',
+	'apps.tabCatalogue': 'App gallery',
+	'apps.tabRuntime': 'Runtime',
+	'apps.searchInstalled': 'Search installed apps',
+	'apps.searchNoMatch': 'No installed app matches “{query}”.',
+	'apps.installedCount': '{count} installed',
+	'apps.installedHint': 'Pick a template below to add your first app.',
+	'apps.drawer.usage': 'Live usage',
+	'apps.drawer.noPorts': 'No published ports.',
+	'apps.drawerDirect': 'Open direct port',
+	'apps.drawerNoUrl': 'No reachable URL yet.',
+	'apps.drawer.dataLocation': 'Data location',
+	'apps.drawer.noDataLocation':
+		'No host paths are recorded for this app — its data lives in Docker-managed volumes.',
+	'apps.drawer.appdataRoot': 'Appdata root:',
+	'apps.drawer.template': 'Template',
+	'apps.drawer.noTemplate': 'Not created from an official template.',
+	'apps.drawer.templateVersion': 'version {version}',
+	'apps.drawer.properties': 'Properties',
+	'apps.drawer.created': 'Created',
+	'apps.deployTitle': 'Deploy output',
+	'apps.unlockFilesystem': 'Unlock {fs}',
+
+	// ── Apps: uninstall prompt (names where the data stays) ──
+	// The engine offers no "keep the data" switch: `apps.remove` deletes the
+	// container (compose: `down -v`) and its description calls what is left
+	// "persistent data on the filesystem". So the prompt states exactly which
+	// host paths survive instead of promising a choice the backend cannot keep.
+	'apps.uninstallTitle': 'Uninstall “{name}”?',
+	'apps.uninstallSimpleBody':
+		'The container and its Docker-managed volumes are removed. Data under these host paths stays on disk: {paths}',
+	'apps.uninstallNoBindPaths':
+		'This app mounts no host paths, so everything it wrote lives in Docker-managed volumes and is removed with it.',
+	'apps.uninstallComposeBody':
+		'The stack is torn down, its Docker volumes are deleted and its compose project is removed. Data bind-mounted from /fs or /appdata stays on disk.',
+
 	// ── Apps: networks section ──
 	'apps.networks': 'Networks',
 	'apps.createNetwork': '+ Create network',
@@ -1491,6 +1582,78 @@ export const zhCN: Catalog = {
 		'该应用在记录参数之前安装，无法从模板更新。请从模板重新安装以启用更新。',
 	'apps.templates.updateRefused': '更新被拒绝：{error}',
 	'apps.templates.toastUpdated': '已根据官方模板更新 {name}。',
+
+	// ── Apps: 安装向导（R2 桌面化应用中心）──
+	'apps.wizard.title': '安装应用',
+	'apps.wizard.editTitle': '编辑 {name}',
+	'apps.wizard.stepsLabel': '安装步骤',
+	'apps.wizard.stepProgress': '第 {current} 步，共 {total} 步',
+	'apps.wizard.stepSource': '来源',
+	'apps.wizard.stepConfigure': '配置',
+	'apps.wizard.stepReview': '确认',
+	'apps.wizard.stepInstall': '安装',
+	'apps.wizard.sourceTitle': '这个应用从哪里来？',
+	'apps.wizard.sourceTemplate': '官方模板',
+	'apps.wizard.sourceTemplateBody': '精选且带版本号的 compose 栈。创建任何东西之前，每个参数都会先展示。',
+	'apps.wizard.sourceImage': '容器镜像',
+	'apps.wizard.sourceImageBody': '单个镜像，端口、环境变量与卷在这里填写。',
+	'apps.wizard.sourceCompose': 'Compose 文件',
+	'apps.wizard.sourceComposeBody': '粘贴 docker-compose.yml，用于多容器栈。',
+	'apps.wizard.pickTemplate': '选择要安装的模板',
+	'apps.wizard.selectTemplate': '选择',
+	'apps.wizard.needTemplate': '请在上方选择一个模板后继续。',
+	'apps.wizard.continue': '继续',
+	'apps.wizard.back': '上一步',
+	'apps.wizard.install': '安装',
+	'apps.wizard.save': '保存修改',
+	'apps.wizard.close': '关闭',
+	'apps.wizard.retry': '返回设置',
+	'apps.wizard.reviewHint': '在你按下“安装”之前，不会创建任何东西。',
+	'apps.wizard.reviewName': '名称',
+	'apps.wizard.reviewImage': '镜像',
+	'apps.wizard.reviewNetwork': '网络',
+	'apps.wizard.reviewDefaultBridge': '默认网桥',
+	'apps.wizard.reviewSubdomain': '子域名',
+	'apps.wizard.reviewLimits': '资源限制',
+	'apps.wizard.reviewNone': '未设置',
+	'apps.wizard.installStarted': '引擎正在创建该应用。',
+
+	// ── Apps: 字段占位示例 ──
+	'apps.example.appName': 'my-app',
+	'apps.example.composeName': 'my-stack',
+	'apps.example.imageName': 'whoami',
+	'apps.example.image': 'traefik/whoami:latest',
+	'apps.example.subdomain': 'jellyfin.example.com',
+
+	// ── Apps: 应用详情抽屉（替代“跳转到另一个页面”）──
+	'apps.openDetails': '打开 {name} 的详情',
+	'apps.viewSwitch': '在应用画廊与运行时设置之间切换',
+	'apps.tabCatalogue': '应用画廊',
+	'apps.tabRuntime': '运行时',
+	'apps.searchInstalled': '搜索已安装应用',
+	'apps.searchNoMatch': '没有匹配“{query}”的已安装应用。',
+	'apps.installedCount': '已安装 {count} 个',
+	'apps.installedHint': '从下方选择模板，添加第一个应用。',
+	'apps.drawer.usage': '实时用量',
+	'apps.drawer.noPorts': '没有已发布端口。',
+	'apps.drawerDirect': '打开直连端口',
+	'apps.drawerNoUrl': '暂时没有可访问的地址。',
+	'apps.drawer.dataLocation': '数据位置',
+	'apps.drawer.noDataLocation': '该应用没有记录主机路径 —— 其数据位于 Docker 托管卷中。',
+	'apps.drawer.appdataRoot': '应用数据根目录：',
+	'apps.drawer.template': '模板',
+	'apps.drawer.noTemplate': '不是从官方模板创建的。',
+	'apps.drawer.templateVersion': '版本 {version}',
+	'apps.drawer.properties': '属性',
+	'apps.drawer.created': '创建时间',
+	'apps.deployTitle': '部署输出',
+	'apps.unlockFilesystem': '解锁 {fs}',
+
+	// ── Apps: 卸载确认（说明数据留在哪里）──
+	'apps.uninstallTitle': '卸载“{name}”？',
+	'apps.uninstallSimpleBody': '容器及其 Docker 托管卷会被删除。以下主机路径上的数据会保留：{paths}',
+	'apps.uninstallNoBindPaths': '该应用没有挂载任何主机路径，写入的数据都在 Docker 托管卷中，将随应用一起删除。',
+	'apps.uninstallComposeBody': '该栈会被拆除，Docker 卷与其 compose 项目一并删除。从 /fs 或 /appdata 绑定挂载的数据会保留在磁盘上。',
 
 	// ── Apps: networks section ──
 	'apps.networks': '网络',

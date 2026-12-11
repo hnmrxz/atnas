@@ -48,10 +48,11 @@ function byId(items: readonly ContextMenuItem[], id: FileMenuActionId): ContextM
 describe('context menu contents: one plain file', () => {
 	const items = contextMenuItems(view());
 
-	it('offers open, download, the mutations, and delete last', () => {
+	it('offers open, download, properties, the mutations, and delete last', () => {
 		expect(ids(items)).toEqual([
 			'open',
 			'download',
+			'properties',
 			'rename',
 			'copy',
 			'move',
@@ -71,7 +72,7 @@ describe('context menu contents: one plain file', () => {
 	it('offers no single-entry actions for a selection', () => {
 		const multi = contextMenuItems(view({ target: { count: 3, single: null } }));
 		expect(ids(multi)).toEqual(['batchRename', 'copy', 'move', 'compress', 'delete']);
-		for (const single of ['open', 'download', 'rename', 'extract', 'share', 'permissions']) {
+		for (const single of ['open', 'download', 'properties', 'rename', 'extract', 'share', 'permissions']) {
 			expect(ids(multi), `multi-selection kept ${single}`).not.toContain(single);
 		}
 	});
@@ -132,6 +133,7 @@ describe('context menu contents: a read-only tree', () => {
 		expect(ids(items)).toEqual([
 			'open',
 			'download',
+			'properties',
 			'rename',
 			'copy',
 			'move',
@@ -152,8 +154,9 @@ describe('context menu contents: a read-only tree', () => {
 	});
 
 	it('leaves the read-only-safe entries enabled', () => {
-		// Opening, downloading, sharing and copying out of a snapshot are reads.
-		for (const id of ['open', 'download', 'copy', 'share'] as const) {
+		// Opening, downloading, inspecting, sharing and copying out of a snapshot
+		// are reads.
+		for (const id of ['open', 'download', 'properties', 'copy', 'share'] as const) {
 			const item = byId(items, id);
 			expect(item.enabled, `${id} should stay available`).toBe(true);
 			expect(item.reasonKey, `${id} carries a reason while enabled`).toBeUndefined();
@@ -164,10 +167,12 @@ describe('context menu contents: a read-only tree', () => {
 		const external = contextMenuItems(view({ external: true }));
 		expect(byId(external, 'delete').enabled).toBe(false);
 		expect(byId(external, 'copy').enabled).toBe(true);
+		// Properties reads the entry, so an external (read-only) drive still has it.
+		expect(byId(external, 'properties').enabled).toBe(true);
 	});
 
 	it('exposes exactly the runnable ids', () => {
-		expect(enabledMenuIds(items)).toEqual(['open', 'download', 'copy', 'share']);
+		expect(enabledMenuIds(items)).toEqual(['open', 'download', 'properties', 'copy', 'share']);
 	});
 });
 
@@ -215,12 +220,12 @@ describe('keyboard model', () => {
 	const keys: MenuNavKey[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
 
 	it('walks every rendered entry, disabled ones included', () => {
-		// The read-only target keeps all nine entries for a plain file, none of
+		// The read-only target keeps all ten entries for a plain file, none of
 		// them skipped: a disabled entry is focusable so its reason can be read.
 		const readOnly = contextMenuItems(view({ snapshot: true }));
-		expect(readOnly).toHaveLength(9);
+		expect(readOnly).toHaveLength(10);
 		expect(nextMenuFocusIndex(-1, readOnly, 'ArrowDown')).toBe(0);
-		expect(nextMenuFocusIndex(8, readOnly, 'ArrowDown')).toBe(0);
+		expect(nextMenuFocusIndex(readOnly.length - 1, readOnly, 'ArrowDown')).toBe(0);
 	});
 
 	it('treats "nothing focused" as before the first entry', () => {

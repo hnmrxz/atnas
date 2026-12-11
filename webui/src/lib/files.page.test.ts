@@ -8,10 +8,12 @@ import { catalogs } from './i18n/catalogs';
 import { fileLeafProblem } from './files-archive';
 
 // `vitest.config.ts` deliberately brings in only the Svelte plugin, not
-// SvelteKit, so `$app/navigation` has no implementation here. The files page
-// imports `goto` for its one "Create filesystem" shortcut; stubbing it is what
-// lets the page itself render.
+// SvelteKit, so `$app/navigation` and `$app/state` have no implementation here.
+// `FilesView` imports `goto` for its one "Create filesystem" shortcut, and the
+// route adapter (`routes/files/+page.svelte`) reads the query through
+// `$app/state`; stubbing both is what lets the real page render.
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') } }));
 
 // Server-side rendering of `/files`.
 //
@@ -25,7 +27,10 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 // — `onMount` does not run during SSR), that the confirm button disables while
 // a row is invalid, and that a finished job refreshes the listing.
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+// The keys the dialogs use are in the VIEW now (the route adapter is a thin
+// pass-through that must contain no listing logic), so the source scan points
+// there; the SSR half still renders the real `/files` route.
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 
 beforeEach(() => {
 	i18n.set('en');
@@ -146,5 +151,68 @@ describe('files page: archive and batch-rename copy is translated', () => {
 			const text = i18n.t(`files.batchRename.problem.${problem}`);
 			expect(text, `${name} problem ${problem}`).toMatch(/[\u4e00-\u9fff]/);
 		}
+	});
+});
+
+// DESKTOP.md R2 C4: ONE implementation, mounted two ways. These are structural
+// guards, not behaviour proof — that two windows really behave independently is
+// the browser gate's job (and `files-view-state.test.ts` proves the state is
+// not shared). What they pin down is the split itself: a later edit that moves
+// listing logic back into the route, or lets the view read the tab URL again,
+// fails here.
+describe('files: the route adapter vs the view (R2 C4)', () => {
+	const ROUTE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+	const VIEW = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
+	/**
+	 * Source with comments blanked. These guards must not trip on their own
+	 * prose: both files explain "we used to read `window.location.search`" and
+	 * "the old `onMount`", and matching that text would fail the fix it
+	 * documents (same rule as `format.sites.test.ts`).
+	 */
+	function code(source: string): string {
+		return source
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/\/\*[\s\S]*?\*\//g, '')
+			.replace(/^\s*\/\/.*$/gm, '');
+	}
+	const routeSource = code(readFileSync(ROUTE, 'utf8'));
+	const viewSource = code(readFileSync(VIEW, 'utf8'));
+
+	it('the route file is an adapter: no listing, no RPC, no view state', () => {
+		expect(routeSource).toContain('<FilesView');
+		expect(routeSource).toContain('initialFromQuery');
+		expect(routeSource).toContain("from '$app/state'");
+		for (const banned of [
+			'fetch(',
+			'/api/files',
+			'$state',
+			'onMount',
+			'window.location',
+			'FileContextMenu',
+			'<table',
+			'<button'
+		]) {
+			expect(routeSource, `the adapter must not contain "${banned}"`).not.toContain(banned);
+		}
+		// Non-vacuous, and the reason the adapter cannot hide logic in helpers.
+		expect(routeSource.split('\n').length).toBeLessThan(60);
+	});
+
+	it('the view never reads the browser tab URL (C4)', () => {
+		// In window mode `window.location.search` belongs to the tab, so two
+		// Files windows would read the same query and fight over the directory.
+		expect(viewSource).not.toContain('window.location');
+		expect(viewSource).toContain('getContext<AppHostContext | undefined>(APP_HOST_CONTEXT)');
+		expect(viewSource).toContain('routeHost({ initial: initialParams })');
+		// `?path=` / `?file=` are parsed once, in the pure module the adapter
+		// and the tests share.
+		expect(routeSource).toContain('initialFromQuery(page.url.search)');
+	});
+
+	it('the deep link is still opened from the listing the view loads', () => {
+		// The old page waited for the listing and then opened `?file=`; that
+		// behaviour moved with the code instead of being dropped.
+		expect(viewSource).toContain('openDeepLinkedEntry(deepLinkedFile, ready)');
+		expect(viewSource).toContain('const deepLinkedFile = initialParams.file;');
 	});
 });

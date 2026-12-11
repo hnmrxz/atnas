@@ -19,6 +19,7 @@ import {
 	popSurface,
 	pushSurface,
 	resetDismissStack,
+	surfaceLease,
 	surfaceStack,
 	topSurface
 } from './dismiss-stack';
@@ -138,6 +139,99 @@ describe('dismiss stack: closing out of order cannot corrupt it', () => {
 		expect(resetDismissStack()).toBe(2);
 		expect(depth()).toBe(0);
 		expect(dispatchEscape()).toBeNull();
+	});
+});
+
+/**
+ * The lease is the shape every `ui/` surface uses: one object that covers mount,
+ * the `open` flag flipping, and **unmount while still open**. The last one is the
+ * leak this exists to prevent — a surface that registers on open and never
+ * unregisters leaves a phantom owner on top of the stack, and Escape then goes to
+ * a component that is gone.
+ *
+ * The browser half of the same property (a real Escape press reaching the single
+ * document listener, focus returning to the trigger) is the smoke gate's.
+ */
+describe('dismiss stack: surface leases', () => {
+	it('registers while open and unregisters while closed, idempotently', () => {
+		const lease = surfaceLease('drawer-a', { kind: 'drawer' });
+		expect(lease.registered).toBe(false);
+		expect(depth()).toBe(0);
+
+		lease.sync(true);
+		expect(depth()).toBe(1);
+		expect(dispatchEscape()).toBe('drawer-a');
+		expect(surfaceStack()).toEqual([{ id: 'drawer-a', kind: 'drawer' }]);
+
+		// Re-entering `open === true` (an effect re-running) must not add a second
+		// registration — that would make one surface pop another.
+		lease.sync(true);
+		expect(depth()).toBe(1);
+
+		lease.sync(false);
+		expect(depth()).toBe(0);
+		expect(lease.registered).toBe(false);
+		lease.sync(false);
+		expect(depth()).toBe(0);
+	});
+
+	it('unmount while open unregisters — the leak that swallows Escape forever', () => {
+		const lease = surfaceLease('popover-1', { kind: 'popover' });
+		lease.sync(true);
+		expect(dispatchEscape()).toBe('popover-1');
+
+		// A component torn down with the surface still open: the `$effect` cleanup
+		// calls `dispose()`, and nothing is left behind.
+		lease.dispose();
+		expect(depth()).toBe(0);
+		expect(dispatchEscape()).toBeNull();
+		expect(lease.registered).toBe(false);
+
+		// A double dispose (cleanup running twice, or dispose after a close) is a
+		// no-op rather than taking a different surface down with it.
+		lease.dispose();
+		expect(depth()).toBe(0);
+	});
+
+	it('disposing a lower surface leaves the owner alone', () => {
+		const drawer = surfaceLease('drawer-a', { kind: 'drawer' });
+		const popover = surfaceLease('popover-a', { kind: 'popover' });
+		drawer.sync(true);
+		popover.sync(true);
+		expect(dispatchEscape()).toBe('popover-a');
+
+		drawer.dispose();
+		expect(surfaceStack().map((surface) => surface.id)).toEqual(['popover-a']);
+		expect(dispatchEscape(), 'the popover still owns the key').toBe('popover-a');
+	});
+
+	it('a lease can be reused after dispose (a remount)', () => {
+		const lease = surfaceLease('context-menu-a', { kind: 'context-menu' });
+		lease.sync(true);
+		lease.dispose();
+		lease.sync(true);
+		expect(dispatchEscape()).toBe('context-menu-a');
+		lease.dispose();
+		expect(depth()).toBe(0);
+	});
+
+	it('rejects an empty id at construction instead of at the first Escape', () => {
+		expect(() => surfaceLease('')).toThrow(TypeError);
+		expect(() => surfaceLease('   ')).toThrow(TypeError);
+		// Validation must not touch the stack: creating a lease is not opening one.
+		expect(depth()).toBe(0);
+	});
+
+	it('two surfaces never share an id by default (the shell owns "drawer")', () => {
+		// The primitives default to `drawer-<uid>` / `popover-<uid>` /
+		// `context-menu-<uid>`; the shell's own mobile drawer is the literal
+		// 'drawer', so a shared id would make one Escape close both.
+		pushSurface('drawer', { kind: 'shell' });
+		const lease = surfaceLease('drawer-a', { kind: 'drawer' });
+		lease.sync(true);
+		expect(depth()).toBe(2);
+		lease.dispose();
+		expect(ownerOf()).toBe('drawer');
 	});
 });
 

@@ -126,8 +126,10 @@ const COMPONENT = readFileSync(
 	'utf8'
 );
 
+// The page that hosts the bar is the Files VIEW now (DESKTOP.md R2); the route
+// is a thin adapter, so the guards read the view's source.
 const FILES_PAGE = readFileSync(
-	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
+	join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte'),
 	'utf8'
 );
 

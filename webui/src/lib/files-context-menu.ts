@@ -31,6 +31,7 @@ import { nextMenuIndex, type MenuNavKey } from './menu-nav';
 export type FileMenuActionId =
 	| 'open'
 	| 'download'
+	| 'properties'
 	| 'rename'
 	| 'batchRename'
 	| 'copy'
@@ -115,6 +116,14 @@ export function contextMenuItems(view: MenuView): ContextMenuItem[] {
 	if (single) items.push({ id: 'open', labelKey: 'files.open', enabled: true });
 	// Download reads the bytes, so it is offered wherever the row is.
 	if (single && !single.isDir) items.push({ id: 'download', labelKey: 'files.download', enabled: true });
+
+	// Properties is a READ: it inspects the entry (name, path, kind, size, mtime,
+	// and the POSIX mode/owner the stat endpoint reports) in a drawer. It is
+	// enabled in a read-only tree for the same reason Open is, and it sits here —
+	// next to Open/Download, above the mutating entries and above the permissions
+	// EDITOR — because "what is this?" comes before "change it". The editor keeps
+	// its own entry (`files.perm.action`) below.
+	if (single) items.push({ id: 'properties', labelKey: 'files.properties.action', enabled: true });
 
 	if (single) mutating('rename', 'files.rename');
 	if (target.count > 1) mutating('batchRename', 'files.batchRename.action');

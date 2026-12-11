@@ -44,6 +44,20 @@ export const en: Catalog = {
 	'components.pathPicker.subvolumeNameNoSlashes': 'Subvolume name cannot contain slashes.',
 	'components.pathPicker.mkdirFailed': 'Failed to create folder',
 	'components.pathPicker.subvolumeCreated': 'Subvolume {name} created',
+	// The unsaved-changes question the picker asks when a name is typed but not
+	// created (see `lib/unsaved-guard.svelte.ts`). The shared copy below is the
+	// default; these two say what is actually pending.
+	'components.pathPicker.discardTitle': 'Discard the typed name?',
+	'components.pathPicker.discardMessage':
+		'A new folder or subvolume name is typed but has not been created. Closing the picker now discards it.',
+
+	// ── lib/unsaved-guard.svelte.ts ──
+	// Default copy for the guard's confirm prompt. A surface may override any of
+	// these; they exist so a surface that does not is still fully translated.
+	'components.unsaved.title': 'Unsaved changes',
+	'components.unsaved.message': 'Closing now discards the changes you have not saved.',
+	'components.unsaved.discard': 'Discard changes',
+	'components.unsaved.keepEditing': 'Keep editing',
 
 	// ── components/io-chart.svelte ──
 	// The chart's screen-reader summary is assembled from these pieces: the
@@ -479,6 +493,15 @@ export const zhCN: Catalog = {
 	'components.pathPicker.subvolumeNameNoSlashes': '子卷名称不能包含斜杠。',
 	'components.pathPicker.mkdirFailed': '创建文件夹失败',
 	'components.pathPicker.subvolumeCreated': '子卷 {name} 已创建',
+	'components.pathPicker.discardTitle': '放弃已输入的名称？',
+	'components.pathPicker.discardMessage':
+		'新文件夹或子卷的名称已输入但尚未创建。现在关闭选择器将放弃该名称。',
+
+	// ── lib/unsaved-guard.svelte.ts ──
+	'components.unsaved.title': '未保存的更改',
+	'components.unsaved.message': '现在关闭将放弃尚未保存的更改。',
+	'components.unsaved.discard': '放弃更改',
+	'components.unsaved.keepEditing': '继续编辑',
 
 	// ── components/io-chart.svelte ──
 	'components.ioChart.collecting': '正在采集数据…',

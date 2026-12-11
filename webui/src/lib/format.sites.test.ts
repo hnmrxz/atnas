@@ -34,7 +34,10 @@ function code(relative: string): string {
 
 /** Files in this change's scope that render a date or a clock. */
 const DATE_FILES = [
-	'routes/files/+page.svelte',
+	// The files surface moved into a view component so a desktop window can host
+	// it too (DESKTOP.md R2); the dates it renders moved with it, and the route
+	// adapter is a pass-through with no formatting of its own.
+	'lib/components/files/FilesView.svelte',
 	'routes/users/+page.svelte',
 	'routes/portal/+page.svelte',
 	'routes/operations/+page.svelte',
