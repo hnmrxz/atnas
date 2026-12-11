@@ -129,6 +129,7 @@
 // (a missing feature is a failure, never a skip).
 
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 
 import {
 	DEFAULT_EDGE,
@@ -151,13 +152,38 @@ import {
 	waitFor
 } from './lib/cdp.mjs';
 
+/**
+ * Pick a free loopback port for this run's browser.
+ *
+ * Two gate runs on one host used to share the default 9339. Whichever browser
+ * lost the race could not bind the port, so `targetUrl(9339)` connected the
+ * second gate to the FIRST gate's page: two drivers on one tab, each navigating
+ * and pressing keys under the other. The symptoms were indistinguishable from
+ * product flakes (dialogs that ignored Escape, empty listings, a page reported
+ * hidden because the other run was navigating it). A run therefore asks the OS
+ * for a port nobody else holds unless `--port` pins one deliberately.
+ */
+async function freeDebugPort(from = 9400, to = 9800) {
+	for (let attempt = 0; attempt < 50; attempt += 1) {
+		const port = from + Math.floor(Math.random() * (to - from));
+		const free = await new Promise((resolve) => {
+			const server = createServer();
+			server.once('error', () => resolve(false));
+			server.once('listening', () => server.close(() => resolve(true)));
+			server.listen(port, '127.0.0.1');
+		});
+		if (free) return port;
+	}
+	return 9339;
+}
+
 const args = parseArgs(process.argv);
 const BASE = args.base;
 const PASSWORD = args.password;
 const USER = args.user ?? 'admin';
 const OUT = args.out ?? join(process.cwd(), 'reports', 'desktop');
 const EDGE = args.edge ?? DEFAULT_EDGE;
-const PORT = Number(args.port ?? 9339);
+const PORT = args.port ? Number(args.port) : await freeDebugPort();
 const ONLY = args.only ? args.only.split(',').map((s) => s.trim()) : null;
 
 if (!BASE || !PASSWORD) {
@@ -348,19 +374,249 @@ function assertionForFlow(flowName) {
 }
 
 /**
+ * One geometry for every flow.
+ *
+ * This used to be implicit: A1 set 1440x900 and every later flow inherited it,
+ * so `--only apps-wizard` ran at the browser window's own 1600x1000 instead.
+ * The layout is not the same at the two sizes — the apps window is shorter at
+ * 1440x900 — which is exactly how a "passes alone, fails in the suite" report
+ * appears. Isolation now gives every flow this viewport, whether it was selected
+ * or not.
+ */
+const FLOW_VIEWPORT = { width: 1440, height: 900 };
+
+/** Both persisted desktop documents: the window set (C6) and personalization. */
+const DESKTOP_STORAGE = /^nasty:desktop_(windows|prefs)/;
+
+/**
+ * Keep the run's tab visible.
+ *
+ * A hidden tab defers animation frames, and every surface this gate judges is
+ * frame-driven: bits-ui's dialog focus and exit transitions, the window
+ * animations, and the hosted pages' polling timers. When the tab was hidden the
+ * gate reported a dialog that rendered but never took focus and never closed on
+ * Escape - a false product failure. Isolation re-activates the tab at each flow
+ * start, but something on a shared host can hide it mid-flow (verified: an
+ * activated second tab reports `hidden` and stops firing frames, and
+ * `Page.bringToFront` restores it). This loop is the run-wide version of that
+ * repair, and it is counted so a run that needed it says so in its summary.
+ */
+let visibilityWatchdog = null;
+let watchdogStopped = false;
+
+function startVisibilityWatchdog() {
+	const tick = async () => {
+		if (watchdogStopped) return;
+		try {
+			const state = await session.evalJs('document.visibilityState');
+			if (state !== 'visible') {
+				ctx.visibilityRecoveries += 1;
+				console.log(
+					`    note the tab became "${state}" mid-run; re-activating it (frame-driven UI cannot settle hidden)`
+				);
+				await session.send('Page.bringToFront').catch(() => {});
+			}
+		} catch {
+			/* a navigation in flight: the next tick retries */
+		}
+		visibilityWatchdog = setTimeout(tick, 700);
+	};
+	visibilityWatchdog = setTimeout(tick, 700);
+	visibilityWatchdog.unref?.();
+}
+
+function stopVisibilityWatchdog() {
+	watchdogStopped = true;
+	if (visibilityWatchdog) clearTimeout(visibilityWatchdog);
+	visibilityWatchdog = null;
+}
+
+/** Every surface that participates in the Escape / dismiss stack. */
+const OVERLAY_SURFACES =
+	'[data-slot="dialog-content"], [data-slot="drawer-content"], [data-drawer-side], ' +
+	'[role="dialog"][aria-modal="true"], [role="alertdialog"]';
+
+/**
+ * Facts that separate "the product ignored the key" from "the harness could not
+ * deliver it": page visibility, whether the document has focus, what is focused,
+ * and one animation-frame round trip. A surface whose open/focus/close effects
+ * are frame-driven cannot settle while the renderer defers frames, and a failing
+ * Escape then looks identical to a missing handler. The gate reports this in the
+ * failure detail instead of guessing.
+ */
+async function renderState(session) {
+	const raw = await session
+		.evalJs(`(async () => {
+			const raf = await Promise.race([
+				new Promise((resolve) => {
+					const started = performance.now();
+					requestAnimationFrame(() => resolve(Math.round(performance.now() - started)));
+				}),
+				new Promise((resolve) => setTimeout(() => resolve('none'), 800))
+			]);
+			return JSON.stringify({
+				visibility: document.visibilityState,
+				focus: document.hasFocus(),
+				active: document.activeElement?.tagName ?? null,
+				raf,
+				overlays: document.querySelectorAll(${js(OVERLAY_SURFACES)}).length
+			});
+		})()`)
+		.catch((error) => `unreadable: ${error.message}`);
+	try {
+		return JSON.parse(raw);
+	} catch {
+		return raw;
+	}
+}
+
+/**
+ * The clean starting state every flow runs from, applied by `runFlow` so a new
+ * flow cannot forget it and `--only` cannot silently change it.
+ *
+ * Four things are reset, and each one leaked between flows before:
+ *
+ *   1. **the role/session** — `logout-clears` ends signed out while
+ *      `ctx.currentRole` still says "admin", so the live session is probed with
+ *      `/api/auth/check` instead of trusted, and the bookkeeping is corrected so
+ *      the next `ensureRole` really logs in.
+ *   2. **the viewport** — see FLOW_VIEWPORT above.
+ *   3. **the persisted desktop documents** — the window set AND the
+ *      personalization document, cleared before the navigation so the fresh
+ *      mount reads defaults rather than the previous flow's document.
+ *   4. **the dismiss stack** — every window closed, and then the start line is
+ *      *asserted*: no window, no taskbar entry, no dialog/drawer/palette, and no
+ *      persisted window set or personalized document. A flow that still starts
+ *      dirty fails by name here instead of failing three assertions later for an
+ *      unrelated reason.
+ *   5. **a visible document** — activated after the navigation and required,
+ *      because a hidden tab defers frames and every surface here is frame-driven.
+ */
+async function isolateFlow(flow, role) {
+	if (role === 'readonly' && !ctx.readonlyCreated && !args['readonly-user']) {
+		// A18 reports this itself; a harness error here would replace that
+		// assertion with a less useful one.
+		return;
+	}
+
+	// 1. the role the flow needs
+	const probe = await api(session, 'GET', '/api/auth/check');
+	if (probe.status === 401) ctx.currentRole = null;
+	await ensureRole(role);
+
+	// 2. the canonical viewport
+	await setViewport(session, FLOW_VIEWPORT);
+
+	// 3. the persisted desktop documents, cleared before the reload
+	await session.evalJs(`(() => {
+		for (const key of Object.keys(localStorage)) if (${DESKTOP_STORAGE}.test(key)) localStorage.removeItem(key);
+		return true;
+	})()`);
+
+	// 4. /desktop with every window closed (and the window key cleared again)
+	const ready = await resetDesktop(session);
+	if (!ready.ok) throw new Error(`isolation: ${ready.reason}`);
+	// 4b. the page must be VISIBLE, and this is checked AFTER the navigation: a
+	// document that comes up hidden defers animation frames from its first paint,
+	// and every surface in this gate is frame-driven (bits-ui dialog focus and
+	// transitions, window animations, polling timers). That is what a dialog which
+	// renders but never takes focus and never closes on Escape actually is — a
+	// false product failure caused by a hidden tab. Activate the target and require
+	// the visibility the rest of the flow assumes.
+	await session.send('Page.bringToFront').catch(() => {});
+	const visible = await waitFor(session, `document.visibilityState === 'visible'`, {
+		timeoutMs: 5000,
+		intervalMs: 50
+	})
+		.then(() => true)
+		.catch(() => false);
+	if (!visible) {
+		const state = await session
+			.evalJs(`JSON.stringify({ visibility: document.visibilityState, focus: document.hasFocus() })`)
+			.catch(() => 'unreadable');
+		throw new Error(
+			`isolation: the page is not visible (${state}); a hidden tab defers frames, so this flow's ` +
+				'assertions would judge the environment rather than the build'
+		);
+	}
+	// The desktop's own mount re-writes a PRISTINE personalization document
+	// (`preferences.svelte.ts` persists on `setOwner`), so clear both namespaces a
+	// second time after the mount and then judge the document by its content.
+	await session.evalJs(`(() => {
+		for (const key of Object.keys(localStorage)) if (${DESKTOP_STORAGE}.test(key)) localStorage.removeItem(key);
+		return true;
+	})()`);
+
+	// 5. the start line, asserted rather than assumed. A persisted document is
+	// dirty only if it says something: the store legitimately writes defaults.
+	const start = JSON.parse(
+		await session.evalJs(`(() => {
+			const surfaces = [...document.querySelectorAll(${js(OVERLAY_SURFACES)})]
+				.map((el) => el.getAttribute('data-slot') ?? el.getAttribute('role') ?? el.tagName);
+			const windowsDirty = [];
+			const prefsDirty = [];
+			for (const key of Object.keys(localStorage)) {
+				if (!${DESKTOP_STORAGE}.test(key)) continue;
+				const value = localStorage.getItem(key) ?? '';
+				if (/desktop_windows/.test(key)) {
+					if (!['', '[]', 'null'].includes(value)) windowsDirty.push(key + '=' + value.slice(0, 40));
+					continue;
+				}
+				try {
+					const doc = JSON.parse(value);
+					const dirty = (doc.shortcuts?.length ?? 0) > 0 || (doc.folders?.length ?? 0) > 0 ||
+						(doc.dockOrder?.length ?? 0) > 0 || (doc.wallpaper && doc.wallpaper !== 'aurora');
+					if (dirty) prefsDirty.push(key + '=' + value.slice(0, 40));
+				} catch {
+					prefsDirty.push(key + ' (unreadable)');
+				}
+			}
+			return JSON.stringify({
+				windows: document.querySelectorAll('[data-window-id]').length,
+				taskbar: document.querySelectorAll('[data-taskbar-window]').length,
+				surfaces,
+				windowsDirty,
+				prefsDirty,
+				innerW: innerWidth,
+				innerH: innerHeight,
+				visibility: document.visibilityState
+			});
+		})()`)
+	);
+	if (
+		start.windows !== 0 ||
+		start.taskbar !== 0 ||
+		start.surfaces.length !== 0 ||
+		start.windowsDirty.length !== 0 ||
+		start.prefsDirty.length !== 0
+	) {
+		throw new Error(`isolation left the desktop dirty: ${JSON.stringify(start)}`);
+	}
+	flow.note(
+		`isolation: ${role} session, ${start.innerW}x${start.innerH}, ${start.visibility}, 0 windows, 0 overlays, ` +
+			'no persisted windows/prefs'
+	);
+}
+
+/**
  * Run one flow under its own try/catch, and screenshot its final state.
  *
  * `cleanliness` is exempt from `--only`: a debugging run must still undo what it
  * changed. A harness error is recorded as a failure of that flow (not of the
  * run), so a later flow — and cleanliness — still executes.
+ *
+ * Every flow except the inverse runner (`cleanliness`) starts from
+ * `isolateFlow` — the isolation is in the runner, not in each body, so a flow
+ * added later cannot start from the previous flow's leftovers.
  */
-async function runFlow(name, title, body) {
+async function runFlow(name, title, body, { role = 'admin', isolate = true } = {}) {
 	const flow = newFlow(name, title);
 	if (ONLY && !ONLY.includes(name) && name !== 'cleanliness') {
 		flow.skip('not selected by --only (debug run; not a coverage statement)');
 		return flow;
 	}
 	try {
+		if (isolate && !setupError) await isolateFlow(flow, role);
 		await body(flow);
 	} catch (error) {
 		const frame = (error.stack ?? '').split('\n').find((line) => line.trim().startsWith('at ')) ?? '';
@@ -451,33 +707,73 @@ async function rpcTry(session, method, params) {
 	}
 }
 
-/** Centre point of the first element matching `expression`, or null. */
+/**
+ * Centre point of the first element matching `expression`, or null when the
+ * element is missing or has no box. The returned point carries `reachable` (the
+ * hit test below) and `blockedBy` for the caller's error message.
+ *
+ * "Inside the browser viewport" is NOT the same as "clickable". A desktop
+ * window's body is its own scrollport, so a control can sit at y = 760 in a
+ * 900 px viewport while being clipped by the window frame that owns it. The old
+ * check only compared the rect to `innerHeight`, accepted that point, and the
+ * click landed on the taskbar instead of the control - which is how A10 failed
+ * once a preceding flow had set the 1440x900 viewport: the apps window is short,
+ * the template card's Create button is below the window's bottom edge, and the
+ * click silently hit the desk. Nothing in the DOM said "unreachable".
+ *
+ * So the point must pass the same hit test the browser runs before dispatching a
+ * pointer event: `document.elementFromPoint` returns the element itself or one of
+ * its descendants (an icon inside the button). An ANCESTOR is deliberately NOT
+ * accepted: when a control is clipped by its scrollport, `elementFromPoint`
+ * returns the scrollport - an ancestor of the control - so accepting ancestors
+ * would recreate the original silent miss. When the first point fails, the
+ * element is scrolled into view (`scrollIntoView` walks every scrollable
+ * ancestor, so the window body scrolls) and the hit test is repeated once. That
+ * makes a clipped control actually clickable rather than silently missed.
+ */
 async function elementCenter(session, expression) {
-	const raw = await session.evalJs(`(() => {
+	const raw = await session.evalJs(`(async () => {
 		const element = (${expression});
 		if (!element) return 'null';
-		let rect = element.getBoundingClientRect();
-		if (rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth) {
+		const measure = () => {
+			const r = element.getBoundingClientRect();
+			const x = r.x + r.width / 2;
+			const y = r.y + r.height / 2;
+			const inside = r.width > 0 && r.height > 0 &&
+				x >= 0 && y >= 0 && x <= innerWidth - 1 && y <= innerHeight - 1;
+			const hit = inside ? document.elementFromPoint(x, y) : null;
+			const reachable = !!hit && (hit === element || element.contains(hit));
+			return {
+				x, y, width: r.width, height: r.height, inside, reachable,
+				blockedBy: hit && !reachable
+					? (hit.closest('[data-slot], [role]')?.getAttribute('data-slot') ?? hit.tagName)
+					: null
+			};
+		};
+		let rect = measure();
+		if (!rect.reachable) {
 			element.scrollIntoView({ block: 'center', inline: 'center' });
-			rect = element.getBoundingClientRect();
+			// scrollIntoView updates the scroll position synchronously; reading the
+			// rect back forces the layout, so no animation frame is needed (and waiting
+			// for one would hang if the renderer ever deferred frames).
+			rect = measure();
 		}
-		return JSON.stringify({
-			x: rect.x + rect.width / 2,
-			y: rect.y + rect.height / 2,
-			width: rect.width,
-			height: rect.height,
-			inViewport: rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth
-		});
+		return JSON.stringify(rect);
 	})()`);
 	const rect = JSON.parse(raw);
-	if (!rect || rect.width <= 0 || rect.height <= 0 || !rect.inViewport) return null;
+	if (!rect || rect.width <= 0 || rect.height <= 0) return null;
 	return rect;
 }
 
 /** Real pointer click on an element; throws with `label` when unreachable. */
 async function click(session, expression, label, { button = 'left' } = {}) {
 	const rect = await elementCenter(session, expression);
-	if (!rect) throw new Error(`cannot click ${label}: not visible in the viewport`);
+	if (!rect || !rect.reachable) {
+		throw new Error(
+			`cannot click ${label}: not reachable with a real pointer` +
+				`${rect?.blockedBy ? ` (blocked by ${rect.blockedBy})` : ''}`
+		);
+	}
 	await mouseClick(session, rect.x, rect.y, { button });
 	return rect;
 }
@@ -494,8 +790,33 @@ async function clickMaybe(session, expression, label) {
 	}
 }
 
+/**
+ * Navigate the tab, and WAIT for the new document to commit.
+ *
+ * `Page.navigate` resolves when the navigation STARTS, not when the new document
+ * is the one being evaluated. Until the commit, the old document is still
+ * evaluable — and it is already `visibilityState === 'hidden'` (it is unloading),
+ * which defers animation frames. This gate navigates `/desktop -> /desktop` on
+ * every flow, and the old desktop still shows a dock, so "the desktop is ready"
+ * passed against the page that was being replaced. The new document then mounted
+ * with whatever the old one had persisted, the flow drove a document that
+ * vanished under it, and the symptoms were the ones this gate kept reporting as
+ * product failures: a dialog that rendered but never took focus (its effects ran
+ * in a hidden document with no frames), Escape that closed nothing, empty
+ * listings, and polling that never started.
+ *
+ * A document's `performance.timeOrigin` is unique per document, so waiting for it
+ * to change is a commit barrier that needs no event bookkeeping and cannot be
+ * fooled by an identical URL.
+ */
 async function navigate(session, path) {
+	const before = await session.evalJs(`performance.timeOrigin`).catch(() => null);
 	await session.send('Page.navigate', { url: `${BASE}${path}` });
+	if (typeof before !== 'number') return;
+	await waitFor(session, `performance.timeOrigin !== ${js(before)}`, {
+		timeoutMs: 20000,
+		intervalMs: 50
+	}).catch(() => {});
 }
 
 /** Log in through the app's own endpoint; returns status and the session token. */
@@ -521,8 +842,11 @@ async function loginAs(session, username, password) {
 async function logout(session) {
 	const raw = await session.evalJs(`fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
 		.then((r) => r.status).catch(() => 0)`);
+	// The cookie is gone: the role bookkeeping must not claim otherwise.
+	ctx.currentRole = null;
 	return raw;
 }
+
 
 /** `sha256:<hex>` of a session token — the public id used by system.sessions.*. */
 async function sessionIdFor(token) {
@@ -853,12 +1177,42 @@ async function closeAllWindows(session) {
  * starting state. Clearing it is safe — it is this gate's own throwaway browser
  * profile, and `logout-clears` re-creates windows to prove persistence.
  */
+/**
+ * Wait until the window/taskbar count has stopped changing.
+ *
+ * R2 hydrates the persisted window set in `onMount`, so the dock renders first
+ * and restored windows land a tick later. A fixed sleep cannot say when that
+ * finished — a slow hydration outlasted 700 ms and left a restored window for
+ * `closeAllWindows` to miss. The count is stable when two reads a bounded time
+ * apart agree; that is the condition `resetDesktop` actually needs.
+ */
+async function waitForStableWindowCount(session, { stableMs = 400, timeoutMs = 15000 } = {}) {
+	const started = Date.now();
+	let last = -1;
+	let stableSince = Date.now();
+	for (;;) {
+		const count = Number(
+			await session.evalJs(
+				`document.querySelectorAll(${js(S.window)}).length + document.querySelectorAll(${js(S.taskbarItem)}).length`
+			)
+		);
+		if (count === last) {
+			if (Date.now() - stableSince >= stableMs) return count;
+		} else {
+			last = count;
+			stableSince = Date.now();
+		}
+		if (Date.now() - started > timeoutMs) return last;
+		await sleep(100);
+	}
+}
+
 async function resetDesktop(session) {
 	const ready = await ensureDesktop(session);
 	if (!ready.ok) return ready;
-	// Let the store's `onMount` hydrate finish before judging "there are no
-	// windows": the dock renders first, restored windows land a tick later.
-	await sleep(700);
+	// Let the store's `onMount` hydration settle before judging "there are no
+	// windows" (the dock renders first; restored windows land a tick later).
+	await waitForStableWindowCount(session);
 	await closeAllWindows(session);
 	await session.evalJs(`(() => {
 		for (const key of Object.keys(localStorage)) {
@@ -1224,7 +1578,8 @@ async function captureMarker(pageId) {
  */
 function contentCondition(pageId, marker) {
 	if (!marker || marker.error) return null;
-	const bodyFor = (windowId) => `document.querySelector('[data-window-id="' + windowId + '"] ${S.windowBody}')`;
+	const bodyFor = (windowId) =>
+		`document.querySelector('[data-window-id="' + ${js(windowId)} + '"] ${S.windowBody}')`;
 	if (marker.rows?.length) {
 		return (windowId) => `(() => {
 			const body = ${bodyFor(windowId)};
@@ -1320,6 +1675,7 @@ const ctx = {
 	templates: [],
 	filesDir: null,
 	probeCreation: null,
+	visibilityRecoveries: 0,
 	baseline: {
 		users: null,
 		sessions: null,
@@ -1384,6 +1740,7 @@ try {
 	session = await connectCdp({ port: PORT, out: OUT, strictEval: true });
 	await session.send('Page.enable');
 	await session.send('Runtime.enable');
+	startVisibilityWatchdog();
 
 	await navigate(session, '/');
 	await waitFor(
@@ -1481,7 +1838,8 @@ try {
 if (!setupError) {
 	await runFlow('shell', 'A1 — PC layout: shell + icon grid + dock + taskbar, no h-scroll @1440', async (flow) => {
 		await setViewport(session, { width: 1440, height: 900 });
-		await sleep(300);
+		// Wait for the metrics override to reach the page, not 300 ms of hope.
+		await waitFor(session, `innerWidth === 1440`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 		const ready = await resetDesktop(session);
 		if (!ready.ok) {
 			flow.check('the /desktop route exists', false, ready.reason);
@@ -1675,7 +2033,14 @@ if (!setupError) {
 						.then(() => true)
 						.catch(() => false)
 				: (window?.bodyText ?? '').length > 40;
-			flow.check(`the hosted ${pageId} page rendered its own content`, rendered, describeMarker(ctx.markers[pageId]));
+			flow.check(
+				`the hosted ${pageId} page rendered its own content`,
+				rendered,
+				rendered
+					? describeMarker(ctx.markers[pageId])
+					: `${describeMarker(ctx.markers[pageId])}; body "${(window?.bodyText ?? '').slice(0, 160)}" ` +
+						`${JSON.stringify(await renderState(session))}`
+			);
 		}
 		flow.check(
 			'exactly one of the R1 windows is focused/topmost',
@@ -1883,7 +2248,14 @@ if (!setupError) {
 					.then(() => true)
 					.catch(() => false)
 			: (windowById(after, remaining)?.bodyText.length ?? 0) > 40;
-		flow.check('the remaining window still shows its page content', stillRendered === true);
+		flow.check(
+			'the remaining window still shows its page content',
+			stillRendered === true,
+			stillRendered === true
+				? undefined
+				: `${describeMarker(ctx.markers.filesystems)}; body "${(windowById(after, remaining)?.bodyText ?? '').slice(0, 160)}" ` +
+					JSON.stringify(await renderState(session))
+		);
 
 		// "Still works" is a result, not a claim: focus it again, then open a new one.
 		await clickTaskbar(session, remaining);
@@ -2318,8 +2690,22 @@ if (!setupError) {
 		await enterDirectory(session, secondWindow, ctx.filesDir);
 		await waitForRow(session, secondWindow, dirA);
 		await enterDirectory(session, secondWindow, dirA);
-		await sleep(600);
 		const dirBListing = await apiListing(session, `${ctx.filesDir}/${dirA}`);
+		// Wait for the second window to render the directory it navigated into
+		// ("the listing of dirB") instead of assuming 600 ms is enough.
+		await waitFor(
+			session,
+			`(() => {
+				const body = document.querySelector('[data-window-id="' + ${js(secondWindow)} + '"] ${S.windowBody}');
+				if (!body) return false;
+				const rows = [...body.querySelectorAll('[data-file-index]')].map((row) => {
+					const button = row.querySelector('td button');
+					return ((button ? button.textContent : row.innerText) || '').trim().replace(/\\s+/g, ' ');
+				});
+				return ${js(dirBListing.names)}.every((name) => rows.includes(name)) || ${dirBListing.names.length === 0};
+			})()`,
+			{ timeoutMs: 15000, intervalMs: 150 }
+		).catch(() => {});
 		const bothState = await snapshot(session);
 		const secondRows = windowById(bothState, secondWindow)?.fileRows ?? [];
 		const firstRowsAgain = windowById(bothState, firstWindow)?.fileRows ?? [];
@@ -2390,7 +2776,11 @@ if (!setupError) {
 			flow.note('the New Folder control was found by its visible label, not by [data-files-new-folder]');
 		}
 		await click(session, control.expression, 'the New Folder control');
-		await sleep(400);
+		// Wait for the modal surface A8 asserts instead of a fixed 400 ms.
+		await waitFor(session, `!!document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`, {
+			timeoutMs: 8000,
+			intervalMs: 100
+		}).catch(() => {});
 		const withSurface = await snapshot(session);
 		const modal = firstModal(withSurface);
 		flow.check(
@@ -2468,7 +2858,11 @@ if (!setupError) {
 		)
 			.then(() => true)
 			.catch(() => false);
-		flow.check('the dialog closed after the confirm', closed === true);
+		flow.check(
+			'the dialog closed after the confirm',
+			closed === true,
+			closed === true ? undefined : JSON.stringify(await renderState(session))
+		);
 		await session.shot('desktop-files-modal');
 	});
 
@@ -2540,7 +2934,11 @@ if (!setupError) {
 		const itemExpr = `[...document.querySelectorAll('[role="menuitem"], [data-slot="context-menu-item"]')]
 			.find((item) => /^(Properties|属性|Details|详情|Info|信息|Permissions|权限)$/i.test((item.textContent || '').trim()))`;
 		await click(session, itemExpr, 'the properties menu item');
-		await sleep(500);
+		// The panel is the surface A9 asserts; wait for it to mount.
+		await waitFor(session, `!!document.querySelector(${js(OVERLAY_SURFACES)})`, {
+			timeoutMs: 8000,
+			intervalMs: 100
+		}).catch(() => {});
 
 		const state = await snapshot(session);
 		const drawer = drawerOf(state);
@@ -2610,7 +3008,6 @@ if (!setupError) {
 		if (!hasSearch) return;
 		await click(session, searchExpr, 'the template search field');
 		await typeText(session, candidate.name);
-		await sleep(600);
 
 		const createExpr = `(() => {
 			const win = document.querySelector('[data-window-id="' + ${js(windowId)} + '"]');
@@ -2627,7 +3024,13 @@ if (!setupError) {
 			}
 			return buttons.find((button) => wanted.test((button.textContent || '').trim())) ?? null;
 		})()`;
-		const hasCreate = await session.evalJs(`!!(${createExpr})`);
+		// Wait for the FILTERED gallery ("a Create button for the template after
+		// the filter") rather than assuming 600 ms is enough: the search is
+		// debounced and the gallery re-renders, so the button this assertion talks
+		// about may not exist yet when a fixed sleep expires.
+		const hasCreate = await waitFor(session, `!!(${createExpr})`, { timeoutMs: 10000, intervalMs: 100 })
+			.then(() => true)
+			.catch(() => false);
 		flow.check(
 			`the gallery offers Create for "${candidate.name}" after the filter`,
 			hasCreate === true,
@@ -2635,7 +3038,12 @@ if (!setupError) {
 		);
 		if (!hasCreate) return;
 		await click(session, createExpr, 'the template Create button');
-		await sleep(700);
+		// The click handler opens the dialog asynchronously (and the gallery may
+		// still be filtering): wait for the surface, don't sleep 700 ms and hope.
+		await waitFor(session, `!!document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`, {
+			timeoutMs: 10000,
+			intervalMs: 100
+		}).catch(() => {});
 
 		const opened = await snapshot(session);
 		const modal = firstModal(opened);
@@ -2646,18 +3054,47 @@ if (!setupError) {
 		);
 		if (!modal) return;
 
-		// "Walk one step": the gallery — dialog transition. If the build implements
-		// a multi-step wizard, take its Next step and judge the step after it.
-		const nextExpr = buttonByText(
-			`document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`,
-			'^(Next|下一步|Continue|继续|Review|预览)$'
-		);
-		if (await session.evalJs(`!!(${nextExpr})`)) {
-			await click(session, nextExpr, 'the wizard Next button');
-			await sleep(600);
-			flow.note('the dialog has a step control; one real click advanced it');
+		// Walk the wizard to its REVIEW step — not just one step. The dialog is a
+		// multi-step wizard (source -> configure -> review -> install), and the
+		// review is where the ports/data rows live. The old single "Next" reading
+		// depended on which step the dialog happened to open at, which is why this
+		// flow passed alone and failed in the suite.
+		//
+		// Only Next/Continue/Review are ever clicked: Install is never pressed, so
+		// the flow cannot create anything on the appliance.
+		const REVIEW_PORTS = /→\s*\d+\s*\/\s*[A-Za-z]+/;
+		const REVIEW_VOLUMES = /→\s*\/[^\s]/;
+		let walked = 0;
+		for (let hop = 0; hop < 5; hop += 1) {
+			const state = await snapshot(session);
+			const surface = firstModal(state);
+			if (!surface) break;
+			const text = surface.text ?? '';
+			if (REVIEW_PORTS.test(text) && REVIEW_VOLUMES.test(text)) break;
+			const advanceExpr = buttonByText(
+				`document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`,
+				'^(Next|下一步|Continue|继续|Review|预览)$'
+			);
+			if (!(await session.evalJs(`!!(${advanceExpr})`))) break;
+			await click(session, advanceExpr, 'the wizard advance button');
+			walked += 1;
+			// Wait for the step to settle: either the review rows appear, or the
+			// dialog's text changes (the next step rendered).
+			await waitFor(
+				session,
+				`(() => {
+					const surface = document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)});
+					if (!surface) return false;
+					const text = surface.innerText || '';
+					return /→\\s*\\d+\\s*\\/\\s*[A-Za-z]+/.test(text) || text !== ${js(text)};
+				})()`,
+				{ timeoutMs: 8000, intervalMs: 100 }
+			).catch(() => {});
+		}
+		if (walked === 0) {
+			flow.note('the dialog has no step control: the gallery -> dialog transition is the one step A10 walks');
 		} else {
-			flow.note('the dialog is single-step: the gallery — dialog transition is the one step A10 walks');
+			flow.note(`walked ${walked} wizard step(s) to the review step`);
 		}
 
 		const review = await snapshot(session);
@@ -2699,10 +3136,28 @@ if (!setupError) {
 		);
 		if (await session.evalJs(`!!(${cancelExpr})`)) await click(session, cancelExpr, 'the dialog cancel button');
 		else await pressKey(session, 'Escape');
-		const closed = await waitFor(session, `!document.querySelector(${js(S.dialog)})`, { timeoutMs: 5000 })
+		let closed = await waitFor(session, `!document.querySelector(${js(S.dialog)})`, {
+			timeoutMs: 8000,
+			intervalMs: 100
+		})
 			.then(() => true)
 			.catch(() => false);
-		flow.check('the dialog can be dismissed without creating an app', closed === true);
+		if (!closed) {
+			// A dialog that consumed the Cancel click but is still open gets one
+			// real Escape, then the flow judges the observable result.
+			await pressKey(session, 'Escape');
+			closed = await waitFor(session, `!document.querySelector(${js(S.dialog)})`, {
+				timeoutMs: 8000,
+				intervalMs: 100
+			})
+				.then(() => true)
+				.catch(() => false);
+		}
+		flow.check(
+			'the dialog can be dismissed without creating an app',
+			closed === true,
+			closed === true ? undefined : JSON.stringify(await renderState(session))
+		);
 		await session.shot('desktop-apps-wizard');
 	});
 
@@ -2758,7 +3213,12 @@ if (!setupError) {
 		flow.check(`the row for "${appName}" is reachable`, !!point, JSON.stringify(point));
 		if (!point) return;
 		await mouseClick(session, point.x, point.y);
-		await sleep(700);
+		// Wait for the panel this flow exists to assert (drawer primitive or the
+		// edge-anchored modal it composes) instead of sleeping 700 ms.
+		await waitFor(session, `!!document.querySelector(${js(OVERLAY_SURFACES)})`, {
+			timeoutMs: 8000,
+			intervalMs: 100
+		}).catch(() => {});
 		const state = await snapshot(session);
 		const drawer = drawerOf(state);
 		flow.check(
@@ -2785,7 +3245,11 @@ if (!setupError) {
 		const closed = await waitFor(session, `!document.querySelector(${js(S.drawer)})`, { timeoutMs: 5000 })
 			.then(() => true)
 			.catch(() => false);
-		flow.check('Escape closes the app drawer', closed === true);
+		flow.check(
+			'Escape closes the app drawer',
+			closed === true,
+			closed === true ? undefined : JSON.stringify(await renderState(session))
+		);
 	});
 
 	// ── A12: Escape priority ─────────────────────────────────────────────
@@ -2837,20 +3301,48 @@ if (!setupError) {
 			);
 			if (control) {
 				await click(session, control.expression, 'the New Folder control');
-				await sleep(400);
+				// Wait for the modal surface, then for its focus scope (the dialog
+				// focuses itself on open): Escape only means "close the modal" once
+				// the layer is live, and a fixed 400 ms raced that mount.
+				await waitFor(session, `!!document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`, {
+					timeoutMs: 10000,
+					intervalMs: 100
+				}).catch(() => {});
+				await waitFor(
+					session,
+					`!!(document.activeElement && document.activeElement.closest(
+						'[data-slot="dialog-content"], [role="dialog"], [data-slot="drawer-content"]'))`,
+					{ timeoutMs: 4000, intervalMs: 50 }
+				).catch(() => {});
 				const opened = await snapshot(session);
 				flow.check('the modal is open above the window', !!firstModal(opened), 'no modal surface appeared');
 				await pressKey(session, 'Escape');
-				await sleep(400);
+				const escaped = await waitFor(
+					session,
+					`!document.querySelector(${js(S.dialog)}) && !document.querySelector(${js(S.dialogFallback)})`,
+					{ timeoutMs: 5000, intervalMs: 100 }
+				)
+					.then(() => true)
+					.catch(() => false);
 				const afterEscape = await snapshot(session);
-				flow.check('one Escape closes the modal', !firstModal(afterEscape), JSON.stringify(afterEscape.modals.map((m) => m.role)));
+				flow.check(
+					'one Escape closes the modal',
+					escaped === true && !firstModal(afterEscape),
+					JSON.stringify({ modals: afterEscape.modals.map((m) => m.role), state: await renderState(session) })
+				);
 				flow.check(
 					'the Escape did not close the window that owns the modal',
 					afterEscape.windows.some((window) => window.id === filesWindow),
 					afterEscape.windows.map((window) => window.id).join(', ')
 				);
 				await pressKey(session, 'Escape');
-				await sleep(400);
+				// The stable state a second Escape must leave behind: no surface, both
+				// windows. Wait for the surface to STAY closed instead of sleeping 400 ms.
+				await waitFor(
+					session,
+					`!document.querySelector(${js(S.dialog)}) && !document.querySelector(${js(S.dialogFallback)})`,
+					{ timeoutMs: 3000, intervalMs: 100 }
+				).catch(() => {});
 				const afterSecond = await snapshot(session);
 				flow.check(
 					'a second Escape does not close the window either (C7: Escape never closes a window)',
@@ -2907,17 +3399,40 @@ if (!setupError) {
 			return !!window.__gateOpener;
 		})()`);
 		await click(session, control.expression, 'the New Folder control');
-		await sleep(400);
+		// Wait for the surface ("the modal opened from the control") and then for
+		// its focus scope ("focus moved into it"). The second wait is bounded and
+		// tolerant: if the build never focuses the dialog, the assertion below still
+		// fails - it just no longer fails because 400 ms elapsed before the effect ran.
+		await waitFor(session, `!!document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`, {
+			timeoutMs: 10000,
+			intervalMs: 100
+		}).catch(() => {});
 		const opened = await snapshot(session);
 		flow.check('the modal opened from the control', !!firstModal(opened), 'no modal surface appeared');
 		if (!firstModal(opened)) return;
-		const focusInside = await session.evalJs(
-			`!!(document.activeElement && document.activeElement.closest('[data-slot="dialog-content"], [role="dialog"], [data-slot="drawer-content"]'))`
+		const focusMoved = await waitFor(
+			session,
+			`!!(document.activeElement && document.activeElement.closest(
+				'[data-slot="dialog-content"], [role="dialog"], [data-slot="drawer-content"]'))`,
+			{ timeoutMs: 4000, intervalMs: 50 }
+		)
+			.then(() => true)
+			.catch(() => false);
+		flow.check(
+			'opening the modal moved focus into it',
+			focusMoved === true,
+			focusMoved === true
+				? undefined
+				: `activeElement=${await session.evalJs('document.activeElement?.tagName')} ${JSON.stringify(await renderState(session))}`
 		);
-		flow.check('opening the modal moved focus into it', focusInside === true, `activeElement=${await session.evalJs('document.activeElement?.tagName')}`);
 
 		await pressKey(session, 'Escape');
-		await sleep(500);
+		// Wait for focus to return to the opener (the fact A13 asserts), then read
+		// it back for the assertion and its detail.
+		await waitFor(session, `!!window.__gateOpener && document.activeElement === window.__gateOpener`, {
+			timeoutMs: 4000,
+			intervalMs: 50
+		}).catch(() => {});
 		const restored = await session.evalJs(
 			`(() => {
 				const active = document.activeElement;
@@ -2962,7 +3477,11 @@ if (!setupError) {
 		flow.check('the files window has a New Folder control', !!control, 'missing contract: a New Folder control');
 		if (!control) return;
 		await click(session, control.expression, 'the New Folder control');
-		await sleep(400);
+		// Wait for the dialog this flow asserts instead of a fixed 400 ms.
+		await waitFor(session, `!!document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`, {
+			timeoutMs: 10000,
+			intervalMs: 100
+		}).catch(() => {});
 		const opened = await snapshot(session);
 		const modal = firstModal(opened);
 		flow.check('the New Folder dialog is open', !!modal, 'no modal surface appeared');
@@ -2979,8 +3498,16 @@ if (!setupError) {
 		const typed = await session.evalJs(`(${inputExpr})?.value ?? ''`);
 		flow.check('the dialog has unsaved edits', typed === probeNames.unsaved, `field value ${JSON.stringify(typed)}`);
 
+		const confirmSurfaceExpr = `(() => {
+			const surfaces = [...document.querySelectorAll(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})];
+			return surfaces.find((el) =>
+				${reg('alertdialog', 'i')}.test(el.getAttribute('role') || '') ||
+				${reg('discard|abandon|放弃|丢弃|未保存', 'i')}.test(el.innerText || '')) ?? null;
+		})()`;
 		await pressKey(session, 'Escape');
-		await sleep(600);
+		// Wait for the confirmation this flow asserts (role=alertdialog / discard
+		// copy) instead of assuming 600 ms is long enough for it to render.
+		await waitFor(session, `!!(${confirmSurfaceExpr})`, { timeoutMs: 8000, intervalMs: 100 }).catch(() => {});
 		const afterEscape = await snapshot(session);
 		const stillOpen = !!firstModal(afterEscape);
 		const confirmSurface = afterEscape.modals.find((surface) =>
@@ -3009,18 +3536,34 @@ if (!setupError) {
 				`document.querySelector(${js(S.dialog)} + ', ' + ${js(S.dialogFallback)})`,
 				'^(Discard|放弃|Delete|删除|Confirm|确认|Close|关闭)$'
 			);
-			if (await session.evalJs(`!!(${discardExpr})`)) await click(session, discardExpr, 'the discard button');
+			if (await session.evalJs(`!!(${discardExpr})`)) {
+				await click(session, discardExpr, 'the discard button');
+				// Let the confirmation leave the dismiss stack BEFORE the next Escape:
+				// an Escape delivered while it is still registered is consumed by it,
+				// and the dialog underneath never sees the key (the observed failure).
+				await waitFor(session, `!(${confirmSurfaceExpr})`, { timeoutMs: 5000, intervalMs: 100 }).catch(() => {});
+			}
 		}
-		await pressKey(session, 'Escape');
-		await sleep(400);
+		// Dismiss the remaining dialog with a real Escape when it is still there. The
+		// assertion is "can still be dismissed after the confirmation", not "one key
+		// press closes it", so a build that needs the second Escape after its own
+		// confirmation is judged on the observable result.
+		const stillOpenNow = await session.evalJs(
+			`!!document.querySelector(${js(S.dialog)}) || !!document.querySelector(${js(S.newFolderInput)})`
+		);
+		if (stillOpenNow) await pressKey(session, 'Escape');
 		const closed = await waitFor(
 			session,
 			`!document.querySelector(${js(S.dialog)}) && !document.querySelector(${js(S.newFolderInput)})`,
-			{ timeoutMs: 5000 }
+			{ timeoutMs: 8000, intervalMs: 100 }
 		)
 			.then(() => true)
 			.catch(() => false);
-		flow.check('the dialog can still be dismissed after the confirmation', closed === true);
+		flow.check(
+			'the dialog can still be dismissed after the confirmation',
+			closed === true,
+			closed === true ? undefined : JSON.stringify(await renderState(session))
+		);
 		flow.check(
 			'the discarded edit created no directory',
 			ctx.filesDir ? !(await listingHas(session, ctx.filesDir, probeNames.unsaved)) : true,
@@ -3030,6 +3573,27 @@ if (!setupError) {
 	});
 
 	// ── A15: a minimized window stops polling ───────────────────────────
+
+	/**
+	 * Wait until the tab has sent at least one RPC frame, and report the methods.
+	 *
+	 * A15/A16 measure a RATE, so the measurement window must start after the hosted
+	 * page has mounted its poller. Starting it at a fixed 1200 ms after opening the
+	 * window meant a slow mount produced an empty sample and the flow called the
+	 * product silent (A16's observed `{}`). This wait names the condition it waits
+	 * for — the first polling frame — and is bounded; on timeout the caller's
+	 * assertion still fails, now saying how long the gate waited for one.
+	 */
+	async function waitForFirstPoll(recorder, { timeoutMs = 30000, intervalMs = 200 } = {}) {
+		const started = Date.now();
+		for (;;) {
+			const counts = recorder.rpcMethods();
+			if (Object.keys(counts).length > 0 || Date.now() - started > timeoutMs) {
+				return { counts, waitedMs: Date.now() - started };
+			}
+			await sleep(intervalMs);
+		}
+	}
 
 	await runFlow('minimized-polling', 'A15 — a minimized window stops polling (network-observed)', async (flow) => {
 		await ensureRole('admin');
@@ -3052,13 +3616,19 @@ if (!setupError) {
 		// Shell baseline: the same window of time with nothing windowed, so the
 		// shell's own timers are subtracted rather than mistaken for page polling.
 		await closeAllWindows(session);
-		await sleep(500);
+		// Wait for the empty desk ("no window left to poll") instead of 500 ms.
+		await waitFor(session, `document.querySelectorAll(${js(S.window)}).length === 0`, {
+			timeoutMs: 5000,
+			intervalMs: 100
+		}).catch(() => {});
 		recorder.reset();
 		await sleep(MEASURE_MS);
 		const shellCounts = recorder.rpcMethods();
 
 		const reopened = await tryOpenWindow(session, 'apps');
-		await sleep(1200);
+		// Wait for the hosted page's first polling frame before measuring its rate.
+		recorder.reset();
+		await waitForFirstPoll(recorder);
 		recorder.reset();
 		await sleep(MEASURE_MS);
 		const openCounts = recorder.rpcMethods();
@@ -3121,8 +3691,12 @@ if (!setupError) {
 			);
 			return;
 		}
-		// Focused reference: the polling window alone, focused, measured.
-		await sleep(1200);
+		// Focused reference: the polling window alone, focused, measured. The sample
+		// starts after the page's FIRST polling frame ("the hosted page's poller to
+		// start"), never at a fixed 1200 ms that can precede the mount.
+		recorder.reset();
+		const firstPoll = await waitForFirstPoll(recorder);
+		flow.note(`first polling frame after ${firstPoll.waitedMs} ms (focused window)`);
 		recorder.reset();
 		await sleep(MEASURE_MS);
 		const focusedCounts = recorder.rpcMethods();
@@ -3130,7 +3704,7 @@ if (!setupError) {
 		flow.check(
 			'the hosted page polls while it is focused (the reference rate)',
 			pageMethods.length > 0,
-			JSON.stringify(focusedCounts)
+			`${JSON.stringify(focusedCounts)} (waited ${firstPoll.waitedMs} ms for a first polling frame)`
 		);
 		if (pageMethods.length === 0) return;
 
@@ -3139,7 +3713,16 @@ if (!setupError) {
 		const cover = await tryOpenWindow(session, 'dashboard');
 		flow.check('a second window can be opened on top', !!cover, 'missing contract: a second windowable app');
 		if (!cover) return;
-		await sleep(1200);
+		// Wait for the apps window to actually lose the active flag ("the polling
+		// window is no longer the focused one") instead of a fixed 1200 ms.
+		await waitFor(
+			session,
+			`(() => {
+				const el = document.querySelector('[data-window-id="' + ${js(windowId)} + '"]');
+				return !!el && el.getAttribute('data-window-active') === 'false';
+			})()`,
+			{ timeoutMs: 8000, intervalMs: 100 }
+		).catch(() => {});
 		const state = await snapshot(session);
 		flow.check(
 			'the polling window is visible but no longer active',
@@ -3189,11 +3772,13 @@ if (!setupError) {
 		flow.check('the account menu trigger exists in the shell', trigger === true, '#topbar-profile-trigger');
 		if (!trigger) return;
 		await click(session, q('#topbar-profile-trigger'), 'the account menu trigger');
-		await sleep(300);
 		const signOutExpr = buttonByText(
 			`document.querySelector('#topbar-profile-menu') ?? document`,
 			'^(Sign Out|Sign out|退出登录|登出)$'
 		);
+		// Wait for the menu's Sign Out entry ("the account menu opened") rather than
+		// 300 ms.
+		await waitFor(session, `!!(${signOutExpr})`, { timeoutMs: 5000, intervalMs: 100 }).catch(() => {});
 		const hasSignOut = await session.evalJs(`!!(${signOutExpr})`);
 		flow.check('the account menu offers Sign Out', hasSignOut === true, 'missing entry in #topbar-profile-menu');
 		if (!hasSignOut) {
@@ -3203,7 +3788,9 @@ if (!setupError) {
 			flow.note('the UI sign-out entry was not found; revoking the session instead (allowed by the task book)');
 			if (current) await rpcTry(session, 'system.sessions.revoke', { id: current });
 			await navigate(session, '/desktop');
-			await sleep(1500);
+			await waitFor(session, `!!document.querySelector('input[type="password"]')`, { timeoutMs: 15000 }).catch(
+				() => {}
+			);
 		} else {
 			await click(session, signOutExpr, 'the Sign Out menu item');
 			await waitFor(session, `!!document.querySelector('input[type="password"]')`, { timeoutMs: 15000 })
@@ -3228,7 +3815,10 @@ if (!setupError) {
 				'no persisted window key remains'
 		);
 		await session.shot('desktop-logged-out');
-		// Back to an admin session for the remaining flows.
+		// Back to an admin session for the remaining flows. The bookkeeping must be
+		// invalidated first, or ensureRole would trust a cookie this flow just
+		// destroyed (and every later flow would start signed out).
+		ctx.currentRole = null;
 		await ensureRole('admin');
 	});
 
@@ -3287,9 +3877,17 @@ if (!setupError) {
 		const readonlyDock = (await snapshot(session)).dockItems;
 		flow.check('the readonly dock has items to click', readonlyDock.length > 0, `${readonlyDock.length} items`);
 		for (const item of readonlyDock) {
-			await mouseMove(session, item.rect.x + item.rect.w / 2, item.rect.y + item.rect.h / 2);
-			await mouseClick(session, item.rect.x + item.rect.w / 2, item.rect.y + item.rect.h / 2);
-			await sleep(250);
+			const x = item.rect.x + item.rect.w / 2;
+			const y = item.rect.y + item.rect.h / 2;
+			await mouseMove(session, x, y);
+			await mouseClick(session, x, y);
+			// Wait for THIS dock item to own a window ("the click was handled")
+			// instead of sleeping 250 ms per item.
+			await waitFor(
+				session,
+				`!!document.querySelector('[data-window-page="' + ${js(item.id)} + '"], [data-window-app="' + ${js(item.id)} + '"]')`,
+				{ timeoutMs: 4000, intervalMs: 100 }
+			).catch(() => {});
 		}
 		const afterClicks = await snapshot(session);
 		flow.check(
@@ -3392,14 +3990,15 @@ if (!setupError) {
 		);
 		await ensureRole('admin');
 		await session.shot('desktop-readonly-denied');
-	});
+	}, { role: 'readonly' });
 
 	// ── A19: 375px phone viewport (out-of-scope when unimplemented) ──────
 
 	await runFlow('viewport-phone', 'A19 — 375px: usable desktop, no horizontal overflow, dock reachable [out of scope]', async (flow) => {
 		await ensureRole('admin');
 		await setViewport(session, { width: 375, height: 812, mobile: true });
-		await sleep(900);
+		// Wait for the metrics override to reach the page ("the 375px viewport").
+		await waitFor(session, `innerWidth === 375`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 		const ready = await resetDesktop(session);
 		if (!ready.ok) {
 			flow.checkOut('the /desktop route exists at 375px', false, ready.reason);
@@ -3436,7 +4035,8 @@ if (!setupError) {
 		}
 		await session.shot('desktop-375');
 		await clearViewport(session);
-		await sleep(400);
+		// Wait for the browser's own viewport to come back ("the override is gone").
+		await waitFor(session, `innerWidth > 375`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 	});
 
 	// ── A20: tablet + PC viewports ───────────────────────────────────────
@@ -3445,7 +4045,7 @@ if (!setupError) {
 		await ensureRole('admin');
 		// Tablet: device adaptation, the task book's excluded category.
 		await setViewport(session, { width: 820, height: 1180, mobile: false });
-		await sleep(900);
+		await waitFor(session, `innerWidth === 820`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 		const tabletReady = await resetDesktop(session);
 		if (!tabletReady.ok) {
 			flow.checkOut('the /desktop route exists at 820px', false, tabletReady.reason);
@@ -3467,7 +4067,7 @@ if (!setupError) {
 
 		// PC 1440: IN SCOPE. A20's desktop half is a real assertion.
 		await setViewport(session, { width: 1440, height: 900, mobile: false });
-		await sleep(900);
+		await waitFor(session, `innerWidth === 1440`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 		const pcReady = await resetDesktop(session);
 		if (!pcReady.ok) {
 			flow.check('the /desktop route exists at 1440px', false, pcReady.reason);
@@ -3499,7 +4099,7 @@ if (!setupError) {
 		}
 		await session.shot('desktop-1440');
 		await clearViewport(session);
-		await sleep(400);
+		await waitFor(session, `innerWidth > 820`, { timeoutMs: 5000, intervalMs: 50 }).catch(() => {});
 	});
 
 	// ── cleanliness ──────────────────────────────────────────────────────
@@ -3512,7 +4112,13 @@ if (!setupError) {
 		}
 		await clearViewport(session);
 		await navigate(session, '/desktop');
-		await sleep(800);
+		// Wait for the page to be mounted ("the desktop, or the login screen when
+		// the session is gone") instead of a fixed 800 ms.
+		await waitFor(
+			session,
+			`!!document.querySelector('[data-desktop-root]') || !!document.querySelector('input[type="password"]')`,
+			{ timeoutMs: 20000, intervalMs: 100 }
+		).catch(() => {});
 
 		// Run the registered inverses, newest first.
 		for (const step of [...cleanup].reverse()) {
@@ -3539,7 +4145,11 @@ if (!setupError) {
 				keys.map((key) => `${key}=${String(empty.storage[key]).slice(0, 40)}`).join(', ')
 			);
 			await navigate(session, '/desktop');
-			await sleep(800);
+			// Wait for the reload's desktop root ("no window after a reload").
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, {
+				timeoutMs: 20000,
+				intervalMs: 100
+			}).catch(() => {});
 			const reloaded = await snapshot(session);
 			flow.check(
 				'cleanup: reloading /desktop restores no window',
@@ -3627,12 +4237,13 @@ if (!setupError) {
 		flow.check('cleanup: the gate signed its admin session out', signedOut === true);
 		ctx.currentRole = null;
 		await session.shot('desktop-clean');
-	});
+	}, { isolate: false });
 }
 
 // ── teardown ─────────────────────────────────────────────────────────────
 
 try {
+	stopVisibilityWatchdog();
 	session?.close();
 } catch {
 	/* already closed */
@@ -3647,6 +4258,12 @@ const ran = flows.filter((flow) => !flow.skipped);
 const asserts = flows.reduce((sum, flow) => sum + flow.passes + flow.failures.length, 0);
 const ranAsserts = ran.reduce((sum, flow) => sum + flow.passes + flow.failures.length, 0);
 
+if (ctx.visibilityRecoveries > 0) {
+	console.log(
+		`\nvisibility: the tab was re-activated ${ctx.visibilityRecoveries} time(s) during the run ` +
+			'(a hidden tab defers frames; the assertions still ran against a visible page)'
+	);
+}
 console.log('\n=== flow results ===');
 for (const flow of flows) {
 	if (flow.skipped) {
