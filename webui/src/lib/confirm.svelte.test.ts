@@ -16,10 +16,12 @@ describe('confirm', () => {
 		expect(confirmState.message).toBe('This cannot be undone.');
 	});
 
-	test('uses default Confirm/Cancel labels when options are omitted', () => {
+	test('leaves the labels unset when options are omitted, so the dialog can translate them', () => {
+		// The default labels belong to the catalog, not to the store: resolving
+		// them here would freeze them at module-import language (I18N.md §4.2).
 		void confirm('Title');
-		expect(confirmState.confirmLabel).toBe('Confirm');
-		expect(confirmState.cancelLabel).toBe('Cancel');
+		expect(confirmState.confirmLabel).toBeUndefined();
+		expect(confirmState.cancelLabel).toBeUndefined();
 	});
 
 	test('honours custom labels passed via options', () => {

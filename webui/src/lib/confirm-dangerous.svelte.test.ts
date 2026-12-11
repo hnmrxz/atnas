@@ -11,13 +11,15 @@ afterEach(() => {
 });
 
 describe('confirmDangerous', () => {
-	test('opens the dialog and populates title, message, expectedValue, and the default label', () => {
+	test('opens the dialog and populates title, message, expectedValue', () => {
 		void confirmDangerous('Delete tank?', 'Type "tank" to confirm', 'tank');
 		expect(confirmDangerousState.open).toBe(true);
 		expect(confirmDangerousState.title).toBe('Delete tank?');
 		expect(confirmDangerousState.message).toBe('Type "tank" to confirm');
 		expect(confirmDangerousState.expectedValue).toBe('tank');
-		expect(confirmDangerousState.confirmLabel).toBe('Destroy');
+		// The default label lives in the catalog (ConfirmDangerousDialog resolves
+		// it at render time) so it follows a language switch.
+		expect(confirmDangerousState.confirmLabel).toBeUndefined();
 	});
 
 	test('honours a custom confirm label', () => {
@@ -32,7 +34,7 @@ describe('confirmDangerous', () => {
 		confirmDangerousRespond(true);
 		await expect(p).resolves.toBe(true);
 		expect(confirmDangerousState.open).toBe(false);
-		expect(confirmDangerousState.confirmLabel).toBe('Destroy');
+		expect(confirmDangerousState.confirmLabel).toBeUndefined();
 	});
 
 	test('confirmDangerousRespond(false) resolves with false', async () => {

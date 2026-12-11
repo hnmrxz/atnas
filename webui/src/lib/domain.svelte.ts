@@ -2,6 +2,7 @@
 import { getClient, getSessionGeneration, registerSessionReset } from '$lib/client';
 import { withToast } from '$lib/toast.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { i18n } from '$lib/i18n/i18n.svelte';
 import type { DomainStatus, DomainPrincipal } from '$lib/types';
 
 function initialDomainState() {
@@ -43,7 +44,7 @@ export async function domainJoin() {
 		password: domain.password,
 	};
 	if (domain.ou.trim()) params.ou = domain.ou.trim();
-	const ok = await withToast(() => getClient().call<DomainStatus>('domain.join', params), 'Joined domain');
+	const ok = await withToast(() => getClient().call<DomainStatus>('domain.join', params), i18n.t('directory.domain.joined'));
 	domain.password = '';
 	if (ok !== undefined) {
 		domain.status = ok;
@@ -54,13 +55,13 @@ export async function domainJoin() {
 
 export async function domainLeave(force: boolean, username?: string, password?: string) {
 	if (!await confirm(
-		'Leave the domain?',
+		i18n.t('directory.domain.leaveTitle'),
 		force
-			? 'Local-only leave: the computer account stays behind in AD. Shares referencing domain users keep their entries but domain logons stop working.'
-			: 'The computer account will be removed from AD. Shares referencing domain users keep their entries but domain logons stop working.'
+			? i18n.t('directory.domain.leaveLocal')
+			: i18n.t('directory.domain.leaveAd')
 	)) return;
 	const params: Record<string, unknown> = force ? { force: true } : { username, password };
-	await withToast(() => getClient().call('domain.leave', params), 'Left domain');
+	await withToast(() => getClient().call('domain.leave', params), i18n.t('directory.domain.left'));
 	await domainRefresh();
 }
 

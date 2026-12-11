@@ -916,6 +916,7 @@ export const en: Catalog = {
 	// what it does, so "Undo failed: …" reads as a correction, not a mystery.
 	'undo.action': 'Undo',
 	'undo.done': 'Undone.',
+	'undo.maybeRunning': '{detail}. The action may still be running; check its status before retrying.',
 	'undo.failed': 'Undo failed: {detail}',
 	'undo.unknown': 'The undo may not have finished: {detail}. Check the current state before retrying.',
 	'undo.partial': 'Undo restored {done} of {total} items, then failed: {detail}',
@@ -1932,6 +1933,7 @@ export const zhCN: Catalog = {
 	// ── undo toasts (lib/toast.svelte, lib/undo.ts) ──
 	'undo.action': '撤销',
 	'undo.done': '已撤销。',
+	'undo.maybeRunning': '{detail}。该操作可能仍在运行；重试前请先确认其状态。',
 	'undo.failed': '撤销失败：{detail}',
 	'undo.unknown': '撤销可能未完成：{detail}。重试前请先确认当前状态。',
 	'undo.partial': '已撤销 {total} 项中的 {done} 项，随后失败：{detail}',
