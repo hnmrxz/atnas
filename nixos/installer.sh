@@ -221,6 +221,31 @@ echo "==> Resolving and evaluating the NASty release before disk changes..."
 STAGE_DIR=$(mktemp -d -t nasty-install.XXXXXX)
 cp "$NASTY_SYSTEM_FLAKE/networking.nix" "$STAGE_DIR/"
 cp "$NASTY_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
+
+# Point the `nasty` input somewhere other than the published tag.
+#
+# The rendered wrapper pins `nasty.url = "github:hnmrxz/atnas/v<workspace
+# version>"`. That is the right default for an operator installing a
+# released build, but it means the dry run can only be exercised against a
+# tag that exists — CI would be validating the last release instead of the
+# commit under test, and fails outright ("No commit found for SHA: vX.Y.Z")
+# on any commit whose tag has not been published yet.
+#
+# CI sets this to `path:$GITHUB_WORKSPACE` so the evaluation covers the
+# code being merged. A real install must never set it: it points the
+# system at an unpinned path.
+if [ -n "${NASTY_INSTALL_NASTY_FLAKE_URL:-}" ]; then
+  case "$NASTY_INSTALL_NASTY_FLAKE_URL" in
+    *[!A-Za-z0-9._:/+@=~-]*) die "NASTY_INSTALL_NASTY_FLAKE_URL contains unsupported characters" ;;
+  esac
+  sed -i \
+    "s|^\([[:space:]]*\)nasty\.url = \".*\";|\1nasty.url = \"${NASTY_INSTALL_NASTY_FLAKE_URL}\";|" \
+    "$STAGE_DIR/flake.nix"
+  grep -Fq "nasty.url = \"${NASTY_INSTALL_NASTY_FLAKE_URL}\";" "$STAGE_DIR/flake.nix" \
+    || die "could not point the nasty input at ${NASTY_INSTALL_NASTY_FLAKE_URL}"
+  echo "==> nasty input overridden to ${NASTY_INSTALL_NASTY_FLAKE_URL} (test hook)"
+fi
+
 nasty_write_boot_module "$STAGE_DIR/nasty-installer-boot.nix" "$BOOT_MODE" "$DISK" \
   || die "could not configure the bootloader"
 cat > "$STAGE_DIR/hardware-configuration.nix" <<'EOF'

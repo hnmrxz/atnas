@@ -65,43 +65,50 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 ## 项目状态
 
-ATNAS 处于 **A0 阶段（基线评估与硬件验证）**。当前进度与证据见 [atnas/README.md](atnas/README.md)。
+**相位口径（与 [`atnas/PROJECT.md`](atnas/PROJECT.md) §5 一致）**：
+
+- **A0（基线评估与硬件验证）未闭合** —— 基线锁定 ✅，但**硬件验证零证据**（issue #8 已恢复为未完成）。
+- **A0.5（授权与审计可判定性）主体完成** —— R1 / R1b / R3 / R4 已修复并有测试；R2 部分缓解。
+- **当前工作面是 A1（统一 UI / RBAC / 审计）** —— 页面级权限已接线、桌面化 R0/R1 已落地、R2 契约已冻结。
+
+> 门禁数字的**唯一来源**是 [`atnas/PROJECT.md`](atnas/PROJECT.md) §6（下表为 2026-12-11 快照）。
+> CI 运行台账见 [`atnas/CI-STATUS.md`](atnas/CI-STATUS.md)。
 
 | 门禁 | 结果 | 环境 |
 |---|---|---|
-| 引擎单元/集成测试 | ✅ **1663 passed / 0 failed** | WSL2 Ubuntu 24.04 |
-| WebUI 类型检查 + 单测 | ✅ **0 错误 / 1094 passed** | Windows + WSL2 |
-| NixOS VM 集成测试（7 项） | ✅ **7/7 通过** | WSL2 嵌套 KVM，`checks.x86_64-linux.*` 全部有 store path |
+| 引擎单元/集成测试 | ✅ **2141 passed / 0 failed**（10 个 target） | WSL2 Ubuntu 24.04 / cargo 1.99.1 |
+| WebUI 类型检查 + 单测 | ✅ **0 错误 / 2172 passed**（135 个文件） | Windows + Node 24（任意环境可跑） |
+| 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok | 同上（`lettre` 升到 0.11.26） |
+| NixOS VM 集成测试（7 项） | 🟡 **7/7 通过**，记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑 | WSL2 嵌套 KVM |
 | 真机部署 | ✅ **`192.168.118.128` 运行本仓库代码** | 见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md) |
-| E2E 冒烟门禁 | ✅ **86 条断言全过（29 条路由）** | `atnas/scripts/smoke-e2e.mjs`，真机实跑 |
+| E2E / 交互 / 桌面门禁 | 🟡 **86 / 75 / 84 条断言**，脚本在库内，**不在 CI 内**（需真机 + 口令） | `atnas/scripts/smoke-*.mjs` |
+| GitHub Actions | 🟡 **push 触发从未投递**；PR 与手动 dispatch 正常 | 见 [atnas/CI-STATUS.md](atnas/CI-STATUS.md) |
 | 硬件验证（IOMMU/vfio/SR-IOV/热插拔） | ⬜ 未执行 | 无实机，仅 WSL2 + VMware |
 
 ### 产品化状态
 
-三个发布阻断项中**两个已解决**，剩一个依赖构建基础设施。
+四个发布阻断项（`atnas/REBRAND.md` A 节）中**两个已解决**，一个被仓库缺 tag 卡住、一个依赖构建基础设施。
 
 | 项 | 现状 | 位置 |
 |---|---|---|
 | **自动更新源** | ✅ 已指向 `hnmrxz/atnas`；上游 API URL、wrapper 模板、`nasty-sync` 正则一并改完 | `engine/nasty-system/src/update.rs` |
 | **遥测** | ✅ 默认关闭且**未内置任何收集器**；端点需编译期 `ATNAS_TELEMETRY_URL` 显式提供 | `engine/nasty-engine/src/telemetry.rs` |
-| **安装介质** | ✅ 安装器 ref 与 release 链接已指向 ATNAS，ISO 名 `atnas-*.iso` | `INSTALL.md` |
-| **二进制缓存** | ❌ 仍是 `nasty.cachix.org` —— 需先建 ATNAS 自己的 cache 并配密钥 | `flake.nix` |
+| **安装介质** | 🟡 安装器 ref 与 release 链接指向 ATNAS，ISO 名 `atnas-*.iso`；**但仓库没有任何 tag**，安装器默认解析 `v0.1.2` → 今天做全新安装会 422 失败；ISO 也未实际产出过 | `INSTALL.md`、`flake.nix` |
+| **二进制缓存** | ❌ 仍是 `nasty.cachix.org` —— 需所有者建 ATNAS 自己的 cache 并配签名密钥（本环境无 Cachix 凭据，**不能声称已上线**） | `nixos/binary-cache.nix` |
 
-详见 [atnas/REBRAND.md](atnas/REBRAND.md)。
+详见 [atnas/REBRAND.md](atnas/REBRAND.md)（A 节）与 issue #11–#12。
 
-详见 [atnas/REBRAND.md](atnas/REBRAND.md) 与 issue #9–#12。
-
-### 当前进度一览（2026-12-10）
+### 当前进度一览（2026-12-11）
 
 | 领域 | 状态 |
 |---|---|
-| 授权契约 | `x-nasty-access` 三值：`root_equivalent` 47 / `conditionally_root_equivalent` 6 / `role_based` 300；守卫测试直接解析 Rust 源码做集合断言 |
+| 授权契约 | `x-nasty-access` **三值**，覆盖 **402/402** 个方法：`root_equivalent` **65** / `conditionally_root_equivalent` **6** / `role_based` **331**（2026-12-11 由本仓库二进制 `--dump-docs` 实测，见 [atnas/AUTHZ-MATRIX.md](atnas/AUTHZ-MATRIX.md)）；三张来源列表在 `registry/mod.rs`，守卫测试直接解析 Rust 源码做集合断言 |
 | 审计 | 任意变更都可取证（键排序、递归脱敏、200 字节上限） |
 | 中英双语 | **29 个页面全部汉化**（覆盖率棘轮 97 → 2）+ 库层文案 + **142 条引擎错误** + **63 条 HTTP 错误**精确映射，均有"漂移测试"保证字面量不被悄悄改掉 |
-| UI 交互 | 移动端抽屉与底部动作栏、拖拽上传/移动、网格视图、首跑清单、可访问的进度播报、键盘菜单、**Ctrl+K 命令面板** |
-| 对标飞牛/群晖的功能 | **回收站**、**文件搜索**、**照片墙**、**下载管理器**（SSRF 防护、并发/大小/时长上限） |
+| UI 交互 | 移动端抽屉与底部动作栏、拖拽上传/移动、网格视图、首跑清单、可访问的进度播报、键盘菜单、**Ctrl+K 命令面板**、**桌面壳（R0/R1）** |
+| 对标飞牛/群晖的功能 | **回收站**、**文件搜索**、**照片墙**、**下载管理器**（SSRF 防护、并发/大小/时长上限）、**通知历史**、**需要关注**面板 |
 | 状态保持 | 仪表盘布局按用户存在服务端 |
-| 已知风险 | [#17](https://github.com/hnmrxz/atnas/issues/17) 三个只读方法可能让限定会话看到整机状态，待决策 |
+| 已知风险 | [#18](https://github.com/hnmrxz/atnas/issues/18) 限定会话能看到多少整机信息（`system.disks` 序列号、`fs.dependents` 可指名兄弟文件系统），口径未定 —— **OPEN** |
 ## 能力
 
 > 下列能力**已在基线代码中存在**。是否已达到"验收通过"，以 [atnas/BASELINE.md](atnas/BASELINE.md) 的能力矩阵与 [atnas/ACCEPTANCE-A0.5.md](atnas/ACCEPTANCE-A0.5.md) 的门禁为准。

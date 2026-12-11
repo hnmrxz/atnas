@@ -1,13 +1,16 @@
 # ATNAS 风险登记册（第一轮）
 
 基线：`897e3a78` · 评审日期：2026-12-10 · 由技术评审组三方独立分析后经协调者复核
+最近一次复核：**2026-12-11**（R8 重写；门禁数字改为指向 `PROJECT.md` §6 的唯一来源）
 
 **复核口径**：本册区分三类证据 ——
 - **已复核**：协调者亲自读取源码确认（附行号）
 - **专家报告**：成员提交，协调者未逐条复跑
 - **未验证**：任何依赖 Rust 编译/测试或硬件的结果，本机无法执行
 
-> ⚠️ **执行边界**：Rust 全量测试已在 WSL2 Ubuntu 24.04 实跑（**1518 passed / 0 failed**，10 个 target），`cargo fmt --check` rc=0；上游 `897e3a78` 的 CI 18 个 check 全绿。**但 7 个 NixOS VM 测试与全部硬件行为（bcachefs 真盘、SATA 热插拔、IOMMU、vfio、SR-IOV）仍未执行** —— WSL 内核无 bcachefs，且无真实 PCIe/SATA，只能上物理靶机。
+> ⚠️ **执行边界**：Rust 全量测试已在 WSL2 Ubuntu 24.04 实跑。**当前数字以 [`PROJECT.md`](PROJECT.md) §6 为准（2026-12-11：2141 passed / 0 failed，10 个 target）**，本册下文出现的 1518 / 1530 / 1532 / 1536 是**当时那一轮**的记录值，不是今天的基线。
+> **硬件行为（bcachefs 真盘、SATA 热插拔、IOMMU、vfio、SR-IOV）仍零验证** —— WSL 内核无 bcachefs，且无真实 PCIe/SATA，只能上物理靶机（issue #8，无证据已恢复为未完成）。
+> **本仓库自己的 GitHub Actions 从未产生过 push 触发的运行**（截至 2026-12-11 `actions/runs` 累计 0 条；PR 触发与 `workflow_dispatch` 正常）。因此"CI 绿"在**本仓库**曾经**不是**可用证据 —— 别把上游 `897e3a78` 的 18 个 check 当成本仓库的状态。台账见 [`CI-STATUS.md`](CI-STATUS.md)。
 > 因此本册中标注"待执行"的验证项，**一条都不算通过**；"已复核"仅表示协调者读了源码，不表示有运行时证据。
 
 ---
@@ -89,16 +92,23 @@
 
 **双向断言使这份手工清单不会腐化**：`the_declared_root_equivalent_list_matches_the_dispatch_sites` 断言清单 **等于**"扫描 router 得到的守卫集合 ∪ fs.rs 匹配表"——多一条（有声明无门）或少一条（有门无声明）都会失败。
 
-**端到端实测**（用本仓库二进制 `--dump-docs` 生成）：
-- `x-nasty-role` 覆盖 **353/353**，`x-nasty-access` 覆盖 **353/353**
-- `root_equivalent` **40** 条，`role_based` **313** 条
+**端到端实测**（用本仓库二进制 `--dump-docs` 生成）—— **2026-12-11 重新实测，下方数字已更新为当前值**：
+
+- `x-nasty-role` 覆盖 **402/402**，`x-nasty-access` 覆盖 **402/402**
+- `root_equivalent` **65** 条、`conditionally_root_equivalent` **6** 条、`role_based` **331** 条
+- 65 = `UNSCOPED_SESSION_REQUIRED_METHODS`（25 条，由 `alert_requires_unscoped` / `backup_read_requires_unscoped` / `scoped_inventory_access_error` 三个辅助门覆盖）+ `ROOT_EQUIVALENT_METHODS`（46 条，其中 6 条为条件式）
 - 对照：上游 0.1.2 的公开 spec 是 `x-nasty-access` **0/349**
+- 生成物：[`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)（**已用本次 dump 重新生成**，prose/contract 分歧 0）
+
+> ⚠️ 上一版这里写的是 `353/353`、`root 40 / role_based 313`、以及"只发布二值"。那是第二轮的状态：
+> 之后 `conditionally_root_equivalent` 与 `UNSCOPED_SESSION_REQUIRED_METHODS` 相继落地，契约变成**三值**，
+> 方法数也从 353 涨到 402。**旧数字与代码不符，引用时以本节为准。**
 
 #### 仍开放
 
 守卫能证明"**已被收窄的方法声明正确**"，**不能**证明"**未被收窄的方法本应收窄**"——后者仍是设计判断。另有 6 处角色声明与实际门不符，见 `KNOWN_ROLE_MISMATCHES`，属产品决策。
 
-**验证**：全仓 **1536 passed / 0 failed**（原 1532）
+**验证**：2026-12-11 全仓 **2141 passed / 0 failed**（10 个 target）；本条修复当时记录的是 1536（原 1532），保留作历史对照。
 
 ---
 
@@ -165,12 +175,29 @@ if !opts.contains("insecure") && !opts.contains("secure") {
 - **修复**：改 `mandatory`，或暴露为设置项并默认 mandatory。
 - **验证**：`testparm -s | grep "server signing"`（需 Linux 实机）。
 
-### R8 · 无浏览器 E2E ⇒ 所有 UI 验收不可证伪 —— **中（对人类规则是阻断性的）**
+### R8 · UI 验收的判定手段：**已有三道浏览器门禁，但仍不在 CI 自动门禁内** —— **中低（已降级，未关闭）**
 
-**已复核。** 无 `webui/e2e` 目录；`webui/package.json` devDependencies 无 `playwright`；`nixos/tests/appliance-smoke.nix` 对 UI 只断言"返回了 HTML"。
+> **2026-12-11 复核更新，原结论已作废。** 原文写于 `897e3a78` 基线，当时的状态是"无 `webui/e2e` 目录、`package.json` 无 `playwright`、`appliance-smoke.nix` 只断言返回了 HTML" —— 那段描述**今天不再成立**，保留在此仅作历史对照。当前实测如下。
 
-- **影响**：宪章铁律"以验收测试通过为准"在 UI 层**今天没有任何判定手段**。P1/P2/P6 的交付物只能靠人工截图，不可复核。
-- **最小修复**：Playwright + 一条最小烟测（登录 → 读一页 → 断言非授权写操作返回 403）。**该测试需真实 engine（Linux），本机只能 `--list` 校验脚本可解析**。
+**已有（可复核，均在仓库内）**：
+
+| 门禁 | 断言 | 证明什么 | 证明不了什么 |
+|---|---|---|---|
+| `atnas/scripts/smoke-e2e.mjs` | **86 条 / 29 条路由** | 每页渲染无 error、登录可用、语言真正到达 `document`、375px 下内容满宽、移动抽屉可开合 | 控件按下去了会发生什么 |
+| `atnas/scripts/smoke-interactions.mjs` | **75 条 / 8 条流程** | 控件真的驱动引擎（删除 toast、右键菜单、命令面板过滤、语言切换、404） | 引擎侧的权限结论 |
+| `atnas/scripts/smoke-desktop.mjs` | **84 处断言调用**（DESKTOP.md §5 要求覆盖其中 20 条场景，R1 范围 0 SKIP） | 桌面壳、窗口管理、最小化=挂起、Esc/层级契约 | 视觉质量 |
+
+另有 `webui` 侧 2172 条 vitest（含 `design-system.ratchet.test.ts` 与 `permissions.test.ts` 两组棘轮）、`atnas/scripts/acceptance-*.mjs` 的功能验收脚本。驱动方式为 CDP（`atnas/scripts/lib/cdp.mjs` 驱动 headless Edge），**不是 Playwright** —— 原文的"最小修复 = 引入 Playwright"因此从未被采纳，也不需要。
+
+**仍然成立的部分（这才是风险本体）**：
+
+1. **三道门禁都不在 CI 里**。`.github/workflows/` 中唯一涉及浏览器的是 `media-browser.yml`（Path 过滤到 `media-*` 与 `share/**`），没有任何 job 运行 `smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs`。
+2. **它们需要一台真实设备 + 管理员口令**（`--base https://<host> --password <pw>`），因此在 GitHub runner 上跑不了；证据只能由某人在某台机器上手动触发。
+3. **因此"通过了"这句话没有第三方可复核性**：`reports/e2e*/` 只有 PNG，没有带 exit code 的运行记录；数字（86/75/84）来自文档记录而非 CI 产物。
+
+- **影响**：UI 层**有**判定手段，所以"不可证伪"的旧结论不再准确；但**判定结果不进入门禁**，回归仍可在合并前不被发现。宪章铁律在 UI 层的现状是"可证伪但未自动执行"。
+- **最小修复（仍未做）**：把三道门禁的**运行记录**变成 CI 产物 —— 二选一：(a) 让 `nixos/tests/appliance-smoke.nix` 在 VM 内跑 `smoke-e2e.mjs` 并把 exit code 变成 job 结论；(b) 引入一个受控的自托管 runner 跑真机门禁。**纯 Python/JS 的替代品无法覆盖**，因为要求是"引擎在跑 + 浏览器在跑"。
+- **验证判据**：`gh run view <id> --json jobs` 里出现一个执行 `node atnas/scripts/smoke-e2e.mjs` 的 job，且其结论随脚本 exit code 变化。
 
 ---
 

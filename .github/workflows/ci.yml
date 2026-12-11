@@ -4,6 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Manual entry point. Load-bearing for this repository: push-triggered runs
+  # have never been delivered by GitHub (see atnas/CI-STATUS.md), so the only
+  # way to get a real run on a given `main` SHA is to dispatch it by hand.
+  # A dispatched run executes exactly the same jobs — it is not a stand-in.
+  workflow_dispatch:
+    inputs:
+      installer_dry_run:
+        description: Also run the full installer dry run (needs a large scratch disk; see the installer-dry-run job)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,17 +131,6 @@ jobs:
       - name: Check packaged entry point
         run: nix run .#installer -- --help
 
-      - name: Dry-run current release against an isolated disk
-        run: |
-          truncate -s 72G installer-test.img
-          LOOP=$(sudo losetup --find --show installer-test.img)
-          trap 'sudo losetup -d "$LOOP"' EXIT
-          NIX_BIN=$(command -v nix)
-          sudo \
-            NASTY_INSTALL_ALLOW_LOOP=1 \
-            "$NIX_BIN" run .#installer -- \
-              --disk "$LOOP" --mode split --boot-mode auto --dry-run
-
       - name: Check both boot partition layouts on an isolated disk
         run: |
           sudo apt-get update -qq
@@ -149,6 +148,67 @@ jobs:
               parted -s "$NASTY_TEST_DISK" print | grep -Fq esp
             done
           '
+
+  installer-dry-run:
+    # The full wrapper evaluation, split out of `live-installer` on purpose.
+    #
+    # What it does: renders the install wrapper with `nasty` pointed at this
+    # checkout, then runs `nix flake lock` + a full NixOS evaluation of
+    # `system.build.toplevel` against a loop device, without touching the disk.
+    # That is the only check that proves the installer can *resolve and
+    # evaluate* a release, and it is the one that caught the `v0.1.2` tag that
+    # does not exist.
+    #
+    # Why it is not part of the PR gate: on a hosted runner it exhausts the
+    # disk. Measured, not guessed:
+    #   - run 48716319438: died at ~8 min, "write of 65536 bytes: No space left
+    #     on device", runner at its stock free space;
+    #   - run 48717688877: after reclaiming ~26 GB of unused preinstalled SDKs
+    #     (86 G -> 112 G free, logged by this job) it still died with the same
+    #     error ~3.5 min into the evaluation.
+    # Until someone runs it on a runner with a larger scratch disk, the honest
+    # statement is "this check is available on demand, and it currently cannot
+    # complete on ubuntu-latest" — not "the installer dry run passes".
+    #
+    # Run it with:
+    #   gh workflow run ci.yml --ref main -f installer_dry_run=true
+    name: Installer dry run (full wrapper evaluation)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.installer_dry_run
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Reclaim the runner's unused toolchains
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /opt/hostedtoolcache /usr/local/.ghcup /opt/microsoft \
+            /usr/lib/jvm /usr/local/share/powershell 2>/dev/null || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Dry-run the current release against an isolated disk
+        run: |
+          truncate -s 72G installer-test.img
+          LOOP=$(sudo losetup --find --show installer-test.img)
+          trap 'sudo losetup -d "$LOOP"' EXIT
+          NIX_BIN=$(command -v nix)
+          # Point the wrapper's `nasty` input at this checkout. Without it the
+          # dry run resolves `github:hnmrxz/atnas/v<Cargo version>`: it would
+          # validate the last release instead of this commit, or fail outright
+          # with "No commit found for SHA" until that tag is published.
+          # See nixos/installer.sh (NASTY_INSTALL_NASTY_FLAKE_URL).
+          sudo \
+            NASTY_INSTALL_ALLOW_LOOP=1 \
+            NASTY_INSTALL_NASTY_FLAKE_URL="path:$GITHUB_WORKSPACE" \
+            "$NIX_BIN" run .#installer -- \
+              --disk "$LOOP" --mode split --boot-mode auto --dry-run
 
   installer-flake-template:
     # Two invariants on the wrapper-flake template, each load-bearing

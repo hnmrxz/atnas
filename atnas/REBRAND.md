@@ -7,6 +7,32 @@
 
 ---
 
+## 0. ⛔ 废弃规程隔离区（先读这一节，再读正文）
+
+> **本文是"缺口清单 + 历史记录"，不是升级/回滚手册。**
+> 升级与回滚的**唯一权威规程**是 [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md)。
+>
+> 本文正文与附录保留着**第 28 轮当时的规程原文**。其中若干步骤已被 `dde5e9a`（第 29 轮，
+> "记录两次演练事故与更正后的回滚规程"）**否定**：照着执行会让设备下线 —— 两次真机事故就是这么发生的。
+> 因此这些段落**不删除**（历史日志要对得上），但**逐条加锁**：下方登记编号，正文对应位置加
+> `⛔ 已废弃（DEP-x）` 标记。
+>
+> **规则：任何标了 `DEP-` 的步骤都不可执行。** 需要动手时只看 `UPGRADE-ROLLBACK.md`。
+
+| 编号 | 被否定的旧规程 | 本文位置 | 为什么危险（真机后果） | 现行替代 |
+|---|---|---|---|---|
+| **DEP-1** | 把 `/var/lib/nasty` 改成指向 `/var/lib/atnas` 的**符号链接**，并把 `StateDirectory` 改名 `atnas` | §B3、§B11 第 4 行、附录（第 28 轮）升级后 | systemd 对软链上的 `StateDirectory=` 返回 **238**，旧世代引擎起不来；SSH 端口是引擎运行时加的，于是**全端口被 drop**，设备离线（事故 1） | 状态路径**不改名**：`/var/lib/nasty` 是唯一真实目录，`StateDirectory = "nasty"` |
+| **DEP-2** | 回滚时**必须手工**执行 `nft delete table inet atnas` | §B6 "回滚注意"、附录（第 28 轮）回滚 | 跨世代时 `inet nasty`/`inet atnas` 两表并存，删掉的那张**可能正是当时生效的** → SSH 立刻断（事故 2） | 回滚 = **重启进旧世代**，由旧世代自己的基线建表 |
+| **DEP-3** | 用 `nixos-rebuild switch --rollback` 当作"已回滚" | 附录（第 28 轮）回滚 | 热切不清内核里的 nft 状态，两代 `policy drop` 链并存且顺序未定义 | 同上：**重启**，不是热切 |
+| **DEP-4** | 演练收尾用 `ln -s /var/lib/atnas /var/lib/nasty` 恢复旧布局 | `scripts/upgrade-drill.md` §4a 旧版（已改） | 演练结束瞬间把设备放回 DEP-1 的故障布局 | 只删除演练自己造出的目录 |
+| **DEP-5** | 回滚后"可选完整状态回滚"：`rm /var/lib/nasty; mv /var/lib/atnas /var/lib/nasty` | `scripts/upgrade-drill.md` §5 旧版（已改） | 数据从未移动；执行会把唯一真实目录搬走，引擎读到空目录，看起来像数据丢失 | 不需要任何状态回滚 |
+
+**为什么"隔离而不是删除"**：这些段落同时是**事故证据**（第 28 轮日志、两次事故的时间线）。
+删掉它们，第 29 轮的"更正前 / 更正后"就失去对照，下一轮会重新踩同一个坑；
+留着而不标注，下一轮会照旧执行。所以：**原文保留 + 编号 + 显式标注 + 指回权威规程**。
+
+---
+
 ## A. 发布阻断项（必须全部解决才能发布 ATNAS 介质）
 
 ### A1 · 自动更新源改指 ATNAS ✅ 已解决
@@ -32,14 +58,37 @@
 | 门禁 | `cargo fmt --check` rc=0；全仓 **1521 passed / 0 failed**（原 1518） |
 | **残留** | 设置页的遥测开关在"未配置端点"的构建上是个无效开关；理想应在 UI 上说明。需要新增一个只读 RPC 暴露 `endpoint_configured()`，属后续项 |
 
-### A3 · 安装介质与二进制缓存 🟡 部分解决
+### A3 · 安装介质与二进制缓存 🟡 部分解决（issue #11 仍开放）
 
 | 项 | 状态 |
 |---|---|
-| 安装器 ref | ✅ 已改为 `github:hnmrxz/atnas/<ref>#installer`；wrapper 模板渲染出的 `nasty.url` 也指向 ATNAS |
-| release 链接与 ISO 名 | ✅ `INSTALL.md` 指向 ATNAS releases；ISO 名由 `nixos/iso.nix:99` 的 `image.baseName` 决定，原先仍是 `"nasty"`（产出 `nasty-*.iso`），已改为 `"atnas"` |
-| **二进制缓存** | ❌ 仍是 `nasty.cachix.org`。需要先建 ATNAS 自己的 cache 并配好签名密钥——这属构建基础设施，当前环境无法完成 |
+| 安装器 ref | ✅ 已改为 `github:hnmrxz/atnas/<ref>#installer`；wrapper 模板渲染出的 `nasty.url` 也指向 ATNAS。**但见下"ref 不存在"一行** |
+| release 链接与 ISO 名 | ✅ `INSTALL.md` 指向 ATNAS releases；ISO 名由 `nixos/iso.nix:99` 的 `image.baseName` 决定，已改为 `"atnas"`（代码侧；**未实际出过 ISO 验证**） |
+| **repo 里没有任何 tag** | ❌ **新发现（2026-12-11）**：安装器把 `nasty.url` 渲染成 `github:hnmrxz/atnas/v<engine/Cargo.toml 的 workspace 版本>`（现为 `v0.1.2`），但本仓库**一个 tag 都没有**。实测：CI 的安装器 dry-run 因此以 `unable to download 'https://api.github.com/repos/hnmrxz/atnas/commits/v0.1.2': HTTP error 422 / No commit found for SHA: v0.1.2` 失败。也就是说 `INSTALL.md` 里那条 `INSTALLER_REF=v0.1.2` 的安装命令**今天必然失败**。修法二选一：发布 `v0.1.2` tag，或把 dry-run 指到本地 checkout（本轮已做后者——CI 用 `NASTY_INSTALL_NASTY_FLAKE_URL=path:$GITHUB_WORKSPACE`，见 `nixos/installer.sh`）。**发布介质仍然欠一个真 tag** |
+| **二进制缓存** | ❌ 仍是 `nasty.cachix.org`（`nixos/binary-cache.nix:6-7` 的 `substituters` + `trusted-public-keys`）。**证据缺口**：`https://atnas.cachix.org/nix-cache-info` 在本环境探测得到 **401**，而 Cachix 对**不存在的** cache 同样返回 401，因此**无法据此判断 ATNAS cache 是否存在**；且创建 Cachix cache 需要所有者账号 + `CACHIX_AUTH_TOKEN`，本环境没有该凭据 → **不能声称已上线，也不能声称未创建**。现状只能是"代码仍指向上游缓存" |
 | 验收（未达成） | 全新安装后 `/var/lib/nasty/version` 与 ATNAS commit 一致；`nix build` 命中 ATNAS cache |
+
+**issue #11 要变绿，必须由所有者在 GitHub / Cachix 侧完成（本环境做不到）**：
+
+```bash
+# 1. 建 cache（需要 Cachix 账号登录态；cachix CLI 本环境未安装）
+cachix authtoken <token>
+cachix create atnas                       # 或 cachix create <your-org>/atnas
+cachix push atnas $(nix path-info -r .#engine | head -n 200)
+
+# 2. 把签名公钥交给 CI 与设备
+gh secret set CACHIX_AUTH_TOKEN --repo hnmrxz/atnas
+# 拿到 public key 后改 nixos/binary-cache.nix：
+#   substituters = [ "https://atnas.cachix.org" "https://nasty.cachix.org" ];   # 先两个并存
+#   trusted-public-keys = [ "atnas.cachix.org-1:<key>" "nasty.cachix.org-1:s+X88...=" ];
+
+# 3. 验收（命中即替代，不是编译）
+nix build --no-link .#engine && nix-store --query --references $(nix path-info .#engine) >/dev/null
+nix path-info --store https://atnas.cachix.org .#engine    # 期望：能查到路径
+```
+
+**先并存再切换**的理由：ATNAS cache 冷启动时没有任何闭包，立刻删掉 `nasty.cachix.org` 会让每台
+设备与每次 CI 都从源码编译。
 
 ---
 
@@ -109,6 +158,24 @@
 （那些文件不在本轮可改范围）。
 
 ### B3 · 运行时路径 🟡（一次性迁移 + 软链已做，引擎常量未改）
+
+> ## ⛔ 本节的部分内容已废弃（DEP-1）—— 不可执行
+>
+> 本节下方描述的是**第 28 轮的设计**：把 `/var/lib/nasty` 变成指向 `/var/lib/atnas` 的符号链接，
+> 并把 `StateDirectory` 改名成 `atnas`。**该设计已被 `dde5e9a` 推翻**，因为它让回滚后的引擎
+> 因 systemd 退出码 `238/STATE_DIRECTORY` 起不来，进而因 `policy drop` 让整机离线（事故 1）。
+>
+> **现行实现（以代码为准）**：
+> - `StateDirectory = "nasty"` 仍在 4 个 unit 上（`nasty.nix:1985` engine、`:2177` metrics、
+>   `:2622` rest-server、`:3034` tailscale）—— **没有改名**；
+> - `/var/lib/nasty` 是**唯一真实目录**，**不存在** `→ /var/lib/atnas` 的软链；
+> - `nixos/scripts/atnas-migrate-state.sh` 改为**就地重建布局 + 自愈**：发现旧路径是被指到真实
+>   新路径的软链时，把数据搬回并记日志；`adopt` 分支同样搬回；冲突仍然拒绝；
+> - 判据：`ls -ld /var/lib/nasty` 是目录，且 `/var/lib/atnas` 不存在。
+>
+> 下面的文字保留作为**历史记录**，其中"软链让引擎里 363 处 `/var/lib/nasty/...` 继续工作"
+> "systemd 259 接受 StateDirectory= 指向一个已存在的软链"**均为错误结论**，勿引用。
+> 规程见 [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) §1、§6。
 
 - 新增 `nixos/scripts/atnas-migrate-state.sh` + `systemd.services.atnas-migrate-state`
   （oneshot，`DefaultDependencies=false`，`before=` 引擎/metrics/apply-*/caddy/sshd，
@@ -182,8 +249,17 @@
   演练步骤见 `atnas/scripts/upgrade-drill.md` §4b/§5。
 
 **回滚注意（必须写进发布说明）**：旧 generation 的基线只认 `inet nasty`，回滚后升级留下的
-`inet atnas` 会变成孤儿表 —— 回滚流程里**必须**手工 `nft delete table inet atnas`（从控制台做，
-先 `nft list ruleset > /root/drill-ruleset-post-upgrade.nft`）。
+`inet atnas` 会变成孤儿表。
+
+> ## ⛔ 以上"必须手工 `nft delete table inet atnas`"是**废弃规程（DEP-2 / DEP-3）**—— 不可执行
+>
+> 这一段就是事故 2 的出处：在 SSH 里执行"手工删孤儿表"时，被删掉的正是当时生效的那张，
+> 连接立刻断。**跨世代时两张 `policy drop` 表可以同时存在，谁在生效没有定义。**
+>
+> **现行规程**：回滚 = **重启进旧世代**（`UPGRADE-ROLLBACK.md` §3）。重启会丢弃全部 nft 状态，
+> 旧世代基线只建 `inet nasty`，因此**不存在孤儿表**，也就不需要删任何表。
+> 表被替换的唯一正确方式，是某一代自己的基线事务在同一个 `nft -f` 里完成新旧表的销毁与建立
+> （见本节上半部分），**不是由人手工删**。
 
 ### B7 · Logo 与静态资源 ✅ 已解决（本轮补齐 favicon）
 
@@ -234,7 +310,7 @@ GitHub 菜单项）、`nasty-project.eu` → ATNAS README、`r/NAStyProject` →
 | 1 `services.nasty` → `services.atnas` | ✅ 新选项 + 20 个逐叶子 `mkRenamedOptionModule` | `nixos/modules/nasty.nix`、`nasty-maintenance.nix`、`nasty-recovery.nix`、`nasty-secure-boot.nix`、`appliance-base.nix`、`cloud.nix`、3 个 nixos test、`TESTING.md`、`installer-boot.sh`、`lanzaboote.yml` | `nix build .#checks.x86_64-linux.option-alias`（两份配置的 JSON 逐字节相同） |
 | 2 `nixosConfigurations.nasty` → `atnas` | ✅ `atnas*` 为正式名，10 个 `nasty*` 旧名保留；wrapper 模板同时给 `nasty`/`atnas` | `flake.nix`、`nixos/system-flake/flake.nix.template` | `nix eval` 两个名字的 `toplevel.drvPath` 相同 |
 | 3 systemd unit 名 | 🟡 8 个常驻 unit 改名 + `aliases`；瞬时/救援 unit 与引擎源码里的旧名留待下一轮 | `nasty.nix`、`nasty-maintenance.nix`、`flake.nix`、nixos tests、WebUI 日志/备份页 | 单测 + `nix eval` 的 unit 文本含 `Alias=nasty-engine.service`；systemd 259 实测 alias 语义 |
-| 4 `/var/lib/nasty` → `/var/lib/atnas` | ✅ 一次性迁移（决定表 + 拒绝冲突 + 失败阻断启动）+ 旧路径软链 + StateDirectory 改名 | `nixos/scripts/atnas-migrate-state.sh`、`nixos.nix`、`nixos/tests/state-migration.sh` | `nix build .#checks.x86_64-linux.state-migration`（21 项断言，含 both-present 拒绝） |
+| 4 `/var/lib/nasty` → `/var/lib/atnas` | ⛔ **已被推翻（DEP-1）**：现行实现是**不改名**——`/var/lib/nasty` 保持唯一真实目录，迁移单元只重建布局 + 自愈。本节其余图例失效 | `nixos/scripts/atnas-migrate-state.sh`、`nixos.nix`、`nixos/tests/state-migration.sh` | `nix build .#checks.x86_64-linux.state-migration`（22 项断言，含 both-present 拒绝与"规范路径不是软链"） |
 | 5 `nasty_session` → `atnas_session` | ✅ 双读 + 登出双清 + 新名优先 | `engine/nasty-engine/src/main.rs` | 5 条单测；Rust 门禁全绿 |
 | 6 `table inet nasty` → `inet atnas` | ✅ 四处写入方同批改 + 双 destroy | `nasty.nix`、`firewall.rs`、`dhcp_relay.rs`、`nasty-maintenance.nix`、`appliance-smoke.nix` | flake check `firewall-table-rename` + Rust 单测；运行时需演练 |
 | 7 WebUI 品牌 | ✅ favicon 换 ATNAS（原来就是上游牙齿图）、删旧资源、外链改指 ATNAS、修 dev-build 误判 | `favicon.svg`（删除 `nasty*.svg`）、`+layout.svelte`、`update/+page.svelte`、`public.ts`、`services`/`tls` 下载名 | `npm run check` + `npx vitest run` 全绿 |
@@ -292,6 +368,16 @@ GitHub 菜单项）、`nasty-project.eu` → ATNAS README、`r/NAStyProject` →
 
 ## 附录：真实升级演练日志（第 28 轮，设备 192.168.118.128）
 
+> ## ⛔ 这是**历史记录**，不是可执行规程（DEP-1 / DEP-2 / DEP-3）
+>
+> 下面记录的是第 28 轮**当时**的实测输出，包含两处已被 `dde5e9a` 否定的结论：
+> `/var/lib/nasty` 变成指向 `/var/lib/atnas` 的**软链**（DEP-1），以及"回滚时手工
+> `nft delete table inet atnas`"（DEP-2 + DEP-3）。第 29 轮就是在执行这两条时把设备弄下线的，
+> 正文见本附录之后的「附录 B」。**照抄下面任何一条命令都可能让设备离线。**
+>
+> 保留原因：它是事故 1 发生**之前**的现场，附录 B 的"更正前 / 更正后"必须能对上这份日志。
+> 现行规程：[`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md)。
+
 issue #12 要求"每项附一次真实升级演练日志"。下面是实际执行记录，不是计划。
 
 ### 升级前（基线）
@@ -316,8 +402,8 @@ nft list tables       含 table inet nasty
 current-system: /nix/store/k3jlxr0fl9rbx7cg7p3n12f5nzq8ichn-nixos-system-nasty-v0.1.2
 atnas-engine=active   nasty-engine=active（别名）  atnas-metrics=active  nasty-metrics=active
 systemctl show -p Id nasty-engine.service   →   Id=atnas-engine.service      ← 别名解析到规范名
-/var/lib/atnas        真实目录（数据在）
-/var/lib/nasty   →    /var/lib/atnas        ← "旧目录只读副本"，以符号链接实现
+/var/lib/atnas        真实目录（数据在）                       ⛔ DEP-1：第 29 轮已回退为"不改名"
+/var/lib/nasty   →    /var/lib/atnas        ← ⛔ DEP-1：这个软链正是事故 1 的根因
 audit.log             1537 行（原 1535 + 迁移期间 2 条）  ← 审计历史未丢
 auth.json             sha256 7c5a454350f4c9aa…              ← 与升级前完全一致
 settings.json         sha256 1cdc7f34c2e09f8a…              ← 与升级前完全一致
@@ -348,18 +434,32 @@ inet atnas 的 input 链仍然 policy drop                  → 防火墙未被�
 
 ### 负向演练 4a：状态目录冲突（**未在设备上执行**）
 
-在真机上执行需要先停引擎并把符号链接换成真实目录，失败会让设备处于半迁移状态。
-该路径已由 `nix build .#checks.x86_64-linux.state-migration` 覆盖：8 条决策表断言 +
-13 条文件系统断言，其中"两边都是真实目录"断言 **非零退出、CONFLICT 诊断、
-两侧 audit.log 都未被覆盖、不写迁移标记**。需要真机演练时按 `upgrade-drill.md` §4a 执行。
+> ⛔ **本段的操作方式已废弃（DEP-1 / DEP-4）**：原文要求"把符号链接换成真实目录"再演练，
+> 以及演练结束恢复软链 —— 那正是事故 1 的故障布局。现行 4a 只在一个**不存在**的
+> `/var/lib/atnas` 上造冲突，收尾只删自己造的目录，见 `upgrade-drill.md` §4a。
 
-### 回滚（未执行，路径已验证）
+在真机上执行需要先停引擎并在一侧造出数据，失败会让设备处于半迁移状态 —— 这是它至今**只在
+NixOS 测试里验证**、没上真机的原因。该路径已由 `nix build .#checks.x86_64-linux.state-migration`
+覆盖：**22 条断言**（决策表 + 文件系统 + 自愈 + 冲突拒绝），其中"两边都是真实目录"断言
+**非零退出、CONFLICT 诊断、两侧 audit.log 都未被覆盖、不写迁移标记**。
+需要真机演练时按 `upgrade-drill.md` §4a（已更正版）执行。
+
+### 回滚（未执行，路径已验证）—— ⛔ **本节整段废弃（DEP-2 / DEP-3 / DEP-5），不可执行**
+
+> 下面三行是第 28 轮的"路径已验证"结论，**三条全被事故推翻**：
+> - `nixos-rebuild switch --rollback` 不是回滚，是热切 → 两代 `policy drop` 链并存（DEP-3）；
+> - `nft delete table inet atnas` 在真实设备上会立刻切断 SSH（DEP-2，事故 2）；
+> - "状态目录是符号链接，旧世代照常使用"是**错的**：systemd 对软链上的 `StateDirectory=`
+>   返回 238，旧世代引擎根本起不来（DEP-1，事故 1）。
+>
+> 现行规程：**重启进旧世代**，不删任何表，不需要状态回滚 → [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) §3。
 
 ```
-nixos-rebuild switch --rollback        # 旧世代只认 inet nasty
-nft delete table inet atnas            # 必须手工执行，否则两个 policy=drop 的 input 链无定义顺序
+nixos-rebuild switch --rollback        # ⛔ DEP-3：热切不是回滚
+nft delete table inet atnas            # ⛔ DEP-2：真实设备上这会立刻断 SSH
 ```
-状态目录无需回滚：`/var/lib/nasty` 是符号链接，旧世代的 `StateDirectory=nasty` 会照常使用它。
+状态目录无需回滚：~~`/var/lib/nasty` 是符号链接，旧世代的 `StateDirectory=nasty` 会照常使用它~~
+⛔ 这句话的前提（软链布局）本身就是事故根因 —— 现行布局是 `/var/lib/nasty` 真实目录，两代都认它。
 
 ---
 
