@@ -52,8 +52,12 @@ gh workflow run ci.yml --ref ci-<sha7>
 | run id | workflow | 事件 | headSha | 结论 | 说明 |
 |---|---|---|---|---|---|
 | `48714267082` | ncdu package smoke | workflow_dispatch | `9b089d2` | ✅ success | 首次证明 Actions 可用（x86_64 + aarch64 两个 matrix job 都真实构建了 ncdu） |
-| `48714515970` | CI | pull_request | `501cb1a` | ❌ failure | 首个 PR 运行。6 个 job：`npmDepsHash freshness` ✅、`Installer template …` ✅、`Installer wrapper-lock shape …` ✅、`Engine (fmt, clippy, test)` ⏳、`WebUI (svelte-check, build)` ⏳、**`Live-system installer package` ❌** |
-| `48714515941` | Security | pull_request | `501cb1a` | ❌ failure | `npm audit` ✅、`cargo-geiger` skipped（PR 上不跑）、**`cargo-deny` ❌** |
+| `48714515970` | CI | pull_request | `501cb1a` | ❌ failure | 首个 PR 运行。`npmDepsHash`/`Installer template`/`Installer wrapper-lock` ✅、`Engine` ✅、`WebUI` ❌、`Live-system installer package` ❌ |
+| `48714515941` | Security | pull_request | `501cb1a` | ❌ failure | `npm audit` ✅、`cargo-geiger` skipped（PR 上不跑）、`cargo-deny` ❌ |
+| `48715404184` | CI | pull_request | `224d6a0` | ❌ failure | `cargo-deny` 转绿、`npmDepsHash`/`template`/`wrapper-lock` ✅；`WebUI` 仍 ❌（Node 22 无 `Intl.DurationFormat`）；installer 仍在 422 |
+| `48716319438` | CI | pull_request | `f4d43aa` | ❌ failure | **5/6 job 绿**：`Engine` ✅（5m28s）、`WebUI` ✅、`npmDepsHash` ✅、`Installer template` ✅、`Installer wrapper-lock` ✅；只剩 `Live-system installer package` ❌ —— 已不是 422，而是 `error: write of 65536 bytes: No space left on device`（dry-run 期间，约 8 分钟后） |
+| `48716319506` | Security | pull_request | `f4d43aa` | ✅ success | `cargo-deny` ✅（`lettre` 0.11.26 后零漏洞）、`npm audit` ✅ |
+| `48717688877` | CI | pull_request | `34cf595` | ❌ failure | 先回收约 26 GB 无用的预装 SDK（日志内 `free_before_kb=86G` → `free_after_kb=112G`）后，dry-run 仍在约 3.5 分钟后 `No space left on device`。据此把 dry-run 拆成 dispatch-only 的独立 job（见 §3） |
 
 ### 这一轮从红色里查出来的两个**真实**缺陷
 
@@ -91,10 +95,12 @@ error[vulnerability]: Line breaks in SMTP command arguments allow SMTP command i
 
 | 改动 | 文件 | 为什么 |
 |---|---|---|
-| 给 `ci.yml` 加 `workflow_dispatch` | `.github/workflows/ci.yml` | 本仓库拿不到 push 运行，没有手动入口就等于没有 CI |
+| 给 `ci.yml` 加 `workflow_dispatch`（含 `installer_dry_run` 开关） | `.github/workflows/ci.yml` | 本仓库拿不到 push 运行，没有手动入口就等于没有 CI |
 | installer dry-run 指到当前 checkout | `.github/workflows/ci.yml`、`nixos/installer.sh` | 原来解析 `v0.1.2` tag：要么验证"上一个发布"而不是本次提交，要么直接 422 失败。新增 `NASTY_INSTALL_NASTY_FLAKE_URL`（仅在测试时设置，真实安装绝不可设） |
+| **把 dry-run 拆成 dispatch-only 的 `installer-dry-run` job** | `.github/workflows/ci.yml` | 它在 hosted runner 上**耗尽磁盘**（两次实测，见 §2：`48716319438` 与 `487175…`/`48717688877`，其中后者已先回收 26 GB 仍失败）。留在 PR 门禁里只会让每一轮都红，且红的原因与代码无关。拆出后：`Live-system installer package`（shellcheck / 构建 / `--help` / 两种分区布局）继续**必过**；完整求值改为按需执行 `gh workflow run ci.yml -f installer_dry_run=true` |
 | `lettre` 0.11.24 → 0.11.26（连带 `email-encoding` 0.4.3 → 0.4.4） | `engine/Cargo.lock` | 消掉 5 个 RustSec 漏洞 |
 | `pin-project-lite` 0.2.17 → 0.2.19 | `engine/Cargo.lock` | 消掉 yanked 警告 |
+| WebUI 时长期望按运行时能力分支 | `webui/src/lib/format.i18n.test.ts`、`webui/src/lib/operations.test.ts` | 23 条断言要求中文时长词，但它们依赖 `Intl.DurationFormat`（V8 12.9 / Node 23+），而**仓库声明的工具链是 Node 22**（`atnas/ENVIRONMENT.md`）。两条分支都钉住：有 API 必须本地化，没有必须走文档化的 ASCII 回落 |
 
 **本地等价的验证**（在 WSL2 Ubuntu 24.04 上跑，命令与 CI 相同）：
 
@@ -114,5 +120,6 @@ npx vitest run                             → 135 files / 2172 tests passed
 |---|---|---|
 | `push` 触发不投递 | 仓库侧无法修复；只能用 PR / dispatch | GitHub 支持，或换触发器方案（如定时 `schedule` 轮询 `main`） |
 | 浏览器 E2E 不在 CI | `smoke-e2e` / `smoke-interactions` / `smoke-desktop` 需要真机 + 口令 | 自托管 runner 或在 `nixos/tests` 内跑（见 `RISK-REGISTER.md` R8） |
+| **installer 完整 dry-run 在 hosted runner 上跑不完** | 磁盘不够（两次实测）；已拆成 dispatch-only job | 更大的 scratch 盘 / 自托管 runner；在此之前不得声称"dry run 通过" |
 | 没有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 所有者建 ATNAS Cachix（`REBRAND.md` A3） |
 | 没有发布 tag / ISO | 安装器默认 ref `v0.1.2` 不存在 | 所有者发 tag（`issue #11`） |
