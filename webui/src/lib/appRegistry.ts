@@ -17,10 +17,10 @@
  * `canOpenDesktopPage()`, which is false for anything else — an unknown id, an
  * empty role, the `user` role, or a page this role's policy refuses.
  *
- * R1 scope: four small, overlay-free pages. `/files`, `/apps` and `/settings`
- * are 4,000+ line pages with their own overlays and deep-link reads
- * (`window.location.search`) — windowing them is R2 (DESKTOP.md §4.6), so they
- * are deliberately absent here rather than half-wired.
+ * R2 scope: the four R1 pages plus `/files` (multi-instance, C2) and `/apps` (the
+ * app centre, now a thin adapter around `AppsView`). `/settings` is still out: it
+ * is a 4,000+ line page with its own overlays and deep-link reads, and windowing
+ * it is a later phase rather than something to half-wire here.
  *
  * Authorization note: `permissions.ts` gained `canOpenPage()` (DESKTOP.md R0)
  * while this file was being written, so the gate calls it directly instead of
@@ -35,9 +35,12 @@
 import type { Component } from 'svelte';
 import DashboardPage from '../routes/+page.svelte';
 import AlertsPage from '../routes/alerts/+page.svelte';
+import AppsPage from '../routes/apps/+page.svelte';
+import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
+import type { AppInitial } from './components/desktop/context';
 import {
 	flattenNavigation,
 	navIconForPageId,
@@ -48,10 +51,25 @@ import {
 import { canOpenPage, pageIdForPath, type PageId } from './permissions';
 
 /**
- * Pages a window may host in R1. Every member is a real `PageId` (asserted in
+ * Pages a window may host. Every member is a real `PageId` (asserted in
  * `appRegistry.test.ts`, so this cannot drift into a component path).
  */
-export type DesktopPageId = Extract<PageId, 'dashboard' | 'filesystems' | 'alerts' | 'logs'>;
+export type DesktopPageId = Extract<
+	PageId,
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps'
+>;
+
+/**
+ * How many instances of an app may exist at once (DESKTOP.md R2 C2).
+ *
+ *   `'single'`  re-opening focuses the existing window (a second Dashboard would
+ *               be the same read-only overview twice).
+ *   `'multi'`   every open creates a NEW instance. `/files` is the case that
+ *               forces this: two directory windows side by side is the feature,
+ *               and it is only safe because each window carries its own `initial`
+ *               (`ctx.initial.path`) instead of reading `window.location.search`.
+ */
+export type InstancePolicy = 'single' | 'multi';
 
 export interface DesktopPageEntry {
 	/** The page's `PageId` — the ONLY key that may open a window. */
@@ -62,7 +80,12 @@ export interface DesktopPageEntry {
 	titleKey: string;
 	/** Icon from the navigation table (`navIconForPageId`), not a second list. */
 	icon: NavIcon;
+	/** C2: required from R2 on. `multi` = one window per open. */
+	instances: InstancePolicy;
 }
+
+/** C2's name for the registry entry. */
+export type DesktopApp = DesktopPageEntry;
 
 type DesktopPageDefinition = Omit<DesktopPageEntry, 'icon'>;
 
@@ -82,14 +105,44 @@ function withNavIcon(entry: DesktopPageDefinition): DesktopPageEntry {
 
 /** The whitelist. If it is not a key here, it cannot be opened. */
 const APPS: Record<DesktopPageId, DesktopPageEntry> = {
-	dashboard: withNavIcon({ pageId: 'dashboard', component: DashboardPage, titleKey: 'nav.dashboard' }),
+	dashboard: withNavIcon({
+		pageId: 'dashboard',
+		component: DashboardPage,
+		titleKey: 'nav.dashboard',
+		instances: 'single'
+	}),
 	filesystems: withNavIcon({
 		pageId: 'filesystems',
 		component: FilesystemsPage,
-		titleKey: 'nav.filesystems'
+		titleKey: 'nav.filesystems',
+		instances: 'single'
 	}),
-	alerts: withNavIcon({ pageId: 'alerts', component: AlertsPage, titleKey: 'nav.alerts' }),
-	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs' })
+	// C2: `/files` is the one multi-instance app — each window keeps its own
+	// directory in `initial.path`, so opening it again is a new window rather than
+	// a focus of the first one.
+	files: withNavIcon({
+		pageId: 'files',
+		component: FilesPage,
+		titleKey: 'nav.files',
+		instances: 'multi'
+	}),
+	alerts: withNavIcon({
+		pageId: 'alerts',
+		component: AlertsPage,
+		titleKey: 'nav.alerts',
+		instances: 'single'
+	}),
+	// The app centre joined the window set in R2: its route is now a thin adapter
+	// around `AppsView` (C4), so it runs unchanged as a route and as a window. It
+	// is `single` — two copies of the installed-app catalogue would just disagree
+	// about which drawer is open.
+	apps: withNavIcon({
+		pageId: 'apps',
+		component: AppsPage,
+		titleKey: 'nav.apps',
+		instances: 'single'
+	}),
+	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' })
 };
 
 /** Every registered page id, in registration order. */
@@ -117,16 +170,34 @@ export function desktopPageTitle(pageId: DesktopPageId): string {
 	return i18n.t(desktopPageEntry(pageId).titleKey);
 }
 
+/** C2's instance policy for an app. There is no default: every entry declares one. */
+export function appInstances(pageId: DesktopPageId): InstancePolicy {
+	return desktopPageEntry(pageId).instances;
+}
+
 /**
- * The title a window shows: an explicit override when the opener supplied one,
- * otherwise the page's catalog name.
+ * The title a window shows.
+ *
+ * An explicit override wins (a view may set it through `ctx.setTitle`), otherwise
+ * the page's catalog name. A multi-instance window is DISAMBIGUATED by its own
+ * parameters: `/files` windows are labelled with the directory they were opened
+ * for, because three buttons reading "Files" in a taskbar are not usable. This is
+ * display-only — the parameters themselves come from `initial`, never from the
+ * URL (C4).
  *
  * Structural parameter (not a `DesktopWindow`) so this module stays free of
  * `desktop.svelte.ts` — that file imports the registry, and the dependency runs
  * one way only.
  */
-export function windowTitle(win: { pageId: DesktopPageId; title?: string }): string {
-	return win.title ?? desktopPageTitle(win.pageId);
+export function windowTitle(win: {
+	pageId: DesktopPageId;
+	title?: string;
+	initial?: AppInitial;
+}): string {
+	if (win.title) return win.title;
+	const base = desktopPageTitle(win.pageId);
+	const path = win.initial?.path;
+	return path ? `${base} — ${path}` : base;
 }
 
 /**

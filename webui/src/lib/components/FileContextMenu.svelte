@@ -17,6 +17,7 @@
 		Download,
 		FolderInput,
 		FolderOpen,
+		Info,
 		PackageOpen,
 		Pencil,
 		ShieldCheck,
@@ -62,6 +63,7 @@
 	const ICONS: Record<FileMenuActionId, Component> = {
 		open: FolderOpen,
 		download: Download,
+		properties: Info,
 		rename: Pencil,
 		batchRename: Pencil,
 		copy: Copy,

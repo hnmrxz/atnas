@@ -7,13 +7,16 @@
  *   - with an unknown role the desktop shows no launcher at all (fail-closed, the
  *     opposite of the shell's fail-open route gate);
  *   - window chrome renders the right role/labels in each locale, hosts the real
- *     page component, and refuses to mount it if the session changed underneath;
+ *     page component, carries the descriptor's state/bounds, and refuses to mount
+ *     the page if the session changed underneath;
  *   - every desktop string comes from the catalog (switching locale switches it).
  *
- * What this CANNOT prove, and a browser is still needed for: that a pointer click
- * opens/raises/closes a window, that a minimized window's hosted page really
- * stops its timers, focus placement, and anything about dragging or resizing
- * (DESKTOP.md §5: those conclusions belong to `smoke-desktop.mjs`).
+ * What this CANNOT prove, and a browser is still needed for: that a pointer drag
+ * moves the window and does not scroll the page, that the title bar's
+ * `pointerdown` captures the pointer, that a title-bar double click maximizes,
+ * that the eight resize handles are hit-testable, that the rAF throttle works,
+ * and that persistence is written only on `pointerup` (DESKTOP.md §5: those
+ * conclusions belong to `smoke-desktop.mjs`, because there is no DOM here).
  *
  * The structural guard at the bottom is not behaviour proof either — it fails
  * loudly when the wiring or the design-system rules are deleted.
@@ -25,15 +28,18 @@ import { join } from 'node:path';
 import { render } from 'svelte/server';
 
 // The registry hosts the REAL route components, so SvelteKit's virtual modules
-// have to exist for the graph to import. `$app/state` is read by the page's
-// `onMount` deep-link handling, which never runs during a server render.
+// have to exist for the graph to import. `$app/state` is read by the `/files`
+// adapter and by this page's `onMount` deep-link handling, which never runs
+// during a server render.
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/desktop') } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://atnas.test/desktop'), params: {}, data: {} }
+}));
 
 import DesktopPage from '../../../routes/desktop/+page.svelte';
 import WindowFrame from './WindowFrame.svelte';
 import { desktopPageEntry } from '$lib/appRegistry';
-import { desktop, zIndexOf, type DesktopWindow } from '$lib/desktop.svelte';
+import { desktop, zIndexOf, type WindowDescriptor } from '$lib/desktop.svelte';
 import { catalogs } from '$lib/i18n/catalogs';
 import { i18n } from '$lib/i18n/i18n.svelte';
 import { NAVIGATION_CONTEXT, type NavigationContext } from '$lib/navigation';
@@ -59,22 +65,43 @@ function renderDesktop(context: NavigationContext | null): string {
 	return render(DesktopPage, options).body;
 }
 
-function renderFrame(win: DesktopWindow, canOpen = true): string {
+function renderFrame(win: WindowDescriptor, canOpen = true): string {
 	return render(WindowFrame, {
 		props: {
 			win,
 			active: true,
 			z: 0,
 			canOpen,
+			workspace: { left: 0, top: 0, width: 1024, height: 640 },
 			onfocus: () => {},
 			onminimize: () => {},
-			onclose: () => {}
+			onclose: () => {},
+			onmaximize: () => {},
+			onrestore: () => {},
+			onbounds: () => {},
+			onopen: () => null,
+			ontitle: () => {}
 		}
 	}).body;
 }
 
-function logsWindow(overrides: Partial<DesktopWindow> = {}): DesktopWindow {
-	return { id: 'dw:logs', pageId: 'logs', minimized: false, session: 0, ...overrides };
+function logsWindow(overrides: Partial<WindowDescriptor> = {}): WindowDescriptor {
+	return {
+		windowId: 'dw:logs:1',
+		appId: 'logs',
+		pageId: 'logs',
+		initial: {},
+		bounds: { x: 10, y: 10, w: 480, h: 360 },
+		state: 'open',
+		order: 0,
+		sessionGeneration: 0,
+		...overrides
+	};
+}
+
+/** The window ids the store currently holds, bottom → top. */
+function openIds(): string[] {
+	return desktop.windows.map((win) => win.windowId);
 }
 
 beforeEach(() => {
@@ -92,7 +119,7 @@ describe('the desktop in English, as an administrator', () => {
 		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
 		expect(body).toContain('data-desktop-root');
 		expect(body).toContain('<h1 class="sr-only">Desktop</h1>');
-		for (const pageId of ['dashboard', 'filesystems', 'alerts', 'logs']) {
+		for (const pageId of ['dashboard', 'filesystems', 'files', 'alerts', 'apps', 'logs']) {
 			expect(body, pageId).toContain(`data-desktop-app="${pageId}"`);
 		}
 		// The labels are the shell's own navigation labels.
@@ -102,7 +129,9 @@ describe('the desktop in English, as an administrator', () => {
 		expect(body).toContain('data-desktop-dock');
 		expect(body).toContain('data-desktop-taskbar');
 		expect(body).toContain('Open an application from the dock to start.');
-		// Nothing is open on a fresh desktop.
+		// Nothing is open on a fresh desktop, but the window layer exists (it is
+		// what the workspace is measured from).
+		expect(body).toContain('data-desktop-windows');
 		expect(body).not.toContain('data-window-id');
 	});
 
@@ -137,6 +166,7 @@ describe('the dock follows the role (DESKTOP.md §4.1 / §4.3)', () => {
 		const body = renderDesktop({ kvmAvailable: true, role: 'readonly' });
 		expect(body).toContain('data-desktop-app="dashboard"');
 		expect(body).toContain('data-desktop-app="filesystems"');
+		expect(body).toContain('data-desktop-app="files"');
 		expect(body).toContain('data-desktop-app="alerts"');
 		// /logs is admin-only: no launcher, no icon, no taskbar entry for it.
 		expect(body).not.toContain('data-desktop-app="logs"');
@@ -165,26 +195,35 @@ describe('the dock follows the role (DESKTOP.md §4.1 / §4.3)', () => {
 });
 
 describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
-	it('renders title, minimize and close with the page’s own content inside', () => {
-		desktop.openWindow({ pageId: 'logs' });
+	it('renders title, chrome and the page content inside, with its C1 state', () => {
+		const windowId = desktop.openWindow('logs') as string;
 		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
-		expect(body).toContain('data-window-id="dw:logs"');
+		expect(body).toContain(`data-window-id="${windowId}"`);
+		expect(body).toContain('data-window-app="logs"');
 		expect(body).toContain('data-window-page="logs"');
 		expect(body).toContain('data-window-state="open"');
 		expect(body).toContain('data-window-active="true"');
 		expect(body).toContain('data-window-z="0"');
+		// Geometry is data, published for the browser gate.
+		expect(body).toMatch(/data-window-bounds="-?\d+,-?\d+,\d+,\d+"/);
 		// Non-modal by construction: a labelled region, never a dialog.
 		expect(body).toContain('role="region"');
 		expect(body).toContain('aria-label="Logs"');
 		expect(body).not.toContain('aria-modal');
 		expect(body).not.toContain('role="dialog"');
-		// Title bar + its two named controls.
+		// Title bar + its named controls, including the R2 maximize control.
 		expect(body).toContain('data-window-titlebar');
 		expect(body).toContain('data-window-title');
+		expect(body).toContain('data-window-action="maximize"');
 		expect(body).toContain('data-window-action="minimize"');
 		expect(body).toContain('data-window-action="close"');
+		expect(body).toContain('aria-label="Maximize Logs"');
 		expect(body).toContain('aria-label="Minimize Logs"');
 		expect(body).toContain('aria-label="Close Logs"');
+		// Eight resize handles, four corners and four edges, all present.
+		for (const handle of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+			expect(body, handle).toContain(`data-window-resize="${handle}"`);
+		}
 		// The hosted /logs page, mounted directly: its own copy is in the body.
 		expect(body).toContain('data-window-body');
 		expect(body).toContain('View and stream systemd journal logs for ATNAS services.');
@@ -194,12 +233,33 @@ describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
 
 	it('renders the same window in Chinese, chrome and hosted page together', () => {
 		i18n.set('zh-CN');
-		desktop.openWindow({ pageId: 'logs' });
+		desktop.openWindow('logs');
 		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
 		expect(body).toContain('aria-label="日志"');
+		expect(body).toContain('aria-label="最大化日志"');
 		expect(body).toContain('aria-label="最小化日志"');
 		expect(body).toContain('aria-label="关闭日志"');
 		expect(body).toContain('查看并实时跟踪 ATNAS 各项服务的 systemd journald 日志。');
+	});
+
+	it('a maximized window renders workspace-sized geometry and a restore control', () => {
+		const windowId = desktop.openWindow('logs') as string;
+		desktop.maximizeWindow(windowId);
+		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
+		expect(body).toContain('data-window-state="maximized"');
+		expect(body).toContain('data-window-action="restore"');
+		expect(body).toContain('aria-label="Restore Logs to its previous size"');
+		// Maximized = the workspace (the default 1024x640 before the page measures).
+		expect(body).toContain('data-window-bounds="0,0,1024,640"');
+		// Resize handles are gone: a maximized window has nothing to resize into.
+		expect(body).not.toContain('data-window-resize');
+	});
+
+	it('a multi-instance window is labelled with its directory', () => {
+		desktop.openWindow('files', { path: 'first/appdata' });
+		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
+		expect(body).toContain('data-window-app="files"');
+		expect(body).toContain('aria-label="Files — first/appdata"');
 	});
 
 	it('refuses to mount the page when the session cannot open it (defense in depth)', () => {
@@ -222,38 +282,42 @@ describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
 
 describe('window order is the store order', () => {
 	it('the last opened window is the active one and the last frame in the DOM', () => {
-		desktop.openWindow({ pageId: 'dashboard' });
-		desktop.openWindow({ pageId: 'alerts' });
-		desktop.openWindow({ pageId: 'logs' });
+		desktop.openWindow('dashboard');
+		desktop.openWindow('alerts');
+		desktop.openWindow('logs');
+		const ids = openIds();
+		expect(ids).toHaveLength(3);
 		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
 		const order = [...body.matchAll(/data-window-id="([^"]+)"/g)].map((match) => match[1]);
-		expect(order).toEqual(['dw:dashboard', 'dw:alerts', 'dw:logs']);
+		expect(order).toEqual(ids);
 		// Exactly one window is the active one, and it is the last.
 		expect([...body.matchAll(/data-window-active="true"/g)]).toHaveLength(1);
 		const activeAt = body.indexOf('data-window-active="true"');
-		expect(activeAt).toBeGreaterThan(body.indexOf('data-window-id="dw:alerts"'));
+		expect(activeAt).toBeGreaterThan(body.indexOf(ids[1]));
 		// Raising re-orders the DOM, which is what puts it on screen.
-		desktop.focusWindow('dw:dashboard');
+		desktop.focusWindow(ids[0]);
 		const raised = renderDesktop({ kvmAvailable: true, role: 'admin' });
 		expect([...raised.matchAll(/data-window-id="([^"]+)"/g)].map((match) => match[1])).toEqual([
-			'dw:alerts',
-			'dw:logs',
-			'dw:dashboard'
+			ids[1],
+			ids[2],
+			ids[0]
 		]);
-		expect(zIndexOf(desktop.windows, 'dw:dashboard')).toBe(2);
+		expect(zIndexOf(desktop.windows, ids[0])).toBe(2);
 	});
 
 	it('a minimized window is unmounted, not hidden (DESKTOP.md §4.7)', () => {
-		desktop.openWindow({ pageId: 'logs' });
-		expect(renderDesktop({ kvmAvailable: true, role: 'admin' })).toContain('data-window-id="dw:logs"');
-		desktop.minimizeWindow('dw:logs');
+		const windowId = desktop.openWindow('logs') as string;
+		expect(renderDesktop({ kvmAvailable: true, role: 'admin' })).toContain(
+			`data-window-id="${windowId}"`
+		);
+		desktop.minimizeWindow(windowId);
 		const body = renderDesktop({ kvmAvailable: true, role: 'admin' });
 		// Gone from the screen (so its page unmounts and its timers stop) ...
 		expect(body).not.toContain('data-window-id');
 		expect(body).not.toContain('data-window-body');
 		expect(body).not.toContain('View and stream systemd journal logs');
 		// ... but still listed, as suspended, so it can be restored.
-		expect(body).toContain('data-taskbar-window="dw:logs"');
+		expect(body).toContain(`data-taskbar-window="${windowId}"`);
 		expect(body).toContain('data-window-state="minimized"');
 	});
 });
@@ -278,7 +342,7 @@ describe('every string goes through the catalog', () => {
 			expect(catalogs['zh-CN'][key], `zh-CN is missing ${key}`).toBeTruthy();
 		}
 		// The window titles reuse the navigation's own keys (no second copy).
-		for (const pageId of ['dashboard', 'filesystems', 'alerts', 'logs'] as const) {
+		for (const pageId of ['dashboard', 'filesystems', 'files', 'alerts', 'apps', 'logs'] as const) {
 			expect(desktopPageEntry(pageId).titleKey).toBe(`nav.${pageId}`);
 		}
 	});
@@ -345,24 +409,55 @@ describe('desktop source guards (structural, not behaviour)', () => {
 		expect(page).toContain('isDesktopPageId(requested)');
 		// The windows layer renders the host, it does not construct a component.
 		expect(page).toContain('<WindowFrame');
+		// The workspace is measured, then re-clamped by the store (C5).
+		expect(page).toContain('workspaceFromRect');
+		expect(page).toContain('setWorkspace');
 	});
 
 	it('suspends a minimized window by unmounting it', () => {
 		// The whole of §4.7 in one line: not `hidden`, not `display:none`.
-		expect(page).toContain('{#if !win.minimized}');
+		expect(page).toContain("{#if win.state !== 'minimized'}");
 		expect(page).not.toContain('display: none');
 	});
 
-	it('owns no document-level Escape listener (the shell arbitration is R0’s)', () => {
+	it('owns no document-level listener except Ctrl/Cmd+W', () => {
+		// R0 owns document keyboard arbitration; a component that adds its own
+		// listener is how "Escape closes the wrong thing" happens.
 		for (const [name, source] of sources) {
 			expect(source, name).not.toContain('addEventListener');
-			expect(source, name).not.toContain('onkeydown');
+		}
+		// The page owns exactly one window-level handler: the C7 key map.
+		expect(page).toContain('<svelte:window onkeydown={handleKeydown} />');
+		expect(page).toContain("event.key.toLowerCase() !== 'w'");
+		// Escape is NOT handled here: windows are not on the dismiss stack (C7).
+		expect(page).not.toContain("'Escape'");
+		for (const name of COMPONENTS) {
+			expect(sources.get(name), name).not.toContain('onkeydown');
 		}
 	});
 
-	it('provides the suspend contract to a hosted page', () => {
-		expect(frame).toContain('DESKTOP_WINDOW_CONTEXT');
+	it('provides the AppHostContext to a hosted page (C4)', () => {
+		expect(frame).toContain('APP_HOST_CONTEXT');
 		expect(frame).toContain('setContext');
+		// Every member of C4's interface is provided.
+		for (const member of ['windowId', 'initial', 'active', 'minimized', 'openWindow', 'closeWindow', 'setTitle', 'refresh']) {
+			expect(frame, member).toContain(member);
+		}
+	});
+
+	it('wires the pointer discipline the browser gate will exercise', () => {
+		// Capture, one rAF per burst, persist only at the end (C5).
+		expect(frame).toContain('setPointerCapture');
+		expect(frame).toContain('requestAnimationFrame');
+		expect(frame).toContain('cancelAnimationFrame');
+		expect(frame).toContain('onpointerup={endGesture}');
+		// A drag must not select the title or scroll the page (R1's guards).
+		expect(frame).toContain('touch-none select-none');
+		expect(frame).toContain('event.preventDefault()');
+		expect(frame).toContain('ondragstart={preventDragStart}');
+		// Only the final update writes persistence.
+		expect(frame).toContain('onbounds(nextBounds(current), true)');
+		expect(page).toContain('{ persist: false }');
 	});
 
 	it('routes every user-visible string through the catalog', () => {

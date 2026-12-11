@@ -1,12 +1,18 @@
 <script lang="ts">
 	/**
-	 * The official-template gallery for /apps: a store, not a wall of cards.
+	 * The official-template gallery: the application centre's CATALOGUE.
 	 *
-	 * Kept as a presentational component (props in, `onPick` out) for two
-	 * reasons: the apps page cannot be server-rendered past its first "loading"
-	 * paint, so the gallery's states — populated, filtered, no match, empty, one
-	 * broken template — would otherwise be untestable; and the page already owns
-	 * enough form state that inlining the gallery would bury it.
+	 * Presentational (props in, `onPick` out) for two reasons: the catalogue's
+	 * states — populated, filtered, no match, empty, one broken template — would
+	 * otherwise be untestable, and the view already owns enough form state that
+	 * inlining the gallery would bury it.
+	 *
+	 * R2 note (DESKTOP.md C4): this component is now rendered in TWO places from
+	 * ONE implementation — as the catalogue of `/apps` (and of its desktop
+	 * window), and as the template picker inside the install wizard's first step.
+	 * That is deliberate reuse rather than two galleries: the category chips, the
+	 * bilingual search, the installed markers and the update-from-template
+	 * lifecycle are the same code whichever surface shows them.
 	 *
 	 * Filtering, not hiding: `category` and the search query narrow the cards but
 	 * never drop an invalid template from the library. A broken template stays
@@ -98,6 +104,15 @@
 		updateErrors?: Record<string, string>;
 		/** Seeds the search field (deep link, SSR test). Initial value only. */
 		initialQuery?: string;
+		/**
+		 * Catalog key for the card's primary action.
+		 *
+		 * The catalogue's action is "Create" (it starts an install), but the same
+		 * gallery is the install wizard's source picker, where the click only
+		 * SELECTS the template and the wizard's footer starts the install. Same
+		 * component, honest label — the only consumer-specific string.
+		 */
+		pickLabelKey?: string;
 	}
 
 	let {
@@ -113,6 +128,7 @@
 		updating = null,
 		updateErrors = {},
 		initialQuery = '',
+		pickLabelKey = 'apps.templates.create',
 	}: Props = $props();
 
 	/** Long enough to swallow typing, short enough to feel immediate. */
@@ -479,7 +495,7 @@
 														: undefined
 													: i18n.t('apps.templates.brokenTitle')}
 												onclick={() => onPick(template)}
-											>{i18n.t('apps.templates.create')}</Button>
+											>{i18n.t(pickLabelKey)}</Button>
 										</div>
 									</CardContent>
 								</Card>

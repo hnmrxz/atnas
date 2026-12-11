@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { Drawer } from '$lib/components/ui/drawer';
 	import { ChevronLeft, ChevronRight, Pause, Play, Star, X } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
@@ -20,15 +21,29 @@
 
 	// Full-screen viewer for one item of the wall — a photo, or a video.
 	//
-	// Keyboard reachable by construction, not by hope:
-	//   - it is mounted only while open, and it puts focus on the dialog element
-	//     (`tabindex="-1"`) so Escape/arrows reach the window handler even if the
-	//     user clicked the image rather than a control;
-	//   - the key map itself is `lightboxKeyAction()` in `$lib/photo-media.ts` —
-	//     Escape, ArrowLeft, ArrowRight, Home, End, and Space/K for a video — so
-	//     the policy is unit-tested and this component only routes the answer;
-	//   - previous/next/play are real design-system buttons with accessible names,
-	//     so they are also usable by pointer and by screen reader.
+	// Migrated (R2-06) onto the unified `ui/drawer` primitive in its `full`
+	// variant. The old surface was a hand-rolled `fixed inset-0` overlay with a
+	// backdrop `keydown` handler AND a `svelte:window` listener — two Escape
+	// listeners for one surface, which is the defect the dismiss stack exists to
+	// remove. What the primitive now owns:
+	//
+	//   - Escape: it goes to the top of the dismiss stack, not to this component.
+	//     The viewer registers while open and unregisters on close and on unmount.
+	//   - the focus trap, the body scroll lock, `role="dialog"` +
+	//     `aria-modal="true"` (a viewer really does block the page) and the focus
+	//     return on close, so Escape does not dump the operator at the top of the
+	//     wall.
+	//
+	// What stays here is what a *viewer* decides: which item is on screen, which
+	// key means "next", and the capture metadata under the picture. The
+	// mount/unmount contract is unchanged (`{#if lightboxIndex >= 0}` on the photos
+	// page), so the drawer starts open and closing calls `onClose`.
+	//
+	// Keyboard reachable by construction, not by hope: the key map itself is
+	// `lightboxKeyAction()` in `$lib/photo-media.ts` — Escape, ArrowLeft,
+	// ArrowRight, Home, End, and Space/K for a video — so the policy is unit-tested
+	// and this component only routes the answer. Escape is filtered out below: it
+	// belongs to the surface, not to the key map.
 	//
 	// The index arithmetic (wrap, clamp) lives in `$lib/photos` and is unit-
 	// tested; this component only routes events to it.
@@ -115,17 +130,16 @@
 		...videoRows
 	]);
 
-	let dialog = $state<HTMLElement | null>(null);
-	let restoreFocus: HTMLElement | null = null;
+	// `open` starts true: the photos page mounts this component only while an item
+	// is selected (`{#if lightboxIndex >= 0}`), so mounting IS opening. The drawer
+	// closes itself (X button, backdrop press) and tells the page through
+	// `onClose`; the page unmounts it, exactly as before.
+	let open = $state(true);
 
-	$effect(() => {
-		if (!dialog) return;
-		restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		dialog.focus();
-		// Focus goes back where the user left it, so closing with Escape does not
-		// dump them at the top of the page.
-		return () => restoreFocus?.focus();
-	});
+	function closeLightbox() {
+		open = false;
+		onClose();
+	}
 
 	// Stepping to another item must not carry the previous video's playback state
 	// or its duration: the element is reused with a new `src`.
@@ -176,11 +190,15 @@
 				typeof HTMLButtonElement !== 'undefined' && event.target instanceof HTMLButtonElement
 		});
 		if (action === 'none') return;
+		if (action === 'close') {
+			// Escape belongs to the surface (the drawer's dismiss-stack gate), not to
+			// this router. Handling it here as well is what produced two Escape
+			// listeners for one lightbox before the migration; the key map keeps the
+			// `close` answer so it stays unit-testable and reusable.
+			return;
+		}
 		event.preventDefault();
 		switch (action) {
-			case 'close':
-				onClose();
-				break;
 			case 'previous':
 				step(-1);
 				break;
@@ -200,167 +218,177 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<!-- The viewer is the unified modal surface: `ui/drawer` in its `full` variant.
+     Escape, the focus trap, the scroll lock and the accessible name are the
+     primitive's; this component renders the item and routes the arrow keys.
 
-<!-- The backdrop is the close target; the dialog inside it carries the
-     announced name. Clicking the image or a control never closes (the handler
-     only fires when the click landed on the backdrop itself). -->
-<div
-	class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-6"
-	role="button"
-	tabindex="-1"
-	onclick={(event) => {
-		if (event.target === event.currentTarget) onClose();
+     `showHeader={false}` because the toolbar below IS the header; the drawer still
+     renders a screen-reader-only title, so the dialog is never announced as a
+     nameless "dialog". -->
+<Drawer
+	bind:open
+	side="full"
+	id="photo-lightbox"
+	title={i18n.t('photos.lightbox.label')}
+	showHeader={false}
+	overlayClass="bg-black/80"
+	class="border-0 bg-black/95 text-white"
+	bodyClass="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+	onOpenChange={(next) => {
+		if (!next) onClose();
 	}}
-	onkeydown={(event) => {
-		if (event.key === 'Escape') onClose();
-	}}>
+>
 	<div
-		class="flex h-full max-h-full w-full max-w-6xl flex-col"
-		role="dialog"
-		aria-modal="true"
-		aria-label={i18n.t('photos.lightbox.label')}
-		tabindex="-1"
-		bind:this={dialog}>
-		<div class="flex shrink-0 items-center justify-between gap-2 pb-2">
-			<p class="min-w-0 truncate text-xs text-white/80">{current?.name ?? ''}</p>
-			<div class="flex shrink-0 items-center gap-1">
-				<span class="px-1 text-xs tabular-nums text-white/80">
-					{clampLightboxIndex(index, count) + 1} / {count}
-				</span>
-				{#if current && currentPath && onToggleFavorite}
-					<!-- Starring used to be reachable only from the wall; the viewer is
-					     where a photo is actually being looked at, so it belongs here too.
-					     A real button: labelled, keyboard reachable, and `aria-pressed`
-					     carries the on/off state. -->
+		role="presentation"
+		class="flex min-h-0 flex-1 flex-col p-2 sm:p-6"
+		onkeydown={handleKeydown}
+		onclick={(event) => {
+			// The empty area around the item closes, exactly as the old backdrop did.
+			// A click that lands on a control or on the picture itself does nothing.
+			if (event.target === event.currentTarget) closeLightbox();
+		}}
+	>
+		<div class="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
+			<div class="flex shrink-0 items-center justify-between gap-2 pb-2">
+				<p class="min-w-0 truncate text-xs text-white/80">{current?.name ?? ''}</p>
+				<div class="flex shrink-0 items-center gap-1">
+					<span class="px-1 text-xs tabular-nums text-white/80">
+						{clampLightboxIndex(index, count) + 1} / {count}
+					</span>
+					{#if current && currentPath && onToggleFavorite}
+						<!-- Starring used to be reachable only from the wall; the viewer is
+						     where a photo is actually being looked at, so it belongs here too.
+						     A real button: labelled, keyboard reachable, and `aria-pressed`
+						     carries the on/off state. -->
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="text-white hover:text-white/80"
+							aria-pressed={currentFavorite}
+							aria-label={i18n.t(
+								currentFavorite ? 'photos.favorite.remove' : 'photos.favorite.add',
+								{ name: current.name }
+							)}
+							onclick={() => onToggleFavorite?.(currentPath)}>
+							<Star class="size-4" fill={currentFavorite ? 'currentColor' : 'none'} />
+						</Button>
+					{/if}
+					{#if isVideo}
+						<!-- A labelled control for the same action Space/K performs, so
+						     play/pause does not depend on the browser's shadow-DOM controls. -->
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="text-white hover:text-white/80"
+							aria-label={i18n.t(playing ? 'photos.video.pause' : 'photos.video.play')}
+							onclick={() => void togglePlayback()}>
+							{#if playing}
+								<Pause class="size-4" />
+							{:else}
+								<Play class="size-4" />
+							{/if}
+						</Button>
+					{/if}
 					<Button
 						variant="ghost"
 						size="icon-sm"
 						class="text-white hover:text-white/80"
-						aria-pressed={currentFavorite}
-						aria-label={i18n.t(
-							currentFavorite ? 'photos.favorite.remove' : 'photos.favorite.add',
-							{ name: current.name }
-						)}
-						onclick={() => onToggleFavorite?.(currentPath)}>
-						<Star class="size-4" fill={currentFavorite ? 'currentColor' : 'none'} />
+						aria-label={i18n.t('photos.lightbox.previous')}
+						disabled={single}
+						onclick={() => step(-1)}>
+						<ChevronLeft class="size-4" />
 					</Button>
-				{/if}
-				{#if isVideo}
-					<!-- A labelled control for the same action Space/K performs, so
-					     play/pause does not depend on the browser's shadow-DOM controls. -->
 					<Button
 						variant="ghost"
 						size="icon-sm"
 						class="text-white hover:text-white/80"
-						aria-label={i18n.t(playing ? 'photos.video.pause' : 'photos.video.play')}
-						onclick={() => void togglePlayback()}>
-						{#if playing}
-							<Pause class="size-4" />
-						{:else}
-							<Play class="size-4" />
-						{/if}
+						aria-label={i18n.t('photos.lightbox.next')}
+						disabled={single}
+						onclick={() => step(1)}>
+						<ChevronRight class="size-4" />
 					</Button>
-				{/if}
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="text-white hover:text-white/80"
-					aria-label={i18n.t('photos.lightbox.previous')}
-					disabled={single}
-					onclick={() => step(-1)}>
-					<ChevronLeft class="size-4" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="text-white hover:text-white/80"
-					aria-label={i18n.t('photos.lightbox.next')}
-					disabled={single}
-					onclick={() => step(1)}>
-					<ChevronRight class="size-4" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="text-white hover:text-white/80"
-					aria-label={i18n.t('common.close')}
-					onclick={onClose}>
-					<X class="size-4" />
-				</Button>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="text-white hover:text-white/80"
+						aria-label={i18n.t('common.close')}
+						onclick={closeLightbox}>
+						<X class="size-4" />
+					</Button>
+				</div>
 			</div>
-		</div>
-		<div class="flex min-h-0 flex-1 items-center justify-center">
-			{#if current && isVideo}
-				<!-- No autoplay, and no `poster`: the engine cannot decode a frame, and
-				     this is the one place where reading the container header is worth
-				     it (`preload="metadata"` feeds the duration rows below). The
-				     element is labelled, and its native controls are keyboard
-				     operable; the caption-track rule is suppressed because the
-				     engine never has a subtitle track to point at. -->
-				<!-- svelte-ignore a11y_media_has_caption -->
-				<video
-					bind:this={player}
-					src={photoContentUrl(current)}
-					controls
-					playsinline
-					preload="metadata"
-					aria-label={i18n.t('photos.video.playerAria', { name: current.name })}
-					class="max-h-full max-w-full object-contain"
-					onloadedmetadata={readVideoMetadata}
-					onplay={() => (playing = true)}
-					onpause={() => (playing = false)}
-					onended={() => (playing = false)}
-					onerror={() => (playbackError = true)}></video>
-			{:else if current}
-				{#if imageFailed}
-					<!-- HEIC/HEIF: the date and size are readable, the pixels are not (no
-					     licence-compatible HEVC decoder). Offer the file instead of a
-					     broken image. -->
-					<div class="text-center" role="status">
-						<p class="text-sm text-white/80">{i18n.t('photos.imageUnsupported')}</p>
-						<a
-							class="mt-2 inline-block text-sm text-white underline"
-							href={photoContentUrl(current)}
-							download={current.name}>
-							{i18n.t('files.preview.download')}
-						</a>
-					</div>
-				{:else}
-					<img
+			<div class="flex min-h-0 flex-1 items-center justify-center">
+				{#if current && isVideo}
+					<!-- No autoplay, and no `poster`: the engine cannot decode a frame, and
+					     this is the one place where reading the container header is worth
+					     it (`preload="metadata"` feeds the duration rows below). The
+					     element is labelled, and its native controls are keyboard
+					     operable; the caption-track rule is suppressed because the
+					     engine never has a subtitle track to point at. -->
+					<!-- svelte-ignore a11y_media_has_caption -->
+					<video
+						bind:this={player}
 						src={photoContentUrl(current)}
-						alt={i18n.t('photos.imageAlt', { name: current.name })}
+						controls
+						playsinline
+						preload="metadata"
+						aria-label={i18n.t('photos.video.playerAria', { name: current.name })}
 						class="max-h-full max-w-full object-contain"
-						onerror={() => (imageFailed = true)} />
+						onloadedmetadata={readVideoMetadata}
+						onplay={() => (playing = true)}
+						onpause={() => (playing = false)}
+						onended={() => (playing = false)}
+						onerror={() => (playbackError = true)}></video>
+				{:else if current}
+					{#if imageFailed}
+						<!-- HEIC/HEIF: the date and size are readable, the pixels are not (no
+						     licence-compatible HEVC decoder). Offer the file instead of a
+						     broken image. -->
+						<div class="text-center" role="status">
+							<p class="text-sm text-white/80">{i18n.t('photos.imageUnsupported')}</p>
+							<a
+								class="mt-2 inline-block text-sm text-white underline"
+								href={photoContentUrl(current)}
+								download={current.name}>
+								{i18n.t('files.preview.download')}
+							</a>
+						</div>
+					{:else}
+						<img
+							src={photoContentUrl(current)}
+							alt={i18n.t('photos.imageAlt', { name: current.name })}
+							class="max-h-full max-w-full object-contain"
+							onerror={() => (imageFailed = true)} />
+					{/if}
 				{/if}
+			</div>
+			{#if playbackError}
+				<p class="shrink-0 pt-1 text-center text-xs text-white/80" role="alert">
+					{i18n.t('photos.video.playbackFailed')}
+				</p>
+			{/if}
+			{#if metadata.length > 0}
+				<!-- The date AND where it came from, side by side: EXIF dates are shown
+				     exactly as the camera recorded them, file times as the local
+				     modification time. For a video the duration and pixel size the
+				     browser reported join them, and never appear for an item that has
+				     not been opened/decoded yet. -->
+				<dl
+					class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-1 pt-2 text-xs sm:grid-cols-3 lg:grid-cols-5">
+					{#each metadata as line (line.key)}
+						<div class="min-w-0">
+							<dt class="text-white/50">{line.label}</dt>
+							<dd class="truncate text-white/80">{line.value}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/if}
+			<p class="shrink-0 pt-2 text-center text-xs text-white/60">
+				{i18n.t('photos.lightbox.hint')}
+			</p>
+			{#if isVideo}
+				<p class="shrink-0 text-center text-xs text-white/60">{i18n.t('photos.video.hint')}</p>
 			{/if}
 		</div>
-		{#if playbackError}
-			<p class="shrink-0 pt-1 text-center text-xs text-white/80" role="alert">
-				{i18n.t('photos.video.playbackFailed')}
-			</p>
-		{/if}
-		{#if metadata.length > 0}
-			<!-- The date AND where it came from, side by side: EXIF dates are shown
-			     exactly as the camera recorded them, file times as the local
-			     modification time. For a video the duration and pixel size the
-			     browser reported join them, and never appear for an item that has
-			     not been opened/decoded yet. -->
-			<dl
-				class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-1 pt-2 text-xs sm:grid-cols-3 lg:grid-cols-5">
-				{#each metadata as line (line.key)}
-					<div class="min-w-0">
-						<dt class="text-white/50">{line.label}</dt>
-						<dd class="truncate text-white/80">{line.value}</dd>
-					</div>
-				{/each}
-			</dl>
-		{/if}
-		<p class="shrink-0 pt-2 text-center text-xs text-white/60">
-			{i18n.t('photos.lightbox.hint')}
-		</p>
-		{#if isVideo}
-			<p class="shrink-0 text-center text-xs text-white/60">{i18n.t('photos.video.hint')}</p>
-		{/if}
 	</div>
-</div>
+</Drawer>

@@ -1,47 +1,68 @@
 <script lang="ts">
-	import { Minus, X } from '@lucide/svelte';
+	import { Maximize2, Minimize2, Minus, X } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
+	import { type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
 	import {
-		DESKTOP_WINDOW_CONTEXT,
-		desktopWindowId,
-		type DesktopWindow,
-		type DesktopWindowContext
-	} from '$lib/desktop.svelte';
+		clampBounds,
+		maximize,
+		resizeWithin,
+		type ResizeHandle,
+		type Workspace
+	} from '$lib/desktop-geometry';
+	import { APP_HOST_CONTEXT, type AppHostContext, type AppInitial } from './context';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
 	import { setContext } from 'svelte';
 
 	/**
-	 * One window: a title bar (title, minimize, close) around the HOSTED page.
+	 * One window: a title bar (title, maximize, minimize, close), eight resize
+	 * handles and the HOSTED page.
 	 *
-	 * R1 windows are maximized route hosts — no move, no resize, no geometry
-	 * state. DESKTOP.md §5 is explicit that any dragging/resizing conclusion has
-	 * to come from the browser gate (which needs the CDP `mouseDrag` helper from
-	 * R0), so R1 ships no geometry claim at all. Windows are stacked bottom→top
-	 * and the top one covers the others; the taskbar and the dock switch between
-	 * them.
+	 * R2 makes the frame a real window: the title bar moves it, the eight handles
+	 * resize it, a double click on the title bar maximizes/restores it. The
+	 * pointer discipline is the part that cannot be unit-tested, so it is kept as
+	 * small and as explicit as possible:
+	 *
+	 *   - `pointerdown` captures the pointer on the element that owns the gesture,
+	 *     so a fast drag that leaves the window still delivers `pointermove`;
+	 *   - `pointermove` only records the latest delta and, if no frame is already
+	 *     queued, schedules ONE `requestAnimationFrame`. Fifty pointer events per
+	 *     second therefore produce at most sixty model updates, not fifty per
+	 *     frame;
+	 *   - the delta is CUMULATIVE since `pointerdown` and the geometry is always
+	 *     recomputed from the rectangle captured then (`resizeWithin` documents
+	 *     why: accumulating per-frame deltas drifts as soon as a frame is dropped);
+	 *   - `pointerup` applies the final rectangle and only then writes
+	 *     persistence (`persist: true`). `pointercancel` does the same, so a
+	 *     cancelled drag does not lose the last position.
 	 *
 	 * `role="region"`, NOT `role="dialog"`: a dialog role promises modality, and
 	 * §4.4 warns that a false `aria-modal` makes the other visible windows inert
-	 * to assistive technology. Making siblings inert would mean owning the
-	 * dismiss stack and focus trap (R0/R2 work), so the honest choice for a
-	 * non-modal surface is a labelled region — it is discoverable as a landmark
-	 * and announces its page name.
+	 * to assistive technology. Making siblings inert would mean owning the dismiss
+	 * stack and focus trap, which C7 explicitly does not want for windows — Escape
+	 * must not close a window. The honest choice for a non-modal surface is a
+	 * labelled region.
 	 *
-	 * The hosted component is rendered directly (never an iframe) and receives no
-	 * props in R1: `initial` is carried by the store for R2, because the pages
-	 * here take their parameters from the global URL and passing an unknown prop
-	 * to a component that does not declare it is not a supported way to pass data.
+	 * The frame is the ONLY place `AppHostContext` is provided (C4). A hosted view
+	 * that gets the context is in window mode and must never read
+	 * `window.location.search`; a view mounted by a route sees no context and falls
+	 * back to `routeHost()`.
 	 */
 	let {
 		win,
 		active,
 		z,
 		canOpen,
+		workspace,
 		onfocus,
 		onminimize,
-		onclose
+		onclose,
+		onmaximize,
+		onrestore,
+		onbounds,
+		onopen,
+		ontitle
 	}: {
 		win: DesktopWindow;
 		/** True for the window on screen (the top of the stack). */
@@ -50,43 +71,202 @@
 		z: number;
 		/** Live authorization, re-checked at mount time (DESKTOP.md §4.1). */
 		canOpen: boolean;
+		/** The measured surface, so the frame can clamp a drag locally. */
+		workspace: Workspace;
 		onfocus: () => void;
 		onminimize: () => void;
 		onclose: () => void;
+		onmaximize: () => void;
+		onrestore: () => void;
+		/** Move + resize in one call; `persist` is true only when the gesture ends. */
+		onbounds: (bounds: WindowBounds, persist: boolean) => void;
+		/** The host's "open another app" action (role-gated by the page). */
+		onopen: (appId: string, initial?: AppInitial) => string | null;
+		ontitle: (title: string) => void;
 	} = $props();
 
 	const entry = $derived(desktopPageEntry(win.pageId));
 	const title = $derived(windowTitle(win));
 	const Icon = $derived(entry.icon);
 
-	// The suspend contract a hosted page may read (DESKTOP.md §4.7). Getters keep
-	// it live: a page that starts asking `active` before R2 lands still sees the
-	// truth instead of a value captured at mount.
-	setContext<DesktopWindowContext>(DESKTOP_WINDOW_CONTEXT, {
+	/** What the frame paints: maximized is the workspace, not a stored rectangle. */
+	const rect = $derived(win.state === 'maximized' ? maximize(win.bounds, workspace) : win.bounds);
+	const maximized = $derived(win.state === 'maximized');
+
+	/**
+	 * The host context (C4). Getters keep it live: a view reads `active` when it
+	 * decides whether to poll, and a value captured at mount would go stale the
+	 * first time another window is raised.
+	 *
+	 * `refresh()` is a documented NO-OP this round. The contract it publishes is
+	 * "re-fetch this window's data after a mutation without reloading the desktop";
+	 * wiring it needs a per-window refresh token added to `AppHostContext`, which
+	 * is the coordinator's frozen file, so the view owns re-fetching for now.
+	 * Nothing in the tree calls it, and it is deliberately not a remount — a
+	 * remount would throw away the view's state, which is the opposite of a
+	 * refresh.
+	 */
+	setContext<AppHostContext>(APP_HOST_CONTEXT, {
 		get windowId() {
-			return desktopWindowId(win.pageId);
+			return win.windowId;
+		},
+		get initial() {
+			return win.initial;
 		},
 		get active() {
-			return !win.minimized;
+			return active && win.state !== 'minimized';
+		},
+		get minimized() {
+			return win.state === 'minimized';
+		},
+		openWindow: (appId, initial) => onopen(appId, initial),
+		closeWindow: () => onclose(),
+		setTitle: (next) => ontitle(next),
+		refresh: () => {
+			/* see the docblock: no per-window refresh channel exists yet */
 		}
 	});
 
-	// A title bar is not a scroll surface. The browser defaults to scroll-dragging and
-	// text-selecting when you drag across ordinary content, so a title-bar drag scrolled
-	// the page under the window by ~60 px instead of doing nothing. The desktop gate
-	// caught this on its first run against the deployed build; no unit test could, because
-	// it is pure pointer behaviour. R1 ships no window geometry, so the correct behaviour
-	// for a drag here is: the window does not move AND the page does not move.
+	/**
+	 * One gesture record, shared by the move and the eight resize handlers. It
+	 * holds the rectangle the gesture STARTED from, never a running total.
+	 */
+	interface Gesture {
+		pointerId: number;
+		startX: number;
+		startY: number;
+		origin: WindowBounds;
+		/** Which handle this gesture drags; null means "move the window". */
+		handle: ResizeHandle | null;
+		/** Non-zero while an animation frame is queued. */
+		frame: number;
+		dx: number;
+		dy: number;
+	}
+
+	let gesture = $state<Gesture | null>(null);
+
+	/**
+	 * Start a gesture. `handle` null means "move the window".
+	 *
+	 * Deliberately NOT `preventDefault()`: cancelling `pointerdown` suppresses the
+	 * compatibility mouse events, and `click`/`dblclick` are among them — the title
+	 * bar's double-click-to-maximize would stop firing. Scrolling and text
+	 * selection are already covered by `touch-none` (touch) and by the
+	 * `mousedown` handler below (mouse), which are the two defaults that actually
+	 * misbehaved in R1.
+	 */
+	function beginGesture(event: PointerEvent, handle: ResizeHandle | null): void {
+		if (event.button !== 0) return;
+		// A control inside the chrome is not a drag surface: let the Button work.
+		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
+		// Maximized windows cannot be moved or resized; restore first (C5).
+		if (win.state === 'maximized') return;
+		const element = event.currentTarget as HTMLElement | null;
+		element?.setPointerCapture?.(event.pointerId);
+		gesture = {
+			pointerId: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY,
+			origin: { ...win.bounds },
+			handle,
+			frame: 0,
+			dx: 0,
+			dy: 0
+		};
+	}
+
+	function nextBounds(current: Gesture): WindowBounds {
+		if (!current.handle) {
+			return clampBounds(
+				{ ...current.origin, x: current.origin.x + current.dx, y: current.origin.y + current.dy },
+				workspace
+			);
+		}
+		return resizeWithin(current.origin, current.handle, current.dx, current.dy, workspace);
+	}
+
+	function handleMove(event: PointerEvent): void {
+		const current = gesture;
+		if (!current || event.pointerId !== current.pointerId) return;
+		current.dx = event.clientX - current.startX;
+		current.dy = event.clientY - current.startY;
+		if (current.frame !== 0) return;
+		current.frame = requestAnimationFrame(() => {
+			const latest = gesture;
+			if (!latest) return;
+			latest.frame = 0;
+			onbounds(nextBounds(latest), false);
+		});
+	}
+
+	/** End the gesture: apply the final rectangle, then persist exactly once. */
+	function endGesture(event: PointerEvent | null): void {
+		const current = gesture;
+		if (!current) return;
+		if (event && event.pointerId !== current.pointerId) return;
+		if (current.frame !== 0) {
+			cancelAnimationFrame(current.frame);
+			current.frame = 0;
+		}
+		gesture = null;
+		const element = event?.currentTarget as HTMLElement | null;
+		try {
+			element?.releasePointerCapture?.(event?.pointerId ?? current.pointerId);
+		} catch {
+			/* the browser may already have released it */
+		}
+		onbounds(nextBounds(current), true);
+	}
+
+	function handleTitlebarPointerDown(event: PointerEvent): void {
+		onfocus();
+		beginGesture(event, null);
+	}
+
+	function handleResizePointerDown(event: PointerEvent, handle: ResizeHandle): void {
+		onfocus();
+		beginGesture(event, handle);
+	}
+
 	function handleTitlebarMouseDown(event: MouseEvent) {
 		// Left button only: leave middle-click (new tab) and right-click (menu) alone.
 		if (event.button !== 0) return;
+		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
+		// A title bar is not a scroll surface or a text surface: without this a
+		// drag selects the window title (and, before R1, scrolled the page).
 		event.preventDefault();
-		onfocus();
+	}
+
+	function handleTitlebarDoubleClick(event: MouseEvent) {
+		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
+		if (win.state === 'maximized') onrestore();
+		else onmaximize();
 	}
 
 	function preventDragStart(event: DragEvent) {
 		event.preventDefault();
 	}
+
+	/**
+	 * Eight handles: four corners and four edges. The requirement allowed either
+	 * eight or "4 corners + 2 edges"; ALL EIGHT ship, because an edge drag is the
+	 * gesture people reach for first and a window that only resizes from its
+	 * corners feels broken. Each one is a plain positioned element, not a button:
+	 * the design-system ratchet has zero headroom for a native control and eight
+	 * tab stops per window would be worse for keyboard users than none.
+	 */
+	const HANDLES: readonly ResizeHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+	const HANDLE_CLASS: Record<ResizeHandle, string> = {
+		n: 'left-3 right-3 top-0 h-1.5 cursor-ns-resize',
+		s: 'bottom-0 left-3 right-3 h-1.5 cursor-ns-resize',
+		e: 'bottom-3 right-0 top-3 w-1.5 cursor-ew-resize',
+		w: 'bottom-3 left-0 top-3 w-1.5 cursor-ew-resize',
+		ne: 'right-0 top-0 h-2.5 w-2.5 cursor-nesw-resize',
+		nw: 'left-0 top-0 h-2.5 w-2.5 cursor-nwse-resize',
+		se: 'bottom-0 right-0 h-2.5 w-2.5 cursor-nwse-resize',
+		sw: 'bottom-0 left-0 h-2.5 w-2.5 cursor-nesw-resize'
+	};
 </script>
 
 <!--
@@ -94,28 +274,49 @@
 	DOM order — equal z-index means the later sibling paints on top, which is
 	exactly "raise moves to the end". The scale itself lives in `$lib/z.ts` and
 	`app.css` (R0 owns it); nothing here spells a number. `data-window-z` publishes
-	the pure stack position (`zIndexOf`) for the browser gate and for R2 geometry.
+	the pure stack position (`zIndexOf`) for the browser gate; `data-window-bounds`
+	publishes the geometry (workspace coordinates) for the same reason.
 
-	`role="region"` is explicit rather than inherited from a `<section>`: the
-	attribute is then deterministic in the markup (and in the browser gate), and it
-	is what `aria-label` names. Never `role="dialog"`/`aria-modal` without making
-	the siblings inert — see the component docblock.
+	Geometry is inline (`left/top/width/height` in px) because it IS data, not a
+	style decision: the store computes it, the browser gate reads it back.
+
+	`pointer-events-auto` is explicit because the windows LAYER is
+	`pointer-events-none` so that an empty desktop still lets clicks reach the icon
+	grid behind it.
 -->
 <div
 	role="region"
 	aria-label={title}
-	data-window-id={win.id}
+	data-window-id={win.windowId}
+	data-window-app={win.appId}
 	data-window-page={win.pageId}
-	data-window-state={win.minimized ? 'minimized' : 'open'}
+	data-window-state={win.state}
 	data-window-active={active ? 'true' : 'false'}
 	data-window-z={z}
-	class="{Z.window} absolute inset-1 flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl"
+	data-window-bounds="{rect.x},{rect.y},{rect.w},{rect.h}"
+	style:left="{rect.x}px"
+	style:top="{rect.y}px"
+	style:width="{rect.w}px"
+	style:height="{rect.h}px"
+	class="{Z.window} pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl"
 >
+	<!--
+		The title bar is the move handle. `touch-none` is what stops a drag from
+		scrolling the page on a touch surface; `select-none` stops the title text
+		from being selected under the pointer; `onmousedown` preventDefault covers
+		the remaining browser defaults. All three are R1 guards kept on purpose:
+		the browser gate caught the page scrolling on the first run.
+	-->
 	<div
 		data-window-titlebar
 		role="presentation"
 		class="flex shrink-0 touch-none select-none items-center gap-1 border-b border-border bg-card px-2 py-1"
 		onmousedown={handleTitlebarMouseDown}
+		onpointerdown={handleTitlebarPointerDown}
+		onpointermove={handleMove}
+		onpointerup={endGesture}
+		onpointercancel={endGesture}
+		ondblclick={handleTitlebarDoubleClick}
 		ondragstart={preventDragStart}
 	>
 		<Button
@@ -128,6 +329,27 @@
 			<Icon size={14} aria-hidden="true" />
 			<span data-window-title class="truncate font-medium">{title}</span>
 		</Button>
+		{#if maximized}
+			<Button
+				data-window-action="restore"
+				variant="ghost"
+				size="icon-sm"
+				aria-label={i18n.t('desktop.windowRestoreSize', { title })}
+				onclick={onrestore}
+			>
+				<Minimize2 size={14} aria-hidden="true" />
+			</Button>
+		{:else}
+			<Button
+				data-window-action="maximize"
+				variant="ghost"
+				size="icon-sm"
+				aria-label={i18n.t('desktop.windowMaximize', { title })}
+				onclick={onmaximize}
+			>
+				<Maximize2 size={14} aria-hidden="true" />
+			</Button>
+		{/if}
 		<Button
 			data-window-action="minimize"
 			variant="ghost"
@@ -164,4 +386,20 @@
 			</p>
 		{/if}
 	</div>
+
+	<!-- Eight resize handles. Hidden while maximized: the window already IS the
+	     workspace, so every drag would be clamped away and the cursor would lie. -->
+	{#if !maximized}
+		{#each HANDLES as handle (handle)}
+			<div
+				aria-hidden="true"
+				data-window-resize={handle}
+				class="absolute touch-none {HANDLE_CLASS[handle]}"
+				onpointerdown={(event) => handleResizePointerDown(event, handle)}
+				onpointermove={handleMove}
+				onpointerup={endGesture}
+				onpointercancel={endGesture}
+			></div>
+		{/each}
+	{/if}
 </div>

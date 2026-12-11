@@ -1,12 +1,26 @@
 <script lang="ts">
-	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
+	import { Drawer } from '$lib/components/ui/drawer';
 	import { Input } from '$lib/components/ui/input';
 	import { getClient } from '$lib/client';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { translateRestError } from '$lib/i18n/restMessages';
 	import { withToast } from '$lib/toast.svelte';
+	import { createUnsavedGuard } from '$lib/unsaved-guard.svelte';
 	import { FolderOpen, FolderPlus, ArrowUp, Database } from '@lucide/svelte';
+
+	// The host-path chooser.
+	//
+	// Migrated (R2-06) off its own `fixed inset-0` backdrop onto the unified
+	// `ui/drawer` primitive: that removed a hand-rolled modal overlay and, with it,
+	// the second Escape listener the backdrop carried. Escape, focus trapping,
+	// focus return and the body scroll lock are now the primitive's
+	// (`bits-ui` Dialog), and the dismiss stack arbitrates which surface the key
+	// belongs to.
+	//
+	// The panel is still a chooser, so it keeps its own layout: breadcrumbs, the
+	// inline "new folder / new subvolume" forms, the listing, and a footer with the
+	// selected path and its two actions.
 
 	interface BrowseEntry {
 		name: string;
@@ -43,6 +57,22 @@
 	let busy = $state(false);
 
 	const client = getClient();
+
+	// Closing with a folder/subvolume name typed but not created asks first, and it
+	// asks through the same path for every close gesture — the X, a backdrop press
+	// and Escape all arrive as `onBeforeClose` (see `lib/unsaved-guard.svelte.ts`).
+	// A cancelled inline form is NOT pending work: the operator cancelled it.
+	const guard = createUnsavedGuard({
+		id: 'path-picker',
+		dirty: () =>
+			(mkdirOpen && mkdirName.trim() !== '') || (subvolOpen && subvolName.trim() !== ''),
+		close: () => onClose(),
+		title: () => i18n.t('components.pathPicker.discardTitle'),
+		message: () => i18n.t('components.pathPicker.discardMessage')
+	});
+	// Unmount must not leave the confirm registration behind: a leaked surface id
+	// would swallow Escape for whoever opens a surface next.
+	$effect(() => () => guard.dispose());
 
 	/** Strip a leading /fs prefix and any leading slashes so the path
 	 * matches what `/api/files/browse` expects. */
@@ -183,96 +213,159 @@
 	}
 </script>
 
-{#if open}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" role="button" tabindex="-1" onclick={onClose} onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}>
-		<div class="w-full max-w-xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-			<Card>
-				<CardContent class="pt-6">
-					<h3 class="mb-3 text-lg font-semibold">{heading}</h3>
+<Drawer
+	open={open}
+	id="path-picker"
+	title={heading}
+	onOpenChange={(next) => {
+		if (!next) onClose();
+	}}
+	onBeforeClose={() => guard.confirmClose()}
+>
+	{#snippet footer()}
+		<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+			{currentPath ? absolute(currentPath) : i18n.t('components.pathPicker.pickFolderHint')}
+		</span>
+		<Button onclick={pickCurrent} disabled={!currentPath || busy}>
+			{i18n.t('components.pathPicker.useThisPath')}
+		</Button>
+		<Button
+			variant="secondary"
+			onclick={() => {
+				// The picker closes itself here (the drawer owns the other paths), so a
+				// permitted answer must be acted on.
+				if (guard.confirmClose()) onClose();
+			}}
+		>
+			{i18n.t('common.cancel')}
+		</Button>
+	{/snippet}
 
-					<!-- Breadcrumb -->
-					<div class="mb-2 flex items-center gap-1 text-sm font-mono">
-						<button class="text-muted-foreground hover:text-foreground" onclick={() => browse('')}>/fs</button>
-						{#each breadcrumbs as crumb}
-							<span class="text-muted-foreground/50">/</span>
-							<button class="text-muted-foreground hover:text-foreground" onclick={() => browse(crumb.path)}>{crumb.label}</button>
-						{/each}
-					</div>
-
-					<!-- Up + actions -->
-					<div class="mb-3 flex items-center gap-2">
-						{#if currentPath}
-							<Button variant="outline" size="xs" onclick={goUp} disabled={loading || busy}>
-								<ArrowUp size={12} class="mr-1" /> {i18n.t('components.pathPicker.up')}
-							</Button>
-						{/if}
-						{#if currentPath}
-							<Button variant="outline" size="xs" onclick={() => { mkdirOpen = !mkdirOpen; subvolOpen = false; }} disabled={busy}>
-								<FolderPlus size={12} class="mr-1" /> {mkdirOpen ? i18n.t('common.cancel') : i18n.t('components.pathPicker.newFolder')}
-							</Button>
-						{/if}
-						{#if atFilesystemRoot}
-							<Button variant="outline" size="xs" onclick={() => { subvolOpen = !subvolOpen; mkdirOpen = false; }} disabled={busy}>
-								<Database size={12} class="mr-1" /> {subvolOpen ? i18n.t('common.cancel') : i18n.t('components.pathPicker.newSubvolume')}
-							</Button>
-						{/if}
-					</div>
-
-					{#if mkdirOpen}
-						<div class="mb-3 flex gap-2">
-							<Input
-								bind:value={mkdirName}
-								placeholder={i18n.t('components.pathPicker.newFolderName')}
-								class="h-8 text-xs"
-								onkeydown={(e) => { if (e.key === 'Enter') createFolder(); if (e.key === 'Escape') mkdirOpen = false; }}
-							/>
-							<Button size="xs" onclick={createFolder} disabled={!mkdirName.trim() || busy}>{i18n.t('common.create')}</Button>
-						</div>
-					{/if}
-					{#if subvolOpen}
-						<div class="mb-3 flex gap-2">
-							<Input
-								bind:value={subvolName}
-								placeholder={i18n.t('components.pathPicker.newSubvolumeName')}
-								class="h-8 text-xs"
-								onkeydown={(e) => { if (e.key === 'Enter') createSubvolume(); if (e.key === 'Escape') subvolOpen = false; }}
-							/>
-							<Button size="xs" onclick={createSubvolume} disabled={!subvolName.trim() || busy}>{i18n.t('common.create')}</Button>
-						</div>
-					{/if}
-
-					<!-- Listing -->
-					<div class="mb-4 max-h-72 overflow-y-auto rounded-md border border-border">
-						{#if loading}
-							<p class="p-3 text-sm text-muted-foreground">{i18n.t('components.pathPicker.loading')}</p>
-						{:else if entries.length === 0}
-							<p class="p-3 text-sm text-muted-foreground">{i18n.t('components.pathPicker.noSubfolders')}</p>
-						{:else}
-							{#each entries as entry}
-								<button
-									class="flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/40 text-left"
-									onclick={() => descend(entry.name)}>
-									<FolderOpen size={14} class="text-yellow-500 shrink-0" />
-									<span>{entry.name}</span>
-								</button>
-							{/each}
-						{/if}
-					</div>
-
-					<!-- Footer -->
-					<div class="flex items-center justify-between gap-3">
-						<span class="text-xs text-muted-foreground truncate">
-							{currentPath ? absolute(currentPath) : i18n.t('components.pathPicker.pickFolderHint')}
-						</span>
-						<div class="flex gap-2 shrink-0">
-							<Button onclick={pickCurrent} disabled={!currentPath || busy}>
-								{i18n.t('components.pathPicker.useThisPath')}
-							</Button>
-							<Button variant="secondary" onclick={onClose}>{i18n.t('common.cancel')}</Button>
-						</div>
-					</div>
-				</CardContent>
-			</Card>
-		</div>
+	<!-- Breadcrumb. Real buttons, so the trail is reachable by keyboard: the old
+	     markup used native <button>s, which this migration also retires. -->
+	<div class="mb-2 flex flex-wrap items-center gap-1 font-mono text-sm">
+		<Button
+			variant="ghost"
+			size="xs"
+			class="h-6 px-1.5 font-mono font-normal"
+			onclick={() => browse('')}
+		>
+			/fs
+		</Button>
+		{#each breadcrumbs as crumb}
+			<span class="text-muted-foreground/50">/</span>
+			<Button
+				variant="ghost"
+				size="xs"
+				class="h-6 px-1.5 font-mono font-normal"
+				onclick={() => browse(crumb.path)}
+			>
+				{crumb.label}
+			</Button>
+		{/each}
 	</div>
-{/if}
+
+	<!-- Up + actions -->
+	<div class="mb-3 flex flex-wrap items-center gap-2">
+		{#if currentPath}
+			<Button variant="outline" size="xs" onclick={goUp} disabled={loading || busy}>
+				<ArrowUp size={12} class="mr-1" /> {i18n.t('components.pathPicker.up')}
+			</Button>
+		{/if}
+		{#if currentPath}
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() => {
+					mkdirOpen = !mkdirOpen;
+					subvolOpen = false;
+				}}
+				disabled={busy}
+			>
+				<FolderPlus size={12} class="mr-1" />
+				{mkdirOpen ? i18n.t('common.cancel') : i18n.t('components.pathPicker.newFolder')}
+			</Button>
+		{/if}
+		{#if atFilesystemRoot}
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() => {
+					subvolOpen = !subvolOpen;
+					mkdirOpen = false;
+				}}
+				disabled={busy}
+			>
+				<Database size={12} class="mr-1" />
+				{subvolOpen
+					? i18n.t('common.cancel')
+					: i18n.t('components.pathPicker.newSubvolume')}
+			</Button>
+		{/if}
+	</div>
+
+	{#if mkdirOpen}
+		<div class="mb-3 flex gap-2">
+			<Input
+				bind:value={mkdirName}
+				placeholder={i18n.t('components.pathPicker.newFolderName')}
+				class="h-8 text-xs"
+				onkeydown={(e) => {
+					if (e.key === 'Enter') createFolder();
+					if (e.key === 'Escape') {
+						// The inline form owns Escape while it is editing: it closes the form,
+						// not the panel. Without the stop the same keypress would also open the
+						// unsaved-changes question about the name it just discarded.
+						e.stopPropagation();
+						mkdirOpen = false;
+					}
+				}}
+			/>
+			<Button size="xs" onclick={createFolder} disabled={!mkdirName.trim() || busy}>
+				{i18n.t('common.create')}
+			</Button>
+		</div>
+	{/if}
+	{#if subvolOpen}
+		<div class="mb-3 flex gap-2">
+			<Input
+				bind:value={subvolName}
+				placeholder={i18n.t('components.pathPicker.newSubvolumeName')}
+				class="h-8 text-xs"
+				onkeydown={(e) => {
+					if (e.key === 'Enter') createSubvolume();
+					if (e.key === 'Escape') {
+						e.stopPropagation();
+						subvolOpen = false;
+					}
+				}}
+			/>
+			<Button size="xs" onclick={createSubvolume} disabled={!subvolName.trim() || busy}>
+				{i18n.t('common.create')}
+			</Button>
+		</div>
+	{/if}
+
+	<!-- Listing -->
+	<div class="rounded-md border border-border">
+		{#if loading}
+			<p class="p-3 text-sm text-muted-foreground">{i18n.t('components.pathPicker.loading')}</p>
+		{:else if entries.length === 0}
+			<p class="p-3 text-sm text-muted-foreground">
+				{i18n.t('components.pathPicker.noSubfolders')}
+			</p>
+		{:else}
+			{#each entries as entry}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-8 w-full justify-start gap-2 rounded-none px-3 font-normal"
+					onclick={() => descend(entry.name)}
+				>
+					<FolderOpen size={14} class="shrink-0 text-yellow-500" />
+					<span class="truncate">{entry.name}</span>
+				</Button>
+			{/each}
+		{/if}
+	</div>
+</Drawer>

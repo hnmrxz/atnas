@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
-import TemplateGallery from '../routes/apps/TemplateGallery.svelte';
+import TemplateGallery from './components/apps/TemplateGallery.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import { catalogs } from './i18n/catalogs';
 import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-templates';
@@ -30,13 +30,20 @@ import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-
 // covered by `npm run check` and a browser session instead.
 //
 // The structural guards at the end are supplements, not behaviour proof: they
-// pin which RPC methods and components the page is wired to, that the installed
+// pin which RPC methods and components the VIEW is wired to, that the installed
 // marker is fed only by a proven install result, that the update action is
-// offered only from a record that carries the install parameters, and that every
-// key it names exists in both catalogs.
+// offered only from a record that carries the install parameters, that every key
+// it names exists in both catalogs, and — after the R2 split (DESKTOP.md C4) —
+// that the `/apps` route adapter carries no business logic at all.
+//
+// R2 moved the implementation out of `src/routes/apps/+page.svelte` into
+// `src/lib/components/apps/` so the SAME view can be mounted as a route and as a
+// desktop window. `PAGE` therefore points at the view (where the RPC now lives)
+// and `ADAPTER` pins the thin route file.
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'apps', '+page.svelte');
-const GALLERY = join(process.cwd(), 'src', 'routes', 'apps', 'TemplateGallery.svelte');
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'apps', 'AppsView.svelte');
+const GALLERY = join(process.cwd(), 'src', 'lib', 'components', 'apps', 'TemplateGallery.svelte');
+const ADAPTER = join(process.cwd(), 'src', 'routes', 'apps', '+page.svelte');
 
 function text(en: string, zh: string) {
 	return { en, zh };
@@ -592,13 +599,17 @@ describe('apps page: template wiring (structural guard, not behaviour proof)', (
 		expect(page).toContain('loadTemplateLibrary((method) => client.call(method))');
 	});
 
-	it('renders the gallery component next to the existing install affordance', () => {
+	it('renders the gallery as the catalogue, with Install as the only entry point', () => {
+		// R2: the catalogue is no longer behind a toggle. The app centre OPENS on
+		// the gallery (installed apps pinned above it), and installing is the
+		// toolbar's single action, which opens the wizard.
 		expect(page).toContain('<TemplateGallery');
-		expect(page).toContain("i18n.t('apps.templates.entry')");
-		// The install + template entry buttons share the same action bar.
-		const actionBar = page.slice(page.indexOf('<!-- Action bar -->'));
-		expect(actionBar.indexOf("i18n.t('apps.installApp')")).toBeLessThan(
-			actionBar.indexOf('<TemplateGallery'),
+		expect(page).toContain("i18n.t('apps.installApp')");
+		expect(page).toContain('openInstallWizard');
+		// The gallery is rendered before the wizard's configure step in the file,
+		// i.e. the view leads with what can be installed, not with a form.
+		expect(page.indexOf('<TemplateGallery')).toBeLessThan(
+			page.indexOf("wizard.step === 'configure'"),
 		);
 	});
 
@@ -720,11 +731,43 @@ describe('store wiring: search and lifecycle (structural guard, not behaviour pr
 		expect(gallerySource).not.toContain('template.id === app');
 	});
 
-	it('wires the reveal action to the installed table anchor', () => {
-		expect(page).toContain('onRevealApp={revealInstalledApp}');
-		expect(page).toContain('id="installed-apps"');
-		expect(page).toContain("getElementById('installed-apps')");
+	it('wires the reveal action to the installed card anchor', () => {
+		// R2 replaced the "scroll the table" reveal with "open the app's drawer",
+		// because a desktop app centre shows one app's facts in a panel instead of
+		// navigating to a row. The scroll helper survives for the deep link.
+		expect(page).toContain('onRevealApp={openAppDrawer}');
+		expect(page).toContain('appCardId(');
+		expect(page).toContain('getElementById(appCardId(name))');
 		expect(gallerySource).toContain("i18n.t('apps.templates.showInApps')");
+	});
+
+	it('keeps the route adapter free of business logic (DESKTOP.md C4)', () => {
+		// The whole point of the split: `/apps` and an `/apps` window must not be
+		// able to drift, so the route file only translates the URL into `initial`
+		// and mounts the shared view. No RPC, no engine method names, no form.
+		const adapter = readFileSync(ADAPTER, 'utf8');
+		expect(adapter).toContain('routeHost');
+		expect(adapter).toContain("searchParams.get('app')");
+		expect(adapter).toContain("searchParams.get('template')");
+		expect(adapter).toContain('<AppsView');
+		// Comments are excluded: this guard is about code, and the adapter's
+		// docblock is allowed to explain what the old page used to do.
+		const adapterCode = adapter
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/\/\*[\s\S]*?\*\//g, '')
+			.replace(/^\s*\/\/.*$/gm, '');
+		for (const forbidden of ['client.call', 'getClient', "'apps.", 'i18n.t(', 'goto(', 'onMount']) {
+			expect(adapterCode.includes(forbidden), `adapter contains ${forbidden}`).toBe(false);
+		}
+		// The view must never read the URL: the adapter hands it over. A
+		// `window.location.search` in the view would cross two windows (C4). The
+		// view's comments are allowed to SAY that, so only code is scanned.
+		const viewCode = page
+			.replace(/<!--[\s\S]*?-->/g, '')
+			.replace(/\/\*[\s\S]*?\*\//g, '')
+			.replace(/^\s*\/\/.*$/gm, '');
+		expect(viewCode).not.toContain('window.location.search');
+		expect(viewCode).not.toContain('page.url.searchParams');
 	});
 
 	it('wires the update action to the engine method that uses the stored parameters', () => {

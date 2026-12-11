@@ -186,8 +186,11 @@ const GRID = readFileSync(
 	'utf8'
 );
 
+// The renderer that mounts this grid is the Files VIEW now (DESKTOP.md R2 puts
+// it in a component so a desktop window can host it); the route is a thin
+// adapter, so the guards read the view's source.
 const FILES_PAGE = readFileSync(
-	join(process.cwd(), 'src', 'routes', 'files', '+page.svelte'),
+	join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte'),
 	'utf8'
 );
 
@@ -221,7 +224,10 @@ describe('FilesGrid source guards (not behaviour proof)', () => {
 		expect(FILES_PAGE).toContain('{#if toolbar.newFolder}');
 		expect(FILES_PAGE).toContain('{#if toolbar.up}');
 		expect(FILES_PAGE).toContain('breadcrumbPlan(breadcrumbs, compact)');
-		expect(FILES_PAGE).toContain("uiPrefs.filesViewMode === 'list'");
+		// The mode is per instance now (`view.viewMode`, see DESKTOP.md R2 C4),
+		// seeded from the persisted preference rather than read from the store on
+		// every render.
+		expect(FILES_PAGE).toContain("view.viewMode === 'list'");
 		expect(FILES_PAGE).toContain('<FilesGrid');
 		// The list view itself is still the table, unchanged, behind that gate.
 		expect(FILES_PAGE).toContain('<table');

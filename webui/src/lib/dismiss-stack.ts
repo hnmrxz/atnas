@@ -167,3 +167,84 @@ export function resetDismissStack(): number {
 export function surfaceStack(): readonly Surface[] {
 	return stack.map((surface) => ({ ...surface }));
 }
+
+/**
+ * A component-owned registration handle — the only way `ui/` surfaces register.
+ *
+ * ## Why a handle instead of two call sites
+ *
+ * Every surface has the same three lifecycle edges and it is easy to get one
+ * wrong: mount, the `open` flag flipping, and **unmount while still open**. The
+ * third is the dangerous one — a `$effect` that pushed on open but never popped
+ * on teardown leaves a phantom owner at the top of the stack, and Escape is then
+ * swallowed forever (the shell keeps closing a surface that no longer exists).
+ *
+ * A lease makes the whole edge set one call:
+ *
+ * ```ts
+ * const lease = surfaceLease(id, { kind: 'drawer' });
+ * $effect(() => {
+ *   lease.sync(open);        // open true → registered, false → not
+ *   return () => lease.dispose();  // runs on re-run AND on unmount
+ * });
+ * ```
+ *
+ * `dispose()` is idempotent and `popSurface` is id-addressed, so the re-run
+ * cleanup followed by a re-registration cannot take another surface down with
+ * it, and a double dispose is a no-op.
+ *
+ * ## Ids
+ *
+ * `id` is the address `dispatchEscape()` returns. A surface that shares an id
+ * with another one is unaddressable (the two would pop each other), so ids are
+ * per-instance by convention — the primitives default to `drawer-<uid>` etc.
+ * from `$props.id()` rather than to a fixed `'drawer'`, which would collide with
+ * the shell's own mobile-drawer registration.
+ */
+export interface SurfaceLease {
+	readonly id: string;
+	/** Register while `isOpen`, unregister while `!isOpen`. Idempotent. */
+	sync(isOpen: boolean): void;
+	/**
+	 * Unregister now. Idempotent, and safe to call after `sync(false)`: this is
+	 * what the `$effect` cleanup calls on unmount, which is what makes a leaked
+	 * registration impossible rather than unlikely.
+	 */
+	dispose(): void;
+	/** Whether this lease currently holds a registration. */
+	readonly registered: boolean;
+}
+
+/** Create a lease for `id`. Creating one does not register anything yet. */
+export function surfaceLease(id: string, options: SurfaceOptions = {}): SurfaceLease {
+	// Validate eagerly, and without touching the stack: a bad id must fail where
+	// the surface is constructed, not on the first Escape press that never
+	// arrives. (Calling pushSurface/popSurface for validation would make the
+	// stack flicker for every mounted surface.)
+	if (typeof id !== 'string' || id.trim() === '') {
+		throw new TypeError('surfaceLease: a surface id must be a non-empty string');
+	}
+	let held = false;
+	return {
+		id,
+		get registered() {
+			return held;
+		},
+		sync(isOpen: boolean) {
+			if (isOpen && !held) {
+				pushSurface(id, options);
+				held = true;
+				return;
+			}
+			if (!isOpen && held) {
+				popSurface(id);
+				held = false;
+			}
+		},
+		dispose() {
+			if (!held) return;
+			popSurface(id);
+			held = false;
+		}
+	};
+}

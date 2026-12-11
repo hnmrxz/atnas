@@ -28,7 +28,10 @@ import { i18n } from './i18n/i18n.svelte';
 // is disabled at the right moment on screen, and that a job's progress bar
 // moves while an archive is written.
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+// The dialogs and their job wiring moved into the FilesView component with the
+// rest of the listing (DESKTOP.md R2), so the structural half of this file reads
+// the view's source; the route adapter is a pass-through with none of it.
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 
 afterEach(() => {
 	// The i18n singleton is shared across test files; never leak a language.
@@ -224,9 +227,10 @@ describe('files page wiring', () => {
 		// Regression guard: the non-search branch called `refreshListing()`
 		// itself, so every mutation that refreshed the listing recursed until
 		// the stack ran out. Both new flows call it after they succeed.
-		expect(source).toContain('await browse(currentPath);');
+		// (`currentPath` became the per-instance `view.path` in DESKTOP.md R2.)
+		expect(source).toContain('await browse(view.path);');
 		const body = source.slice(source.indexOf('async function refreshListing()'));
-		const end = body.indexOf('\n\t}', body.indexOf('await browse(currentPath);'));
-		expect(body.slice(0, end)).toContain('await browse(currentPath);');
+		const end = body.indexOf('\n\t}', body.indexOf('await browse(view.path);'));
+		expect(body.slice(0, end)).toContain('await browse(view.path);');
 	});
 });

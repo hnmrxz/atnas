@@ -615,10 +615,45 @@ export const en: Catalog = {
 	'files.renameTitleFolder': 'Rename folder',
 	'files.renameTitleFile': 'Rename file',
 	'files.renameNewName': 'New name for {name}:',
+	'files.renameUnchanged': 'Enter a different name to rename this item.',
 	'files.deleteTitleFolder': 'Delete folder',
 	'files.deleteTitleFile': 'Delete file',
 	'files.deleteFolderBody': 'Move {name} and all its contents to the recycle bin?',
 	'files.deleteFileBody': 'Move {name} to the recycle bin?',
+
+	// ── files › modal dialogs (R2: New Folder / Rename / Batch rename) ──
+	'files.newFolderIn': 'Create a folder in {path}',
+	// The unsaved-changes prompt's destructive button. The shared copy says
+	// "Discard changes"; the prompt's own message already explains what is being
+	// discarded, and the acceptance gate drives this exact word.
+	'files.dialog.discard': 'Discard',
+
+	// ── files › properties drawer (R2: A9) ──
+	// Only facts the engine returns: the listing (name, kind, size, modified) and
+	// `GET /api/files/stat` (mode, owner/group, nlink, symlink). Nothing is
+	// rendered as an em dash for a field the engine does not have.
+	'files.properties.action': 'Properties',
+	'files.properties.title': 'Properties',
+	'files.properties.name': 'Name',
+	'files.properties.path': 'Path',
+	'files.properties.kind': 'Kind',
+	'files.properties.kindFolder': 'Folder',
+	'files.properties.kindFile': 'File',
+	'files.properties.kindSymlink': 'Symbolic link',
+	'files.properties.size': 'Size',
+	'files.properties.folderSize': 'Folder size',
+	'files.properties.sizePending': 'Not calculated yet',
+	'files.properties.calculating': 'Calculating…',
+	'files.properties.sizeFailed': 'The folder size could not be read.',
+	'files.properties.calculateSize': 'Calculate size',
+	'files.properties.modified': 'Modified',
+	'files.properties.mode': 'Mode',
+	'files.properties.owner': 'Owner',
+	'files.properties.group': 'Group',
+	'files.properties.links': 'Links',
+	'files.properties.loading': 'Reading details…',
+	'files.properties.detailsUnavailable':
+		'Mode, owner and link count are not available for this item.',
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': 'Share link ready',
@@ -1608,10 +1643,38 @@ export const zhCN: Catalog = {
 	'files.renameTitleFolder': '重命名文件夹',
 	'files.renameTitleFile': '重命名文件',
 	'files.renameNewName': '{name} 的新名称：',
+	'files.renameUnchanged': '请输入一个不同的名称。',
 	'files.deleteTitleFolder': '删除文件夹',
 	'files.deleteTitleFile': '删除文件',
 	'files.deleteFolderBody': '将 {name} 及其全部内容移入回收站？',
 	'files.deleteFileBody': '将 {name} 移入回收站？',
+
+	// ── files › modal dialogs (R2: New Folder / Rename / Batch rename) ──
+	'files.newFolderIn': '在 {path} 中新建文件夹',
+	'files.dialog.discard': '放弃',
+
+	// ── files › properties drawer (R2: A9) ──
+	'files.properties.action': '属性',
+	'files.properties.title': '属性',
+	'files.properties.name': '名称',
+	'files.properties.path': '路径',
+	'files.properties.kind': '类型',
+	'files.properties.kindFolder': '文件夹',
+	'files.properties.kindFile': '文件',
+	'files.properties.kindSymlink': '符号链接',
+	'files.properties.size': '大小',
+	'files.properties.folderSize': '文件夹大小',
+	'files.properties.sizePending': '尚未计算',
+	'files.properties.calculating': '正在计算…',
+	'files.properties.sizeFailed': '无法读取文件夹大小。',
+	'files.properties.calculateSize': '计算大小',
+	'files.properties.modified': '修改时间',
+	'files.properties.mode': '权限位',
+	'files.properties.owner': '所有者',
+	'files.properties.group': '所属组',
+	'files.properties.links': '链接数',
+	'files.properties.loading': '正在读取详细信息…',
+	'files.properties.detailsUnavailable': '无法获取该项目的权限位、所有者和链接数。',
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': '分享链接已生成',

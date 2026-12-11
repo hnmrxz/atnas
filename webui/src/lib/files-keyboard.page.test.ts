@@ -2,20 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
-import FilesPage from '../routes/files/+page.svelte';
+import FilesView from './components/files/FilesView.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import { catalogs } from './i18n/catalogs';
 import { uiPrefs } from './uiPrefs.svelte';
 
 // `$app/navigation` has no implementation in this vitest setup; mocking `goto`
-// is what lets the page itself render (same workaround as files.page.test.ts).
+// is what lets the view itself render (same workaround as files.page.test.ts).
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-// Server-side rendering of the Files page in a seeded selection state.
+// Server-side rendering of the Files VIEW in a seeded selection state.
 //
 // This is the only test that can show the ARIA contract in real markup: the
 // listing is normally fetched in `onMount`, which does not run during SSR, so
-// the page accepts an initial-state seam (`FilesPageSeed`) used only by tests.
+// the view accepts an initial-state seam (`FilesViewSeed`) used only by tests.
+// It renders `FilesView` directly rather than the `/files` route, because the
+// seed is a view-level seam and the route adapter deliberately has no props to
+// pass it through.
 //
 // What this proves: both locales render the list as a multi-selectable grid,
 // every row states its selection, the focused row is the single roving tab
@@ -24,7 +27,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 // the count, or that the grid measures its columns from real layout — all of
 // that needs a browser (the pure arithmetic is tested in files-keyboard.test.ts).
 
-const PAGE = join(process.cwd(), 'src', 'routes', 'files', '+page.svelte');
+const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 const source = readFileSync(PAGE, 'utf8');
 
 const ENTRIES = [
@@ -48,7 +51,7 @@ interface Seed {
 }
 
 function page(seed: Seed): string {
-	return render(FilesPage, { props: { seed } }).body;
+	return render(FilesView, { props: { seed } }).body;
 }
 
 beforeEach(() => {
@@ -133,18 +136,21 @@ describe('files page SSR: the keyboard wiring is present', () => {
 	});
 
 	it('uses the tested modules for movement, type-ahead and reveal', () => {
-		expect(source).toContain('applyKeyboardMove(selection, keys, index, event.key');
+		// The selection/focus fields moved into the per-instance state object
+		// (`view.*`, see DESKTOP.md R2 C4 and files-view-state.test.ts); the
+		// wiring to the tested modules is unchanged.
+		expect(source).toContain('applyKeyboardMove(view.selection, keys, index, event.key');
 		expect(source).toContain('typeaheadStep(typeahead, event.key, Date.now())');
 		expect(source).toContain('typeaheadMatch(keys, step.buffer');
-		expect(source).toContain('rowTabIndex(index, focusIndex, visibleEntries.length)');
+		expect(source).toContain('rowTabIndex(index, view.focusIndex, visibleEntries.length)');
 		expect(source).toContain('columnsFromGridTemplate(getComputedStyle(list).gridTemplateColumns)');
 		expect(source).toContain('revealBehavior(prefersReducedMotion())');
 	});
 
 	it('applies one selection model to clicks and keys', () => {
-		expect(source).toContain('applyClick(selection, viewNames(), index');
-		expect(source).toContain('toggleAt(selection, viewNames(), index)');
-		expect(source).toContain('selectAll(viewNames(), focusIndex)');
+		expect(source).toContain('applyClick(view.selection, viewNames(), index');
+		expect(source).toContain('toggleAt(view.selection, viewNames(), index)');
+		expect(source).toContain('selectAll(viewNames(), view.focusIndex)');
 		expect(source).toContain('commitSelection(emptySelection())');
 	});
 
