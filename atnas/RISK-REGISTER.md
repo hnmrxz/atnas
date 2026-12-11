@@ -10,7 +10,7 @@
 
 > ⚠️ **执行边界**：Rust 全量测试已在 WSL2 Ubuntu 24.04 实跑。**当前数字以 [`PROJECT.md`](PROJECT.md) §6 为准（2026-12-11：2141 passed / 0 failed，10 个 target）**，本册下文出现的 1518 / 1530 / 1532 / 1536 是**当时那一轮**的记录值，不是今天的基线。
 > **硬件行为（bcachefs 真盘、SATA 热插拔、IOMMU、vfio、SR-IOV）仍零验证** —— WSL 内核无 bcachefs，且无真实 PCIe/SATA，只能上物理靶机（issue #8，无证据已恢复为未完成）。
-> **本仓库自己的 GitHub Actions 从未产生过 push 触发的运行**（截至 2026-12-11 `actions/runs` 累计 0 条；PR 触发与 `workflow_dispatch` 正常）。因此"CI 绿"在**本仓库**曾经**不是**可用证据 —— 别把上游 `897e3a78` 的 18 个 check 当成本仓库的状态。台账见 [`CI-STATUS.md`](CI-STATUS.md)。
+> **本仓库的 push 触发是有条件的**：直推 `main` 不产生运行，但**合并 PR 产生的 push 会运行** —— `11b93a09`、`521f0c0d`、`b0e06e85` 在 `main` 上都有 `CI` / `Security` 运行记录（2026-12-11 04:00Z 之前累计 0 条）。因此"CI 绿"在本仓库**曾经**不是可用证据，但自 PR #23 起已可核对；仍然别把上游 `897e3a78` 的 18 个 check 当成本仓库的状态。台账见 [`CI-STATUS.md`](CI-STATUS.md)。
 > 因此本册中标注"待执行"的验证项，**一条都不算通过**；"已复核"仅表示协调者读了源码，不表示有运行时证据。
 
 ---

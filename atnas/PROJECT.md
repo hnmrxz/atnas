@@ -98,7 +98,7 @@
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | ✅ **7/7**，但**记录停在 `8fa1ebf6`（2026-12-10 晚）**；aarch64 未测，未在 HEAD 复跑 —— 见 `T2-INTEGRATION-REPORT.md` |
 | T3 | 硬件协议（`ACCEPTANCE-A0.5.md` §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
 | E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 脚本在库内（86 / 75 / 84 条断言），**不在 CI 里**，证据只能是人工真机运行记录 —— 见 `RISK-REGISTER.md` R8 |
-| CI | GitHub Actions | ubuntu-latest | 🟡 **push 触发从未投递**（本仓库 `actions/runs` 在 2026-12-11 之前累计 0 条）；PR 触发与 `workflow_dispatch` 正常 —— 见 `CI-STATUS.md` |
+| CI | GitHub Actions | ubuntu-latest | 🟡 **直推不产生运行，合并 PR 的 push 会运行**（2026-12-11 04:00Z 前累计 0 条；`11b93a09` / `521f0c0d` / `b0e06e85` 均已产生 `CI` / `Security` 运行）；PR 触发与 `workflow_dispatch` 正常 —— 见 `CI-STATUS.md` |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
 
