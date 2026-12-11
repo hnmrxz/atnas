@@ -218,7 +218,7 @@
 				<li>
 					<strong>{i18n.t('secureBoot.manualRebuildLead')}</strong>
 					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">nasty-rebuild</pre>
-					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.nasty.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
+					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.atnas.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
 				</li>
 				<li><strong>{i18n.t('secureBoot.manualRebindLead')}</strong>{i18n.t('secureBoot.manualRebindBodyLead')}<code class="rounded bg-muted px-1">.tpm</code>{i18n.t('secureBoot.manualRebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.manualRebindBodyTail')}</li>
 			</ol>

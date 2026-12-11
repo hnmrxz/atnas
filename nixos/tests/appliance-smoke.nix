@@ -46,6 +46,10 @@ let
         ws = websocket.create_connection(
             "ws://127.0.0.1:2137/ws",
             timeout=10,
+            # Deliberately use the pre-rebrand cookie name here: every request
+            # in this suite then proves the engine still accepts it (issue #12
+            # item 5), while the login assertion below proves the new name is
+            # what gets set.
             cookie=f"nasty_session={token}",
         )
         auth = json.loads(ws.recv())
@@ -303,7 +307,7 @@ let
         watchdog_status = call(ws, "service.protocol.enable", 24, {"name": "watchdog"})
         assert watchdog_status["enabled"] is True and watchdog_status["running"] is True, watchdog_status
         watchdog_pid = subprocess.check_output([
-            "systemctl", "show", "nasty-watchdog.service", "-p", "MainPID", "--value",
+            "systemctl", "show", "atnas-watchdog.service", "-p", "MainPID", "--value",
         ], text=True).strip()
         assert watchdog_pid not in ("", "0"), watchdog_pid
         time.sleep(12)
@@ -313,10 +317,10 @@ let
         )
         assert watchdog_protocol["running"] is True, watchdog_protocol
         stable_pid = subprocess.check_output([
-            "systemctl", "show", "nasty-watchdog.service", "-p", "MainPID", "--value",
+            "systemctl", "show", "atnas-watchdog.service", "-p", "MainPID", "--value",
         ], text=True).strip()
         restarts = subprocess.check_output([
-            "systemctl", "show", "nasty-watchdog.service", "-p", "NRestarts", "--value",
+            "systemctl", "show", "atnas-watchdog.service", "-p", "NRestarts", "--value",
         ], text=True).strip()
         assert stable_pid == watchdog_pid, (watchdog_pid, stable_pid)
         assert restarts == "0", restarts
@@ -548,7 +552,7 @@ pkgs.testers.runNixOSTest {
       nasty-version = "test";
     };
 
-    services.nasty = {
+    services.atnas = {
       enable = true;
       engine.package = nasty-engine;
       webui.package = nasty-webui;
@@ -573,7 +577,7 @@ pkgs.testers.runNixOSTest {
     systemd.sockets.docker.wantedBy = lib.mkForce [ ];
 
     # Exercise the appliance-selected daemon without authentication or log uploads.
-    systemd.services.nasty-tailscale.environment.TS_NO_LOGS_NO_SUPPORT = "true";
+    systemd.services.atnas-tailscale.environment.TS_NO_LOGS_NO_SUPPORT = "true";
 
     # Stage the smoke-app image tarball into the VM's Nix store so
     # `docker load` finds it without ever needing network access.
@@ -651,7 +655,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("nftables.service")
     machine.succeed("systemctl stop nftables.service")
     machine.succeed("systemctl start nftables.service")
-    baseline = machine.succeed("nft list table inet nasty")
+    baseline = machine.succeed("nft list table inet atnas")
     assert "policy drop" in baseline, f"missing fail-closed baseline: {baseline}"
     assert "ct direction original ct status dnat drop" in baseline, (
         f"baseline does not block DNAT forwarding: {baseline}"
@@ -660,19 +664,19 @@ pkgs.testers.runNixOSTest {
     machine.succeed("systemctl start smartd.service")
     machine.wait_for_unit("smartd.service")
     machine.succeed(
-        "systemctl start nasty-engine.service sshd.service avahi-daemon.service"
+        "systemctl start atnas-engine.service sshd.service avahi-daemon.service"
     )
-    machine.wait_for_unit("nasty-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
     machine.wait_for_unit("sshd.service")
     with subtest("selected Tailscale package supports offline preferences and preserves management networking"):
-      machine.fail("systemctl is-active --quiet nasty-tailscale.service")
-      machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/nasty-tailscale.service")
+      machine.fail("systemctl is-active --quiet atnas-tailscale.service")
+      machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/atnas-tailscale.service")
       tailscale_version = json.loads(machine.succeed("tailscale version --json"))
       assert tailscale_version["short"] == "${nasty-tailscale.version}", tailscale_version
       routes_before = json.loads(machine.succeed("ip -j -4 route show default"))
       resolver_before = machine.succeed("cat /etc/resolv.conf")
-      machine.succeed("systemctl start nasty-tailscale.service")
-      machine.wait_for_unit("nasty-tailscale.service")
+      machine.succeed("systemctl start atnas-tailscale.service")
+      machine.wait_for_unit("atnas-tailscale.service")
       machine.wait_until_succeeds("test -S /run/tailscale/tailscaled.sock")
       status = json.loads(machine.succeed("tailscale --socket=/run/tailscale/tailscaled.sock status --json"))
       assert status["BackendState"] == "NeedsLogin", status
@@ -684,28 +688,28 @@ pkgs.testers.runNixOSTest {
         assert prefs["RouteAll"] is accept_routes, prefs
       # Without a logged-in profile, upstream keeps preferences in memory only.
       # Verify restart/status separately; this does not qualify authenticated-state persistence.
-      machine.succeed("systemctl restart nasty-tailscale.service")
+      machine.succeed("systemctl restart atnas-tailscale.service")
       machine.wait_until_succeeds("tailscale --socket=/run/tailscale/tailscaled.sock debug prefs")
       status = json.loads(machine.succeed("tailscale --socket=/run/tailscale/tailscaled.sock status --json"))
       assert status["BackendState"] == "NeedsLogin", status
       assert not status.get("TailscaleIPs"), status
-      machine.succeed("systemctl stop nasty-tailscale.service")
-      machine.fail("systemctl is-active --quiet nasty-tailscale.service")
+      machine.succeed("systemctl stop atnas-tailscale.service")
+      machine.fail("systemctl is-active --quiet atnas-tailscale.service")
       assert json.loads(machine.succeed("ip -j -4 route show default")) == routes_before
       assert machine.succeed("cat /etc/resolv.conf") == resolver_before
-      machine.succeed("systemctl is-active --quiet sshd.service nasty-engine.service")
-    machine.succeed("test \"$(systemctl show nasty-engine.service -p Nice --value)\" = -5")
+      machine.succeed("systemctl is-active --quiet sshd.service atnas-engine.service")
+    machine.succeed("test \"$(systemctl show atnas-engine.service -p Nice --value)\" = -5")
     machine.succeed(
-        "test \"$(systemctl show nasty-engine.service -p TimeoutStartUSec --value)\" = infinity"
+        "test \"$(systemctl show atnas-engine.service -p TimeoutStartUSec --value)\" = infinity"
     )
     machine.succeed(
-        "systemctl show sshd.service -p Before --value | tr ' ' '\\n' | grep -Fxq nasty-engine.service"
+        "systemctl show sshd.service -p Before --value | tr ' ' '\\n' | grep -Fxq atnas-engine.service"
     )
     machine.succeed(
-        "test \"$(systemctl show nasty-engine.service -p CPUSchedulingResetOnFork --value)\" = no"
+        "test \"$(systemctl show atnas-engine.service -p CPUSchedulingResetOnFork --value)\" = no"
     )
     machine.succeed(
-        "pid=$(systemctl show nasty-engine.service -p MainPID --value); "
+        "pid=$(systemctl show atnas-engine.service -p MainPID --value); "
         "test \"$(ps -L -o ni= -p \"$pid\" | tr -d ' ' | grep -cx -- '-5')\" -gt 1"
     )
 
@@ -717,23 +721,38 @@ pkgs.testers.runNixOSTest {
     protocols = json.loads(machine.succeed("cat /var/lib/nasty/protocols.json"))
     assert protocols["smart"] is False, protocols
     assert protocols["watchdog"] is False, protocols
-    machine.fail("systemctl is-active --quiet nasty-watchdog.service")
-    machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/nasty-watchdog.service")
+    machine.fail("systemctl is-active --quiet atnas-watchdog.service")
+    machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/atnas-watchdog.service")
     machine.wait_for_unit("avahi-daemon.service")
 
-    dynamic_firewall = machine.succeed("nft list table inet nasty")
+    dynamic_firewall = machine.succeed("nft list table inet atnas")
     assert "tcp dport 443 accept" in dynamic_firewall, (
         f"engine did not install dynamic WebUI policy: {dynamic_firewall}"
     )
     machine.fail("systemctl reload nftables.service")
-    after_rejected_reload = machine.succeed("nft list table inet nasty")
+    after_rejected_reload = machine.succeed("nft list table inet atnas")
     assert "tcp dport 443 accept" in after_rejected_reload, (
         f"rejected nftables reload discarded dynamic policy: {after_rejected_reload}"
     )
+    # Issue #12 item 6: a pre-rebrand `table inet nasty` left on an upgraded box
+    # must be dropped by the next firewall load, in the same nft transaction
+    # that builds `inet atnas`. Two policy-drop chains on `hook input priority 0`
+    # have no defined evaluation order, so an orphaned table could silently keep
+    # allowing or blocking traffic. Recreate the old table with a real drop
+    # policy, restart nftables, and require that it is gone.
+    machine.succeed("nft add table inet nasty")
+    machine.succeed(
+        "nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'"
+    )
+    machine.succeed("nft add rule inet nasty input tcp dport 9999 accept")
     machine.succeed("systemctl restart nftables.service")
+    machine.fail("nft list table inet nasty")
+    assert "tcp dport 9999 accept" not in machine.succeed("nft list ruleset"), (
+        "orphaned pre-rebrand firewall rule survived the reload"
+    )
     for unit in [
-        "nasty-engine.service",
-        "nasty-metrics.service",
+        "atnas-engine.service",
+        "atnas-metrics.service",
         "caddy.service",
         "sshd.service",
         "avahi-daemon.service",
@@ -741,7 +760,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_for_unit(unit)
     # The dropdown's AliDNS provider must exist in the shipped Caddy binary.
     machine.succeed("${nodes.machine.services.caddy.package}/bin/caddy list-modules | grep -Fx dns.providers.alidns")
-    after_restart = machine.succeed("nft list table inet nasty")
+    after_restart = machine.succeed("nft list table inet atnas")
     assert "tcp dport 443 accept" in after_restart, (
         f"nftables restart did not restore dynamic policy: {after_restart}"
     )
@@ -749,12 +768,12 @@ pkgs.testers.runNixOSTest {
     # A valid batch whose final command references a missing chain must fail as
     # a whole. The named sentinel in the old table proves the leading destroy
     # command was rolled back by nft's netlink transaction.
-    machine.succeed("nft add counter inet nasty transaction_sentinel")
+    machine.succeed("nft add counter inet atnas transaction_sentinel")
     machine.fail(
-        "printf 'destroy table inet nasty\\nadd table inet nasty\\n"
-        "add rule inet nasty missing_chain counter\\n' | nft --file -"
+        "printf 'destroy table inet atnas\\nadd table inet atnas\\n"
+        "add rule inet atnas missing_chain counter\\n' | nft --file -"
     )
-    machine.succeed("nft list counter inet nasty transaction_sentinel")
+    machine.succeed("nft list counter inet atnas transaction_sentinel")
 
     # ── /health (no auth) ───────────────────────────────────────────
     # Hit the engine directly on its loopback port to skip TLS / Caddy.
@@ -779,7 +798,8 @@ pkgs.testers.runNixOSTest {
 
     # The Set-Cookie header should have landed in the cookie jar too.
     jar = machine.succeed("cat /tmp/cookies.txt")
-    assert "nasty_session" in jar, f"session cookie not set: {jar!r}"
+    # Issue #12 item 5: a new login sets the canonical `atnas_session` name.
+    assert "atnas_session" in jar, f"session cookie not set: {jar!r}"
 
     # ── /api/login with bad credentials ────────────────────────────
     # curl -f exits non-zero on 4xx, so machine.fail is the assertion.
@@ -861,7 +881,7 @@ pkgs.testers.runNixOSTest {
         f"${pythonWithWs}/bin/python3 ${rpcSmoke} {shlex.quote(login_obj['token'])}"
     )
     machine.succeed("grep -Fqx 'ping = 127.0.0.1' /var/lib/nasty/watchdog.conf")
-    machine.fail("systemctl is-active --quiet nasty-watchdog.service")
+    machine.fail("systemctl is-active --quiet atnas-watchdog.service")
 
     # ── /apps/<name>/ ingress through Caddy ───────────────────────
     # rpc-smoke just installed an app called "smoke" mapped to
@@ -883,7 +903,7 @@ pkgs.testers.runNixOSTest {
         f"the container's /index.html: {subpath!r}"
     )
 
-    forward_policy = machine.succeed("nft list table inet nasty")
+    forward_policy = machine.succeed("nft list table inet atnas")
     assert "ct original proto-dst 18080 accept" in forward_policy, (
         f"managed app port missing from Docker forward policy: {forward_policy}"
     )
@@ -958,13 +978,13 @@ pkgs.testers.runNixOSTest {
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.data_mounts == \"mounted\"'")
     machine.succeed("umount /fs/maintenance-test; rmdir /fs/maintenance-test")
     machine.succeed("test -e /run/nasty-maintenance")
-    machine.succeed("nft -nn list table inet nasty | grep -F 'udp sport 67 udp dport 68 accept'")
+    machine.succeed("nft -nn list table inet atnas | grep -F 'udp sport 67 udp dport 68 accept'")
     machine.fail("mountpoint -q /fs/smoke-pool")
     machine.fail("findmnt -rn -t bcachefs")
-    for unit in ["nasty-engine", "nasty-metrics", "caddy", "docker", "smartd", "nasty-watchdog"]:
+    for unit in ["atnas-engine", "atnas-metrics", "caddy", "docker", "smartd", "atnas-watchdog"]:
         machine.fail(f"systemctl is-active --quiet {unit}.service")
     # Explicit systemd starts/socket activation must not bypass the guards.
-    for unit in ["nasty-engine.service", "docker.service", "docker.socket", "caddy.service"]:
+    for unit in ["atnas-engine.service", "docker.service", "docker.socket", "caddy.service"]:
         machine.execute(f"systemctl start {unit}")
         machine.fail(f"systemctl is-active --quiet {unit}")
     machine.execute("systemctl start \"$(systemd-escape --path --suffix=mount /fs/smoke-pool)\"")
@@ -992,7 +1012,7 @@ pkgs.testers.runNixOSTest {
     # Reinstall maintenance SSH rules after a firewall restart too.
     machine.succeed("systemctl restart nftables.service")
     machine.wait_for_unit("nasty-maintenance-access.service")
-    machine.succeed("nft list table inet nasty | grep -F 'tcp dport 22 accept'")
+    machine.succeed("nft list table inet atnas | grep -F 'tcp dport 22 accept'")
     machine.wait_for_unit("nasty-maintenance-caddy.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true'")
 
@@ -1001,7 +1021,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("nasty-maintenance-caddy.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true and .ssh_ready == true'")
     machine.fail("mountpoint -q /fs/smoke-pool")
-    machine.fail("systemctl is-active --quiet nasty-engine.service")
+    machine.fail("systemctl is-active --quiet atnas-engine.service")
 
     machine.succeed("nasty-maintenance exit --no-reboot")
     machine.fail("test -e /var/lib/nasty/maintenance")
@@ -1010,12 +1030,12 @@ pkgs.testers.runNixOSTest {
     machine.succeed("systemctl restart nasty-maintenance-state.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true and .exit_scheduled == true'")
     machine.succeed("test -e /run/nasty-maintenance")
-    machine.execute("systemctl start nasty-engine.service docker.socket")
-    machine.fail("systemctl is-active --quiet nasty-engine.service")
+    machine.execute("systemctl start atnas-engine.service docker.socket")
+    machine.fail("systemctl is-active --quiet atnas-engine.service")
     machine.fail("systemctl is-active --quiet docker.socket")
     machine.fail("mountpoint -q /fs/smoke-pool")
     machine.reboot()
-    machine.wait_for_unit("nasty-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
     for unit in ["nasty-maintenance-web", "nasty-maintenance-http", "nasty-maintenance-caddy"]:
         machine.fail(f"systemctl is-active --quiet {unit}.service")
     machine.fail("test -e /run/nasty-maintenance")
@@ -1026,11 +1046,11 @@ pkgs.testers.runNixOSTest {
     # Capture only structured diagnostics on the OS disk, preserve across a
     # service restart and full VM reboot, then explicitly delete the history.
     machine.succeed("${pythonWithWs}/bin/python3 ${performanceDiagnosticsSmoke} enable")
-    machine.succeed("systemctl restart nasty-engine.service")
-    machine.wait_for_unit("nasty-engine.service")
+    machine.succeed("systemctl restart atnas-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
     machine.succeed("${pythonWithWs}/bin/python3 ${performanceDiagnosticsSmoke} verify")
     machine.reboot()
-    machine.wait_for_unit("nasty-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
     machine.succeed("${pythonWithWs}/bin/python3 ${performanceDiagnosticsSmoke} clear")
 
     # Cleanup migrates abandoned update roots without deleting rollback
@@ -1055,6 +1075,6 @@ pkgs.testers.runNixOSTest {
     machine.fail("test -L /var/lib/nasty/update.regres/result")
     machine.succeed("test -f /var/lib/nasty/update.regres/backup-evidence")
     machine.succeed("test -L /var/lib/nasty/update.currnt/result")
-    machine.wait_for_unit("nasty-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
   '';
 }

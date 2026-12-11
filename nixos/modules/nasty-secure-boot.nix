@@ -17,7 +17,7 @@
 { config, lib, ... }:
 
 let
-  cfg = config.services.nasty;
+  cfg = config.services.atnas;
   inherit (lib) mkIf;
 in {
   config = mkIf cfg.secureBoot.enable {

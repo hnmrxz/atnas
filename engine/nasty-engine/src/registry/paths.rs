@@ -88,6 +88,10 @@ const READ_NOUNS: &[&str] = &[
     // `system.sensors` is a pure sysfs read; without this it would publish as a
     // POST and Swagger UI would render a request-body editor for it.
     "sensors",
+    // `share.access.matrix` is a read whose last segment is a noun, not an
+    // action verb: without this it would publish as a POST and Swagger UI would
+    // render a request-body editor for a GET.
+    "matrix",
 ];
 
 /// Translate a JSON-RPC method name to (verb, REST path).

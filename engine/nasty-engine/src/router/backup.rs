@@ -37,6 +37,7 @@ fn backup_read_requires_unscoped(method: &str) -> bool {
             | "backup.snapshots"
             | "backup.jobs.list"
             | "backup.jobs.get"
+            | "backup.verify.status"
     )
 }
 
@@ -61,7 +62,7 @@ fn profile_access_error(
     None
 }
 
-async fn require_profile_access(
+pub(super) async fn require_profile_access(
     state: &AppState,
     session: &Session,
     id: &str,
@@ -73,7 +74,6 @@ async fn require_profile_access(
         .map_err(|error| error.to_rpc_error())?;
     profile_access_error(session, &profile).map_or(Ok(()), |message| Err(message.to_string()))
 }
-
 #[derive(Deserialize)]
 struct RestoreParams {
     id: String,
@@ -216,7 +216,7 @@ pub(super) async fn try_route(
             Err(r) => r,
         },
         "backup.secrets_status" => ok(req, state.backups.secrets_status().await),
-        _ => return None,
+        _ => return super::backup_verify::try_route(req, state, session).await,
     })
 }
 
@@ -307,11 +307,15 @@ mod tests {
             "backup.snapshots",
             "backup.jobs.list",
             "backup.jobs.get",
+            "backup.verify.status",
         ] {
             assert!(backup_read_requires_unscoped(method), "{method}");
         }
         assert!(!backup_read_requires_unscoped("backup.secrets_status"));
         assert!(!backup_read_requires_unscoped("backup.profile.create"));
+        // The mutation half of verification is gated by `require_profile_access`
+        // (like `backup.run`), not by the read helper.
+        assert!(!backup_read_requires_unscoped("backup.verify"));
     }
 
     #[test]

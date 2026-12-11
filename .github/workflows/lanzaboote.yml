@@ -43,7 +43,7 @@ jobs:
               base = builtins.getAttr (builtins.getEnv "NASTY_CONFIG") flake.nixosConfigurations;
               enabled = base.extendModules {
                 modules = [ {
-                  services.nasty.secureBoot.enable = true;
+                  services.atnas.secureBoot.enable = true;
                   # Appliance hardware configuration is an install-time stub.
                   # These fixture paths are evaluated/built only, never mounted.
                   fileSystems."/" = { device = "/dev/disk/by-label/test-root"; fsType = "ext4"; };

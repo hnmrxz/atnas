@@ -1784,7 +1784,7 @@
 				</div>
 			{:else}
 				<div class="shrink-0 border-b border-border px-4 py-4 relative">
-					<a href="https://github.com/nasty-project" target="_blank" rel="noopener noreferrer">
+					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
 					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
 				</a>
 					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 text-muted-foreground/50 hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
@@ -2165,13 +2165,13 @@
 									</a>
 								{/if}
 								<div class="my-1 border-t border-border" role="separator"></div>
-								<a href="https://nasty-project.eu" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
+								<a href="https://github.com/hnmrxz/atnas#readme" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<Globe size={15} />
 									Website
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://github.com/nasty-project" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
+								<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<Code2 size={15} />
 									GitHub
@@ -2189,10 +2189,10 @@
 									bcachefs Matrix
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
-								<a href="https://www.reddit.com/r/NAStyProject/" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
+								<a href="https://github.com/hnmrxz/atnas/issues" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
 									class="flex items-center gap-2 rounded px-3 py-2 text-sm text-popover-foreground no-underline hover:bg-accent transition-colors">
 									<MessageCircle size={15} />
-									r/NAStyProject
+									Report an issue
 									<ExternalLink size={12} class="ml-auto text-muted-foreground" />
 								</a>
 								<a href="https://www.reddit.com/r/bcachefs/" target="_blank" rel="noopener noreferrer" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}

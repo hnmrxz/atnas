@@ -19,6 +19,7 @@
 	import NfsPanel from './NfsPanel.svelte';
 	import GuestSharesPanel from './GuestSharesPanel.svelte';
 	import SmbPanel from './SmbPanel.svelte';
+	import ShareAccessPanel from './ShareAccessPanel.svelte';
 	import IscsiPanel from './IscsiPanel.svelte';
 	import NvmeofPanel from './NvmeofPanel.svelte';
 	import NfsWizardForm from './wizard/NfsWizardForm.svelte';
@@ -57,9 +58,11 @@
 
 	// Guest shares are public web links (managed in their own panel), a peer
 	// of the network protocols but with no create-wizard / protocol service.
-	type Tab = 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest';
+	// 'access' is the cross-protocol permissions matrix: a view over the shares
+	// the other tabs create, not a protocol, so it has no wizard either.
+	type Tab = 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest' | 'access';
 	// The protocols that DO use the cross-protocol create wizard.
-	type ShareProto = Exclude<Tab, 'guest'>;
+	type ShareProto = Exclude<Tab, 'guest' | 'access'>;
 
 	// ── Share creation wizard ────────────────────────────
 	let shareWizardStep: 0 | 1 | 2 | 3 | 4 = $state(0);
@@ -145,9 +148,9 @@
 		if (activeTab === 'iscsi') iscsiLoadBaseIqn();
 		if (activeTab === 'nvmeof') nvmeLoadBaseNqn();
 		shareWizardStep = 1;
-		// The wizard is protocol-only (its button is hidden on the guest tab);
-		// guard keeps the types honest and is a no-op on 'guest'.
-		if (activeTab !== 'guest') shareProtocol = activeTab;
+		// The wizard is protocol-only (its button is hidden on the guest and
+		// access-matrix tabs); guard keeps the types honest and is a no-op there.
+		if (activeTab !== 'guest' && activeTab !== 'access') shareProtocol = activeTab;
 		shareSubvolume = '';
 		shareNfsHost = ''; shareNfsOptions = 'rw,sync,no_subtree_check';
 		shareSmbName = ''; shareSmbGuestOk = false; shareSmbReadOnly = false; shareSmbValidUsers = [];
@@ -251,6 +254,7 @@
 		{ key: 'iscsi',  label: 'iSCSI',        hash: '#iscsi' },
 		{ key: 'nvmeof', label: 'NVMe-oF',      hash: '#nvmeof' },
 		{ key: 'guest',  label: i18n.t('sharing.guestShares'), hash: '#guest' },
+		{ key: 'access', label: i18n.t('sharing.access.tab'), hash: '#access' },
 	]);
 
 	function tabFromHash(): Tab {
@@ -264,8 +268,8 @@
 
 	function switchTab(tab: Tab) {
 		activeTab = tab;
-		if (tab === 'guest') {
-			// Guest shares have no create-wizard; cancel any in-progress one.
+		if (tab === 'guest' || tab === 'access') {
+			// Neither tab has a create-wizard; cancel any in-progress one.
 			shareWizardStep = 0;
 		} else if (shareWizardStep > 0) {
 			// Sync wizard protocol with active tab.
@@ -285,7 +289,7 @@
 	const totalShares = $derived(nfs.shares.length + smb.shares.length + iscsi.targets.length + nvme.subsystems.length);
 	const shareListsLoading = $derived(nfs.loading || smb.loading || iscsi.loading || nvme.loading);
 	const showShareEmptyState = $derived(
-		activeTab !== 'guest' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
+		activeTab !== 'guest' && activeTab !== 'access' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
 	);
 
 	// ── NFS state ──
@@ -585,8 +589,8 @@
 <!-- Tab bar with inline status -->
 <div class="mb-6 flex items-center border-b border-border">
 	{#each TABS as tab}
-		{@const proto = ({ nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined })[tab.key]}
-		{@const count = ({ nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0 })[tab.key]}
+		{@const proto = ({ nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
+		{@const count = ({ nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
 		<button
 			onclick={() => switchTab(tab.key)}
 			class="flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors {activeTab === tab.key
@@ -623,8 +627,9 @@
 {/if}
 
 <!-- Create Share button + wizard (protocol shares only; guest shares are
-     created from the Files page, so no wizard here). -->
-{#if activeTab !== 'guest'}
+     created from the Files page and the access matrix is a view, so neither
+     has a wizard here). -->
+{#if activeTab !== 'guest' && activeTab !== 'access'}
 	<div class="mb-4">
 		<Button size="sm" onclick={() => shareWizardStep === 0 ? openShareWizard() : (shareWizardStep = 0)}>
 			{shareWizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('sharing.createShare')}
@@ -655,6 +660,10 @@
 <!-- ════════════════════════════════════════════════════ Guest Shares ════════════════════════════════════════════════════ -->
 {:else if activeTab === 'guest'}
 	<GuestSharesPanel />
+
+<!-- ════════════════════════════════════════════════════ Access matrix ════════════════════════════════════════════════════ -->
+{:else if activeTab === 'access'}
+	<ShareAccessPanel canRead={isAdmin} />
 
 {/if}
 

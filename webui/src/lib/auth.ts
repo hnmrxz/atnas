@@ -44,7 +44,7 @@ export async function login(username: string, password: string): Promise<void> {
 	}
 	if (res.status >= 500) {
 		throw new Error(
-			`ATNAS engine unavailable (HTTP ${res.status}). The backend isn't responding — check 'systemctl status nasty-engine' on the box.`
+			`ATNAS engine unavailable (HTTP ${res.status}). The backend isn't responding — check 'systemctl status atnas-engine' on the box.`
 		);
 	}
 

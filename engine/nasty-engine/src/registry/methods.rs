@@ -13,9 +13,13 @@ use crate::app_templates::{
 use crate::auth::{ApiToken, ApiTokenInfo, Role, UserInfo};
 use crate::fs_dependents::FsDependents;
 use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestShareInfo};
+use crate::router::backup_verify::VerifyStatus;
 use crate::router::downloads::DownloadJob;
 use crate::router::search::{UniversalSearchParams, UniversalSearchResult};
 use crate::router::sensors::SensorsReport;
+use crate::router::share_access::{
+    ShareAccessChange, ShareAccessMatrix, ShareAccessMatrixParams, ShareAccessSetParams,
+};
 use crate::router::snapshot_files::{
     SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
 };
@@ -1209,6 +1213,20 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Operator,
                     params: MethodParams::Schema(gen_schema::<DeleteSmbShareRequest>(generator)),
                     result: None,
+                },
+                Method {
+                    name: "share.access.matrix",
+                    desc: "Compute the effective access of every SMB principal (system users, groups, and any other entry a share's `valid users` list names) on every SMB share: a users × shares matrix where each cell is `read`, `write`, `none` or `unknown` and always carries the `source` rule that decided it (`valid_users`, `read_only`, `posix`, `guest`, `implicit`, `disabled`) plus a human-readable `reason`. The answer is computed from what the engine actually writes — the per-share `read only` / `guest ok` / `valid users` directives, the share root's mode, and NSS/winbind group membership — and never from a per-user POSIX ACL, because ATNAS writes none: every connection to a restricted share is forced to one identity (`force user` = the first listed user) and the share root is chmod 0777, so the filesystem cannot tell two listed users apart. `model` states that limit machine-readably, and a cell the engine cannot decide says `unknown` instead of guessing. `filesystem` narrows the columns to shares under `/fs/<filesystem>`. Requires an unscoped session: the response joins every share to every principal, which is the complete access graph, and a scoped credential would see a silently partial answer. The read is audited.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<ShareAccessMatrixParams>(generator)),
+                    result: Some(gen_schema::<ShareAccessMatrix>(generator)),
+                },
+                Method {
+                    name: "share.access.set",
+                    desc: "Grant or revoke one principal's access on one SMB share, expressed the only way Samba can express it: membership of the share's `valid users` list together with the share-level `read only` flag. `access: none` removes the principal's entry; `read` / `write` add it, but only when the share is already `read only` / writable — Samba has ONE read/write switch per share, so giving one principal a level the others do not have cannot be expressed and is refused with the reason instead of approximated. Also refused: an unrestricted share (an empty `valid users` list means 'every authenticated user', so adding one principal would restrict everyone else while removing the last entry would open the share), a guest-mapped share (`guest ok` forces the guest identity), a share carrying raw `extra_params` (their effect is not modelled), and a cell whose current access is `unknown`. `changed: false` means the requested access was already in effect; otherwise the share section is rewritten and Samba reloaded through the same path as `share.smb.update`. A refusal explains what to do instead; nothing changes silently.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<ShareAccessSetParams>(generator)),
+                    result: Some(gen_schema::<ShareAccessChange>(generator)),
                 },
             ],
         ),
@@ -2971,6 +2989,31 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Operator,
                     params: MethodParams::AdHoc(ad_hoc_one("id", "Backup profile identifier.")),
                     result: Some(gen_schema::<nasty_backup::jobs::BackupJob>(generator)),
+                },
+                Method {
+                    name: "backup.verify",
+                    desc: "Start a restore drill: restore a bounded, deterministic sample of files from the profile's last recorded snapshot into a private state directory (`/var/lib/nasty/backup-verify`), compare each restored file with its still-unchanged source, and delete the restored copy. Returns a BackupJob handle immediately; poll backup.verify.status for the report. The report states exactly what was restored, what was compared and what was skipped, and whether the result is verified / sampled-verified / failed / unverifiable. A drill that finds a mismatch ends the job as Failed — it is never reported as success.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "required": ["profile_id"],
+                        "properties": {
+                            "profile_id": { "type": "string", "description": "Backup profile whose repository is drilled (`id` is accepted as an alias)." },
+                            "run_id": { "type": "string", "description": "Optional snapshot id recorded by the run to verify. Omit to verify the last run's snapshot, falling back to the newest snapshot in the repository." },
+                            "snapshot_id": { "type": "string", "description": "Alias for `run_id`." }
+                        }
+                    })),
+                    result: Some(gen_schema::<nasty_backup::jobs::BackupJob>(generator)),
+                },
+                Method {
+                    name: "backup.verify.status",
+                    desc: "Return a backup verification job with its report: the verdict (verified / sampled-verified / failed / unverifiable), the applied bounds, how many files were in the snapshot, sampled, restored, compared, matched or mismatched, and one row per sampled file. A failed job still carries its report. Requires an unscoped session.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(ad_hoc_one(
+                        "job_id",
+                        "Verification job identifier (UUID returned by backup.verify).",
+                    )),
+                    result: Some(gen_schema::<VerifyStatus>(generator)),
                 },
                 Method {
                     name: "backup.jobs.list",

@@ -678,6 +678,14 @@ async fn quiesce_nvmeof_after_failed_repair(state: &AppState) -> Option<String> 
 }
 
 async fn route_inner(req: &Request, state: &AppState, session: &Session) -> Option<Response> {
+    // `share.access.*` (the users × shares permission matrix) lives in its own
+    // module: it is the one share surface that reads Samba's identity model
+    // instead of one share definition.
+    if req.method.starts_with("share.access.")
+        && let Some(response) = super::share_access::try_route(req, state, session).await
+    {
+        return Some(response);
+    }
     let scope = if session_is_scoped(session) && is_scoped_share_read(&req.method) {
         if req.method.ends_with(".get")
             && let Err(response) = require_str(req, "id")

@@ -2202,10 +2202,16 @@ async fn files_browse_handler(
 }
 
 /// Name of the httpOnly session cookie set by /api/login and /api/auth/oidc/callback.
-const SESSION_COOKIE: &str = "nasty_session";
+const SESSION_COOKIE: &str = "atnas_session";
+
+/// Pre-rebrand session cookie name (issue #12 item 5). Existing browsers can
+/// still be holding one; it is *accepted* for authentication but never set, and
+/// it is removed by logout. Delete this constant (and its uses in
+/// `parse_session_cookie` / `build_session_clear_cookies`) after two releases.
+const LEGACY_SESSION_COOKIE: &str = "nasty_session";
 
 /// Pull the session token from (in priority order):
-///   1. The httpOnly `nasty_session` cookie set by /api/login (browser flow).
+///   1. The httpOnly `atnas_session` cookie set by /api/login (browser flow).
 ///   2. The `Authorization: Bearer ...` header (CLI / kubectl / CSI clients).
 ///   3. A `?token=...` query parameter (only consulted by routes that accept it,
 ///      e.g. noVNC and the file-content fallback — handled at the call site).
@@ -2224,22 +2230,37 @@ pub(crate) fn token_from_headers(headers: &axum::http::HeaderMap) -> Option<Stri
         .map(|s| s.to_string())
 }
 
-/// Parse a Cookie header value (e.g. "a=1; nasty_session=xyz; b=2") and pull
+/// Parse a Cookie header value (e.g. "a=1; atnas_session=xyz; b=2") and pull
 /// out the session cookie if present. Quietly returns None on any malformed
 /// segment rather than throwing — that matches how cookie parsers in stdlib
 /// implementations behave.
+///
+/// Both the current (`atnas_session`) and the pre-rebrand (`nasty_session`)
+/// names are accepted. The current name wins when both are present, regardless
+/// of header order. An explicitly empty current-name cookie (which is what a
+/// cleared/expired cookie looks like on the wire) means "no session" and does
+/// NOT fall back to the legacy name — otherwise logging out would be undone by
+/// a leftover `nasty_session` cookie.
 fn parse_session_cookie(header: &str) -> Option<String> {
+    let mut legacy = None;
     for part in header.split(';') {
         let part = part.trim();
         let (name, value) = match part.split_once('=') {
             Some(t) => t,
             None => continue,
         };
-        if name == SESSION_COOKIE && !value.is_empty() {
-            return Some(value.to_string());
+        if name == SESSION_COOKIE {
+            return if value.is_empty() {
+                None
+            } else {
+                Some(value.to_string())
+            };
+        }
+        if name == LEGACY_SESSION_COOKIE && legacy.is_none() && !value.is_empty() {
+            legacy = Some(value.to_string());
         }
     }
-    None
+    legacy
 }
 
 struct AuthenticatedRequest {
@@ -6701,10 +6722,9 @@ async fn logout_handler(
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     let mut resp_headers = axum::http::HeaderMap::new();
-    resp_headers.insert(
-        axum::http::header::SET_COOKIE,
-        build_session_clear_cookie().parse().unwrap(),
-    );
+    for cookie in build_session_clear_cookies() {
+        resp_headers.append(axum::http::header::SET_COOKIE, cookie.parse().unwrap());
+    }
     if let Some(token) = token_from_headers(&headers) {
         // Best-effort revoke; if the token is already invalid we still want
         // the browser to drop the cookie below.
@@ -7134,8 +7154,14 @@ fn build_session_cookie(token: &str) -> String {
     )
 }
 
-fn build_session_clear_cookie() -> String {
-    format!("{SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0")
+/// Clear both the current and the pre-rebrand cookie name. Clearing only the
+/// current name would leave a browser that logged in before the rename holding
+/// a `nasty_session` cookie that this build still accepts.
+fn build_session_clear_cookies() -> [String; 2] {
+    [
+        format!("{SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"),
+        format!("{LEGACY_SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"),
+    ]
 }
 
 // ── OIDC SSO ─────────────────────────────────────────────────────
@@ -8795,5 +8821,85 @@ mod batch_rename_tests {
         assert!(execute_batch_rename(&pairs).is_err());
         assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"AAA");
         assert!(!root.join("renamed.txt").exists());
+    }
+}
+
+#[cfg(test)]
+mod session_cookie_tests {
+    use super::{
+        LEGACY_SESSION_COOKIE, SESSION_COOKIE, build_session_clear_cookies, build_session_cookie,
+        parse_session_cookie,
+    };
+
+    // Issue #12 item 5: the cookie is `atnas_session` now; `nasty_session` is
+    // still accepted so an existing browser is not silently logged out, and it
+    // is removed on logout.
+
+    #[test]
+    fn new_login_sets_the_new_cookie_name() {
+        let raw = build_session_cookie("tok-123");
+        assert!(raw.starts_with("atnas_session=tok-123"), "got: {raw}");
+        assert!(!raw.contains("nasty_session"), "got: {raw}");
+        assert_eq!(SESSION_COOKIE, "atnas_session");
+    }
+
+    #[test]
+    fn pre_rebrand_cookie_name_is_still_accepted() {
+        assert_eq!(LEGACY_SESSION_COOKIE, "nasty_session");
+        assert_eq!(
+            parse_session_cookie("nasty_session=tok-old"),
+            Some("tok-old".to_string())
+        );
+        // Surrounded by unrelated cookies, and with a space after the `;`.
+        assert_eq!(
+            parse_session_cookie("a=1; nasty_session=tok-old; b=2"),
+            Some("tok-old".to_string())
+        );
+    }
+
+    #[test]
+    fn new_cookie_name_wins_when_both_are_present() {
+        assert_eq!(
+            parse_session_cookie("atnas_session=tok-new; nasty_session=tok-old"),
+            Some("tok-new".to_string())
+        );
+        // Header order must not matter: the current name is preferred, not the
+        // first segment that happens to parse.
+        assert_eq!(
+            parse_session_cookie("nasty_session=tok-old; atnas_session=tok-new"),
+            Some("tok-new".to_string())
+        );
+    }
+
+    #[test]
+    fn absent_or_expired_cookies_are_not_resurrected() {
+        assert_eq!(parse_session_cookie(""), None);
+        assert_eq!(parse_session_cookie("other=1"), None);
+        assert_eq!(
+            parse_session_cookie("nasty_session="),
+            None,
+            "an empty legacy value is not a session"
+        );
+        assert_eq!(
+            parse_session_cookie("atnas_session=; nasty_session=tok-old"),
+            None,
+            "a cleared current-name cookie must not fall back to the legacy name \
+             (that would undo logout)"
+        );
+    }
+
+    #[test]
+    fn logout_clears_both_cookie_names() {
+        let cleared = build_session_clear_cookies();
+        assert!(
+            cleared.iter().any(|c| c.starts_with("atnas_session=;")),
+            "got: {cleared:?}"
+        );
+        assert!(
+            cleared.iter().any(|c| c.starts_with("nasty_session=;")),
+            "got: {cleared:?}"
+        );
+        assert!(cleared.iter().all(|c| c.contains("Max-Age=0")));
+        assert!(cleared.iter().all(|c| c.contains("HttpOnly")));
     }
 }

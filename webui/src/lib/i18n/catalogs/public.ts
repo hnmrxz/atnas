@@ -314,7 +314,7 @@ export const en: Catalog = {
 	'help.api.term': 'API',
 	'help.api.summary': 'Application Programming Interface — how software talks to ATNAS.',
 	'help.api.detail':
-		'ATNAS\'s engine exposes JSON-RPC 2.0 over WebSocket at wss://<nasty-host>/ws and the same registered methods through REST under /api/v1. Use the nasty_session cookie or a Bearer token to authenticate. Interactive REST documentation is available at /api/docs.',
+		'ATNAS\'s engine exposes JSON-RPC 2.0 over WebSocket at wss://<host>/ws and the same registered methods through REST under /api/v1. Use the atnas_session cookie (or the pre-rebrand nasty_session, which is still accepted) or a Bearer token to authenticate. Interactive REST documentation is available at /api/docs.',
 
 	'help.sso.term': 'SSO / OIDC',
 	'help.sso.summary': 'Sign in to ATNAS with an external identity provider.',
@@ -847,7 +847,7 @@ export const zhCN: Catalog = {
 	'help.api.term': 'API',
 	'help.api.summary': '应用程序编程接口 —— 软件与 ATNAS 通信的方式。',
 	'help.api.detail':
-		'ATNAS 引擎在 wss://<nasty-host>/ws 上通过 WebSocket 提供 JSON-RPC 2.0，并在 /api/v1 下以 REST 形式提供同一批已注册方法。使用 nasty_session Cookie 或 Bearer 令牌认证。交互式 REST 文档位于 /api/docs。',
+		'ATNAS 引擎在 wss://<host>/ws 上通过 WebSocket 提供 JSON-RPC 2.0，并在 /api/v1 下以 REST 形式提供同一批已注册方法。使用 atnas_session Cookie（仍接受旧名 nasty_session）或 Bearer 令牌认证。交互式 REST 文档位于 /api/docs。',
 
 	'help.sso.term': 'SSO / OIDC',
 	'help.sso.summary': '使用外部身份提供方登录 ATNAS。',

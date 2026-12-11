@@ -293,7 +293,11 @@
 	}
 
 	function isOfficialTaggedReleaseUrl(url: string): boolean {
-		return /^github:nasty-project\/nasty\/v\d+\.\d+\.\d+$/.test(url.trim());
+		// ATNAS's engine pins the wrapper input to github:hnmrxz/atnas (see
+		// DEFAULT_NASTY_OWNER/REPO in engine/nasty-system/src/update.rs). The
+		// pre-rebrand upstream slug stays accepted because a wrapper rendered
+		// before the rebrand still points there.
+		return /^github:(hnmrxz\/atnas|nasty-project\/nasty)\/v\d+\.\d+\.\d+$/.test(url.trim());
 	}
 
 	function setTab(tab: Tab) {

@@ -56,8 +56,8 @@
       /dev/vdd  (1 GiB)
 
     Quick test:
-      systemctl status nasty-engine
-      journalctl -u nasty-engine -f
+      systemctl status atnas-engine
+      journalctl -u atnas-engine -f
       curl -k https://localhost/health
 
   '';

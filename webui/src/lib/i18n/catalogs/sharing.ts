@@ -167,6 +167,74 @@ export const en: Catalog = {
 	'sharing.smb.allowedUsers': 'Allowed Users',
 	'sharing.smb.allAuthenticated': 'All authenticated users',
 
+	// ── sharing › access matrix (ShareAccessPanel + share.access.*) ──
+	'sharing.access.tab': 'Access matrix',
+	'sharing.access.title': 'Share access matrix',
+	'sharing.access.intro':
+		'Every principal NASty knows, against every SMB share. Each cell states what the system enforces and why — a cell that cannot be decided says so instead of guessing.',
+	'sharing.access.bannerTitle': 'What this screen can and cannot promise',
+	'sharing.access.caveat.noAcl':
+		'NASty writes no per-user POSIX ACL. A share forces one identity (its first listed user, or the guest account) and its root is chmod 0777, so the filesystem cannot tell two listed users apart.',
+	'sharing.access.caveat.oneLevelPerShare':
+		'Read vs write is one `read only` flag per share, not a per-principal level: two principals in one share always get the same level. A per-user level needs two shares.',
+	'sharing.access.caveat.oneIdentity':
+		'A share runs as a single forced identity, so file ownership and mode are the same for everyone it admits.',
+	'sharing.access.caveat.unmodelled':
+		'NFS exports are granted to client hosts rather than users, so they are not part of this grid.',
+	'sharing.access.narrowMode':
+		'A share root is not world-writable, so the filesystem may refuse what its configuration grants — those cells are marked unknown.',
+	'sharing.access.empty': 'No SMB shares yet. Create one on the SMB tab and it appears here.',
+	'sharing.access.legend': 'Legend',
+	'sharing.access.principal': 'Principal',
+	'sharing.access.cellAria': '{principal} on {share}: {state} — {source}',
+	'sharing.access.unknownCount': '{count} cells could not be determined',
+	'sharing.access.scrollHint':
+		'Scroll sideways for more shares; the principal column stays in place.',
+	'sharing.access.state.read': 'Read',
+	'sharing.access.state.write': 'Write',
+	'sharing.access.state.none': 'No access',
+	'sharing.access.state.unknown': 'Unknown',
+	'sharing.access.source.validUsers': 'valid users list',
+	'sharing.access.source.readOnly': 'read only flag',
+	'sharing.access.source.posix': 'share root permission',
+	'sharing.access.source.guest': 'guest access',
+	'sharing.access.source.implicit': 'no restriction',
+	'sharing.access.source.disabled': 'share disabled',
+	'sharing.access.source.unknown': 'not modelled',
+	'sharing.access.portalVisible': 'Also visible in the read-only file portal.',
+	'sharing.access.portalHidden': 'Not visible in the read-only file portal.',
+	'sharing.access.kind.user': 'User',
+	'sharing.access.kind.group': 'Group',
+	'sharing.access.kind.domain': 'Domain account',
+	'sharing.access.kind.guest': 'Anonymous guest',
+	'sharing.access.editing': 'Change access for {principal} on {share}',
+	'sharing.access.forcedUser': 'Runs as {name}',
+	'sharing.access.badge.ro': 'RO',
+	'sharing.access.badge.guest': 'Guest',
+	'sharing.access.badge.off': 'Off',
+	'sharing.access.why.unknownTarget': 'An unknown cell is not a writable target.',
+	'sharing.access.why.indeterminate':
+		'The current access cannot be determined, so NASty will not change it. Fix the share configuration first.',
+	'sharing.access.why.disabled': 'This share is disabled; enable it first.',
+	'sharing.access.why.guestMapped':
+		'This share maps every connection to the guest account, so its valid users list cannot add a named principal.',
+	'sharing.access.why.unrestricted':
+		'This share has no valid users restriction, which Samba reads as every authenticated user. A restriction cannot be added one principal at a time.',
+	'sharing.access.why.lastPrincipal':
+		'This is the only entry in the list. Removing it would leave the share open to every authenticated user.',
+	'sharing.access.why.groupOnly':
+		"This share is restricted to one group; a member inherits the group's access, which cannot be revoked for one user.",
+	'sharing.access.why.readOnWritable':
+		'The share is writable, and Samba has one read-only flag per share: a single read-only principal cannot be expressed.',
+	'sharing.access.why.writeOnReadOnly':
+		'The share is read only, and Samba has one flag per share: a single writable principal cannot be expressed.',
+	'sharing.access.saved': 'Share access updated',
+	'sharing.access.noChange': 'Nothing to change: that access is already in effect.',
+	'sharing.access.refresh': 'Refresh',
+	'sharing.access.forbidden':
+		'The access matrix joins every share to every principal, so it needs an unscoped Admin session.',
+	'sharing.access.loadFailed': 'Could not load the access matrix.',
+
 	// ── sharing panels › iSCSI (IscsiPanel + iSCSI wizard) ──
 	'sharing.iscsi.noTargets': 'No targets configured.',
 	'sharing.iscsi.lunOne': '{count} LUN',
@@ -562,7 +630,38 @@ export const en: Catalog = {
 	'backups.profileCreated': 'Backup profile created',
 	'backups.deleteTitle': 'Delete backup profile?',
 	'backups.deleteBody': 'The backup repository and its data will NOT be deleted.',
-	'backups.profileDeleted': 'Profile deleted'
+	'backups.profileDeleted': 'Profile deleted',
+
+	// ── backups › restore-drill verification ──
+	// "Verified" only ever labels a drill that restored the whole snapshot;
+	// "sampled-verified" says a bound limited coverage, and "failed" is the
+	// loud one. The report dialog explains what was compared and skipped.
+	'backups.verify': 'Verify',
+	'backups.verifying': 'Verifying…',
+	'backups.verifyStarted': 'Backup verification started',
+	'backups.verifyFailed': 'Backup verification failed',
+	'backups.verifyVerified': 'Verified',
+	'backups.verifySampled': 'Sampled-verified',
+	'backups.verifyUnverifiable': 'Unverifiable',
+	'backups.verifyFailedBadge': 'Verification FAILED',
+	'backups.lastVerified': 'Last verified {time}',
+	'backups.verifyReport': 'Report',
+	'backups.verifyTitle': 'Backup verification',
+	'backups.verifySnapshot': 'Snapshot {id}',
+	'backups.verifyNoReport': 'No verification report is available yet.',
+	'backups.verifyFailureBanner': 'This backup did not restore intact.',
+	'backups.verifyCounts':
+		'{sampled} of {total} files sampled · {compared} compared · {matched} matched · {mismatched} mismatched',
+	'backups.verifySkipped':
+		'{changed} changed since the backup · {missing} missing · {unmapped} unmapped · {large} too large to read',
+	'backups.verifyBounds': 'Bounds: {files} files, {bytes}, {seconds}s',
+	'backups.verifySampleNote':
+		'Bounded sample: at most {files} files / {bytes} / {seconds}s are restored into a private state directory and deleted afterwards. This is not a full verification.',
+	'backups.verifyDetails': 'What was checked',
+	'backups.verifyOutcomeMatched': 'matched',
+	'backups.verifyOutcomeMismatch': 'MISMATCH',
+	'backups.verifyOutcomeSkipped': 'not compared',
+	'backups.verifyOutcomeUnreadable': 'UNREADABLE'
 };
 
 export const zhCN: Catalog = {
@@ -714,6 +813,73 @@ export const zhCN: Catalog = {
 	'sharing.smb.reviewGuestsAllowed': '允许',
 	'sharing.smb.allowedUsers': '允许的用户',
 	'sharing.smb.allAuthenticated': '所有已认证用户',
+
+	// ── sharing › access matrix (ShareAccessPanel + share.access.*) ──
+	'sharing.access.tab': '访问矩阵',
+	'sharing.access.title': '共享访问矩阵',
+	'sharing.access.intro':
+		'NASty 已知的每个主体 × 每个 SMB 共享。每个格子说明系统实际强制的结果及其原因——无法判定的格子会直接说明，而不是猜测。',
+	'sharing.access.bannerTitle': '本页能保证什么、不能保证什么',
+	'sharing.access.caveat.noAcl':
+		'NASty 不写任何按用户的 POSIX ACL。共享会把所有连接强制为同一个身份（列表中第一个用户，或访客账户），并把共享根目录 chmod 0777，因此文件系统无法区分两个已列出的用户。',
+	'sharing.access.caveat.oneLevelPerShare':
+		'读/写是整个共享的一个 `read only` 开关，不是按主体的级别：同一共享内的两个主体永远得到相同级别。要按用户区分，请拆成两个共享。',
+	'sharing.access.caveat.oneIdentity':
+		'共享以单一强制身份运行，因此所有被允许的人看到的文件属主和权限完全相同。',
+	'sharing.access.caveat.unmodelled':
+		'NFS 导出按客户端主机授权而非按用户授权，因此不在本表中。',
+	'sharing.access.narrowMode':
+		'共享根目录不是所有人可写，因此文件系统可能拒绝配置所授予的权限——这些格子标记为“未知”。',
+	'sharing.access.empty': '还没有 SMB 共享。先在 SMB 页签创建一个，它就会出现在这里。',
+	'sharing.access.legend': '图例',
+	'sharing.access.principal': '主体',
+	'sharing.access.cellAria': '{principal} 对 {share}：{state} —— 依据 {source}',
+	'sharing.access.unknownCount': '{count} 个格子无法判定',
+	'sharing.access.scrollHint': '左右滚动查看更多共享；主体列固定在左侧。',
+	'sharing.access.state.read': '只读',
+	'sharing.access.state.write': '读写',
+	'sharing.access.state.none': '无访问',
+	'sharing.access.state.unknown': '未知',
+	'sharing.access.source.validUsers': 'valid users 列表',
+	'sharing.access.source.readOnly': 'read only 开关',
+	'sharing.access.source.posix': '共享根目录权限',
+	'sharing.access.source.guest': '访客访问',
+	'sharing.access.source.implicit': '无限制',
+	'sharing.access.source.disabled': '共享已停用',
+	'sharing.access.source.unknown': '未建模',
+	'sharing.access.portalVisible': '在只读文件门户中也可见。',
+	'sharing.access.portalHidden': '在只读文件门户中不可见。',
+	'sharing.access.kind.user': '用户',
+	'sharing.access.kind.group': '组',
+	'sharing.access.kind.domain': '域账户',
+	'sharing.access.kind.guest': '匿名访客',
+	'sharing.access.editing': '修改 {principal} 在 {share} 上的访问',
+	'sharing.access.forcedUser': '以 {name} 身份运行',
+	'sharing.access.badge.ro': '只读',
+	'sharing.access.badge.guest': '访客',
+	'sharing.access.badge.off': '停用',
+	'sharing.access.why.unknownTarget': '未知格子不是可写目标。',
+	'sharing.access.why.indeterminate':
+		'当前访问无法判定，因此 NASty 不会修改它。请先修正共享配置。',
+	'sharing.access.why.disabled': '该共享已停用；请先启用。',
+	'sharing.access.why.guestMapped':
+		'该共享把所有连接映射为访客账户，因此不能用 valid users 添加具名主体。',
+	'sharing.access.why.unrestricted':
+		'该共享没有 valid users 限制，Samba 将其视为“所有已认证用户”。限制无法逐个主体添加。',
+	'sharing.access.why.lastPrincipal':
+		'这是列表中的唯一条目。删除它会让共享对所有已认证用户开放。',
+	'sharing.access.why.groupOnly':
+		'该共享只允许一个组；成员继承该组的访问，无法针对单个用户撤销。',
+	'sharing.access.why.readOnWritable':
+		'该共享可写，而 Samba 每个共享只有一个只读开关：无法只让单个主体只读。',
+	'sharing.access.why.writeOnReadOnly':
+		'该共享为只读，而 Samba 每个共享只有一个开关：无法只给单个主体写权限。',
+	'sharing.access.saved': '共享访问已更新',
+	'sharing.access.noChange': '无需更改：该访问已经生效。',
+	'sharing.access.refresh': '刷新',
+	'sharing.access.forbidden':
+		'访问矩阵把每个共享与每个主体关联起来，因此需要未限定范围的 Admin 会话。',
+	'sharing.access.loadFailed': '无法加载访问矩阵。',
 
 	// ── sharing panels › iSCSI (IscsiPanel + iSCSI wizard) ──
 	'sharing.iscsi.noTargets': '尚未配置目标。',
@@ -1101,5 +1267,33 @@ export const zhCN: Catalog = {
 	'backups.profileCreated': '备份配置已创建',
 	'backups.deleteTitle': '删除备份配置？',
 	'backups.deleteBody': '备份仓库及其中的数据不会被删除。',
-	'backups.profileDeleted': '备份配置已删除'
+	'backups.profileDeleted': '备份配置已删除',
+
+	// ── backups › restore-drill verification ──
+	'backups.verify': '验证',
+	'backups.verifying': '正在验证…',
+	'backups.verifyStarted': '备份验证已开始',
+	'backups.verifyFailed': '备份验证失败',
+	'backups.verifyVerified': '已验证',
+	'backups.verifySampled': '抽样已验证',
+	'backups.verifyUnverifiable': '无法验证',
+	'backups.verifyFailedBadge': '验证失败',
+	'backups.lastVerified': '上次验证 {time}',
+	'backups.verifyReport': '报告',
+	'backups.verifyTitle': '备份验证',
+	'backups.verifySnapshot': '快照 {id}',
+	'backups.verifyNoReport': '暂无验证报告。',
+	'backups.verifyFailureBanner': '此备份未能完整恢复。',
+	'backups.verifyCounts':
+		'抽样 {sampled} / {total} 个文件 · 比对 {compared} 个 · 一致 {matched} 个 · 不一致 {mismatched} 个',
+	'backups.verifySkipped':
+		'{changed} 个备份后已变更 · {missing} 个已缺失 · {unmapped} 个未映射 · {large} 个过大无法读取',
+	'backups.verifyBounds': '上限：{files} 个文件、{bytes}、{seconds} 秒',
+	'backups.verifySampleNote':
+		'有界抽样：最多将 {files} 个文件 / {bytes} / {seconds} 秒恢复到私有状态目录并在之后删除。这不是完整验证。',
+	'backups.verifyDetails': '检查明细',
+	'backups.verifyOutcomeMatched': '一致',
+	'backups.verifyOutcomeMismatch': '不一致',
+	'backups.verifyOutcomeSkipped': '未比对',
+	'backups.verifyOutcomeUnreadable': '无法读取'
 };

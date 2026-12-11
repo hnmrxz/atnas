@@ -41,7 +41,7 @@ in
   warnings = lib.optional testingCreds
     "cloud.nix: NASTY_CLOUD_TESTING_CREDS=1 is set — image will ship root:nasty and password SSH. DO NOT publish this image.";
 
-  services.nasty = {
+  services.atnas = {
     enable = true;
     engine = {
       package = nasty-engine;

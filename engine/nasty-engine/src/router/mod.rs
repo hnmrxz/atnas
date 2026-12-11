@@ -8,6 +8,10 @@ pub(crate) mod apps;
 mod audit;
 mod auth;
 mod backup;
+// `backup.verify` / `backup.verify.status`: the restore-drill arms live beside
+// the backup router, and `registry::methods` derives its schema from
+// `VerifyStatus`, so the module is crate-visible.
+pub(crate) mod backup_verify;
 mod bcachefs;
 mod dc;
 mod domain;
@@ -25,6 +29,10 @@ pub(crate) mod search;
 pub(crate) mod sensors;
 mod service;
 pub(crate) mod share;
+// Users × shares access matrix (`share.access.*`). `pub(crate)` so
+// `registry::methods` derives the params/result schemas from the same structs
+// the arms use.
+pub(crate) mod share_access;
 mod smb;
 mod snapshot;
 // `pub(crate)` so `registry::methods` can derive the params/result schemas from
@@ -140,6 +148,14 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "share.smb.create"
                 | "share.smb.update"
                 | "share.smb.delete"
+                // The access matrix is an Admin *read*, but its one write
+                // (`share.access.set`) is the same change class as
+                // `share.smb.update` — membership of a share's `valid users` —
+                // so it stays in Operator territory. Reading the matrix is
+                // Admin-only, which is what keeps the complete access graph out
+                // of reach; editing one cell of it is not a bigger act than
+                // editing the share.
+                | "share.access.set"
                 | "smb.user.create"
                 | "smb.user.delete"
                 | "smb.user.set_password"
@@ -214,6 +230,11 @@ fn is_operator_allowed(method: &str) -> bool {
                 | "backup.repo.check"
                 | "backup.repo.init"
                 | "backup.restore"
+                // The restore drill only reads the repository and the source
+                // files, and writes into a private state directory; but it does
+                // open the repository and can consume a bulk worker, so it sits
+                // with the other backup job starters rather than with reads.
+                | "backup.verify"
                 // Service-protocol toggles (NFS/SMB/iSCSI/NVMe-oF
                 // server services + SSH/mDNS/SMART). Operators were
                 // creating shares for protocols they couldn't turn

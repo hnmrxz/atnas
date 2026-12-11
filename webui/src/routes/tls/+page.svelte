@@ -236,7 +236,7 @@
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
 			a.href = url;
-			a.download = `nasty-local-ca-${settings?.hostname || 'root'}.crt`;
+			a.download = `atnas-local-ca-${settings?.hostname || 'root'}.crt`;
 			document.body.appendChild(a);
 			a.click();
 			document.body.removeChild(a);

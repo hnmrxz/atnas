@@ -477,22 +477,47 @@
 
     # NixOS module
     nixosModules = {
+      # Canonical name is `atnas`; `nasty` stays as an alias for configurations
+      # written against the pre-rebrand module set (issue #12).
+      atnas = ./nixos/modules/nasty.nix;
       nasty = ./nixos/modules/nasty.nix;
       bcachefs = ./nixos/modules/bcachefs.nix;
       linuxquota = ./nixos/modules/linuxquota.nix;
       appliance-base = ./nixos/appliance-base.nix;
     };
 
-    # NixOS configurations for both architectures
-    nixosConfigurations = (mkNixosConfigs "x86_64-linux") // (
-      let configs = mkNixosConfigs "aarch64-linux"; in {
-        "nasty-aarch64" = configs.nasty;
-        "nasty-rootfs-aarch64" = configs.nasty-rootfs;
-        "nasty-iso-aarch64" = configs.nasty-iso;
-        "nasty-vm-aarch64" = configs.nasty-vm;
-        "nasty-cloud-aarch64" = configs.nasty-cloud;
-      }
-    );
+    # NixOS configurations for both architectures.
+    #
+    # `nasty*` are the pre-rebrand configuration names and stay resolvable for
+    # at least two releases: the appliance itself rebuilds with
+    # `nixos-rebuild switch --flake /etc/nixos#nasty` today, CI pins
+    # `.#nixosConfigurations.nasty*`, and UPDATE.md documents them. `atnas*` is
+    # the canonical set going forward. Both keys point at the *same*
+    # `nixosSystem` value, so evaluation and the built closures are identical —
+    # there is no second definition to drift.
+    nixosConfigurations = let
+      legacy = (mkNixosConfigs "x86_64-linux") // (
+        let configs = mkNixosConfigs "aarch64-linux"; in {
+          "nasty-aarch64" = configs.nasty;
+          "nasty-rootfs-aarch64" = configs.nasty-rootfs;
+          "nasty-iso-aarch64" = configs.nasty-iso;
+          "nasty-vm-aarch64" = configs.nasty-vm;
+          "nasty-cloud-aarch64" = configs.nasty-cloud;
+        }
+      );
+    in legacy // {
+      atnas = legacy.nasty;
+      atnas-rootfs = legacy.nasty-rootfs;
+      atnas-iso = legacy.nasty-iso;
+      atnas-iso-sd = legacy.nasty-iso-sd;
+      atnas-vm = legacy.nasty-vm;
+      atnas-cloud = legacy.nasty-cloud;
+      atnas-aarch64 = legacy.nasty-aarch64;
+      atnas-rootfs-aarch64 = legacy.nasty-rootfs-aarch64;
+      atnas-iso-aarch64 = legacy.nasty-iso-aarch64;
+      atnas-vm-aarch64 = legacy.nasty-vm-aarch64;
+      atnas-cloud-aarch64 = legacy.nasty-cloud-aarch64;
+    };
 
     # Integration tests built via `nix build .#checks.x86_64-linux.<name>`.
     # Run by .github/workflows/integration.yml on push to main + manual dispatch.
@@ -501,7 +526,192 @@
       nasty-engine = mkEngine "x86_64-linux";
       nasty-webui = mkWebui "x86_64-linux";
       nasty-bcachefs-tools = mkBcachefsTools "x86_64-linux";
+      nasty-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
+
+      # ── `services.nasty` → `services.atnas` alias probe (issue #12 item 1) ──
+      #
+      # Two real NixOS evaluations of the appliance module set. The only
+      # difference is which option namespace the test module writes:
+      # `services.nasty.*` (deprecated, must keep working for >= 2 releases)
+      # or `services.atnas.*`. The serialized material below must be
+      # byte-identical — that is what "the alias produces the same systemd
+      # units and config files" means, and it is why the alias is declared per
+      # leaf instead of once on the parent path.
+      aliasProbeValues = legacy: { lib, ... }:
+        let
+          ns = if legacy then "nasty" else "atnas";
+          values = {
+            enable = true;
+            engine = {
+              logLevel = "nasty_engine=debug,nasty_system=debug";
+              port = 2137;
+            };
+            webui = {
+              port = 443;
+              httpPort = 8080;
+            };
+            storage.mountBase = "/fs";
+            nfs.enable = true;
+            smb.enable = true;
+            iscsi.enable = true;
+            nvmeof.enable = true;
+            nut.enable = false;
+            watchdog.enable = true;
+            tailscale.enable = true;
+            tls.selfSigned = true;
+          };
+        in {
+          services = { "${ns}" = values; };
+          # Silence the unrelated "stateVersion is not set" warning so the
+          # warnings list below is only about the rename.
+          system.stateVersion = "24.11";
+        };
+      aliasProbeConfig = legacy: (nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = {
+          inherit nasty-engine nasty-webui nasty-bcachefs-tools nasty-tailscale;
+          nasty-version = "alias-probe";
+        };
+        modules = [
+          ./nixos/modules/bcachefs.nix
+          ./nixos/modules/linuxquota.nix
+          ./nixos/modules/nasty.nix
+          (aliasProbeValues legacy)
+        ];
+      }).config;
+      aliasProbeDump = legacy:
+        let
+          c = aliasProbeConfig legacy;
+          lib = nixpkgs.lib;
+          ours = lib.filterAttrs (n: _: lib.hasPrefix "atnas-" n) c.systemd.services;
+        in builtins.toJSON {
+          # The values set through the option namespace, read back from the
+          # canonical (`services.atnas`) path.
+          namespace = {
+            enable = c.services.atnas.enable;
+            enginePort = c.services.atnas.engine.port;
+            engineLogLevel = c.services.atnas.engine.logLevel;
+            webuiPort = c.services.atnas.webui.port;
+            webuiHttpPort = c.services.atnas.webui.httpPort;
+            mountBase = c.services.atnas.storage.mountBase;
+            nfs = c.services.atnas.nfs.enable;
+            smb = c.services.atnas.smb.enable;
+            watchdog = c.services.atnas.watchdog.enable;
+            tailscale = c.services.atnas.tailscale.enable;
+          };
+          # The generated firewall baseline (a config file written by the
+          # module, not just a unit property).
+          nftablesRuleset = c.networking.nftables.ruleset;
+          # Every atnas-* unit: ordering, aliases, ExecStart, environment,
+          # StateDirectory. If the alias dropped or invented a definition these
+          # would differ.
+          unitNames = builtins.attrNames c.systemd.services;
+          units = builtins.mapAttrs (n: v: {
+            inherit (v) aliases after before wants requires partOf wantedBy description;
+            serviceConfig = v.serviceConfig;
+            environment = v.environment;
+            path = map toString v.path;
+          }) ours;
+          # Generated /etc files (text ones only): same config files, same
+          # content.
+          etc = builtins.mapAttrs (n: v: v.text or null)
+            (lib.filterAttrs (_: v: v ? text) c.environment.etc);
+        };
+      # The dumps contain interpolated store paths (ExecStart, unit paths, /etc
+      # sources). Keeping that string context would make the check's inputs
+      # depend on the whole appliance closure (samba, docker, qemu …) and turn a
+      # pure evaluation check into a multi-hour build, so the context is
+      # deliberately discarded: these files are evidence, not build inputs.
+      aliasProbeBaseline = pkgs.writeText "atnas-alias-legacy-option-names.json"
+        (builtins.unsafeDiscardStringContext (aliasProbeDump true));
+      aliasProbeCanonical = pkgs.writeText "atnas-alias-new-option-names.json"
+        (builtins.unsafeDiscardStringContext (aliasProbeDump false));
+      # `mkRenamedOptionModule` surfaces its notice through NixOS's warnings
+      # list (nixpkgs lib/modules.nix `doRename`), not as an eval trace. Assert
+      # the notice exists for the deprecated namespace and that the canonical
+      # namespace does not mention the old name at all.
+      aliasProbeLegacyWarnings = (aliasProbeConfig true).warnings;
+      aliasProbeNewWarnings = (aliasProbeConfig false).warnings;
+      aliasProbeLegacyWarnsRename =
+        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.nasty" w) aliasProbeLegacyWarnings;
+      aliasProbeNewWarnsOldName =
+        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.nasty" w) aliasProbeNewWarnings;
+      boolStr = b: if b then "1" else "0";
+      aliasProbeLegacyWarningsFile = pkgs.writeText "atnas-alias-legacy-warnings.txt"
+        (builtins.unsafeDiscardStringContext
+          (nixpkgs.lib.concatStringsSep "\n" aliasProbeLegacyWarnings + "\n"));
     in {
+      # Issue #12 item 1: the deprecated option namespace must evaluate to the
+      # same configuration as the new one (byte-identical serialization).
+      option-alias = pkgs.runCommand "atnas-option-alias" {
+        nativeBuildInputs = [ pkgs.diffutils ];
+      } ''
+        mkdir -p "$out"
+        if ! diff -u ${aliasProbeBaseline} ${aliasProbeCanonical} > "$out/diff.txt"; then
+          cat "$out/diff.txt" >&2
+          echo "ERROR: services.nasty.* and services.atnas.* evaluate differently" >&2
+          exit 1
+        fi
+        cp ${aliasProbeBaseline} "$out/legacy-option-names.json"
+        cp ${aliasProbeCanonical} "$out/new-option-names.json"
+        # The deprecated namespace must actually tell the operator about the
+        # rename; the canonical namespace must not mention the old name.
+        test "${boolStr aliasProbeLegacyWarnsRename}" = 1
+        test "${boolStr aliasProbeNewWarnsOldName}" = 0
+        cp ${aliasProbeLegacyWarningsFile} "$out/deprecation-warnings.txt"
+        {
+          echo "services.nasty.* and services.atnas.* produce identical config"
+          echo "legacy sha256: $(sha256sum "$out/legacy-option-names.json" | cut -d' ' -f1)"
+          echo "new    sha256: $(sha256sum "$out/new-option-names.json" | cut -d' ' -f1)"
+          echo "deprecation warnings raised by the old namespace: $(wc -l < "$out/deprecation-warnings.txt") (see deprecation-warnings.txt)"
+        } | tee "$out/README"
+      '';
+
+      # Issue #12 item 6: the firewall table is `inet atnas`. The only surviving
+      # reference to the old name may be the `destroy table inet nasty`
+      # migration line, in both the NixOS boot baseline and the engine's own
+      # rebuild transaction — anything that *creates*, adds to, flushes or
+      # lists the old table would leave orphaned rules behind an upgrade.
+      firewall-table-rename =
+        let
+          lib = nixpkgs.lib;
+          ruleset = (mkNixosConfigs "x86_64-linux").nasty.config.networking.nftables.ruleset;
+          engineFirewall = builtins.readFile ./engine/nasty-system/src/firewall.rs;
+          engineDhcpRelay = builtins.readFile ./engine/nasty-system/src/network/dhcp_relay.rs;
+          maintenance = builtins.readFile ./nixos/modules/nasty-maintenance.nix;
+          forbidden = [
+            "table inet nasty {"
+            "add rule inet nasty"
+            "list table inet nasty"
+            "flush chain inet nasty"
+          ];
+          hasForbidden = text: lib.any (needle: lib.hasInfix needle text) forbidden;
+          bool = b: if b then "1" else "0";
+        in
+        pkgs.runCommand "atnas-firewall-table-rename" { } ''
+          test "${bool (hasForbidden ruleset)}" = 0
+          test "${bool (hasForbidden engineFirewall)}" = 0
+          test "${bool (hasForbidden engineDhcpRelay)}" = 0
+          test "${bool (hasForbidden maintenance)}" = 0
+          # The generated baseline builds the new table and drops the old one.
+          test "${bool (lib.hasInfix "table inet atnas {" ruleset)}" = 1
+          test "${bool (lib.hasInfix "destroy table inet nasty" ruleset)}" = 1
+          # The engine's rebuild transaction drops the old table too, so an
+          # orphan cannot survive an engine-side firewall apply either.
+          test "${bool (lib.hasInfix "destroy table inet nasty" engineFirewall)}" = 1
+          echo "firewall table rename verified (only the migration drop mentions inet nasty)"
+          touch "$out"
+        '';
+
+      # Issue #12 item 4: the pure decision table and the filesystem behaviour
+      # of the /var/lib/nasty -> /var/lib/atnas migration. No appliance needed.
+      state-migration = pkgs.runCommand "atnas-state-migration-test" {
+        nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.util-linux pkgs.glibc.bin ];
+      } ''
+        bash ${./nixos/tests/state-migration.sh} ${./nixos/scripts/atnas-migrate-state.sh}
+        touch "$out"
+      '';
+
       # target.service is restored only after the engine has remapped persisted
       # LUN identities. NixOS must not independently restart an active changed
       # unit during a generation switch or it races the engine's quiesce step.
@@ -517,8 +727,8 @@
         expected = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
         moduleArgs = builtins.functionArgs (import ./nixos/modules/nasty.nix);
       in pkgs.runCommand "tailscale-independent-package" {} ''
-        test "${config.services.nasty.tailscale.package}" = "${expected}"
-        test "${nixpkgs.lib.boolToString config.systemd.services.nasty-tailscale.stopIfChanged}" = false
+        test "${config.services.atnas.tailscale.package}" = "${expected}"
+        test "${nixpkgs.lib.boolToString config.systemd.services.atnas-tailscale.stopIfChanged}" = false
         test "${nixpkgs.lib.boolToString (moduleArgs ? nasty-tailscale)}" = false
         touch "$out"
       '';

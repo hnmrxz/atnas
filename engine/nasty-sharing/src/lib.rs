@@ -3,6 +3,7 @@
 pub mod iscsi;
 pub mod nfs;
 pub mod nvmeof;
+pub mod share_access;
 pub mod smb;
 pub(crate) mod v6;
 

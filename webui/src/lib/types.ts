@@ -1705,6 +1705,85 @@ export interface BackupRunResult {
 	bytes_added: number | null;
 	files_new: number | null;
 	files_changed: number | null;
+	/** Snapshot the run wrote; `backup.verify` targets it by default.
+	 * Absent on runs recorded before the engine persisted snapshot ids. */
+	snapshot_id?: string | null;
+	/** Last restore-drill verdict for this run (persisted with the run). */
+	verification?: BackupVerificationRecord | null;
+}
+
+/** Verdict of a restore drill. `sampled_verified` never claims full coverage. */
+export type VerificationState = 'verified' | 'sampled_verified' | 'failed' | 'unverifiable';
+
+/** Compact verdict persisted on a run, so the page can say "last verified". */
+export interface BackupVerificationRecord {
+	verified_at: string;
+	state: VerificationState;
+	/** True when coverage was limited by a bound, an enumeration cap or a skip. */
+	sample: boolean;
+	snapshot_id: string | null;
+	files_in_snapshot: number;
+	files_sampled: number;
+	files_compared: number;
+	files_matched: number;
+	files_mismatched: number;
+	bytes_verified: number;
+	/** One sentence: what was checked, what was skipped, and whether it is a sample. */
+	summary: string;
+}
+
+/** What happened to one sampled file (`backup.verify.status` report). */
+export type BackupVerificationFileOutcome =
+	| 'matched'
+	| 'mismatch'
+	| 'source_missing'
+	| 'source_changed'
+	| 'unmapped'
+	| 'restore_error';
+
+export interface BackupVerificationDetail {
+	/** Path inside the snapshot. */
+	path: string;
+	outcome: BackupVerificationFileOutcome;
+	expected_size: number;
+	restored_size: number | null;
+	note: string;
+}
+
+/** The bounds a drill actually ran under. */
+export interface VerificationBounds {
+	max_files: number;
+	max_bytes: number;
+	max_seconds: number;
+	max_file_bytes: number;
+	max_nodes: number;
+}
+
+/** Full report returned by `backup.verify.status`. */
+export interface BackupVerification extends BackupVerificationRecord {
+	/** The newest snapshot was chosen because none was requested. */
+	defaulted_snapshot: boolean;
+	/** The bound that stopped the drill: '' | 'files' | 'bytes' | 'time' | 'nodes'. */
+	stopped: string;
+	bounds: VerificationBounds;
+	files_restored: number;
+	files_source_missing: number;
+	files_source_changed: number;
+	files_unmapped: number;
+	files_skipped_large: number;
+	files_unreadable: number;
+	bytes_restored: number;
+	entries_enumerated: number;
+	enumeration_truncated: boolean;
+	duration_ms: number;
+	details: BackupVerificationDetail[];
+}
+
+/** Result of `backup.verify.status`: the job plus its report (present on a
+ * failed job too — a mismatch is the report that matters most). */
+export interface BackupVerifyStatus {
+	job: BackupJob;
+	report: BackupVerification | null;
 }
 
 export interface BackupSnapshot {
@@ -1734,7 +1813,7 @@ export interface BackupStatus {
  * `backup.jobs.get`/`backup.jobs.list`. The engine starts the work in
  * a background tokio task and the client watches the state transition
  * Pending → Running → Succeeded|Failed. Read-only on the client side. */
-export type BackupJobKind = 'init_repo' | 'run_backup' | 'check_repo' | 'restore';
+export type BackupJobKind = 'init_repo' | 'run_backup' | 'check_repo' | 'restore' | 'verify';
 export type BackupJobState = 'pending' | 'running' | 'succeeded' | 'failed';
 
 export interface BackupJob {

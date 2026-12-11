@@ -270,7 +270,7 @@ pkgs.testers.runNixOSTest {
       nasty-version = "test";
     };
 
-    services.nasty = {
+    services.atnas = {
       enable = true;
       engine.package = nasty-engine;
       webui.package = nasty-webui;
@@ -316,7 +316,7 @@ pkgs.testers.runNixOSTest {
       nasty-version = "test";
     };
 
-    services.nasty = {
+    services.atnas = {
       enable = true;
       engine.package = nasty-engine;
       webui.package = nasty-webui;
@@ -350,7 +350,7 @@ pkgs.testers.runNixOSTest {
     dcbox.start()
     member.start()
 
-    dcbox.wait_for_unit("nasty-engine.service")
+    dcbox.wait_for_unit("atnas-engine.service")
 
     # ── Phase 1 (dcbox): provision the domain, create a user ──────────
     dcbox.succeed("${pythonWithWs}/bin/python3 ${adDcScript} provision")
@@ -373,7 +373,7 @@ pkgs.testers.runNixOSTest {
     )
 
     # ── Phase 2 (member): join the domain dcbox now hosts ──────────────
-    member.wait_for_unit("nasty-engine.service")
+    member.wait_for_unit("atnas-engine.service")
     member.wait_until_succeeds(
         "resolvectl query --type=SRV _ldap._tcp.${pkgs.lib.toLower realm}", timeout=120
     )

@@ -113,7 +113,7 @@ Add NASty as a flake input in your system configuration:
         nasty.nixosModules.nasty
         ./hardware-configuration.nix
         {
-          services.nasty = {
+          services.atnas = {
             enable = true;
             nfs.enable = true;
             smb.enable = true;

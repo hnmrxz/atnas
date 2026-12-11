@@ -303,7 +303,7 @@
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		a.href = url;
-		a.download = 'nasty-local-ca.crt';
+		a.download = 'atnas-local-ca.crt';
 		document.body.appendChild(a);
 		a.click();
 		document.body.removeChild(a);

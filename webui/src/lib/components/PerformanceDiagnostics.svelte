@@ -48,7 +48,7 @@
 	function download() {
 		if (!preview) return;
 		const url = URL.createObjectURL(new Blob([JSON.stringify(preview, null, 2)], { type: 'application/json' }));
-		const link = document.createElement('a'); link.href = url; link.download = 'nasty-performance-report.json'; link.click();
+		const link = document.createElement('a'); link.href = url; link.download = 'atnas-performance-report.json'; link.click();
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 	/** `active` / `inactive` are copy; the neighbouring counters are data. */

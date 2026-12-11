@@ -47,8 +47,10 @@ fn now_rfc3339() -> String {
 /// success [`BackupJob::result`] payload depends on this kind: an
 /// `InitRepo` job's success result is a plain message string,
 /// a `RunBackup` job's is a `BackupRunResult` JSON object,
-/// `CheckRepo` is the rustic check message.
-/// A `Restore` job's success result is a `RestoreSummary` JSON object.
+/// `CheckRepo` is the rustic check message,
+/// a `Restore` job's is a `RestoreSummary` JSON object, and a
+/// `Verify` job's is a `BackupVerification` report (which is attached even
+/// when the job ends `Failed`, because a mismatch is the feature's output).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BackupJobKind {
@@ -56,6 +58,7 @@ pub enum BackupJobKind {
     RunBackup,
     CheckRepo,
     Restore,
+    Verify,
 }
 
 impl BackupJobKind {
@@ -65,6 +68,7 @@ impl BackupJobKind {
             BackupJobKind::RunBackup => "run",
             BackupJobKind::CheckRepo => "check",
             BackupJobKind::Restore => "restore",
+            BackupJobKind::Verify => "verify",
         }
     }
 }
@@ -236,6 +240,17 @@ impl JobRegistry {
         }
     }
 
+    /// Update a job's progress fraction and operator-facing progress text
+    /// together. Used by the verification drill, whose `progress` field names
+    /// the file currently being restored.
+    pub async fn mark_progress_detail(&self, job_id: &str, fraction: f64, text: String) {
+        let mut map = self.inner.write().await;
+        if let Some(job) = map.get_mut(job_id) {
+            job.progress_fraction = Some(fraction.clamp(0.0, 1.0));
+            job.progress = Some(text);
+        }
+    }
+
     /// Transition a job to Succeeded with the given result payload.
     pub async fn mark_succeeded(&self, job_id: &str, result: serde_json::Value) {
         let mut map = self.inner.write().await;
@@ -257,6 +272,27 @@ impl JobRegistry {
             job.state = BackupJobState::Failed;
             job.finished_at = Some(now_rfc3339());
             job.error = Some(error);
+            warn!("{} failed", job.log_target());
+        }
+    }
+
+    /// Transition a job to Failed while keeping the engine's payload.
+    ///
+    /// Verification needs this: a drill that finds a mismatch *failed* (it must
+    /// never be mistaken for success) but its `BackupVerification` report is the
+    /// most useful thing it produced, so it has to survive on the job.
+    pub async fn mark_failed_with_result(
+        &self,
+        job_id: &str,
+        error: String,
+        result: serde_json::Value,
+    ) {
+        let mut map = self.inner.write().await;
+        if let Some(job) = map.get_mut(job_id) {
+            job.state = BackupJobState::Failed;
+            job.finished_at = Some(now_rfc3339());
+            job.error = Some(error);
+            job.result = Some(result);
             warn!("{} failed", job.log_target());
         }
     }
@@ -571,6 +607,49 @@ mod tests {
     #[test]
     fn restore_kind_has_label() {
         assert_eq!(BackupJobKind::Restore.label(), "restore");
+    }
+
+    #[test]
+    fn verify_kind_has_label() {
+        assert_eq!(BackupJobKind::Verify.label(), "verify");
+    }
+
+    #[tokio::test]
+    async fn mark_progress_detail_sets_fraction_and_text() {
+        let reg = JobRegistry::new();
+        let job = reg.start("profile-v", BackupJobKind::Verify).await.unwrap();
+        reg.mark_running(&job.id).await;
+        reg.mark_progress_detail(&job.id, 0.25, "1/4 files".to_string())
+            .await;
+        let updated = reg.get(&job.id).await.unwrap();
+        assert_eq!(updated.progress_fraction, Some(0.25));
+        assert_eq!(updated.progress.as_deref(), Some("1/4 files"));
+        // Out-of-range fractions still clamp.
+        reg.mark_progress_detail(&job.id, 9.0, "done".to_string())
+            .await;
+        assert_eq!(reg.get(&job.id).await.unwrap().progress_fraction, Some(1.0));
+    }
+
+    #[tokio::test]
+    async fn mark_failed_with_result_keeps_the_report() {
+        let reg = JobRegistry::new();
+        let job = reg.start("profile-v", BackupJobKind::Verify).await.unwrap();
+        reg.mark_failed_with_result(
+            &job.id,
+            "backup verification FAILED: 1 of 4".to_string(),
+            serde_json::json!({"state": "failed"}),
+        )
+        .await;
+        let finished = reg.get(&job.id).await.unwrap();
+        assert_eq!(finished.state, BackupJobState::Failed);
+        assert_eq!(
+            finished.error.as_deref(),
+            Some("backup verification FAILED: 1 of 4")
+        );
+        assert_eq!(
+            finished.result,
+            Some(serde_json::json!({"state": "failed"}))
+        );
     }
 
     #[tokio::test]

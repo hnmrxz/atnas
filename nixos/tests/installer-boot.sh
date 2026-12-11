@@ -101,7 +101,7 @@ if command -v nix >/dev/null 2>&1; then
       system = flake.nixosConfigurations.nasty-vm.extendModules {
         modules = [
           (import (builtins.getEnv "NASTY_BOOT_TEST_MODULE"))
-          ({ ... }: { services.nasty.secureBoot.enable = true; })
+          ({ ... }: { services.atnas.secureBoot.enable = true; })
         ];
       };
     in builtins.any (assertion: !assertion.assertion && builtins.match ".*legacy BIOS.*" assertion.message != null) system.config.assertions
@@ -141,7 +141,7 @@ if command -v nix >/dev/null 2>&1; then
       system = flake.nixosConfigurations.nasty-vm.extendModules {
         modules = [
           (import (builtins.getEnv "NASTY_BOOT_TEST_MODULE"))
-          ({ ... }: { services.nasty.secureBoot.enable = true; })
+          ({ ... }: { services.atnas.secureBoot.enable = true; })
         ];
       };
     in {

@@ -6,6 +6,7 @@
 pub mod jobs;
 pub mod restore;
 pub mod scheduler;
+pub mod verify;
 
 use jobs::{BackupJob, BackupJobKind, JobError, JobRegistry, spawn_monitored};
 use nasty_common::secrets::{self, EncryptedBlob, SecretsStatus};
@@ -804,6 +805,16 @@ pub struct BackupRunResult {
     pub bytes_added: Option<u64>,
     pub files_new: Option<u64>,
     pub files_changed: Option<u64>,
+    /// Id of the snapshot this run wrote, recorded so `backup.verify` can
+    /// re-open exactly the run's backup instead of guessing. Absent on runs
+    /// recorded before this field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    /// Last restore-drill verdict for this run. Persisted with the run so the
+    /// Backups page can show "last verified …" long after the job entry is
+    /// garbage-collected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<verify::BackupVerificationRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -1471,6 +1482,192 @@ impl BackupService {
         Ok(job)
     }
 
+    /// Start a restore-drill verification job for `id`.
+    ///
+    /// `snapshot_id` selects the snapshot; `None` verifies the snapshot the
+    /// profile's last run recorded (falling back to the newest snapshot in the
+    /// repository). Returns the `Pending` job; poll `backup.verify.status` for
+    /// the report. A drill that finds a mismatch ends the job as `Failed`, with
+    /// the full report attached to the job's `result` so a client can still show
+    /// what failed.
+    pub async fn start_verify(
+        &self,
+        id: &str,
+        snapshot_id: Option<String>,
+    ) -> Result<BackupJob, BackupError> {
+        // Resolve the profile up front so an unknown id fails the RPC instead of
+        // spawning a job that immediately fails.
+        self.get_profile_internal(id).await?;
+        let job = self
+            .jobs
+            .start(id, BackupJobKind::Verify)
+            .await
+            .map_err(|error| BackupError::Failed(error.to_string()))?;
+        let job_id = job.id.clone();
+        let profile_id = id.to_string();
+        let registry = self.jobs.clone();
+        let service = self.clone_for_task();
+        let progress = verify::VerifyProgress::new();
+        let polled = progress.clone();
+        spawn_monitored(
+            registry.clone(),
+            self.running.clone(),
+            job_id.clone(),
+            async move {
+                registry.mark_running(&job_id).await;
+                let work = service.verify_drill(&profile_id, snapshot_id, progress);
+                tokio::pin!(work);
+                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(500));
+                ticker.tick().await; // first tick fires immediately; skip it
+                loop {
+                    tokio::select! {
+                        result = &mut work => {
+                            match result {
+                                Ok(report) => {
+                                    registry
+                                        .mark_progress_detail(&job_id, 1.0, report.summary.clone())
+                                        .await;
+                                    let value = serde_json::to_value(&report)
+                                        .unwrap_or(serde_json::Value::Null);
+                                    match report.state {
+                                        verify::VerificationState::Verified
+                                        | verify::VerificationState::SampledVerified => {
+                                            registry.mark_succeeded(&job_id, value).await;
+                                        }
+                                        // A mismatch (or a verification that could not run)
+                                        // must never look like success: the job fails loudly,
+                                        // and the full report still rides along in `result`.
+                                        verify::VerificationState::Failed => {
+                                            registry
+                                                .mark_failed_with_result(
+                                                    &job_id,
+                                                    format!(
+                                                        "backup verification FAILED: {}",
+                                                        report.summary
+                                                    ),
+                                                    value,
+                                                )
+                                                .await;
+                                        }
+                                        verify::VerificationState::Unverifiable => {
+                                            registry
+                                                .mark_failed_with_result(
+                                                    &job_id,
+                                                    format!(
+                                                        "backup verification could not be performed: {}",
+                                                        report.summary
+                                                    ),
+                                                    value,
+                                                )
+                                                .await;
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    registry
+                                        .mark_failed(
+                                            &job_id,
+                                            redact_url_credentials(&error.to_string()),
+                                        )
+                                        .await;
+                                }
+                            }
+                            break;
+                        }
+                        _ = ticker.tick() => {
+                            registry
+                                .mark_progress_detail(&job_id, polled.fraction(), polled.describe())
+                                .await;
+                        }
+                    }
+                }
+            },
+        );
+        Ok(job)
+    }
+
+    /// Resolve secrets, run the drill on a bulk worker, then persist the verdict
+    /// on the run whose snapshot it checked.
+    async fn verify_drill(
+        &self,
+        id: &str,
+        snapshot_id: Option<String>,
+        progress: verify::VerifyProgress,
+    ) -> Result<verify::BackupVerification, BackupError> {
+        let profile = self.get_profile_internal(id).await?;
+        let password = resolve_profile_password(&profile).await?;
+        let resolved = profile.resolve_runtime().await?;
+        let bounds = verify::VerificationBounds::default();
+        let executed = profile.clone();
+        let report = nasty_common::priority::spawn_bulk(move || {
+            verify::verify_snapshot(
+                &profile,
+                &resolved,
+                &password,
+                snapshot_id.as_deref(),
+                bounds,
+                std::path::Path::new(verify::VERIFY_ROOT),
+                &progress,
+            )
+        })
+        .await
+        .map_err(|error| BackupError::Failed(format!("spawn: {error}")))??;
+        self.record_verification(&executed, &report).await;
+        Ok(report)
+    }
+
+    /// Attach a verification verdict to the run whose snapshot it checked.
+    ///
+    /// `last_run` is the only profile state with room for it; when the verified
+    /// snapshot is not that run's (an operator asked for an older one
+    /// explicitly, or the profile changed while the drill ran), the report is
+    /// returned to the caller but not persisted as that run's verdict.
+    async fn record_verification(
+        &self,
+        executed: &BackupProfile,
+        report: &verify::BackupVerification,
+    ) {
+        let mut profiles = self.profiles.lock().await;
+        let Some(index) = profiles.iter().position(|profile| {
+            profile.id == executed.id && backup_definition_matches(profile, executed)
+        }) else {
+            warn!(
+                "Backup profile '{}' changed while its verification ran; not recording the stale result",
+                executed.id
+            );
+            return;
+        };
+        let mut next = profiles.clone();
+        let recorded_snapshot = next[index]
+            .last_run
+            .as_ref()
+            .and_then(|run| run.snapshot_id.as_deref())
+            .map(str::to_string);
+        let belongs_to_run = match (recorded_snapshot.as_deref(), report.snapshot_id.as_deref()) {
+            (Some(recorded), Some(verified)) => recorded == verified,
+            // A run recorded before snapshot ids were persisted can adopt the
+            // verdict when it targeted the newest snapshot, which is how that
+            // run's backup is identified.
+            (None, Some(_)) => report.defaulted_snapshot,
+            _ => false,
+        };
+        if !belongs_to_run {
+            info!(
+                "Verification of snapshot {:?} is not the recorded run's snapshot; reporting it without persisting it on the run",
+                report.snapshot_id
+            );
+            return;
+        }
+        let Some(run) = next[index].last_run.as_mut() else {
+            return;
+        };
+        run.verification = Some(report.record());
+        if let Err(error) = self.persist_profiles_checked(&mut profiles, next) {
+            let error = BackupError::from(error);
+            warn!("Backup verification result could not be persisted: {error}");
+        }
+    }
+
     /// Validate the destination under `/fs`, start a `Restore` job, and
     /// spawn the background worker plus a 1 s progress poller. Returns
     /// the `Pending` job immediately (poll `backup.jobs.get`). Dest and
@@ -1625,6 +1822,7 @@ impl BackupService {
                     .map_err(|e| BackupError::Failed(format!("backup: {e}")))?;
 
                 Ok::<_, BackupError>((
+                    result.id.to_hex().to_string(),
                     result.summary.as_ref().map(|s| s.data_added),
                     result.summary.as_ref().map(|s| s.files_new),
                     result.summary.as_ref().map(|s| s.files_changed),
@@ -1639,7 +1837,7 @@ impl BackupService {
         let duration = start.elapsed().as_secs();
 
         let result = match backup_result {
-            Ok((bytes_added, files_new, files_changed)) => BackupRunResult {
+            Ok((snapshot_id, bytes_added, files_new, files_changed)) => BackupRunResult {
                 timestamp: chrono::Utc::now().to_rfc3339(),
                 success: true,
                 message: "Backup completed successfully".into(),
@@ -1647,6 +1845,8 @@ impl BackupService {
                 bytes_added,
                 files_new,
                 files_changed,
+                snapshot_id: Some(snapshot_id),
+                verification: None,
             },
             Err(e) => BackupRunResult {
                 timestamp: chrono::Utc::now().to_rfc3339(),
@@ -1656,6 +1856,8 @@ impl BackupService {
                 bytes_added: None,
                 files_new: None,
                 files_changed: None,
+                snapshot_id: None,
+                verification: None,
             },
         };
 
@@ -2338,6 +2540,8 @@ mod tests {
             bytes_added: Some(1),
             files_new: Some(1),
             files_changed: Some(0),
+            snapshot_id: Some("0123456789abcdef".into()),
+            verification: None,
         });
 
         let mut unchanged = existing.clone();
@@ -2851,6 +3055,8 @@ mod tests {
             bytes_added: None,
             files_new: None,
             files_changed: None,
+            snapshot_id: None,
+            verification: None,
         });
 
         let redacted = profile.redacted();
@@ -2914,6 +3120,8 @@ mod tests {
             bytes_added: None,
             files_new: None,
             files_changed: None,
+            snapshot_id: None,
+            verification: None,
         });
 
         let entries = schedule_entries(

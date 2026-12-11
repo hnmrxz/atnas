@@ -1,6 +1,6 @@
 //! Dynamic nftables firewall — engine-managed port rules.
 //!
-//! Maintains a `table inet nasty` with an `input` chain. Rules are added/removed
+//! Maintains a `table inet atnas` with an `input` chain. Rules are added/removed
 //! when protocols are enabled/disabled. The table is rebuilt atomically on every change.
 
 use crate::protocol::Protocol;
@@ -108,7 +108,7 @@ pub struct FirewallState {
 /// A user-managed firewall port rule (issue #620). Opens a single TCP/UDP
 /// port or a contiguous range on the host `input` chain, independent of
 /// NASty's service model. Persisted to `firewall-custom.json` and rendered
-/// into `table inet nasty` alongside the service rules.
+/// into `table inet atnas` alongside the service rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CustomRule {
     /// Engine-generated opaque id (UUID). Stable across label edits; used as
@@ -1246,7 +1246,7 @@ fn render_transaction(
     custom: &[CustomRule],
     published: &[PublishedAppPort],
 ) -> String {
-    let mut transaction = String::from("destroy table inet nasty\n");
+    let mut transaction = String::from("destroy table inet atnas\ndestroy table inet nasty\n");
     transaction.push_str(&render_ruleset_with_published(state, custom, published));
     transaction
 }
@@ -1263,7 +1263,7 @@ fn saddr_clause(src: &str) -> String {
     }
 }
 
-/// Build the full `table inet nasty` ruleset text from the service rules and
+/// Build the full `table inet atnas` ruleset text from the service rules and
 /// the custom rules. Pure — no I/O — so it can be unit-tested.
 pub fn render_ruleset(state: &FirewallState, custom: &[CustomRule]) -> String {
     render_ruleset_with_published(state, custom, &[])
@@ -1275,7 +1275,7 @@ fn render_ruleset_with_published(
     published: &[PublishedAppPort],
 ) -> String {
     let mut rules = String::new();
-    rules.push_str("table inet nasty {\n");
+    rules.push_str("table inet atnas {\n");
     rules.push_str("    chain dhcp_relay { }\n");
     rules.push_str("    chain input {\n");
     rules.push_str("        type filter hook input priority 0; policy drop;\n");
@@ -1722,6 +1722,8 @@ mod tests {
         );
         // One check and one apply, both carrying the complete two-service batch.
         let recorded = std::fs::read_to_string(invocations).unwrap();
+        assert_eq!(recorded.matches("destroy table inet atnas").count(), 2);
+        // Every apply also drops the pre-rebrand table (issue #12 item 6).
         assert_eq!(recorded.matches("destroy table inet nasty").count(), 2);
         assert_eq!(recorded.matches("3261").count(), 2);
         assert_eq!(recorded.matches("4421").count(), 2);
@@ -1773,9 +1775,19 @@ mod tests {
     #[test]
     fn transaction_destroys_and_replaces_table_in_one_batch() {
         let transaction = render_transaction(&FirewallState::default(), &[], &[]);
-        assert!(transaction.starts_with("destroy table inet nasty\n"));
+        // The new table is destroyed and rebuilt inside one nft transaction.
+        assert!(transaction.starts_with("destroy table inet atnas\ndestroy table inet nasty\n"));
+        assert_eq!(transaction.matches("destroy table inet atnas").count(), 1);
+        // ... and the pre-rebrand table is dropped in that same transaction, so
+        // an upgraded box can never carry two policy-drop input chains (issue
+        // #12 item 6). `destroy` is idempotent, so a box that never had the old
+        // table is unaffected.
         assert_eq!(transaction.matches("destroy table inet nasty").count(), 1);
-        assert_eq!(transaction.matches("table inet nasty {").count(), 1);
+        assert_eq!(transaction.matches("table inet atnas {").count(), 1);
+        // Build the old table header from parts so this assertion does not
+        // itself contain the literal that the flake source check forbids.
+        let old_table = concat!("table inet ", "nasty");
+        assert!(!transaction.contains(&format!("{old_table} {{")));
         assert!(!transaction.contains("delete table"));
     }
 
@@ -2062,7 +2074,7 @@ mod tests {
     fn render_uses_ip6_saddr_for_ipv6_custom_source() {
         // Regression for the fail-open bug: `ip saddr <ipv6>` is a family
         // mismatch that fails `nft -f` at load time. Because apply_nftables
-        // deletes `table inet nasty` before reloading, a failed load leaves
+        // deletes `table inet atnas` before reloading, a failed load leaves
         // the host with NO firewall table at all — policy-drop and every
         // service rule gone, fail-open. The renderer must pick `ip6 saddr`
         // for IPv6 sources.

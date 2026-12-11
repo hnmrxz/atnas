@@ -8,7 +8,7 @@
 	const client = getClient();
 
 	let units: string[] = $state([]);
-	let selectedUnit = $state('nasty-engine');
+	let selectedUnit = $state('atnas-engine');
 	let content = $state('');
 	let loading = $state(false);
 	let lines = $state(100);
@@ -165,7 +165,7 @@
 		disabled={following}
 	>
 		{#if units.length === 0}
-			<option value="nasty-engine">nasty-engine</option>
+			<option value="atnas-engine">atnas-engine</option>
 		{/if}
 		{#each units as unit}
 			<option value={unit}>{unit}</option>

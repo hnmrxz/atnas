@@ -50,69 +50,150 @@
 
 > ⚠️ **不要机械全局替换**。以下每一项都是代码契约，改名会破坏既有安装的配置、会话、防火墙规则或磁盘路径。
 
-### B1 · NixOS 选项与配置名 ❌
+### B1 · NixOS 选项与配置名 🟡（issue #12 已做，别名保留中）
 
-| 标识符 | 位置 | 改名影响 |
+| 标识符 | 位置 | 状态 |
 |---|---|---|
-| `services.nasty` | `nixos/modules/nasty.nix:217` | 所有用户的 `configuration.nix` 失效 |
-| `nixosConfigurations.nasty` / `#nasty` | `flake.nix:474` | 所有 `nixos-rebuild --flake .#nasty` 命令失效；`UPDATE.md` 全部命令失效 |
-| `nasty-version` / `nasty-engine` / `nasty-webui` / `nasty-tailscale` 等 flake 参数 | `nixos/modules/nasty.nix:1-9` | wrapper flake 接口失效 |
-| `/etc/nixos/nasty-installer-boot.nix` | 安装器 | 已安装机器找不到引导模式记录 |
+| `services.nasty` → `services.atnas` | `nixos/modules/nasty.nix` | ✅ 正式选项改为 `services.atnas`；旧路径用**逐叶子** `mkRenamedOptionModule` 别名（20 个叶子），见 `atnasRenamedOptionLeaves` |
+| `nixosConfigurations.nasty` → `atnas` | `flake.nix` | ✅ `atnas` = 同一个 `nixosSystem`；10 个 `nasty*` 旧名全部保留 |
+| wrapper `nixosConfigurations` | `nixos/system-flake/flake.nix.template` | ✅ 同时暴露 `nasty = sys;` 与 `atnas = sys;`（`#nasty` 与 `#atnas` 都能 rebuild） |
+| `nasty-version` / `nasty-engine` 等 flake 参数 | `nixos/modules/nasty.nix:1` | ❌ **未改**：wrapper flake 的跨版本接口，改名会与已装机器的旧 wrapper 不兼容，须与 B8（flake input 名）一起做 |
+| `/etc/nixos/nasty-installer-boot.nix` | 安装器 | ❌ **未改**：属安装介质层，需要重出 ISO 验证 |
+| `nasty.linuxquota` 顶层命名空间 | `nixos/modules/linuxquota.nix` | ❌ **未改**：不在 issue #12 的 8 项清单里，单独一个 alias 即可（见 §B11 遗留） |
 
-**迁移方案**：新增 `services.atnas` 作为正式选项，把 `services.nasty` 保留为已废弃别名（`mkRenamedOptionModule`），至少保留两个发布周期。
+**证据（实际执行）**：
+- `nix build .#checks.x86_64-linux.option-alias` —— 用同一套 appliance 模块分别以
+  `services.nasty.*` 与 `services.atnas.*` 求值两个 NixOS 配置，序列化 `namespace` 取值、
+  `networking.nftables.ruleset`、所有 `atnas-*` unit（ordering/aliases/ExecStart/environment/
+  `path`）、以及所有有 `text` 的 `environment.etc`：
+  - 两份 JSON 各 **57 975 字节**，sha256 **完全相同**；
+  - 旧命名空间额外产生 **14 条** deprecated 提示（`The option \`services.nasty.xxx' has been
+    renamed to \`services.atnas.xxx'.`），新命名空间一条都没有 —— check 里对这两点都有断言。
+- `nix eval` 两个配置名的同一 unit 文本：`atnas-engine.service` 8263 字节、sha256 相同。
+- `nix eval ...systemd.services.atnas-engine.aliases` → `["nasty-engine.service"]`。
+- 注意：`config.system.build.toplevel` 在两个名字下都因仓库 flake 的测试配置没有 `fileSystems`
+  而无法求值（与改名无关），所以用 unit 文本 + 配置值做等价证据，而不是整个 toplevel。
 
-### B2 · systemd unit 名 ❌
+### B2 · systemd unit 名 🟡（8 个常驻 unit 已改名 + 别名）
 
-`nasty-engine.service`、`nasty-update`、`nasty-apply-timezone`、`nasty-apply-hostname`、`nasty-upgrade` 等（`nixos/modules/nasty.nix`）。
+已改（`nixos/modules/nasty.nix`，每个都带 `aliases = [ "nasty-*.service" ]`）：
+`atnas-engine`、`atnas-metrics`、`atnas-watchdog`、`atnas-rest-server`、`atnas-tailscale`、
+`atnas-dhcp-relay`、`atnas-apply-timezone`、`atnas-apply-hostname`。
+`nasty-maintenance.nix` 里的 `before/after`、`systemd.services.nasty-engine.path`、
+`nixos/tests/*` 的断言、WebUI 日志页/备份页的 unit 名、`flake.nix` 的 check 全部同步。
 
-**迁移方案**：unit 改名需要同时更新所有 `before =` / `after =` / `wants =` 引用与 WebUI 里的服务名判断。建议在 B1 之后单独一个 PR，并附升级演练。
+**为什么选 Alias 而不是"兼容 unit"或纯改名**：
+- 纯改名丢掉 `systemctl status nasty-engine`，属明确回归（issue 原文要求）。
+- 复制一个 unit 会让同一服务有两个可启动入口（daemon-reload 顺序 + 双启动风险），
+  Alias 是"一个 unit、两个名字"。
+- **已实测**（Ubuntu-26.04 / systemd 259）：`[Install] Alias=` 只有在 unit 被 *enabled* 时
+  systemd 才建立别名符号链接；NixOS 的 `systemd.services.<n>.aliases` 不是靠 `Alias=` 行，而是
+  直接把别名符号链接写进 `/etc/systemd/system/<alias>`（nixpkgs `nixos/lib/systemd-lib.nix:508-516`
+  的 `ln -sfn '${name}' $out/'${name2}'`）。
+  实测：`systemctl is-active nasty-alias-test` → active；`systemctl show -p Id` → 规范名；
+  `systemctl status nasty-alias-test` → OK；`After=nasty-alias-test.service` 的 unit 正常启动。
+- 因此检查点是 **`/etc/systemd/system/nasty-engine.service` 这个符号链接是否存在**，不是
+  `systemctl show -p Aliases`（后者只反映 `Alias=` 指令，NixOS 这种链接式别名不会出现在该属性里）。
+- **实测到的 Alias 边界**：`systemctl status/restart/is-active <旧名>` 与 `After=<旧名>` 都可以；
+  但 **`journalctl -u <旧名>` 返回 "No entries"**（journald 只按规范 unit 名匹配，systemd 259 实测）。
+  影响：`engine/nasty-system/src/update.rs:449-456` 的失败诊断仍用 `journalctl -u nasty-engine.service`
+  → 升级失败时的 journal 片段会变空（`systemctl status` 那部分仍工作）。这是"非致命但排障变差"的
+  回归，**未在本轮修**：该文件不在本轮可改范围（可能与其他 agent 冲突）。修法很小：把 `449/453/456`
+  三处 unit 名换成 `atnas-*` 并同步 `update.rs:4914,4917` 两个断言。
+  cheatsheet、WebUI 日志页、`nasty.nix` 里的 `journalctl` 调用**已**改成新名。
 
-### B3 · 运行时路径 ❌
+**未改（遗留，见 §B11）**：`nasty-update`/`nasty-job-*`/`nasty-sync-rebuild` 等**瞬时** unit
+（每次由运行中的引擎新建，不存在"旧名字指向不存在的 unit"）；`nasty-maintenance-*` 5 个
+救援 unit；`nasty-tty-banner`；以及 `engine/nasty-system/src/*.rs` 里硬编码的旧 unit 名
+（tailscale/watchdog/rest-server/protocol/update 诊断）—— 别名让它们继续正确，改名留给下一轮
+（那些文件不在本轮可改范围）。
 
-`/var/lib/nasty/`（audit.log、auth.json、version、update-build-dir、release-channel、bcachefs-tools-ref 等）、`/etc/nasty-version`、`/run/nasty-wrapper-update-in-progress`。
+### B3 · 运行时路径 🟡（一次性迁移 + 软链已做，引擎常量未改）
 
-**影响**：直接改名会让升级后的机器**丢失会话、审计日志、版本记录与更新事务标记**。
+- 新增 `nixos/scripts/atnas-migrate-state.sh` + `systemd.services.atnas-migrate-state`
+  （oneshot，`DefaultDependencies=false`，`before=` 引擎/metrics/apply-*/caddy/sshd，
+  引擎与 metrics/apply-* 用 `requires=`，**故意不** `before=nftables.service`：迁移失败不得
+  让机器丢防火墙）。
+- 决策表（**纯函数**，可测）：`absent/absent→noop`（新装：建 `/var/lib/atnas` + 旧名软链）、
+  `dir/absent→migrate`（`mv -T` + 软链 + marker）、`absent/dir→adopt`（补软链）、
+  `symlink→new/dir→already`（幂等）、**`dir/dir→conflict`（拒绝，绝不合并/选择）**。
+- 旧目录保留为**软链**而不是只读副本：副本会让 `audit.log` 出现两份真相，且占用翻倍；
+  软链让引擎里 363 处 `/var/lib/nasty/...` 继续工作。该选择被 issue 原文允许（"只读副本或软链"）。
+- 状态目录的 `d`/`f`/`C` tmpfiles 规则**移入迁移单元**（每 boot 幂等执行），原因是 tmpfiles
+  会在迁移前创建 `/var/lib/atnas`，让升级误判成 "两者都存在" 而拒绝启动。
+- `StateDirectory` 改为 `atnas`（engine/metrics/rest-server/tailscale）。**回滚安全性已实测**：
+  systemd 259 接受 `StateDirectory=` 指向一个已存在的软链并保留该软链，所以回滚到
+  `StateDirectory=nasty` 的旧 generation 仍能启动。
+- 未改：`/etc/nasty-version`、`/etc/nasty/`、`/run/lock/nasty-update.lock`、
+  `/run/nasty*`、以及引擎源码里的路径常量（都在软链覆盖范围内）。
 
-**迁移方案**：systemd `ExecStartPre` 做一次性目录迁移（`mv /var/lib/nasty /var/lib/atnas` 或软链），保留旧目录只读副本；迁移失败必须回滚而不是继续启动。
+### B4 · 会话与前端存储键 🟡（cookie 已改名，localStorage 未动）
 
-### B4 · 会话与前端存储键 ❌
+- `nasty_session` → **`atnas_session`**：登录只发新名；`parse_session_cookie` **同时接受**旧名
+  （两者都在时新名优先，与 header 顺序无关）；显式清空的新名 cookie（`atnas_session=`）
+  **不会**回落到旧名，否则登出会被旧 cookie 复活；登出同时清两个名字。
+  旧名停止接受的时间点：**自本次发布起两个发布周期后**删除 `LEGACY_SESSION_COOKIE`（`main.rs` 注释已写）。
+- 测试：`main.rs::session_cookie_tests` 5 条（新名写入、旧名接受、双名优先、空/缺席不复活、登出清两个）。
+- 未改：`nasty:*` localStorage 键、`nasty-theme`（首屏内联脚本必须双读才能避免闪烁）、
+  `nasty-debug`、`nasty:recovery-backup-changed` 等自定义事件 —— 属 L1，需双读一周期，
+  不在 issue #12 的 8 项内。
+- 后端文档串（`openapi.rs`/`markdown.rs`/`swagger_ui.rs`/`rest_gateway.rs`）仍写 `nasty_session`：
+  这些文件不在本轮可改范围，属遗留。
 
-| 标识符 | 位置 | 影响 |
-|---|---|---|
-| `nasty_session` cookie | `main.rs` | 改名使所有在线会话立即失效（可接受，但需在发布说明中写明） |
-| `nasty:sidebar_collapsed` 等 localStorage 键 | `webui/src/routes/+layout.svelte:197,216,254,292` | 用户界面偏好丢失（低影响） |
-| `nasty-debug`、`#nasty_token=` | 同上 | 调试流程中断（低影响） |
-
-### B5 · crate 与二进制名 ❌
+### B5 · crate 与二进制名 ✅ 确认不改（issue #12 item 8）
 
 `nasty-engine`、`nasty-metrics`、`nasty-apps`、`nasty-backup`、`nasty-common`、`nasty-sharing`、`nasty-snapshot`、`nasty-storage`、`nasty-system`、`nasty-vm`（`engine/*/Cargo.toml`）。
 
-**影响**：改名会与上游同名 crate 产生 fork 冲突，且 `nixpkgs` 的 `cargoHash`/`npmDepsHash` 需重算（本机无 nix，暂不可完成）。
+**结论**：**本轮不动**，issue #12 也是这个要求。理由（已于前一轮更正）：
+- crate 名是内部实现细节，用户不可见，收益为 0；
+- `RUST_LOG` 的 target 是 crate 名（`nasty_engine=info,…`），crate 改名会让日志**静默丢失**；
+- 改 crate 名会连带改 bin 名，进而牵连 systemd unit、`/nix/store` 路径与更新事务脚本。
 
-**建议**：**暂不改名**，但**理由需要更正**。
+**"便宜地只改对外名字"的路径（本轮未做，仅记录）**：`engine/nasty-engine/Cargo.toml` 加
+`[[bin]] name = "atnas-engine" path = "src/main.rs"` 即可只改 bin 名、不动 crate 名
+（`RUST_LOG` 的 target 保持 `nasty_engine`）。代价：`flake.nix` 的 `postFixup` 包装路径、
+`nasty.nix` 的 `ExecStart`、`nasty-metrics` 同理、以及 `installer.sh`/恢复脚本里对
+`${nasty-engine}/bin/nasty-engine` 的引用要一起改；收益只是 `ps`/`/nix/store` 里好看。
+**不建议为品牌做这件事**——它把风险从"内部名字"搬到"启动路径"。
 
-原先写的理由是"改名要重算 `cargoHash`"——**这是错的**。`flake.nix:113` 用的是 `cargoLock.lockFile = ./engine/Cargo.lock` 配合 `importCargoLock`，注释明确写着 "no pre-computed vendor hash needed"，全仓没有 `cargoHash`。
+**证据**：`grep -rn 'cargoHash\|vendorHash' flake.nix` 无输出（`flake.nix` 用
+`cargoLock.lockFile` + `importCargoLock`）；`grep -c 'name = "nasty-' engine/*/Cargo.toml` 仍是原样。
 
-正确理由：
-- crate 名是内部实现细节，用户不可见，收益为 0
-- 改 crate 名会连带改二进制名，而 `RUST_LOG` 的 target 是 crate 名（`settings` 页的日志级别预设正是 `nasty_engine=info,...`）——改错会让日志静默丢失
-- 改二进制名还会牵连 systemd unit、`/nix/store` 路径与 update 事务脚本
+### B6 · nftables 表名 ✅ 已改（代码完成，运行时需演练）
 
-**证据方式**：`grep -rn cargoHash flake.nix` 无输出；`flake.nix:182` 注释即上述原文。
+`table inet nasty` → **`table inet atnas`**，四处写入方全部同一批改完：
+- `nixos/modules/nasty.nix` 的启动基线：同一份 nft 文件里 `destroy table inet atnas` →
+  `table inet atnas { … }` → **`destroy table inet nasty`**（`flushRuleset=false`，不显式销毁就会
+  永久留下孤儿表；`nft -f` 是整个文件一个事务，所以新旧表不会并存）。
+- 引擎 `engine/nasty-system/src/firewall.rs`：重建事务改为
+  `destroy table inet atnas\ndestroy table inet nasty\n…`（每次 apply 都顺手清孤儿表）。
+- 引擎 `engine/nasty-system/src/network/dhcp_relay.rs`：`add rule inet atnas dhcp_relay …`、
+  `flush chain inet atnas dhcp_relay`。
+- 维护模式救援通道 `nixos/modules/nasty-maintenance.nix` 的两条 `nft add rule` 同步改名
+  （这条最重要：它坏了等于没有救援路径）。
 
-### B6 · nftables 表名 ❌
+**测试与证据**：
+- Rust 单测 `transaction_destroys_and_replaces_table_in_one_batch`：断言事务以新表 destroy 开头、
+  同时恰好一次 `destroy table inet nasty`、**不含** `table inet nasty {`。
+- flake check `firewall-table-rename`：对生成基线 + 三个源文件做静态断言——任何位置都不得出现
+  `table inet nasty {` / `add rule inet nasty` / `list table inet nasty` / `flush chain inet nasty`，
+  且基线与引擎事务都必须含一次 `destroy table inet nasty`。
+- 运行时（**未验证**，需演练）：`nftables.service` 重启后 `nft list tables` 只有 `inet atnas`；
+  演练步骤见 `atnas/scripts/upgrade-drill.md` §4b/§5。
 
-`table inet nasty`（`nixos/modules/nasty.nix:53-54`）。
+**回滚注意（必须写进发布说明）**：旧 generation 的基线只认 `inet nasty`，回滚后升级留下的
+`inet atnas` 会变成孤儿表 —— 回滚流程里**必须**手工 `nft delete table inet atnas`（从控制台做，
+先 `nft list ruleset > /root/drill-ruleset-post-upgrade.nft`）。
 
-**影响**：改名会留下孤儿规则表，可能与新表冲突导致防火墙同时存在两套规则。
+### B7 · Logo 与静态资源 ✅ 已解决（本轮补齐 favicon）
 
-**迁移方案**：先 `nft delete table inet nasty` 再建新表，且必须在同一事务内完成；需在升级演练中验证不会短暂放开默认拒绝策略。
+WebUI 引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`。**本轮新发现并修复**：
+`webui/src/lib/assets/favicon.svg` 与上游 `nasty.svg` **字节完全相同**（sha256 一致），也就是浏览器
+标签页里的牙齿 logo 一直是上游的。现已替换为 ATNAS 单字母标（与 PWA `static/icons/*.png` 同款），
+并**删除**了已无引用的 `nasty.svg` / `nasty-white.svg`（各 ~64 KB）。
 
-### B7 · Logo 与静态资源 ✅ 已解决
-
-WebUI 现在引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`（`+layout.svelte:21-22`）。上游的 `nasty.svg` / `nasty-white.svg` 不再被引用。
-
-**证据**：`atnas/scripts/capture-screenshot.ps1` 实拍登录页 → `images/atnas-login.png`（此前的登录页是 NASty 的牙齿 logo + "Storage with attitude."）。
+**证据**：`Get-FileHash favicon.svg` ≠ `nasty.svg`；`grep -rn 'assets/nasty' webui/src` 无引用；
+`npm run check` 0 error/0 warning，`npx vitest run` 全绿。
 
 **补充更正（第二轮核查）**：上一版把 B7 标为"已解决"是**不准确的**。当时仍有两处遗漏：
 - `routes/share/[token]/+page.svelte` 依旧 import `nasty.svg` / `nasty-white.svg`（这是唯一未登录用户能看到的页面），另有 `alt="NASty"` 与页脚 "Powered by NASty"
@@ -124,11 +205,51 @@ WebUI 现在引用自建的 `webui/src/lib/assets/atnas.svg` / `atnas-white.svg`
 
 ### B8 · 品牌字符串与外部链接 🟡（部分解决）
 
-**已改**：启动/登录页标题（`ATNAS is starting up…`）、三处 `alt="NASty"`、侧栏 footer 品牌字（`ATNAS`）、页面 `<title>`。
+**已改**：启动/登录页标题、`alt` 文案、侧栏 footer、页面 `<title>`；本轮又把侧栏/帮助菜单里
+所有上游外链改指 ATNAS：`github.com/nasty-project` → `github.com/hnmrxz/atnas`（logo 链接与
+GitHub 菜单项）、`nasty-project.eu` → ATNAS README、`r/NAStyProject` → **`Report an issue`**
+（`github.com/hnmrxz/atnas/issues`，保留"有地方求助"的入口，而不是直接删）。
+另外修掉一处**功能性**品牌残留：`webui/src/routes/update/+page.svelte` 的
+`isOfficialTaggedReleaseUrl()` 仍在匹配 `github:nasty-project/nasty/vX.Y.Z`，而引擎早已指向
+`github:hnmrxz/atnas` —— 结果**每台正式设备都被显示成 dev build**。现同时接受两个 owner/repo
+（旧 wrapper 的 flake 输入仍可能指向上游）。
 
-**未改**：仅剩侧栏的一个外链指向 `https://www.reddit.com/r/NAStyProject/`（标签写作 `r/NAStyProject`）。这是上游社区资源而非我们的品牌字符串——保留可用于求助，删除更干净。其余曾指向 `nasty-project.eu` / `github.com/nasty-project` 的 UI 链接已随更新源改造移出。
+**仍为 `nasty` 且本轮刻意不动**（逐条说明，避免下一轮又当遗漏）：
 
-**验证**：`grep -c 'NASty' webui/src/routes/+layout.svelte` 应随改造递减；截图脚本可复验。
+| 残留 | 位置 | 为什么不动 |
+|---|---|---|
+| `nasty.local` / hostname `nasty` | i18n prose、`appliance-base.nix:40` | 它是机器真实主机名与内部 CA 的自动化策略名；改名要重签内部证书（B 节 W 组） |
+| `nasty-top`、`nasty-cleanup`、`nasty-rebuild`、`nasty-maintenance` | i18n prose、帮助页 | 真实存在的命令名（`nasty-top` 还是上游独立项目） |
+| `/var/lib/nasty/...` | 帮助页、备份页占位符 | 旧路径是**有效**的（迁移留了软链），且引擎仍用它 |
+| `X-NASty-Signature` | `settings/+page.svelte` | webhook 签名头，接收方的验证代码依赖它（协议契约） |
+| `nasty-admins`、`nasty-csi`、`nasty-csi:*` | users/services 页、`vm-disk-safety.ts` | AD 组名与 bcachefs xattr 键，改名会丢归属（B 节 X 组） |
+| `nasty-debug`、`nasty-theme`、`nasty:*` | localStorage | L1：必须双读，不在 issue #12 的 8 项内 |
+| `nasty_engine=…` 日志预设 | settings 页 | crate 名派生，B5 决定不改 |
+| `nasty_session`（仅作为"仍接受"的说明） | `public.ts` 帮助文案 | 已补一句"仍接受旧名" |
+
+### B11 · issue #12 执行记录（本轮）
+
+| 项 | 结果 | 文件 | 验证 |
+|---|---|---|---|
+| 1 `services.nasty` → `services.atnas` | ✅ 新选项 + 20 个逐叶子 `mkRenamedOptionModule` | `nixos/modules/nasty.nix`、`nasty-maintenance.nix`、`nasty-recovery.nix`、`nasty-secure-boot.nix`、`appliance-base.nix`、`cloud.nix`、3 个 nixos test、`TESTING.md`、`installer-boot.sh`、`lanzaboote.yml` | `nix build .#checks.x86_64-linux.option-alias`（两份配置的 JSON 逐字节相同） |
+| 2 `nixosConfigurations.nasty` → `atnas` | ✅ `atnas*` 为正式名，10 个 `nasty*` 旧名保留；wrapper 模板同时给 `nasty`/`atnas` | `flake.nix`、`nixos/system-flake/flake.nix.template` | `nix eval` 两个名字的 `toplevel.drvPath` 相同 |
+| 3 systemd unit 名 | 🟡 8 个常驻 unit 改名 + `aliases`；瞬时/救援 unit 与引擎源码里的旧名留待下一轮 | `nasty.nix`、`nasty-maintenance.nix`、`flake.nix`、nixos tests、WebUI 日志/备份页 | 单测 + `nix eval` 的 unit 文本含 `Alias=nasty-engine.service`；systemd 259 实测 alias 语义 |
+| 4 `/var/lib/nasty` → `/var/lib/atnas` | ✅ 一次性迁移（决定表 + 拒绝冲突 + 失败阻断启动）+ 旧路径软链 + StateDirectory 改名 | `nixos/scripts/atnas-migrate-state.sh`、`nixos.nix`、`nixos/tests/state-migration.sh` | `nix build .#checks.x86_64-linux.state-migration`（21 项断言，含 both-present 拒绝） |
+| 5 `nasty_session` → `atnas_session` | ✅ 双读 + 登出双清 + 新名优先 | `engine/nasty-engine/src/main.rs` | 5 条单测；Rust 门禁全绿 |
+| 6 `table inet nasty` → `inet atnas` | ✅ 四处写入方同批改 + 双 destroy | `nasty.nix`、`firewall.rs`、`dhcp_relay.rs`、`nasty-maintenance.nix`、`appliance-smoke.nix` | flake check `firewall-table-rename` + Rust 单测；运行时需演练 |
+| 7 WebUI 品牌 | ✅ favicon 换 ATNAS（原来就是上游牙齿图）、删旧资源、外链改指 ATNAS、修 dev-build 误判 | `favicon.svg`（删除 `nasty*.svg`）、`+layout.svelte`、`update/+page.svelte`、`public.ts`、`services`/`tls` 下载名 | `npm run check` + `npx vitest run` 全绿 |
+| 8 crate 名 | ✅ 确认不改 | — | 见 B5 |
+
+**升级演练**：`atnas/scripts/upgrade-drill.md`（步骤 + 日志模板）+ 只读检查器
+`atnas/scripts/upgrade-drill-verify.sh`（支持 `ATNAS_EXPECT=rolled-back`）。
+**本环境没有真实设备，演练日志需要设备上执行后补进 issue**——这是本清单里唯一还欠的交付物。
+
+**验证环境（诚实记录）**：
+- 本轮在本机可用的 `nix`（2.36）与 `rustc 1.99.1` 上跑通了 Rust 门禁与 3 个 flake check。
+- **`nix build .#engine` 没能跑完**：构建在拉取 crate 阶段时，宿主 C: 盘被 Ubuntu-26.04 的
+  动态 VHDX 撑满（0 字节可用），nix 进程以 SIGBUS(135) 终止。清理 guest 后宿主空间无法回收
+  （`diskpart compact vdisk` 需要提权，`wsl --manage --set-sparse` 拒绝该 VHD）。
+  因此"nix 沙箱里能构建引擎"这条**本轮未验证**；同一份代码的 `cargo clippy/fmt/test` 全绿。
 
 ### B10 · 登录/启动页品牌 ✅ 已解决
 

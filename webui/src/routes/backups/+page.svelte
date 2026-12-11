@@ -6,7 +6,8 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { formatBytes, formatDateTime } from '$lib/format';
-	import type { BackupProfile, BackupSnapshot, BackupStatus, BackupJob, BackupScheduleEntry, SecretsStatus, Subvolume, Filesystem, SecureBootReadinessReport } from '$lib/types';
+	import type { BackupProfile, BackupSnapshot, BackupStatus, BackupJob, BackupScheduleEntry, SecretsStatus, Subvolume, Filesystem, SecureBootReadinessReport, BackupVerification, BackupVerificationRecord, BackupVerifyStatus } from '$lib/types';
+	import { verificationBadge, latestVerification, verificationDetailRows, verificationOutcomeLabelKey, isFailureOutcome } from '$lib/backupVerify';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
@@ -472,6 +473,22 @@
 	let activeJobs: Record<string, BackupJob> = $state({});
 	let jobPollers: Record<string, ReturnType<typeof setInterval>> = {};
 
+	/** Verification reports produced in this session, keyed by profile. The
+	 * persisted verdict lives on `profile.last_run.verification`; the live
+	 * report carries the per-file detail rows the dialog renders. */
+	let verifyReports: Record<string, BackupVerification> = $state({});
+	/** Profile whose verification report dialog is open. */
+	let viewVerifyProfile: BackupProfile | null = $state(null);
+
+	/** The verdict to show for a profile: the freshest in-session report,
+	 * then the record persisted on its last run. */
+	function verificationFor(profile: BackupProfile): BackupVerificationRecord | null {
+		return latestVerification(
+			verifyReports[profile.id] ?? null,
+			profile.last_run?.verification ?? null,
+		);
+	}
+
 	function stopJobPoll(profileId: string) {
 		const t = jobPollers[profileId];
 		if (t !== undefined) {
@@ -732,6 +749,43 @@
 		await startBackupJob(id, 'backup.repo.check', i18n.t('backups.checkStarted'));
 	}
 
+	/** Start a restore drill and poll `backup.verify.status` (not the generic
+	 * job getter) so the per-file report lands in `verifyReports` even though
+	 * a mismatch ends the job as failed. A failed drill shows the engine's
+	 * message as a toast and the destructive badge stays on the row. */
+	async function verifyProfile(profileId: string) {
+		const job = await withToast(
+			() => client.call<BackupJob>('backup.verify', { profile_id: profileId }),
+			i18n.t('backups.verifyStarted'),
+		);
+		if (!job) return;
+		activeJobs[profileId] = job;
+		stopJobPoll(profileId);
+		jobPollers[profileId] = setInterval(async () => {
+			try {
+				const status = await client.call<BackupVerifyStatus>('backup.verify.status', { job_id: job.id });
+				activeJobs[profileId] = status.job;
+				if (status.report) verifyReports[profileId] = status.report;
+				if (status.job.state === 'succeeded' || status.job.state === 'failed') {
+					stopJobPoll(profileId);
+					delete activeJobs[profileId];
+					if (status.job.state === 'failed') {
+						await withToast(
+							() => Promise.reject({ message: status.job.error ?? i18n.t('backups.verifyFailed') }),
+							'',
+						);
+					}
+					await refresh();
+				}
+			} catch {
+				// The job entry was GC'd or the engine disconnected; stop
+				// polling rather than hammering a dead endpoint.
+				stopJobPoll(profileId);
+				delete activeJobs[profileId];
+			}
+		}, 1000);
+	}
+
 	async function loadSnapshots(id: string) {
 		viewSnapshotsId = id;
 		snapshotsLoading = true;
@@ -860,7 +914,7 @@
 		try {
 			const grep = current.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 			const journal = await client.call<string>('system.logs', {
-				unit: 'nasty-engine',
+				unit: 'atnas-engine',
 				lines: 500,
 				grep: `(${grep}.*kind run|Starting backup.*${grep}|Backup completed.*${grep}|Backup failed.*${grep}|Auto-prune failed.*${grep})`,
 			});
@@ -1175,6 +1229,7 @@
 			{#each profiles as profile}
 				{@const canManageProfile = canOperateBackups && (isAdmin || !profileHasSystemSources(profile))}
 				{@const profileSchedule = profile.schedule?.trim()}
+				{@const verification = verificationFor(profile)}
 				<Card>
 					<CardContent class="pt-4 pb-4">
 						<div class="flex items-start justify-between">
@@ -1187,9 +1242,9 @@
 									{#if activeJobs[profile.id]}
 										{@const job = activeJobs[profile.id]}
 										<Badge variant="outline" class="text-[0.6rem] animate-pulse">
-											{job.kind === 'init_repo' ? i18n.t('backups.jobInitializing') : job.kind === 'run_backup' ? i18n.t('backups.jobBackingUp') : job.kind === 'restore' ? i18n.t('backups.jobRestoring') : i18n.t('backups.jobChecking')}
+											{job.kind === 'init_repo' ? i18n.t('backups.jobInitializing') : job.kind === 'run_backup' ? i18n.t('backups.jobBackingUp') : job.kind === 'restore' ? i18n.t('backups.jobRestoring') : job.kind === 'verify' ? i18n.t('backups.verifying') : i18n.t('backups.jobChecking')}
 										</Badge>
-										{#if job.kind === 'restore' && job.progress_fraction != null}
+										{#if (job.kind === 'restore' || job.kind === 'verify') && job.progress_fraction != null}
 											<div class="bg-muted h-1.5 w-24 overflow-hidden rounded">
 												<div class="bg-primary h-full" style="width: {Math.round((job.progress_fraction ?? 0) * 100)}%"></div>
 											</div>
@@ -1232,6 +1287,21 @@
 										<div class="mt-1 max-w-3xl break-words text-xs text-red-300">{backupFailureSummary(profile.last_run.message)}</div>
 									{/if}
 								{/if}
+								{#if verification}
+									{@const verifyBadge = verificationBadge(verification.state)}
+									{#if verifyBadge}
+										<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+											<Badge variant={verifyBadge.variant} class="text-[0.6rem] {verifyBadge.className}" title={verification.summary}>
+												{i18n.t(verifyBadge.labelKey)}
+											</Badge>
+											<span class="text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verification.verified_at) })}</span>
+											{#if verifyBadge.loud}
+												<span class="font-semibold text-destructive">{i18n.t('backups.verifyFailureBanner')}</span>
+											{/if}
+											<Button size="xs" variant="outline" onclick={() => viewVerifyProfile = profile}>{i18n.t('backups.verifyReport')}</Button>
+										</div>
+									{/if}
+								{/if}
 							</div>
 							<div class="flex flex-wrap justify-end gap-2">
 								{#if profile.last_run || activeJobs[profile.id]?.kind === 'run_backup'}
@@ -1250,6 +1320,9 @@
 									<Button size="xs" variant="secondary" onclick={() => loadSnapshots(profile.id)}>{i18n.t('backups.snapshots')}</Button>
 									<Button size="xs" variant="secondary" onclick={() => checkRepo(profile.id)} disabled={activeJobs[profile.id] !== undefined}>
 										{i18n.t(activeJobs[profile.id]?.kind === 'check_repo' ? 'backups.jobChecking' : 'backups.check')}
+									</Button>
+									<Button size="xs" variant="secondary" onclick={() => verifyProfile(profile.id)} disabled={activeJobs[profile.id] !== undefined}>
+										{i18n.t(activeJobs[profile.id]?.kind === 'verify' ? 'backups.verifying' : 'backups.verify')}
 									</Button>
 								{/if}
 				<Button size="xs" variant="secondary" onclick={() => startEdit(profile)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('backups.edit')}</Button>
@@ -1514,6 +1587,100 @@
 		<Dialog.Footer>
 			<Button variant="secondary" size="sm" onclick={closeRestore}>{i18n.t('common.cancel')}</Button>
 			<Button size="sm" disabled={!restoreFs} onclick={startRestore}>{i18n.t('backups.restore')}</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Backup verification report dialog -->
+<Dialog.Root open={viewVerifyProfile !== null} onOpenChange={(open) => { if (!open) viewVerifyProfile = null; }}>
+	<Dialog.Content class="flex max-h-[80vh] w-[92vw] max-w-3xl flex-col gap-0 bg-card p-0">
+		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
+			<Dialog.Title class="text-sm">{i18n.t('backups.verifyTitle')}</Dialog.Title>
+			<Dialog.Description class="text-xs">
+				{#if viewVerifyProfile}
+					{viewVerifyProfile.name}
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		{#if viewVerifyProfile}
+			{@const verifyRecord = verificationFor(viewVerifyProfile)}
+			{@const verifyReport = verifyReports[viewVerifyProfile.id] ?? null}
+			<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+				{#if verifyRecord}
+					{@const reportBadge = verificationBadge(verifyRecord.state)}
+					{#if reportBadge}
+						<div class="flex flex-wrap items-center gap-2">
+							<Badge variant={reportBadge.variant} class="text-[0.65rem] {reportBadge.className}">
+								{i18n.t(reportBadge.labelKey)}
+							</Badge>
+							<span class="text-xs text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verifyRecord.verified_at) })}</span>
+							{#if verifyRecord.snapshot_id}
+								<span class="font-mono text-xs text-muted-foreground">{i18n.t('backups.verifySnapshot', { id: verifyRecord.snapshot_id.slice(0, 8) })}</span>
+							{/if}
+						</div>
+						{#if reportBadge.loud}
+							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+								{i18n.t('backups.verifyFailureBanner')}
+							</div>
+						{/if}
+						<p class="break-words text-sm">{verifyRecord.summary}</p>
+						<p class="text-xs text-muted-foreground">
+							{i18n.t('backups.verifyCounts', {
+								sampled: verifyRecord.files_sampled,
+								total: verifyRecord.files_in_snapshot,
+								compared: verifyRecord.files_compared,
+								matched: verifyRecord.files_matched,
+								mismatched: verifyRecord.files_mismatched,
+							})}
+						</p>
+						{#if verifyReport}
+							<p class="text-xs text-muted-foreground">
+								{i18n.t('backups.verifyBounds', {
+									files: verifyReport.bounds.max_files,
+									bytes: formatBytes(verifyReport.bounds.max_bytes),
+									seconds: verifyReport.bounds.max_seconds,
+								})}
+							</p>
+							{#if verifyReport.sample}
+								<p class="text-xs text-muted-foreground">
+									{i18n.t('backups.verifySampleNote', {
+										files: verifyReport.bounds.max_files,
+										bytes: formatBytes(verifyReport.bounds.max_bytes),
+										seconds: verifyReport.bounds.max_seconds,
+									})}
+								</p>
+							{/if}
+							{#if verifyReport.files_source_changed > 0 || verifyReport.files_source_missing > 0 || verifyReport.files_unmapped > 0 || verifyReport.files_skipped_large > 0}
+								<p class="text-xs text-muted-foreground">
+									{i18n.t('backups.verifySkipped', {
+										changed: verifyReport.files_source_changed,
+										missing: verifyReport.files_source_missing,
+										unmapped: verifyReport.files_unmapped,
+										large: verifyReport.files_skipped_large,
+									})}
+								</p>
+							{/if}
+							{#if verifyReport.details.length > 0}
+								<div class="space-y-1">
+									<div class="text-xs font-semibold">{i18n.t('backups.verifyDetails')}</div>
+									{#each verificationDetailRows(verifyReport) as row}
+										<div class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs {isFailureOutcome(row.outcome) ? 'bg-destructive/10 text-destructive' : 'text-muted-foreground'}">
+											<span class="w-24 shrink-0 font-semibold">{i18n.t(verificationOutcomeLabelKey(row.outcome))}</span>
+											<span class="break-all font-mono">{row.path}</span>
+											<span class="break-words">{row.note}</span>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						{/if}
+					{/if}
+				{:else}
+					<p class="text-sm text-muted-foreground">{i18n.t('backups.verifyNoReport')}</p>
+				{/if}
+			</div>
+		{/if}
+		<Dialog.Footer>
+			<Button variant="secondary" size="sm" onclick={() => viewVerifyProfile = null}>{i18n.t('common.close')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

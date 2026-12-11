@@ -78,7 +78,7 @@ in pkgs.testers.runNixOSTest {
   nodes.machine = { lib, ... }: {
     imports = [ ../modules/bcachefs.nix ../modules/linuxquota.nix ../modules/nasty.nix ];
     _module.args = { inherit nasty-engine nasty-webui nasty-bcachefs-tools; nasty-version = "test"; };
-    services.nasty = {
+    services.atnas = {
       enable = true;
       engine.package = nasty-engine;
       webui.package = nasty-webui;
@@ -144,11 +144,11 @@ in pkgs.testers.runNixOSTest {
     router.wait_for_unit("dnsmasq.service")
     router.wait_for_unit("mock-service-address.service")
     outside.wait_for_unit("wan-http.service")
-    machine.wait_for_unit("nasty-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
     machine.wait_until_succeeds("curl -fsS http://127.0.0.1:2137/health")
     before_default = machine.succeed("ip -4 route show default")
     machine.succeed("${python}/bin/python3 ${rpc} enable")
-    machine.wait_for_unit("nasty-dhcp-relay.service")
+    machine.wait_for_unit("atnas-dhcp-relay.service")
 
     def guest():
         machine.succeed("ip netns add guest")
@@ -180,32 +180,32 @@ in pkgs.testers.runNixOSTest {
     guest()
     assert machine.succeed("ip -4 route show default") == before_default
     # Replacing the whole firewall for a protocol change retains relay rules.
-    machine.succeed("systemctl restart nasty-engine.service")
-    machine.wait_for_unit("nasty-engine.service")
-    machine.wait_for_unit("nasty-dhcp-relay.service")
+    machine.succeed("systemctl restart atnas-engine.service")
+    machine.wait_for_unit("atnas-engine.service")
+    machine.wait_for_unit("atnas-dhcp-relay.service")
     assert "10.10.20.97" in machine.succeed("nft list chain inet nasty dhcp_relay")
     machine.succeed("readlink /sys/class/net/veth-guest/master | grep -F /br-vm")
     machine.succeed("ip netns exec guest ${pkgs.busybox}/bin/udhcpc -i guest-eth -s ${leaseScript} -n -q -t 10 -T 2", timeout=40)
 
     # Timed rollback restores the daemon and generated firewall policy.
     machine.succeed("${python}/bin/python3 ${rpc} rollback")
-    machine.fail("systemctl is-active --quiet nasty-dhcp-relay.service")
-    machine.wait_until_succeeds("systemctl is-active --quiet nasty-dhcp-relay.service")
+    machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
+    machine.wait_until_succeeds("systemctl is-active --quiet atnas-dhcp-relay.service")
     assert "10.10.20.97" in machine.succeed("nft list chain inet nasty dhcp_relay")
 
     # Reboot with an unconfirmed disable: startup recovers the confirmed relay.
     machine.succeed("${python}/bin/python3 ${rpc} pending")
     machine.reboot()
-    machine.wait_for_unit("nasty-engine.service")
-    machine.wait_for_unit("nasty-dhcp-relay.service")
+    machine.wait_for_unit("atnas-engine.service")
+    machine.wait_for_unit("atnas-dhcp-relay.service")
     guest()
     machine.succeed("${python}/bin/python3 ${rpc} disable")
-    machine.fail("systemctl is-active --quiet nasty-dhcp-relay.service")
+    machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
     rules = machine.succeed("nft list chain inet nasty dhcp_relay")
     assert "udp" not in rules, rules
     machine.reboot()
-    machine.wait_for_unit("nasty-engine.service")
-    machine.fail("systemctl is-active --quiet nasty-dhcp-relay.service")
+    machine.wait_for_unit("atnas-engine.service")
+    machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
     assert "udp" not in machine.succeed("nft list chain inet nasty dhcp_relay")
   '';
 }

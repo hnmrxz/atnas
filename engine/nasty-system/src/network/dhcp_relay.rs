@@ -136,7 +136,7 @@ pub fn render(config: &NetworkConfig) -> Result<(String, String), String> {
             bridge.name, relay.server, relay.upstream
         ));
         rules.push_str(&format!(
-            "add rule inet nasty dhcp_relay iifname \"{}\" udp sport 68 udp dport 67 accept\nadd rule inet nasty dhcp_relay iifname \"{}\" ip saddr {} udp sport 67 udp dport 67 accept\n",
+            "add rule inet atnas dhcp_relay iifname \"{}\" udp sport 68 udp dport 67 accept\nadd rule inet atnas dhcp_relay iifname \"{}\" ip saddr {} udp sport 67 udp dport 67 accept\n",
             bridge.name, relay.upstream, relay.server));
     }
     if rules.is_empty() {
@@ -203,7 +203,7 @@ pub async fn reconcile(config: &NetworkConfig) -> Result<(), String> {
         if let Err(error) = systemctl("stop").await {
             tracing::warn!("DHCP relay error cleanup: {error}");
         }
-        let empty = "flush chain inet nasty dhcp_relay\n";
+        let empty = "flush chain inet atnas dhcp_relay\n";
         if let Err(error) = crate::firewall::run_nft(
             std::path::Path::new("nft"),
             &["--file", "-"],
@@ -305,7 +305,7 @@ async fn reconcile_locked(
             Err(_) => tokio::time::sleep(std::time::Duration::from_millis(250)).await,
         }
     }
-    let batch = format!("flush chain inet nasty dhcp_relay\n{rules}");
+    let batch = format!("flush chain inet atnas dhcp_relay\n{rules}");
     crate::firewall::run_nft(
         std::path::Path::new("nft"),
         &["--check", "--file", "-"],

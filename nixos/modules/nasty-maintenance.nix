@@ -3,13 +3,13 @@
 let
   flag = "/var/lib/nasty/maintenance";
   active = "/run/nasty-maintenance";
-  webEnabled = config.services.nasty.webui.package != null;
+  webEnabled = config.services.atnas.webui.package != null;
   webScript = pkgs.writeText "maintenance-web.py" (builtins.readFile ../maintenance-web.py);
   webEnvironment = {
-    NASTY_WEBUI_HTTPS_PORT = toString config.services.nasty.webui.port;
-    NASTY_WEBUI_HTTP_PORT = if config.services.nasty.webui.httpPort == null then "disabled" else toString config.services.nasty.webui.httpPort;
-    NASTY_MAINTENANCE_CERT = if config.services.nasty.tls.certFile == null then "" else toString config.services.nasty.tls.certFile;
-    NASTY_MAINTENANCE_KEY = if config.services.nasty.tls.keyFile == null then "" else toString config.services.nasty.tls.keyFile;
+    NASTY_WEBUI_HTTPS_PORT = toString config.services.atnas.webui.port;
+    NASTY_WEBUI_HTTP_PORT = if config.services.atnas.webui.httpPort == null then "disabled" else toString config.services.atnas.webui.httpPort;
+    NASTY_MAINTENANCE_CERT = if config.services.atnas.tls.certFile == null then "" else toString config.services.atnas.tls.certFile;
+    NASTY_MAINTENANCE_KEY = if config.services.atnas.tls.keyFile == null then "" else toString config.services.atnas.tls.keyFile;
     NASTY_MAINTENANCE_SSH_PORTS = builtins.toJSON (if config.services.openssh.enable then config.services.openssh.ports else []);
     # Interpolation copies the directory into the store and retains its runtime
     # dependency. toString only points at the flake source, which need not be in
@@ -24,15 +24,15 @@ let
   # Engine-owned mounts, jobs, VMs and exports cannot be restored without the
   # engine. Guard their systemd entry points too, including socket activation.
   consumers = [
-    "nasty-engine.service" "nasty-metrics.service" "caddy.service"
+    "atnas-engine.service" "atnas-metrics.service" "caddy.service"
     "nfs-server.service" "nfs-mountd.service" "nfs-idmapd.service"
     "samba-smbd.service" "samba-nmbd.service" "samba-winbindd.service"
     "samba-wsdd.service" "samba-dc.service"
     "docker.service" "docker.socket" "docker-prune.service" "docker-prune.timer"
     "containerd.service" "containerd.socket"
-    "target.service" "nvmet_tcp.service" "nasty-rest-server.service"
+    "target.service" "nvmet_tcp.service" "atnas-rest-server.service"
     "libvirtd.service" "libvirtd.socket" "libvirtd-ro.socket" "libvirtd-admin.socket"
-    "smartd.service" "nasty-watchdog.service"
+    "smartd.service" "atnas-watchdog.service"
   ];
   dataMounts = lib.filter (path: path == "/fs" || lib.hasPrefix "/fs/" path)
     (builtins.attrNames config.fileSystems);
@@ -46,9 +46,9 @@ let
     ConditionPathExists=!${active}
   '';
 in {
-  config = lib.mkIf config.services.nasty.enable {
+  config = lib.mkIf config.services.atnas.enable {
     environment.systemPackages = [ command ];
-    systemd.services.nasty-engine.path = [ command ];
+    systemd.services.atnas-engine.path = [ command ];
 
     # Generated drop-ins preserve NixOS's full unit definitions and do not
     # invent services for disabled protocols. Both flags are checked at each
@@ -100,12 +100,12 @@ in {
       path = [ pkgs.nftables pkgs.systemd pkgs.jq ];
       script = ''
         ${lib.optionalString config.services.openssh.enable ''
-          nft add rule inet nasty input tcp dport '{ ${lib.concatMapStringsSep ", " toString config.services.openssh.ports} }' accept
+          nft add rule inet atnas input tcp dport '{ ${lib.concatMapStringsSep ", " toString config.services.openssh.ports} }' accept
         ''}
-        ${lib.optionalString config.services.nasty.tailscale.enable ''
+        ${lib.optionalString config.services.atnas.tailscale.enable ''
           if [ -f /var/lib/nasty/tailscale.json ] && jq -e '.enabled == true' /var/lib/nasty/tailscale.json >/dev/null; then
-            nft add rule inet nasty input udp dport 41641 accept
-            systemctl start nasty-tailscale.service
+            nft add rule inet atnas input udp dport 41641 accept
+            systemctl start atnas-tailscale.service
           fi
         ''}
       '';

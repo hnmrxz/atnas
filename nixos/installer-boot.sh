@@ -131,7 +131,7 @@ EOF
 # Installer-selected boot mode. Preserved by NASty updates.
 { config, lib, ... }: {
   assertions = [{
-    assertion = !config.services.nasty.secureBoot.enable;
+    assertion = !config.services.atnas.secureBoot.enable;
     message = "UEFI Secure Boot is unavailable on a legacy BIOS installation";
   }];
   boot.loader.systemd-boot.enable = lib.mkForce false;

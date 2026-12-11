@@ -79,7 +79,7 @@
   services.getty.extraArgs = [ "--issue-file" "/run/nasty-issue" ];
 
   # Enable the NASty module with all protocols
-  services.nasty = {
+  services.atnas = {
     enable = true;
 
     engine = {

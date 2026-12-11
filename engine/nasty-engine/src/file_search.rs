@@ -1156,7 +1156,16 @@ mod tests {
         assert_eq!(outcome.content_stopped, "results");
         assert_eq!(outcome.hits.len(), 1, "the name walk kept going");
         assert_eq!(outcome.hits[0].name, "atnas-home.conf");
-        assert_eq!(outcome.content.inspected, 2);
+        // `inspected` is order-dependent and must NOT be asserted as an exact value:
+        // read_dir order is not stable (it differs between ext4 and tmpfs, which is how
+        // this test flaked), so the non-matching `atnas-home.conf` may be seen before or
+        // after the two hits. Two hits stop the inspection, so the count is 2 or 3 - and
+        // both are correct behaviour.
+        assert!(
+            (2..=3).contains(&outcome.content.inspected),
+            "inspected {} files; expected 2 (both hits first) or 3 (the non-match seen first)",
+            outcome.content.inspected
+        );
     }
 
     #[test]

@@ -171,6 +171,7 @@ pub(crate) const ROOT_EQUIVALENT_METHODS: &[&str] = &[
     "fs.device.evacuate.cancel",
     "notifications.config.update",
     "service.rest_server.configure",
+    "share.access.matrix",
     "share.iscsi.add_lun",
     "share.iscsi.create",
     "share.nvmeof.add_namespace",
@@ -233,7 +234,7 @@ pub(crate) const CONDITIONALLY_ROOT_EQUIVALENT_METHODS: &[&str] = &[
 /// | helper | file | methods |
 /// |---|---|---|
 /// | `alert_requires_unscoped` | `router/alerts.rs` | alert.acknowledge, alert.rules.{list,create,update,delete}, system.alerts |
-/// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.jobs.{list,get}, backup.profile.{list,get}, backup.schedule.list, backup.snapshots, backup.status |
+/// | `backup_read_requires_unscoped` | `router/backup.rs` | backup.jobs.{list,get}, backup.profile.{list,get}, backup.schedule.list, backup.snapshots, backup.status, backup.verify.status |
 /// | `scoped_inventory_access_error` | `router/fs.rs` (also guards system.status) | device.list, device.external.list, system.status |
 ///
 /// A scoped session calling any of these is refused with "requires unscoped
@@ -257,6 +258,7 @@ pub(crate) const UNSCOPED_SESSION_REQUIRED_METHODS: &[&str] = &[
     "backup.schedule.list",
     "backup.snapshots",
     "backup.status",
+    "backup.verify.status",
     "system.alerts",
     "device.external.list",
     "device.list",
