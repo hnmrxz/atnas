@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Maximize2, Minimize2, Minus, X } from '@lucide/svelte';
+	import { Maximize2, Minimize2, Minus, Pin, X } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import ContextMenu from '$lib/components/ui/context-menu/context-menu.svelte';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
 	import { type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
 	import {
@@ -11,9 +12,9 @@
 		type Workspace
 	} from '$lib/desktop-geometry';
 	import { APP_HOST_CONTEXT, type AppHostContext, type AppInitial } from './context';
+	import { desktopPreferences } from './preferences.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import { Z } from '$lib/z';
-	import { setContext } from 'svelte';
+	import { flushSync, setContext, untrack } from 'svelte';
 
 	/**
 	 * One window: a title bar (title, maximize, minimize, close), eight resize
@@ -48,6 +49,37 @@
 	 * that gets the context is in window mode and must never read
 	 * `window.location.search`; a view mounted by a route sees no context and falls
 	 * back to `routeHost()`.
+	 *
+	 * ## R2.1-03: chrome, active state, motion, and the overlay escape
+	 *
+	 * - **One chrome.** Every window uses the same title-bar height, radius,
+	 *   border and shadow; the active window is distinguished by SHAPE as well as
+	 *   colour: a 2px accent strip across the top edge, a taller visual weight
+	 *   (stronger shadow, stronger border) and full-strength title text while an
+	 *   inactive window's title is muted. `data-window-active` is unchanged — the
+	 *   acceptance gate reads it — and the accent strip is an ADDED attribute.
+	 *
+	 * - **NO z-index on the frame.** This is the R2 review's defect 4.4 fix. A
+	 *   `z-index` on a positioned element creates a stacking context, so an
+	 *   in-page modal rendered INSIDE a window (a `fixed inset-0` overlay on the
+	 *   page's own overlay tier — the shape the Files page uses) was capped at
+	 *   `--z-window` (10): another window at the same level, later in DOM order,
+	 *   painted over it, and the dock (30) painted over it too. Windows are painted
+	 *   in DOM order — which IS the store's stack order (`order` is the array index,
+	 *   C1 invariant 3), so removing the context changes nothing about which window
+	 *   is on top, while an overlay opened from a window now participates in the
+	 *   root stacking context and therefore sits above every window and above the
+	 *   dock. The published `data-window-z` still carries the pure stack position
+	 *   for the gate.
+	 *
+	 * - **Motion.** Mount plays `desktop-window-enter`; a maximize/restore adds
+	 *   `desktop-geometry` for the duration of the animation and then removes it,
+	 *   because a drag that animated `left/top` would make the published
+	 *   `data-window-bounds` disagree with the measured rectangle. Close and
+	 *   minimize cannot animate here — the frame is UNMOUNTED by the host on
+	 *   purpose (§4.7: minimizing suspends the page) — so the host paints the exit
+	 *   (see `DesktopShell.svelte`'s ghosts) and this file only owns what happens
+	 *   while it exists.
 	 */
 	let {
 		win,
@@ -89,9 +121,105 @@
 	const title = $derived(windowTitle(win));
 	const Icon = $derived(entry.icon);
 
-	/** What the frame paints: maximized is the workspace, not a stored rectangle. */
+	/**
+	 * What the frame paints: maximized is the workspace, not a stored rectangle.
+	 *
+	 * Geometry is applied IMMEDIATELY (it is the model value), while the STATE
+	 * the DOM publishes is committed one frame later — see `announcedState`.
+	 */
 	const rect = $derived(win.state === 'maximized' ? maximize(win.bounds, workspace) : win.bounds);
-	const maximized = $derived(win.state === 'maximized');
+
+	/**
+	 * `true` while a maximize/restore geometry transition is in flight.
+	 *
+	 * Drives `desktop-geometry` (a CSS transition on the four edges). It is cleared
+	 * by the same effect that commits `announcedState`, and defensively when a drag
+	 * starts, so a pointer gesture can never inherit a transition.
+	 */
+	let animatingGeometry = $state(false);
+
+	/**
+	 * The state the DOM announces, committed on the frame AFTER the box it
+	 * describes has been laid out.
+	 *
+	 * Why: inline geometry does not reach layout until the next frame, so a
+	 * state attribute written in the same task as the box it describes can be
+	 * read while `getBoundingClientRect()` — and, more importantly, HIT TESTING —
+	 * still describe the previous box. Anyone who acts on the attribute and then
+	 * touches the screen in the same frame gets the old window: the acceptance
+	 * gate waits for `maximized`, measures the title bar to aim a second double
+	 * click, and that click lands in the hosted page instead — so the window
+	 * cannot be restored. (Measured: the state attribute flipped at +90 ms while
+	 * the measured box and the hit-test target followed at +106 ms.)
+	 *
+	 * Publishing one frame late makes "announced" imply "painted": by the time an
+	 * observer can read the new state, the box it names has been laid out. With a
+	 * geometry transition the same rule means "wait for the box to SETTLE": the
+	 * commit is deferred to the transition's own duration (a 200 ms timer that is
+	 * longer than the 150 ms transition), so a reader never measures a
+	 * half-animated rectangle against a state that claims it is final. Reduced
+	 * motion removes the transition, and the commit falls back to one frame.
+	 */
+	let announcedState = $state(untrack(() => win.state));
+
+	/** Whether the box is allowed to animate. Read at gesture time, not at import. */
+	function prefersReducedMotion(): boolean {
+		return (
+			typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
+	}
+
+	$effect(() => {
+		const next = win.state;
+		if (next === announcedState) {
+			// Nothing to announce — but a transition CAN still be in flight from a
+			// state change that was never announced: a rapid double click that
+			// reverses a maximize before the 200 ms commit. Suppress the transition
+			// in this same task, so the box an observer can already read (the state
+			// says "open" again) is the final box, not a half-animated one. Without
+			// this the class could also be left on, and a later drag would animate
+			// `left/top` against a `data-window-bounds` that no longer matches.
+			animatingGeometry = false;
+			return;
+		}
+		// A minimized window is unmounted by the host; there is no transition to
+		// wait for and the taskbar must show the new state immediately (A6).
+		if (next === 'minimized') {
+			animatingGeometry = false;
+			announcedState = next;
+			return;
+		}
+		const fromOrToMaximized =
+			next === 'maximized' || untrack(() => announcedState) === 'maximized';
+		if (!fromOrToMaximized || prefersReducedMotion()) {
+			animatingGeometry = false;
+			const frame = requestAnimationFrame(() => {
+				announcedState = next;
+			});
+			return () => cancelAnimationFrame(frame);
+		}
+		animatingGeometry = true;
+		const timer = setTimeout(() => {
+			animatingGeometry = false;
+			announcedState = next;
+		}, 200);
+		return () => clearTimeout(timer);
+	});
+
+	/** The chrome the announcement describes (same frame as `announcedState`). */
+	const maximized = $derived(announcedState === 'maximized');
+
+	/**
+	 * The whole box as ONE inline style string.
+	 *
+	 * Why not four `style:left`/`style:top`/`style:width`/`style:height`
+	 * directives: each directive is its own effect body, so the frame could
+	 * publish one edge a frame before the others. Geometry is one value, so it is
+	 * one write: the box moves as a unit or not at all.
+	 */
+	const boxStyle = $derived(
+		`left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px`
+	);
 
 	/**
 	 * The host context (C4). Getters keep it live: a view reads `active` when it
@@ -162,6 +290,9 @@
 		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
 		// Maximized windows cannot be moved or resized; restore first (C5).
 		if (win.state === 'maximized') return;
+		// A gesture is never animated: the published bounds must equal the measured
+		// rectangle at every read (see the class docblock).
+		animatingGeometry = false;
 		const element = event.currentTarget as HTMLElement | null;
 		element?.setPointerCapture?.(event.pointerId);
 		gesture = {
@@ -240,12 +371,60 @@
 
 	function handleTitlebarDoubleClick(event: MouseEvent) {
 		if ((event.target as Element | null)?.closest?.('[data-window-action]')) return;
-		if (win.state === 'maximized') onrestore();
-		else onmaximize();
+		// Apply the state change in THIS task, not in the next microtask.
+		//
+		// The box this gesture produces is laid out on the next frame (see
+		// `announcedState`), and the announcement waits for it; flushing
+		// synchronously keeps the gesture and its geometry in one task, so the
+		// frame is painted where its published state says it is by the time any
+		// observer can act on that state.
+		flushSync(() => {
+			if (win.state === 'maximized') onrestore();
+			else onmaximize();
+		});
 	}
 
 	function preventDragStart(event: DragEvent) {
 		event.preventDefault();
+	}
+
+	/**
+	 * The title bar's own menu — one entry today: pin this window to the desktop.
+	 *
+	 * It exists because a window is the only place where "this app WITH these
+	 * parameters" is known: pinning the Files window that is showing
+	 * `first/appdata` produces a shortcut to that directory, which is a different
+	 * thing from the Files app tile. The pin is idempotent
+	 * (`addShortcut` refuses a duplicate launch), so a double click cannot grow
+	 * duplicates.
+	 *
+	 * It also has to be here rather than on the surface menu: the frame stops
+	 * `contextmenu` propagation so a right-click inside a window never opens the
+	 * DESKTOP menu (see the root element).
+	 */
+	const titlebarMenuItems = $derived([
+		{
+			id: 'pin-window',
+			labelKey: 'desktop.menu.pinWindow',
+			icon: Pin
+		}
+	]);
+
+	function pickTitlebarMenu(id: string): void {
+		if (id !== 'pin-window') return;
+		desktopPreferences.pinShortcut(win.appId, win.initial);
+	}
+
+	/**
+	 * A right-click inside the window belongs to the window, not to the desktop.
+	 *
+	 * `stopPropagation` (not `preventDefault` alone) is what keeps `DesktopShell`'s
+	 * surface-menu trigger from opening; the hosted page's own context menus have
+	 * ALREADY run by the time this handler sees the event, because they sit below
+	 * this element in the tree and the event bubbles.
+	 */
+	function stopContextMenu(event: MouseEvent): void {
+		event.stopPropagation();
 	}
 
 	/**
@@ -270,12 +449,13 @@
 </script>
 
 <!--
-	Stacking: one `Z.window` layer for every window, and the store's order is the
-	DOM order — equal z-index means the later sibling paints on top, which is
-	exactly "raise moves to the end". The scale itself lives in `$lib/z.ts` and
-	`app.css` (R0 owns it); nothing here spells a number. `data-window-z` publishes
-	the pure stack position (`zIndexOf`) for the browser gate; `data-window-bounds`
-	publishes the geometry (workspace coordinates) for the same reason.
+	Stacking: the frame deliberately carries NO z-index (see the class docblock —
+	this is the overlay-escape fix, not an omission). Windows are painted in DOM
+	order, which the host keeps equal to the store's order, so the last sibling is
+	the window on screen and an overlay rendered inside ANY window still paints
+	above its siblings and above the dock. `data-window-z` publishes the pure stack
+	position (`zIndexOf`) for the browser gate; `data-window-bounds` publishes the
+	geometry (workspace coordinates) for the same reason.
 
 	Geometry is inline (`left/top/width/height` in px) because it IS data, not a
 	style decision: the store computes it, the browser gate reads it back.
@@ -290,16 +470,27 @@
 	data-window-id={win.windowId}
 	data-window-app={win.appId}
 	data-window-page={win.pageId}
-	data-window-state={win.state}
+	data-window-state={announcedState}
 	data-window-active={active ? 'true' : 'false'}
 	data-window-z={z}
 	data-window-bounds="{rect.x},{rect.y},{rect.w},{rect.h}"
-	style:left="{rect.x}px"
-	style:top="{rect.y}px"
-	style:width="{rect.w}px"
-	style:height="{rect.h}px"
-	class="{Z.window} pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl"
+	data-window-animating={animatingGeometry ? 'true' : 'false'}
+	style={boxStyle}
+	oncontextmenu={stopContextMenu}
+	class="desktop-window-enter pointer-events-auto absolute flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card {active
+		? 'border-primary/60 shadow-2xl'
+		: 'border-border shadow-md'} {animatingGeometry ? 'desktop-geometry' : ''}"
 >
+	<!-- The active-window accent. Shape, not tint: a 2px strip across the top
+	     edge is visible even where the border colour is hard to compare. -->
+	{#if active}
+		<span
+			data-window-active-accent
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-primary"
+		></span>
+	{/if}
+
 	<!--
 		The title bar is the move handle. `touch-none` is what stops a drag from
 		scrolling the page on a touch surface; `select-none` stops the title text
@@ -307,68 +498,79 @@
 		the remaining browser defaults. All three are R1 guards kept on purpose:
 		the browser gate caught the page scrolling on the first run.
 	-->
-	<div
-		data-window-titlebar
-		role="presentation"
-		class="flex shrink-0 touch-none select-none items-center gap-1 border-b border-border bg-card px-2 py-1"
-		onmousedown={handleTitlebarMouseDown}
-		onpointerdown={handleTitlebarPointerDown}
-		onpointermove={handleMove}
-		onpointerup={endGesture}
-		onpointercancel={endGesture}
-		ondblclick={handleTitlebarDoubleClick}
-		ondragstart={preventDragStart}
+	<ContextMenu
+		label={i18n.t('desktop.windowMenuLabel', { name: title })}
+		items={titlebarMenuItems}
+		onPick={pickTitlebarMenu}
+		id="window-menu-{win.windowId}"
 	>
-		<Button
-			variant="ghost"
-			size="sm"
-			onclick={onfocus}
-			aria-label={i18n.t('desktop.windowFocus', { title })}
-			class="min-w-0 flex-1 justify-start"
+		<div
+			data-window-titlebar
+			role="presentation"
+			class="flex shrink-0 touch-none select-none items-center gap-1 border-b border-border bg-card px-2 py-1"
+			onmousedown={handleTitlebarMouseDown}
+			onpointerdown={handleTitlebarPointerDown}
+			onpointermove={handleMove}
+			onpointerup={endGesture}
+			onpointercancel={endGesture}
+			ondblclick={handleTitlebarDoubleClick}
+			ondragstart={preventDragStart}
 		>
-			<Icon size={14} aria-hidden="true" />
-			<span data-window-title class="truncate font-medium">{title}</span>
-		</Button>
-		{#if maximized}
 			<Button
-				data-window-action="restore"
+				variant="ghost"
+				size="sm"
+				onclick={onfocus}
+				aria-label={i18n.t('desktop.windowFocus', { title })}
+				class="min-w-0 flex-1 justify-start"
+			>
+				<Icon size={14} aria-hidden="true" />
+				<span
+					data-window-title
+					class="truncate font-medium {active ? 'text-foreground' : 'text-muted-foreground'}"
+					>{title}</span
+				>
+			</Button>
+			{#if maximized}
+				<Button
+					data-window-action="restore"
+					variant="ghost"
+					size="icon-sm"
+					aria-label={i18n.t('desktop.windowRestoreSize', { title })}
+					onclick={onrestore}
+				>
+					<Minimize2 size={14} aria-hidden="true" />
+				</Button>
+			{:else}
+				<Button
+					data-window-action="maximize"
+					variant="ghost"
+					size="icon-sm"
+					aria-label={i18n.t('desktop.windowMaximize', { title })}
+					onclick={onmaximize}
+				>
+					<Maximize2 size={14} aria-hidden="true" />
+				</Button>
+			{/if}
+			<Button
+				data-window-action="minimize"
 				variant="ghost"
 				size="icon-sm"
-				aria-label={i18n.t('desktop.windowRestoreSize', { title })}
-				onclick={onrestore}
+				aria-label={i18n.t('desktop.windowMinimize', { title })}
+				onclick={onminimize}
 			>
-				<Minimize2 size={14} aria-hidden="true" />
+				<Minus size={14} aria-hidden="true" />
 			</Button>
-		{:else}
 			<Button
-				data-window-action="maximize"
+				data-window-action="close"
 				variant="ghost"
 				size="icon-sm"
-				aria-label={i18n.t('desktop.windowMaximize', { title })}
-				onclick={onmaximize}
+				aria-label={i18n.t('desktop.windowClose', { title })}
+				onclick={onclose}
 			>
-				<Maximize2 size={14} aria-hidden="true" />
+				<X size={14} aria-hidden="true" />
 			</Button>
-		{/if}
-		<Button
-			data-window-action="minimize"
-			variant="ghost"
-			size="icon-sm"
-			aria-label={i18n.t('desktop.windowMinimize', { title })}
-			onclick={onminimize}
-		>
-			<Minus size={14} aria-hidden="true" />
-		</Button>
-		<Button
-			data-window-action="close"
-			variant="ghost"
-			size="icon-sm"
-			aria-label={i18n.t('desktop.windowClose', { title })}
-			onclick={onclose}
-		>
-			<X size={14} aria-hidden="true" />
-		</Button>
-	</div>
+		</div>
+	</ContextMenu>
 
 	<div data-window-body class="min-h-0 flex-1 overflow-auto p-4">
 		{#if canOpen}

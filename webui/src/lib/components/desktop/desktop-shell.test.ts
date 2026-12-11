@@ -53,7 +53,15 @@ const COMPONENTS = [
 	'DesktopDock.svelte',
 	'DesktopTaskbar.svelte',
 	'WindowFrame.svelte',
-	'DesktopLauncher.svelte'
+	'DesktopLauncher.svelte',
+	// R2.1-03 personalization surfaces. They join this list so the structural
+	// guards below (no native control, no palette class, no raw z, no leaked
+	// document listener, catalog-only copy) cover them too — a new component that
+	// is not covered here would be exactly the blind spot the guard exists for.
+	'DesktopItems.svelte',
+	'DesktopWallpaperPicker.svelte',
+	'DesktopFolderPanel.svelte',
+	'DesktopFolderDialog.svelte'
 ];
 
 /** Render the route with a navigation context, the way the shell provides it. */
