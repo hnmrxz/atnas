@@ -53,6 +53,34 @@ function dockAppIds(body: string): string[] {
 	return [...dockMarkup(body).matchAll(/data-desktop-app="([^"]+)"/g)].map((match) => match[1]);
 }
 
+/**
+ * One dock section, as markup. The markers are matched in their RENDERED form
+ * (`attr=""`), so `data-desktop-dock-more` cannot match the
+ * `data-desktop-dock-more-open` state attribute that follows it.
+ */
+const DOCK_SECTION = {
+	favourites: 'data-desktop-dock-favourites',
+	more: 'data-desktop-dock-more=""',
+	running: 'data-desktop-dock-running'
+} as const;
+
+function dockSection(body: string, key: keyof typeof DOCK_SECTION): string {
+	const dock = dockMarkup(body);
+	const start = dock.indexOf(DOCK_SECTION[key]);
+	if (start < 0) return '';
+	const following = Object.values(DOCK_SECTION)
+		.map((mark) => dock.indexOf(mark, start + 1))
+		.filter((index) => index > start);
+	return dock.slice(start, following.length > 0 ? Math.min(...following) : dock.length);
+}
+
+/** The ids in ONE dock section, in DOM order. */
+function sectionAppIds(body: string, key: keyof typeof DOCK_SECTION): string[] {
+	return [...dockSection(body, key).matchAll(/data-desktop-app="([^"]+)"/g)].map(
+		(match) => match[1]
+	);
+}
+
 /** The window ids the dock's running group renders, in order. */
 function dockWindowIds(body: string): string[] {
 	return [...dockMarkup(body).matchAll(/data-dock-window="([^"]+)"/g)].map((match) => match[1]);
@@ -173,33 +201,89 @@ describe('the pinned-items strip', () => {
 });
 
 describe('the dock: favourites and running windows are two groups', () => {
-	it('lists every windowable app as a favourite, and nothing else', () => {
+	it('shows the starter favourites, and folds the REST of the derivation behind one control', () => {
 		const body = renderDesktop(ADMIN);
-		expect(body).toContain('data-desktop-dock-favourites');
-		expect(dockAppIds(body)).toEqual([
+		// The dock is a rail, not a second copy of the icon area: the grid shows
+		// every app, the dock shows the five favourites.
+		expect(sectionAppIds(body, 'favourites')).toEqual([
 			'dashboard',
 			'filesystems',
 			'files',
+			'alerts',
+			'apps'
+		]);
+		// Everything else the role may open is still IN the dock — folded, one click
+		// away, from the same derivation (DESKTOP.md §4.3: the dock may not become a
+		// second visibility list, so it can never offer fewer apps than the role can
+		// open).
+		expect(sectionAppIds(body, 'more')).toEqual([
 			'photos',
 			'downloads',
 			'backups',
-			'alerts',
 			'vms',
-			'apps',
 			'logs'
 		]);
+		expect(body).toContain('data-desktop-dock-more-trigger');
+		expect(body).toContain('data-desktop-dock-more-open="false"');
+		// The union is still the whole windowable set, exactly once each.
+		const all = dockAppIds(body);
+		expect(new Set(all)).toEqual(
+			new Set([
+				'dashboard',
+				'filesystems',
+				'files',
+				'photos',
+				'downloads',
+				'backups',
+				'alerts',
+				'vms',
+				'apps',
+				'logs'
+			])
+		);
+		expect(all).toHaveLength(10);
 		// No running group when nothing is running.
 		expect(body).not.toContain('data-desktop-dock-running');
 	});
 
 	it('reorders favourites from the persisted order without changing membership', () => {
 		desktopPreferences.setDockOrder(['files', 'dashboard']);
-		const ids = dockAppIds(renderDesktop(ADMIN));
-		expect(ids.slice(0, 2)).toEqual(['files', 'dashboard']);
-		expect(new Set(ids)).toEqual(
+		const body = renderDesktop(ADMIN);
+		expect(sectionAppIds(body, 'favourites')).toEqual([
+			'files',
+			'dashboard',
+			'filesystems',
+			'alerts',
+			'apps'
+		]);
+		expect(new Set(dockAppIds(body))).toEqual(
 			new Set(['dashboard', 'filesystems', 'files', 'photos', 'downloads', 'alerts', 'vms', 'apps', 'backups', 'logs'])
 		);
-		expect(ids).toHaveLength(10);
+		expect(dockAppIds(body)).toHaveLength(10);
+	});
+
+	it('moves an app into and out of the favourites without touching the derivation', () => {
+		desktopPreferences.setDockFavourite('photos', true);
+		const withPhotos = renderDesktop(ADMIN);
+		expect(sectionAppIds(withPhotos, 'favourites')).toContain('photos');
+		expect(sectionAppIds(withPhotos, 'more')).not.toContain('photos');
+		// Promoting an app moves it INSIDE the dock; the dock's app set does not
+		// change, which is the contract DESKTOP.md §4.3 freezes.
+		expect(dockAppIds(withPhotos)).toHaveLength(10);
+
+		desktopPreferences.setDockFavourite('dashboard', false);
+		const withoutDashboard = renderDesktop(ADMIN);
+		expect(sectionAppIds(withoutDashboard, 'favourites')).not.toContain('dashboard');
+		expect(sectionAppIds(withoutDashboard, 'more')).toContain('dashboard');
+		expect(dockAppIds(withoutDashboard)).toHaveLength(10);
+	});
+
+	it('renders no favourite group at all when the operator removed every favourite', () => {
+		desktopPreferences.setDockFavourites([]);
+		const body = renderDesktop(ADMIN);
+		expect(body).not.toContain('data-desktop-dock-favourites');
+		// The apps are still reachable: the folded group holds the whole derivation.
+		expect(dockAppIds(body)).toHaveLength(10);
 	});
 
 	it('lists each running window instance separately, with its state', () => {

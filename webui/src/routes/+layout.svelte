@@ -69,6 +69,11 @@
 		type InstallPromptEvent
 	} from '$lib/pwa/install-prompt';
 	import { applyServiceWorkerUpdate, registerServiceWorker } from '$lib/pwa/register';
+	import {
+		SHELL_NOTICES_CONTEXT,
+		shellNoticeViews,
+		type ShellNoticesContext
+	} from '$lib/shell-notices';
 	import { formatTime } from '$lib/format';
 	import {
 		SETUP_SESSION_CONTEXT,
@@ -1781,6 +1786,51 @@
 			window.removeEventListener('appinstalled', onInstalled);
 		};
 	});
+
+	// ── the notice inventory, handed to the desktop surface ──────────────────
+	//
+	// The classic shell renders these notices as rows inline (`shellNotices`
+	// below). The desktop must NOT paint them over the wallpaper, so it renders
+	// the same inventory as one compact indicator (`DesktopNoticeCenter`), which
+	// reads this context. Everything the indicator can do — the per-notice action
+	// and the per-notice dismissal — is wired here, because this is the component
+	// that owns the state and the persisted dismiss flags.
+	//
+	// The getters are live on purpose: the context object is created once, and
+	// the shell's polling updates the underlying `$state` as it resolves.
+	const noticeViews = $derived(
+		shellNoticeViews({
+			install: showInstall,
+			update: pwaUpdateReady,
+			sshPasswordAuth,
+			recoveryBackupMissing: configBackupMissing,
+			bootFailures:
+				bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed
+					? bootStatus.phases.filter((phase: BootPhase) => phase.state === 'failed').length
+					: 0
+		})
+	);
+
+	const shellNoticesContext: ShellNoticesContext = {
+		get views() {
+			return noticeViews;
+		},
+		act(id) {
+			if (id === 'install') void promptInstall();
+			else if (id === 'update') void applyServiceWorkerUpdate();
+			else if (id === 'ssh-password-auth') goto('/services?configure=ssh');
+			else if (id === 'recovery-backup') goto('/backups?create=config');
+		},
+		dismiss(id) {
+			if (id === 'install') dismissInstall();
+			else if (id === 'ssh-password-auth') dismissSshPasswordAuth();
+			else if (id === 'recovery-backup') dismissConfigBackup();
+			else if (id === 'boot-errors') dismissBootBanner();
+			// `update` has no dismissal by design: the only way out is the reload,
+			// because the stale build keeps serving this tab until it does.
+		}
+	};
+	setContext(SHELL_NOTICES_CONTEXT, shellNoticesContext);
 </script>
 
 <svelte:head>
@@ -1809,13 +1859,19 @@
 	R2.1-10 moved these out of the `<main>` body: they were the first thing on
 	every page — two full-width amber bars, 48px tall each, with a black pill
 	button — and pushed the page title towards the fold of a 900px laptop. They
-	are compact now, and the desktop surface renders the SAME snippet in a
-	floating column instead of duplicating the markup.
+	are compact now.
+
+	The desktop does NOT reuse this markup any more: it renders the same inventory
+	as one compact indicator (`DesktopNoticeCenter`, from `SHELL_NOTICES_CONTEXT`),
+	because a floating column of warning cards over the wallpaper is exactly what a
+	desktop must not open with. Each row below carries `data-shell-notice="<id>"`,
+	where `<id>` is a `ShellNoticeId` from `$lib/shell-notices.ts`, so the two
+	renderings can be held together by a test instead of by memory.
 -->
-{#snippet shellNotices(floating: boolean = false)}
-	<div class={floating ? 'space-y-1.5' : 'mb-3 space-y-2'}>
+{#snippet shellNotices()}
+	<div class="mb-3 space-y-2">
 		{#if showInstall}
-			<div class="notice" role="status">
+			<div class="notice" role="status" data-shell-notice="install">
 				<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
 				<Button size="xs" onclick={promptInstall}>
 					<Download size={13} />
@@ -1825,13 +1881,13 @@
 			</div>
 		{/if}
 		{#if pwaUpdateReady}
-			<div class="notice" role="status">
+			<div class="notice" role="status" data-shell-notice="update">
 				<span class="flex-1">{i18n.t('pwa.updateReady')}</span>
 				<Button size="xs" onclick={applyServiceWorkerUpdate}>{i18n.t('common.reload')}</Button>
 			</div>
 		{/if}
 		{#if sshPasswordAuth}
-			<div class="notice notice-warning">
+			<div class="notice notice-warning" data-shell-notice="ssh-password-auth">
 				<ShieldAlert size={14} class="shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1">{i18n.t('banner.sshPasswordAuth')}</span>
 				<Button variant="outline" size="xs" onclick={() => goto('/services?configure=ssh')}>{i18n.t('banner.configureSsh')}</Button>
@@ -1839,7 +1895,7 @@
 			</div>
 		{/if}
 		{#if configBackupMissing}
-			<div class="notice notice-warning">
+			<div class="notice notice-warning" data-shell-notice="recovery-backup">
 				<ArchiveRestore size={14} class="shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1">{i18n.t('banner.noRecoveryBackup')}</span>
 				<Button variant="outline" size="xs" onclick={() => goto('/backups?create=config')}>{i18n.t('banner.createRecoveryBackup')}</Button>
@@ -1848,7 +1904,7 @@
 		{/if}
 		{#if bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed}
 			{@const failed = bootStatus.phases.filter((p: BootPhase) => p.state === 'failed')}
-			<div class="notice notice-warning flex-col items-stretch gap-1">
+			<div class="notice notice-warning flex-col items-stretch gap-1" data-shell-notice="boot-errors">
 				<div class="flex items-start gap-3">
 					<span class="flex-1">
 						<strong>{failed.length} boot phase{failed.length === 1 ? '' : 's'} didn't complete cleanly.</strong>
@@ -2670,11 +2726,17 @@
 				{/if}
 			</main>
 
-		{#if desktopMode}
-			<div class="pointer-events-none absolute bottom-28 right-3 {Z.dock} w-[24rem] max-w-[calc(100%-1.5rem)]">
-				<div class="pointer-events-auto">{@render shellNotices(true)}</div>
-			</div>
-		{/if}
+			<!--
+				No floating notice column on the desktop. The desktop renders its own
+				compact notice indicator (`DesktopNoticeCenter`, inside the desktop's top
+				status strip) from `SHELL_NOTICES_CONTEXT`: the column that used to live
+				here was two 48px amber cards pinned at `bottom-28 right-3` over the
+				wallpaper, competing with the dock. A desktop must not open with warning
+				cards on top of the work area, and the notices themselves stay one click
+				away — each with its own action and its own dismissal. The classic shell
+				keeps its inline rows unchanged.
+			-->
+
 		</div>
 
 		{#if maintenanceRequested}

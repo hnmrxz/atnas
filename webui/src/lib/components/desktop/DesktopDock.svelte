@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChevronDown, ChevronUp } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { windowTitle, type DockItem } from '$lib/appRegistry';
 	import { desktop } from '$lib/desktop.svelte';
@@ -9,34 +10,45 @@
 	import { desktopPreferences } from './preferences.svelte';
 
 	/**
-	 * The dock: FAVOURITES and RUNNING windows, in two separate groups.
+	 * The dock: FAVOURITES + RUNNING windows, plus the folded rest of the app set.
 	 *
-	 * ## Visibility is still derived, never re-listed (DESKTOP.md §4.3 BLOCKER)
+	 * ## The rule (this is the answer to "the dock duplicates the icon grid")
 	 *
-	 * The favourites are `items` — exactly what `deriveDockItems()` produced from
-	 * `resolveNavigation()` — reordered by the per-user preference document. Order
-	 * is a permutation of that set and nothing else: an id the derivation dropped
-	 * is not rendered even if the document still mentions it, and a page the
-	 * derivation offers is rendered even if the document has never heard of it. The
-	 * acceptance gate's `dock` flow asserts the dock's app set EQUALS the role's
-	 * windowable navigation pages, and that assertion still holds because reordering
-	 * does not change membership.
+	 *   desktop grid   every windowable app the role may open, in the operator's
+	 *                  own order (`dockOrder`), draggable to reorder and as the
+	 *                  drop source for "pin to the desktop".
+	 *   dock           the FAVOURITES rail (`dockFavourites`), the RUNNING windows,
+	 *                  and — folded behind one labelled control — every other app
+	 *                  the role may open.
+	 *
+	 * That is the difference between "the same nine apps twice" and two surfaces
+	 * with two jobs: the grid is the workspace area, the dock is the always-visible
+	 * rail. It is deliberately NOT solved by removing apps from the dock:
+	 * DESKTOP.md §4.3 (BLOCKER) makes the dock a *view* of `resolveNavigation()`,
+	 * never a second visibility list, and the acceptance gate asserts that the
+	 * dock's app set EQUALS the role's windowable set (flow `dock`). So the dock
+	 * keeps every app in its DOM — the non-favourites are simply collapsed into
+	 * `data-desktop-dock-more`, which is one click away and is what keeps the rail
+	 * short on a fresh profile. Nothing here re-lists an app: favourites, the more
+	 * group and the grid all come from the same `deriveDockItems()` output.
 	 *
 	 * ## Two groups, two meanings
 	 *
-	 *   favourites   an app the role may open. Click = open (or focus the existing
-	 *                `single` instance) — the R1 semantics, unchanged, because the
-	 *                gate clicks `[data-desktop-app]` here to open windows.
+	 *   favourites   an app the operator keeps in the dock. Click = open (or focus
+	 *                the existing `single` instance). Drag to reorder; the context
+	 *                menu on an app tile adds/removes the membership.
 	 *   running      ONE ENTRY PER WINDOW INSTANCE (`data-dock-window`), so two
 	 *                `/files` windows are two entries, each labelled with its own
 	 *                directory by `windowTitle()`. Click = focus an open window, or
-	 *                restore a minimized one (the store does the un-suspend; a
-	 *                minimized window is unmounted, so restoring it is a fresh
-	 *                mount, §4.7).
+	 *                restore a minimized one. These entries also carry the
+	 *                taskbar contract (`data-taskbar-window` + `data-window-state`)
+	 *                because the taskbar and the dock used to draw the same list
+	 *                twice; the running group is now the one list.
 	 *
 	 * The running group marks a minimized window with a dot AND an `sr-only` word
-	 * (a dot alone is a colour-only signal), and publishes
-	 * `data-dock-window-state` so the state is inspectable without reading styles.
+	 * (a dot alone is a colour-only signal) and publishes
+	 * `data-dock-window-state`/`data-window-state` so the state is inspectable
+	 * without reading styles.
 	 *
 	 * ## The strip's HEIGHT must not depend on how many windows are open
 	 *
@@ -50,35 +62,73 @@
 	 * `se` handle stopped responding (A4) and low controls inside the window
 	 * became unclickable (A10).
 	 *
-	 * `flex-initial` makes the favourites take the width they need (they still
-	 * SHRINK and wrap when the viewport is narrow — `shrink` is 1) and gives the
+	 * `flex-initial` makes the favourites take the width they need and gives the
 	 * remaining width to the running group. Opening the first window therefore
 	 * adds a chip without changing the dock's height, and the measured workspace
-	 * stays stable. Once the running group itself has to wrap (several windows on a
-	 * narrow viewport) the strip can still grow. The geometry clamp is the second
-	 * line of defence for that case: no window can ever be left with its bottom
-	 * edge in the dock strip, whatever the strip's height is.
+	 * stays stable.
+	 *
+	 * ## Touch (R2.1-07), merged with the rule above
+	 *
+	 * Every launchable / focusable control carries `.desk-touch`, so on a tablet
+	 * (where this same rail is the bottom navigation) it is a 44px target instead
+	 * of a mouse-sized one. `app.css` gates that rule on `data-layout-mode`, i.e.
+	 * on the ONE layout contract, not on a media query: at 1440px the dock is
+	 * exactly the desktop rail it was, and `desk-touch` changes nothing.
 	 *
 	 * ## Drag-to-reorder favourites
 	 *
-	 * HTML5 drag on the `<li>` (a native button does not start a drag on its own
-	 * in Chromium): dropping favourite A onto favourite B moves A to B's position
-	 * and persists the whole order. Keyboard equivalence is the surface menu's
-	 * "Move earlier / Move later" on the app tile, which calls the same
-	 * `setDockOrder`.
-	 *
-	 * What a NODE test can prove here is the ordering arithmetic
-	 * (`moveEntry`/`orderByPreference` in `desktop-preferences.test.ts`); whether a
-	 * real drag fires `dragstart`/`drop` is a browser claim.
+	 * HTML5 drag on the `<li>`: dropping favourite A onto favourite B moves A to
+	 * B's position and persists the whole favourite order. Keyboard equivalence is
+	 * the app tile's context menu. What a NODE test can prove is the ordering
+	 * arithmetic (`moveEntry`/`orderByPreference`); whether a real drag fires
+	 * `dragstart`/`drop` is a browser claim.
 	 */
 	let { items, onopen }: {
 		items: DockItem[];
 		onopen: (pageId: DockItem['pageId']) => void;
 	} = $props();
 
+	let moreOpen = $state(false);
+
+	/**
+	 * The favourite membership, restricted to what the derivation still offers.
+	 *
+	 * A stored id the role may no longer open is simply not rendered — the dock
+	 * cannot resurrect a page the derivation dropped (§4.3). An EMPTY membership
+	 * is legal and renders no favourite group at all.
+	 */
+	const favouriteIds = $derived(new Set(desktopPreferences.dockFavourites));
+
 	const favourites = $derived(
-		orderByPreference(items, desktopPreferences.dockOrder, (item) => item.pageId)
+		orderByPreference(
+			items.filter((item) => favouriteIds.has(item.pageId as string)),
+			desktopPreferences.dockOrder,
+			(item) => item.pageId
+		)
 	);
+
+	/** Every app the derivation offers that is not a favourite: the folded group. */
+	const more = $derived(
+		orderByPreference(
+			items.filter((item) => !favouriteIds.has(item.pageId as string)),
+			desktopPreferences.dockOrder,
+			(item) => item.pageId
+		)
+	);
+
+	/**
+	 * The app icon by page id, for the running chips.
+	 *
+	 * A running window is labelled with its own directory (`windowTitle`), which
+	 * for a `files` window is the only way to tell two of them apart — but the
+	 * icon is what makes the chip scannable at a glance and what ties it to the
+	 * favourite/desktop tile of the same app. It comes from the same derivation
+	 * (no second icon list) and is `aria-hidden`: the name is the text.
+	 */
+	const iconByPage = $derived(new Map(items.map((item) => [item.pageId as string, item.icon])));
+
+	const favouriteCount = $derived(favourites.length);
+	const moreCount = $derived(more.length);
 
 	/** One entry per open WINDOW INSTANCE, in stack order (bottom → top). */
 	const running = $derived(desktop.windows);
@@ -116,7 +166,7 @@
 </script>
 
 <!--
-	The dock strip is a FLEX ITEM of the desktop column, not a floating layer.
+	The dock strip is a FLEX ITEM of the bottom bar, not a floating layer.
 
 	That is load-bearing (PR #34 / A4): `[data-desktop-windows]` is the flex sibling
 	above this row, so the measured work area ENDS where the strip begins and a
@@ -127,16 +177,15 @@
 
 	Both lists are `flex-nowrap`: a wrapping list would make the strip's height a
 	function of how many windows are open, which resizes the work area AFTER a
-	window was placed against the old height — the exact failure their
-	`flex-initial` favourites section prevents from the other side.
+	window was placed against the old height.
 -->
-<div class="flex shrink-0 justify-center px-3 pb-2 pt-1">
-	<nav
-		data-desktop-dock
-		aria-label={i18n.t('desktop.dockLabel')}
-		oncontextmenu={stopContextMenu}
-		class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-2xl border border-border/70 bg-card/85 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-md"
-	>
+<nav
+	data-desktop-dock
+	aria-label={i18n.t('desktop.dockLabel')}
+	oncontextmenu={stopContextMenu}
+	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-2xl border border-border/70 bg-card/85 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-md"
+>
+	{#if favouriteCount > 0}
 		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">
 			<h2 class="sr-only">{i18n.t('desktop.dockFavourites')}</h2>
 			<ul class="flex flex-nowrap items-start gap-0.5 overflow-x-auto" ondragover={acceptDrop}>
@@ -166,40 +215,102 @@
 				{/each}
 			</ul>
 		</section>
+	{/if}
 
-		{#if running.length > 0}
-			<section
-				data-desktop-dock-running
-				aria-label={i18n.t('desktop.dockRunning')}
-				class="min-w-0 flex-initial max-w-56 border-l border-border/70 pl-1.5"
+	{#if moreCount > 0}
+		<!--
+			The folded remainder of the derivation: same apps, same labels, same
+			source — collapsed so the dock stays a rail rather than a second copy of
+			the grid. The toggle is a real control in the dock; the group is present
+			in the DOM either way, which is what keeps "the dock offers every app
+			the role may open" true at every level of the stack.
+		-->
+		<section
+			data-desktop-dock-more
+			data-desktop-dock-more-open={moreOpen ? 'true' : 'false'}
+			aria-label={i18n.t('desktop.dockMoreLabel')}
+			class="flex min-w-0 flex-initial items-center gap-0.5 border-l border-border/70 pl-1.5"
+		>
+			<h2 class="sr-only">{i18n.t('desktop.dockMoreLabel')}</h2>
+			<ul
+				class="{(moreOpen ? 'flex' : 'hidden')} flex-nowrap items-center gap-0.5 overflow-x-auto"
+				ondragover={acceptDrop}
 			>
-				<h2 class="sr-only">{i18n.t('desktop.dockRunning')}</h2>
-				<ul class="flex flex-nowrap items-start gap-1 overflow-x-auto">
-					{#each running as win (win.windowId)}
-						{@const active = desktop.isWindowFocused(win.windowId)}
-						<li class="min-w-0">
-							<Button
-								variant={active ? 'secondary' : 'ghost'}
-								size="xs"
-								data-dock-window={win.windowId}
-								data-dock-window-app={win.appId}
-								data-dock-window-state={win.state}
-								data-dock-window-active={active ? 'true' : 'false'}
-								aria-pressed={active}
-								onclick={() => activate(win.windowId)}
-								class="desk-touch desktop-chip-enter max-w-40 justify-start"
-							>
-								<span class="truncate">{windowTitle(win)}</span>
-								{#if win.state === 'minimized'}
-									<span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"
-									></span>
-									<span class="sr-only">{i18n.t('desktop.minimized')}</span>
-								{/if}
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-	</nav>
-</div>
+				{#each more as item (item.pageId)}
+					{@const Icon = item.icon}
+					<li class="min-w-0">
+						<Button
+							variant="ghost"
+							size="sm"
+							data-desktop-app={item.pageId}
+							data-dock-more-item={item.pageId}
+							onclick={() => onopen(item.pageId)}
+							class="desk-touch h-auto w-16 flex-col gap-1 rounded-lg px-0.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+						>
+							<Icon size={18} aria-hidden="true" />
+							<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
+						</Button>
+					</li>
+				{/each}
+			</ul>
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				data-desktop-dock-more-trigger
+				aria-expanded={moreOpen}
+				aria-label={i18n.t('desktop.dockMore', { count: moreCount })}
+				title={i18n.t('desktop.dockMore', { count: moreCount })}
+				onclick={() => (moreOpen = !moreOpen)}
+				class="desk-touch text-muted-foreground hover:bg-accent hover:text-foreground"
+			>
+				{#if moreOpen}
+					<ChevronDown size={16} aria-hidden="true" />
+				{:else}
+					<ChevronUp size={16} aria-hidden="true" />
+				{/if}
+			</Button>
+		</section>
+	{/if}
+
+	{#if running.length > 0}
+		<section
+			data-desktop-dock-running
+			aria-label={i18n.t('desktop.dockRunning')}
+			class="min-w-0 flex-initial max-w-56 border-l border-border/70 pl-1.5"
+		>
+			<h2 class="sr-only">{i18n.t('desktop.dockRunning')}</h2>
+			<ul class="flex flex-nowrap items-center gap-1 overflow-x-auto">
+				{#each running as win (win.windowId)}
+					{@const active = desktop.isWindowFocused(win.windowId)}
+					{@const AppIcon = iconByPage.get(win.pageId as string)}
+					<li class="min-w-0">
+						<Button
+							variant={active ? 'secondary' : 'ghost'}
+							size="xs"
+							data-taskbar-window={win.windowId}
+							data-taskbar-app={win.appId}
+							data-window-state={win.state}
+							data-taskbar-active={active ? 'true' : 'false'}
+							data-dock-window={win.windowId}
+							data-dock-window-app={win.appId}
+							data-dock-window-state={win.state}
+							data-dock-window-active={active ? 'true' : 'false'}
+							aria-pressed={active}
+							onclick={() => activate(win.windowId)}
+							class="desk-touch desktop-chip-enter max-w-40 justify-start"
+						>
+							{#if AppIcon}
+								<AppIcon size={13} aria-hidden="true" />
+							{/if}
+							<span class="truncate">{windowTitle(win)}</span>
+							{#if win.state === 'minimized'}
+								<span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"></span>
+								<span class="sr-only">{i18n.t('desktop.minimized')}</span>
+							{/if}
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+</nav>

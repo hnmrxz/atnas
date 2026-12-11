@@ -193,16 +193,19 @@
 	function buildMenuEntries(target: MenuTarget): MenuEntry[] {
 		if (target.kind === 'app') {
 			if (!isDesktopPageId(target.pageId)) return surfaceEntries();
+			const isFavourite = desktopPreferences.dockFavourites.includes(target.pageId);
 			const entries: MenuEntry[] = [
 				{ id: 'open', label: i18n.t('desktop.menu.open'), icon: ExternalLink },
-				{ id: 'pin', label: i18n.t('desktop.menu.pin'), icon: Pin }
+				{ id: 'pin', label: i18n.t('desktop.menu.pin'), icon: Pin },
+				// The dock is favourites + running, so membership is a decision the
+				// operator makes here rather than a list of every app (that is what
+				// the icon area is for).
+				isFavourite
+					? { id: 'dock-remove', label: i18n.t('desktop.menu.dockRemove'), icon: Pin }
+					: { id: 'dock-add', label: i18n.t('desktop.menu.dockAdd'), icon: Pin },
+				{ id: 'earlier', label: i18n.t('desktop.menu.moveEarlier'), icon: ArrowLeft },
+				{ id: 'later', label: i18n.t('desktop.menu.moveLater'), icon: ArrowRight }
 			];
-			if (effectiveDockOrder.includes(target.pageId)) {
-				entries.push(
-					{ id: 'earlier', label: i18n.t('desktop.menu.moveEarlier'), icon: ArrowLeft },
-					{ id: 'later', label: i18n.t('desktop.menu.moveLater'), icon: ArrowRight }
-				);
-			}
 			return entries;
 		}
 		if (target.kind === 'shortcut') {
@@ -276,6 +279,8 @@
 			if (!isDesktopPageId(target.pageId)) return;
 			if (entryId === 'open') launch(target.pageId);
 			else if (entryId === 'pin') desktopPreferences.pinShortcut(target.pageId);
+			else if (entryId === 'dock-add') desktopPreferences.setDockFavourite(target.pageId, true);
+			else if (entryId === 'dock-remove') desktopPreferences.setDockFavourite(target.pageId, false);
 			else if (entryId === 'earlier') moveDockApp(target.pageId, -1);
 			else if (entryId === 'later') moveDockApp(target.pageId, 1);
 			return;

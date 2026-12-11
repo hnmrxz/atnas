@@ -10,11 +10,14 @@
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
+	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
 	import DesktopShell from '$lib/components/desktop/DesktopShell.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
 	import PhoneDockBar from '$lib/components/desktop/PhoneDockBar.svelte';
 	import PhoneSwitcher from '$lib/components/desktop/PhoneSwitcher.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
+	import { acceptDrop, APP_DRAG_TYPE, readDragPayload, setDragPayload } from '$lib/components/desktop/drag';
+	import { desktopPreferences } from '$lib/components/desktop/preferences.svelte';
 	import { sanitizeInitial, type AppInitial } from '$lib/components/desktop/context';
 	import {
 		CLASSIC_HOME,
@@ -23,6 +26,7 @@
 		type DesktopCatalogueItem,
 		type ShellStatusContext
 	} from '$lib/desktop-entry';
+	import { moveEntry, orderByPreference } from '$lib/desktop-preferences';
 	import { desktop, zIndexOf, type WindowBounds } from '$lib/desktop.svelte';
 	import {
 		layout,
@@ -60,8 +64,11 @@
 	 *     the desktop a panel inside the shell instead of a full-screen takeover;
 	 *   - the status bar: the entry points the sidebar's status band used to
 	 *     carry, rendered from the SAME snapshot through `SHELL_STATUS_CONTEXT`
-	 *     (no second `system.status` poller), plus the mode switch back to the
-	 *     classic console;
+	 *     (no second `system.status` poller), the persistent-notice indicator, and
+	 *     the mode switch back to the classic console;
+	 *   - the icon area: every windowable app, in the operator's own order,
+	 *     draggable to reorder (one gesture, one persisted order) and the drop
+	 *     source for "pin to the desktop";
 	 *   - the launcher: the FULL application catalogue, grouped by the navigation's
 	 *     own categories (R2-08). Windowable pages open a window, everything else
 	 *     links to its classic route — one `resolveNavigation()` derivation, no
@@ -95,6 +102,17 @@
 	 * remembered floating rectangle even while a phone paints it full-bleed, so
 	 * widening the browser restores the desktop exactly as it was (C1's `bounds`
 	 * is never rewritten by a presentation).
+	 *
+	 * ## WHAT is shown is not decided here (the #40 half of this file)
+	 *
+	 * The presentation above is the mobile half. The other half is the second UI
+	 * pass, and it is about CONTENT: the dock is favourites + running (never a
+	 * second copy of the grid), the grid is a real icon area with one persisted
+	 * order, and the persistent notices are a compact indicator in the status
+	 * strip rather than amber cards over the work area. Those rules hold at every
+	 * width; the phone does not get a second notice list, it gets the same
+	 * indicator inside the surface it renders instead of the status strip (the
+	 * strip itself is not drawn below 640).
 	 */
 	const navigationContext: NavigationContext =
 		getContext<NavigationContext>(NAVIGATION_CONTEXT) ?? { kvmAvailable: false, role: null };
@@ -114,7 +132,20 @@
 	let windowsLayer = $state<HTMLDivElement | undefined>(undefined);
 
 	const capabilities = $derived({ kvmAvailable: navigationContext.kvmAvailable });
-	const dockItems = $derived(deriveDockItems(navigationContext));
+	/** The derived dock set: the dock splits it into favourites / more / running. */
+	const derivedItems = $derived(deriveDockItems(navigationContext));
+	/**
+	 * The icon area's order: the operator's own (`dockOrder`), then the derived
+	 * order. One list, so arranging the grid and reordering the dock cannot
+	 * disagree about what order the apps are in.
+	 */
+	const gridItems = $derived(
+		orderByPreference(
+			derivedItems,
+			desktopPreferences.dockOrder,
+			(item) => item.pageId as string
+		)
+	);
 	/** The whole application catalogue, by category, for the launcher (R2-08). */
 	const catalogue = $derived(
 		desktopCatalogue(navigationContext, {
@@ -223,12 +254,26 @@
 		openPage(item.pageId);
 	}
 
-	/** Taskbar/dock click: restore a suspended window, or raise an open one. */
-	function activateWindow(windowId: string): void {
-		const win = desktop.window(windowId);
-		if (!win) return;
-		if (win.state === 'minimized') desktop.restoreWindow(windowId);
-		else desktop.focusWindow(windowId);
+	/**
+	 * Reorder the icon area: dropping tile A onto tile B means "A takes B's
+	 * place". The payload is the same app id the tile publishes for "pin to the
+	 * desktop"; only the drop TARGET decides whether it means reorder (a grid tile)
+	 * or pin (the desktop-items strip).
+	 *
+	 * The whole resulting order is written, so a later role change cannot leave a
+	 * half-applied permutation behind; `orderByPreference` then keeps unmentioned
+	 * apps in derived order, i.e. an app that arrives in a future release lands at
+	 * the end instead of jumping to the front.
+	 */
+	function reorderIconTo(targetId: string, event: DragEvent): void {
+		const sourceId = readDragPayload(event, APP_DRAG_TYPE);
+		if (!sourceId || sourceId === targetId) return;
+		event.preventDefault();
+		const order = gridItems.map((item) => item.pageId as string);
+		const from = order.indexOf(sourceId);
+		const to = order.indexOf(targetId);
+		if (from < 0 || to < 0) return;
+		desktopPreferences.setDockOrder(moveEntry(order, from, to));
 	}
 
 	/**
@@ -344,8 +389,11 @@
 
 			The desktop's status bar is NOT rendered here: on a phone it would cost a
 			row of a 812px screen to repeat what the shell's own top bar already
-			shows. Its one unique action ("Classic console") moves into the switcher
-			sheet, which is where a thumb can reach it.
+			shows. Its unique actions do not disappear with it: "Classic console" and
+			"Close all" move into the switcher sheet, and the persistent notices stay
+			one tap away as the SAME compact indicator (Home carries it), because a
+			notice that only exists in a bar this width does not draw is a notice the
+			operator never sees.
 		-->
 		<div class="relative flex min-h-0 flex-1 flex-col" data-phone-desktop>
 			<!--
@@ -359,14 +407,19 @@
 			<div class="relative min-h-0 flex-1" data-phone-stage>
 				{#if !appWindow}
 					<div data-phone-home class="absolute inset-0 overflow-y-auto px-3 pb-3 pt-2">
+						<!-- The same indicator the desktop status strip carries (one
+						     inventory, `$lib/shell-notices.ts`), not a second notice list. -->
+						<div class="mb-1 flex items-center justify-end">
+							<DesktopNoticeCenter />
+						</div>
 						<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
-						{#if dockItems.length === 0}
+						{#if gridItems.length === 0}
 							<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
 								{i18n.t('desktop.noApps')}
 							</p>
 						{:else}
 							<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
-								{#each dockItems as item (item.pageId)}
+								{#each gridItems as item (item.pageId)}
 									<li class="min-w-0">
 										<DesktopIcon {item} onopen={openPage} />
 									</li>
@@ -419,8 +472,16 @@
 				/>
 			</div>
 
+			<!--
+				The phone's presentation of the SAME dock, not a second bottom bar:
+				`PhoneDockBar` takes the same `deriveDockItems()` output, applies the
+				same per-user order and publishes the same `data-desktop-dock` /
+				`data-desktop-app` contract, so "the dock is reachable" is a true
+				sentence at 375px too. How many destinations fit is
+				`layout.rules.navLimit`; the rest stay one tap away in the launcher.
+			-->
 			<PhoneDockBar
-				items={dockItems}
+				items={derivedItems}
 				limit={rules.navLimit}
 				runningCount={windows.length}
 				activePageId={appWindow?.pageId ?? null}
@@ -448,12 +509,16 @@
 				a second implementation of them: `system.status` is the shell's single
 				poller, delivered through `SHELL_STATUS_CONTEXT`, and clicking through
 				goes to `/operations` and `/alerts`, which own the real pages.
+
+				The persistent notices are NOT rendered here as rows (they used to float
+				over the wallpaper at `bottom-28 right-3`): the strip carries one compact
+				indicator with the count, and `DesktopNoticeCenter` opens the list.
 			-->
 			<div
 				data-desktop-topbar
 				role="group"
 				aria-label={i18n.t('desktop.topbarLabel')}
-				class="flex h-8 shrink-0 items-center gap-1.5 px-3"
+				class="flex h-9 shrink-0 items-center gap-1.5 px-3"
 			>
 				<a
 					href="/operations"
@@ -475,28 +540,55 @@
 						})}
 					</a>
 				{/if}
-				<Button
-					variant="ghost-border"
-					size="xs"
-					href={CLASSIC_HOME}
-					data-desktop-classic-mode
-					class="ml-auto"
-				>
-					<LayoutDashboard size={14} aria-hidden="true" />
-					{i18n.t('desktop.classicMode')}
-				</Button>
+				<div class="ml-auto flex items-center gap-1.5">
+					<DesktopNoticeCenter />
+					<Button variant="ghost-border" size="xs" href={CLASSIC_HOME} data-desktop-classic-mode>
+						<LayoutDashboard size={14} aria-hidden="true" />
+						{i18n.t('desktop.classicMode')}
+					</Button>
+				</div>
 			</div>
 
-			<div class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1">
-				<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
-				{#if dockItems.length === 0}
+			<!--
+				The icon area: EVERY windowable app this role may open, in the operator's
+				own order, laid out as a desktop icon area — a column of five that grows
+				rightwards — instead of one long row pinned to the top-left corner.
+
+				Arranging is a real gesture (drop tile A on tile B) and a real preference
+				(`dockOrder`), not a hidden capability: the hint line above the tiles says
+				so, and the tiles carry `cursor-grab`. Dropping a tile on the desktop-items
+				strip above pins it instead — same payload, different drop target.
+
+				It is also the empty state of the desk: with nothing open the surface is
+				the grid, and the icon area is what the operator clicks through.
+			-->
+			<div
+				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
+				data-desktop-icon-area
+			>
+				<div class="mb-1.5 flex w-fit max-w-full items-baseline gap-3 px-1">
+					<h2 class="shrink-0 text-xs font-medium text-muted-foreground">{i18n.t('desktop.gridLabel')}</h2>
+					<p data-desktop-arrange-hint class="truncate text-xs text-muted-foreground/70">
+						{i18n.t('desktop.arrangeHint')}
+					</p>
+				</div>
+				{#if gridItems.length === 0}
 					<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
 						{i18n.t('desktop.noApps')}
 					</p>
 				{:else}
-					<ul class="grid grid-cols-[repeat(auto-fill,5.4rem)] content-start justify-start gap-1">
-						{#each dockItems as item (item.pageId)}
-							<li class="min-w-0">
+					<ul
+						class="grid w-fit grid-flow-col grid-rows-5 auto-cols-[5.5rem] content-start justify-start gap-x-2 gap-y-1.5"
+					>
+						{#each gridItems as item (item.pageId)}
+							<li
+								class="min-w-0 cursor-grab active:cursor-grabbing"
+								data-desktop-grid-item={item.pageId}
+								draggable="true"
+								ondragstart={(event) => setDragPayload(event, APP_DRAG_TYPE, item.pageId as string)}
+								ondragover={acceptDrop}
+								ondrop={(event) => reorderIconTo(item.pageId as string, event)}
+							>
 								<DesktopIcon {item} onopen={openPage} />
 							</li>
 						{/each}
@@ -505,26 +597,41 @@
 			</div>
 
 			<!--
+				The empty-desk hint. It is the workspace's empty state, not a caption on
+				the bar: centred in the icon area, subtle, inert, and GONE the moment a
+				window exists (a desktop with windows does not need to be told how to
+				start).
+			-->
+			{#if windows.length === 0 && gridItems.length > 0}
+				<p
+					data-desktop-workspace-hint
+					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground/70"
+				>
+					{i18n.t('desktop.emptyDesk')}
+				</p>
+			{/if}
+
+			<!--
 				The window layer. It is always mounted (even with zero windows) because
 				it is the element the workspace is measured from; `pointer-events-none`
 				keeps an empty layer from swallowing clicks meant for the icon grid, and
 				each frame turns pointer events back on for its own box.
 
 				It is also the WORK AREA: it is a flex child (`flex-1`) of the column
-				that ends where `<DesktopDock>` begins, so the measured workspace is the
-				row ABOVE the dock and never includes the dock's strip. That is the only
-				reason the dock can be painted at `--z-dock` (above the frames) without
-				stealing window clicks — and it only holds because `clampBounds` keeps
-				every window's bottom edge inside this box (`WINDOW_BOTTOM_ROOM` leaves a
-				new window room below). Anything that lets the dock's height depend on
-				how many windows are open would resize this box after a window was
-				placed in it; `DesktopDock` therefore does not let the running group
-				squeeze the favourites group.
+				that ends where the bottom bar begins, so the measured workspace is the
+				row ABOVE the bar and never includes it. That is the only reason the dock
+				can be painted at `--z-dock` (above the frames) without stealing window
+				clicks — and it only holds because `clampBounds` keeps every window's
+				bottom edge inside this box (`WINDOW_BOTTOM_ROOM` leaves a new window room
+				below). Anything that lets the bar's height depend on how many windows are
+				open would resize this box after a window was placed in it; the dock
+				therefore keeps its lists on one row.
 
 				Minimized windows are NOT rendered at all: `{#if win.state !== 'minimized'}`
 				is what makes "minimize" a suspend (the hosted page unmounts, its
 				`onDestroy` runs, its timers and sockets stop) instead of a CSS hide
-				(DESKTOP.md §4.7).
+				(DESKTOP.md §4.7). The `paintedWindows` derivation above is the same rule
+				expressed as data: a suspended window is not in the list at all.
 
 				On a TABLET (R2.1-07) every window is handed a slot rectangle:
 				`clampBounds(tiledBounds(index, count, workspace))`. Two windows are
@@ -569,6 +676,9 @@
 				and by the backdrop — both real controls. The dismiss key is left to the
 				shell's single arbiter (`$lib/dismiss-stack.ts`), which has no desktop
 				case by design (§4.4 / C7).
+
+				The SAME component is the phone's "Apps" sheet (one list, two entry
+				points), so the catalogue cannot drift between the widths.
 			-->
 			<DesktopAppList
 				open={launcherOpen}
@@ -578,14 +688,26 @@
 			/>
 		</div>
 
-		<DesktopDock items={dockItems} onopen={openPage} />
+		<!--
+			ONE bottom bar: the application-list trigger, the dock (favourites + the
+			folded rest + running windows, one entry per window instance) and "close
+			all". The old split — a dock pill above a second, taller strip whose only
+			content was the launcher and an empty-state sentence — drew the same window
+			list twice and left a bar that read as empty.
 
+			This is the desktop/tablet presentation; the phone draws the same dock as
+			a thumb bar (`PhoneDockBar`) because a 375px screen has room for
+			`navLimit` destinations and no room for a "more apps" fold. Same contract,
+			same derivation, one model — a presentation per width, not a second bar.
+		-->
 		<DesktopTaskbar
-			windows={windows}
-			focusedId={desktop.focusedId}
-			onactivate={activateWindow}
+			{windows}
 			onlauncher={() => (launcherOpen = !launcherOpen)}
 			oncloseall={() => desktop.closeAllWindows()}
-		/>
+		>
+			{#snippet dock()}
+				<DesktopDock items={derivedItems} onopen={openPage} />
+			{/snippet}
+		</DesktopTaskbar>
 	{/if}
 </DesktopShell>

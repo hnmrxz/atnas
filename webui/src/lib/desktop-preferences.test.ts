@@ -13,6 +13,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+	DEFAULT_DOCK_FAVOURITES,
 	DEFAULT_WALLPAPER,
 	DESKTOP_PREFERENCES_PREFIX,
 	FOLDER_ID_PATTERN,
@@ -39,6 +40,8 @@ import {
 	reorderFolder,
 	reorderLooseShortcut,
 	serializeDesktopPreferences,
+	setDockFavourite,
+	setDockFavourites,
 	setDockOrder,
 	setWallpaper,
 	shortcutIdentity,
@@ -181,12 +184,64 @@ describe('the parser treats storage as untrusted input', () => {
 		);
 		const parsed = JSON.parse(raw);
 		expect(Object.keys(parsed).sort()).toEqual(
-			['dockOrder', 'folders', 'nextFolder', 'nextShortcut', 'shortcuts', 'version', 'wallpaper'].sort()
+			[
+				'dockFavourites',
+				'dockOrder',
+				'folders',
+				'nextFolder',
+				'nextShortcut',
+				'shortcuts',
+				'version',
+				'wallpaper'
+			].sort()
 		);
 		expect(Object.keys(parsed.shortcuts[0]).sort()).toEqual(['appId', 'id', 'initial']);
 		// No session data, no timestamps, no derived labels.
 		expect(raw).not.toContain('sessionGeneration');
 		expect(raw).not.toContain('title');
+	});
+});
+
+describe('the dock favourites are membership, not a second app list', () => {
+	it('a document that predates the split gets the starter favourites', () => {
+		// `dockFavourites` absent = "written by a build that had one dock group".
+		const parsed = parseDesktopPreferences(JSON.stringify({ dockOrder: ['files'] }));
+		expect(parsed.dockFavourites).toEqual([...DEFAULT_DOCK_FAVOURITES]);
+	});
+
+	it('honours an EMPTY list instead of falling back to the defaults', () => {
+		// The operator removed every favourite. Falling back would silently undo
+		// that on the next reload.
+		const parsed = parseDesktopPreferences(JSON.stringify({ dockFavourites: [] }));
+		expect(parsed.dockFavourites).toEqual([]);
+	});
+
+	it('drops ids that are not app-id shaped, and duplicates, and caps the list', () => {
+		const parsed = parseDesktopPreferences(
+			JSON.stringify({ dockFavourites: ['files', 'files', 'not an id', 'logs', '__proto__'] })
+		);
+		expect(parsed.dockFavourites).toEqual(['files', 'logs']);
+	});
+
+	it('adds and removes one app, idempotently', () => {
+		const base = defaultDesktopPreferences();
+		const removed = setDockFavourite(base, 'files', false);
+		expect(removed.dockFavourites).not.toContain('files');
+		expect(setDockFavourite(removed, 'files', false)).toBe(removed);
+		const added = setDockFavourite(removed, 'photos', true);
+		expect(added.dockFavourites).toContain('photos');
+		expect(setDockFavourite(added, 'photos', true)).toBe(added);
+	});
+
+	it('never lets a favourite set add a page the derivation does not offer', () => {
+		// This module cannot import the registry (see `isAppIdShaped`), so a
+		// correctly SHAPED but unknown id is kept here and dropped by the dock's own
+		// intersection with `deriveDockItems()` — DESKTOP.md §4.3 makes the dock a
+		// view of that derivation, never a second visibility list. What the setter
+		// guarantees is that a value which is not an app id at all never reaches the
+		// document.
+		const prefs = setDockFavourites(defaultDesktopPreferences(), ['Not A Page', 'files']);
+		expect(prefs.dockFavourites).toEqual(['files']);
 	});
 });
 
