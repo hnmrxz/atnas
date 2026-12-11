@@ -262,12 +262,36 @@ const S = {
 };
 
 /**
- * Pages R2 can host in a window, in registry order. `files` is the multi-instance
- * app (C2); everything else is single. `apps` is the second R2 app (the app
- * centre) — it is in this list because the task book requires an apps window in
- * A2/A10/A11, not because this gate may assume it exists.
+ * Pages R2 can host in a window, in registry order (`appRegistry.ts`). `files` is
+ * the multi-instance app (C2); everything else is single. `apps` is the second R2
+ * app (the app centre) — it is in this list because the task book requires an
+ * apps window in A2/A10/A11, not because this gate may assume it exists.
+ *
+ * This list MUST track `appRegistry.ts`: the `dock` flow asserts
+ * `dock === WINDOWABLE ∩ navigation`, so an app that became windowable and is
+ * missing here fails the gate even though the product is right. R2.1 made the
+ * backup centre and the media surfaces windowable (`backups`, `photos`,
+ * `downloads`); the dock on a current build offers them, and the readonly role
+ * sees them too.
+ *
+ * `/vms` is deliberately absent even though the registry has it: `canOpenPage`
+ * also checks the `kvmAvailable` capability, while this gate's expectation can
+ * only be filtered by role-visible navigation. On a host without `/dev/kvm`
+ * (this appliance) the dock correctly omits it, and listing it here would turn a
+ * correct build into a failure. Opening it on a KVM host would need the
+ * capability fact, which this gate does not read.
  */
-const WINDOWABLE = ['dashboard', 'filesystems', 'files', 'alerts', 'logs', 'apps'];
+const WINDOWABLE = [
+	'dashboard',
+	'filesystems',
+	'files',
+	'alerts',
+	'apps',
+	'backups',
+	'logs',
+	'photos',
+	'downloads'
+];
 
 const ROUTE_FOR = {
 	dashboard: '/',
@@ -276,6 +300,9 @@ const ROUTE_FOR = {
 	alerts: '/alerts',
 	logs: '/logs',
 	apps: '/apps',
+	backups: '/backups',
+	photos: '/photos',
+	downloads: '/downloads',
 	settings: '/settings',
 	users: '/users',
 	terminal: '/terminal',
@@ -1537,7 +1564,15 @@ async function captureMarker(pageId) {
 		alerts: `!!document.querySelector('main table tbody tr, main h2')`,
 		logs: `document.querySelectorAll('main select option').length > 1`,
 		files: `document.querySelectorAll('main [data-file-index]').length > 0`,
-		apps: `document.querySelectorAll('main h3, main table tbody tr').length > 0`
+		apps: `document.querySelectorAll('main h3, main table tbody tr').length > 0`,
+		// R2.1 adapters: each route renders ONE view, and that view's own heading
+		// (or, for backups, its jobs section / controls) is the rendered evidence
+		// that the route mounted. The marker itself is only diagnostic for these
+		// three — no flow asserts their window content — but the capture must not
+		// block for 20 s on a route it has no condition for.
+		backups: `!!document.querySelector('main h2, main button')`,
+		photos: `!!document.querySelector('main h1')`,
+		downloads: `!!document.querySelector('main h1')`
 	};
 	try {
 		await navigate(session, ROUTE_FOR[pageId]);

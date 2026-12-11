@@ -17,11 +17,23 @@
  * The rules, from C5, are:
  *
  *   - minimum window size 320 x 200 (nobody can shrink a window to nothing);
- *   - the title bar must stay recoverable: at least 96 px of it lies inside the
- *     workspace horizontally, and the window's top edge never sits above
- *     `workspace.top`. Without this a window dragged off the edge is lost — the
- *     failure mode is real enough that browsers added a whole "reset window"
- *     affordance for their own windows;
+ *   - **the whole window stays inside the workspace vertically.** The top edge
+ *     never sits above `workspace.top` and the bottom edge never sits below
+ *     `workspace.top + workspace.height`, so the bottom edge and its
+ *     `s`/`se`/`sw` resize handles are always reachable. This is not cosmetic:
+ *     the work area ENDS at the dock strip (`[data-desktop-windows]` is the row
+ *     above `[data-desktop-dock]`), and a window whose bottom hangs below it is
+ *     painted under the dock — which is a flex item at `--z-dock` and therefore
+ *     hit-tests first. The `se` handle then cannot start a resize at all (the
+ *     R2.1 defect this rule exists to make impossible). Keeping only the title
+ *     bar recoverable is NOT enough: it allows the body to disappear behind the
+ *     dock;
+ *   - horizontally at least 96 px of the title bar lies inside the workspace,
+ *     so a window dragged mostly off the left or right edge can still be
+ *     grabbed;
+ *   - a NEW window leaves `WINDOW_BOTTOM_ROOM` px of work area below it, so it
+ *     is never born bottom-flush (a drag or resize downward must have somewhere
+ *     to go);
  *   - maximized means *exactly* the workspace (not viewport, not a magic size);
  *   - the workspace changing size re-clamps every window. In practice the page
  *     calls the store's `setWorkspace`, which maps every window through
@@ -78,6 +90,18 @@ export const TITLEBAR_HEIGHT = 32;
 
 /** C5: at least this much of the title bar must stay inside the workspace. */
 export const TITLEBAR_MIN_VISIBLE = 96;
+
+/**
+ * Work area a NEW window must leave below its bottom edge, in px.
+ *
+ * Two title bars: enough that the window's bottom edge — and with it the
+ * `s`/`se`/`sw` resize handles — is visibly inside the work area from the
+ * moment it opens, and that a downward move or resize has room to move. A
+ * bottom-flush window is not merely ugly: its bottom edge is the dock's top
+ * edge, so the first pointer that lands on the handle is a pixel from being
+ * swallowed by the dock strip.
+ */
+export const WINDOW_BOTTOM_ROOM = TITLEBAR_HEIGHT * 2;
 
 /** How far each successive window is offset, so a new window is not exactly on top. */
 export const CASCADE_OFFSET = 26;
@@ -169,9 +193,17 @@ export function defaultBounds(
 		minSize.w,
 		Math.min(workspace.width - inset, DEFAULT_WINDOW_MAX.w, workspace.width)
 	);
+	// The height keeps `WINDOW_BOTTOM_ROOM` clear at the bottom as well as
+	// `inset` at the top, so the window does not open bottom-flush against the
+	// work area's last pixel (see `WINDOW_BOTTOM_ROOM`). On a workspace too short
+	// for that, `clampBounds` still caps the size and places what fits.
 	const h = Math.max(
 		minSize.h,
-		Math.min(workspace.height - inset, DEFAULT_WINDOW_MAX.h, workspace.height)
+		Math.min(
+			workspace.height - inset - WINDOW_BOTTOM_ROOM,
+			DEFAULT_WINDOW_MAX.h,
+			workspace.height
+		)
 	);
 	// Prefer the cascade origin, but never open a window whose far edge is outside
 	// the workspace: an oversized window is as lost as an off-screen one.
@@ -193,8 +225,13 @@ export function defaultBounds(
  * Fit a rectangle into a workspace without losing it (C5).
  *
  * Order matters and is asserted in `desktop-geometry.test.ts`:
- *   1. size first - it decides how much room the title bar rule has to work with;
- *   2. the top edge may never be above `workspace.top`;
+ *   1. size first - it decides how much room the other rules have to work with;
+ *   2. the top edge may never be above `workspace.top`, and the BOTTOM edge may
+ *      never be below `workspace.top + workspace.height`. Together those mean
+ *      the window is fully inside the work area vertically: the bottom edge (and
+ *      the `s`/`se`/`sw` handles living on it) can never end up in the dock
+ *      strip, which is a separate flex row below the workspace and paints above
+ *      the frames;
  *   3. horizontally, at least `TITLEBAR_MIN_VISIBLE` px of the window stays
  *      inside, so a window dragged mostly off the left or right edge can still be
  *      grabbed. When the workspace itself is narrower than two minimum-visible
@@ -222,8 +259,11 @@ export function clampBounds(
 	const maxX = workspace.left + workspace.width - TITLEBAR_MIN_VISIBLE;
 	const x = Math.round(minX <= maxX ? clamp(bounds.x, minX, maxX) : workspace.left);
 
+	// `h <= maxH` above, so the bottom edge can always be brought inside; when
+	// the workspace is shorter than the minimum window the two rules coincide at
+	// `workspace.top` and the (now oversized) window is pinned to the top.
 	const minY = workspace.top;
-	const maxY = Math.max(minY, workspace.top + workspace.height - TITLEBAR_HEIGHT);
+	const maxY = workspace.top + Math.max(0, workspace.height - h);
 	const y = Math.round(clamp(bounds.y, minY, maxY));
 
 	return { x, y, w, h };

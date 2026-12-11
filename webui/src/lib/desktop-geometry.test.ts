@@ -20,6 +20,7 @@ import {
 	MIN_WINDOW_SIZE,
 	TITLEBAR_HEIGHT,
 	TITLEBAR_MIN_VISIBLE,
+	WINDOW_BOTTOM_ROOM,
 	clampBounds,
 	defaultBounds,
 	isWindowBounds,
@@ -128,6 +129,31 @@ describe('clampBounds — C5 as a truth table', () => {
 		);
 	});
 
+	it('keeps the bottom edge inside the workspace, so the dock strip never covers it', () => {
+		// The regression: the workspace is the row above the dock, the dock is a
+		// flex item at --z-dock (above the frames), so a bottom edge hanging into
+		// the strip is painted over AND hit-tests as the dock. Grabbing the `se`
+		// handle there is impossible — A4 saw a resize gesture do nothing at all.
+		const low = clampBounds({ ...START, y: 10_000 }, WS);
+		expect(bottom(low)).toBeLessThanOrEqual(WS.top + WS.height);
+		expect(low.y).toBe(WS.top + WS.height - low.h);
+		// A rectangle restored/persisted under the strip is pulled back up whole:
+		// the size is kept, only the position changes.
+		const hanging = clampBounds(
+			{ x: 40, y: 40, w: 840, h: 392 },
+			{ left: 0, top: 0, width: 1190, height: 400 }
+		);
+		expect(hanging).toEqual({ x: 40, y: 8, w: 840, h: 392 });
+		expect(bottom(hanging)).toBe(400);
+	});
+
+	it('keeps the bottom edge inside a workspace with a non-zero origin', () => {
+		const inset: Workspace = { left: 40, top: 60, width: 800, height: 500 };
+		const low = clampBounds({ x: 100, y: 10_000, w: 400, h: 300 }, inset);
+		expect(bottom(low)).toBeLessThanOrEqual(inset.top + inset.height);
+		expect(low.y).toBe(inset.top + inset.height - low.h);
+	});
+
 	it('keeps at least 96px of the title bar inside the workspace horizontally', () => {
 		const farLeft = clampBounds({ ...START, x: -10_000 }, WS);
 		expect(right(farLeft)).toBeGreaterThanOrEqual(TITLEBAR_MIN_VISIBLE);
@@ -145,6 +171,7 @@ describe('clampBounds — C5 as a truth table', () => {
 			START,
 			{ ...START, x: -900 },
 			{ ...START, y: -900 },
+			{ ...START, y: 900 },
 			{ ...START, w: 2 },
 			{ ...START, h: 9999 },
 			{ x: 10_000, y: 10_000, w: 900, h: 700 }
@@ -191,6 +218,16 @@ describe('defaultBounds — a new window lands inside the workspace', () => {
 		// A negative or fractional index is tolerated (input comes from a caller).
 		expect(defaultBounds(WS, -1)).toEqual(defaultBounds(WS, 1));
 		expect(defaultBounds(WS, 2.7)).toEqual(defaultBounds(WS, 2));
+	});
+
+	it('leaves work area below a new window, so it never opens bottom-flush', () => {
+		// At 1440x900 the measured work area is only ~432px tall; without this the
+		// default rectangle fills it exactly and the bottom edge is the dock's top
+		// edge, leaving no room for a drag or resize to move down.
+		const short: Workspace = { left: 0, top: 0, width: 1190, height: 432 };
+		const bounds = defaultBounds(short, 0);
+		expect(bottom(bounds)).toBe(432 - WINDOW_BOTTOM_ROOM);
+		expect(clampBounds(bounds, short)).toEqual(bounds);
 	});
 
 	it('shrinks to fit a tiny workspace rather than overflowing it', () => {
@@ -279,6 +316,16 @@ describe('resizeWithin — eight handles, two fixed-edge rules', () => {
 			expect(grown.w, handle).toBeLessThanOrEqual(WS.width);
 			expect(grown.h, handle).toBeLessThanOrEqual(WS.height);
 		}
+	});
+
+	it('stops growing at the bottom edge instead of resizing under the dock', () => {
+		const short: Workspace = { left: 0, top: 0, width: 1190, height: 432 };
+		const grown = resizeWithin({ x: 40, y: 40, w: 840, h: 328 }, 's', 0, 10_000, short);
+		expect(bottom(grown)).toBe(short.top + short.height);
+		// A south-east drag from a window that already touches the bottom edge can
+		// therefore never push the `se` handle out of the hit-testable area.
+		const se = resizeWithin({ x: 40, y: 40, w: 840, h: 328 }, 'se', 120, 80, short);
+		expect(bottom(se)).toBeLessThanOrEqual(short.top + short.height);
 	});
 
 	it('treats dx/dy as cumulative, so replaying the same delta is deterministic', () => {
