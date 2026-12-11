@@ -4,6 +4,7 @@ import { catalogs } from './catalogs';
 import {
 	blankExpressions,
 	codeSource,
+	svelteSource,
 	lineAt,
 	moduleFiles,
 	proseLiteral,
@@ -59,7 +60,7 @@ const CEILING = {
 	/** `toast`/`confirm` arguments in files the main ratchet does not read. */
 	sinkOutsideScope: 9,
 	/** Backtick literals whose static text is a sentence. */
-	templateLiteral: 18,
+	templateLiteral: 15,
 	/**
 	 * en and zh-CN values that are byte-identical AND prose-shaped.
 	 *
@@ -69,6 +70,16 @@ const CEILING = {
 	 */
 	identicalSentenceValue: 5
 } as const;
+
+/**
+ * Read a file as the scanners should see it: HTML comments and <script>/<style>
+ * blanked for .svelte (they are documentation, like docblocks in a module), then
+ * line comments and block comments removed respecting string literals.
+ */
+function sourceOf(file: string): string {
+	const raw = readFileSync(file, 'utf8');
+	return codeSource(file.endsWith('.svelte') ? svelteSource(raw) : raw);
+}
 
 const ATTRS = ['aria-label', 'aria-description', 'aria-roledescription', 'placeholder', 'title', 'alt'];
 
@@ -124,7 +135,7 @@ describe('i18n missed-class audit', () => {
 		// template scan.
 		const hits: { file: string; line: number; text: string }[] = [];
 		for (const file of [...ALL_MODULES, ...ALL_SVELTE]) {
-			const src = codeSource(readFileSync(file, 'utf8'));
+			const src = sourceOf(file);
 			const re = /document\.title\s*=\s*(['"`])([\s\S]*?)\1/g;
 			let match: RegExpExecArray | null;
 			while ((match = re.exec(src))) {
@@ -189,7 +200,7 @@ describe('i18n missed-class audit', () => {
 		];
 		const hits: Hit[] = [];
 		for (const file of [...ALL_MODULES, ...ALL_SVELTE]) {
-			const src = codeSource(readFileSync(file, 'utf8'));
+			const src = sourceOf(file);
 			for (const match of src.matchAll(template)) {
 				const body = match[0].slice(1, -1);
 				const staticPart = body.replace(/\$\{[\s\S]*?\}/g, ' ').replace(/\s+/g, ' ').trim();
