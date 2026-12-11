@@ -17,7 +17,7 @@
 | [RISK-REGISTER.md](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）、禁止重造清单 |
 | [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) | 验收口径、门禁分层、**当前增量计划**、P0 硬件协议 |
 | [ENVIRONMENT.md](ENVIRONMENT.md) | 构建环境实测记录（WSL2 已验证） |
-| [CI-STATUS.md](CI-STATUS.md) | **GitHub Actions 台账**：真实 run id / SHA / 结论，以及 push 触发未投递这一缺陷 |
+| [CI-STATUS.md](CI-STATUS.md) | **GitHub Actions 台账**：真实 run id / SHA / 结论，以及"直推不投递、合并 PR 的 push 会运行"这一已知缺陷 |
 | [UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md) | **升级与回滚的唯一权威规程**（含被 `dde5e9a` 否定的废弃步骤隔离区） |
 | [REBRAND.md](REBRAND.md) | 品牌与上游耦合缺口清单（发布阻断项 A1–A3；**§0 是废弃规程隔离区**） |
 | [UI-AUDIT.md](UI-AUDIT.md) | WebUI 诊断与改造方案（对标 fnOS/ZimaOS，含优先级与验收判据）
@@ -40,7 +40,7 @@
 | 集成门禁 T2（NixOS VM × 7） | ✅ **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑；aarch64 未测 —— 见 [`T2-INTEGRATION-REPORT.md`](T2-INTEGRATION-REPORT.md) |
 | 硬件验证 T3 | ⬜ **未执行**（issue #8 无证据，已恢复为未完成） |
 | 真机 E2E | 🟡 脚本在库内（86 / 75 / 84 条断言），**不在 CI 内**，证据是人工真机运行 |
-| GitHub Actions | 🟡 push 触发从未投递；PR 与 `workflow_dispatch` 正常 —— 见 [`CI-STATUS.md`](CI-STATUS.md) |
+| GitHub Actions | 🟡 直推 `main` 不产生运行，**合并 PR 的 push 会运行**；PR 与 `workflow_dispatch` 正常 —— 见 [`CI-STATUS.md`](CI-STATUS.md) |
 
 ### 相位：A0 未闭合，A0.5 主体完成，当前工作面 A1
 
