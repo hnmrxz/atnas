@@ -314,6 +314,17 @@
 			keeps an empty layer from swallowing clicks meant for the icon grid, and
 			each frame turns pointer events back on for its own box.
 
+			It is also the WORK AREA: it is a flex child (`flex-1`) of the column
+			that ends where `<DesktopDock>` begins, so the measured workspace is the
+			row ABOVE the dock and never includes the dock's strip. That is the only
+			reason the dock can be painted at `--z-dock` (above the frames) without
+			stealing window clicks — and it only holds because `clampBounds` keeps
+			every window's bottom edge inside this box (`WINDOW_BOTTOM_ROOM` leaves a
+			new window room below). Anything that lets the dock's height depend on
+			how many windows are open would resize this box after a window was
+			placed in it; `DesktopDock` therefore does not let the running group
+			squeeze the favourites group.
+
 			Minimized windows are NOT rendered at all: `{#if win.state !== 'minimized'}`
 			is what makes "minimize" a suspend (the hosted page unmounts, its
 			`onDestroy` runs, its timers and sockets stop) instead of a CSS hide

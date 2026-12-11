@@ -491,7 +491,7 @@ describe('photo albums: the wall with a favourite and an album selection (SSR)',
 // ratchet elsewhere, but a MISSING key silently renders as its own name here).
 
 const PAGE = readFileSync(
-	join(process.cwd(), 'src', 'routes', 'photos', '+page.svelte'),
+	join(process.cwd(), 'src', 'lib', 'components', 'photos', 'PhotosView.svelte'),
 	'utf8'
 );
 const WALL = readFileSync(

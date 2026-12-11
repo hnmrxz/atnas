@@ -38,6 +38,27 @@
 	 * (a dot alone is a colour-only signal), and publishes
 	 * `data-dock-window-state` so the state is inspectable without reading styles.
 	 *
+	 * ## The strip's HEIGHT must not depend on how many windows are open
+	 *
+	 * The favourites section is `flex-initial`, not `flex-1`. With `flex-1` the
+	 * two groups split the row 50/50, so the moment the first window existed the
+	 * running group appeared, squeezed the favourites to half the width, made them
+	 * wrap onto a second row, and the dock grew ~32px taller. That growth happens
+	 * in the same commit as the new window, i.e. AFTER the store computed the
+	 * window's rectangle against the taller work area it had a moment earlier, so
+	 * the window kept its size and its bottom edge ended up under the dock — the
+	 * `se` handle stopped responding (A4) and low controls inside the window
+	 * became unclickable (A10).
+	 *
+	 * `flex-initial` makes the favourites take the width they need (they still
+	 * SHRINK and wrap when the viewport is narrow — `shrink` is 1) and gives the
+	 * remaining width to the running group. Opening the first window therefore
+	 * adds a chip without changing the dock's height, and the measured workspace
+	 * stays stable. Once the running group itself has to wrap (several windows on a
+	 * narrow viewport) the strip can still grow. The geometry clamp is the second
+	 * line of defence for that case: no window can ever be left with its bottom
+	 * edge in the dock strip, whatever the strip's height is.
+	 *
 	 * ## Drag-to-reorder favourites
 	 *
 	 * HTML5 drag on the `<li>` (a native button does not start a drag on its own
@@ -101,7 +122,7 @@
 	class="{Z.dock} shrink-0 border-t border-border bg-background/70 px-2 py-1.5 backdrop-blur"
 >
 	<div class="flex items-end gap-2">
-		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-1">
+		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">
 			<h2 class="sr-only">{i18n.t('desktop.dockFavourites')}</h2>
 			<ul class="flex flex-wrap items-center gap-1" ondragover={acceptDrop}>
 				{#each favourites as item (item.pageId)}

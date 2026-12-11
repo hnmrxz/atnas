@@ -49,7 +49,24 @@ export const en: Catalog = {
 	// ── toasts ──
 	'downloads.queuedToast': 'Download queued',
 	'downloads.cancelledToast': '{name} stopped',
-	'downloads.removedToast': '{name} removed from the list'
+	'downloads.removedToast': '{name} removed from the list',
+
+	// ── per-task detail drawer (R2-06) ──
+	'downloads.detail.title': 'Download details',
+	'downloads.detail.action': 'Details',
+	'downloads.detail.show': 'Details for {name}',
+	'downloads.detail.filename': 'File name',
+	'downloads.detail.url': 'Source URL',
+	'downloads.detail.directory': 'Destination folder',
+	'downloads.detail.started': 'Started',
+	'downloads.detail.finished': 'Finished',
+	'downloads.retry': 'Retry',
+	'downloads.retriedToast': 'Retrying {name}',
+	// Deleting a row is a typed-name confirmation, because a completed transfer's
+	// row is also the record of a file this engine wrote.
+	'downloads.deleteConfirmTitle': 'Remove this download?',
+	'downloads.deleteConfirmMessage':
+		'Remove “{name}” from the queue. A transfer that is still running must be cancelled first, and its partial file is deleted. Type the file name to confirm.'
 };
 
 export const zhCN: Catalog = {
@@ -91,5 +108,20 @@ export const zhCN: Catalog = {
 	// ── 提示消息 ──
 	'downloads.queuedToast': '已加入下载队列',
 	'downloads.cancelledToast': '{name} 已停止',
-	'downloads.removedToast': '{name} 已从列表移除'
+	'downloads.removedToast': '{name} 已从列表移除',
+
+	// ── 单个任务的详情抽屉（R2-06） ──
+	'downloads.detail.title': '下载详情',
+	'downloads.detail.action': '详情',
+	'downloads.detail.show': '{name} 的详情',
+	'downloads.detail.filename': '文件名',
+	'downloads.detail.url': '来源链接',
+	'downloads.detail.directory': '目标文件夹',
+	'downloads.detail.started': '开始时间',
+	'downloads.detail.finished': '结束时间',
+	'downloads.retry': '重试',
+	'downloads.retriedToast': '正在重试 {name}',
+	'downloads.deleteConfirmTitle': '移除这个下载任务？',
+	'downloads.deleteConfirmMessage':
+		'从队列中移除“{name}”。仍在进行中的任务必须先取消，其未完成文件会被删除。输入文件名以确认。'
 };
