@@ -217,7 +217,7 @@ let
         ipv6_response = ipv6_https.getresponse()
         assert ipv6_response.status == 200 and json.loads(ipv6_response.read())["status"] == "ok"
         ipv6_https.close()
-        firewall = subprocess.check_output(["nft", "list", "table", "inet", "nasty"], text=True)
+        firewall = subprocess.check_output(["nft", "list", "table", "inet", "atnas"], text=True)
         assert "tcp dport 8443 accept" in firewall and "tcp dport 8080 accept" in firewall, firewall
         assert "tcp dport 443 accept" not in firewall and "tcp dport 80 accept" not in firewall, firewall
         subprocess.run(["systemctl", "is-active", "--quiet", "sshd.service"], check=True)
@@ -744,7 +744,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed(
         "nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'"
     )
-    machine.succeed("nft add rule inet nasty input tcp dport 9999 accept")
+    machine.succeed("nft add rule inet atnas input tcp dport 9999 accept")
     machine.succeed("systemctl restart nftables.service")
     machine.fail("nft list table inet nasty")
     assert "tcp dport 9999 accept" not in machine.succeed("nft list ruleset"), (

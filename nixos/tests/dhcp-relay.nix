@@ -183,7 +183,7 @@ in pkgs.testers.runNixOSTest {
     machine.succeed("systemctl restart atnas-engine.service")
     machine.wait_for_unit("atnas-engine.service")
     machine.wait_for_unit("atnas-dhcp-relay.service")
-    assert "10.10.20.97" in machine.succeed("nft list chain inet nasty dhcp_relay")
+    assert "10.10.20.97" in machine.succeed("nft list chain inet atnas dhcp_relay")
     machine.succeed("readlink /sys/class/net/veth-guest/master | grep -F /br-vm")
     machine.succeed("ip netns exec guest ${pkgs.busybox}/bin/udhcpc -i guest-eth -s ${leaseScript} -n -q -t 10 -T 2", timeout=40)
 
@@ -191,7 +191,7 @@ in pkgs.testers.runNixOSTest {
     machine.succeed("${python}/bin/python3 ${rpc} rollback")
     machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
     machine.wait_until_succeeds("systemctl is-active --quiet atnas-dhcp-relay.service")
-    assert "10.10.20.97" in machine.succeed("nft list chain inet nasty dhcp_relay")
+    assert "10.10.20.97" in machine.succeed("nft list chain inet atnas dhcp_relay")
 
     # Reboot with an unconfirmed disable: startup recovers the confirmed relay.
     machine.succeed("${python}/bin/python3 ${rpc} pending")
@@ -201,11 +201,11 @@ in pkgs.testers.runNixOSTest {
     guest()
     machine.succeed("${python}/bin/python3 ${rpc} disable")
     machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
-    rules = machine.succeed("nft list chain inet nasty dhcp_relay")
+    rules = machine.succeed("nft list chain inet atnas dhcp_relay")
     assert "udp" not in rules, rules
     machine.reboot()
     machine.wait_for_unit("atnas-engine.service")
     machine.fail("systemctl is-active --quiet atnas-dhcp-relay.service")
-    assert "udp" not in machine.succeed("nft list chain inet nasty dhcp_relay")
+    assert "udp" not in machine.succeed("nft list chain inet atnas dhcp_relay")
   '';
 }
