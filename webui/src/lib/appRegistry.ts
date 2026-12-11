@@ -39,6 +39,7 @@ import AppsPage from '../routes/apps/+page.svelte';
 import FilesPage from '../routes/files/+page.svelte';
 import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
+import PhotosPage from '../routes/photos/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -56,7 +57,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'photos'
 >;
 
 /**
@@ -142,7 +143,23 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		titleKey: 'nav.apps',
 		instances: 'single'
 	}),
-	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' })
+	logs: withNavIcon({ pageId: 'logs', component: LogsPage, titleKey: 'nav.logs', instances: 'single' }),
+	// R2.1: the media surfaces. Each route is now a thin adapter around ONE view
+	// (`PhotosView`, then `DownloadsView` / `VmsView` as they land), so the route
+	// and the window cannot drift apart. All of them are `single`: none has a
+	// per-instance parameter today — Photos scans one root per instance but
+	// nothing selects that root from outside the view, Downloads has no view of a
+	// single task, and the VM console is a drawer over the list, not a second
+	// window. A second instance would therefore be the same surface twice, with
+	// independent selections and independent polling (`single` focuses the
+	// existing window instead, C2).
+	photos: withNavIcon({
+		pageId: 'photos',
+		component: PhotosPage,
+		titleKey: 'nav.photos',
+		instances: 'single'
+	}),
+
 };
 
 /** Every registered page id, in registration order. */
