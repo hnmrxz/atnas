@@ -1106,8 +1106,14 @@
 					</div>
 
 					<div class="flex items-center gap-2">
+						<!-- #timezone had no accessible name at all (axe: critical unnamed
+						     select). Named here rather than with a new visible label: adding
+						     visible text to /settings would re-baseline the visual gate for a
+						     wording change, and the surrounding "Time zone" context is the
+						     next thing to design properly. -->
 						<select
 							id="timezone"
+							aria-label={i18n.t('settings.timezone')}
 							value={settings.timezone}
 							onchange={(e) => saveTimezone(e.currentTarget.value)}
 							class="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"

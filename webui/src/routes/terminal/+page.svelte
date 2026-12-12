@@ -269,12 +269,16 @@
 </div>
 
 {#snippet shellBar()}
-	<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={i18n.t('terminal.shells')}
-		title={i18n.t('terminal.shellsKeepRunning')}>
-		{#each tabs as n (n)}
-			<Button size="xs" variant={n === current ? 'default' : 'secondary'} role="tab" aria-selected={n === current}
-				onclick={() => { if (n !== current) openShell(n); }}>{i18n.t('terminal.shellTab', { n })}</Button>
-		{/each}
+	<!-- role=tablist may contain only tabs (axe: aria-required-children). The
+	     new/close controls and the error alert are siblings of the tablist, not
+	     children of it; the layout is unchanged. -->
+	<div class="flex flex-wrap items-center gap-1.5" title={i18n.t('terminal.shellsKeepRunning')}>
+		<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={i18n.t('terminal.shells')}>
+			{#each tabs as n (n)}
+				<Button size="xs" variant={n === current ? 'default' : 'secondary'} role="tab" aria-selected={n === current}
+					onclick={() => { if (n !== current) openShell(n); }}>{i18n.t('terminal.shellTab', { n })}</Button>
+			{/each}
+		</div>
 		{#if nextFreeShell(tabs, maxShells) !== null}
 			<Button size="xs" variant="secondary" onclick={newShell}>{i18n.t('terminal.newShell')}</Button>
 		{/if}

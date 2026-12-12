@@ -163,6 +163,7 @@
 
 <div class="mt-4 flex flex-wrap items-center gap-2">
 	<select
+		aria-label={i18n.t('logs.selectUnit')}
 		bind:value={selectedUnit}
 		onchange={() => { if (content || following) { stopFollow(); load(); } }}
 		class="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
@@ -176,6 +177,7 @@
 		{/each}
 	</select>
 	<select
+		aria-label={i18n.t('logs.selectLines')}
 		bind:value={lines}
 		onchange={() => { if (content && !following) load(); }}
 		class="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
