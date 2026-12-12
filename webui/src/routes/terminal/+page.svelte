@@ -238,6 +238,10 @@
 		connect();
 	}
 </script>
+<!-- Heading level 1 for this route: the shell repeats the same text in the top
+     bar, but a screen-reader user needs a heading landmark on the page itself. -->
+	<h1 class="sr-only">{i18n.t('nav.terminal')}</h1>
+
 
 <div class="{fullscreen ? 'fixed inset-0 z-50 flex flex-col bg-[#0f1117]' : 'flex h-full flex-col'}">
 	{#if current !== null && fullscreen}

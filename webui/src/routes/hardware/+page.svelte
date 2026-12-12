@@ -311,6 +311,10 @@
 	onMount(load);
 	onDestroy(stopGuestPoll);
 </script>
+<!-- Heading level 1 for this route: the shell repeats the same text in the top
+     bar, but a screen-reader user needs a heading landmark on the page itself. -->
+	<h1 class="sr-only">{i18n.t('nav.hardware')}</h1>
+
 
 <div class="mb-4 flex items-center justify-between">
 	<div>

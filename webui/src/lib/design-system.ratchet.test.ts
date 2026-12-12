@@ -127,14 +127,22 @@ describe('design system ratchet', () => {
 				}
 			};
 			collect(join(SRC, 'routes'));
-			const missing = pages.filter((p) => !/<h1/.test(readFileSync(p, 'utf8')));
+			// A thin adapter (DESKTOP.md C4) may not translate inline, so it mounts
+			// <RouteHeading>, which owns the one <h1>. Both spellings satisfy the rule.
+			const missing = pages.filter((p) => {
+				const code = readFileSync(p, 'utf8');
+				return !/<h1/.test(code) && !/RouteHeading/.test(code);
+			});
 			expect(pages.length, 'route page count changed unexpectedly').toBeGreaterThanOrEqual(29);
+			// Was a ceiling of 25 until 2026-12-13: every route page now carries a
+			// heading landmark of its own (the shell's top bar is not one), so this
+			// is exact rather than shrink-only.
 			expect(
 				missing.length,
-				`pages without <h1> (${missing.length}, ceiling 25): ${missing
+				`pages without <h1> (${missing.length}): ${missing
 					.map((p) => p.slice(SRC.length + 1))
 					.join(', ')}`
-			).toBeLessThanOrEqual(25);
+			).toBe(0);
 		});
 	});
 

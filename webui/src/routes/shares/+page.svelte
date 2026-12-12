@@ -10,5 +10,9 @@
 		goto('/sharing#guest', { replaceState: true });
 	});
 </script>
+<!-- Heading level 1 for this route: the shell repeats the same text in the top
+     bar, but a screen-reader user needs a heading landmark on the page itself. -->
+	<h1 class="sr-only">{i18n.t('shares.redirecting')}</h1>
+
 
 <p class="p-6 text-sm text-muted-foreground">{i18n.t('shares.redirecting')}</p>

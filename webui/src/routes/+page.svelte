@@ -1136,6 +1136,10 @@ import { uniqueKeys } from '$lib/list-keys';
 		tabs[next].click();
 	}
 </script>
+<!-- Heading level 1 for this route: the shell repeats the same text in the top
+     bar, but a screen-reader user needs a heading landmark on the page itself. -->
+	<h1 class="sr-only">{i18n.t('nav.dashboard')}</h1>
+
 
 <div class="mb-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
