@@ -633,6 +633,14 @@ async fn append_at(
     file.write_all(body)
         .await
         .map_err(|error| error.to_string())?;
+    // tokio::fs::File keeps its own user-space buffer and does not guarantee
+    // that a small write has reached the file when it is dropped. Without this
+    // flush the handler can answer 200 while the tail chunk is still buffered,
+    // and the very next commit() then renames a file that is short by one
+    // chunk. CI caught it as a flake (`an_append_at_a_stale_offset_overwrites_
+    // the_unacknowledged_tail`: 4 bytes read back instead of 8); it is a data
+    // integrity bug, not a test bug.
+    file.flush().await.map_err(|error| error.to_string())?;
     Ok(())
 }
 
