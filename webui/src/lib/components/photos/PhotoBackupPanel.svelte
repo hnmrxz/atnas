@@ -671,9 +671,23 @@
 		if (!next) onClose?.();
 	}
 
+	/** Set once the persisted document has been read (or found absent). */
+	let loaded = $state(false);
+
 	// ── Lifecycle ─────────────────────────────────────────────────────────
 
+	/**
+	 * Load on first open, not on mount.
+	 *
+	 * The panel is mounted with the Photos page (so the entry button can toggle
+	 * it), but reading the queue, generating a device id and asking
+	 * `photos.backup.status` are all work nobody asked for until the operator
+	 * opens the panel. More importantly, the persist effect below must not run
+	 * before this read: an empty queue written over a stored one would silently
+	 * discard the operator's queue.
+	 */
 	$effect(() => {
+		if (!open || loaded) return;
 		let cancelled = false;
 		void (async () => {
 			const persisted = await store.load();
@@ -698,6 +712,7 @@
 				dir = defaultDir;
 			}
 			if (!deviceId) deviceId = generateDeviceId((bytes) => crypto.getRandomValues(bytes));
+			loaded = true;
 			await readBattery();
 			readNetwork();
 			await refreshStatus();
@@ -708,14 +723,17 @@
 	});
 
 	/**
-	 * Persist whenever the queue or the settings change.
+	 * Persist whenever the queue or the settings change — but only after the
+	 * stored document has been read (`loaded`) and never while a re-pick is
+	 * pending, because both of those would write a state the page has not
+	 * actually established yet.
 	 *
 	 * The reads inside `persist` happen synchronously before its first `await`,
 	 * so they are what this effect depends on — no separate dependency list to
 	 * drift from the document it writes.
 	 */
 	$effect(() => {
-		if (repickNeeded) return;
+		if (!loaded || repickNeeded) return;
 		void persist();
 	});
 </script>
