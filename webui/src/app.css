@@ -115,10 +115,12 @@
    *
    * Two notes on the values, both deliberate:
    *
-   * 1. `--z-dock` is ABOVE `--z-window`. DESKTOP.md §4.4 writes the chain as
-   *    `dock < window < overlay`; the R0 brief fixes the direction for the one
-   *    relation that matters ("the dock above windows"), because a dock hidden
-   *    behind a window cannot be clicked. `--z-window` remains below all chrome.
+   * 1. `--z-dock` is ABOVE `--z-window`, and DESKTOP.md now writes the chain in
+   *    the same direction. The reason is the one relation that matters: a dock
+   *    hidden behind a window cannot be clicked. Windows do not lose on the other
+   *    side either, because the work area excludes the dock strip entirely -
+   *    `clampBounds` keeps every window inside it - so no window can end up
+   *    unreachable underneath the dock.
    * 2. The values are the tiers the app already used (30 sidebar, 40 page
    *    popover panel, 50 overlay/menu, 60 palette, 1000 toast), so migrating a
    *    surface onto a token changes no stacking against a surface that still

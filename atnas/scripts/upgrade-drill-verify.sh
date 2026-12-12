@@ -39,16 +39,26 @@ section() { printf '\n== %s ==\n' "$*"; }
 printf 'ATNAS upgrade drill verification (expecting the %s generation)\n' "$EXPECT"
 
 section "state directory migration (item 4)"
+# The ONLY layout that works. An earlier migration left /var/lib/nasty as a
+# symlink to /var/lib/atnas, and systemd refuses `StateDirectory=` on a symlink
+# (status 238/STATE_DIRECTORY). The engine then cannot start - and because the
+# engine is what opens the SSH port at runtime, the firewall's baseline policy
+# drop closes every TCP port while ping still answers. That is outage 1; this
+# check used to REQUIRE the broken layout, which is worse than not checking.
 if [ -L /var/lib/nasty ]; then
-  ok "/var/lib/nasty is a symlink -> $(readlink /var/lib/nasty)"
+  bad "/var/lib/nasty is a SYMLINK -> $(readlink /var/lib/nasty) -- systemd StateDirectory= refuses this (238); the engine cannot start"
+elif [ -d /var/lib/nasty ]; then
+  ok "/var/lib/nasty is a real directory (the only layout StateDirectory= accepts)"
 else
-  bad "/var/lib/nasty is not a symlink (migration did not run, or the symlink was replaced)"
+  bad "/var/lib/nasty is missing"
 fi
-[ "$(readlink /var/lib/nasty 2>/dev/null)" = /var/lib/atnas ] \
-  && ok "symlink target is /var/lib/atnas" || bad "symlink target is not /var/lib/atnas"
-[ -d /var/lib/atnas ] && ok "/var/lib/atnas exists" || bad "/var/lib/atnas missing"
-[ -f /var/lib/atnas/.migrated-from-nasty ] \
-  && ok "migration marker: $(tr '\n' ' ' </var/lib/atnas/.migrated-from-nasty)" \
+if [ -e /var/lib/atnas ]; then
+  bad "/var/lib/atnas exists -- the state path is NOT renamed; data there is invisible to the engine"
+else
+  ok "/var/lib/atnas is absent (the state path is not renamed)"
+fi
+[ -f /var/lib/nasty/.migrated-from-nasty ] \
+  && ok "migration marker: $(tr '\n' ' ' </var/lib/nasty/.migrated-from-nasty)" \
   || bad "migration marker missing"
 if [ "$EXPECT" = upgraded ]; then
   if systemctl show -p Result --value atnas-migrate-state.service 2>/dev/null | grep -qx success; then
@@ -135,7 +145,12 @@ tables=$(nft list tables 2>/dev/null || true)
 echo "$tables" | grep -q "table inet $TABLE" && ok "table inet $TABLE present" \
   || bad "table inet $TABLE missing"
 if echo "$tables" | grep -q "table inet $OTHER_TABLE"; then
-  bad "ORPHANED table inet $OTHER_TABLE still present -- from a console run: nft delete table inet $OTHER_TABLE; then re-check SSH"
+  # Do NOT delete it from here, and do not tell the operator to. Across the
+  # table rename both tables exist, and the one you delete over SSH may be the
+  # one currently enforcing - that is outage 2. The safe way to leave exactly
+  # one table is a REBOOT into the target generation: the bootloader loads that
+  # generation's own nftables config, so no orphan is ever created.
+  bad "ORPHANED table inet $OTHER_TABLE still present -- REBOOT into the $EXPECT generation to clear it; never 'nft delete' it over SSH"
 else
   ok "table inet $OTHER_TABLE is gone"
 fi

@@ -1,446 +1,461 @@
-# ATNAS 部署记录
+# ATNAS 部署与运维（安装 / 升级 / 回滚 / 恢复）
 
-> 本文记录把本仓库的 ATNAS 部署到一台真实 NAS 设备上的**完整可复现流程**，以及过程中踩到的坑。
-> 首次成功：2026-12-10，目标 `192.168.118.128`。
-
----
-
-## 1. 环境
-
-| 项 | 值 |
-|---|---|
-| 目标机 | `192.168.118.128`（VM，2 vCPU / 3.8 GB RAM / 无 swap / 42 GB 可用） |
-| 原系统 | 上游 NASty v0.1.2（NixOS 26.05，内核 6.18.57） |
-| 部署方式 | NixOS wrapper flake 换源 → `nixos-rebuild switch` |
-| 构建机 | WSL2 Ubuntu 24.04（16 核 / 15 GB / nix 2.36.0），因为目标机编不动 Rust |
-| 部署后配置 | `/nix/store/n8vfm3q98b7jigxbadn5p5gr9arkv2iv-nixos-system-nasty-v0.1.2` |
+> 本文是 ATNAS **运行面操作的唯一正文**：装、升级、回滚、恢复，以及两次真机事故之后
+> 规程为什么长这样。原先分散在 `UPGRADE-ROLLBACK.md` 的升级/回滚内容已并入本文；
+> `UPGRADE-ROLLBACK.md` 现在只剩一张"旧章节号 → 本文位置"的对照表，不再承载任何步骤。
+>
+> 版本 **0.1.4**（`engine/Cargo.toml`）。文中命令都在真机 `192.168.118.128` 上执行过：
+> NixOS 26.05、内核 6.18.x、bcachefs、10 个 Rust crate、402 个 RPC 方法。
+> **本文不记录任何口令与密钥**；需要凭据的步骤只写"怎么取得"，不写值。
+>
+> 演练日志模板与逐项判据在 [`scripts/upgrade-drill.md`](scripts/upgrade-drill.md)；
+> 两者冲突时**以本文为准**，因为那两份脚本里仍留有已废布局的断言（见 §8.3）。
 
 ---
 
-## 2. 为什么不能在目标机上编译
+## 1. 事实基线（读规程前必须知道的最小集合）
 
-目标机只有 **2 vCPU / 3.8 GB / 无 swap**。`nixos-rebuild dry-build` 显示需要 **273 个 derivation、718 个路径、~1 GB 下载**——其中大量是 Rust crate（引擎）与 npm（WebUI）。在这台机器上从源码编译 92 个 Rust crate 有 OOM 风险且耗时以小时计。
+| 项 | 值 | 证据 |
+|---|---|---|
+| 引擎版本 | **0.1.4** | `engine/Cargo.toml` workspace `version` |
+| 系统 flake | `/etc/nixos`（wrapper），nixpkgs pin `nixos-26.05` | `flake.nix`、`/etc/nixos/flake.lock` |
+| 配置名 | `#atnas` 与 `#nasty` 指向**同一个** `nixosSystem` | `flake.nix` `nixosConfigurations` |
+| RPC 方法 | **402**（`any 159 / admin 148 / operator 95`） | `registry/methods.rs`；矩阵见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
+| 状态目录 | **`/var/lib/nasty`，真实目录**（不是软链；`/var/lib/atnas` 必须不存在） | `nixos/scripts/atnas-migrate-state.sh` |
+| 防火墙表 | **`inet atnas`**（含 `dhcp_relay` 链）；旧表 `inet nasty` 由同一 `nft -f` 事务销毁 | `nixos/modules/nasty.nix` `nastyFirewallBaselineText` |
+| 系统 profile | `/nix/var/nix/profiles/system` | `engine/nasty-system/src/update.rs` |
 
-**做法：在 WSL 构建整机闭包，再复制过去，目标机只做激活。**
-
----
-
-## 3. 关键决策：把系统 nixpkgs 钉回上游版本
-
-本仓库 `flake.lock` 的 nixpkgs pin 是 `f1e5c356`（2026-11-13），而上游 v0.1.2 的 wrapper 用的是 `718f670e`（2026-10-26）。
-
-如果让 wrapper 跟着我们的 pin 走，**内核、systemd 等整个基础系统都会重建**，`nasty.cachix.org` 的缓存全部失效。
-
-所以在**目标机的 wrapper** 里做了本地覆盖（不改本仓库）：
-
-```nix
-nasty.url = "github:hnmrxz/atnas/<commit>";
-nixpkgs.url = "github:NixOS/nixpkgs/718f670e845328e9c2cecdd832835712b2cbd065";
-nasty.inputs.nixpkgs.follows = "nixpkgs";   # 原来是 nixpkgs.follows = "nasty/nixpkgs"
-```
-
-这样只有引擎/WebUI 变化，基础系统仍然命中上游缓存。
-
-> **代价**：`nixos/modules/nasty.nix` 里 Caddy 插件集的 `hash` 是**与 nixpkgs pin 绑定**的。本仓库的 pin 需要 `sha256-iq1F8srua3fMPxCz4WrdXEZphtnkmz2NOcciJ6bx7RY=`，而 `718f670e` 需要现有的 `sha256-QOFmybe4L5ktPOQ4bU8MP2+WMvTOQYLq1BBaKFIsYCQ=`。**同一个硬编码 hash 无法同时服务两个 pin** —— 这是模块设计上的脆弱点，见 issue #14。
+unit 命名：8 个常驻 unit 用 `atnas-*`，每个带 `nasty-*` 的 systemd **别名符号链接**
+（`/etc/systemd/system/nasty-engine.service` 等）。别名是链接，不是 `Aliases=` 属性，
+所以 `systemctl show -p Aliases atnas-engine` 看不到它 —— 判断"别名在不在"要看链接。
 
 ---
 
-## 4. 步骤（可复现）
+## 2. 安装
 
-### 4.1 取得目标机 shell
+### 2.1 ISO（新机器，推荐）
 
-WebUI 密码登录不提供 SSH。用一个临时的 root 免密部署密钥：
+从 Releases 取 `atnas-installer-x86_64.iso`（同一 release 也有 aarch64），校验、写整盘、
+UEFI 启动（首次安装必须关 Secure Boot），按提示选整盘，浏览器打开 `https://<设备IP>`，
+首次登录强制改密。完整步骤与 aarch64/U-Boot 分支见 [`../INSTALL.md`](../INSTALL.md)。
+
+安装器渲染的 wrapper 把 `nasty.url` 钉在 `github:hnmrxz/atnas/v<版本>`，所以装上去的是
+**该 release 对应的代码，不是 `main`**。发布必须先打 tag，否则 dry-run 在"解析 release"
+这一步就失败（422）。
+
+### 2.2 从源码装到一台已在运行的 NixOS（本文的实测路径）
+
+目标机 2 vCPU / 3.8 GB / 无 swap 时**不要在目标机上编译**：`nixos-rebuild dry-build`
+需要 273 个 derivation、~1 GB 下载，其中是 Rust 与 npm 闭包，本机编译有 OOM 风险。
+做法是**在构建机编出整机闭包，复制过去，目标机只做激活**。
 
 ```bash
-# 本地生成
+# 0) 目标机：拿一个临时 root shell（WebUI 登录不提供 SSH）
 ssh-keygen -t ed25519 -f ~/.ssh/atnas_deploy -N ""
-
-# 通过已登录的 WebUI 会话登记（admin + unscoped）
 curl -sk -X POST "https://<host>/api/v1/system/ssh/add_key" \
-  -H "Cookie: nasty_session=<token>" -H 'Content-Type: application/json' \
+  -H "Cookie: atnas_session=<token>" -H 'Content-Type: application/json' \
   -d "$(jq -Rn --arg k "$(cat ~/.ssh/atnas_deploy.pub)" '{key:$k}')"
-
 ssh -i ~/.ssh/atnas_deploy root@<host>
-```
+# 部署完成后必须移除：system.ssh.remove_key
 
-> 部署完成后应 `system.ssh.remove_key` 移除该密钥。
-
-### 4.2 换源并重锁
-
-```bash
+# 1) 目标机：备份 wrapper，再改源
 cp -a /etc/nixos/flake.nix  /root/flake.nix.bak
 cp -a /etc/nixos/flake.lock /root/flake.lock.bak
-# 改 nasty.url 为 hnmrxz/atnas 的 commit，并按 §3 覆盖 nixpkgs
-cd /etc/nixos && nix flake lock --update-input nasty --update-input nixpkgs
-```
+cd /etc/nixos && nix flake update nasty
 
-### 4.3 在 WSL 构建整机闭包
-
-构建的是**目标机的 wrapper flake**（含其 `hardware-configuration.nix`），所以 WSL 与目标机算出**同一个 store path**：
-
-```bash
-# 把目标机 /etc/nixos 原样取回（tar 保留权限位，否则 NAR hash 会变）
+# 2) 构建机：取回 /etc/nixos 原件（tar 保留权限位，否则 NAR hash 会变）
 ssh root@<host> "tar -C /etc -cf - nixos" | tar -C /root/appliance-nixos -xf -
-
 cd /root/appliance-nixos
 nix build --no-link --print-out-paths \
   --extra-substituters https://nasty.cachix.org \
   --extra-trusted-public-keys "nasty.cachix.org-1:s+X88yw6+asphCNphTId/RQZHfmDF4fQ0uyzEz5SxLc=" \
   ".#nixosConfigurations.nasty.config.system.build.toplevel"
-# -> /nix/store/n8vfm3q98b7jigxbadn5p5gr9arkv2iv-nixos-system-nasty-v0.1.2
-```
 
-### 4.4 复制闭包（需临时放宽签名校验）
-
-本地构建的路径没有上游缓存签名，目标机会拒收：
-
-```
-error: cannot add path '...' because it lacks a signature by a trusted key
-```
-
-`/etc/nix/nix.conf` 是 store 的软链，不可直接追加。临时替换并重启 daemon，**复制后立刻还原**：
-
-```bash
+# 3) 复制闭包。本地构建的路径没有上游签名，目标机会拒收
+#    （"lacks a signature by a trusted key"）。/etc/nix/nix.conf 是 store 软链，
+#    临时替换 + 重启 daemon，复制后立刻还原：
 REAL=$(readlink -f /etc/nix/nix.conf); cp -a "$REAL" /root/nix.conf.orig
 rm -f /etc/nix/nix.conf; cp /root/nix.conf.orig /etc/nix/nix.conf
 echo 'require-sigs = false' >> /etc/nix/nix.conf
 systemctl restart nix-daemon
-
-# 在 WSL 侧
+#   在构建机侧：
 nix copy --to ssh-ng://root@<host> /nix/store/<toplevel>
-
-# 还原
+#   目标机侧还原：
 rm -f /etc/nix/nix.conf; ln -s /etc/static/nix/nix.conf /etc/nix/nix.conf
 systemctl restart nix-daemon
-```
 
-### 4.5 激活
-
-```bash
+# 4) 目标机：先证明"不用编译"，再激活
 cd /etc/nixos
 nixos-rebuild dry-build --flake /etc/nixos#nasty   # 必须显示 "nothing to build"
 nixos-rebuild switch    --flake /etc/nixos#nasty
 ```
 
-`dry-build` 报 "nothing to build" 是关键验证：证明 WSL 与目标机算出的 toplevel 完全一致，目标机不会偷偷自己编译。
+`dry-build` 报 "nothing to build" 是关键验证：它证明构建机与目标机算出的 toplevel 完全一致，
+目标机不会偷偷自己编译。
 
-### 4.6 回滚
+`#nasty` 与 `#atnas` 都可用且等价，改动期间两个都留着，避免旧 wrapper 的 `#nasty` 失效。
+
+### 2.3 装完的检查
 
 ```bash
-nixos-rebuild switch --rollback      # 回到上一个 generation
-# 或还原 /etc/nixos/flake.nix + flake.lock 的 .bak 后 rebuild
+nixos-version; readlink -f /run/current-system
+systemctl is-active atnas-engine atnas-metrics
+curl -s http://127.0.0.1:2137/api/openapi.json | jq -r '.info.version', '.paths | length'
+#   ^ 期望 0.1.4 与 402（引擎只监听 127.0.0.1，所以这条要在设备上跑；openapi 无需认证）
+ls -ld /var/lib/nasty /var/lib/atnas                        # nasty 是目录；atnas 不存在
+nft list tables | grep -E 'inet (atnas|nasty)'              # 只有 inet atnas
 ```
 
 ---
 
-## 5. 部署后验证
+## 3. 构建机的 nixpkgs pin 与 Caddy hash
 
-### 5.1 渲染门禁（必跑）
+本仓库的 nixpkgs pin 与上游 appliance 的 pin 曾经不同，导致"跟着我们的 pin 走"会重建整个
+基础系统、丢掉 `nasty.cachix.org` 的缓存。当时的绕法是在**目标机 wrapper** 里覆盖：
 
-```bash
-node atnas/scripts/smoke-e2e.mjs --base https://<host> --password <pw> --out reports/e2e
+```nix
+nasty.url = "github:hnmrxz/atnas/<commit>";
+nixpkgs.url = "github:NixOS/nixpkgs/718f670e845328e9c2cecdd832835712b2cbd065";
+nasty.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
-**86 条断言**，覆盖：
+这个覆盖**不再是必需的**，原因写在模块里：Caddy 插件集是固定输出 derivation，`go mod vendor`
+会把 Go 工具链的补丁版本写进 `go.mod`，所以 hash 只对某一个 nixpkgs pin 成立。模块现在
+自己 pin 了构建 Caddy 用的 nixpkgs（`caddyPinnedNixpkgs`），hash 因此对**任何**系统 pin 有效；
+`caddy` 不再跟随系统 nixpkgs，升级 Caddy/Go 插件是一次显式改动，而不是 `nix flake update`
+的顺带结果。旧的"同一个硬编码 hash 无法同时服务两个 pin"（issue #14）已由这个 pin 修掉。
 
-| 组 | 断言 |
-|---|---|
-| 可达性 | 页面有标题、`/api/login` 返回 200 |
-| 路由渲染 | 29 条路由 × (渲染出内容 + **无页面异常**) |
-| 国际化 | 选 zh-CN 后 `<html lang>` 变更、正文出现汉字、**每个页面的 `<main>` 里都有中文**、切回 en 恢复 |
-| 响应式 | 375px 无横向滚动、`main` 占满视口、侧栏在画外、汉堡可见 |
-| 抽屉 | 点击滑入、点遮罩关闭 |
-| 顶栏菜单 | `aria-haspopup`/`aria-expanded`/`aria-controls`、`role="menu"`、menuitem、**Esc 关闭并归还焦点** |
-| 文件页 | `/fs` 根无操作栏、进入目录后有底部操作栏、1440px 下隐藏 |
-| 可访问性 | 每个 progressbar 都有可访问名称 |
-| 桌面 | 侧栏在流内、汉堡隐藏 |
+---
 
-退出码 0 = 全通过。**它抓到过结构测试抓不到的 bug**（Esc 关不掉菜单，因为处理函数只绑在元素上而焦点在 `body`）。
+## 4. 升级
 
-它只能证明"渲染正确、没有异常"：那 86 条里有 **79 条纯粹在读 DOM**，只有 7 条位于一次交互之后（3 次 `element.click()` + 1 次 Escape）。**没有任何一条是输入文字**。所以"按钮在，按下去有没有用"它答不了 —— 那是下一条门禁的事。
+### 4.1 WebUI 路径（正常路径）
 
-不覆盖：只有 Chromium 内核；不做像素比对。
+Update 页有两条动作，都落到**同一个 wrapper 事务**：
 
-### 5.2 交互门禁（部署后必跑，会改数据但保证复原）
-
-```bash
-node atnas/scripts/smoke-interactions.mjs --base https://<host> --password <pw> --out reports/interactions
-```
-
-**8 个流程 / 75 条断言**，全部走浏览器真实输入通道（CDP `Input.dispatchKeyEvent` /
-`dispatchMouseEvent`），断言的是**结果**而不是控件存在：
-
-| 流程 | 断言（摘要） |
-|---|---|
-| `palette` | 顶栏按钮点开、Ctrl+K 打开、`role="combobox"`、聚焦输入框、输入"文件"后结果数下降且只剩 Files/Filesystems、`aria-activedescendant` 指向首项、**Enter 跳到该页路由**、Ctrl+K 再按一次关闭、Esc 关闭并把焦点还给触发按钮 |
-| `palette-keys` | 空查询首项激活；↓ 两次使 `aria-activedescendant` 落到第三项、该 id 在 DOM 里存在、只有它是 `aria-selected`；End 跳末项；末项再 ↓ 回到首项 |
-| `files-menu` | 右键行 → `role="menu"` 出现、`aria-label` 含文件名、有 Delete 项、面板拿到焦点；Esc 关闭；点复选框再 **Shift+F10** 从键盘打开同一菜单 |
-| `delete-undo` | 菜单 Delete → 确认框点名文件 → 确认后行消失、toast 出现且只有一个动作（`Restore`/`恢复`）→ 点它后**行回来**、出现 "Undone."、引擎 API 也列得出该文件 |
-| `locale-theme` | 点 English → `html lang=en`、外观区块标题变 `Appearance`、侧栏变 `Settings`、**JS 标记存活（未刷新）**；点中文 → 两处文案变回、标记仍存活；账户菜单切换主题 → `html.dark` 翻转且写进 `localStorage`，再切回 |
-| `welcome` | `/welcome` 六步指示器只有一个 `aria-current="step"`、标题与当前步一致；Next → 第 2 步且 `setup_wizard.step` 落库；Skip setup 存在且在加载完成后可用；点它回到 `/` 且 `skipped:true` 落库 |
-| `not-found` | 不存在的路由渲染 `h1=404` 且正文含 "Not Found"、地址栏保留该路由、没有残留弹层 |
-| `cleanliness` | 跑完所有逆操作后断言：目录列表回到基线、回收站条目与基线一致、本次新建的空 `.atnas-trash` 已删除、`setup_wizard` 回到基线、locale/theme/`html lang` 全部复原 |
-
-清理设计（这正是前两轮栽过的地方）：
-
-1. 开跑前先记基线：目标目录列表、回收站 id 集合、`setup_wizard` 值、locale、theme。
-2. **每个改动登记自己的逆操作**（探针文件、wizard 设置键），流程失败也照样执行；每个流程单独 try/catch，一个流程挂掉不会拖住 `cleanliness`。
-3. 探针文件走 API 创建，清理时先 `DELETE`（进回收站）再按**本次拿到的 bin id** `?permanent=true` 精确清除——不会清空整只回收站。
-4. 上次跑崩留下的探针文件按保留前缀识别并清掉，随后才记基线，所以"回到 N 条"是可重复的。
-
-退出码 0 = 全流程通过。输出**按流程**分别给 PASS/FAIL/SKIP，失败会点名流程和具体断言。
-起不来的流程会打印 `SKIP` 原因（例如机器上没有挂载任何文件系统），不会静默跳过。
-
-不覆盖：像素级视觉；屏幕阅读器（只断言 ARIA 契约本身）；非 Chromium 内核。
-
-### 5.3 桌面验收门禁（R2 二十条验收）
-
-DESKTOP.md §5 指出：**vitest 是 Node 环境、没有 DOM**——Dock 的可见性、窗口的焦点/层级/关闭、Esc 的消费顺序、以及任何几何结论，只能由浏览器证明。这是第三道门禁，R2 把它升级成任务书 20 条断言的验收门禁。
-
-R1 版本有两条诚实的 SKIP（"Esc 关窗口"、"最小化停止轮询"）。R2 任务书把这条路封死了：
-
-- **"本轮实现范围内不能有 SKIP"**；
-- **"UI 自动化必须使用浏览器真实输入事件，不能仅通过直接调用 onclick 或模拟 DOM 状态得出通过结论"**。
-
-因此这条门禁的规则是：
-
-1. **真实输入**：每条断言都通过 CDP 的 `Input.dispatchMouseEvent` / `dispatchKeyEvent` / `Input.insertText` 驱动（共享 `scripts/lib/cdp.mjs`），从不 `element.click()`、不 `dispatchEvent(new MouseEvent(...))`。双重点击用真实 `dblclick`（第二次 `mousePressed` 带 `clickCount: 2`，否则 Chromium 不合成 dblclick）。
-2. **断言结果，不断言控件存在**：读回 `getBoundingClientRect()` 与拖拽位移比较、窗口是否真的从 DOM 卸载、任务栏 `data-window-state`、`Network.webSocketFrameSent` 的 RPC 帧计数、`document.activeElement` 的**同一 DOM 引用**。
-3. **功能不存在 = FAIL 并点名缺失契约**（`missing contract: <选择器/行为>`），不再是 SKIP。
-4. **只有任务书自己排除的两类**（设备/视口适配、物理硬件）进 `NOT IMPLEMENTED (out of scope)` 段：单独打印，不计入通过数，也不影响退出码。判定入口是 `flow.checkOut()`，正常断言用 `flow.check()`。
-5. **退出码非 0 = 至少一条断言失败**。
-
-```bash
-node atnas/scripts/smoke-desktop.mjs --base https://<host> --password <pw> --out reports/desktop
-# 可选：复用已存在的 readonly 账号（省略时自动创建，cleanliness 里删除）
-node atnas/scripts/smoke-desktop.mjs ... --readonly-user <name> --readonly-password <pw>
-```
-
-#### 5.3.1 二十条断言 → 流程 → 驱动的真实输入 → 断言的结果
-
-| # | 任务书断言 | 流程 | 驱动的真实输入 | 断言的可观察结果 |
-|---|---|---|---|---|
-| A1 | PC 桌面布局：`/desktop` 在 shell 内渲染，图标网格 + Dock + 任务栏可见，1440 无页面级横向滚动 | `shell` | `Emulation.setDeviceMetricsOverride` 到 1440×900，再真实点 Dock 开窗 | `innerWidth === 1440`；`[data-desktop-root]` 在 `<main>` 内；grid/dock/taskbar 的 rect 高 > 0 且 Dock 在下半部；`documentElement.scrollWidth <= innerWidth` 且 `main.scrollWidth <= main.clientWidth` |
-| A2 | 同时开多个应用窗口（files + apps + 至少一个），各自渲染自己的内容 | `window-open` | 真实点击 Dock 项（R1 两窗 + files/apps/第三个应用） | 窗口数 ≥ 3；每个窗口 body 文本前 60 字符两两不同；files 窗口有 `[data-file-index]` 行；apps 窗口有 app centre 内容；只有一个活动窗口且任务栏只标它 |
-| A3 | 自由移动：标题栏拖已知位移，`getBoundingClientRect()` 按该位移移动（几 px 内） | `window-move` | `mouseDrag` 在标题栏可达点上 12 步，位移 (+140,+60) | 拖后 rect.x/y 与"起点+位移"误差 ≤3px；宽高不变；工作区 rect 不变；注入的 `pointermove` 计数 ≥4；`data-window-bounds` 与实测 rect 一致 |
-| A4 | 缩放：拖角柄，两个维度都变化 | `window-resize` | `mouseDrag` 在 `[data-window-resize="se"]` 上，位移按工作区余量算 | 宽高各按位移变化（≤4px 误差）；东南缩放的 x/y 不变；缩放后仍在工作区内 |
-| A5 | 最大化/还原：双击标题栏 → rect 等于工作区；再双击 → 回到原 rect（相等断言） | `window-maximize` | `mouseDoubleClick` 两次（真实 dblclick） | `data-window-state="maximized"`，rect 与工作区 rect 误差 ≤2px；第二次双击回 `open` 且 rect 与开始前**逐字段相等**（最大化没发生时"还原"半段判为 note，不伪装成通过） |
-| A6 | 最小化/还原：最小化 → 从 DOM 消失且任务栏显示 `minimized`；点任务栏 → 回来且几何不变 | `window-minimize` | 真实点最小化按钮、点任务栏项 | 窗口 id 不在 `[data-window-id]` 列表；`[data-taskbar-window]` 的 `data-window-state="minimized"`；还原后 rect 与最小化前逐字段相等、且是活动窗口 |
-| A7 | 两个 files 窗口同时开在不同目录，各自列自己的路径，互不影响 | `files-two-dirs` | 点 Dock 开 files → 点目录行进入 `first` → 再开一个 files 窗口 → 进入 `first/appdata` | 两窗口的 `fileRows` 不同；各自等于 `GET /api/files/browse?path=` 的条目集合；第二个窗口导航后第一个窗口的行**逐项不变** |
-| A8 | files Modal：打开"新建文件夹"（或等价物），断言对话框，输入名称，确认，列表出现该项 | `files-modal` | 真实点 New Folder 控件，点输入框 + `Input.insertText` 输入 `atnas-r2-gate-<时间戳>`，点确认/回车 | 出现模态面（`[data-slot="dialog-content"]` / `[role="dialog"][aria-modal="true"]`）；输入框值 === 名字；`/api/files/browse` 与窗口列表都出现该目录；确认后对话框关闭 |
-| A9 | files Drawer：打开文件属性，断言抽屉面板且面板点名该条目 | `files-drawer` | 右键行 → 真实点 Properties/权限菜单项 | 出现面板；面板标题/文本含条目名；面板是**边缘抽屉**（`[data-slot="drawer-content"]`/`[data-drawer-side]` 或边缘锚定模态）；Esc 可关 |
-| A10 | apps 安装 Modal/Wizard：打开模板创建对话框，走一步，断言 review 摘要显示端口与数据位置 | `apps-wizard` | 在模板搜索框输入模板英文名、点该模板 Create、若有 Next 再点一步 | 出现对话框；摘要含 `→ <port>/<PROTO>` 行且含模板端口号；含 `→ /<path>` 行且含模板挂载路径；取消而不是安装（门禁不改器具） |
-| A11 | apps 详情 Drawer | `apps-drawer` | 真实点已安装应用的行 | 出现边缘抽屉，含应用名与数据位置（`/appdata` 等）；Esc 可关 |
-| A12 | Esc 优先级：窗口开着时打开 Modal，一次 Esc 只关 Modal（窗口保留） | `escape-ladder` | 窗口上方 Ctrl+K + Esc（R0 沿用）+ 打开窗口内 Modal + Esc + 再 Esc | 一次 Esc 只关面板/Modal；窗口仍在；再按一次 Esc 窗口仍不在（C7：Esc 永不关窗口）；全程只有一个面被关 |
-| A13 | 焦点归还：关掉 Modal 后 `document.activeElement` 是打开它的控件 | `focus-restore` | 点 New Folder 打开 Modal、Esc 关闭 | 打开时焦点在 Modal 内；关闭后 `activeElement === 打开它的元素`（保存的是 DOM 引用，不是"长得像"） |
-| A14 | 未保存确认：有编辑时按 Esc，出现确认而不是静默丢弃 | `unsaved-confirm` | 打开对话框、输入名字（未保存）、按 Esc | 未静默关闭（仍开或出现确认面）；要求出现 `[role="alertdialog"]`/含 discard 文案的确认面；随后可关掉且未创建目录 |
-| A15 | 最小化窗口停止轮询（前后统计轮询端点请求数） | `minimized-polling` | 打开轮询页（apps stats 每 2s），真实点最小化 | 先测"无窗口"的 shell 基线，再测开窗后的 `Network.webSocketFrameSent` RPC 方法；最小化后这些方法的增量（扣掉 shell 基线）= 0 |
-| A16 | 后台（可见但未聚焦）窗口轮询被减少或停止——按实现断言并点名 | `background-polling` | 先聚焦轮询窗口测 6s，再开一个窗口压在上面测 6s | 判定 `STOPPED` / `REDUCED` / `UNCHANGED`，在 note 里点名；`UNCHANGED` = 失败（C8 只允许 `active && !document.hidden` 跑高频轮询） |
-| A17 | 登出清窗：登出（或撤销会话）后无窗口残留且持久化键消失 | `logout-clears` | 真实点账户菜单 → Sign Out（找不到时按任务书允许改为撤销会话并注明） | 到登录页；无 `[data-window-id]`；`localStorage` 中 `nasty:desktop_windows*` 无有效值 |
-| A18 | ReadOnly 不能通过任何入口打开 admin 页（Dock/网格/启动器/面板/深链 `/desktop?app=logs`） | `readonly-denial` | 逐个真实点击 readonly Dock 项、启动器、Ctrl+K、`?app=logs`、直接访问 `/logs` | 四个入口都不列 admin-only 页；真实点击后无 admin 窗口；深链不开窗；`/logs` 渲染"拒绝访问"且无 admin 内容 |
-| A19 | 375px 手机视口：桌面可用、无横向溢出、Dock 可达 | `viewport-phone` | 375×812（`mobile:true`）+ 真实点 Dock | `innerWidth === 375`；无横向滚动；Dock 完全在视口内；点 Dock 仍开窗且窗口宽 ≤375 |
-| A20 | 平板 ~820px 与 PC 1440px 视口 | `viewport-tablet-pc` | 820×1180、1440×900 | 两个宽度都无横向滚动、Dock/任务栏可达；1440 下窗口仍在工作区内 |
-
-#### 5.3.2 门禁读取的 DOM 契约（从实现读出，不是假设）
-
-```
-桌面根/窗口层   [data-desktop-root] / [data-desktop-windows]（页面自己用它测量工作区）
-Dock/网格/启动器 [data-desktop-app="<pageId>"]，启动器面板 [data-desktop-launcher]
-窗口           [data-window-id="dw:<appId>:<seq>"] + data-window-app / data-window-page /
-               data-window-state="open|minimized|maximized" / data-window-active / data-window-z /
-               data-window-bounds="x,y,w,h"（工作区坐标）
-窗口 chrome    [data-window-titlebar] / [data-window-title] /
-               [data-window-action="maximize|restore|minimize|close"] / [data-window-resize="n|s|e|w|ne|nw|se|sw"]
-任务栏         [data-taskbar-window="<windowId>"] + data-window-state + aria-pressed
-面             [data-slot="dialog-content"]（Modal）、[data-slot="drawer-content"]/[data-drawer-side]（Drawer）
-files 行       [data-file-index]
-持久化         nasty:desktop_windows:v2[:<owner>]（v1 也接受：旧构建写的是 v1）
-```
-
-R1 门禁的选择器全部保留（`[data-desktop-dock] [data-desktop-app]`、`[data-window-id]`、`[data-window-titlebar]`、`[data-window-action="minimize|close"]`、`[data-taskbar-window]` 等），只**追加**属性，没有改名。窗口 id 由 `dw:<pageId>` 变成 C1 的 `dw:<appId>:<seq>`，所以断言按 `data-window-page`/`data-window-app` 匹配，不再按 id 字面量匹配。
-
-#### 5.3.3 缺失契约（本轮实跑点名，不是猜测）
-
-本轮跑的器具是 **R1 桌面壳**（`/desktop` 存在，Dock 只有 dashboard/filesystems/alerts/logs，窗口是最大化路由宿主）。门禁因此点名了下面这些契约缺口——这正是"早跑一轮"的价值：它就是实现方要补的清单。
-
-| 断言 | 缺失的契约 | 现象 |
+| 动作 | RPC | 做什么 |
 |---|---|---|
-| A2/A7/A8/A9/A12/A13/A14 | `[data-desktop-dock] [data-desktop-app="files"]` | Dock 没有 files 项 → 无窗口化 files 视图，后续 5 条流程无从驱动 |
-| A2/A10/A11/A15/A16 | `[data-desktop-dock] [data-desktop-app="apps"]` | Dock 没有 apps 项 → app centre 未窗口化（`appRegistry` 已注册 files，但 apps 未注册/未进 Dock） |
-| A3 | 标题栏拖动实现 + `data-window-bounds` | 真实拖 12 步后 rect 完全不动，`data-window-bounds` 为 `null` |
-| A4 | `[data-window-resize]` | 0 个缩放手柄 |
-| A5 | 双击标题栏 → `data-window-state="maximized"` | 真实 dblclick 到达后 state 仍是 `open`；R1 只有 `minimize|close` 两个 `[data-window-action]` |
-| A8/A12/A13/A14 | files 的"新建文件夹"必须是 Modal | 当前 `FilesView.svelte` 是**内联输入框**（`#files-new-folder-name-<instanceId>` + Create），A8 要求 `[data-slot="dialog-content"]`/`[role="dialog"]` |
-| A9 | files 的 properties **Drawer** | 当前只有居中的"权限"对话框（`role="dialog" aria-modal`），没有边缘抽屉、没有 properties 入口 |
-| A10/A11 | apps 视图窗口化 + detail drawer 接线 | `AppDetailDrawer.svelte` 组件已存在，但 `/apps` 不渲染它、apps 也还不能开窗 |
-| A14 | 未保存确认面 | 无 `[role="alertdialog"]`/discard 确认；Esc 直接关闭内联表单 |
-| A15/A16 | 轮询面窗口化（apps） | 轮询页（apps stats 2s）无法开窗，网络帧无法归属到窗口 |
+| 版本页的 **Switch** | `system.version.switch { inputs: [{name,url,update}] }` | 只更新勾选的 flake input；`flake.lock` 没变就**不重建** |
+| 旧 wrapper 的横幅 **Upgrade** | `system.version.upgrade_tagged_release` | 用最新 tag 的模板重新引导 wrapper，再走一次 switch |
+| （API 保留）按通道取最新 | `system.update.apply` | 按 release channel 取最新并应用；当前 Update 页不调它 |
 
-补充（**源码阅读，非门禁证据**）：`FilesView.svelte` 目前的"新建文件夹"是内联行、属性是居中权限对话框；`AppDetailDrawer.svelte` 存在但未被 `/apps` 引用；`appRegistry.ts` 已加 `files`（multi）但还没有 `apps`。这些是 A2/A8/A9/A10/A11 在实现侧要落的点。
+按钮不是裸 `nixos-rebuild`，而是 `nasty-update` 单元里的一个事务：
 
-#### 5.3.4 清理设计（可重复跑，器具回到基线）
+1. 取 `nasty-update.lock`（`/run/lock/nasty-update.lock`）—— 与 `nasty-cleanup` 互斥；
+2. 检查 `/nix/store` 余量：**低于 4 GiB 直接拒绝**（build-dir 只搬临时工作区，不搬 store）；
+3. 把 `/etc/nixos` 复制到 `stage/`，在 stage 里跑更新步骤（`nix flake update nasty` 或按通道
+   `--override-input nasty`）、重渲染 wrapper、`nix build` 出 `result`；
+4. 校验 stage 的 flake 与 result 里 `/etc/nasty-system-flake/` 的副本逐字节一致；
+5. 检查 ESP 余量（新内核 + initrd 不够就拒绝，提示先 `nasty-cleanup all`）；
+6. 落 `/run/nasty-wrapper-update-in-progress` 标记 → 覆盖 `/etc/nixos` 的 flake 对 →
+   `nix-env --set <result>` 产生新 generation → `switch-to-configuration switch`；
+7. 轮询引擎 `/health` 与 Caddy `/health`（最多 120 s），要求报告出预期 commit；
+8. 失败则**事务回滚**：恢复 `/etc/nixos` 的 flake 对、`nix-env --switch-generation <旧代>`、
+   删掉刚建的 generation、`switch-to-configuration switch` 回旧闭包，然后清标记。
 
-模式与 5.2 的交互门禁一致，因为那里已经踩过"测试留下脏状态"的坑：
+升级会重启引擎，而会话 token 不落盘（R3），所以**升级后必须重新登录**；API token 不受影响。
+进度与日志用 `system.update.status` 读（Update 页就是在轮询它）。
 
-1. **先记基线**：用户列表、会话列表、`/fs` 根与目标文件系统列表、该文件系统的回收站 id 集合、浏览器 locale/theme/`html lang`。
-2. **保留前缀先清残留**：本门禁创建的一切都叫 `atnas-r2-gate-*`。开跑前先按这个前缀清理上一次崩溃留下的目录、回收站条目和探针账号，然后才记基线——所以"列表回到 N 条"是可信的。
-3. **改动即登记逆操作**：探针目录（A8 真实输入的产物）、readonly 探针账号、本次铸造的每条登录会话，在创建的那一刻就登记 inverse，流程失败也照样执行。
-4. **`cleanliness` 倒序执行逆操作，再断言回到基线**：目录列表、回收站、用户列表与基线一致；没有多余会话；没有残留窗口；持久化窗口键为空；视口 override 已清除；locale/theme/`html lang` 未变；最后注销自己的 admin 会话。
-5. 窗口清理做了两处针对真实实现的加固：R2 在 `onMount` 里 hydrate 持久化窗口，**Dock 先出现、窗口后到**，所以"没窗口就返回"会漏；改成"连续两次读到空才算空"。R1 的窗口是最大化宿主，被压住的窗口关闭按钮点不到，所以优先用 `data-desktop-close-all`，否则关**DOM 里最后一个**（栈顶）窗口。
-
-本轮实跑 `cleanliness` **18 条全过**：列表回到 3 条、回收站 0、用户列表回到基线、探针账号删除、两条本次会话撤销、窗口与持久化键清零。
-
-#### 5.3.5 本轮实跑结果（2026-12-11，器具 = R1 构建）
-
-三道门禁串行跑同一台机器（`https://192.168.118.128`），互不干扰（不同 CDP 端口、不同浏览器 profile）：
-
-| 门禁 | 结果 |
-|---|---|
-| `smoke-e2e.mjs` | **86 条断言，0 失败**（与 R1 门禁基线一致，未回退） |
-| `smoke-interactions.mjs` | **75 条断言，0 失败，0 SKIP**（与 R1 门禁基线一致，未回退） |
-| `smoke-desktop.mjs`（本门禁） | **154 条断言 / 25 个流程，15 条失败，0 SKIP，0 条 out-of-scope**，退出码 1 |
-
-桌面门禁逐流程输出（原文）：
-
-```
-=== flow results ===
-  PASS  shell                10 assertions
-  FAIL  dock                 10/13 assertions
-          - the admin dock lists exactly the navigation pages the registry can window -> dock [dashboard,filesystems,alerts,logs] vs navigation ∩ windowable [dashboard,filesystems,files,alerts,logs,apps]
-          - the dock has one item per windowable app, no duplicates -> 4 items
-          - the readonly dock lists exactly the readonly navigation pages the registry can window -> dock [dashboard,filesystems,alerts] vs navigation ∩ windowable [dashboard,filesystems,files,alerts,apps]
-  FAIL  window-open          11/15 assertions
-          - the dock offers the R2 app "files" (A2/A7/A10/A11 need it) -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — the app is not windowable on this build
-          - the dock offers the R2 app "apps" (A2/A7/A10/A11 need it) -> missing contract: [data-desktop-dock] [data-desktop-app="apps"] — the app is not windowable on this build
-          - a files window exists and renders a listing -> missing contract: a windowed files view ([data-window-page="files"] with [data-file-index] rows)
-          - an apps window exists and renders the app centre -> missing contract: a windowed apps view ([data-window-page="apps"])
-  PASS  window-focus         8 assertions
-  PASS  window-close         8 assertions
-  FAIL  window-move          5/7 assertions
-          - the window moved by the drag delta (within a few px) -> before {"x":229,"y":209,"w":1182,"h":424} after {"x":229,"y":209,"w":1182,"h":424} delta wanted {"x":140,"y":60}
-          - the published bounds attribute agrees with the measured rect -> bounds null vs rect {"x":229,"y":209,"w":1182,"h":424}
-  FAIL  window-resize        0/2 assertions
-          - the window publishes at least one resize handle -> missing contract: [data-window-resize] (0 handles)
-          - a resize handle is reachable by pointer -> no [data-window-resize] point found
-  FAIL  window-maximize      2/4 assertions
-          - a double click on the title bar maximizes the window -> state=open (a real dblclick was delivered; missing contract: state=maximized)
-          - a maximized window fills the workspace exactly -> window {"x":229,"y":209,"w":1182,"h":424} vs workspace {"x":225,"y":205,"w":1190,"h":432}
-  PASS  window-minimize      7 assertions
-  PASS  no-poll-multiplication 8 assertions
-  FAIL  files-two-dirs       0/1 assertions
-          - a files window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — no windowed files view on this build
-  FAIL  files-modal          0/1 assertions
-          - a files window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — no windowed files view on this build
-  FAIL  files-drawer         0/1 assertions
-          - a files window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — no windowed files view on this build
-  FAIL  apps-wizard          0/1 assertions
-          - an apps window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="apps"] — the app centre is not windowable on this build
-  FAIL  apps-drawer          1/2 assertions
-          - an apps window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="apps"] — the app centre is not windowable on this build
-  FAIL  escape-ladder        4/5 assertions
-          - a window-owned modal can be opened (A12 needs one) -> missing contract: [data-desktop-app="files"] — no windowed view to open a modal from
-  FAIL  focus-restore        0/1 assertions
-          - a files window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — no windowed view to open a modal from
-  FAIL  unsaved-confirm      0/1 assertions
-          - a files window can be opened -> missing contract: [data-desktop-dock] [data-desktop-app="files"] — no windowed files view
-  FAIL  minimized-polling    0/1 assertions
-          - a hosted polling page can be windowed -> missing contract: [data-desktop-dock] [data-desktop-app="apps"] — the R2 polling page (apps stats, 2 s) is not windowable
-  FAIL  background-polling   0/1 assertions
-          - a hosted polling page can be windowed -> missing contract: [data-desktop-dock] [data-desktop-app="apps"] — the R2 polling page is not windowable
-  PASS  logout-clears        7 assertions
-  PASS  readonly-denial      18 assertions
-  PASS  viewport-phone       6 assertions
-  PASS  viewport-tablet-pc   8 assertions
-  PASS  cleanliness          18 assertions
-
-=== R2 task-book assertion coverage ===
-  A1   PASS                                   shell                PC desktop layout: shell + icon grid + dock + taskbar, no page-level horizontal scroll @1440
-  A2   FAIL (4 failed assertion(s))           window-open          files + apps + a third app open together; each window renders its own content
-  A3   FAIL (2 failed assertion(s))           window-move          a real title-bar drag moves the window by the drag delta
-  A4   FAIL (2 failed assertion(s))           window-resize        a real corner-handle drag changes both dimensions
-  A5   FAIL (2 failed assertion(s))           window-maximize      double-click maximizes to the workspace; double-click restores the previous rect
-  A6   PASS                                   window-minimize      minimize unmounts + taskbar says minimized; taskbar restores the geometry
-  A7   FAIL (1 failed assertion(s))           files-two-dirs       two files windows, different directories, each listing its own path
-  A8   FAIL (1 failed assertion(s))           files-modal          New Folder is a modal; typing + confirming adds the entry
-  A9   FAIL (1 failed assertion(s))           files-drawer         file properties open a drawer panel naming the entry
-  A10  FAIL (1 failed assertion(s))           apps-wizard          template create dialog: one step, review shows ports + data location
-  A11  FAIL (1 failed assertion(s))           apps-drawer          an app detail drawer opens and names the app
-  A12  FAIL (1 failed assertion(s))           escape-ladder        one Escape closes only the modal, never the window
-  A13  FAIL (1 failed assertion(s))           focus-restore        closing the modal returns focus to the control that opened it
-  A14  FAIL (1 failed assertion(s))           unsaved-confirm      Escape over an edited dialog asks before discarding
-  A15  FAIL (1 failed assertion(s))           minimized-polling    a minimized window stops polling (network-observed)
-  A16  FAIL (1 failed assertion(s))           background-polling   an unfocused visible window polls less or not at all (named)
-  A17  PASS                                   logout-clears        sign out leaves no window and no persisted key
-  A18  PASS                                   readonly-denial      readonly cannot open an admin page through any entry point
-  A19  PASS                                   viewport-phone       375px: usable desktop, no horizontal overflow, dock reachable
-  A20  PASS                                   viewport-tablet-pc   820px + 1440px desktop layouts
-
-=== NOT IMPLEMENTED (out of scope) ===
-  (none)
-  physical hardware: none of the 20 assertions requires physical hardware.
-
-FAIL —154 assertions in 25 flows, 15 failed, 0 skipped, 0 not implemented (out of scope)
-```
-
-已通过的部分值得单独记一笔，因为它们证明"通过"不是因为断言弱：
-
-- `A1`：1440 精确视口；`main` 无横向滚动；Dock 在桌面下半部；桌面确实嵌在 `<main>` 里（R1 §4.5 的约束没被破坏）。
-- `A6`：最小化确实**卸载**（窗口不在 DOM 里，不是 CSS 隐藏），任务栏保留 `minimized`，恢复后 rect 逐字段相等。
-- `A17`：真实点账户菜单 → Sign Out；到登录页后无窗口、持久化键被清空（`registerSessionReset` 生效）。
-- `A18`：readonly 对 Dock 四个项逐个真实点击、启动器、Ctrl+K、`?app=logs`、直接 `/logs` 六条路都拿不到 admin 页。
-- `A19/A20`：375 / 820 / 1440 三个视口都能开窗、无横向溢出、Dock 可达——所以本轮 `NOT IMPLEMENTED (out of scope)` **为空**，没有拿"设备适配"当借口。
-
-R1 的四条既有流程**一条没删，全部保留并仍然通过**：`dock`（Dock === 导航 ∩ 可窗口化，标签只有一个来源；readonly 无 admin 页）、`window-focus`（抬高被遮住的窗口，活动标记跟着移动）、`window-close`（关一个，其余照常工作）、`no-poll-multiplication`（最小化是卸载而不是 CSS 隐藏）。其中 `dock` 现在只差 R2 的两项（files/apps 不在 Dock），与 A2 是同一个根因；其余三条绿。
-
-`NOT IMPLEMENTED (out of scope)` 段本轮输出：
-
-```
-=== NOT IMPLEMENTED (out of scope) ===
-  (none)
-  physical hardware: none of the 20 assertions requires physical hardware.
-```
-
-#### 5.3.6 不覆盖
-
-像素级视觉；屏幕阅读器（只断言 ARIA 契约本身）；非 Chromium 内核；真实触摸手势（用 `dispatchMouseEvent` 模拟指针）；物理硬件（本轮 20 条都不涉及）。
-
-### 5.4 功能性验收（会改动数据，务必会自清理）
-
-E2E 门禁只证明"界面渲染正确、没有异常"。它**不证明功能真的работает**。这个脚本补上那一步：
+### 4.2 命令行路径
 
 ```bash
-node atnas/scripts/acceptance-smoke.mjs --base https://<host> --password <pw> --path /fs/first
+cd /etc/nixos && nixos-rebuild switch --flake /etc/nixos#atnas
 ```
 
-它会：登录 → 读引擎的 OpenAPI 文档（据此决定每个方法该用 GET/POST/PUT/DELETE，而不是靠猜）→ 确认目标文件系统存在 → **按需启用协议** → 建一个真实共享 → 校验字段确实保存 → 验证"同名重复创建是 upsert 而非重复" → 删除 → 确认列表干净 → **把协议恢复成原来的状态**。
+这条路没有事务、没有健康检查、没有 ESP 预检。它只适合"我已经在控制台前、并且知道自己在
+改什么"的场合；远端操作请用 4.1。
 
-两个安全设计：
+### 4.3 升级后逐项验证
 
-1. **清理放在 `finally` 里，协议恢复再套一层 `finally`**。早期版本把恢复写在清理里，一条断言失败就足以让 SMB 停留在启用状态（这是我实际踩到的）。
-2. **只操作带唯一前缀（`atnas-acceptance-<时间戳>`）的对象**，所以一次失败不会留下模糊的残留。
+```bash
+sudo bash atnas/scripts/upgrade-drill-verify.sh 2>&1 | tee /root/drill-$(date +%F-%H%M).log
+```
 
-它已经抓到一个真 bug（issue **#19**：协议停用后无法删除该协议的共享），以及两个"看着像服务端错误、其实是调用方写错"的坑：
+只读脚本，打印 OK/FAIL，有 FAIL 则非零退出。**它的状态目录小节与防火墙小节仍按"改名 + 软链"
+写，与现行布局相反，会在正确布局上报假失败**；看到那两节的 FAIL 先读 §8.3，不要照它的
+建议执行（它甚至建议手工 `nft delete`）。判据以本文与 `nixos/scripts/atnas-migrate-state.sh` 为准。
 
-- REST 网关按方法种类选 HTTP 动词（`list` → GET、`create` → POST、`update` → PUT、`delete` → DELETE）。硬编码猜会漂移，所以脚本从 `/api/openapi.json` 读。
-- **DELETE 带 JSON body 时必须发 `Content-Type: application/json`**。不发的话 axum 的 `Json` 提取器看不到 body，arm 返回 "Invalid params: missing params" —— 读起来像服务端 bug，实际是调用方的错。
+再手工确认三条最容易误判的：
 
-### 5.5 人工核对（实测记录）
+```bash
+journalctl -u atnas-engine -n 50          # 用新名；nasty-engine 返回 "No entries" 是正常的
+ls -ld /var/lib/nasty /var/lib/atnas      # nasty 是目录；atnas 不存在
+cat /var/lib/nasty/.migrated-from-nasty 2>/dev/null   # 迁移标记（可选）
+```
 
-| 项 | 结果 |
-|---|---|
-| `x-nasty-role` | **353/353**（部署前 349） |
-| `x-nasty-access` | **353/353**（部署前 **0/349**） |
-| `root_equivalent` 标记 | **40** |
-| 登录页品牌 | **ATNAS**（见 `images/atnas-login.png`） |
-| 管理员登录 | 成功，原密码不变 |
-| generation | 新增，旧 generation 保留可回滚 |
+### 4.4 幂等性
+
+再升级一次。期望：`atnas-migrate-state` 日志 `already migrated; nothing to do`，引擎正常启动，
+状态不重复。
+
+### 4.5 generation 的保留
+
+- `nasty-cleanup`（WebUI 终端里可用）删除旧代：`nix-env --delete-generations +3 -p /nix/var/nix/profiles/system`
+  —— **保留最近 3 个**，随后 `nix-collect-garbage` 并重装引导项；
+- `nasty-cleanup all` 删除除当前代以外的全部（含被失败更新留下的"比当前新"的代）；
+- 自动 GC：`nix.gc` 每周执行 `--delete-older-than 30d`；
+- 引导菜单上限 20 条（`boot.loader.systemd-boot.configurationLimit`），由上面两者决定实际条数。
+
+列出/切换/打标签/删除也都有 RPC：`system.generations.{list,switch,label,delete}`，
+WebUI 的 Update 页就是它的前端。
 
 ---
 
-## 6. 踩到的坑与遗留问题
+## 5. 回滚：**回滚不是热切换，是重启**
 
-1. **`telemetry_enabled` 仍是 `true`**。我们的 A2 改的是**默认值**，而这台机器 `/var/lib/nasty` 里存着旧值 `true`，持久化值优先。好消息：端点为空（未编入 `ATNAS_TELEMETRY_URL`），`send_report()` 直接返回，**实际不会发送任何数据**。但这印证了 REBRAND A2 记的"无效开关"遗留项——UI 显示"已启用"却什么也不做。
-2. **`engine_commit` 为 `null`**：`NASTY_GIT_SHA` 未注入。`nasty-version` 走的是 `Cargo.toml`，所以版本显示正常（0.1.2）。
-3. **Caddy 插件 hash 与 nixpkgs pin 绑定**，见 §3 与 issue #14。
-4. **Server Deck 插件在本会话不可用**（`invalid output: value is not lossless JSON`），全程用 `ssh` + `curl` 直连。
-5. 目标机 `kvm_available: false`（VM 内无嵌套 KVM），所以 `/vms` 页会被隐藏——这是正确行为。
+回滚的含义是"让旧 generation 自己的引导基线完整生效一次"。nftables 表活在内存里，
+`systemctl restart nftables` 不会清掉另一张表，只有重启会丢弃全部 nft 状态。
+
+### 5.1 WebUI 路径
+
+Update 页 → 在 generation 列表里选中目标代 → **Switch**（`system.generations.switch`，
+内部是 `nix-env --switch-generation N` + `switch-to-configuration switch`）→ **重启**
+（`system.reboot`）。页面上的红框写的就是这条规则：先切代，再重启，不要手工删表。
+
+### 5.2 命令行路径
+
+```bash
+# 1) 选代
+nixos-rebuild list-generations                    # 或 nix-env -p /nix/var/nix/profiles/system --list-generations
+# 2) 切到目标代并激活（不需要编译）
+nix-env -p /nix/var/nix/profiles/system --switch-generation <N>
+/nix/var/nix/profiles/system/bin/switch-to-configuration switch
+# 3) 重启，让该代自己的 nftables 基线整体替换内存里的表
+systemctl reboot
+#    或 hypervisor 层：vmrun stop <vmx> soft && vmrun start <vmx>
+#    或引导菜单里选上一个 generation
+```
+
+回滚后验证：
+
+```bash
+sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
+# 该脚本的状态目录小节会假失败（见 §8.3）；它期望的表名/unit 名在 rolled-back 模式下是对的。
+```
+
+### 5.3 绝对不要做的事
+
+- ❌ 在远端会话里 `nft delete table inet atnas` / `nft delete table inet nasty`；
+- ❌ 把 `nixos-rebuild switch --rollback` 当成"回滚完成"——
+  `system.update.rollback` 这个 RPC 做的事**正是它**（`update.rs` 里以
+  `systemd-run … nixos-rebuild switch --rollback` 启动），所以它同样不是"安全的回滚"；
+  现行前端已经不用它，改用 `system.generations.switch` + 重启；
+- ❌ 把状态目录做成软链，或 `mv /var/lib/atnas /var/lib/nasty` 之类"状态回滚"——
+  数据从未移动过，搬动只会让引擎读到空目录。
+
+---
+
+## 6. 负向演练（失败路径必须 fail closed）
+
+### 6.1 两个状态目录同时有内容 → 必须拒绝，不得猜
+
+```bash
+sudo systemctl stop atnas-engine atnas-metrics caddy
+sudo mkdir -p /var/lib/atnas && echo conflict > /var/lib/atnas/fixture   # 造出"两边都有"
+# 该 unit 是 RemainAfterExit 的 oneshot，boot 时已跑过；用 restart 才会重新执行
+sudo systemctl restart atnas-migrate-state      # 期望：失败
+sudo journalctl -u atnas-migrate-state -n 30    # 期望：CONFLICT … refusing，不写迁移标记
+sudo systemctl start atnas-engine               # 期望：起不来（Requires= 失败单元）
+systemctl is-active atnas-engine                # 期望：inactive/failed
+nft list table inet atnas >/dev/null && echo "firewall still up"   # 期望：防火墙仍在
+# 收尾：只删你刚造出来的那个目录，绝不碰 /var/lib/nasty
+sudo rm -rf /var/lib/atnas
+sudo systemctl reset-failed atnas-migrate-state
+sudo systemctl restart atnas-migrate-state && sudo systemctl start atnas-engine
+ls -ld /var/lib/nasty /var/lib/atnas            # 期望：nasty 是目录；atnas 不存在
+```
+
+注意：不要用 `ln -s /var/lib/atnas /var/lib/nasty` 收尾 —— 那会把设备放回事故 1 的布局。
+
+### 6.2 旧防火墙表残留 → 由新基线在一次事务里清掉
+
+```bash
+sudo nft add table inet nasty
+sudo nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'
+sudo nft add rule inet nasty input tcp dport 9999 accept
+sudo systemctl restart nftables              # 同一条 nft -f 事务里 destroy inet nasty
+nft list tables | grep -c 'inet nasty'       # 期望：0
+sudo nft list ruleset | grep -c 'dport 9999' # 期望：0
+systemctl is-active atnas-engine             # 期望：active；SSH 仍通
+```
+
+这条证明的是"让新基线清表"是对的、"手工删表"是错的 —— 两者的差别就是事故 2。
+
+---
+
+## 7. 恢复（不可达 / 半边状态）
+
+### 7.1 症状 → 先判断是哪一类
+
+| 症状 | 判断 | 处置 |
+|---|---|---|
+| ping 通，**所有 TCP 端口**连不上（含 22/443） | 引擎没起来。引导基线 `policy drop` 只放行 ICMP/DHCP，SSH 那条 accept 是**引擎运行时**加的 | 控制台/IPMI 上去看 `systemctl status atnas-engine atnas-migrate-state`，按 7.2 处理 |
+| 443 通、页面停在维护页 | 设备处于 storage maintenance | 按 7.3 退出维护 |
+| 页面能开但更新卡在 running/failed | 更新事务失败并已回滚，或回滚也没成 | `journalctl -u nasty-update -n 100`，按 7.4 处理 |
+| 只能控制台，SSH 不通 | 防火墙表不对/别名坏 | §8 的四条硬规则，别删表 |
+
+### 7.2 引擎起不来
+
+先确认状态目录（这是事故 1 的现场特征）：
+
+```bash
+ls -ld /var/lib/nasty /var/lib/atnas        # 软链 = 事故 1 布局；atnas 存在 = 半边迁移
+systemctl status atnas-migrate-state        # 冲突会 exit 1 并打印 CONFLICT
+journalctl -u atnas-migrate-state -n 40
+```
+
+- `/var/lib/nasty` 是**软链**指向 `/var/lib/atnas`：现行 `atnas-migrate-state` 会自愈
+  （`rm` 掉链接，把真实目录搬回 `/var/lib/nasty`）——它每次启动都跑这一条，重启一次即可；
+- **两个目录都有内容**：迁移拒绝启动，按 §6.1 收尾后重跑；
+- `StateDirectory=` 不接受软链（systemd 以 `238/STATE_DIRECTORY` 拒绝），所以任何"把旧路径
+  做成软链"的修法都会让症状从"引擎读不到数据"变成"引擎根本起不来"。
+
+无法通过 SSH 时用控制台执行；`nasty-maintenance` 也只能 root 执行。
+
+### 7.3 维护模式（数据池离线）
+
+进入：WebUI 顶栏电源菜单里的 **Storage maintenance**（仅 admin 可见；`system.maintenance.enter`
+→ `nasty-maintenance enter` → 写 `/var/lib/nasty/maintenance` 并 3 s 后重启）。守卫把这些单元
+全部挡住：engine、metrics、caddy、nfs/samba/dc、docker、target/nvmet、rest-server、libvirtd、
+smartd、watchdog，以及 `/fs*` 的 mount/automount。
+
+维护模式下：
+
+- SSH 由 `nasty-maintenance-access.service` 独立打开（不依赖引擎），Tailscale 开启时也一并恢复；
+- 另有一个只读维护页（`nasty-maintenance-{web,http,caddy}`），只报就绪状态，不代理任何应用；
+- 退出：
+
+```bash
+sudo nasty-maintenance status     # 看当前状态
+sudo nasty-maintenance exit       # 清标记，仍需重启才回到正常启动
+sudo nasty-maintenance exit --no-reboot   # 只清标记，不自动重启
+```
+
+维护状态必须落在 OS 文件系统上：脚本会拒绝 `/fs*` 或数据池上的状态路径
+（"Maintenance state must be on the OS filesystem, not a data pool"）。
+
+### 7.4 更新失败后
+
+失败时事务已尝试自动回滚（见 §4.1 第 8 步）。若回滚也失败：
+
+```bash
+journalctl -u nasty-update -n 200
+systemctl status nasty-update
+ls -d /var/lib/nasty/update.* 2>/dev/null       # 事务残留目录（含 backup/）
+```
+
+`nasty-cleanup` 只清理"没有被保护的 update result 链接"，不会动备份与事务目录；
+不要手工删这些目录，除非你已经确认没有更新或回滚在跑。
+
+---
+
+## 8. 两次事故与更正后的规程
+
+两次都发生在真机上（`dde5e9a`，"记录两次演练事故与更正后的回滚规程"）。原文与完整日志在
+[`HISTORY.md`](HISTORY.md) 附录 B；这里是规程需要的那部分。
+
+### 8.1 事故 1：回滚后引擎起不来，22/443 全部 timeout
+
+迁移脚本一度把 `/var/lib/nasty` 换成指向 `/var/lib/atnas` 的软链。旧 generation 的
+`StateDirectory = "nasty"` 指向软链，systemd 以 **238/STATE_DIRECTORY** 拒绝启动；而 SSH 的
+accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全部 TCP 挡掉，**只有 ping 通**。
+
+更正后：状态路径**不改名**。`/var/lib/nasty` 永远是真实目录，`/var/lib/atnas` 不存在；
+迁移脚本就地重建布局，并在每次启动时**自愈**软链布局（`rm` 链接 + `mv` 数据回真实目录）。
+决策表：`noop / adopt / already / migrate / conflict`，`conflict` 时拒绝并 exit 1。
+
+### 8.2 事故 2：在 SSH 里删"孤儿" nft 表，连接立刻断
+
+跨世代时两张表可以同时存在（旧代建 `inet nasty`，新一代建 `inet atnas`）。删掉的那张正是
+当时生效的那张，于是连接立刻断。手工删表永远没有"我现在删的是废表"的保证。
+
+更正后：**跨防火墙表改名只走某一代自己的基线事务**。基线与引擎用的是同一条
+`destroy … ; table …` 事务文本：全新一代在 `nft -f` 里 `destroy inet atnas` → 建
+`inet atnas` → `destroy inet nasty`；引擎 `firewall.init` 用
+`destroy table inet atnas` + `destroy table inet nasty` + 完整规则集，一次 `nft -f` 提交。
+所以升级/回滚之后**重启**，由当期基线把表整体替换；任何远端手工 `nft delete` 都不属于规程。
+
+### 8.3 四条硬规则
+
+1. **回滚 = 重启**（或 `nix-env --switch-generation N` + `switch-to-configuration`，然后重启）；
+   不是 `nixos-rebuild --rollback`。
+2. **永不在远端会话里删 `inet atnas` / `inet nasty`**。要清表就让基线事务清。
+3. **状态目录不加别名**：`/var/lib/nasty` 是真实目录，`StateDirectory=` 不接受软链。
+4. **判据以本文为准**。`atnas/scripts/upgrade-drill-verify.sh` 有两处仍在教旧路：
+   状态目录小节断言"`/var/lib/nasty` 是软链、`/var/lib/atnas` 存在"（正是事故 1 的布局），
+   防火墙小节建议"从控制台 `nft delete table inet <另一张>`"（正是事故 2）。
+   `scripts/upgrade-drill.md` 与 `README.md`/`PROJECT.md` 的表格里也仍把该脚本当判据。
+   **在这些小节上它会假失败甚至给出危险建议；不要照着执行。**
+
+### 8.4 已废弃步骤（不可执行）
+
+| 编号 | 废弃步骤 | 为什么危险 | 现行替代 |
+|---|---|---|---|
+| **DEP-1** | 把 `/var/lib/nasty` 做成指向 `/var/lib/atnas` 的软链，并把 `StateDirectory` 改成 `atnas` | systemd 对软链返回 238 → 引擎起不来 → 全端口 drop（事故 1） | 状态路径不改名；迁移就地重建 + 自愈 |
+| **DEP-2** | 回滚时 `nft delete table inet atnas`（旧文档标为"必须手工执行"） | 跨世代两表并存，删的那张可能正是生效中的那张（事故 2） | 重启进旧世代，由该代基线建表 |
+| **DEP-3** | 用 `nixos-rebuild switch --rollback` 热切完成回滚 | 热切不清 nft 状态，两代 `policy drop` 链并存且顺序未定义 | §5：切代 + **重启** |
+| **DEP-4** | 演练收尾用 `ln -s /var/lib/atnas /var/lib/nasty` 恢复软链 | 演练结束即把设备放回 DEP-1 的故障布局 | §6.1：只删演练自己造出的目录 |
+| **DEP-5** | "回滚后状态目录仍需回滚 / `mv /var/lib/atnas /var/lib/nasty`" | 数据从未移动，执行会把唯一真实目录搬走，看起来像数据丢了 | 不需要任何状态回滚 |
+
+---
+
+## 9. 部署后验证（三道浏览器门禁 + 功能验收）
+
+三道门禁串行跑同一台设备，互不干扰（不同 CDP 端口、不同浏览器 profile）。它们都需
+`--base https://<host> --password <pw>`，**不在 CI 里**（见 [RISK-REGISTER.md](RISK-REGISTER.md) R8），
+所以"通过了"只能由运行记录证明：**退出码 0 = 全通过**。
+
+| 门禁 | 命令 | 证明什么 | 证明不了什么 |
+|---|---|---|---|
+| 渲染 | `node atnas/scripts/smoke-e2e.mjs` | 29 条路由渲染无异常、登录可用、语言真正到达 `document`、375px 无横向溢出、移动抽屉可开合（86 断言） | 控件按下去会发生什么 |
+| 交互 | `node atnas/scripts/smoke-interactions.mjs` | 8 个流程走 CDP 真实输入：命令面板、右键菜单、删除+撤销、语言/主题、首跑引导、404、清理（75 断言） | 引擎侧权限结论 |
+| 桌面 | `node atnas/scripts/smoke-desktop.mjs` | `/desktop` 壳与窗口管理：拖拽/缩放/最大化/最小化、Esc 阶梯、焦点归还、轮询随状态停、readonly 拒绝、手机/平板视口（27 流程） | 视觉质量、屏幕阅读器 |
+
+最近一次记录（2026-12-12，R2.1 完成）：`86` / `75 断言 · 8 流程` / `255 断言 · 27 流程，0 失败 0 跳过`。
+逐条断言与诊断在 [DESKTOP.md](DESKTOP.md) 的验收记录里，本文不复制。
+
+功能验收（会改数据但保证复原）：
+
+```bash
+node atnas/scripts/acceptance-smoke.mjs --base https://<host> --password <pw> --path /fs/<pool>
+```
+
+它从 `/api/openapi.json` 读动词、按唯一前缀（`atnas-acceptance-<时间戳>`）建对象、
+在 `finally` 里清理、把协议状态恢复成原样。它抓到过 issue **#19**（协议停用后无法删除该协议的共享）。
+两个调用方坑：REST 动词按方法种类推断（`list`→GET、`create`→POST…），所以**从 openapi 读**而不是猜；
+**DELETE 带 JSON body 时必须发 `Content-Type: application/json`**，否则 axum 的 `Json` 提取器看不到 body，
+报 "Invalid params: missing params"，看起来像服务端错误。
+
+---
+
+## 10. 速查
+
+```bash
+# 版本与代次
+nixos-version; readlink -f /run/current-system
+nixos-rebuild list-generations
+nix-env -p /nix/var/nix/profiles/system --list-generations
+
+# 防火墙（只看，不改）
+nft list tables
+nft list chain inet atnas dhcp_relay
+nft list ruleset | head -40
+
+# 状态目录
+ls -ld /var/lib/nasty /var/lib/atnas
+systemctl status atnas-migrate-state
+
+# 服务
+systemctl status atnas-engine atnas-metrics
+journalctl -u atnas-engine -n 100
+systemctl status nasty-engine          # 别名符号链接仍然有效
+
+# 维护模式
+sudo nasty-maintenance status
+sudo nasty-maintenance enter           # 写标记 + 3 s 后重启
+sudo nasty-maintenance exit            # 清标记（仍需重启回到正常启动）
+
+# 清理旧代（保留最近 3 个）
+nasty-cleanup
+nasty-cleanup all
+```

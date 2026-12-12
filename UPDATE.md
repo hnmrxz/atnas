@@ -1,96 +1,120 @@
-# ATNAS 更新
+# ATNAS 升级与回滚
 
-> ## ⚠️ 更新源尚未从上游切换
+正常升级在 WebUI 的 **Update**（`/update`）页完成：检查更新 → 安装 →
+`nixos-rebuild switch` 在一个新 generation 上完成。升级失败时上一代仍在跑，什么都没改。
+
+> ## 两件事必须先记住
 >
-> `engine/nasty-system/src/update.rs:37-39` 中 `DEFAULT_NASTY_OWNER = "nasty-project"`、`DEFAULT_NASTY_REPO = "nasty"`、`DEFAULT_NASTY_REF = "main"`。
-> **这意味着当前构建的自动更新会拉取上游 NASty 并覆盖 ATNAS 的改动。**
+> **1. 回滚是重启，不是热切。**
+> `nixos-rebuild switch --rollback` **不是**回滚完成——它只换 unit 与配置，不会清掉内存里
+> 正在生效的 nftables 表。新旧两个 generation 的 `policy drop` 输入链会同时存在，
+> 谁生效没有定义。回滚 = **重启并选上一个 generation**。
 >
-> 这是发布阻断项，跟踪于 [atnas/REBRAND.md](atnas/REBRAND.md)。在 A0.6 完成前：
-> - 不要在 ATNAS 设备上点击「更新」
-> - 若已更新，按本文的手工恢复步骤回到 ATNAS 的 commit
+> **2. 永远不要在 SSH 会话里 `nft delete table`。**
+> 跨世代时两张防火墙表同时存在，你删掉的那张很可能正是当时生效的那张——
+> 连接会立刻断，而且引擎是唯一会重新开放 SSH 端口的东西。
+>
+> 这两类动作各造成过一次真机事故：一次是回滚后引擎起不来、22/443 全部超时
+> （状态目录被换成软链，systemd 以 238 拒绝启动），一次是在 SSH 里删"孤儿"表、连接当场断掉。
+
+完整规程（前置检查、负向演练、两次事故的记录、以及被否定的废弃步骤隔离区）在
+[atnas/UPGRADE-ROLLBACK.md](atnas/UPGRADE-ROLLBACK.md)；部署侧的机制与坑在
+[atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md)。**那两份与本页冲突时以本页的两条铁律为准。**
 
 ---
 
-正常更新在 WebUI 的 **Settings → Update** 完成。本文覆盖自动更新失败时的手工恢复。
+## 升级
+
+1. 打开 WebUI 的 **Update** → 检查更新 → 安装
+2. 引擎会重启，浏览器因此要求重新登录一次（见下节）
+3. 升级后用只读检查器逐项确认：
+
+```sh
+sudo ATNAS_SESSION_TOKEN=<token> bash atnas/scripts/upgrade-drill-verify.sh 2>&1 \
+  | tee /root/drill-after-upgrade.log
+```
+
+升级前建议留一份基线，出问题时方便对账：
+
+```sh
+cp -a /etc/nixos /root/etc-nixos-pre-upgrade
+nixos-version; readlink -f /run/current-system
+sha256sum /var/lib/nasty/{auth.json,settings.json} 2>/dev/null
+nft list ruleset > /root/drill-ruleset-before.nft
+```
+
+### 更新通道
+
+代码里实现三个通道（名称沿用上游，**以代码为准**）：
+
+| 通道 | 拿到什么 | 稳定性 |
+|---|---|---|
+| **Mild** | `releases/latest` 里打标签的发布 | 稳定，推荐 |
+| **Spicy** | 预发布 tag（`s*`） | 较新特性 |
+| **Nasty** | `main` 最新 commit | 前沿，无保证 |
+
+> 发布通道的规划命名是 stable / beta / nightly，但命名切换属于代码改动、未实施。
+> 不要在文档或工单里混用两套名字。
 
 ## 更新后会被登出（有意的）
 
-从提交 `05429c05` 起，**交互会话不再持久化**：会话令牌是裸 bearer 密钥，此前会明文写入 `/var/lib/nasty/auth.json`，读到该文件即可劫持所有在线会话（风险登记册 R3）。
+交互会话**不落盘**：会话令牌是裸 bearer 密钥，写入磁盘等于任何能读该文件的人都能劫持
+所有在线会话。因此引擎一重启就需要重新登录，而每次更新都会重启引擎。
 
-因此**引擎重启后需要重新登录**。更新流程本身会重启引擎，所以每次更新后都会要求重新登录一次。
-
-- **API token 不受影响**：它们本来就以 SHA-256 哈希持久化，自动化与脚本凭据跨重启继续有效
+- **API token 不受影响**：它以 SHA-256 哈希持久化，自动化与脚本凭据跨重启继续有效
 - 会话有效期本来就是 8 小时
-- `/var/lib/nasty/auth.json` 里由旧版本留下的 `sessions` 数组会被忽略，不会被载入
+- 旧版本留在 `/var/lib/nasty/auth.json` 里的 `sessions` 数组会被忽略，不会被载入
 
-如果将来需要"更新后保持登录"，正确做法是把会话存为 `hash_token(token)` 并按哈希比较（见 `engine/nasty-engine/src/auth.rs` 中 `AuthState::sessions` 的注释）——**不要**把该字段恢复成原样。
+## 回滚
 
-## ATNAS 更新通道
-
-代码当前实现三个通道（名称沿用上游）：
-
-| 通道 | 拿到什么 | 说明 |
-|---|---|---|
-| **Mild** | 打标签的稳定版（`v*`） | 稳定 |
-| **Spicy** | 预发布构建（`s*`） | 较新特性 |
-| **Nasty** | main 最新 commit | 前沿，无保证 |
-
-> 宪章规划的发布通道为 **stable / beta / nightly**。命名切换属于代码改动，未实施；以代码为准，勿在文档中使用规划命名。
-
-## 手工恢复到 ATNAS commit
-
-若设备被误更新为上游版本：
-
-```bash
-cd /etc/nixos
-# 指向 ATNAS 仓库而非上游
-git remote set-url origin https://github.com/hnmrxz/atnas
-git fetch origin
-git reset --hard origin/main
-nixos-rebuild switch --flake /etc/nixos#nasty
+```sh
+sudo reboot
+# 引导菜单 → 选上一个 generation
 ```
 
-> `#nasty` 是 NixOS 配置名，尚未改名为 `#atnas`（改动会破坏现有 wrapper；见 REBRAND.md）。
+旧 generation 自己加载自己的 nftables 基线：内存里的表全被丢弃，起来的只有它自己那张表，
+没有孤儿表。状态目录**不需要回滚**——两代都认 `/var/lib/nasty`，数据从来没被移动过。
 
-## Flake 布局变更（2026 年中）
+回滚后验证：
 
-上游曾把 NixOS flake 从 `nixos/flake.nix` 移到仓库根 `flake.nix`。在此变更之前安装的实例可能自动更新失败，因为运行的引擎引用旧路径。
-
-### 症状
-
-```
-error: path '/etc/nixos/flake.nix' does not exist
+```sh
+sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
 ```
 
-或：
+虚拟机里也可以从 hypervisor 层重启（例如 `vmrun stop <vmx> soft && vmrun start <vmx>`）。
 
-```
-error: getting status of '/etc/nixos/flake.lock': No such file or directory
-```
+### ⛔ 回滚时绝对不要做的事
 
-### 修复
+| 不要做 | 为什么 |
+|---|---|
+| 在远端会话里 `nft delete table inet atnas` 或 `inet nasty` | 删掉的可能正是当前生效的那张，连接立刻断 |
+| 把 `nixos-rebuild switch --rollback` 当作"回滚完成" | 热切不清 nft 状态，两代 `policy drop` 链并存 |
+| 把 `/var/lib/nasty` 做成指向 `/var/lib/atnas` 的软链 | systemd 对软链上的 `StateDirectory=` 返回 238，引擎起不来，全端口被 drop |
+| 把 `/var/lib/nasty` 移到别处 | 数据从未移动；搬走它等于让引擎读到空目录 |
 
-```bash
-cd /etc/nixos
-git fetch origin
-git reset --hard origin/main
-nixos-rebuild switch --flake /etc/nixos#nasty
-```
+最后一条的判断方法很简单：
 
-修复后引擎持有正确路径，后续 WebUI 更新恢复正常。
-
-### 重新应用自定义 bcachefs 版本
-
-若你固定过自定义 bcachefs-tools 版本，手工更新后需重新应用：
-
-```bash
-# 查看原先的 pin
-cat /var/lib/nasty/bcachefs-tools-ref
-
-# 重新应用（把 REF 替换为上一步的值）
-cd /etc/nixos
-nix flake lock --override-input bcachefs-tools "github:koverstreet/bcachefs-tools/REF"
-nixos-rebuild switch --flake /etc/nixos#nasty
+```sh
+ls -ld /var/lib/nasty /var/lib/atnas
+# 期望：nasty 是真实目录；atnas: No such file or directory
 ```
 
-> 路径 `/var/lib/nasty/`、配置名 `#nasty`、unit `nasty-update` 均为代码标识符，ATNAS 阶段保留原样以避免破坏既有安装。改名计划见 [atnas/REBRAND.md](atnas/REBRAND.md)。
+## 升级失败怎么办
+
+构建失败就停在那里：上一代仍在运行，迁移单元尚未执行，**没有任何东西被改动**。
+把日志原文贴进 issue 再继续：
+
+```sh
+journalctl -u nixos-upgrade -n 100
+journalctl -u atnas-engine -n 100
+```
+
+> `journalctl -u nasty-engine` 返回 "No entries" 是正常的（journald 只按规范 unit 名匹配），
+> 排障请用 `atnas-engine`。`systemctl status nasty-engine` 能工作，是因为它是指向
+> `atnas-engine` 的符号链接。
+
+## 代码标识符仍沿用上游
+
+配置名 `#atnas` 与 `#nasty` 都可用（同一个 `nixosSystem`）；`/var/lib/nasty` 仍是唯一真实状态
+路径；`nasty-update` 等 unit 名保留旧别名。这些是代码标识符，改名是破坏性变更，
+计划见 [HISTORY.md](atnas/HISTORY.md)。

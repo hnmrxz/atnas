@@ -1,73 +1,67 @@
-# ATNAS 构建环境
+# ATNAS 环境（构建机 + appliance 运行面）
 
-> 本文件记录 **实测** 的构建环境，不是建议清单。每一条都有执行记录。
+> 本文记录**实测**的环境，不是建议清单。两条线分开写：
+> **构建机**（WSL2，产出 T1/T2 门禁）与 **appliance 运行面**（unit、状态目录、环境变量、
+> 端口、外部命令）。
+>
 > 判定原则：写"已验证"的必须能复现；没跑过的写"未验证"。
+> 路径与变量都对着 `nixos/modules/*.nix` 与 `engine/` 源码核过；核法写在每节末尾。
 
 ---
 
-## 1. 结论：用 WSL2，不用 VMware（至少现在）
+## 1. 构建机：用 WSL2，不用 VMware（至少现在）
 
 | 层级 | 需要什么 | WSL2 | VMware | 物理机 |
 |---|---|---|---|---|
-| **T1 引擎门禁**（fmt/clippy/1510 单测） | Rust 1.99.1 + cc + libssl + jq | ✅ **已跑通** | ✅ | ✅ |
-| **T2 NixOS VM 测试**（7 个 `checks`） | nix + `/dev/kvm` + 30–60 GB | ✅ **`/dev/kvm` 已确认存在** | ✅ | ✅ |
-| **T3 硬件验证**（IOMMU/vfio/SR-IOV/真实 SATA 热插拔） | 真实 PCIe 拓扑 + 真实背板 | ❌ | ❌ **VMware Workstation 无 PCI 直通** | ✅ **唯一可选** |
+| **T1 引擎门禁**（fmt/clippy/test） | Rust 1.99.1 + cc + libssl + **jq** | ✅ 已跑通 | ✅ | ✅ |
+| **T2 NixOS VM 测试**（`checks`） | nix + `/dev/kvm` + 30–60 GB | ✅ `/dev/kvm` 已确认存在 | ✅ | ✅ |
+| **T3 硬件验证**（IOMMU/vfio/SR-IOV/真实 SATA 热插拔） | 真实 PCIe 拓扑 + 真实背板 | ❌ | ❌ VMware Workstation 无 PCI 直通 | ✅ 唯一可选 |
 
-**关键判断**：T2 能在 WSL2 里跑，因为 NixOS VM 测试启动的是 **QEMU 里的 NixOS 内核**，不依赖 WSL 内核是否支持 bcachefs。WSL2 的 `/dev/kvm` 已实测存在（见下），所以 `nix build .#checks.x86_64-linux.*` 这条路是通的。
+**关键判断**：T2 能在 WSL2 里跑，因为 NixOS VM 测试启动的是 **QEMU 里的 NixOS 内核**，
+不依赖 WSL 内核是否支持 bcachefs。WSL2 的 `/dev/kvm` 已实测存在，所以
+`nix build .#checks.x86_64-linux.*` 这条路是通的。
 
-**VMware 的定位**（不是替代，是补充）：跑一个真实 NixOS appliance 手动点 WebUI（Playwright E2E 就位之前的真人验证）；通过虚拟机增删磁盘模拟 udev add/remove。它**做不到** T3 —— VMware Workstation 不提供 PCI 直通，只有 ESXi/vSphere 有。
+**VMware 的定位**（不是替代，是补充）：跑一个真实 NixOS appliance 手动点 WebUI；
+通过虚拟机增删磁盘模拟 udev add/remove。它做不到 T3 —— Workstation 不提供 PCI 直通。
 
----
-
-## 2. 宿主与 WSL 实况（已核）
+## 2. 宿主与 WSL 实况（已核，2026-12-10）
 
 | 项 | 值 |
 |---|---|
 | Windows | 10 Pro / build **26300** / DisplayVersion 26H2（`ProductName` 是 Win11 的已知遗留字段） |
-| CPU | 16 逻辑核 |
-| RAM | 31.8 GB |
+| CPU / RAM | 16 逻辑核 / 31.8 GB |
 | 虚拟化 | `HypervisorPresent = True`；`HvHost` 服务 Running |
-| WSL | **已预装** 3.0.3.0，内核 6.18.54.1-microsoft-standard-WSL2，默认版本 2 |
-| 发行版 | **Ubuntu-24.04**（`wsl --install -d Ubuntu-24.04 --no-launch`，无 OOBE 交互） |
+| WSL | 已预装 3.0.3.0，内核 `6.18.54.1-microsoft-standard-WSL2`，默认版本 2 |
+| 发行版 | Ubuntu-24.04（`wsl --install -d Ubuntu-24.04 --no-launch`，无 OOBE 交互） |
+| 发行版内 | 16 核 / 15 GB 可见；磁盘 1007 GB，可用 955 GB |
+| **bcachefs** | ❌ 不在 WSL 内核里（`grep -c bcachefs /proc/filesystems` = 0） |
+| **`/dev/kvm`** | ✅ 存在（`crw-rw---- root:kvm 10,232`） |
 
-WSL 内部：
+> WSL 内核没有 bcachefs **不影响** T2（那些测试跑在 QEMU 内核里）。但不要在 WSL 里
+> 直接 `mount -t bcachefs`。
 
-| 项 | 值 |
-|---|---|
-| 内核 | `6.18.54.1-microsoft-standard-WSL2` |
-| **bcachefs** | ❌ **不在 WSL 内核里**（`grep -c bcachefs /proc/filesystems` = **0**） |
-| **`/dev/kvm`** | ✅ **存在**（`crw-rw---- root:kvm 10,232`） |
-| CPU / RAM | 16 核 / 15 GB 可见 |
-| 磁盘 | 1007 GB，可用 955 GB |
-
-> 注意：WSL 内核没有 bcachefs **不影响** T2 —— 那些测试跑在自己的 QEMU 内核里。但**不要**指望在 WSL 里直接 `mount -t bcachefs`。
-
----
-
-## 3. 已安装工具链（版本与上游 pin 精确对齐）
+## 3. 工具链（与上游 pin 对齐）
 
 | 工具 | 版本 | 对齐依据 |
 |---|---|---|
-| rustc | **1.99.1** (58cf8f9c3 2026-10-13) | `rust-toolchain.toml` `channel = "1.99.1"`；`ci.yml:26` |
-| cargo | **1.99.1** (5f94df478 2026-08-27) | 同上 |
-| node | **v22.24.0** | `ci.yml:54` `node-version: '22'` |
+| rustc / cargo | **1.99.1** | `rust-toolchain.toml` `channel = "1.99.1"`；`ci.yml` `dtolnay/rust-toolchain@1.99.1` |
+| node | **22**（实机 v22.24.0） | `ci.yml` `node-version: '22'` |
 | npm | 10.9.9 | — |
-| cc | 13.3.0 (Ubuntu 24.04) | — |
-| jq | **1.7** | 见第 4 节，**必需** |
+| cc | 13.3.0（Ubuntu 24.04） | — |
+| jq | **1.7** | 见 §4，**必需** |
 | bash / gawk / coreutils | 5.2.21 / 5.2.1 / 9.4 | 与 ubuntu-latest 同级 |
 
----
+## 4. 踩过的坑：缺 `jq` 会让 2 个测试假失败
 
-## 4. 踩过的坑：`jq` 缺失会让 2 个测试假失败
-
-**现象**：首次 `cargo test --workspace` → `nasty-system` lib **465 passed / 2 failed**：
+**现象**：`cargo test --workspace` → `nasty-system` lib **465 passed / 2 failed**：
 
 ```
 update::tests::esp_preflight_refuses_only_when_missing_boot_files_do_not_fit
 update::tests::rollback_removes_only_candidate_esp_copies
 ```
 
-**排查**：这两个测试执行从 `update.rs` 抽取的 bash 脚本。`bootspec_boot_files()` 用 **`jq`** 解析 `boot.json`（`update.rs:372-374`）：
+**排查**：这两个测试执行从 `update.rs` 抽取的 bash 脚本。`bootspec_boot_files()` 用 **`jq`**
+解析 `boot.json`：
 
 ```bash
 bootspec_boot_files() {
@@ -75,28 +69,28 @@ bootspec_boot_files() {
 }
 ```
 
-WSL 的 Ubuntu 基础镜像**不含 jq**。`jq` 不存在时该函数静默返回空 → `check_esp_space` 的 `need_kib` 停在 1024（永不拒绝）、`remove_candidate_esp_copies` 的循环体为空（永不删除）→ 恰好产生上述 2 个失败。
+WSL 的 Ubuntu 基础镜像**不含 jq**。`jq` 不存在时该函数静默返回空 → `check_esp_space` 的
+`need_kib` 停在 1024（永不拒绝）、`remove_candidate_esp_copies` 的循环体为空（永不删除）→
+恰好产生上述 2 个失败。
 
-**证明链条**：
-1. 上游 CI 在 `897e3a78` 的 `Engine (fmt, clippy, test)` = **success**（18 个 check 全绿）→ 基线本身是绿的
-2. `apt-get install jq` 后**仅重跑这 2 个测试 → 均 ok**
-3. 全量重跑 → 0 failed
+**证明链条**：上游 CI 基线全绿 → `apt-get install jq` 后仅重跑这 2 个测试 → 均 ok →
+全量重跑 0 failed。
 
-**结论**：基线无缺陷；是环境缺 `jq`。**这 1 个包是 T1 门禁的硬依赖**，无它则得到假阳性失败。
+**结论**：基线无缺陷；是环境缺 `jq`。**这 1 个包是 T1 门禁的硬依赖。**
+同类风险见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 的"测试依赖宿主机外部命令"。
 
-> 这个坑值得留在文档里：它是"测试依赖宿主机外部命令"的典型陷阱。同类风险见 `RISK-REGISTER.md` R8。
-
----
+> appliance 上不受影响：`jq` 在 `environment.systemPackages` 里，升级事务脚本通过
+> `/run/current-system/sw/bin` 拿到它。
 
 ## 5. 一键重建
 
 ```bash
-# Windows（PowerShell，普通权限即可：WSL 层已启用，只需装发行版）
+# Windows（PowerShell，普通权限即可）
 wsl --install -d Ubuntu-24.04 --no-launch
 
-# WSL 内（root）—— 脚本已随仓库版本化
+# WSL 内（root）—— 脚本随仓库版本化
 bash atnas/scripts/setup-wsl.sh     # build-essential/pkg-config/libssl-dev/curl/git/rustup 1.99.1/node 22
-apt-get install -y jq               # ← 关键，见第 4 节（脚本未含，请单独执行）
+apt-get install -y jq               # ← 关键，见 §4（脚本故意不含）
 ```
 
 **仓库必须放在 Linux 文件系统内**（`~/atnas`），不要放 `/mnt/e`：
@@ -105,29 +99,233 @@ apt-get install -y jq               # ← 关键，见第 4 节（脚本未含�
 git -c core.autocrlf=false clone /mnt/e/atnas/atnas ~/atnas
 ```
 
-`/mnt/*` 是 9p 挂载，`cargo target/` 与 `node_modules/` 在上面会慢一个数量级，且 mtime/权限语义与 ext4 不同，可能引入测试假失败。
+`/mnt/*` 是 9p 挂载，`cargo target/` 与 `node_modules/` 在上面会慢一个数量级，且 mtime/权限
+语义与 ext4 不同，可能引入测试假失败。
 
-> 建议把 `apt-get install -y jq` 也并入 `setup-wsl.sh` —— 当前故意分开，是为了让"缺 jq 会假失败"这个事实在文档里保持可见。若后续并脚本，请保留第 4 节的记录。
+## 6. 截图能力（已验证）
+
+| 项 | 值 |
+|---|---|
+| 浏览器 | Microsoft Edge（headless） |
+| 脚本 | `atnas/scripts/capture-screenshot.ps1` |
+| 命令 | `pwsh -File atnas/scripts/capture-screenshot.ps1 -Port 4183` |
+| 产物 | `images/atnas-login.png`（1440×900） |
+
+**能拍到什么**：登录/启动页 —— 静态构建即可渲染，不需要引擎。
+**拍不到什么**：所有登录后的页面（要先 `auth.me` 成功）。要拍这些页面必须在装了引擎的
+Linux 主机上跑，同一套 Edge 命令指向那台主机即可。
+
+两个坑（已修进脚本）：Windows PowerShell 5.1 在 `ErrorActionPreference='Stop'` 下把原生命令写
+stderr 当终止错误；预览服务器必须在**构建之后**启动（先启动会持有已不存在的 `_app` 句柄）。
+截图产物字节数非确定：只在**渲染确实变化**时提交图片。
 
 ---
 
-## 6. 门禁执行记录（本环境）
+## 7. appliance 运行面
+
+### 7.1 unit 与状态目录
+
+| unit | 别名（`nasty-*` 链接） | StateDirectory / RuntimeDirectory | 说明 |
+|---|---|---|---|
+| `atnas-engine` | `nasty-engine.service` | `nasty`，`RuntimeDirectory=nasty-docker-config` | 引擎。`Type=notify`，`Restart=always`，`Nice=-5` |
+| `atnas-metrics` | `nasty-metrics.service` | `nasty` | 指标 sidecar，`Type=notify` |
+| `atnas-rest-server` | `nasty-rest-server.service` | `nasty/rest-server` | restic REST，`--listen :8000`，按需启动（`wantedBy` 被清空） |
+| `atnas-tailscale` | `nasty-tailscale.service` | `nasty/tailscale` | `tailscaled --state=/var/lib/nasty/tailscale/tailscaled.state` |
+| `atnas-watchdog` | `nasty-watchdog.service` | — | 看门狗，配置 `/var/lib/nasty/watchdog.conf` |
+| `atnas-dhcp-relay` | `nasty-dhcp-relay.service` | `nasty-dhcp-relay` | dnsmasq，配置 `/var/lib/nasty/dhcp-relay.conf` |
+| `atnas-apply-hostname` | `nasty-apply-hostname.service` | — | 启动时套用 `settings.json` 里的主机名 |
+| `atnas-apply-timezone` | `nasty-apply-timezone.service` | — | 启动时套用保存的时区 |
+| `atnas-migrate-state` | — | — | oneshot，`Requires=` 的前置：重排状态目录布局 + 自愈 |
+| `recover-generation-flake` | `nasty-restore-system-flake.service` | — | 从当前代恢复 `/etc/nixos` 的 flake 快照 |
+| `nasty-maintenance-{state,access,web,http,caddy}` | — | `nasty-maintenance-{web,http,caddy}` | 仅维护模式存在（`ConditionPathExists=/run/nasty-maintenance`） |
+
+`StateDirectory = "nasty"` 出现 4 次（engine / metrics / rest-server / tailscale）。**它要求真实
+目录**：指向软链会让 systemd 以 `238/STATE_DIRECTORY` 拒绝启动。`atnas-migrate-state` 每次启动
+都会把软链布局自愈回真实目录。
+
+### 7.2 `/var/lib/nasty` 布局
+
+根目录 `0751 root`，每启动重排一次（`atnas-migrate-state` 的 `ensure_layout`）：
+
+| 路径 | 模式 / 属主 | 内容 |
+|---|---|---|
+| `/var/lib/nasty/` | 0751 root | 唯一状态根 |
+| `reports/` `subvolumes/` `vms/` `nut/` | 0750 root | 报告、子卷元数据、VM 定义、NUT 配置 |
+| `shares/{nfs,smb,iscsi,nvmeof}/` | 0750 root | 各协议导出/共享配置 |
+| `caddy/acme.env` | 0640 caddy | ACME DNS 凭据（引擎写入，Caddy 读） |
+| `sshd_override.conf` | 0644 | `Include` 进 `sshd_config`，`system.ssh.set_password_auth` 改写它 |
+| `maintenance` | 0600 | 维护模式标记；下一次启动读它 |
+| `auth.json` | 0600 | 用户、token（SHA-256）、设置；**交互会话不落盘** |
+| `auth-rate-limit.json` | 0600 | 登录防爆破计数（per-IP / per-user，持久化） |
+| `settings.json` | 0600 | 主机名、时区、TLS 域名、遥测等 |
+| `audit.log` | 0640 root | 审计日志；logrotate `rotate 10 / size 10M / copytruncate`（引擎持句柄，不 rename） |
+| `apps/` `apps-data/` `apps-enabled` `apps-networks.json` `apps-registry-credentials.json` | — | 应用 sidecar、数据目录、启用标记、网络与镜像库凭据 |
+| `shares/` `backups/` `backups.json` `backup-verify/` | — | 备份配置与校验状态 |
+| `vms/` | — | VM 定义与磁盘元数据 |
+| `metrics.db` | — | 指标 SQLite |
+| `generation-labels.json` `version` `release-channel` `update-build-dir` `update-webui-changed` `webui-listeners.json` | — | 代次标签、版本戳、更新通道、构建溢出目录、WebUI 监听确认态 |
+| `dhcp-relay.conf` `dhcp-relay-rules.nft` | — | 中继配置与它自己的 nft 规则（引擎并入主表） |
+| `firewall-custom.json` `firewall-restrictions.json` | — | 自定义规则与来源限制 |
+| `fs-state.json` `mount-state.json` `scrub-state.json` `scrub-schedules.json` `snapshot-policies.json` `tuning.json` `networking*.json` | — | 各服务的持久状态 |
+| `rest-server` `rest-server.htpasswd` `rest-server-credentials.json` `rest-server-path` | — | restic REST 的仓库与凭据 |
+| `tailscale/` `tailscale.json` | — | tailscaled 状态与开关 |
+| `cacerts/` `keys/` `thumbnails/` | — | 自签 CA、密钥、缩略图缓存 |
+
+**核法**（这也是"有没有漏"的检查方式）：
 
 ```bash
-cd ~/atnas/engine
-cargo fmt --all -- --check                     # rc=0
-cargo test --workspace --all-targets --no-fail-fast
+grep -rho '"/var/lib/nasty[^"]*"' engine/nasty-*/src | sort -u
 ```
 
-结果见 `atnas/ACCEPTANCE-A0.5.md` 第 5 节的执行记录表。
+**不在**这个根下的相关路径：`/var/lib/caddy/`（Caddy 内部 CA 与签发的证书）、
+`/var/lib/docker`（可能是指向 `/fs/<pool>/…` 的软链，`nasty-docker-storage-ready`
+负责校验目标真的挂上）、`/var/lib/sbctl`（Secure Boot 密钥）、
+`/var/lib/nasty-maintenance-caddy`（维护页 Caddy 的 `HOME`）。
+
+### 7.3 环境变量
+
+| 变量 | 值/默认 | 谁设置 | 谁读 |
+|---|---|---|---|
+| `RUST_LOG` | `nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,nasty_apps=info,nasty_backup=info,nasty::cmd=info,tower_http=info`（选项 `services.atnas.engine.logLevel`） | 模块 | 引擎 |
+| `NASTY_WEBUI_ENABLED` | `true` / `false`（`webui.package != null`） | 模块 | 引擎（决定是否对外提供 WebUI 面） |
+| `NASTY_WEBUI_HTTPS_PORT` | `443`（`webui.port`） | 模块 | 引擎、Caddy、维护页 |
+| `NASTY_WEBUI_HTTP_PORT` | `80`（`webui.httpPort`，`null` 时为 `disabled`） | 模块 | 同上 |
+| `TPM2TOOLS_TCTI` | `device:/dev/tpmrm0` | 模块 | 引擎（`tpm2-tools`） |
+| `DOCKER_CONFIG` | `/run/nasty-docker-config` | 模块 | 引擎、docker CLI |
+| `ATNAS_TEMPLATE_DIR` | 未设置时 `/etc/atnas/templates` | **默认不设**，可覆盖 | 引擎（读取官方模板库） |
+| `RUST_LOG`（metrics） | `nasty_metrics=info` | 模块 | `atnas-metrics` |
+| `NUT_CONFPATH` | `/var/lib/nasty/nut` | 模块 | `nut-{driver,server,monitor}` |
+| `KRB5_CONFIG` | `/etc/samba/nasty-krb5.conf` | 模块 | Samba（ADS/DC） |
+| `NASTY_MAINTENANCE_CERT` / `_KEY` / `_SSH_PORTS` / `_ASSETS` | TLS 证书/私钥、SSH 端口 JSON、维护页静态资源 | 模块 | `nasty-maintenance-{web,http}` |
+| `NASTY_WEBUI_TERMINAL` | `1` | **引擎**（`terminal.rs`）写进 Web 终端的 PTY 环境 | 终端里的 shell 脚本（用来改变输出形态） |
+| `NASTY_SHELL` | 持久 shell 的 id | 引擎 | `tmux` 会话脚本 |
+| `ATNAS_TELEMETRY_URL` | 编译期 `env!()`，未编入则为空 | 构建 | 引擎；为空时 `send_report()` 直接返回 |
+| `NASTY_GIT_SHA` / `NASTY_BUILD_DATE` | 编译期 | 构建 | 引擎（`version_info`） |
+| `ATNAS_DOWNLOAD_E2E_URL` | 未设置 | 仅测试 | 引擎下载流程的 E2E 钩子 |
+| `ATNAS_STATE_OLD` / `ATNAS_STATE_NEW` | 默认 `/var/lib/nasty` / `/var/lib/atnas` | 演练与测试 | `atnas-migrate-state.sh` |
+| `ATNAS_SESSION_TOKEN` / `ATNAS_EXPECT` | 未设置 | 操作者 | `atnas/scripts/upgrade-drill-verify.sh`（cookie 兼容检查 / `upgraded`\|`rolled-back`） |
+| `NIXOS_INSTALL_BOOTLOADER` | `0` | 更新事务脚本 | `switch-to-configuration`（更新时不重装引导器） |
+| `NIX_REMOTE` / `--option build-dir` | `local` / `/fs/<pool>/.nasty-nix-build` | 设了 `system.update.build_dir.set` 时 | 更新事务里的 `nix build` |
+
+**核心事实**：引擎自己只读 `NASTY_WEBUI_{ENABLED,HTTPS_PORT,HTTP_PORT}` 与
+`ATNAS_TEMPLATE_DIR` 这几个运行时变量；其余 `NASTY_*` 是模块写给脚本/工具的，
+`ATNAS_TELEMETRY_URL`、`NASTY_GIT_SHA`、`NASTY_BUILD_DATE` 是编译期常量，改环境变量无效。
+
+### 7.4 监听端口
+
+| 端口 | 谁 | 绑定 | 说明 |
+|---|---|---|---|
+| `443` | Caddy | 全部地址 | WebUI + RPC/API 反代 |
+| `80` | Caddy | 全部地址 | 到 443 的跳转；`webui.httpPort = null` 时无监听 |
+| `2019` | Caddy admin | 本机 | 引擎用它推 route/TLS 自动化；断言禁止 WebUI 占用它 |
+| `2137` | 引擎 | **仅 `127.0.0.1`** | HTTP/WS API、`/api/openapi.json`、`/health` |
+| `2138` | metrics | 仅 `127.0.0.1` | 引擎读它 |
+| `8000` | `atnas-rest-server` | 全部地址 | restic REST，按需启动 |
+| `41641/udp` | tailscaled | — | 维护模式也会为它单独放行 |
+| `22`（可配） | sshd | — | `services.openssh.ports`；**accept 规则由引擎在运行时加** |
+| `67/68`、`546` | DHCP | 基线放行 | 引擎没起来时 DHCP 仍要工作 |
+
+**不是本机端口的**：SMB/NFS/iSCSI/NVMe-oF 的端口由引擎在协议启用时按需打开
+（`protocol.rs` 的端口表），不是模块里的静态声明。
+
+### 7.5 nftables
+
+一条 `nft -f` 事务装载的基线（`nastyFirewallBaselineText`）：
+
+```
+destroy table inet atnas
+table inet atnas {
+  chain input      { type filter hook input priority 0; policy drop; …; jump dhcp_relay }
+  chain dhcp_relay { }
+  chain forward    { type filter hook forward priority -10; policy accept; … }
+}
+destroy table inet nasty      # 旧表在同一事务里销毁
+```
+
+- `flushRuleset = false`（模块 `mkForce`），所以旧表只能被这行 `destroy` 或引擎事务清掉；
+- 引擎每次重写规则集用 `destroy table inet atnas` + `destroy table inet nasty` + 完整规则集，
+  **一次提交**；
+- DHCP 中继的链就在这张表里，查它要带表名：`nft list chain inet atnas dhcp_relay`。
+
+### 7.6 引擎能 shell out 到什么
+
+引擎 unit 的 `path` 是它的**基础 PATH**，也是 Web 终端 PTY 的初始 PATH。终端的 shell 由
+`/etc/nasty/terminal-rc` 启动并 `source /etc/bashrc`，因此 `environment.systemPackages` 里的命令
+（`nasty-cleanup`、`jq`、`nvim`…）在终端里可用；**但引擎自己 `Command::new()` 的工具必须在
+unit 的 `path` 里** —— 漏一个就是运行时报 "No such file or directory"。
+
+主要几类（`nixos/modules/nasty.nix` 的 `systemd.services.atnas-engine.path`）：
+bash/tmux、`systemctl`/`journalctl`/`systemd-run`、`nixos-rebuild`/`nix`/`git`、
+bcachefs 工具与 `linuxquota`（`setproject`/`setquota`/`repquota`）、
+`util-linux`（`lsblk`/`blkid`/`wipefs`/`mount`）、`e2fsprogs`/`xfsprogs`/`gptfdisk`/`parted`、
+`iproute2`、`kmod`、`docker`/`docker-compose`、`qemu`（VM）、`xz`/`gzip`/`bzip2`（镜像导入）、
+`fwupd`、`curl`、`rsync`、`nftables`、`getent`、`pciutils`/`usbutils`/`dmidecode`、
+`tpm2-tools`、`sbctl`、`keyutils`、`htop`/`lm_sensors`/`smartmontools`/`procps`；
+按需追加 `nfs-utils`、`samba`+`shadow`、`targetcli`、`nvme-cli`、`nut`、`iputils`、tailscale。
+
+`jq` **不在**这份 `path` 里：升级事务脚本靠 `/run/current-system/sw/bin`（systemPackages 里有 jq）
+拿到它。
+
+### 7.7 同机但不是引擎管的
+
+Caddy（WebUI/反代/ACME）、sshd、nftables、NetworkManager、avahi、samba（含 `samba-dc`）、
+`nfs-server`、`target`（LIO）、`nut-driver/server/monitor`、libvirtd、docker、
+`atnas-migrate-state` 之外的 oneshot（`recover-generation-flake`、`atnas-apply-hostname`、
+`atnas-apply-timezone`）。维护模式会把这些的入口一起挡住（见
+[DEPLOYMENT.md](DEPLOYMENT.md) §7.3）。
 
 ---
 
-## 7. 资源建议
+## 8. 活体设备
+
+| 项 | 值 |
+|---|---|
+| 地址 | `192.168.118.128`（本文不记录口令与密钥） |
+| 规格 | VM，2 vCPU / 3.8 GB / 无 swap / 42 GB 可用 |
+| 系统 | NixOS 26.05，内核 **6.18.x**（部署时实测 6.18.57）；VM 内无嵌套 KVM，所以 `/vms` 页会被隐藏 |
+| 部署 | **本仓库 0.1.4**（登录页与全部页面为 ATNAS 品牌） |
+| 用途 | 唯一能做端到端实测的环境：真实登录、真实 RPC、真实渲染、真实截图、升级/回滚演练 |
+| 公开面 | `GET /api/openapi.json` 无需认证即可读（402 个方法，每个带 `x-nasty-role` 与 `x-nasty-access`）；矩阵由它生成 |
+
+**注意**：
+
+- 2 核 3.8 GB 无 swap，**不要在上面直接编译**（Rust/npm 都会 OOM）；构建在 WSL 做，再复制闭包。
+- 方法集与上游不同（上游 0.1.2 是 349 个方法、`x-nasty-access` 0 覆盖）：比较时按方法名对齐，
+  不要按数量对齐。
+- 它的 UI 截图不能当上游文档用，反过来也一样。
+
+## 9. 宿主磁盘耗尽事故与恢复（2026-12-10，已修复）
+
+构建 NixOS VM 测试时把 Windows **C: 盘写满到 0 字节**，引发连锁故障。记录它因为**会再发生**。
+
+| 阶段 | 现象 |
+|---|---|
+| 1 | C: 0 字节 → WSL 的 ext4 收到 I/O 错误，挂载被打上 `emergency_ro` |
+| 2 | `/` 变只读，`cargo`/`nix` 无法写 target 与 store → 构建全部失败 |
+| 3 | `wsl --shutdown` 后发行版起不来：`Wsl/Service/CreateInstance/E_FAIL` |
+| 4 | fsck 发现 ENOSPC 造成的元数据损坏：空闲 inode 计数、目录计数、`orphan_present` |
+| 5 | **Nix store 的 SQLite 数据库同样损坏**：`database disk image is malformed` |
+
+恢复步骤（实测有效）：
+
+1. 腾空间：删 npm/pip/Temp 缓存约 4.3 GB（不要动 Downloads）；
+2. 搬家：`ext4.vhdx` 复制到 D:，`wsl --unregister` 后
+   `wsl --import-in-place Ubuntu-24.04 D:\wsl\ubuntu2404\ext4.vhdx` → C: 恢复到 54 GB 空闲
+   （坑：文件被占用会报 `ERROR_SHARING_VIOLATION`，先停复制进程并结束 `wslservice`/`vmwp`）；
+3. 离线 fsck：另装一个发行版作宿主，`wsl --mount --vhd … --bare` 得 `/dev/sdd`，
+   `e2fsck -f -D -y /dev/sdd`（坑：仍报 `is in use` 时先 `grep sdd /proc/mounts` 并 `umount -l`）；
+4. Nix store DB：`sqlite3 <copy> .recover | sqlite3 new.sqlite`，校验后替换；
+5. 验证：`/` 挂为 `rw` 且无 `emergency_ro`，`touch` 成功，`/root/*` 克隆完好。
+
+**预防**：C: 保持 ≥20 GB 空闲（单次 VM 测试可吃 5–8 GB）；vhdx 现在在 D:；构建前后看一眼
+`Get-PSDrive C`；"磁盘满"的最快信号是 `df` 正常但写入报 `Read-only file system`、
+`mount` 输出带 `emergency_ro` —— 此时不要重试构建，先修盘。
+
+## 10. 资源建议
 
 - WSL 默认已拿到 16 核 / 15 GB —— 足够 T1+T2。
-- 跑 `nix build .#checks.*` 时 Nix store 会吃 30–60 GB（7 个 VM 测试的闭包）。当前 955 GB 可用，充足。
-- **同时**开 VMware（16 GB）会与 WSL 争内存。建议 `.wslconfig` 限制：
+- `nix build .#checks.*` 会吃 30–60 GB（VM 测试闭包）。
+- **同时**开 VMware 会与 WSL 争内存，`.wslconfig` 限制更稳：
 
 ```ini
 [wsl2]
@@ -135,104 +333,4 @@ memory=12GB
 processors=8
 ```
 
-- T2 首次执行需 `nix`（WSL 内装，multi-user 或 single-user 均可）。**尚未安装，未验证。**
-
----
-
-## 8. 截图能力（已验证）
-
-WebUI 截图无需 Playwright，也无需改 `package.json`：
-
-| 项 | 值 |
-|---|---|
-| 浏览器 | Microsoft Edge（`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`），headless 模式 |
-| 脚本 | `atnas/scripts/capture-screenshot.ps1` |
-| 命令 | `pwsh -File atnas/scripts/capture-screenshot.ps1 -Port 4183` |
-| 产物 | `images/atnas-login.png`（1440×900） |
-| 已实测 | ✅ 退出码 0，产物 27 KB（2026-12-10） |
-
-**能拍到什么**：登录/启动页。它由静态构建直接渲染，不需要引擎。
-
-**拍不到什么**：所有登录后的页面（filesystems、apps、vms…）。它们要先 `auth.me` 成功，没有引擎时 shell 停在启动页并拒绝登录。要拍这些页面，必须在装了引擎的 Linux 主机上跑，届时同一套 Edge 命令指向那台主机的 WebUI 即可。
-
-**两个踩过的坑**（已修进脚本）：
-1. Windows PowerShell 5.1 在 `ErrorActionPreference='Stop'` 下，原生命令写 stderr 会变成终止性错误 —— `vite` 与 `edge` 都会写 stderr。脚本改为按退出码/产物判断，并在调用处临时放宽。
-2. 预览服务器必须在**构建之后**启动。先启动再重建会让服务器持有已不存在的 `_app` 资源句柄，进程随即崩溃。
-
-**关于截图产物**：连续两次捕获即使视觉完全一致，字节数也可能差几个字节（PNG 编码非确定性）。因此只在**渲染确实变化**时提交图片；仅因重跑脚本产生的字节差异不必提交。
-
-## 9. 活体引擎（已接入，可用于真实 API 验证）
-
-| 项 | 值 |
-|---|---|
-| 地址 | `192.168.118.128` |
-| 部署 | **上游 NASty 官方最新版 0.1.2**（不是 ATNAS） |
-| 端口 | 443 (WebUI/REST) / 80 / 22 开放；2137 未对外开放（REST 经 Caddy 反代） |
-| 状态 | ✅ 已实测 `https://192.168.118.128/` 返回 200 |
-
-### 能做什么
-
-- **`GET /api/openapi.json` 无需认证即可读取**（932 KB，349 个方法，每个带 `x-nasty-role`）。
-  这是授权矩阵的数据源：`node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md`
-- 可对照真实方法集校验我们的 `PAGE_POLICY`、`requires_root_equivalent` 调用点是否遗漏
-
-### 注意
-
-- 它跑的是**上游**代码，方法集与本仓库（基线 `897e3a78` + 我们的改动）不完全一致：
-  上游 349 个方法、`admin 140 / any 127 / operator 82`；本仓库注册表 353 个。
-  比较时按方法名对齐，不要按数量对齐。
-- 不要把它的 UI 截图当作 ATNAS 截图使用——它显示的是 NASty 品牌。
-- Server Deck 插件在此会话中报 `invalid output: value is not lossless JSON`，**不可用**；
-  本次全部改用 `curl.exe` 直连。
-
-## 10. 部署目标机（已投入实机验证）
-
-| 项 | 值 |
-|---|---|
-| 地址 | `192.168.118.128` |
-| 规格 | VM，**2 vCPU / 3.8 GB / 无 swap** |
-| 系统 | NixOS 26.05，内核 6.18.57（VM 内无嵌套 KVM） |
-| 现状 | ✅ **已部署本仓库代码**，登录页与全部页面为 ATNAS 品牌 |
-| 部署方式 | WSL 构建整机闭包 + `nix copy` + `nixos-rebuild switch`（详见 [DEPLOYMENT.md](DEPLOYMENT.md)） |
-
-**这台机器的用途**：唯一能做端到端实测的环境。它让以下事项从"无法验证"变成"可验证"：
-真实登录、真实 RPC、真实页面渲染、真实截图，以及后续的升级/回滚演练。
-
-**注意**：它 2 核 3.8 GB 无 swap，**不要在上面直接编译**（Rust/npm 都会 OOM 风险）。构建一律在 WSL 做，再复制闭包。
-
-## 11. 宿主磁盘耗尽事故与恢复（2026-12-10，已修复）
-
-构建 NixOS VM 测试时把 Windows **C: 盘写满到 0 字节**，引发连锁故障。记录下来因为**它会再发生**。
-
-### 故障链
-
-| 阶段 | 现象 |
-|---|---|
-| 1 | C: 盘 0 字节 → WSL 的 ext4 收到 I/O 错误，挂载被打上 `emergency_ro` 标记 |
-| 2 | `/` 变只读，`cargo`/`nix` 无法写 target 与 store → 构建全部失败 |
-| 3 | `wsl --shutdown` 后发行版起不来：`Wsl/Service/CreateInstance/E_FAIL` |
-| 4 | fsck 发现 ENOSPC 造成的元数据损坏：空闲 inode 计数错误、目录计数错误、`orphan_present` 置位 |
-| 5 | **Nix store 的 SQLite 数据库同样损坏**：`database disk image is malformed`，评估阶段即失败（`nix build` 0 秒退出） |
-
-### 恢复步骤（实测有效）
-
-1. **腾空间**：删 npm/pip/Temp 缓存约 4.3 GB（**不要动 Downloads**）
-2. **搬家**：把 49.6 GB 的 `ext4.vhdx` 复制到 D:，`wsl --unregister` 后
-   `wsl --import-in-place Ubuntu-24.04 D:\wsl\ubuntu2404\ext4.vhdx`
-   → C: 从 4.3 GB 恢复到 **54 GB 空闲**
-   - 坑：`--import-in-place` 会因文件被占用报 `ERROR_SHARING_VIOLATION`；必须先停掉复制进程并结束 `wslservice`/`vmwp`
-3. **离线 fsck**：另装一个 Ubuntu-26.04 作宿主，
-   `wsl --mount --vhd D:\wsl\ubuntu2404\ext4.vhdx --bare` → 得到 `/dev/sdd`
-   → `e2fsck -f -D -y /dev/sdd`
-   - 坑：`wsl --mount --bare` 之后 e2fsck 仍可能报 `is in use`，先 `grep sdd /proc/mounts` 并 `umount -l`
-   - 结果：`FILE SYSTEM WAS MODIFIED`，无不可恢复错误
-4. **Nix store DB**：`sqlite3 <copy> .recover | sqlite3 new.sqlite`，校验后替换
-5. 验证：`/` 挂载为 `rw` 且**无 `emergency_ro`**，`touch` 成功，所有 `/root/*` 克隆完好
-
-### 预防
-
-- **C: 盘保持 ≥20 GB 空闲**。NixOS VM 测试单次可吃 5–8 GB。
-- WSL 的 vhdx 现在在 **D:**（147 GB 空闲），后续构建不会再把系统盘写满。
-- 构建前后各看一眼 `Get-PSDrive C`。若 `FreeGB` < 10，先腾空间再跑 nix。
-- 判断"磁盘满"的最快信号：WSL 里 `df` 正常但写入报 `Read-only file system`，且 `mount` 输出带 `emergency_ro`。此时**不要**反复重试构建，先修盘。
-- 单用户 nix 没有 `nix-daemon`，所以修 store DB 前只需确认没有 nix 进程在跑。
+- T2 需要 WSL 内装 `nix`（multi-user 或 single-user 均可）。
