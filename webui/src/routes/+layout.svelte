@@ -2453,7 +2453,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						onclick={() => (paletteOpen = true)}
 					>
 						<Search size={14} />
-						<kbd aria-hidden="true" class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground lg:inline">Ctrl K</kbd>
+						<kbd aria-hidden="true" class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground lg:inline">Ctrl+K</kbd>
 					</Button>
 
 					<!--

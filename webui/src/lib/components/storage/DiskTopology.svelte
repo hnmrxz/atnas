@@ -75,11 +75,14 @@
 			<ul class="divide-y divide-border" data-storage-topology>
 				{#each rows as row (row.path)}
 					<li>
+						<!-- No aria-label: the row already shows device, model, size and
+						     temperature, and any label short enough to read is a label that
+						     does not contain that visible text (axe: label-content-name-
+						     mismatch). The visible row text is the name. -->
 						<Button
 							variant="ghost"
 							class="grid w-full grid-cols-[1.4fr_1fr_0.8fr_0.8fr_1fr_auto] items-center gap-2 rounded-none px-0 py-2 text-left"
 							onclick={() => onSelect(row)}
-							aria-label={i18n.t('filesystems.diskDetailOpen', { device: row.path })}
 						>
 							<span class="min-w-0">
 								<span class="block truncate font-mono text-xs">{row.path}</span>
