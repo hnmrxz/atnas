@@ -161,13 +161,17 @@ queued ──hash──▶ hashing ──▶ duplicate                       (�
 暂停是**等当前 4 MiB 块写完**再停（不在块中间切断，否则服务端 offset 与客户端认知会错位；客户端仍以
 服务端返回的 `offset` 为准）。
 
-**跨刷新持久化**：IndexedDB `atnas-photo-backup`：
-* store `device`：一条 `{device_id, name}`；
-* store `queue`：`{key:<相对路径>, name, size, sha256|null, state, session_id, offset, path, attempts, reason}`；
+**跨刷新持久化**：IndexedDB `atnas-photo-backup`（三个库，一个文档一个库）：
+* store `device`：`{deviceId, deviceName}`；
+* store `queue`：`{items, dir}`，每项 `{key, name, size, dir, state, sha256, sessionId, offset, attempts, reason, duplicatePath}`；
 * store `settings`：`{wifiOnly, chargingOnly, autoResume}`。
 
-刷新后：读回队列 → 对 `uploading` 项调 `GET /api/files/upload/session/{id}` 拿真实 `offset`
-→ 继续；`session_unknown`（引擎重启/超 24h）→ 该文件从 0 重来并记一条 `reason`。
+**持久化的是任务状态，不是文件字节**（浏览器没有持久文件句柄：用户不重新选择，页面就读不了那个文件）。
+所以刷新后：读回队列 → `uploading` 按「未确认」落成 `paused` → 用户**重新选择同一批文件**
+（按 `key = name+size+lastModified` 归并，不会重置已有进度）→ 对每个 `paused` 项调
+`GET /api/files/upload/session/{id}` 拿真实 `offset` → 从那里续。
+`session_unknown`（引擎重启/超 24h）→ 该文件从 0 重来并记一条 `reason`。
+队列本身丢了（浏览器禁了存储）也能用：降级成「只在本页有效」，界面直说。
 
 ## 6. 分块 + 续传协议（引擎 HTTP，`/api/files/upload/session*`）
 
@@ -264,9 +268,11 @@ queued ──hash──▶ hashing ──▶ duplicate                       (�
   命中 → 跳过，不发字节，队列里记 `duplicates += 1`。
 * `photos.backup.record` **只**记录本次上传成功的哈希（不因跳过而写）。重复上传到另一个路径时，
   被跳过的项不会改写索引里的 path——索引保留**第一次**记录的位置（稳定、可预期）。
-* **索引是声明，不是证明**：引擎不重新哈希（今天没有 `sha2` 依赖，加一个密码学依赖需要单独评审），
-  所以「索引里有」＝「本账号曾通过本功能上传过这个哈希」。文件在功能外被删/被改，索引不会自我修正；
-  界面把记录的路径展示出来供核对（§9 明说）。
+* **索引是声明，不是证明**：引擎不重新哈希客户端上报的摘要。**这是范围决定，不是能力缺口**——
+  `nasty-engine` 的依赖里已经有 `sha2`（见 `engine/nasty-engine/Cargo.toml`），要加校验只是改代码；
+  代价是每个文件在 commit 时要把最多 10 GiB 重新读一遍，v1 把这个成本换成「索引可能过期」这条
+  明确写出来的限制。所以「索引里有」＝「本账号曾通过本功能上传过这个摘要」。
+  文件在功能外被删/被改，索引不会自我修正；界面把记录的路径展示出来供核对（§9 明说）。
 * 满 **20000** 条后 `record` 返回 `full: true`，新哈希只记账不落索引：**去重降级，上传绝不阻塞**。
   界面上明确显示「去重索引已满」。
 * 空文件（`size = 0`）不入索引、也不参与去重（`invalid_size`）。
@@ -301,7 +307,8 @@ queued ──hash──▶ hashing ──▶ duplicate                       (�
 | 后台上传 / 后台同步 | ❌ | 只在前台标签页里跑。页面切到后台，浏览器会节流/冻结定时器与网络；**没有** Service Worker `sync`/`periodicSync`，也**不**用 keep-alive。切走 = 停在当前块，回来再续 |
 | 原生 App | ❌ | 没有 iOS/Android 客户端。手机入口是同一套 `/photos` PWA |
 | 自动监听相册 | ❌ | 用系统文件选择器（`<input type="file" multiple accept="image/*,video/*">`）。浏览器侧没有「相册变更通知」，所有 picker 之外的自动发现都会是猜测 |
-| 服务端重新哈希/校验 | ❌ | 引擎不信哈希也不验哈希（§7）。要改需要引一个密码学依赖 + 评审 |
+| 文件字节的持久化 | ❌ | 只持久化任务状态（§5）。刷新后要重新选择同一批文件才能继续——浏览器不给页面持久文件句柄，`File System Access` 的 `handle` 只有 Chromium 且需要用户手势。续传仍然从引擎的 `offset` 接着走，不重发已收字节 |
+| 服务端重新哈希/校验 | ❌ | 客户端报什么就记什么，commit 时不重算（§7）。`sha2` 已在依赖里，缺的是「每次 commit 重读 10 GiB」这笔成本的决定，不是库 |
 | 跨用户去重 | ❌ | 刻意不做（§7） |
 | 会话跨引擎重启 | ❌ | 内存表；重启后该文件从 0 重来（§6.6） |
 | 半块打断 | ❌ | 暂停只在块边界生效 |
@@ -340,14 +347,12 @@ wsl -e bash -lc "cd /mnt/e/atnas/wt-a1-photo && cargo test -p nasty-engine"
 
 ### 10.3 AUTHZ-MATRIX 重新生成（生成物，不手改）
 
-引擎上线后：
-
 ```
-curl -sk https://<nas>/api/openapi.json -o /tmp/openapi.json
-node atnas/scripts/gen-authz-matrix.mjs /tmp/openapi.json atnas/AUTHZ-MATRIX.md
+curl -sk https://<nas>/api/openapi.json -o /tmp/atnas-openapi.json
+node atnas/scripts/gen-authz-matrix.mjs /tmp/atnas-openapi.json atnas/AUTHZ-MATRIX.md
 ```
 
-预期增量（相对 `40440731` 的 `402` 个方法）：**+4 → 406**，全部落在 domain `photos`：
+预期增量（相对 `40440731` 的 `402` 个方法）：**+4 → 406**，全部落在 domain `photos`（8 → **12**）：
 
 | method | 预期 role | 预期 access | 预期 verb |
 |---|---|---|---|
@@ -359,6 +364,18 @@ node atnas/scripts/gen-authz-matrix.mjs /tmp/openapi.json atnas/AUTHZ-MATRIX.md
 `x-nasty-access` 不出现 `root_equivalent`，因为这几个 arm 不调 `require_root_equivalent`——
 `router/authorization_guard_tests.rs::the_declared_root_equivalent_list_matches_the_dispatch_sites`
 会把这句断言成事实。**若重新生成后不是这 4 行，先修实现，不要改这张表。**
+
+**离线实测（本次已在源码树内验证，不需要 NAS）**：引擎有 `--dump-docs <dir>`，它把
+`registry::render_openapi()` 写成 `openapi.json`；用上面这条生成命令跑那份文档，得到
+`406 methods, roles: operator=97 admin=148 any=161`、`root_equivalent=65 / role_based=335 /
+conditionally_root_equivalent=6`，`photos` 域名 **12** 行（`any 10, operator 2`），
+四条新方法与上表逐字一致。
+
+**本次没有改写 `atnas/AUTHZ-MATRIX.md`**，原因不是遗漏：仓库里这份生成物比
+`atnas/scripts/gen-authz-matrix.mjs` 新（它含「The session-scoping axis, published」表格与
+`docs/upstream/` 路径，而脚本当前输出是「The session-scoping gap, measured」与 `docs/`）。
+用现在的脚本整份重排会**丢掉**那份表格，所以增量记在这里、命令留给上线后的重新生成。
+顺手修脚本或修文档是另一件事，不塞进这轮。
 
 ## 11. 变更流程
 
