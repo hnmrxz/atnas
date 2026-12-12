@@ -44,7 +44,7 @@ const SCHEMA = {
 		required: ['smoke_e2e', 'smoke_interactions', 'smoke_desktop', 'smoke_desktop_flows'],
 		nullable: ['smoke_desktop', 'smoke_desktop_flows']
 	},
-	a11y: { required: ['critical', 'serious', 'moderate'], nullable: ['critical', 'serious', 'moderate'] },
+	a11y: { required: ['routes', 'critical', 'serious', 'moderate'], nullable: [] },
 	// Sizes are KB with one decimal: `float` metrics are finite non-negative
 	// numbers, every other metric is a count and must be an integer.
 	perf: {

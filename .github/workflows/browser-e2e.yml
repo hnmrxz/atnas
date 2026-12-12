@@ -332,6 +332,32 @@ jobs:
 
           exit "$status"
 
+      - name: Accessibility (axe, baseline ratchet)
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/a11y
+          node atnas/scripts/smoke-a11y.mjs \
+            --base "$ATNAS_E2E_BASE" \
+            --password "$ATNAS_E2E_PASSWORD" \
+            --out artifacts/a11y 2>&1 | tee artifacts/a11y/stdout.log
+          rc=${PIPESTATUS[0]}
+          echo "a11y exit code: $rc"
+          {
+            echo
+            echo "## Accessibility (axe, WCAG 2.2 A/AA tags)"
+            echo
+            echo '```'
+            grep -E 'routes scanned|nodes:|smoke-a11y:' artifacts/a11y/stdout.log || true
+            echo '```'
+            if [ -f artifacts/a11y/a11y-baseline.candidate.json ]; then
+              echo
+              echo "No committed baseline existed, so this run bootstrapped one"
+              echo "(artifacts/a11y/a11y-baseline.candidate.json). Commit it as"
+              echo "atnas/a11y-baseline.json to make this step strict."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       - name: Upload gate output, screenshots and console logs
         if: always()
         uses: actions/upload-artifact@v7
