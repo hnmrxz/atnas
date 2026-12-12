@@ -78,12 +78,12 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
 | T1 | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets --no-deps -- -D warnings` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ rc=0，clippy 无 finding |
-| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2141 passed / 0 failed，10 个 target** |
-| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **157 files / 2594 tests passed**；`svelte-check found 0 errors and 0 warnings` |
+| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2141 passed / 0 failed，10 个 target**（`40440731` 实测，逐 crate 见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
+| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **157 files / 2594 tests passed**；`svelte-check found 0 errors and 0 warnings`（`40440731` 实测，见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
-| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**，**不在 CI 里**；证据只能是人工真机运行记录 —— 见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
+| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）。三道门禁已接入 `.github/workflows/browser-e2e.yml`（PR: `harness` + `hermetic`；真机: `dispatch -f appliance=true`），但**该 workflow 尚无一次针对 `main` 的运行记录**，真机模式还需要一台 runner 连得到的设备；证据见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build —— 见 [CI-STATUS.md](CI-STATUS.md) |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
