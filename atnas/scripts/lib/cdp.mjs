@@ -10,20 +10,41 @@
 // would keep passing on a path nobody exercises any more.
 //
 // Zero dependencies on purpose: Node 22+ ships `fetch` (to read
-// /json/list) and a global `WebSocket` (the CDP transport). Edge is already a
-// hard requirement of the delivery gate, so this adds no new prerequisite.
+// /json/list) and a global `WebSocket` (the CDP transport). A Chromium-family
+// browser is the only prerequisite, and `./browser.mjs` finds it on the host
+// instead of this file assuming a Windows Edge install.
 //
 // Everything here is transport, not policy: what to assert, what to wait for
-// and what counts as failure stay in the two gate scripts.
+// and what counts as failure stay in the gate scripts.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Default Chromium binary: the one every previous round deployed against. */
-export const DEFAULT_EDGE =
-	'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+import { isExecutableFile, resolveBrowser } from './browser.mjs';
+
+/**
+ * Default Chromium-family binary, resolved for the host platform.
+ *
+ * The export name is historical (Edge was the only supported browser when the
+ * gates were written) and is kept because three gates import it. It is now the
+ * result of `resolveBrowser()`: `--browser`, `$ATNAS_BROWSER` and the legacy
+ * `--edge` flag are all consulted, then the platform's candidate list. A
+ * resolution failure returns `''` here and is re-raised with the full list of
+ * tried paths by `launchEdge` — deferring the error keeps the gates' own
+ * "wrong flag" usage message in front of a browser error.
+ */
+export const DEFAULT_EDGE = (() => {
+	try {
+		return resolveBrowser().path;
+	} catch {
+		return '';
+	}
+})();
+
+/** Last binary handed to `spawn`, named in a "debugging did not come up" error. */
+let launchedBrowser = '';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -46,7 +67,13 @@ export function createProfile(prefix = 'atnas-e2e-') {
 }
 
 /**
- * Launch headless Edge with a remote debugging port.
+ * Launch headless Chromium (Edge/Chrome/Chromium) with a remote debugging port.
+ *
+ * `edge` keeps the name the gates already pass; it is any Chromium-family
+ * binary. When it is falsy, `./browser.mjs` decides — so a Linux runner needs no
+ * gate change and a Windows desktop keeps using the Edge path it always did.
+ * A *given* path that is not executable is an error naming the path and the
+ * overrides: a gate must never report a verdict about a browser it did not use.
  *
  * `--ignore-certificate-errors` is not a convenience: the appliance serves a
  * self-signed certificate until TLS is configured, and a gate that only runs on
@@ -66,16 +93,25 @@ export function createProfile(prefix = 'atnas-e2e-') {
  * activation, which hides the gate's page (verified: activating a second tab
  * makes the page `hidden` and suspends its frames; `Page.bringToFront` brings it
  * back). A gate that measures rendering should not race the browser's own tabs.
+ *
+ * `--disable-dev-shm-usage` is Linux-only and is the difference between a
+ * working gate and a browser that dies on a container with a 64 MB `/dev/shm`.
  */
-export function launchEdge({
-	edge = DEFAULT_EDGE,
-	port,
-	profile,
-	width = 1600,
-	height = 1000
-}) {
-	return spawn(
-		edge,
+export function launchEdge({ edge, port, profile, width = 1600, height = 1000 }) {
+	const binary = edge && isExecutableFile(edge) ? edge : undefined;
+	if (edge && !binary) {
+		throw new Error(
+			`the requested browser is not an executable file: ${edge}\n` +
+				'Pass a real Chromium-family binary with --browser <path>, ' +
+				'set ATNAS_BROWSER=<path>, or drop the override to let discovery ' +
+				'pick the platform default (node atnas/scripts/lib/browser.mjs prints it).'
+		);
+	}
+	const executable = binary ?? resolveBrowser().path;
+	launchedBrowser = executable;
+
+	const child = spawn(
+		executable,
 		[
 			'--headless=new',
 			'--disable-gpu',
@@ -89,6 +125,7 @@ export function launchEdge({
 			'--disable-features=CalculateNativeWinOcclusion',
 			'--disable-extensions',
 			'--disable-component-extensions-with-background-pages',
+			...(process.platform === 'linux' ? ['--disable-dev-shm-usage'] : []),
 			`--user-data-dir=${profile}`,
 			`--remote-debugging-port=${port}`,
 			`--window-size=${width},${height}`,
@@ -96,6 +133,14 @@ export function launchEdge({
 		],
 		{ stdio: 'ignore' }
 	);
+	// `spawn` reports a failed exec asynchronously. The gates have no place to
+	// await that, and an unhandled 'error' event would crash the process with a
+	// stack that names neither the browser nor the flag to fix — log it, and let
+	// the debugger-port timeout below carry the actionable message.
+	child.on('error', (error) => {
+		console.error(`browser failed to start: ${executable}: ${error.message}`);
+	});
+	return child;
 }
 
 /** Wait for the page target the browser opened, then return its WebSocket URL. */
@@ -110,7 +155,10 @@ export async function targetUrl(port, { attempts = 100, intervalMs = 250 } = {})
 		}
 		await sleep(intervalMs);
 	}
-	throw new Error('Edge remote debugging did not come up');
+	throw new Error(
+		`browser remote debugging did not come up on port ${port}` +
+			(launchedBrowser ? ` (launched ${launchedBrowser}; it may have exited immediately)` : '')
+	);
 }
 
 /**
@@ -119,9 +167,31 @@ export async function targetUrl(port, { attempts = 100, intervalMs = 250 } = {})
  * The returned object is deliberately small and closed over its own `pending`
  * map: a gate cannot corrupt another gate's request bookkeeping, and `close()`
  * always leaves the browser process to the caller.
+ *
+ * When `out` is given, the session also appends every console call, uncaught
+ * exception and browser log entry to `browser-console.log` beside the
+ * screenshots. This is evidence, not an assertion: the gates have their own
+ * rules for which messages count as failures, and those rules differ per gate.
+ * CI uploads the file so a failed assertion can be read next to the console
+ * output from the same moment instead of re-running the gate to reproduce it.
+ * `ATNAS_CDP_TRACE=0` turns the file off (a gate run that must not write
+ * beside its `--out` directory).
  */
 export async function connectCdp({ port, out, timeoutMs = 30000, strictEval = false }) {
 	if (out) mkdirSync(out, { recursive: true });
+	const tracePath = out && process.env.ATNAS_CDP_TRACE !== '0' ? join(out, 'browser-console.log') : null;
+	const trace = (kind, text) => {
+		if (!tracePath) return;
+		try {
+			appendFileSync(tracePath, `${new Date().toISOString()} ${kind} ${text}\n`);
+		} catch {
+			/* a read-only artifact directory must not fail the gate */
+		}
+	};
+	// Write the file even when the page is silent: an uploaded artifact that says
+	// "nothing was logged" answers "was the console captured?" without a re-run,
+	// while a missing file leaves that question open.
+	trace('session', `browser console trace started (pid ${process.pid})`);
 
 	let id = 0;
 	const pending = new Map();
@@ -140,6 +210,24 @@ export async function connectCdp({ port, out, timeoutMs = 30000, strictEval = fa
 			pending.delete(message.id);
 			message.error ? reject(new Error(message.error.message)) : resolve(message.result);
 		}
+		// Browser console evidence: three CDP events carry everything the file
+		// should hold — `console.*` calls, uncaught exceptions, and the browser's
+		// own log (only emitted once a gate enables the Log domain).
+		if (message.method === 'Runtime.consoleAPICalled') {
+			const args = (message.params?.args ?? [])
+				.map((arg) => arg.value ?? arg.description ?? arg.type ?? '')
+				.join(' ');
+			trace(`console.${message.params?.type ?? 'log'}`, args);
+		} else if (message.method === 'Runtime.exceptionThrown') {
+			const details = message.params?.exceptionDetails;
+			trace(
+				'exception',
+				`${details?.exception?.description ?? details?.text ?? 'exception'} @ ${details?.url ?? 'inline'}`
+			);
+		} else if (message.method === 'Log.entryAdded') {
+			const entry = message.params?.entry;
+			trace(`browser.${entry?.level ?? 'log'}`, `${entry?.text ?? ''} @ ${entry?.url ?? ''}`);
+		}
 		// Every message reaches handlers, responses included: a gate that wants
 		// CDP events (page errors, console calls) filters on `method` itself.
 		for (const handler of handlers) handler(message);
@@ -155,6 +243,12 @@ export async function connectCdp({ port, out, timeoutMs = 30000, strictEval = fa
 			}, timeoutMs);
 		});
 	};
+
+	// Best-effort: browser-level log entries (messages the page never receives)
+	// need the Log domain. A gate that does not enable it still gets Runtime
+	// console calls and exceptions in `browser-console.log`; enabling the domain
+	// here only adds evidence, never changes what the gate asserts.
+	send('Log.enable').catch(() => {});
 
 	const evalJs = async (expression) => {
 		const result = await send('Runtime.evaluate', {

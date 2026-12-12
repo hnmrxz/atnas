@@ -100,18 +100,34 @@ signing 是唯一漏项。
 - **位置**：`nixos/modules/nasty.nix`（`services.samba.settings.global` 与生成的 `smb.conf`）
 - **验证**：真机 `testparm -s | grep "server signing"`；判据是 `mandatory`
 
-### R8 · 三道浏览器门禁仍不在 CI 里
+### R8 · 三道浏览器门禁只进了 CI 的"无存储"那一半
 
-**已复核。** 门禁本身在仓库内且能跑（`.mjs` + 共享的 `scripts/lib/cdp.mjs`，CDP 驱动，
-**不是 Playwright**），断言数见 [`DESKTOP.md`](DESKTOP.md) 的验收记录。风险在**判定结果不进 CI**：
+**已复核（2026-12-12，`atnas/a1-browser-e2e`）。** 门禁本身在仓库内且能跑（`.mjs` + 共享的
+`scripts/lib/cdp.mjs`，CDP 驱动，**不是 Playwright**）；浏览器不再写死 Windows Edge 路径，
+改由 `scripts/lib/browser.mjs` 按平台发现（`--browser` / `$ATNAS_BROWSER` / 兼容旧 `--edge`，
+Linux 候选 `chromium` → `chromium-browser` → `google-chrome-stable` → `google-chrome` →
+`microsoft-edge`，Windows 为 `msedge`，找不到时报出逐条尝试过的路径）。风险从"完全不在 CI"
+收窄，但**没有关闭**：
 
-1. `.github/workflows/` 里没有任何 job 运行 `smoke-e2e.mjs` / `smoke-interactions.mjs` /
-   `smoke-desktop.mjs`（`grep -l 'smoke-' .github/workflows/*` 为空）；
-2. 它们需要**一台真实设备 + 管理员口令**（`--base https://<host> --password <pw>`），
-   GitHub runner 上跑不了；
-3. 因此"通过了"没有第三方可复核性：证据是某人某台机器上的一次运行（退出码非 0 = 至少一条失败）。
+1. `.github/workflows/browser-e2e.yml` 已存在：PR 命中 `webui/**`、`atnas/scripts/**`、
+   `engine/**`、`nixos/**`、`flake.nix`、`flake.lock`、本文件时跑 `harness`（发现 + 三个门禁
+   `node --check`）与 `hermetic`（runner 上 `cargo build -p nasty-engine` → `npm ci &&
+   npm run build` → `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员 → 三个
+   门禁走真 CDP），artifacts 收 gate stdout、每 flow 失败明细、截图、`browser-console.log`、
+   engine/stack 日志，`if: always()` 收尾；`smoke-*` 的断言一条没删、一条没降级成 SKIP。
+2. **还没有一次 GitHub 运行**：本分支不 push、不开 PR，所以判据里那条 `gh run view <id>
+   --json jobs` 仍然没有对象。本地同链路实测（数字见 [CI-STATUS.md](CI-STATUS.md) §6.1）：
+   真机 `smoke-e2e` 86/86 PASS、`smoke-interactions` 75 条 1 flow 红、`smoke-desktop` 236 条
+   2 条红；hermetic `smoke-e2e` 86 条 1 条红（固定 sleep 的时序）。
+3. 真机门禁仍是 `workflow_dispatch -f appliance=true`，需要 GitHub runner 可达的设备 +
+   `secrets.ATNAS_E2E_PASSWORD` + `vars.ATNAS_E2E_BASE`；缺任一项时 job **红并打印缺哪一项**，
+   不 skip。唯一真机 `192.168.118.128` 在私网，hosted runner 连不到 —— 真机门禁要进 CI，
+   得先有 self-hosted runner（或一台公网可达的设备）。
+4. hermetic 栈没有 `/fs`/bcachefs：存储类断言在 hermetic 上由门禁自己 SKIP 或按真实结果红。
+   所以它证明"渲染 + 桌面 shell + 交互契约"，不证明存储/协议/硬件。
 
-- **位置**：`atnas/scripts/smoke-*.mjs`、`.github/workflows/*.yml`
+- **位置**：`atnas/scripts/smoke-*.mjs`、`atnas/scripts/lib/{browser,cdp}.mjs`、
+  `atnas/scripts/e2e-stack.mjs`、`.github/workflows/browser-e2e.yml`
 - **验证（判据）**：`gh run view <id> --json jobs` 里出现一个执行 `node atnas/scripts/smoke-e2e.mjs`
   的 job，且其结论随脚本 exit code 变化
 
