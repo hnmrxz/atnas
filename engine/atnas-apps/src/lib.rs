@@ -411,6 +411,24 @@ pub fn validate_app_name(name: &str) -> Result<(), AppsError> {
     Ok(())
 }
 
+/// The argv for `docker compose down`. Extracted so the one flag that decides
+/// whether user data survives is testable without a Docker daemon: `-v` (drop
+/// named volumes) is present only when the caller did NOT ask to keep data.
+fn compose_down_args(compose_file: &str, name: &str, keep_data: bool) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "compose".into(),
+        "-f".into(),
+        compose_file.into(),
+        "--project-name".into(),
+        name.into(),
+        "down".into(),
+    ];
+    if !keep_data {
+        args.push("-v".into());
+    }
+    args.push("--remove-orphans".into());
+    args
+}
 /// Validate names for new apps. This grammar is stable across filesystem,
 /// Docker, Compose, Caddy route, and URL path identifiers.
 pub fn validate_new_app_name(name: &str) -> Result<(), AppsError> {
@@ -5421,7 +5439,14 @@ impl AppsService {
         self.install_inner(req, false).await
     }
 
-    pub async fn remove(&self, name: &str) -> Result<(), AppsError> {
+    /// Remove an app.
+    ///
+    /// keep_data keeps the Docker volumes the app created; without it the
+    /// anonymous volumes go with the container, which is what this method has
+    /// always done. Host bind mounts are never deleted by either path - they
+    /// live under /fs or /appdata and belong to the storage layer, not to the
+    /// app. (Compose stacks keep their named volumes; see [Self::compose_remove].)
+    pub async fn remove(&self, name: &str, keep_data: bool) -> Result<(), AppsError> {
         validate_app_name(name)?;
         self.require_ready().await?;
 
@@ -5430,7 +5455,7 @@ impl AppsService {
         // Check if it's a compose app
         let compose_dir = format!("{}/{}", COMPOSE_DIR, name);
         if Path::new(&compose_dir).join("docker-compose.yml").exists() {
-            return self.compose_remove(name).await;
+            return self.compose_remove(name, keep_data).await;
         }
 
         if !self.container_exists(&cname).await {
@@ -5450,7 +5475,7 @@ impl AppsService {
                 &cname,
                 Some(RemoveContainerOptions {
                     force: true,
-                    v: true, // remove anonymous volumes
+                    v: !keep_data, // anonymous volumes go unless the caller asked to keep data
                     ..Default::default()
                 }),
             )
@@ -6919,7 +6944,16 @@ impl AppsService {
         out
     }
 
-    pub async fn compose_remove(&self, name: &str) -> Result<(), AppsError> {
+    /// Tear down a compose stack.
+    ///
+    /// `keep_data` decides whether `docker compose down` also drops the project's
+    /// named volumes (`-v`). It does NOT keep the project directory: that holds
+    /// the generated compose document, its `.env` and the sidecar — all of it is
+    /// recreated by a reinstall, and leaving it behind is what made a stack
+    /// recreated under the same name inherit stale ingress and startup settings.
+    /// User data lives in bind mounts under /fs or /appdata and is never touched
+    /// by either path.
+    pub async fn compose_remove(&self, name: &str, keep_data: bool) -> Result<(), AppsError> {
         let _compose_guard = self.compose_mutation_guard().await;
         validate_app_name(name)?;
         self.require_ready().await?;
@@ -6929,16 +6963,7 @@ impl AppsService {
 
         if Path::new(&compose_file).exists() {
             let output = Command::new("docker")
-                .args([
-                    "compose",
-                    "-f",
-                    &compose_file,
-                    "--project-name",
-                    name,
-                    "down",
-                    "-v",
-                    "--remove-orphans",
-                ])
+                .args(compose_down_args(&compose_file, name, keep_data))
                 .output()
                 .await
                 .map_err(|e| AppsError::CommandFailed(e.to_string()))?;
@@ -11842,5 +11867,33 @@ mod port_conflict_tests {
         let apps = vec![app("a", &[9000])];
         let listeners = vec![(80u16, "caddy".to_string())];
         assert!(AppsService::port_conflicts(&apps, &listeners, &req(&[1234], None)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod keep_data_tests {
+    use super::compose_down_args;
+
+    /// The flag that decides whether a user's volumes survive uninstall is one
+    /// argument. It is asserted here rather than through Docker because the
+    /// consequence of getting it backwards is data loss.
+    #[test]
+    fn keeping_data_omits_the_volume_flag() {
+        let args = compose_down_args("/tmp/docker-compose.yml", "jellyfin", true);
+        assert!(
+            !args.iter().any(|a| a == "-v"),
+            "keep_data must not drop named volumes: {args:?}"
+        );
+        assert_eq!(args.first().map(String::as_str), Some("compose"));
+        assert_eq!(args.last().map(String::as_str), Some("--remove-orphans"));
+    }
+
+    #[test]
+    fn deleting_data_passes_the_volume_flag() {
+        let args = compose_down_args("/tmp/docker-compose.yml", "jellyfin", false);
+        assert!(args.iter().any(|a| a == "-v"), "{args:?}");
+        assert!(args.iter().any(|a| a == "down"));
+        assert!(args.iter().any(|a| a == "jellyfin"));
+        assert!(args.iter().any(|a| a == "--project-name"));
     }
 }

@@ -72,23 +72,25 @@ provisioning 只能抬高要求，永远不会降低（`app_templates::required_
 （复用的子卷永不删）；子卷/策略必须成对出现（只给 `snapshot_policy` 而不建子卷会被拒绝）；
 权限门只会叠加，绝不会因为开了供给而降低安装门。
 
-## 五、卸载：**没有 keep-data 开关**
+## 五、卸载：`keep_data` 两个答案
 
-实测结论：两个卸载方法都只接一个 `name` 参数，**没有"保留数据"的入参**。
+两个卸载方法都接受 `keep_data`（**默认 `false`**，与加这个参数之前的行为一致，老客户端不受影响）：
 
-| 方法 | 角色 | 实际动作 |
-|---|---|---|
-| `apps.remove` | Operator | 停容器、删容器、**清卷目录**、移除 Caddy ingress，并异步重推 TLS |
-| `apps.compose.remove` | Admin | `docker compose down -v --remove-orphans`、**删项目目录**、移除 Caddy ingress |
+| 方法 | 角色 | `keep_data: true` | `keep_data: false`（默认） |
+|---|---|---|---|
+| `apps.remove` | Operator | 删容器，**保留其匿名 Docker 卷** | 删容器，匿名卷随容器一起删 |
+| `apps.compose.remove` | Admin | `docker compose down --remove-orphans`（**不带 `-v`**），命名卷保留 | `docker compose down -v --remove-orphans`，命名卷一并删除 |
 
-也就是说：卸载 = 数据一起走（compose 的 `-v` 会删命名卷；绑定挂载的宿主目录由项目目录清理
-覆盖）。要保留数据，唯一可执行的做法是**先自己备份/复制**数据路径（模板的 `default` 会告诉你
-数据落在哪），再调卸载；不要指望 UI 或 RPC 提供"保留数据"选项。模板安装创建的子卷也不会被
-卸载自动回收 —— 它属于存储层，卸载只删应用与项目目录。
+**两条路径都会删掉 compose 项目目录与 sidecar**（`<name>.json`）：那里只有渲染出来的 compose
+文档、`.env` 与 ingress/启动配置，全部由重装重新生成；留着它才是过去"同名重建继承旧 ingress 与
+启动设置"的根因。
 
-> **M2 待办**：把 `apps.remove` / `apps.compose.remove` 加上 `keep_data` 入参（默认保持现在的
-> 行为，UI 强制二选一并把"删除数据"标成危险动作），然后在这里改成"有 keep-data 开关"。
-> 在那之前，这一节就是事实，不是设计意图。
+**两条路径都不会碰绑定挂载的用户数据**（`/fs/...`、`/appdata/...`）—— 它们属于存储层，不属于应用。
+
+UI 不替操作者做这个决定：第一次确认是**推荐路径**（卸载、保留卷），选"删除数据"后才会弹出第
+二次、明确标为不可恢复的确认；只有第二次也确认才真正删卷。理由：选"保留"可逆，选"删除"不可逆。
+
+模板安装创建的子卷仍不会被卸载自动回收 —— 它属于存储层，卸载只处理应用与项目目录。
 
 ## 六、预装策略（原则）
 

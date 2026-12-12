@@ -3592,9 +3592,14 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "apps.remove",
-                    desc: "Remove a named simple app (stop + delete the container, clean up volume dirs, remove the Caddy ingress) and asynchronously reapply TLS so Caddy stops renewing any orphaned subdomain cert.",
+                    desc: "Remove a named simple app: delete the container and its Caddy ingress, then asynchronously reapply TLS so Caddy stops renewing any orphaned subdomain cert. `keep_data` (default false) keeps the container's anonymous Docker volumes; without it they are removed with the container, which is what this method has always done. Host bind mounts under /fs or /appdata are never deleted by either path - they belong to the storage layer.",
                     role: MethodRole::Operator,
-                    params: MethodParams::AdHoc(ad_hoc_one("name", "App name.")),
+                    params: MethodParams::AdHoc(ad_hoc_two(
+                        "name",
+                        "App name.",
+                        "keep_data",
+                        "Keep the app's anonymous Docker volumes (default false: they are removed with the container).",
+                    )),
                     result: None,
                 },
                 Method {
@@ -3689,9 +3694,14 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "apps.compose.remove",
-                    desc: "Tear down a compose app via `docker compose down -v --remove-orphans`, delete its project directory, and remove its Caddy ingress.",
+                    desc: "Tear down a compose app via `docker compose down [--remove-orphans]`, delete its project directory and sidecar, and remove its Caddy ingress. `keep_data` (default false) omits `-v`, so the project's named volumes survive; the project directory is removed either way because it holds only the generated compose document, its .env and the sidecar, all recreated by a reinstall - keeping it is what used to make a recreated stack inherit stale ingress and startup settings. Bind-mounted user data is never touched.",
                     role: MethodRole::Admin,
-                    params: MethodParams::AdHoc(ad_hoc_one("name", "Compose app name.")),
+                    params: MethodParams::AdHoc(ad_hoc_two(
+                        "name",
+                        "Compose app name.",
+                        "keep_data",
+                        "Keep the project's named Docker volumes (default false: `down -v` removes them).",
+                    )),
                     result: None,
                 },
                 Method {
