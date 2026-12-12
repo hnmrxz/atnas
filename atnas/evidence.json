@@ -23,7 +23,7 @@
 			"smoke_desktop": 358,
 			"smoke_desktop_flows": 36
 		},
-		"a11y": { "routes": 29, "critical": 4, "serious": 267, "moderate": 0 },
+		"a11y": { "routes": 29, "critical": 4, "serious": 236, "moderate": 0 },
 		"perf": { "entry_js_gzip_kb": 4.3, "total_js_gzip_kb": 1792.9, "total_css_gzip_kb": 28.3, "largest_chunk_gzip_kb": 301.5 }
 	},
 	"runs": {
