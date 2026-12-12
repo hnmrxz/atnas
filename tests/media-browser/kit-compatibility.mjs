@@ -105,6 +105,11 @@ async function scenario(name, role, run) {
       password_required: false, unlocked: true, expires_at: null, media_preview_enabled: false });
     if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html });
     if (url.pathname.startsWith('/_app/')) return route.continue();
+    // Static assets the BUILT index.html declares itself (the PWA manifest icons).
+    // They are same-origin files, not network access the assertion is about - and
+    // Firefox fetches the apple-touch-icon link while Chromium does not, which is
+    // why only the firefox job saw them.
+    if (url.pathname.startsWith('/icons/')) return route.continue();
     unexpected.push(`${request.method()} ${url.pathname}`);
     return json({ error: 'Unmocked fixture request' }, 404);
   });
