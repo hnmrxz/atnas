@@ -217,6 +217,41 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
   所以体积回归会在评审时红，而不是半年后变成"控制台有点卡"。
 - **不测 LCP/CLS**：那需要浏览器与网络，在 CI 上会 flake。运行期指标只记录，不做门禁。
 
+### 6.4 无障碍门禁（`Browser E2E` 的 hermetic job 内，2026-12-12 起）
+
+`UI-AUDIT.md` 的无障碍债务一直是**源码文本**的棘轮（原语引用数、`aria-invalid` 出现次数、每页有没有 `<h1>`），
+没有一条量的是**渲染出来的页面**。现在补上：axe-core 作为 `webui/` 的 devDependency，其 bundle 通过
+`Page.addScriptToEvaluateOnNewDocument` 注入现有 CDP 栈（**不引入 Playwright**），扫 smoke-e2e 同一条
+29 条路由（列表从那个文件里读，两个列表不可能悄悄分叉），1440×900，WCAG 2.2 A/AA 标签。
+
+比较方式是**棘轮，不是零容忍**：每条规则的节点数写进 [a11y-baseline.json](a11y-baseline.json)，
+规则变新或节点数变大就红；`--write-baseline` 是它下降的方式（在和修复同一个 PR 里）。
+没有 baseline 的第一次运行不猜：写 `a11y-baseline.candidate.json` 到 artifact、在 job summary 里说明、exit 0。
+
+**当前基线**（CI run `48985885451`，hermetic 栈，29 路由）：
+
+| 规则 | impact | 节点数 | 出现路由 |
+|---|---|---|---|
+| `color-contrast` | serious | **483** | 全部 29 条 |
+| `label-content-name-mismatch` | serious | **85** | 全部 29 条 |
+| `target-size` | serious | **58** | 全部 29 条 |
+| `select-name` | critical | **3** | `/logs`、`/settings` |
+| `link-in-text-block` | serious | **2** | `/ingress`、`/settings` |
+| `aria-required-children` | critical | **1** | `/terminal` |
+
+真机交叉验证（同一套规则，设备 `192.168.118.128` 的旧构建）：contrast 444、label 84、target-size 58、
+critical 4 —— 数量级一致，说明 **483 不是 CI 环境造成的假象**，是真实的色板/aria 问题。
+
+修复方向属于**设计系统层**，不是逐页糊补丁（M4 的内容）：
+
+- `color-contrast` → `--muted-foreground` / `--border` 在 `--card` 上的对比度，一处 token 改动影响全部页面；
+- `label-content-name-mismatch` → `aria-label` 与可见文本不一致（图标按钮、行内操作），需要统一"可见文本即名字"；
+- `target-size` → 44×44 触控目标，属于尺寸 token 与密集表格行的取舍；
+- `select-name` → `/logs`、`/settings` 的原生 `<select>` 缺可访问名字（与 `UI-AUDIT.md` §1 第 1、2 条同源）。
+
+**边界**：axe 看不到焦点顺序、图片背后的对比度、读屏是否念得"有用"；键盘与焦点行为由 `smoke-desktop`
+的 A12/A13/A23–A30 覆盖。两者合计才是"可访问"，单看任何一个都会高估。
+
 ---
 
 ## 7. 已关闭的问题与修法（一行一条）

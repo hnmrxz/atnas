@@ -1,0 +1,142 @@
+{
+	"schema": 1,
+	"measured_on": "1ebf9382",
+	"base_kind": "hermetic",
+	"note": "Rendered-page accessibility debt, measured by axe in the hermetic stack (29 routes, 1440x900, WCAG 2.2 A/AA tags). The gate fails when a rule is new or its node count grows; it never fails because the debt exists. Move these numbers down in the PR that fixes a rule, via --write-baseline. color-contrast (483) and label-content-name-mismatch (85) are token/aria work, not per-page hacks: see CI-STATUS §6.4.",
+	"totals": {
+		"critical": 4,
+		"serious": 628,
+		"moderate": 0,
+		"minor": 0
+	},
+	"rules": {
+		"aria-required-children": {
+			"impact": "critical",
+			"nodes": 1,
+			"routes": [
+				"/terminal"
+			]
+		},
+		"color-contrast": {
+			"impact": "serious",
+			"nodes": 483,
+			"routes": [
+				"/",
+				"/alerts",
+				"/apps",
+				"/backups",
+				"/disks",
+				"/downloads",
+				"/files",
+				"/filesystems",
+				"/firewall",
+				"/hardware",
+				"/help",
+				"/ingress",
+				"/logs",
+				"/menu",
+				"/operations",
+				"/photos",
+				"/portal",
+				"/services",
+				"/settings",
+				"/shares",
+				"/sharing",
+				"/subvolumes",
+				"/terminal",
+				"/tls",
+				"/update",
+				"/ups",
+				"/users",
+				"/vms",
+				"/vpn"
+			]
+		},
+		"label-content-name-mismatch": {
+			"impact": "serious",
+			"nodes": 85,
+			"routes": [
+				"/",
+				"/alerts",
+				"/apps",
+				"/backups",
+				"/disks",
+				"/downloads",
+				"/files",
+				"/filesystems",
+				"/firewall",
+				"/hardware",
+				"/help",
+				"/ingress",
+				"/logs",
+				"/menu",
+				"/operations",
+				"/photos",
+				"/portal",
+				"/services",
+				"/settings",
+				"/shares",
+				"/sharing",
+				"/subvolumes",
+				"/terminal",
+				"/tls",
+				"/update",
+				"/ups",
+				"/users",
+				"/vms",
+				"/vpn"
+			]
+		},
+		"link-in-text-block": {
+			"impact": "serious",
+			"nodes": 2,
+			"routes": [
+				"/ingress",
+				"/settings"
+			]
+		},
+		"select-name": {
+			"impact": "critical",
+			"nodes": 3,
+			"routes": [
+				"/logs",
+				"/settings"
+			]
+		},
+		"target-size": {
+			"impact": "serious",
+			"nodes": 58,
+			"routes": [
+				"/",
+				"/alerts",
+				"/apps",
+				"/backups",
+				"/disks",
+				"/downloads",
+				"/files",
+				"/filesystems",
+				"/firewall",
+				"/hardware",
+				"/help",
+				"/ingress",
+				"/logs",
+				"/menu",
+				"/operations",
+				"/photos",
+				"/portal",
+				"/services",
+				"/settings",
+				"/shares",
+				"/sharing",
+				"/subvolumes",
+				"/terminal",
+				"/tls",
+				"/update",
+				"/ups",
+				"/users",
+				"/vms",
+				"/vpn"
+			]
+		}
+	}
+}

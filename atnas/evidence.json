@@ -1,13 +1,13 @@
 {
 	"schema": 1,
 	"sha": "f30276c5",
-	"generated_at": "2026-12-12T14:27:44Z",
+	"generated_at": "2026-12-12T14:45:00Z",
 	"environment": {
 		"os": "WSL2 Ubuntu 24.04 (Windows 11 host)",
 		"cargo": "1.99.1",
 		"node": "24.21.0 (CI uses Node 22; the suites must pass on both)"
 	},
-	"note": "Measured on 78037652 (the commit that merged the browser gates). Commits after it were documentation-only, so these numbers still describe atnas/ and engine/ unchanged; re-run the commands below before quoting them on a newer commit. Every count in README/PROJECT/CI-STATUS must match this file - atnas/scripts/check-docs.mjs enforces it.",
+	"note": "a11y measured in CI run 48985885451 (hermetic stack, axe WCAG 2.2 A/AA, 29 routes); everything else as cited. Measured on 78037652 (the commit that merged the browser gates). Commits after it were documentation-only, so these numbers still describe atnas/ and engine/ unchanged; re-run the commands below before quoting them on a newer commit. Every count in README/PROJECT/CI-STATUS must match this file - atnas/scripts/check-docs.mjs enforces it.",
 	"commands": {
 		"cargo_test": "wsl -e bash -lc \"cd engine && cargo test --workspace --all-targets\"",
 		"vitest": "cd webui && npx vitest run",
@@ -23,7 +23,7 @@
 			"smoke_desktop": 347,
 			"smoke_desktop_flows": 35
 		},
-		"a11y": { "critical": null, "serious": null, "moderate": null },
+		"a11y": { "routes": 29, "critical": 4, "serious": 628, "moderate": 0 },
 		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1735.8, "total_css_gzip_kb": 28.4, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"runs": {
