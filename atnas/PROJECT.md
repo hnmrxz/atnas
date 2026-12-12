@@ -84,7 +84,8 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
 | E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
-| CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行（尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
+| CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行，`docs-consistency` 与包体积预算随 `CI` 一起跑（均尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
+| Perf | `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | ubuntu-latest（CI 的 `WebUI` job，Node 22） | ✅ gzip 预算：entry 4.1 ≤ 6 KB、全部 JS 1735.8 ≤ 1820 KB、全部 CSS 28.4 ≤ 34 KB、最大 chunk 292.9 ≤ 310 KB（[bundle-budget.json](bundle-budget.json)，[evidence.json](evidence.json)） |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
 
@@ -168,6 +169,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | [gen-authz-matrix.mjs](scripts/gen-authz-matrix.mjs) | 从 `openapi.json` 重新生成 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) | 引擎方法集变化后 |
 | [collect-evidence.mjs](scripts/collect-evidence.mjs) | 维护 [evidence.json](evidence.json)：`check` 校验形状与 sha，`merge <dir>` 合并 CI 的 fragment，`print` 出人读表 | 每次复跑 T1/E2E 后（与文档同一提交） |
 | [check-docs.mjs](scripts/check-docs.mjs) | 文档一致性门禁：相对链接、锚点、`atnas/README.md` 索引完整性、PROJECT/CI-STATUS 引用的门禁数字必须等于 `evidence.json`、CI-STATUS 的「最近一次 main」必须等于 evidence 的 sha | PR 改动任何 `*.md` 或 `evidence.json`；CI 的 `docs-consistency` job |
+| [check-bundle-budget.mjs](scripts/check-bundle-budget.mjs) | 包体积预算：gzip 后的 entry / 全部 JS / 全部 CSS / 最大 chunk 与 [bundle-budget.json](bundle-budget.json) 比较；`--fragment` 写 evidence fragment | 每次 `webui/build` 产物变化；CI 的 `WebUI` job 里必跑 |
 
 **仓库根与 `docs/`**
 

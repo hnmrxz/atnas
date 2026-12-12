@@ -24,7 +24,7 @@
 			"smoke_desktop_flows": 35
 		},
 		"a11y": { "critical": null, "serious": null, "moderate": null },
-		"perf": { "entry_js_gzip_kb": null, "entry_css_gzip_kb": null }
+		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1735.8, "total_css_gzip_kb": 28.4, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"runs": {
 		"ci": "48978758310",
@@ -34,3 +34,4 @@
 		"browser_e2e": "48974362760"
 	}
 }
+

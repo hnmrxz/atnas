@@ -45,13 +45,21 @@ const SCHEMA = {
 		nullable: ['smoke_desktop', 'smoke_desktop_flows']
 	},
 	a11y: { required: ['critical', 'serious', 'moderate'], nullable: ['critical', 'serious', 'moderate'] },
-	perf: { required: ['entry_js_gzip_kb', 'entry_css_gzip_kb'], nullable: ['entry_js_gzip_kb', 'entry_css_gzip_kb'] }
+	// Sizes are KB with one decimal: `float` metrics are finite non-negative
+	// numbers, every other metric is a count and must be an integer.
+	perf: {
+		required: ['entry_js_gzip_kb', 'total_js_gzip_kb', 'total_css_gzip_kb', 'largest_chunk_gzip_kb'],
+		nullable: [],
+		float: true
+	}
 };
 
 const RUN_KEYS = ['ci', 'security', 'integration', 'nix_engine_build', 'browser_e2e'];
 
 const isIso = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value);
 const isCount = (value) => Number.isInteger(value) && value >= 0;
+const isSize = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const metricOk = (spec, value) => (spec.float ? isSize(value) : isCount(value));
 
 function readEvidence() {
 	if (!existsSync(EVIDENCE)) fail(`missing ${rel(EVIDENCE)}`);
@@ -100,12 +108,12 @@ function checkEvidence(evidence) {
 			const nullable = spec.nullable.includes(key);
 			if (value === null) {
 				if (!nullable) problems.push(`gate ${gate}.${key} must be a number, got null`);
-			} else if (!isCount(value)) {
+			} else if (!metricOk(spec, value)) {
 				problems.push(`gate ${gate}.${key} must be a non-negative integer, got ${JSON.stringify(value)}`);
 			}
 		}
 		for (const key of Object.keys(metrics)) {
-			if (!spec.required.includes(key) && metrics[key] !== null && !isCount(metrics[key])) {
+			if (!spec.required.includes(key) && metrics[key] !== null && !metricOk(spec, metrics[key])) {
 				problems.push(`gate ${gate}.${key} carries a value but is not a declared metric`);
 			}
 		}

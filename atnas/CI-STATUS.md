@@ -198,6 +198,23 @@ node atnas/scripts/check-docs.mjs                # 链接 / 锚点 / 索引 / �
   一律红。
 - 这个 job **还不是必需检查**（先观察一段时间），但它的失败是真实失败，没有 `continue-on-error`。
 
+### 6.3 包体积预算（`WebUI` job 内，2026-12-12 起）
+
+WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs`，它量的是 **gzip 之后**的
+产物（`build/_app/immutable`），与 [bundle-budget.json](bundle-budget.json) 里的上限比较：
+
+| 指标 | 实测（`2e62a57c`） | 上限 |
+|---|---|---|
+| entry JS gzip | 4.1 KB | 6 KB |
+| 全部 JS gzip | 1735.8 KB | 1820 KB |
+| 全部 CSS gzip | 28.4 KB | 34 KB |
+| 最大单个 chunk gzip | 292.9 KB | 310 KB |
+
+- 上限 = 实测 + 约 5%，**不是目标**：抬高它要在一个说清楚"哪个功能要了这些字节"的 PR 里做。
+- 它在这一步是**必需检查的一部分**（`WebUI (svelte-check, build)` 是 6 个必需检查之一），
+  所以体积回归会在评审时红，而不是半年后变成"控制台有点卡"。
+- **不测 LCP/CLS**：那需要浏览器与网络，在 CI 上会 flake。运行期指标只记录，不做门禁。
+
 ---
 
 ## 7. 已关闭的问题与修法（一行一条）

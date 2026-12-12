@@ -99,6 +99,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Bundle budget
+        # Runs inside the required WebUI check on purpose: a feature that adds
+        # 200 KB of gzip to the shell should fail here, in review, not six months
+        # later in a "the console feels slow" bug report. The ceilings live in
+        # atnas/bundle-budget.json with the commit they were measured on.
+        working-directory: .
+        run: node atnas/scripts/check-bundle-budget.mjs --dir webui/build
+
   npm-deps-hash:
     # Verifies the npmDepsHash hardcoded in flake.nix matches the current
     # webui/package-lock.json. Without this gate, adding an npm dep silently
