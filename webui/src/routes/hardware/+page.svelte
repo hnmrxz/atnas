@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { getClient } from '$lib/client';
+	import { uniqueKeys } from '$lib/list-keys';
 	import { withToast, error as toastError } from '$lib/toast.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { Button } from '$lib/components/ui/button';
@@ -866,7 +867,7 @@
 	</div>
 
 	<div class="space-y-2">
-		{#each filteredGroups as group (group.id)}
+		{#each uniqueKeys(filteredGroups, (group) => group.id, 'hardware.iommuGroups') as { key: listKey, item: group } (listKey)}
 			{@const passthrough = isPassthroughGroup(group)}
 			<Card>
 				<CardContent class="p-0">
@@ -913,7 +914,7 @@
 									</tr>
 								</thead>
 								<tbody>
-									{#each group.devices as device (device.bdf)}
+									{#each uniqueKeys(group.devices, (device) => device.bdf, 'hardware.iommuDevices') as { key: listKey, item: device } (listKey)}
 										{@const key = devKey(device)}
 										{@const marked = pending.has(key)}
 										<tr class="border-t border-border/40">
