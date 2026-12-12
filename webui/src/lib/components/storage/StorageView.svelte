@@ -2083,7 +2083,7 @@
 												<span class="text-xs text-muted-foreground">{i18n.t('filesystems.newPartitionHint')}</span>
 											</div>
 											{#if dev.model || dev.vendor || dev.transport || dev.serial}
-												<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground/80">
+												<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
 													{#if dev.model}<span>{dev.model}</span>{/if}
 													{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 													{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
@@ -2094,7 +2094,7 @@
 										{#if existingParts.length > 0}
 											<div class="border-t border-border bg-muted/20 px-3 py-1.5">
 												{#each existingParts as part}
-													<div class="flex items-center gap-2 text-xs text-muted-foreground/60 py-0.5">
+													<div class="flex items-center gap-2 text-xs text-muted-foreground py-0.5">
 														<span class="font-mono">{part.path}</span>
 														<span>{formatBytes(part.size_bytes)}</span>
 														{#if part.mount_point}<span>{i18n.t('filesystems.mountedAt', { path: part.mount_point })}</span>{/if}
@@ -2123,7 +2123,7 @@
 											{/if}
 										</div>
 										{#if dev.model || dev.vendor || dev.transport || dev.serial}
-											<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground/80">
+											<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
 												{#if dev.model}<span>{dev.model}</span>{/if}
 												{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 												{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
@@ -2423,7 +2423,7 @@
 							<span class="text-muted-foreground">{i18n.t('filesystems.estimatedUsable')}</span>
 							<span class="font-mono font-semibold">~{formatBytes(usable)}</span>
 						</div>
-						<p class="mt-2 text-[11px] text-muted-foreground/80">
+						<p class="mt-2 text-[11px] text-muted-foreground">
 							{i18n.t('filesystems.estimateNote')}
 						</p>
 					</div>
@@ -3193,7 +3193,7 @@
 											>
 												<span>{dev.label ?? '—'}</span>
 												{#if fs.mounted}
-													<Pencil size={11} class="shrink-0 text-muted-foreground/40 transition-colors group-hover:text-muted-foreground" />
+													<Pencil size={11} class="shrink-0 text-muted-foreground transition-colors group-hover:text-muted-foreground" />
 												{/if}
 											</button>
 										{/if}

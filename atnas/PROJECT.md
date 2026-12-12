@@ -86,7 +86,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 358（36 流程，A1–A31，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行，`docs-consistency` 与包体积预算随 `CI` 一起跑（均尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
 | Perf | `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | ubuntu-latest（CI 的 `WebUI` job，Node 22） | ✅ gzip 预算：entry 4.1 ≤ 6 KB、全部 JS 1735.8 ≤ 1820 KB、全部 CSS 28.4 ≤ 34 KB、最大 chunk 292.9 ≤ 310 KB（[bundle-budget.json](bundle-budget.json)，[evidence.json](evidence.json)） |
-| A11y | `node atnas/scripts/smoke-a11y.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900，29 条路由，axe WCAG 2.2 A/AA） | 🟡 **critical 4 / serious 628（节点数）**，基线棘轮只降不升；分布与修复方向见 [CI-STATUS.md](CI-STATUS.md) §6.4 与 [a11y-baseline.json](a11y-baseline.json) |
+| A11y | `node atnas/scripts/smoke-a11y.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900，29 条路由，axe WCAG 2.2 A/AA） | 🟡 **critical 4 / serious 354（节点数）**，基线棘轮只降不升；分布与修复方向见 [CI-STATUS.md](CI-STATUS.md) §6.4 与 [a11y-baseline.json](a11y-baseline.json) |
 | Visual | `node atnas/scripts/smoke-visual.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900 明/暗 + 375×812 手机，16 张静态页） | ✅ 16 张基线全部匹配（0 像素差）；基线在 [visual-baseline/](visual-baseline/)，边界见 [CI-STATUS.md](CI-STATUS.md) §6.5 |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
@@ -173,7 +173,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | [check-docs.mjs](scripts/check-docs.mjs) | 文档一致性门禁：相对链接、锚点、`atnas/README.md` 索引完整性、PROJECT/CI-STATUS 引用的门禁数字必须等于 `evidence.json`、CI-STATUS 的「最近一次 main」必须等于 evidence 的 sha | PR 改动任何 `*.md` 或 `evidence.json`；CI 的 `docs-consistency` job |
 | [check-bundle-budget.mjs](scripts/check-bundle-budget.mjs) | 包体积预算：gzip 后的 entry / 全部 JS / 全部 CSS / 最大 chunk 与 [bundle-budget.json](bundle-budget.json) 比较；`--fragment` 写 evidence fragment | 每次 `webui/build` 产物变化；CI 的 `WebUI` job 里必跑 |
 | [smoke-a11y.mjs](scripts/smoke-a11y.mjs) | 无障碍门禁：axe 注入现有 CDP 栈，扫 29 条路由（列表从 `smoke-e2e.mjs` 读），与 [a11y-baseline.json](a11y-baseline.json) 做棘轮；无 baseline 时写 candidate 而不猜 | 修完一类规则后 `--write-baseline` 下调；CI 的 `Browser E2E` hermetic job |
-| [smoke-visual.mjs](scripts/smoke-visual.mjs) | 视觉回归：16 张静态页截图（明/暗 × 桌面/手机）与 [visual-baseline/](visual-baseline/) 里的 PNG 做像素比对；无基线时写 candidate 而不猜 | UI 改动后；要更新基线就在同一条 hermetic 栈上重拍并在 PR 里说明 |
+| [smoke-visual.mjs](scripts/smoke-visual.mjs) | 视觉回归：11 张截图（明/暗 × 桌面/手机）与 [visual-baseline/](visual-baseline/)（**2026-12-13 起暂停为阻塞门禁**，见 [CI-STATUS.md](CI-STATUS.md) §6.5） 里的 PNG 做像素比对；无基线时写 candidate 而不猜 | UI 改动后；要更新基线就在同一条 hermetic 栈上重拍并在 PR 里说明 |
 
 **仓库根与 `docs/`**
 

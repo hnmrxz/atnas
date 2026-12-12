@@ -568,7 +568,7 @@
 			>
 				<div class="mb-1.5 flex w-fit max-w-full items-baseline gap-3 px-1">
 					<h2 class="shrink-0 text-xs font-medium text-muted-foreground">{i18n.t('desktop.gridLabel')}</h2>
-					<p data-desktop-arrange-hint class="truncate text-xs text-muted-foreground/70">
+					<p data-desktop-arrange-hint class="truncate text-xs text-muted-foreground">
 						{i18n.t('desktop.arrangeHint')}
 					</p>
 				</div>
@@ -605,7 +605,7 @@
 			{#if windows.length === 0 && gridItems.length > 0}
 				<p
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground/70"
+					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground"
 				>
 					{i18n.t('desktop.emptyDesk')}
 				</p>

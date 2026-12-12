@@ -839,13 +839,13 @@
 		</thead>
 		<tbody>
 			<!-- Sharing Protocols -->
-			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupSharing')}</td></tr>
+			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSharing')}</td></tr>
 			{#each sharingProtocols as proto}
 				{@render serviceRow(proto)}
 			{/each}
 
 			<!-- App Runtime -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupAppRuntime')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupAppRuntime')}</td></tr>
 			<tr class="border-b border-border">
 				<td class="p-3"><strong>Docker</strong></td>
 				<td class="p-3">
@@ -907,7 +907,7 @@
 				</tr>
 			{/if}
 			<!-- System Services -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground/60">{i18n.t('services.groupSystem')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSystem')}</td></tr>
 			{#each systemServices as proto}
 				{@render serviceRow(proto)}
 			{/each}

@@ -108,6 +108,11 @@ describe('design system ratchet', () => {
 		it('arbitrary small font sizes', () =>
 			atMost('arbitrary small font sizes', 301, /text-\[0\.(?:5|6|7)\d*rem\]|text-\[(?:9|10|11)px\]/g));
 		it('dark: variants are not a growth vector', () => atMost('dark: variants', 10, /dark:/g));
+		// axe's color-contrast debt came partly from 	ext-muted-foreground/50 and
+		// friends: the same token at 50% alpha cannot reach 4.5:1 on any surface
+		// (measured 2.25:1 on --card). The solid token carries the hierarchy now.
+		it('muted-foreground opacity variants', () =>
+			atMost('text-muted-foreground opacity', 0, /text-muted-foreground\/\\d+/g));
 	});
 
 	describe('accessibility', () => {

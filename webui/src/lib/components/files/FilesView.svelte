@@ -3305,12 +3305,12 @@
 		{#if breadcrumbNav.collapsedCount > 0}
 			<!-- Truncation, not scrolling: the hidden ancestors are one Up press
 			     away, and the current directory always stays visible. -->
-			<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
 			<span class="shrink-0 text-muted-foreground" aria-hidden="true">…</span>
 			<span class="sr-only">{i18n.t('files.breadcrumbsHidden', { count: breadcrumbNav.collapsedCount })}</span>
 		{/if}
 		{#each breadcrumbNav.visible as crumb}
-			<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
 			<button
 				class="min-w-0 truncate text-muted-foreground hover:text-foreground transition-colors"
 				title={crumb.label}
@@ -3799,7 +3799,7 @@
 							<div class="file-row-actions flex items-center justify-end gap-2 transition-opacity">
 								{#if entry.is_dir}
 									<button
-										class="text-muted-foreground/40 hover:text-foreground transition-colors"
+										class="text-muted-foreground hover:text-foreground transition-colors"
 										tabindex="-1"
 										onclick={() => calcFolderSize(entry)}
 										disabled={folderSizes[entry.name] === 'loading'}
@@ -3813,7 +3813,7 @@
 										href={contentUrl(entry)}
 										download={entry.name}
 										tabindex="-1"
-										class="text-muted-foreground/40 hover:text-foreground transition-colors"
+										class="text-muted-foreground hover:text-foreground transition-colors"
 										aria-label={i18n.t('files.downloadAria', { name: entry.name })}
 										title={i18n.t('files.download')}>
 										<Download size={14} />
@@ -3825,7 +3825,7 @@
 									<Button
 										variant="ghost"
 										size="xs"
-										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										class="h-5 px-1 text-muted-foreground hover:text-foreground"
 										tabindex={-1}
 										onclick={() => openExtract(entry)}
 										aria-label={i18n.t('files.extract.aria', { name: entry.name })}
@@ -3835,7 +3835,7 @@
 								{/if}
 								{#if canCreateGuestShares && !inExternal}
 									<button
-										class="text-muted-foreground/40 hover:text-foreground transition-colors"
+										class="text-muted-foreground hover:text-foreground transition-colors"
 										tabindex="-1"
 										onclick={() => openShare(entry)}
 										aria-label={i18n.t('files.shareCreateAria', { name: entry.name })}
@@ -3849,7 +3849,7 @@
 									<Button
 										variant="ghost"
 										size="xs"
-										class="h-5 px-1 text-muted-foreground/40 hover:text-foreground"
+										class="h-5 px-1 text-muted-foreground hover:text-foreground"
 										tabindex={-1}
 										onclick={() => openPermissions(entry)}
 										aria-label={i18n.t('files.perm.aria', { name: entry.name })}
@@ -3859,7 +3859,7 @@
 								{/if}
 								{#if !inExternal}
 								<button
-									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									class="text-muted-foreground hover:text-foreground transition-colors"
 									tabindex="-1"
 									onclick={() => startRename(entry)}
 									aria-label={i18n.t('files.renameAria', { name: entry.name })}
@@ -3868,7 +3868,7 @@
 								</button>
 								{/if}
 								<button
-									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									class="text-muted-foreground hover:text-foreground transition-colors"
 									tabindex="-1"
 									onclick={() => openPicker([entry], 'copy')}
 									aria-label={i18n.t('files.copyAria', { name: entry.name })}
@@ -3877,7 +3877,7 @@
 								</button>
 								{#if !inExternal}
 								<button
-									class="text-muted-foreground/40 hover:text-foreground transition-colors"
+									class="text-muted-foreground hover:text-foreground transition-colors"
 									tabindex="-1"
 									onclick={() => openPicker([entry], 'move')}
 									aria-label={i18n.t('files.moveAria', { name: entry.name })}
@@ -3885,7 +3885,7 @@
 									<FolderInput size={14} />
 								</button>
 								<button
-									class="text-muted-foreground/40 hover:text-destructive transition-colors"
+									class="text-muted-foreground hover:text-destructive transition-colors"
 									tabindex="-1"
 									onclick={() => deleteTarget = entry}
 									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
@@ -4207,9 +4207,9 @@
 
 					<div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 						<span>{i18n.t('files.perm.special')}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setuid ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.setuid')} {permMode.setuid ? '1' : '0'}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setgid ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.setgid')} {permMode.setgid ? '1' : '0'}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.sticky ? 'text-primary' : 'text-muted-foreground/50'}">{i18n.t('files.perm.special.sticky')} {permMode.sticky ? '1' : '0'}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setuid ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.setuid')} {permMode.setuid ? '1' : '0'}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setgid ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.setgid')} {permMode.setgid ? '1' : '0'}</span>
+						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.sticky ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.sticky')} {permMode.sticky ? '1' : '0'}</span>
 					</div>
 					<p class="mb-4 text-xs text-muted-foreground">{i18n.t('files.perm.specialHint')}</p>
 

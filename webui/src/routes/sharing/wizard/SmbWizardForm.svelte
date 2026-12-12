@@ -150,7 +150,7 @@
 
 		{#if smb.systemUsers.some(u => !validUsers.includes(u.username)) || smb.groups.some(g => !validUsers.includes(`@${g.name}`))}
 			<div class="mb-3 rounded-md border border-border p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground/70">{i18n.t('sharing.smb.clickToAdd')}</p>
+				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.smb.clickToAdd')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each smb.systemUsers.filter(u => !validUsers.includes(u.username)) as user}
 						<Button size="xs" variant="secondary" onclick={() => { validUsers = [...validUsers, user.username]; }}>

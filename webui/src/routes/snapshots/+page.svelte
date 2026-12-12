@@ -668,7 +668,7 @@
 				<div class="flex flex-wrap items-center gap-1 font-mono text-xs">
 					{#each trail as crumb, index (crumb.path)}
 						{#if index > 0}
-							<span class="text-muted-foreground/60">/</span>
+							<span class="text-muted-foreground">/</span>
 						{/if}
 						<Button
 							size="xs"

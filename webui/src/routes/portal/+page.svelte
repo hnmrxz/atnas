@@ -291,7 +291,7 @@
 						</div>
 					{:else if roots.length === 0}
 						<div class="rounded-xl border border-dashed border-border bg-card/40 px-6 py-14 text-center">
-							<FolderOpen size={32} class="mx-auto mb-3 text-muted-foreground/60" />
+							<FolderOpen size={32} class="mx-auto mb-3 text-muted-foreground" />
 							<h2 class="font-medium">{i18n.t('portal.files.noFoldersTitle')}</h2>
 							<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.files.noFoldersBody')}</p>
 						</div>
@@ -335,7 +335,7 @@
 							</div>
 						{:else if entries.length === 0}
 							<div class="px-5 py-14 text-center">
-								<FolderOpen size={30} class="mx-auto mb-3 text-muted-foreground/50" />
+								<FolderOpen size={30} class="mx-auto mb-3 text-muted-foreground" />
 								<p class="font-medium">{i18n.t('portal.files.emptyTitle')}</p>
 								<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.files.emptyBody')}</p>
 							</div>
@@ -393,13 +393,13 @@
 					{:else if activityError}
 						<div class="px-5 py-12 text-center" role="alert"><p class="text-sm text-destructive">{activityError}</p><button type="button" onclick={loadActivity} class="mt-3 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent">{i18n.t('common.retry')}</button></div>
 					{:else if activityEntries.length === 0}
-						<div class="px-5 py-14 text-center"><Activity size={30} class="mx-auto mb-3 text-muted-foreground/50" /><p class="font-medium">{i18n.t('portal.activity.emptyTitle')}</p><p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.activity.emptyBody')}</p></div>
+						<div class="px-5 py-14 text-center"><Activity size={30} class="mx-auto mb-3 text-muted-foreground" /><p class="font-medium">{i18n.t('portal.activity.emptyTitle')}</p><p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.activity.emptyBody')}</p></div>
 					{:else}
 						<ul class="divide-y divide-border">
 							{#each activityEntries as entry, index (`${entry.ts}-${entry.event}-${index}`)}
 								<li class="grid gap-2 px-4 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-5">
 									<time class="text-xs tabular-nums text-muted-foreground" datetime={new Date(entry.ts * 1000).toISOString()}>{formatDate(entry.ts)}</time>
-									<div class="min-w-0"><p class="text-sm font-medium">{readableEvent(entry.event)}</p>{#if entry.detail}<p class="mt-1 break-words font-mono text-xs leading-relaxed text-muted-foreground">{entry.detail}</p>{/if}{#if entry.ip}<p class="mt-1 text-[0.68rem] text-muted-foreground/70">{i18n.t('portal.activity.from', { ip: entry.ip })}</p>{/if}</div>
+									<div class="min-w-0"><p class="text-sm font-medium">{readableEvent(entry.event)}</p>{#if entry.detail}<p class="mt-1 break-words font-mono text-xs leading-relaxed text-muted-foreground">{entry.detail}</p>{/if}{#if entry.ip}<p class="mt-1 text-[0.68rem] text-muted-foreground">{i18n.t('portal.activity.from', { ip: entry.ip })}</p>{/if}</div>
 								</li>
 							{/each}
 						</ul>

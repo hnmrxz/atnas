@@ -253,7 +253,7 @@
 			/fs
 		</Button>
 		{#each breadcrumbs as crumb}
-			<span class="text-muted-foreground/50">/</span>
+			<span class="text-muted-foreground">/</span>
 			<Button
 				variant="ghost"
 				size="xs"

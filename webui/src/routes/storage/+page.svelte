@@ -437,7 +437,7 @@
 					<nav class="flex flex-wrap items-center gap-1" aria-label={t('storage.breadcrumbLabel')}>
 						{#each trail as crumb, index (crumb.path)}
 							{#if index > 0}
-								<span class="text-xs text-muted-foreground/50">/</span>
+								<span class="text-xs text-muted-foreground">/</span>
 							{/if}
 							<Button
 								variant="ghost"

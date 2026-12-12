@@ -1068,11 +1068,11 @@
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
 										active ? 'border-blue-400 bg-transparent text-blue-400 animate-pulse' :
 										failed ? 'border-red-700 bg-transparent text-red-500' :
-										         'border-border bg-transparent text-muted-foreground/30'
+										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground/40'}">{phaseLabel(phase.label)}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1218,7 +1218,7 @@
 											{:else}
 												<button
 													onclick={() => startEditLabel(gen)}
-													class="text-muted-foreground/50 transition-colors hover:text-muted-foreground"
+													class="text-muted-foreground transition-colors hover:text-muted-foreground"
 													title={i18n.t('update.addLabel')}
 												>
 													<Tag class="h-3.5 w-3.5" />
@@ -1270,11 +1270,11 @@
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
 										active ? 'border-blue-400 bg-transparent text-blue-400 animate-pulse' :
 										failed ? 'border-red-700 bg-transparent text-red-500' :
-										         'border-border bg-transparent text-muted-foreground/30'
+										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground/40'}">{phase.label}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>

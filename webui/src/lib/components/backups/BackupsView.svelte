@@ -2381,7 +2381,7 @@
 		<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
 			<div class="flex flex-wrap items-center gap-1 font-mono text-xs">
 				{#each browseTrailView as crumb, index (crumb.path)}
-					{#if index > 0}<span class="text-muted-foreground/60">/</span>{/if}
+					{#if index > 0}<span class="text-muted-foreground">/</span>{/if}
 					<Button
 						size="xs"
 						variant="ghost"
