@@ -1,7 +1,7 @@
 # ATNAS WebUI 交互对标：fnOS / ZimaOS
 
 > **范围**：交互层面对标 —— 桌面壳层、文件浏览器、Dashboard、任务与进度、反馈/确认/undo、表单与设置、首跑、键盘与无障碍、窄屏。
-> **能力**对标（群晖 DSM / 飞牛 fnOS 的功能清单）在 [`FEATURE-PARITY.md`](FEATURE-PARITY.md)；本文不重复它，也不写没有来源的 DSM 交互断言 —— 交互对标只对 fnOS 与 ZimaOS，因为这两家有可复核的公开交互描述。
+> **能力**对标（群晖 DSM / 飞牛 fnOS 的功能清单）在 [`FEATURE-PARITY.md`](FEATURE-PARITY.md)；本文不重复它。交互对标以 **fnOS 与 ZimaOS** 为主（这两家有可复核的公开交互描述），DSM 只保留一处被代码明确记录的借鉴（任务中心，见 §1.1）。
 >
 > 基线：`main` `25284de1`｜日期：2026-12-12｜方法：读源码 + 门禁数字 + 仓库内实机截图。
 > **没有**打开浏览器、**没有**安装 fnOS / ZimaOS，所以"观感"判断一律不做，只做结构、交互语义与可测判据。
@@ -38,6 +38,8 @@
 | 【门禁】 | 棘轮/单测/浏览器门禁的数字，附测试文件或断言 |
 | 【外部】 | 公开资料，附来源编号 [Fx]/[Zx] → §12 的 URL |
 | `未验证` | 找不到来源，**不用于任何建议** |
+
+**关于 DSM**：本文不把 DSM 的交互写成"对标结论"，因为仓库里没有它的可复核来源。唯一被代码明确记录的一处借鉴是**任务中心**的形态 —— `lib/task-center.ts:6-10` 写明"DSM 在顶栏保留一个任务/通知中心，每行带你回到拥有它的页面"，ATNAS 的任务中心照此建模。除此之外 DSM 只出现在能力对标（`FEATURE-PARITY.md`）。
 
 ### 1.2 本轮实际做过的复核
 
@@ -158,7 +160,7 @@
 
 | 能力 | 证据 |
 |---|---|
-| 全局任务中心（运维 / 备份 / 恢复 / 下载聚合） | `components/TaskCenter.svelte`；`lib/task-center.ts` |
+| 全局任务中心（运维 / 备份 / 快照恢复 / 下载聚合；形态明确参照 DSM 的顶栏任务中心） | `components/TaskCenter.svelte`；`lib/task-center.ts:1-40`（四类来源与取舍理由） |
 | 单一进度条承担 ARIA（有名字才渲染；不确定态不编 `aria-valuenow`） | `components/ProgressBar.svelte:1-45`；`progress-aria.test.ts:23-52` |
 | 进度播报只在**状态跃迁**时发生，42→43 不播 | `lib/operation-announcements.ts` |
 | "去运维页看"是真链接（toast 里的 `<a href="/operations">`） | `StorageView.svelte:1304`；`progress-aria.test.ts:66-79` |
