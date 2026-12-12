@@ -1,0 +1,19 @@
+{
+	"measured_at": "2026-12-12",
+	"measured_on": "2e62a57c",
+	"how_to_measure": "cd webui && npm run build && node atnas/scripts/check-bundle-budget.mjs --dir webui/build",
+	"why_gzip": "The number that reaches a user is the compressed one. Raw bytes are printed by the script but never budgeted.",
+	"why_these_ceilings": "Measured on the commit in measured_on, plus about 5 percent headroom. A ceiling is a review surface, not a target: raise it only in a PR that says which feature needed the bytes.",
+	"measured": {
+		"entry_js_gzip_kb": 4.1,
+		"total_js_gzip_kb": 1735.8,
+		"total_css_gzip_kb": 28.4,
+		"largest_chunk_gzip_kb": 292.9
+	},
+	"budgets": {
+		"entry_js_gzip_kb": 6,
+		"total_js_gzip_kb": 1820,
+		"total_css_gzip_kb": 34,
+		"largest_chunk_gzip_kb": 310
+	}
+}
