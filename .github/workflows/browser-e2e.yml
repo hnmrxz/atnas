@@ -370,7 +370,7 @@ jobs:
           echo "visual exit code: $rc"
           {
             echo
-            echo "## Visual regression (16 shots, static pages only)"
+            echo "## Visual regression (11 shots, configuration + empty-state pages only)"
             echo
             echo '```'
             grep -E 'captured|smoke-visual:' artifacts/visual/stdout.log || true

@@ -762,6 +762,17 @@ export const en: Catalog = {
 	'apps.uninstallComposeBody':
 		'The stack is torn down, its Docker volumes are deleted and its compose project is removed. Data bind-mounted from /fs or /appdata stays on disk.',
 
+	// ── Apps: deploy activity strip (`jobs.list`, kind `apps.*`) ──
+	// The engine records every deploy in its job registry; these strings say what
+	// the strip is showing without implying that an empty strip means "nothing is
+	// deployed" (the registry is in memory).
+	'apps.deploy.stripLabel': 'Deploy activity',
+	'apps.deploy.running': 'Deploying',
+	'apps.deploy.failed': 'Deploy failed',
+	'apps.deploy.refused': 'Deploy refused',
+	'apps.deploy.open': 'Open app',
+	'apps.deploy.emptyHint': 'No deploy ran in the last 24 hours. This is not a statement about what is installed.',
+
 	// ── Apps: networks section ──
 	'apps.networks': 'Networks',
 	'apps.createNetwork': '+ Create network',
@@ -1662,6 +1673,14 @@ export const zhCN: Catalog = {
 	'apps.uninstallSimpleBody': '容器及其 Docker 托管卷会被删除。以下主机路径上的数据会保留：{paths}',
 	'apps.uninstallNoBindPaths': '该应用没有挂载任何主机路径，写入的数据都在 Docker 托管卷中，将随应用一起删除。',
 	'apps.uninstallComposeBody': '该栈会被拆除，Docker 卷与其 compose 项目一并删除。从 /fs 或 /appdata 绑定挂载的数据会保留在磁盘上。',
+
+	// ── Apps: 部署动态（`jobs.list`，kind `apps.*`）──
+	'apps.deploy.stripLabel': '部署动态',
+	'apps.deploy.running': '正在部署',
+	'apps.deploy.failed': '部署失败',
+	'apps.deploy.refused': '部署被拒绝',
+	'apps.deploy.open': '打开应用',
+	'apps.deploy.emptyHint': '最近 24 小时没有部署记录。这不代表没有应用在运行。',
 
 	// ── Apps: networks section ──
 	'apps.networks': '网络',

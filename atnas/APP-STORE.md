@@ -15,6 +15,8 @@
 | 从模板更新 | `apps.template.update` 用**安装时存下的参数**重渲染，端口/路径不会被重置回默认 | 真机验收：`the updated compose still uses the stored port` |
 | 已安装识别 | `App.template_id`（+ `template_version`、`template_params`）持久化在应用的 sidecar 记录里，**刷新后仍然认识** | 真机验收：`the app records the template it came from` |
 | 商店搜索 | 一次匹配**两种语言**（输 `photo` 或 `相册` 都能找到），分类计数跟随查询 | 真机验收 |
+| 部署动态 | 引擎的作业注册表经 `jobs.list`（kind 前缀 `apps.`）暴露：运行中/失败/被拒的部署在应用中心顶部即可见，带错误文本与「打开应用」；**关掉标签页也还在**，因为它记在引擎侧而不是页面里 | `engine/atnas-engine/src/router/{jobs,apps}.rs`；`webui/src/lib/app-deploy-activity.ts`；`jobs.list` |
+| 并发保护 | 同一个应用同时只能有一个部署：第二次返回 `deploy_busy: <kind> is already running for <app>`，而不是抢写 compose 文件、绑定挂载与 ingress 路由 | 同上（`begin_deploy` / `end_deploy`） |
 | 无模板库时降级 | 显示"本机未安装模板库"，不弹错误 | 旧版本设备可用 |
 | 每应用独立子卷 + 保留策略 | 安装时可建专属 bcachefs 子卷（带配额）、把数据路径重写进去、绑定保留策略、排快照任务 | 真机验收 18/18 通过 |
 
@@ -83,6 +85,10 @@ provisioning 只能抬高要求，永远不会降低（`app_templates::required_
 覆盖）。要保留数据，唯一可执行的做法是**先自己备份/复制**数据路径（模板的 `default` 会告诉你
 数据落在哪），再调卸载；不要指望 UI 或 RPC 提供"保留数据"选项。模板安装创建的子卷也不会被
 卸载自动回收 —— 它属于存储层，卸载只删应用与项目目录。
+
+> **M2 待办**：把 `apps.remove` / `apps.compose.remove` 加上 `keep_data` 入参（默认保持现在的
+> 行为，UI 强制二选一并把"删除数据"标成危险动作），然后在这里改成"有 keep-data 开关"。
+> 在那之前，这一节就是事实，不是设计意图。
 
 ## 六、预装策略（原则）
 
