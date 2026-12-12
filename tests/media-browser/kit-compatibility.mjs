@@ -125,6 +125,20 @@ async function scenario(name, role, run) {
         'system.stats': stats, 'fs.list': [], 'system.alerts': [], 'system.disks': [],
         'service.protocol.list': [], 'apps.status': { installed: false, running: false, pool: null },
         'auth.me': { username: 'fixture', role, groups: [], must_change_password: false },
+        // The dashboard, the task centre and the needs-attention panel poll these on
+        // mount. They were missing from this fixture because the workflow only runs
+        // when its own paths change, so the gap went unnoticed until this file was
+        // touched. Empty answers are the honest fixture: a machine with nothing
+        // running and no sensors. Shapes follow webui/src/lib/{attention,task-center,
+        // dashboard,sensors}.ts.
+        'system.operations.list': [],
+        'backup.jobs.list': [],
+        'backup.profile.list': [],
+        'backup.schedule.list': [],
+        'downloads.list': [],
+        'system.tls.host_statuses': [],
+        'system.sensors': { temperatures: [], fans: [], voltages: [] },
+        'dashboard.layout.get': {},
       };
       let result;
       if (method === 'system.metrics.history') {
