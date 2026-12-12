@@ -37,7 +37,14 @@ mod log_stream;
 // Its own module beside `photo_meta` because it owns the curation store, not a
 // file-read route; see the module comment for the identity and bound decisions.
 mod photo_albums;
+// Per-user phone-backup state (`photos.backup.*`): devices, runs, last success
+// and the SHA-256 dedupe index. Beside `photo_albums` because it is the other
+// per-user store under the `photos` domain, with its own bounds and lifetime.
+mod photo_backup;
 mod photo_meta;
+// Resumable chunked upload sessions (`/api/files/upload/session*`): the
+// continuation of `POST /api/files/upload` that makes a dropped phone
+// connection cost one chunk instead of one file. See `atnas/PHOTO-BACKUP.md` §6.
 mod registry;
 mod rest_gateway;
 mod router;
@@ -47,6 +54,7 @@ mod swagger_ui;
 mod telemetry;
 mod terminal;
 mod thumbnail;
+mod upload_session;
 mod user_files;
 mod vm_console;
 mod vm_disk_import;
@@ -1173,6 +1181,27 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/files/upload",
             post(files_upload_handler).layer(DefaultBodyLimit::max(upload_body_limit())),
+        )
+        // Resumable chunked upload: the same destination rules, split into a
+        // session + append + atomic publish so a phone that loses its network
+        // (or its tab) resumes at the last acknowledged byte instead of at 0.
+        // The 8 MiB cap is on ONE append, not on the whole file — the declared
+        // size is checked against 10 GiB by `upload_session::validate_size`.
+        // Contract: atnas/PHOTO-BACKUP.md §6.
+        .route(
+            "/api/files/upload/session",
+            post(upload_session::start_handler),
+        )
+        .route(
+            "/api/files/upload/session/{id}",
+            get(upload_session::status_handler)
+                .put(upload_session::chunk_handler)
+                .delete(upload_session::cancel_handler)
+                .layer(DefaultBodyLimit::max(upload_session::MAX_CHUNK_BYTES)),
+        )
+        .route(
+            "/api/files/upload/session/{id}/commit",
+            post(upload_session::commit_handler),
         )
         .route("/api/files/mkdir", post(files_mkdir_handler))
         .route("/api/files/rename", post(files_rename_handler))
