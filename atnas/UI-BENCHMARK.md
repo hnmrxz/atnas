@@ -46,7 +46,7 @@
 - 读 `DESKTOP.md` 所描述的模型对应的实现：`lib/desktop.svelte.ts`、`lib/desktop-geometry.ts`、`lib/desktop-layout.svelte.ts`、`lib/appRegistry.ts`、`components/desktop/**`、`routes/desktop/+page.svelte`、`lib/components/files/FilesView.svelte`。
 - 重算设计系统棘轮当前值：原生 `<button>` 212 / 上限 231、`<input>` 224 / 226、调色板 893 / 983、小于 12px 的任意字号 274 / 301、裸 z 33 / 43、手写 `fixed inset-0` 17 / 18（算法与 `lib/design-system.ratchet.test.ts` 相同：walk `src/`，排除 `lib/components/ui/**` 与测试）。
 - i18n walker 实际覆盖 **192 个 `.svelte`**（`catalogs.test.ts` 的下限断言是 185）与 **140 个 `.ts` 模块**；覆盖棘轮上限 **0**。
-- `smoke-desktop.mjs` 的流程由 `await runFlow(` 计数 = **27**；断言映射表在 `:324-351`（A1–A22）。最近记录的整套运行是 255 断言 / 27 流程 / 0 跳过。
+- `smoke-desktop.mjs` 的流程由 `await runFlow(` 计数 = **35**；断言映射表在 `:364-404`（A1–A30）。最近记录的整套运行是 347 断言 / 35 流程 / 0 跳过。
 - 旧版本里"缩略图复用 content 端点、大图仍传全量字节"的说法**已过时**：现在是引擎侧 `/api/files/thumbnail`（`thumbnails.ts:1-27`，对应 `engine/atnas-engine/src/thumbnail.rs`）。
 
 ### 1.3 没有做的事
