@@ -96,6 +96,8 @@
 		type ProvisioningDraft
 	} from '$lib/app-provisioning';
 	import TemplateGallery from './TemplateGallery.svelte';
+	import DeployActivity from './DeployActivity.svelte';
+	import { deployOnly, summarize, type DeployJob } from '$lib/app-deploy-activity';
 	import AppDetailDrawer from './AppDetailDrawer.svelte';
 	import type {
 		AppsStatus,
@@ -877,6 +879,12 @@
 	let startupTimedOut = $state(false);
 	let statsPoll: ReturnType<typeof setInterval> | null = null;
 	let listPoll: ReturnType<typeof setInterval> | null = null;
+	// Deploy activity (jobs.list, kind `apps.`). The engine records every deploy in
+	// its job registry, so a deploy that failed after the operator navigated away is
+	// still visible here. Polled on a self-rescheduling timeout: 2.5 s while
+	// something runs, 20 s when idle, paused entirely while the tab is hidden.
+	let deployJobs = $state<DeployJob[]>([]);
+	let deployTimer: ReturnType<typeof setTimeout> | null = null;
 	const APP_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 	const EXISTING_APP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$/;
 
@@ -1213,6 +1221,7 @@
 			startListPolling();
 		}
 		document.addEventListener('visibilitychange', onVisibilityChange);
+		startDeployPolling();
 		// Universal search and window openers hand in `app` / `template`; resolve
 		// them after the first refresh so there is data to point at.
 		await applyInitial();
@@ -1223,6 +1232,7 @@
 		stopStatsPolling();
 		stopListPolling();
 		stopAppdataPolling();
+		stopDeployPolling();
 		document.removeEventListener('visibilitychange', onVisibilityChange);
 		registrySecret = '';
 	});
@@ -1379,6 +1389,41 @@
 		if (!host.active) return false;
 		return typeof document === 'undefined' || !document.hidden;
 	}
+	/** Read the engine's deploy jobs (`jobs.list`, kind `apps.`). An engine older
+	 * than that method answers MethodNotFound; the strip then stays empty rather
+	 * than showing an error nobody can act on. */
+	async function refreshDeployJobs() {
+		try {
+			const jobs = await client.call<DeployJob[]>('jobs.list', { kind: 'apps.', limit: 50 });
+			deployJobs = deployOnly(jobs);
+		} catch {
+			deployJobs = [];
+		}
+	}
+
+	function pollDeployJobs() {
+		deployTimer = null;
+		if (!mayPoll()) return;
+		void refreshDeployJobs().then(() => {
+			if (!mayPoll()) return;
+			// 2.5 s while a deploy runs (the row is live), 20 s when idle (the strip
+			// only needs to notice a deploy started in another tab).
+			const every = summarize(deployJobs).poll ? 2500 : 20000;
+			deployTimer = setTimeout(pollDeployJobs, every);
+		});
+	}
+
+	function startDeployPolling() {
+		if (deployTimer) return;
+		deployTimer = setTimeout(pollDeployJobs, 0);
+	}
+
+	function stopDeployPolling() {
+		if (deployTimer) {
+			clearTimeout(deployTimer);
+			deployTimer = null;
+		}
+	}
 
 	/** Poll apps.list (+ status + ingresses) so the catalogue reflects
 	 * out-of-band changes — a container crashing on its own, an install kicked
@@ -1416,7 +1461,9 @@
 			stopStartupPolling();
 			stopStatsPolling();
 			stopListPolling();
+			stopDeployPolling();
 		} else {
+			startDeployPolling();
 			void loadRegistryCredentials();
 			const generation = ++startupPollGeneration;
 			void refreshStartupStatus(generation).then((updated) => {
@@ -3049,6 +3096,10 @@
 				</ul>
 			{/if}
 		</section>
+
+		<!-- Deploy activity: the engine's job registry, not a local spinner, so a
+		     deploy that failed after the tab closed is still one row away. -->
+		<DeployActivity jobs={deployJobs} onOpenApp={(name) => void openAppDrawer(name)} />
 
 		<!-- The catalogue itself: the official template gallery, grouped by
 		     category. The SEARCH is the toolbar's (one box for the whole
