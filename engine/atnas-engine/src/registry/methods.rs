@@ -1,6 +1,7 @@
 //! Method registry data — metadata for every RPC method declared in this
 //! crate's router. See `super` for type definitions and the public surface.
 
+use atnas_common::jobs::Job;
 use schemars::{JsonSchema, SchemaGenerator};
 use serde::Deserialize;
 use serde_json::Value;
@@ -3388,6 +3389,18 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<Vec<App>>(generator)),
+                },
+                Method {
+                    name: "jobs.list",
+                    desc: "List the engine's long-running operations, newest first: kind, target, state (running / succeeded / refused / failed / cancelled), error, start and finish timestamps and, for jobs that report it, byte progress. Machine-wide operations (device removal, snapshot restore, storage scans, app deploys) are visible to every authenticated session, the same posture as `system.operations.list`; a job owned by a user (file copies) is visible to that user and to Admin. `kind` is a prefix filter (`apps.` returns every app deploy); `limit` defaults to 100 and is capped at 500. The registry is in memory: an engine restart clears it and the underlying state stays the source of truth, so an empty list means 'nothing ran recently', never 'nothing is deployed'.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(ad_hoc_two(
+                        "kind",
+                        "Optional job-kind prefix, e.g. `apps.` for every app deploy.",
+                        "limit",
+                        "Optional row limit (default 100, capped at 500).",
+                    )),
+                    result: Some(gen_schema::<Vec<Job>>(generator)),
                 },
                 Method {
                     name: "apps.get",

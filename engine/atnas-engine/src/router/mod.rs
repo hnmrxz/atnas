@@ -23,6 +23,9 @@ mod domain;
 pub(crate) mod downloads;
 mod fs;
 mod guestshare;
+// Engine-wide long-running operations (jobs.list, #1032): the read side that
+// the app centre and the task centre share.
+mod jobs;
 mod notifications;
 // Notification delivery history + recorded test sends (`system.notifications.*`).
 // Kept apart from `notifications.rs` (which serves `notifications.*`): the
@@ -967,6 +970,7 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "snapshot_policy" => snapshot_policy::try_route(req, state, session).await,
         "share" => share::try_route(req, state, session).await,
         "guestshare" => guestshare::try_route(req, state, session).await,
+        "jobs" => jobs::try_route(req, state, session).await,
         "smb" => smb::try_route(req, state, session).await,
         "domain" => domain::try_route(req, state, session).await,
         "dc" => dc::try_route(req, state, session).await,
