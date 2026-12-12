@@ -32,6 +32,9 @@ import { en as enScheduler, zhCN as zhScheduler } from './catalogs/scheduler';
 import { en as enWelcome, zhCN as zhWelcome } from './catalogs/welcome';
 import { en as enStorageReport, zhCN as zhStorageReport } from './catalogs/storage-report';
 import { en as enDirectory, zhCN as zhDirectory } from './catalogs/directory';
+// Phone photo backup (foreground PWA). Its own fragment so the feature owns one
+// file end to end, and so this work stream never edits a shared fragment.
+import { en as enPhotoBackup, zhCN as zhPhotoBackup } from './catalogs/photo-backup';
 
 function merge(name: string, parts: Catalog[]): Catalog {
 	const out: Catalog = {};
@@ -47,8 +50,8 @@ function merge(name: string, parts: Catalog[]): Catalog {
 }
 
 export const catalogs: Record<Locale, Catalog> = {
-	en: merge('en', [enShell, enStorage, enSharing, enSystem, enPages, enValidation, enComponents, enOnboarding, enErrors, enNetwork, enHardware, enCompute, enPublic, enDownloads, enScheduler, enSnapshots, enWelcome, enStorageReport, enDirectory]),
-	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem, zhPages, zhValidation, zhComponents, zhOnboarding, zhErrors, zhNetwork, zhHardware, zhCompute, zhPublic, zhDownloads, zhScheduler, zhSnapshots, zhWelcome, zhStorageReport, zhDirectory])
+	en: merge('en', [enShell, enStorage, enSharing, enSystem, enPages, enValidation, enComponents, enOnboarding, enErrors, enNetwork, enHardware, enCompute, enPublic, enDownloads, enScheduler, enSnapshots, enWelcome, enStorageReport, enDirectory, enPhotoBackup]),
+	'zh-CN': merge('zh-CN', [zhShell, zhStorage, zhSharing, zhSystem, zhPages, zhValidation, zhComponents, zhOnboarding, zhErrors, zhNetwork, zhHardware, zhCompute, zhPublic, zhDownloads, zhScheduler, zhSnapshots, zhWelcome, zhStorageReport, zhDirectory, zhPhotoBackup])
 };
 
 export type { Catalog, Locale };

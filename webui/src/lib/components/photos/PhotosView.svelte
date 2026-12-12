@@ -9,6 +9,7 @@
 		RefreshCw,
 		Star,
 		Trash2,
+		Upload,
 		X
 	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -17,6 +18,10 @@
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
 	import PhotoWall from '$lib/components/PhotoWall.svelte';
 	import PhotoDetailDrawer from './PhotoDetailDrawer.svelte';
+	// The phone-backup entry point. It is a dialog, not a route: the destination it
+	// defaults to is the folder the wall is showing, which only this component
+	// knows (DESKTOP.md C4 — never re-read the tab URL for it).
+	import PhotoBackupPanel from './PhotoBackupPanel.svelte';
 	import {
 		APP_HOST_CONTEXT,
 		routeHost,
@@ -268,7 +273,24 @@
 	onMount(() => {
 		void runScan();
 		void loadCuration();
+		// The backup entry point needs to upload files, and file upload is an
+		// Operator-class mutation on the engine (`EndpointAccess::Mutation`). Asking
+		// `auth.me` once keeps a ReadOnly account from opening a panel whose every
+		// action would be refused. The panel itself is the authority on the rest:
+		// scope errors and a missing role are reported where the user pressed.
+		void (async () => {
+			try {
+				const identity = await getClient().call<{ role?: string }>('auth.me');
+				backupAllowed = identity.role === 'admin' || identity.role === 'operator';
+			} catch {
+				backupAllowed = false;
+			}
+		})();
 	});
+
+	/** Does the backup entry point show at all? See the `auth.me` read above. */
+	let backupAllowed = $state(false);
+	let backupOpen = $state(false);
 
 	function browseEntries(payload: unknown): FileEntry[] {
 		if (typeof payload !== 'object' || payload === null) return [];
@@ -774,6 +796,12 @@
 				<FolderOpen class="size-3.5" />
 				{i18n.t('photos.chooseFolder')}
 			</Button>
+			{#if backupAllowed}
+				<Button variant="outline" size="sm" aria-expanded={backupOpen} onclick={() => (backupOpen = true)}>
+					<Upload class="size-3.5" />
+					{i18n.t('photoBackup.title')}
+				</Button>
+			{/if}
 			{#if view.root}
 				<Button variant="ghost" size="sm" onclick={scanAll}>{i18n.t('photos.scanAll')}</Button>
 			{/if}
@@ -1141,6 +1169,10 @@
 		onClose={() => (view.lightboxPath = null)}
 		onIndexChange={setLightboxIndex} />
 {/if}
+
+<!-- The phone-backup panel (atnas/PHOTO-BACKUP.md). Rendered last so its portal
+     sits above the wall; it defaults its destination to the folder being shown. -->
+<PhotoBackupPanel bind:open={backupOpen} defaultDir={view.root} onClose={() => (backupOpen = false)} />
 
 <!-- The EXIF / image detail drawer (R2-06): a normal side panel over the
      viewer, so the file facts and the capture metadata have room without
