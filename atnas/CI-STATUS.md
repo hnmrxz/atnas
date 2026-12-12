@@ -8,7 +8,7 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`78037652`，PR #47）：CI `48978758310` ✅、Security `48978758320` ✅，Integration `48978758315` 与 Nix engine build `48978758368` 在本表写入时仍在运行（见 §4）。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`f30276c5`，PR #54）：Security `48985266452` ✅；CI `48985266538`、Integration `48985266507`、Nix engine build `48985266461` 在本表写入时仍在运行（见 §4）。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
 - 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 347 断言 35 流程）已经进了
   `browser-e2e.yml`：PR 命中路径跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
@@ -52,28 +52,30 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `78037652`，2026-12-12T13:30Z 前后）
+## 4. 最近一次结果（`main` @ `f30276c5`，2026-12-12T14:27Z 前后）
 
-> 上一版本这里是 `25284de1` 那一批。`78037652` 是 PR #47 的合并提交（`browser-e2e.yml` 进主线的那一次），
-> 也是本表的核对基准。每一行都可用 `gh run view <id>` 复核。
+> 上一版本这里是 `78037652`（PR #47）。`f30276c5` 是 PR #54（包体积预算进必需检查）的合并提交，
+> 也是本表的核对基准；每一行都可用 `gh run view <id>` 复核。**正在运行的 run 只写"运行中"**，
+> 不提前写成 success —— 那张表的价值在于它从不说谎。
 
 | workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `48978758310` | ✅ success | Engine / WebUI / npmDepsHash / Installer template / Installer wrapper-lock / Live-system installer package 全绿；`installer-dry-run` 按默认输入 **skipped** |
-| Security | `48978758320` | ✅ success | `cargo-deny` + `npm audit` |
-| Integration | `48978758315` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)`；完成后的结论以 run 页面为准，**不要提前写成通过** |
-| Nix engine build | `48978758368` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
-| Browser E2E | PR 上运行，非 push | ✅ `harness` + `hermetic` | 见 §6.1；`main` 的 push 不触发它（`browser-e2e.yml` 只挂 `pull_request` + `workflow_dispatch`） |
+| CI | `48985266538` | ⏳ 本表写入时仍在运行 | 含新增的 `docs-consistency` job 与 `WebUI` 里的包体积预算 |
+| Security | `48985266452` | ✅ success | `cargo-deny` + `npm audit` |
+| Integration | `48985266507` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
+| Nix engine build | `48985266461` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
+| Browser E2E | PR 上运行，非 push | ✅ `harness` + `hermetic` | 最近一次：PR #54 的 run `48984221944`（hermetic 9m51s，86/86 + 75/8 flows）；`main` 的 push 不触发它 |
 
 ### 4.1 同一提交上的本地 T1 复跑（2026-12-12，WSL2 Ubuntu 24.04）
 
-`78037652` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
+`f30276c5` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
 
 | 命令 | 结果 |
 |---|---|
-| `npx vitest run`（`webui/`） | **161 files / 2696 tests passed** |
+| `npx vitest run`（`webui/`） | **162 files / 2701 tests passed** |
 | `npm run check` | `svelte-check found 0 errors and 0 warnings` |
-| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2169 passed / 0 failed，10 个 target** |
+| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS 1735.8 / 全部 CSS 28.4 / 最大 chunk 292.9 KB，全部在预算内 |
+| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2169 passed / 0 failed，10 个 target** —— 这个数字是 `78037652` 实测；`engine/` 自那以后没有改动（#53/#54/#55 只动 `atnas/` 与 `webui/`），所以它就是本提交的数字，而不是"上一次的数字" |
 
 结论：PROJECT.md §5 的 T1 数字已按本提交更新；此前的 2141 / 157 / 2594 是 `40440731` 上的数字，
 保留在 HISTORY 的语境里，不再当现状引用。
@@ -203,7 +205,7 @@ node atnas/scripts/check-docs.mjs                # 链接 / 锚点 / 索引 / �
 WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs`，它量的是 **gzip 之后**的
 产物（`build/_app/immutable`），与 [bundle-budget.json](bundle-budget.json) 里的上限比较：
 
-| 指标 | 实测（`2e62a57c`） | 上限 |
+| 指标 | 实测（`f30276c5`） | 上限 |
 |---|---|---|
 | entry JS gzip | 4.1 KB | 6 KB |
 | 全部 JS gzip | 1735.8 KB | 1820 KB |
