@@ -45,12 +45,13 @@
  * freezing the labels at import time.
  */
 
+import { actionOf, type DeployJob } from './app-deploy-activity';
 import { downloadPercent, type DownloadJob } from './downloads';
 import { restorePercent, type SnapshotRestoreJob } from './snapshot-files';
 import type { BackupJob, Operation } from './types';
 
 /** One engine source the panel aggregates. */
-export type TaskSource = 'operations' | 'backups' | 'snapshots' | 'downloads';
+export type TaskSource = 'operations' | 'backups' | 'snapshots' | 'downloads' | 'app-deploy';
 
 /**
  * Display order for running rows. Sources whose rows carry the most context
@@ -61,7 +62,8 @@ export const TASK_SOURCE_ORDER: readonly TaskSource[] = [
 	'operations',
 	'backups',
 	'snapshots',
-	'downloads'
+	'downloads',
+	'app-deploy'
 ];
 
 /** Page that owns each source. This is the row's deep link. */
@@ -69,7 +71,8 @@ export const TASK_SOURCE_HREF: Record<TaskSource, string> = {
 	operations: '/operations',
 	backups: '/backups',
 	snapshots: '/snapshots',
-	downloads: '/downloads'
+	downloads: '/downloads',
+	'app-deploy': '/apps'
 };
 
 /** Catalog key naming each source (used in the "did not answer" note). */
@@ -77,7 +80,8 @@ export const TASK_SOURCE_LABEL_KEY: Record<TaskSource, string> = {
 	operations: 'taskCenter.source.operations',
 	backups: 'taskCenter.source.backups',
 	snapshots: 'taskCenter.source.snapshots',
-	downloads: 'taskCenter.source.downloads'
+	downloads: 'taskCenter.source.downloads',
+	'app-deploy': 'taskCenter.source.appDeploy'
 };
 
 export type TaskPhase = 'running' | 'recent';
@@ -102,6 +106,8 @@ export interface TaskCenterSources {
 	backups?: SourceState<BackupJob>;
 	snapshots?: SourceState<SnapshotRestoreJob>;
 	downloads?: SourceState<DownloadJob>;
+	/** jobs.list filtered to kind prefix pps. (deploys the engine recorded). */
+	appDeploy?: SourceState<DeployJob>;
 	/** profile id → display name from `backup.profile.list`. */
 	backupProfileNames?: Record<string, string> | null;
 }
@@ -462,6 +468,72 @@ function sourceStatus(state: SourceState<unknown> | undefined): 'answered' | 'fa
 	return state.error ? 'failed' : 'answered';
 }
 
+/** Catalog keys for the three deploy actions, derived from the engine kind. */
+const APP_DEPLOY_LABEL_KEYS: Record<ReturnType<typeof actionOf>, string> = {
+	install: 'taskCenter.kind.appInstall',
+	update: 'taskCenter.kind.appUpdate',
+	remove: 'taskCenter.kind.appRemove',
+	unknown: 'taskCenter.kind.appDeploy'
+};
+
+const DEPLOY_OUTCOMES: Record<DeployJob['state'], TaskOutcome | null> = {
+	running: null,
+	succeeded: 'ok',
+	refused: 'failed',
+	failed: 'failed',
+	cancelled: 'cancelled'
+};
+
+/**
+ * App deploys (`jobs.list`, kind `apps.*`). The engine records them machine-wide,
+ * so a deploy started from another tab or one that failed after the tab closed
+ * shows up here — that is the whole reason this source exists.
+ *
+ * No percentage: a deploy reports steps, not bytes, and inventing a number from
+ * "which step" would be a lie the operator could plan around. The row shows the
+ * action, the app, and (when it failed) the engine's own sentence.
+ */
+export function appDeployRows(jobs: readonly DeployJob[]): TaskRow[] {
+	const rows: TaskRow[] = [];
+	for (const job of jobs) {
+		const outcome = DEPLOY_OUTCOMES[job.state] ?? null;
+		const running = job.state === 'running';
+		// A cancelled deploy is someone else's decision, already settled; the row
+		// still belongs in "recent" so it does not look like it never happened.
+		rows.push({
+			id: `app-deploy:${job.id}`,
+			source: 'app-deploy',
+			phase: running ? 'running' : 'recent',
+			labelKey: APP_DEPLOY_LABEL_KEYS[actionOf(job.kind)],
+			engineKind: job.kind,
+			filesystem: 'apps',
+			target: clean(job.target),
+			detail: clean(job.error),
+			href: TASK_SOURCE_HREF['app-deploy'],
+			percent: null,
+			outcome,
+			timestamp: running ? unixOrNull(job.started_at) : unixOrNull(job.finished_at)
+		});
+	}
+	return rows;
+}
+/**
+ * Which slot in `TaskCenterSources` holds each source. The type tag is kebab-case
+ * (`app-deploy`) because it is a catalog/URL identity; the interface key is
+ * camelCase because it is a JS property. Without this map `sources[source]`
+ * cannot be indexed, and the mismatch is a compile error rather than a silently
+ * empty source.
+ */
+const SOURCE_SLOT: Record<
+	TaskSource,
+	'operations' | 'backups' | 'snapshots' | 'downloads' | 'appDeploy'
+> = {
+	operations: 'operations',
+	backups: 'backups',
+	snapshots: 'snapshots',
+	downloads: 'downloads',
+	'app-deploy': 'appDeploy'
+};
 /**
  * Fold every source into the panel's model.
  *
@@ -479,7 +551,7 @@ export function buildTaskCenter(
 	const failed: TaskSource[] = [];
 	const absent: TaskSource[] = [];
 	for (const source of TASK_SOURCE_ORDER) {
-		const status = sourceStatus(sources[source]);
+		const status = sourceStatus(sources[SOURCE_SLOT[source]]);
 		if (status === 'absent') absent.push(source);
 		else if (status === 'failed') failed.push(source);
 		else answered.push(source);
@@ -490,7 +562,8 @@ export function buildTaskCenter(
 		...operationRows(sources.operations?.data ?? []),
 		...backupRows(sources.backups?.data ?? [], profileNames),
 		...restoreRows(sources.snapshots?.data ?? []),
-		...downloadRows(sources.downloads?.data ?? [])
+		...downloadRows(sources.downloads?.data ?? []),
+		...appDeployRows(sources.appDeploy?.data ?? [])
 	];
 
 	const running = sortRunning(collected.filter((row) => row.phase === 'running'));

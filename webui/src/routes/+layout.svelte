@@ -28,6 +28,7 @@
 	import type { AuthResult } from '$lib/rpc';
 	import type { BackupJob, BackupProfile, BackupScheduleEntry, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
 	import type { DownloadJob } from '$lib/downloads';
+import type { DeployJob } from '$lib/app-deploy-activity';
 	import type { SnapshotRestoreJob } from '$lib/snapshot-files';
 	import {
 		buildTaskCenter,
@@ -1103,7 +1104,7 @@
 		taskLoading = true;
 		const client = getClient();
 		try {
-			const [operations, backups, profiles, downloads, restores] = await Promise.all([
+			const [operations, backups, profiles, downloads, appDeploys, restores] = await Promise.all([
 				fetchTaskSource<Operation>(() =>
 					client.call<Operation[]>('system.operations.list')
 				),
@@ -1112,6 +1113,11 @@
 					client.call<BackupProfile[]>('backup.profile.list')
 				),
 				fetchTaskSource<DownloadJob>(() => client.call<DownloadJob[]>('downloads.list')),
+				// App deploys the engine recorded (jobs.list, kind prefix pps.).
+				// Failing here is isolated to its own slot like every other source.
+				fetchTaskSource<DeployJob>(() =>
+					client.call<DeployJob[]>('jobs.list', { kind: 'apps.', limit: 50 })
+				),
 				fetchTaskRestores()
 			]);
 			// A logout (or a newer round) invalidated this one: drop the result
@@ -1124,6 +1130,7 @@
 				backups,
 				downloads,
 				snapshots: restores,
+				appDeploy: appDeploys,
 				backupProfileNames
 			};
 		} finally {

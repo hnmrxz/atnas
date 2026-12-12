@@ -25,9 +25,11 @@ import { i18n } from '$lib/i18n/i18n.svelte';
 import type { BackupJob, Operation } from '$lib/types';
 import type { DownloadJob } from '$lib/downloads';
 import type { SnapshotRestoreJob } from '$lib/snapshot-files';
+import type { DeployJob } from '$lib/app-deploy-activity';
 import {
 	backupRows,
 	buildTaskCenter,
+	appDeployRows,
 	collapseRows,
 	downloadRows,
 	formatSourceList,
@@ -631,7 +633,7 @@ describe('one failing source never blanks the panel', () => {
 		const model = buildTaskCenter({ operations: { data: [SCRUB_RUNNING] } });
 		expect(model.answered).toEqual(['operations']);
 		expect(model.failed).toEqual([]);
-		expect(model.absent).toEqual(['backups', 'snapshots', 'downloads']);
+		expect(model.absent).toEqual(['backups', 'snapshots', 'downloads', 'app-deploy']);
 		expect(model.running).toHaveLength(1);
 		expect(model.allFailed).toBe(false);
 	});
@@ -665,7 +667,8 @@ describe('one failing source never blanks the panel', () => {
 			operations: { data: [] },
 			backups: { data: [] },
 			snapshots: { data: [] },
-			downloads: { data: [] }
+			downloads: { data: [] },
+			appDeploy: { data: [] }
 		});
 		expect(model.running).toEqual([]);
 		expect(model.recent).toEqual([]);
@@ -804,12 +807,102 @@ describe('the task centre’s catalog keys', () => {
 		expect(catalogs['zh-CN']['taskCenter.listSeparator']).toBe('、');
 	});
 
-	it('deep-links to the four pages that own the work', () => {
+	it('deep-links to the five pages that own the work', () => {
 		expect(TASK_SOURCE_HREF).toEqual({
 			operations: '/operations',
 			backups: '/backups',
 			snapshots: '/snapshots',
-			downloads: '/downloads'
+			downloads: '/downloads',
+			'app-deploy': '/apps'
 		});
+	});
+});
+
+// ── app deploys (`jobs.list`, kind `apps.*`) ───────────────────────────────
+//
+// These rows come from the engine's job registry, which is also what the app
+// centre's strip shows. The point of the tests below is that a deploy started in
+// another tab, or one that failed after this tab was closed, lands in the panel
+// with its own action label and without pretending to know a percentage.
+
+const deploy = (over: Partial<DeployJob>): DeployJob => ({
+	id: 'd0',
+	kind: 'apps.template.install',
+	target: 'jellyfin',
+	state: 'running',
+	started_at: NOW - 20,
+	finished_at: null,
+	error: null,
+	...over
+});
+
+describe('app deploys in the task centre', () => {
+	it('maps every engine state to a phase and an outcome', () => {
+		const rows = appDeployRows([
+			deploy({ id: 'run' }),
+			deploy({ id: 'ok', state: 'succeeded', finished_at: NOW - 10 }),
+			deploy({ id: 'failed', state: 'failed', finished_at: NOW - 30, error: 'pull failed' }),
+			deploy({ id: 'refused', state: 'refused', finished_at: NOW - 40, error: 'template removed' }),
+			deploy({ id: 'cancelled', state: 'cancelled', finished_at: NOW - 50 })
+		]);
+		const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+		expect(byId['app-deploy:run'].phase).toBe('running');
+		expect(byId['app-deploy:run'].outcome).toBeNull();
+		expect(byId['app-deploy:ok'].outcome).toBe('ok');
+		expect(byId['app-deploy:failed'].outcome).toBe('failed');
+		// A refusal is a decision the engine made, not a no-op: it reads as a failure
+		// because the operator needs to see why the deploy did not happen.
+		expect(byId['app-deploy:refused'].outcome).toBe('failed');
+		expect(byId['app-deploy:cancelled'].outcome).toBe('cancelled');
+	});
+
+	it('takes the action label from the engine kind', () => {
+		const labels = appDeployRows([
+			deploy({ id: 'a', kind: 'apps.template.install' }),
+			deploy({ id: 'b', kind: 'apps.update' }),
+			deploy({ id: 'c', kind: 'apps.remove' }),
+			deploy({ id: 'd', kind: 'apps.whatever' })
+		]).map((row) => row.labelKey);
+		expect(labels).toEqual([
+			'taskCenter.kind.appInstall',
+			'taskCenter.kind.appUpdate',
+			'taskCenter.kind.appRemove',
+			'taskCenter.kind.appDeploy'
+		]);
+	});
+
+	it('never invents a percentage and links to the app centre', () => {
+		const rows = appDeployRows([deploy({ id: 'x' })]);
+		expect(rows[0].percent).toBeNull();
+		expect(rows[0].href).toBe('/apps');
+		expect(rows[0].filesystem).toBe('apps');
+		expect(rows[0].target).toBe('jellyfin');
+	});
+
+	it('a running deploy shows in the badge, a failure in the recent list', () => {
+		const model = buildTaskCenter({
+			appDeploy: {
+				data: [
+					deploy({ id: 'run' }),
+					deploy({ id: 'bad', state: 'failed', finished_at: NOW - 30, error: 'pull failed' })
+				]
+			}
+		});
+		expect(model.runningCount).toBe(1);
+		expect(model.running[0].source).toBe('app-deploy');
+		expect(model.recent[0].id).toBe('app-deploy:bad');
+		expect(model.recent[0].detail).toBe('pull failed');
+		expect(model.failedCount).toBe(1);
+		expect(model.hasFailure).toBe(true);
+		expect(model.answered).toEqual(['app-deploy']);
+	});
+
+	it('a deploy source that errors does not touch the others', () => {
+		const model = buildTaskCenter({
+			appDeploy: { data: null, error: 'unknown method jobs.list' },
+			downloads: { data: [DOWNLOAD_FAILED] }
+		});
+		expect(model.failed).toEqual(['app-deploy']);
+		expect(model.recent.map((row) => row.source)).toEqual(['downloads']);
 	});
 });
