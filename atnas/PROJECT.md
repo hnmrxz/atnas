@@ -173,7 +173,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | [check-docs.mjs](scripts/check-docs.mjs) | 文档一致性门禁：相对链接、锚点、`atnas/README.md` 索引完整性、PROJECT/CI-STATUS 引用的门禁数字必须等于 `evidence.json`、CI-STATUS 的「最近一次 main」必须等于 evidence 的 sha | PR 改动任何 `*.md` 或 `evidence.json`；CI 的 `docs-consistency` job |
 | [check-bundle-budget.mjs](scripts/check-bundle-budget.mjs) | 包体积预算：gzip 后的 entry / 全部 JS / 全部 CSS / 最大 chunk 与 [bundle-budget.json](bundle-budget.json) 比较；`--fragment` 写 evidence fragment | 每次 `webui/build` 产物变化；CI 的 `WebUI` job 里必跑 |
 | [smoke-a11y.mjs](scripts/smoke-a11y.mjs) | 无障碍门禁：axe 注入现有 CDP 栈，扫 29 条路由（列表从 `smoke-e2e.mjs` 读），与 [a11y-baseline.json](a11y-baseline.json) 做棘轮；无 baseline 时写 candidate 而不猜 | 修完一类规则后 `--write-baseline` 下调；CI 的 `Browser E2E` hermetic job |
-| [smoke-visual.mjs](scripts/smoke-visual.mjs) | 视觉回归：16 张静态页截图（明/暗 × 桌面/手机）与 [visual-baseline/](visual-baseline/) 里的 PNG 做像素比对；无基线时写 candidate 而不猜 | UI 改动后；要更新基线就在同一条 hermetic 栈上重拍并在 PR 里说明 |
+| [smoke-visual.mjs](scripts/smoke-visual.mjs) | 视觉回归：11 张截图（明/暗 × 桌面/手机）与 [visual-baseline/](visual-baseline/)（**2026-12-13 起暂停为阻塞门禁**，见 [CI-STATUS.md](CI-STATUS.md) §6.5） 里的 PNG 做像素比对；无基线时写 candidate 而不猜 | UI 改动后；要更新基线就在同一条 hermetic 栈上重拍并在 PR 里说明 |
 
 **仓库根与 `docs/`**
 

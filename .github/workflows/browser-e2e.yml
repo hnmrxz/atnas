@@ -359,6 +359,13 @@ jobs:
           exit "$rc"
 
       - name: Visual regression (pixel diff, baseline ratchet)
+        # SUSPENDED as a blocking gate on 2026-12-13: each shot is the whole page,
+        # and the shell renders host-dependent text (kernel string, the sshd
+        # password banner, the sidebar clock). Runs 49011607443 and 49013614084
+        # measured 0.15-21% diffs on identical code. It still runs and still uploads
+        # diff images; it does not fail the build until the freeze work lands
+        # (CI-STATUS 6.5).
+        continue-on-error: true
         run: |
           set -uo pipefail
           mkdir -p artifacts/visual
@@ -370,7 +377,7 @@ jobs:
           echo "visual exit code: $rc"
           {
             echo
-            echo "## Visual regression (11 shots, configuration + empty-state pages only)"
+            echo "## Visual regression (11 shots) - NOT BLOCKING (suspended 2026-12-13, CI-STATUS 6.5)"
             echo
             echo '```'
             grep -E 'captured|smoke-visual:' artifacts/visual/stdout.log || true
