@@ -136,6 +136,11 @@ try {
 		await setViewport(session, { width: shot.width, height: shot.height, deviceScaleFactor: 1 });
 		await send('Page.navigate', { url: `${BASE}${shot.path}` });
 		await waitFor(session, "document.querySelector('main, [data-desktop-root]') !== null", { timeoutMs: 20000 }).catch(() => {});
+		// Freeze the surfaces that move without a code change: the sidebar clock, the
+		// version/kernel footer, and the shell notices (their presence depends on the
+		// host's sshd config and boot phases). They are hidden from the SHOT, not from
+		// the app - CI-STATUS 6.5 has the two runs that made this necessary.
+		await evalJs("document.documentElement.setAttribute('data-visual-freeze','')");
 		await sleep(1400);
 		const { data } = await send('Page.captureScreenshot', {
 			format: 'png',

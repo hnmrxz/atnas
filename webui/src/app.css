@@ -858,4 +858,12 @@
 [data-phone-nav] {
   padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
 }
-
+/* Visual-capture freeze (CI-STATUS 6.5). smoke-visual sets data-visual-freeze on
+   <html> before each shot. These surfaces render host state - the clock, the
+   kernel/version footer, and the shell notices (sshd config, boot phases) - and
+   moved between runs of identical code. Hidden from the capture only; the app
+   still shows them to users. */
+html[data-visual-freeze] [data-visual-volatile],
+html[data-visual-freeze] .notice[data-shell-notice] {
+  display: none !important;
+}
