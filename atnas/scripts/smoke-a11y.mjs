@@ -226,8 +226,17 @@ for (const [id, entry] of Object.entries(current)) {
 		failures.push(`${id} is new (${entry.nodes} node(s), impact ${entry.impact}) on ${entry.routes.join(', ')}`);
 		continue;
 	}
-	if (entry.nodes > previous.nodes) {
-		failures.push(`${id} grew from ${previous.nodes} to ${entry.nodes} node(s) on ${entry.routes.join(', ')}`);
+	// Some rules count *rendered text*, and the console renders live data (clock,
+	// uptime, counters). The first strict run proved it: label-content-name-
+	// mismatch moved 85 -> 87 between two identical builds (run 48987072190).
+	// Per-rule tolerance absorbs that jitter; it defaults to 0, so static rules
+	// stay exact and the critical ones (select-name, aria-required-children) get
+	// no slack. Tolerances live in the baseline file so raising one is a diff.
+	const tolerance = Number(baseline.tolerance?.[id] ?? 0);
+	if (entry.nodes > previous.nodes + tolerance) {
+		failures.push(
+			`${id} grew from ${previous.nodes} to ${entry.nodes} node(s) (tolerance ${tolerance}) on ${entry.routes.join(', ')}`
+		);
 	}
 }
 for (const failure of failures) console.error(`smoke-a11y: FAIL ${failure}`);
