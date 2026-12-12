@@ -52,7 +52,7 @@
 	 * `destructive` and `muted-foreground` are theme tokens. There is no
 	 * `warning` token in the theme, so the warning icon uses the amber slot
 	 * `chart-4`, which flips with the light/dark theme like every other token —
-	 * a hard-coded `text-amber-400` would add to the design-system ratchet's
+	 * a hard-coded `text-warning-foreground` would add to the design-system ratchet's
 	 * palette debt and would not follow the theme.
 	 */
 	const SEVERITY: Record<

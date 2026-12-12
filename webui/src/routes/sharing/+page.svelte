@@ -426,7 +426,7 @@
 			</div>
 			{#if selectedProto && !selectedProto.enabled}
 				<div class="mb-4 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
-					<AlertTriangle size={16} class="shrink-0 text-amber-500" />
+					<AlertTriangle size={16} class="shrink-0 text-warning-foreground" />
 					<span class="flex-1 text-sm">{i18n.t('sharing.serviceNotEnabled', { name: selectedProto.display_name })}</span>
 					<Button size="xs" onclick={async () => { await toggleProtocol(shareProtocol === 'nvmeof' ? 'nvmeof' : shareProtocol, false); await ({ nfs: nfsLoadProtocol, smb: smbLoadProtocol, iscsi: iscsiLoadProtocol, nvmeof: nvmeLoadProtocol })[shareProtocol](); }} disabled={!canMutateShareProtocols} title={canMutateShareProtocols ? i18n.t('sharing.enableService', { name: selectedProto.display_name }) : i18n.t('sharing.enableNeedsUnscoped')}>
 						{i18n.t('sharing.enable')}

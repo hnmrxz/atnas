@@ -217,11 +217,11 @@
 
 	function badgeForState(s: string): { label: string; cls: string } {
 		switch (s) {
-			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-green-500/15 text-green-400 border-green-500/40' };
-			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
-			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
-			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/40' };
-			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-red-400 border-red-500/40' };
+			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-green-500/15 text-success-foreground border-green-500/40' };
+			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
+			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-destructive border-red-500/40' };
+			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
+			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-destructive border-red-500/40' };
 			default: return { label: i18n.t('tls.statePending'), cls: 'bg-muted text-muted-foreground border-border' };
 		}
 	}
@@ -410,7 +410,7 @@
 			</div>
 
 			{#if tlsChallengeType === 'tls-alpn'}
-				<div class="mb-4 rounded-lg border border-blue-800 bg-blue-950 px-4 py-3 text-xs text-blue-200">
+				<div class="mb-4 rounded-lg border border-info/15 bg-info/15 px-4 py-3 text-xs text-blue-200">
 					{i18n.t('tls.tlsAlpnHelp')}
 				</div>
 			{:else}
@@ -592,7 +592,7 @@
 		{:else if displayAcmeStatus.state === 'success'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-green-500"></span>
-				<span class="text-green-500 font-medium">{i18n.t('tls.certActive')}</span>
+				<span class="text-success-foreground font-medium">{i18n.t('tls.certActive')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
@@ -614,13 +614,13 @@
 		{:else if displayAcmeStatus.state === 'error'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-red-500"></span>
-				<span class="text-red-500 font-medium">{i18n.t('tls.error')}</span>
+				<span class="text-destructive font-medium">{i18n.t('tls.error')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
 			{/if}
 			{#if displayAcmeStatus.message}
-				<pre class="mt-2 max-h-48 overflow-auto rounded bg-red-950/30 p-3 text-xs text-red-300 whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
+				<pre class="mt-2 max-h-48 overflow-auto rounded bg-destructive/30 p-3 text-xs text-red-300 whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
 			{/if}
 			{#if displayAcmeStatus === acmeStatus}
 				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
@@ -679,7 +679,7 @@
 							</td>
 							<td class="py-2 text-xs">
 								{#if h.renewal_error}
-									<span class="text-red-400 break-all">{h.renewal_error}</span>
+									<span class="text-destructive break-all">{h.renewal_error}</span>
 								{:else if h.message}
 									<span class="text-muted-foreground break-all">{h.message}</span>
 								{:else if h.state === 'pending'}

@@ -218,18 +218,18 @@
 								{/each}
 							</span>
 							{#if firewallStatus.restrictions[rule.service]?.length}
-								<span class="text-xs text-amber-400">
+								<span class="text-xs text-warning-foreground">
 									{firewallStatus.restrictions[rule.service].length === 1
 										? i18n.t('firewall.sourceOne')
 										: i18n.t('firewall.sourceMany', { count: firewallStatus.restrictions[rule.service].length })}
 								</span>
 							{/if}
 							{#if firewallStatus.interface_restrictions[rule.service]?.length}
-								<span class="text-xs text-blue-400">
+								<span class="text-xs text-info-foreground">
 									{firewallStatus.interface_restrictions[rule.service].join(', ')}
 								</span>
 							{/if}
-							<span class="ml-auto text-xs {rule.active ? 'text-green-400' : 'text-muted-foreground'}">{rule.active ? i18n.t('firewall.statusOpen') : i18n.t('firewall.statusClosed')}</span>
+							<span class="ml-auto text-xs {rule.active ? 'text-success-foreground' : 'text-muted-foreground'}">{rule.active ? i18n.t('firewall.statusOpen') : i18n.t('firewall.statusClosed')}</span>
 						</button>
 
 						{#if fwEditService === rule.service}
@@ -237,7 +237,7 @@
 								<div class="text-xs font-medium">{i18n.t('firewall.restrictAccess', { service: rule.service })}</div>
 
 								{#if rule.service === 'webui'}
-									<div class="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+									<div class="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
 										{i18n.t('firewall.webuiWarning')}
 									</div>
 								{/if}
@@ -303,7 +303,7 @@
 							{#if !p.host_port_end && p.container_port !== p.host_port}
 								<span class="text-xs text-muted-foreground">{i18n.t('firewall.toContainer', { port: p.container_port })}</span>
 							{/if}
-							<span class="ml-auto text-xs text-sky-400">{i18n.t('firewall.openDocker')}</span>
+							<span class="ml-auto text-xs text-info-foreground">{i18n.t('firewall.openDocker')}</span>
 						</div>
 					{/each}
 				</div>
@@ -333,10 +333,10 @@
 								{r.from === r.to ? r.from : `${r.from}-${r.to}`}/{r.transport}
 							</span>
 							{#if r.source}
-								<span class="text-xs text-amber-400">{r.source}</span>
+								<span class="text-xs text-warning-foreground">{r.source}</span>
 							{/if}
 							{#if r.iface}
-								<span class="text-xs text-blue-400">{r.iface}</span>
+								<span class="text-xs text-info-foreground">{r.iface}</span>
 							{/if}
 							<div class="ml-auto flex items-center gap-2">
 								<Button size="xs" variant="secondary" onclick={() => toggleCustom(r)}>{r.enabled ? i18n.t('firewall.disable') : i18n.t('firewall.enable')}</Button>

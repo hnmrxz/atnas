@@ -613,7 +613,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let releaseUpdateRefresh: Promise<void> | null = null;
 	let releaseUpdate = $derived(releaseUpdateDisplay(releaseInfo, releaseRequestState));
 	let releaseUpdateClass = $derived(
-		releaseUpdate.kind === 'current' ? 'text-emerald-400'
+		releaseUpdate.kind === 'current' ? 'text-success-foreground'
 		: releaseUpdate.kind === 'available' ? 'text-warning-foreground'
 		: 'text-muted-foreground'
 	);
@@ -2130,21 +2130,27 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				<!-- Logo hidden (restore via Settings → Appearance). Slim bar keeps
 				     the collapse toggle reachable and reclaims the logo's height. -->
 				<div class="shrink-0 border-b border-border px-2 py-1.5 flex justify-end">
-					<button onclick={toggleSidebar} class="text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
+					<button onclick={toggleSidebar} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
 						<PanelLeftClose size={15} />
 					</button>
 				</div>
 			{:else}
-				<div class="shrink-0 border-b border-border px-4 py-4 relative">
+				<!-- The two chrome buttons used to be absolutely positioned ON the logo
+				     link, so their hit areas overlapped a larger target and axe's
+				     target-size rule kept reporting them however big they got. They sit
+				     in their own row now: no overlap, 28x28 each, 8px apart. -->
+				<div class="shrink-0 border-b border-border px-4 pt-4 pb-2">
 					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
-					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
+					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-32" />
 				</a>
-					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
-						<EyeOff size={15} />
-					</button>
-					<button onclick={toggleSidebar} class="absolute top-2 right-2 grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
-						<PanelLeftClose size={15} />
-					</button>
+					<div class="mt-1 flex justify-end gap-2">
+						<button onclick={() => uiPrefs.setLogoHidden(true)} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
+							<EyeOff size={15} />
+						</button>
+						<button onclick={toggleSidebar} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
+							<PanelLeftClose size={15} />
+						</button>
+					</div>
 				</div>
 			{/if}
 
@@ -2324,7 +2330,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-success-foreground' :
-							terminalStatus.value === 'connecting' ? 'text-amber-500' : 'text-muted-foreground'
+							terminalStatus.value === 'connecting' ? 'text-warning-foreground' : 'text-muted-foreground'
 						}">{terminalStatus.value}</span>
 					{/if}
 					{#if currentNav.href === '/terminal' && terminalStatus.toolbar}
@@ -2381,7 +2387,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								<span class="font-mono text-xs">{bcachefsSwitching ? 'Switching...' : `→ ${sysInfo.bcachefs_recommended_ref}`}</span>
 								<span class="flex items-center gap-1.5">
 									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-warning-foreground' : 'text-muted-foreground'} /></span>
-									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
+									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-info-foreground' : 'text-muted-foreground'} /></span>
 								</span>
 							</button>
 						{:else}
@@ -2393,7 +2399,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								<span>bcachefs</span>
 								<span class="flex items-center gap-1.5">
 									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-warning-foreground' : 'text-muted-foreground'} /></span>
-									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
+									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-info-foreground' : 'text-muted-foreground'} /></span>
 								</span>
 							</a>
 						{/if}
@@ -2432,7 +2438,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 
 				<div class="flex items-center gap-2.5">
 					{#if powering}
-						<span class="text-sm text-amber-500">Shutting down…</span>
+						<span class="text-sm text-warning-foreground">Shutting down…</span>
 					{/if}
 
 					<!--

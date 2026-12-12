@@ -765,7 +765,7 @@
 			<Card class="mb-4 border-amber-500/50 bg-amber-500/5">
 				<CardContent class="py-3">
 					<div class="flex items-start gap-3 text-sm">
-						<span class="mt-0.5 text-amber-400">⚠</span>
+						<span class="mt-0.5 text-warning-foreground">⚠</span>
 						<div class="flex-1">
 							<div class="font-medium text-amber-200">{i18n.t('update.lastAttemptFailed')}</div>
 							<p class="mt-1 text-muted-foreground">
@@ -782,7 +782,7 @@
 			<Card class="mb-4 border-amber-500/50 bg-amber-500/5">
 				<CardContent class="py-3">
 					<div class="flex items-start gap-3 text-sm">
-						<span class="mt-0.5 text-amber-400">⚠</span>
+						<span class="mt-0.5 text-warning-foreground">⚠</span>
 						<div class="flex-1">
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								<div class="font-medium text-amber-200">{i18n.t('update.githubUnreachable')}</div>
@@ -833,10 +833,10 @@
 																{#if taggedReleaseBanner.current_is_latest_standard_url}
 																	{taggedReleaseBanner.latest_tag} <span class="text-xs text-muted-foreground">{i18n.t('update.upToDate')}</span>
 																{:else}
-																	<span class="text-amber-400">{taggedReleaseBanner.latest_tag}</span> <span class="text-xs text-muted-foreground">{i18n.t('update.new')}</span>
+																	<span class="text-warning-foreground">{taggedReleaseBanner.latest_tag}</span> <span class="text-xs text-muted-foreground">{i18n.t('update.new')}</span>
 																{/if}
 															{:else if isDevBuild && checkInfo?.update_available === true}
-																<span class="text-amber-400">{checkInfo.latest_version}</span>
+																<span class="text-warning-foreground">{checkInfo.latest_version}</span>
 															{:else if isDevBuild && checkInfo?.update_available === false}
 																<span class="text-muted-foreground">{trackingRef(input.url)} <span class="text-xs">{i18n.t('update.upToDate')}</span></span>
 															{:else}
@@ -889,7 +889,7 @@
 								{#if taggedReleaseBanner.kind === 'loading'}
 									<span class="text-xs text-muted-foreground">· {i18n.t('update.fetching')}</span>
 								{:else if taggedReleaseBanner.kind === 'failure'}
-									<span class="text-xs text-amber-400">· {i18n.t('update.lookupFailed')}</span>
+									<span class="text-xs text-warning-foreground">· {i18n.t('update.lookupFailed')}</span>
 								{/if}
 							</div>
 							<div class="px-4 py-3">
@@ -1066,13 +1066,13 @@
 								<div class="flex flex-col items-center gap-1">
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
-										active ? 'border-blue-400 bg-transparent text-blue-400 animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-red-500' :
+										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
+										failed ? 'border-red-700 bg-transparent text-destructive' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1181,11 +1181,11 @@
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.kernel_version}</td>
 										<td class="py-2.5 pr-4">
 											{#if gen.current && gen.booted}
-												<span class="rounded-md border border-green-700 bg-green-950 px-2 py-0.5 text-xs font-medium text-green-400">{i18n.t('update.genActiveBooted')}</span>
+												<span class="rounded-md border border-green-700 bg-success/15 px-2 py-0.5 text-xs font-medium text-success-foreground">{i18n.t('update.genActiveBooted')}</span>
 											{:else if gen.current}
-												<span class="rounded-md border border-blue-700 bg-blue-950 px-2 py-0.5 text-xs font-medium text-blue-400">{i18n.t('update.genActive')}</span>
+												<span class="rounded-md border border-blue-700 bg-info/15 px-2 py-0.5 text-xs font-medium text-info-foreground">{i18n.t('update.genActive')}</span>
 											{:else if gen.booted}
-												<span class="rounded-md border border-amber-700 bg-amber-950 px-2 py-0.5 text-xs font-medium text-amber-400">{i18n.t('update.genBooted')}</span>
+												<span class="rounded-md border border-amber-700 bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-foreground">{i18n.t('update.genBooted')}</span>
 											{/if}
 										</td>
 										<td class="py-2.5 pr-4">
@@ -1201,7 +1201,7 @@
 															if (e.key === 'Escape') editingLabel = null;
 														}}
 													/>
-													<button onclick={() => saveLabel(gen.generation)} class="text-green-400 hover:text-green-300" title={i18n.t('common.save')}>
+													<button onclick={() => saveLabel(gen.generation)} class="text-success-foreground hover:text-green-300" title={i18n.t('common.save')}>
 														<Check class="h-3.5 w-3.5" />
 													</button>
 													<button onclick={() => editingLabel = null} class="text-muted-foreground hover:text-foreground" title={i18n.t('common.cancel')}>
@@ -1268,13 +1268,13 @@
 								<div class="flex flex-col items-center gap-1">
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
-										active ? 'border-blue-400 bg-transparent text-blue-400 animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-red-500' :
+										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
+										failed ? 'border-red-700 bg-transparent text-destructive' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-blue-400' : active ? 'text-blue-400/70' : failed ? 'text-red-500/70' : 'text-muted-foreground'}">{phase.label}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive/70' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1330,7 +1330,7 @@
 							 lanzaboote#591). Listing + check still work, so
 							 the table renders normally; only the Apply button
 							 is replaced with a tooltip explaining why. -->
-						<div class="mb-4 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+						<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 							<strong>{i18n.t('update.firmwareBlocked')}</strong>
 							<div class="mt-1">{firmwareConstraints.sb_blocks_apply_reason}</div>
 						</div>

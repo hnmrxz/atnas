@@ -1572,7 +1572,7 @@
 	</section>
 
 	{#if backupStatus?.running}
-		<div class="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-blue-400">
+		<div class="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-info-foreground">
 			<div class="h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent"></div>
 			{i18n.t('backups.inProgress')}
 		</div>
@@ -1584,12 +1584,12 @@
 				<h3 class="text-lg font-semibold">{i18n.t('backups.newProfile')}</h3>
 
 				<div>
-					<Label for="bk-name">{i18n.t('backups.name')} {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
+					<Label for="bk-name">{i18n.t('backups.name')} {#if !newName && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
 					<Input id="bk-name" bind:value={newName} placeholder={i18n.t('backups.namePlaceholder')} class="mt-1 max-w-sm {requiredFieldCls(!newName, createTried)}" />
 				</div>
 
 				<div>
-					<Label>{i18n.t('backups.sources')} {#if !newSources && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
+					<Label>{i18n.t('backups.sources')} {#if !newSources && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
 					<div class="mt-1 space-y-1">
 						{#if isAdmin}
 							<!-- Recovery-sensitive host state is Admin-only. The backend
@@ -1720,7 +1720,7 @@
 				{/if}
 
 				<div>
-					<Label for="bk-pass">{i18n.t('backups.encryptionPassword')} {#if !newPassword && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('backups.required')}</span>{/if}</Label>
+					<Label for="bk-pass">{i18n.t('backups.encryptionPassword')} {#if !newPassword && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
 					<Input id="bk-pass" type="password" bind:value={newPassword} placeholder={i18n.t('backups.encryptionPasswordPlaceholder')} class="mt-1 {requiredFieldCls(!newPassword, createTried)}" />
 					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.encryptionPasswordHelp')}</p>
 				</div>
@@ -1835,7 +1835,7 @@
 									{/if}
 								</div>
 								{#if profile.last_run}
-									<div class="mt-1 text-xs {profile.last_run.success ? 'text-green-400' : 'text-red-400'}">
+									<div class="mt-1 text-xs {profile.last_run.success ? 'text-success-foreground' : 'text-destructive'}">
 										{i18n.t('backups.lastRun', {
 											status: i18n.t(profile.last_run.success ? 'backups.statusSuccess' : 'backups.statusFailed'),
 											time: formatRunTimestamp(profile.last_run.timestamp),

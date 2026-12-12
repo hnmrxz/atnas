@@ -253,10 +253,10 @@
 		</p>
 		{#each activeAlerts as alert (alert.instance_id)}
 			<div class="mb-2 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm {
-				alert.severity === 'critical' ? 'border-red-800 bg-red-950 text-red-200' : 'border-amber-800 bg-amber-950 text-amber-200'
+				alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/15 text-red-200' : 'border-warning/15 bg-warning/15 text-amber-200'
 			}">
 				<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
-					alert.severity === 'critical' ? 'bg-red-900 text-red-200' : 'bg-amber-900 text-amber-200'
+					alert.severity === 'critical' ? 'bg-destructive/15 text-red-200' : 'bg-warning/15 text-amber-200'
 				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
 				<span class="font-mono text-xs opacity-70">{alert.source}</span>
@@ -274,7 +274,7 @@
 		{/each}
 	</div>
 {:else if !loading}
-	<div class="mb-6 rounded-lg border border-green-900 bg-green-950 px-4 py-2.5 text-sm text-green-400">
+	<div class="mb-6 rounded-lg border border-success/15 bg-success/15 px-4 py-2.5 text-sm text-success-foreground">
 		{i18n.t('alerts.none')}
 	</div>
 {/if}
@@ -300,7 +300,7 @@
 		<CardContent class="pt-6">
 			<h3 class="mb-4 text-lg font-semibold">{i18n.t('alerts.newRule')}</h3>
 			<div class="mb-4">
-				<Label for="rule-name">{i18n.t('alerts.name')} {#if !newName && createTried}<span class="text-xs font-normal text-amber-500">{i18n.t('alerts.required')}</span>{/if}</Label>
+				<Label for="rule-name">{i18n.t('alerts.name')} {#if !newName && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('alerts.required')}</span>{/if}</Label>
 				<Input id="rule-name" bind:value={newName} placeholder={i18n.t('alerts.namePlaceholder')} class="mt-1 {requiredFieldCls(!newName, createTried)}" />
 			</div>
 			<div class="mb-4 flex gap-4">
@@ -381,7 +381,7 @@
 					</td>
 					<td class="p-3">
 						<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
-							rule.severity === 'critical' ? 'bg-red-950 text-red-200' : 'bg-amber-950 text-amber-200'
+							rule.severity === 'critical' ? 'bg-destructive/15 text-red-200' : 'bg-warning/15 text-amber-200'
 						}">{severityLabels[rule.severity]}</span>
 					</td>
 					<td class="p-3">

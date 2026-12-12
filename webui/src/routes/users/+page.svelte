@@ -728,18 +728,18 @@
 			{@const newUserPwTooShort = !!newPassword && newPassword.length < 8}
 			{@const newUserPwMismatch = !!newPasswordConfirm && newPassword !== newPasswordConfirm}
 			<div class="mb-4">
-				<Label for="new-username">{i18n.t('login.username')} {#if !newUsername && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Label for="new-username">{i18n.t('login.username')} {#if !newUsername && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-username" bind:value={newUsername} placeholder="johndoe" autocomplete="off" class="mt-1 {requiredFieldCls(!newUsername, createUserTried)}" />
 			</div>
 			<div class="mb-4">
-				<Label for="new-password">{i18n.t('login.password')} {#if !newPassword && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Label for="new-password">{i18n.t('login.password')} {#if !newPassword && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-password" type="password" bind:value={newPassword} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPassword, createUserTried) || requiredFieldCls(newUserPwTooShort)}" />
 				{#if newUserPwTooShort}
 					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
 				{/if}
 			</div>
 			<div class="mb-4">
-				<Label for="new-password-confirm">{i18n.t('users.confirmPassword')} {#if !newPasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Label for="new-password-confirm">{i18n.t('users.confirmPassword')} {#if !newPasswordConfirm && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-password-confirm" type="password" bind:value={newPasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPasswordConfirm, createUserTried) || requiredFieldCls(newUserPwMismatch)}" />
 				{#if newUserPwMismatch}
 					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
@@ -757,7 +757,7 @@
 			</div>
 			{#if newRole === 'user'}
 				<div class="mb-4">
-					<Label for="new-file-principal">{i18n.t('users.filePrincipal')} {#if !newFilePrincipal.trim() && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+					<Label for="new-file-principal">{i18n.t('users.filePrincipal')} {#if !newFilePrincipal.trim() && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 					<Input id="new-file-principal" list="file-principal-options" bind:value={newFilePrincipal} placeholder={i18n.t('users.filePrincipal.placeholder')} autocomplete="off" aria-invalid={!!newFilePrincipalError && (!!newFilePrincipal.trim() || createUserTried) ? 'true' : undefined} aria-describedby="new-file-principal-help" class="mt-1 {requiredFieldCls(!newFilePrincipal.trim(), createUserTried) || requiredFieldCls(!!newFilePrincipal.trim() && !!newFilePrincipalError)}" />
 					<datalist id="file-principal-options">
 						{#each systemUsers as systemUser (systemUser.username)}
@@ -799,9 +799,9 @@
 					<td class="p-3"><strong>{user.username}</strong></td>
 					<td class="p-3">
 						<Badge variant="secondary" class={
-							user.role === 'admin' ? 'bg-blue-950 text-blue-400' :
-							user.role === 'operator' ? 'bg-amber-950 text-amber-400' :
-							user.role === 'user' ? 'bg-emerald-950 text-emerald-400' : ''
+							user.role === 'admin' ? 'bg-info/15 text-info-foreground' :
+							user.role === 'operator' ? 'bg-warning/15 text-warning-foreground' :
+							user.role === 'user' ? 'bg-success/15 text-success-foreground' : ''
 						}>
 							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
@@ -847,7 +847,7 @@
 	{i18n.t('users.systemUsers.help')}
 </p>
 {#if !canMutateSmbIdentities}
-	<p class="mb-4 text-sm text-amber-500">{i18n.t('users.systemUsers.noPermission')}</p>
+	<p class="mb-4 text-sm text-warning-foreground">{i18n.t('users.systemUsers.noPermission')}</p>
 {/if}
 
 <div class="mb-4">
@@ -922,7 +922,7 @@
 						<td class="p-3 font-mono text-xs"><strong>{user.username}</strong></td>
 						<td class="p-3 text-xs text-muted-foreground">{user.uid}</td>
 						<td class="p-3">
-							<Badge variant="secondary" class="bg-blue-950 text-blue-400">SMB</Badge>
+							<Badge variant="secondary" class="bg-info/15 text-info-foreground">SMB</Badge>
 							{#each userGroups as g}
 								<Badge variant="secondary" class="ml-1 text-[0.6rem]">@{g.name}</Badge>
 							{/each}
@@ -991,11 +991,11 @@
 		</Dialog.Header>
 		{@const sysPwMismatch = !!sysPwConfirm && sysPwNew !== sysPwConfirm}
 		<div class="mb-4">
-			<Label for="sys-pw-new">{i18n.t('users.newPassword')} {#if !sysPwNew && sysPwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+			<Label for="sys-pw-new">{i18n.t('users.newPassword')} {#if !sysPwNew && sysPwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="sys-pw-new" type="password" bind:value={sysPwNew} autocomplete="new-password" class="mt-1 {requiredFieldCls(!sysPwNew, sysPwTried)}" />
 		</div>
 		<div class="mb-4">
-			<Label for="sys-pw-confirm">{i18n.t('users.confirmPassword')} {#if !sysPwConfirm && sysPwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+			<Label for="sys-pw-confirm">{i18n.t('users.confirmPassword')} {#if !sysPwConfirm && sysPwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="sys-pw-confirm" type="password" bind:value={sysPwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!sysPwConfirm, sysPwTried) || requiredFieldCls(sysPwMismatch)}" />
 			{#if sysPwMismatch}
 				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
@@ -1026,7 +1026,7 @@
 	<Card class="mb-4 max-w-md">
 		<CardContent class="pt-4 space-y-3">
 			<div>
-				<Label for="group-name">{i18n.t('users.groups.name')} {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Label for="group-name">{i18n.t('users.groups.name')} {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="group-name" bind:value={newGroupName} placeholder={i18n.t('users.groups.namePlaceholder')} class="mt-1 {requiredFieldCls(!newGroupName.trim(), newGroupTried)}" />
 			</div>
 			<Button size="sm" onclick={createGroup} disabled={!canMutateSmbIdentities}>{i18n.t('common.create')}</Button>
@@ -1111,14 +1111,14 @@
 		{@const pwTooShort = !!pwNew && pwNew.length < 8}
 		{@const pwMismatch = !!pwConfirm && pwNew !== pwConfirm}
 		<div class="mb-4">
-			<Label for="pw-new">{i18n.t('users.newPassword')} {#if !pwNew && changePwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+			<Label for="pw-new">{i18n.t('users.newPassword')} {#if !pwNew && changePwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="pw-new" type="password" bind:value={pwNew} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwNew, changePwTried) || requiredFieldCls(pwTooShort)}" />
 			{#if pwTooShort}
 				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
 			{/if}
 		</div>
 		<div class="mb-4">
-			<Label for="pw-confirm">{i18n.t('users.confirmPassword')} {#if !pwConfirm && changePwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+			<Label for="pw-confirm">{i18n.t('users.confirmPassword')} {#if !pwConfirm && changePwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="pw-confirm" type="password" bind:value={pwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwConfirm, changePwTried) || requiredFieldCls(pwMismatch)}" />
 			{#if pwMismatch}
 				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
@@ -1149,7 +1149,7 @@
 		<CardContent class="pt-6">
 			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.tokens.newTitle')}</h3>
 			<div class="mb-4">
-				<Label for="token-name">{i18n.t('users.tokens.name')} {#if !newTokenName && newTokenTried}<span class="text-xs font-normal text-amber-500">{i18n.t('users.required')}</span>{/if}</Label>
+				<Label for="token-name">{i18n.t('users.tokens.name')} {#if !newTokenName && newTokenTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="token-name" bind:value={newTokenName} placeholder={i18n.t('users.tokens.namePlaceholder')} autocomplete="off" class="mt-1 {requiredFieldCls(!newTokenName, newTokenTried)}" />
 			</div>
 			<div class="mb-4">
@@ -1213,8 +1213,8 @@
 						<td class="p-3 font-mono text-xs">{token.name}</td>
 						<td class="p-3">
 							<Badge variant="secondary" class={
-								token.role === 'admin' ? 'bg-blue-950 text-blue-400' :
-								token.role === 'operator' ? 'bg-amber-950 text-amber-400' : ''
+								token.role === 'admin' ? 'bg-info/15 text-info-foreground' :
+								token.role === 'operator' ? 'bg-warning/15 text-warning-foreground' : ''
 							}>
 								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
@@ -1266,7 +1266,7 @@
 </p>
 
 {#if !webauthnBrowserSupported}
-	<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 		{i18n.t('users.webauthn.browserUnsupported')}
 	</div>
 {:else if webauthnOriginBlocker}
@@ -1275,7 +1275,7 @@
 		 plain http://, hostname ≠ rp_id). Surface the real cause
 		 inline so the operator switches origins instead of typing
 		 a label and hitting a cryptic toast. -->
-	<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 		<strong>{i18n.t('users.webauthn.originBlocked')}</strong>
 		<div class="mt-1">{webauthnOriginBlocker}</div>
 	</div>
@@ -1309,7 +1309,7 @@
 				 context: the fallback-factor refusal, label-too-long,
 				 in-flight cap, etc. Toast wouldn't give them room to be
 				 useful. -->
-			<div class="mt-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+			<div class="mt-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 				{webauthnRegisterError}
 			</div>
 		{/if}
@@ -1406,7 +1406,7 @@
 			</div>
 			<div>
 				<label class="block text-xs font-medium text-muted-foreground" for="oidc-csec">
-					{i18n.t('users.oidc.clientSecret')} {#if oidcSecretSet}<span class="text-emerald-500">{i18n.t('users.oidc.stored')}</span>{:else}<span class="text-amber-500">{i18n.t('users.oidc.unset')}</span>{/if}
+					{i18n.t('users.oidc.clientSecret')} {#if oidcSecretSet}<span class="text-success-foreground">{i18n.t('users.oidc.stored')}</span>{:else}<span class="text-warning-foreground">{i18n.t('users.oidc.unset')}</span>{/if}
 				</label>
 				<input
 					id="oidc-csec"

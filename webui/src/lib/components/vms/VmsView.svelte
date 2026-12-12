@@ -1155,7 +1155,7 @@
 				{#if envReady}
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
 						{#if envReady.kvm}
-							<CircleCheck size={18} class="mt-0.5 shrink-0 text-green-500" />
+							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
 							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
 						{/if}
@@ -1168,7 +1168,7 @@
 					</div>
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
 						{#if envReady.uefi}
-							<CircleCheck size={18} class="mt-0.5 shrink-0 text-green-500" />
+							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
 							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
 						{/if}
@@ -1181,7 +1181,7 @@
 					</div>
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
 						{#if envReady.filesystem}
-							<CircleCheck size={18} class="mt-0.5 shrink-0 text-green-500" />
+							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
 							<Circle size={18} class="mt-0.5 shrink-0 text-muted-foreground" />
 						{/if}
@@ -1199,7 +1199,7 @@
 					</div>
 					<div class="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
 						{#if envReady.imageStorage}
-							<CircleCheck size={18} class="mt-0.5 shrink-0 text-green-500" />
+							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
 							<Circle size={18} class="mt-0.5 shrink-0 text-muted-foreground" />
 						{/if}
@@ -1226,7 +1226,7 @@
 			<!-- Step 1: General -->
 			{:else if view.wizardStep === 1}
 			<div class="mb-4">
-				<Label for="vm-name">{i18n.t('vms.name')} {#if !newName && vmNameTried}<span class="text-xs font-normal text-amber-500">{i18n.t('vms.required')}</span>{/if}</Label>
+				<Label for="vm-name">{i18n.t('vms.name')} {#if !newName && vmNameTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('vms.required')}</span>{/if}</Label>
 				<Input id="vm-name" bind:value={newName} placeholder={i18n.t('vms.nameExample')} class="mt-1 {requiredFieldCls(!newName, vmNameTried)}" />
 			</div>
 			<div class="mb-4">
@@ -1604,7 +1604,7 @@
 							<button
 								type="button"
 								onclick={(e) => { e.stopPropagation(); unlockBlockingFs(blockingFs); }}
-								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-amber-400 hover:bg-amber-500/25"
+								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-warning-foreground hover:bg-amber-500/25"
 								title={i18n.t('vms.lockedFsTitle')}
 							>
 								<Lock size={10} />
@@ -1850,7 +1850,7 @@
 													{#if sv}
 														<span class="text-xs">{sv.filesystem}/{sv.name}</span>
 														{#if diskInventoryReady && otherDiskConsumers(diskUsage(sv), vm.name).length > 0}
-															<details class="text-xs text-amber-400">
+															<details class="text-xs text-warning-foreground">
 																<summary class="cursor-pointer">{i18n.t('vms.alsoUsedElsewhere', { count: otherDiskConsumers(diskUsage(sv), vm.name).length })}</summary>
 																<ul class="mt-1 max-w-lg list-disc space-y-1 pl-4 text-muted-foreground">{#each otherDiskConsumers(diskUsage(sv), vm.name) as consumer}<li class="break-words [overflow-wrap:anywhere]">{consumer}</li>{/each}</ul>
 															</details>
@@ -1915,7 +1915,7 @@
 											</div>
 										{/if}
 											{#if available.length > 0}
-												<p class="mt-3 text-xs text-amber-400">{i18n.t('vms.existingDisksWarning')}</p>
+												<p class="mt-3 text-xs text-warning-foreground">{i18n.t('vms.existingDisksWarning')}</p>
 											<div class="mt-2 flex items-center gap-2">
 												<select
 													id="attach-disk-{vm.id}"
@@ -2335,7 +2335,7 @@
 						</div>
 						{#if importLog.length > 0}
 							<pre
-								class="mt-2 max-h-40 overflow-auto rounded border border-border bg-[#0f1117] p-2 text-xs font-mono text-green-400 whitespace-pre-wrap"
+								class="mt-2 max-h-40 overflow-auto rounded border border-border bg-[#0f1117] p-2 text-xs font-mono text-success-foreground whitespace-pre-wrap"
 							>{importLog.join('\n')}</pre>
 						{/if}
 					</div>

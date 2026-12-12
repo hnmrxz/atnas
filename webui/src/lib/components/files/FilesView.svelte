@@ -3525,7 +3525,7 @@
 			{#if job.state === 'running'}
 				<Loader2 size={14} class="shrink-0 animate-spin text-muted-foreground" />
 			{:else if job.state === 'succeeded'}
-				<Check size={14} class="shrink-0 text-green-500" />
+				<Check size={14} class="shrink-0 text-success-foreground" />
 			{/if}
 			<span class="min-w-0 flex-1 truncate font-mono" title={job.target}>{jobTitle(job)}</span>
 			{#if progress}
@@ -3552,7 +3552,7 @@
 		     extraction entry as `skipped: …` without counting it as an error,
 		     so a successful extract with three existing files still says so. -->
 		{#if progress && (progress.error_count > 0 || progress.errors.length > 0)}
-			<details class="mt-1 text-xs text-red-400">
+			<details class="mt-1 text-xs text-destructive">
 				<summary class="cursor-pointer">
 					{#if progress.error_count > 0}
 						{progress.error_count === 1 ? i18n.t('files.errorOne') : i18n.t('files.errorMany', { count: progress.error_count })}
@@ -3761,11 +3761,11 @@
 							{@const cat = fileCategory(entry.name)}
 							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" tabindex="-1" onclick={() => openPreview(entry)}>
 								{#if cat === 'image'}
-									<Image size={16} class="text-blue-400 shrink-0" />
+									<Image size={16} class="text-info-foreground shrink-0" />
 								{:else if cat === 'video'}
 									<Film size={16} class="text-purple-400 shrink-0" />
 								{:else if cat === 'audio'}
-									<Music size={16} class="text-green-400 shrink-0" />
+									<Music size={16} class="text-success-foreground shrink-0" />
 								{:else if cat === 'pdf' || cat === 'text'}
 									<FileText size={16} class="text-orange-400 shrink-0" />
 								{:else}
@@ -4392,7 +4392,7 @@
 							disabled={editSaving}
 						></textarea>
 					{:else}
-						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-green-400 font-mono whitespace-pre-wrap p-4">{previewText || i18n.t('files.loading')}</pre>
+						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-success-foreground font-mono whitespace-pre-wrap p-4">{previewText || i18n.t('files.loading')}</pre>
 					{/if}
 				{/if}
 			</div>

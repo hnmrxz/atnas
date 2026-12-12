@@ -258,13 +258,13 @@
 
 	<div class="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
 		<div class="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1.5 sm:w-fit" aria-label={i18n.t('portal.navAria')}>
-			<button type="button" onclick={() => selectTab('files')} aria-current={activeTab === 'files' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'files' ? 'bg-blue-500/15 text-blue-500 dark:text-blue-400' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
+			<button type="button" onclick={() => selectTab('files')} aria-current={activeTab === 'files' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'files' ? 'bg-blue-500/15 text-info-foreground dark:text-info-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
 				<FolderOpen size={16} /> {i18n.t('portal.tab.files')}
 			</button>
-			<button type="button" onclick={() => selectTab('activity')} aria-current={activeTab === 'activity' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'activity' ? 'bg-blue-500/15 text-blue-500 dark:text-blue-400' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
+			<button type="button" onclick={() => selectTab('activity')} aria-current={activeTab === 'activity' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'activity' ? 'bg-blue-500/15 text-info-foreground dark:text-info-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
 				<Activity size={16} /> {i18n.t('portal.tab.activity')}
 			</button>
-			<button type="button" onclick={() => selectTab('account')} aria-current={activeTab === 'account' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'account' ? 'bg-blue-500/15 text-blue-500 dark:text-blue-400' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
+			<button type="button" onclick={() => selectTab('account')} aria-current={activeTab === 'account' ? 'page' : undefined} class="flex min-w-fit flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none {activeTab === 'account' ? 'bg-blue-500/15 text-info-foreground dark:text-info-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}">
 				<UserRound size={16} /> {i18n.t('portal.tab.account')}
 			</button>
 		</div>
@@ -272,7 +272,7 @@
 		{#if activeTab === 'files'}
 			<section aria-labelledby="files-title">
 				<div class="mb-5">
-					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-blue-500 dark:text-blue-400">{i18n.t('portal.files.kicker')}</p>
+					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.files.kicker')}</p>
 					<h1 id="files-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{activeShare?.name ?? i18n.t('portal.files.title')}</h1>
 					<p class="mt-1 text-sm text-muted-foreground">{activeShare ? i18n.t('portal.files.subtitleBrowse') : i18n.t('portal.files.subtitleChoose')}</p>
 				</div>
@@ -299,12 +299,12 @@
 						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 							{#each uniqueKeys(roots, (root) => root.id, 'portal.roots') as { key: listKey, item: root } (listKey)}
 								<button type="button" onclick={() => browse(root, '')} class="group flex min-h-28 items-center gap-4 rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-blue-500/50 hover:shadow-lg">
-									<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 dark:text-blue-400"><Folder size={25} /></span>
+									<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground dark:text-info-foreground"><Folder size={25} /></span>
 									<span class="min-w-0 flex-1">
 										<span class="block truncate font-semibold">{root.name}</span>
 										<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('portal.files.openFolder')}</span>
 									</span>
-									<ChevronRight size={18} class="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-blue-500" />
+									<ChevronRight size={18} class="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-info-foreground" />
 								</button>
 							{/each}
 						</div>
@@ -347,8 +347,8 @@
 								{#each uniqueKeys(sortedEntries, (entry) => entry.name, 'portal.entries') as { key: listKey, item: entry } (listKey)}
 									<div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 transition-colors hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_7rem_12rem_3rem] sm:px-4">
 										{#if entry.is_dir}
-											<button type="button" onclick={() => openFolder(entry)} class="flex min-w-0 items-center gap-3 rounded-md py-2 text-left font-medium hover:text-blue-500">
-												<Folder size={19} class="shrink-0 text-blue-500 dark:text-blue-400" />
+											<button type="button" onclick={() => openFolder(entry)} class="flex min-w-0 items-center gap-3 rounded-md py-2 text-left font-medium hover:text-info-foreground">
+												<Folder size={19} class="shrink-0 text-info-foreground dark:text-info-foreground" />
 												<span class="min-w-0">
 													<span class="block truncate">{entry.name}</span>
 													<span class="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">{formatDate(entry.modified)}</span>
@@ -381,7 +381,7 @@
 			<section aria-labelledby="activity-title">
 				<div class="mb-5 flex items-end justify-between gap-4">
 					<div>
-						<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-blue-500 dark:text-blue-400">{i18n.t('portal.activity.kicker')}</p>
+						<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.activity.kicker')}</p>
 						<h1 id="activity-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('portal.activity.title')}</h1>
 						<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.activity.subtitle')}</p>
 					</div>
@@ -409,14 +409,14 @@
 		{:else}
 			<section aria-labelledby="account-title">
 				<div class="mb-5">
-					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-blue-500 dark:text-blue-400">{i18n.t('portal.account.kicker')}</p>
+					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.account.kicker')}</p>
 					<h1 id="account-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('portal.account.title')}</h1>
 					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.account.subtitle')}</p>
 				</div>
 				{#if identityError}<div class="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{identityError}</div>{/if}
 				<div class="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
 					<div class="rounded-xl border border-border bg-card p-5 sm:p-6">
-						<div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 dark:text-blue-400"><UserRound size={24} /></div>
+						<div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground dark:text-info-foreground"><UserRound size={24} /></div>
 						<h2 class="font-semibold">{i18n.t('portal.account.identityHeading')}</h2>
 						<dl class="mt-5 space-y-4 text-sm">
 							<div><dt class="text-xs uppercase tracking-wider text-muted-foreground">{i18n.t('portal.account.username')}</dt><dd class="mt-1 font-medium">{identity?.username ?? i18n.t('portal.account.loading')}</dd></div>
@@ -429,7 +429,7 @@
 							<label class="block"><span class="text-sm font-medium">{i18n.t('portal.account.newPassword')}</span><input type="password" bind:value={newPassword} autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500/30" /></label>
 							<label class="block"><span class="text-sm font-medium">{i18n.t('portal.account.confirmPassword')}</span><input type="password" bind:value={confirmPassword} autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500/30" /></label>
 							{#if passwordError}<p class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{passwordError}</p>{/if}
-							{#if passwordSuccess}<p class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-400" role="status">{passwordSuccess}</p>{/if}
+							{#if passwordSuccess}<p class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-success-foreground" role="status">{passwordSuccess}</p>{/if}
 							<button type="submit" disabled={passwordPending} class="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">{passwordPending ? i18n.t('portal.account.changing') : i18n.t('portal.account.changePassword')}</button>
 						</form>
 					</div>

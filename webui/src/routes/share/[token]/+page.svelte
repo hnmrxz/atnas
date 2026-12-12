@@ -385,7 +385,7 @@
 											type="button"
 											onclick={() => openDirectory(entry)}
 											class="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:text-primary">
-											<FolderOpen size={19} class="shrink-0 text-amber-500" />
+											<FolderOpen size={19} class="shrink-0 text-warning-foreground" />
 											<span class="truncate text-sm font-medium">{entry.name}</span>
 										</button>
 										<ChevronRight size={16} class="shrink-0 text-muted-foreground" />
@@ -423,7 +423,7 @@
 										type="button"
 										onclick={() => void browse(entry, '')}
 										class="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:text-primary">
-										<FolderOpen size={20} class="shrink-0 text-amber-500" />
+										<FolderOpen size={20} class="shrink-0 text-warning-foreground" />
 										<span class="truncate text-sm font-medium">{entry.name}</span>
 									</button>
 									<ChevronRight size={16} class="shrink-0 text-muted-foreground" />

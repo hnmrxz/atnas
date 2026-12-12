@@ -227,7 +227,7 @@
 
 	<pre
 		bind:this={logEl}
-		class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-green-400 font-mono whitespace-pre-wrap"
+		class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-success-foreground font-mono whitespace-pre-wrap"
 	>{filteredContent}</pre>
 {:else}
 	<p class="mt-4 text-sm text-muted-foreground">{i18n.t('logs.empty')}</p>

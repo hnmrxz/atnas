@@ -70,7 +70,7 @@
 					<option value="warning">{i18n.t('components.alertRuleEditor.severityWarning')}</option><option value="critical">{i18n.t('components.alertRuleEditor.severityCritical')}</option>
 				</select>
 			</div>
-			{#if error}<p role="alert" class="mb-3 text-sm text-red-400">{error}</p>{/if}
+			{#if error}<p role="alert" class="mb-3 text-sm text-destructive">{error}</p>{/if}
 			<div class="flex gap-2">
 				<Button type="submit" disabled={saving}>{saving ? i18n.t('components.alertRuleEditor.saving') : i18n.t('components.alertRuleEditor.saveChanges')}</Button>
 				<Button type="button" variant="secondary" disabled={saving} onclick={onCancel}>{i18n.t('common.cancel')}</Button>

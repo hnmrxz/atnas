@@ -24,7 +24,7 @@
 				? 'border-blue-500/60 bg-blue-500/10 text-foreground shadow-[0_0_12px_rgba(96,165,250,0.18)]'
 				: 'border-border/70 text-muted-foreground hover:border-blue-400/50 hover:bg-accent/50 hover:text-foreground'}"
 	>
-		<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-400">
+		<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-info-foreground">
 			<Icon size={18} />
 		</span>
 		{#if !collapsed}
@@ -44,7 +44,7 @@
 			class="flex items-center rounded-lg border border-blue-500/35 bg-blue-500/5 text-foreground no-underline transition-colors hover:border-blue-400/60 hover:bg-blue-500/10
 				{collapsed ? 'justify-center py-2' : 'gap-3 px-3 py-2.5'}"
 		>
-			<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-400">
+			<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-info-foreground">
 				<GroupIcon size={18} />
 			</span>
 			{#if !collapsed}

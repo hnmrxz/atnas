@@ -209,9 +209,9 @@
 	function deviceClassBadge(cls: string): string {
 		switch (cls) {
 			case 'nvme': return 'bg-purple-950 text-purple-400';
-			case 'ssd': return 'bg-blue-950 text-blue-400';
-			case 'mmc': return 'bg-amber-950 text-amber-400';
-			case 'hdd': return 'bg-emerald-950 text-emerald-400';
+			case 'ssd': return 'bg-info/15 text-info-foreground';
+			case 'mmc': return 'bg-warning/15 text-warning-foreground';
+			case 'hdd': return 'bg-success/15 text-success-foreground';
 			default: return 'bg-secondary text-muted-foreground';
 		}
 	}
@@ -396,7 +396,7 @@
 										<option value="hdd">HDD</option>
 									</select>
 									{#if dev.type_source === 'manual'}
-										<span class="text-xs text-amber-400" title={idKindNote(dev.id_kind)}>
+										<span class="text-xs text-warning-foreground" title={idKindNote(dev.id_kind)}>
 											{i18n.t('disks.manualLabel')}{dev.id_kind === 'volatile' ? ' ⚠' : ''}
 										</span>
 									{/if}
@@ -441,7 +441,7 @@
 							{:else}
 								<Badge variant="secondary">{needsPreparation ? i18n.t('disks.needsPreparation') : i18n.t('disks.free')}</Badge>
 								{#if dev.fs_type && !needsPreparation}
-									<Badge variant="outline" class="ml-1 border-amber-700 text-amber-400">{i18n.t('disks.hasSignatures')}</Badge>
+									<Badge variant="outline" class="ml-1 border-amber-700 text-warning-foreground">{i18n.t('disks.hasSignatures')}</Badge>
 								{/if}
 							{/if}
 						</td>
@@ -482,15 +482,15 @@
 			{#each disks as disk (diskKey(disk))}
 				{@const unavailable = disk.smart_status === 'UNAVAILABLE'}
 				{@const key = diskKey(disk)}
-				<Card class="mb-4 {!disk.health_passed && !unavailable ? 'border-red-900' : ''}">
+				<Card class="mb-4 {!disk.health_passed && !unavailable ? 'border-destructive/15' : ''}">
 					<CardContent class="pt-5">
 						<div class="mb-4 flex items-center gap-4">
 							<span class="rounded px-2.5 py-1 text-xs font-bold
 								{unavailable
 									? 'bg-muted text-muted-foreground'
 									: disk.health_passed
-										? 'bg-green-950 text-green-400'
-										: 'bg-red-950 text-red-400'}">
+										? 'bg-success/15 text-success-foreground'
+										: 'bg-destructive/15 text-destructive'}">
 								{disk.smart_status}
 							</span>
 							<div class="flex flex-1 items-baseline gap-3">
@@ -524,7 +524,7 @@
 							{#if disk.temperature_c != null}
 								<div class="flex flex-col">
 									<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.temperature')}</span>
-									<span class="text-sm font-semibold {disk.temperature_c > 55 ? 'text-red-400' : disk.temperature_c > 45 ? 'text-amber-500' : ''}">
+									<span class="text-sm font-semibold {disk.temperature_c > 55 ? 'text-destructive' : disk.temperature_c > 45 ? 'text-warning-foreground' : ''}">
 										{formatTemp(disk.temperature_c)}
 									</span>
 								</div>
@@ -553,7 +553,7 @@
 									{#if disk.ata?.interface_speed_current}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.interfaceSpeed')}</span>
-											<span class="text-sm font-semibold {speedDowngraded ? 'text-amber-500' : ''}" title={speedDowngraded ? i18n.t('disks.speedDowngradedTitle') : ''}>
+											<span class="text-sm font-semibold {speedDowngraded ? 'text-warning-foreground' : ''}" title={speedDowngraded ? i18n.t('disks.speedDowngradedTitle') : ''}>
 												{disk.ata.interface_speed_current}{#if disk.ata.interface_speed_max && speedDowngraded}<span class="text-xs text-muted-foreground">  / {i18n.t('disks.maxValue', { value: disk.ata.interface_speed_max })}</span>{/if}
 											</span>
 										</div>
@@ -561,7 +561,7 @@
 									{#if disk.ata?.endurance_used_percent != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.enduranceUsed')}</span>
-											<span class="text-sm font-semibold {disk.ata.endurance_used_percent >= 100 ? 'text-red-400' : disk.ata.endurance_used_percent >= 80 ? 'text-amber-500' : ''}" title={i18n.t('disks.enduranceTitle')}>
+											<span class="text-sm font-semibold {disk.ata.endurance_used_percent >= 100 ? 'text-destructive' : disk.ata.endurance_used_percent >= 80 ? 'text-warning-foreground' : ''}" title={i18n.t('disks.enduranceTitle')}>
 												{disk.ata.endurance_used_percent}%
 											</span>
 										</div>
@@ -569,37 +569,37 @@
 									{#if reallocated}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.reallocated')}</span>
-											<span class="text-sm font-semibold {reallocated.raw_value > 0 ? 'text-red-400' : ''}">{formatNumber(reallocated.raw_value)}</span>
+											<span class="text-sm font-semibold {reallocated.raw_value > 0 ? 'text-destructive' : ''}">{formatNumber(reallocated.raw_value)}</span>
 										</div>
 									{/if}
 									{#if pending}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.pendingSectors')}</span>
-											<span class="text-sm font-semibold {pending.raw_value > 0 ? 'text-amber-500' : ''}">{formatNumber(pending.raw_value)}</span>
+											<span class="text-sm font-semibold {pending.raw_value > 0 ? 'text-warning-foreground' : ''}">{formatNumber(pending.raw_value)}</span>
 										</div>
 									{/if}
 									{#if offlineUnc}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.offlineUncorrectable')}</span>
-											<span class="text-sm font-semibold {offlineUnc.raw_value > 0 ? 'text-red-400' : ''}">{formatNumber(offlineUnc.raw_value)}</span>
+											<span class="text-sm font-semibold {offlineUnc.raw_value > 0 ? 'text-destructive' : ''}">{formatNumber(offlineUnc.raw_value)}</span>
 										</div>
 									{/if}
 									{#if crc}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.crcErrors')}</span>
-											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.crcTitle')}>{formatNumber(crc.raw_value)}</span>
+											<span class="text-sm font-semibold {crc.raw_value > 0 ? 'text-warning-foreground' : ''}" title={i18n.t('disks.crcTitle')}>{formatNumber(crc.raw_value)}</span>
 										</div>
 									{/if}
 									{#if spinRetry && spinRetry.raw_value > 0}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.spinRetry')}</span>
-											<span class="text-sm font-semibold text-amber-500">{formatNumber(spinRetry.raw_value)}</span>
+											<span class="text-sm font-semibold text-warning-foreground">{formatNumber(spinRetry.raw_value)}</span>
 										</div>
 									{/if}
 									{#if helium}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.heliumLevel')}</span>
-											<span class="text-sm font-semibold {helium.value < helium.threshold ? 'text-red-400' : helium.value < helium.threshold * 1.5 ? 'text-amber-500' : ''}" title={i18n.t('disks.heliumTitle')}>
+											<span class="text-sm font-semibold {helium.value < helium.threshold ? 'text-destructive' : helium.value < helium.threshold * 1.5 ? 'text-warning-foreground' : ''}" title={i18n.t('disks.heliumTitle')}>
 												{helium.value}% <span class="text-xs text-muted-foreground">{i18n.t('disks.threshold', { value: helium.threshold })}</span>
 											</span>
 										</div>
@@ -636,11 +636,11 @@
 												</td>
 												<td class="p-2">
 													{#if attr.failing}
-														<span class="rounded bg-red-950 px-1.5 py-0.5 text-[0.7rem] font-bold text-red-400">{i18n.t('disks.fail')}</span>
+														<span class="rounded bg-destructive/15 px-1.5 py-0.5 text-[0.7rem] font-bold text-destructive">{i18n.t('disks.fail')}</span>
 													{:else if attr.value <= attr.threshold && attr.threshold > 0}
-														<span class="text-[0.7rem] font-semibold text-amber-500">{i18n.t('disks.warn')}</span>
+														<span class="text-[0.7rem] font-semibold text-warning-foreground">{i18n.t('disks.warn')}</span>
 													{:else}
-														<span class="text-[0.7rem] font-semibold text-green-400">{i18n.t('disks.ok')}</span>
+														<span class="text-[0.7rem] font-semibold text-success-foreground">{i18n.t('disks.ok')}</span>
 													{/if}
 												</td>
 											</tr>
@@ -656,25 +656,25 @@
 								<div class="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-4">
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.enduranceUsed')}</span>
-										<span class="text-sm font-semibold {n.percentage_used >= 100 ? 'text-red-400' : n.percentage_used >= 80 ? 'text-amber-500' : ''}">
+										<span class="text-sm font-semibold {n.percentage_used >= 100 ? 'text-destructive' : n.percentage_used >= 80 ? 'text-warning-foreground' : ''}">
 											{n.percentage_used}%
 										</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.availableSpare')}</span>
-										<span class="text-sm font-semibold {spareLow ? 'text-red-400' : ''}">
+										<span class="text-sm font-semibold {spareLow ? 'text-destructive' : ''}">
 											{n.available_spare_percent}% <span class="text-xs text-muted-foreground">{i18n.t('disks.threshold', { value: n.available_spare_threshold_percent })}</span>
 										</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.criticalWarning')}</span>
-										<span class="text-sm font-semibold {n.critical_warning !== 0 ? 'text-red-400' : 'text-green-400'}">
+										<span class="text-sm font-semibold {n.critical_warning !== 0 ? 'text-destructive' : 'text-success-foreground'}">
 											{n.critical_warning === 0 ? i18n.t('disks.none') : `0x${n.critical_warning.toString(16).padStart(2, '0')}`}
 										</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.mediaErrors')}</span>
-										<span class="text-sm font-semibold {n.media_errors > 0 ? 'text-red-400' : ''}">{n.media_errors}</span>
+										<span class="text-sm font-semibold {n.media_errors > 0 ? 'text-destructive' : ''}">{n.media_errors}</span>
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.dataWritten')}</span>
@@ -698,7 +698,7 @@
 									</div>
 									<div class="flex flex-col">
 										<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.errorLogEntries')}</span>
-										<span class="text-sm font-semibold {n.num_err_log_entries > 0 ? 'text-amber-500' : ''}">{formatNumber(n.num_err_log_entries)}</span>
+										<span class="text-sm font-semibold {n.num_err_log_entries > 0 ? 'text-warning-foreground' : ''}">{formatNumber(n.num_err_log_entries)}</span>
 										{#if n.most_recent_error}
 											<span class="text-xs text-muted-foreground" title={i18n.t('disks.errorLogTitle')}>{n.most_recent_error}</span>
 										{/if}
@@ -706,13 +706,13 @@
 									{#if n.warning_temp_minutes > 0}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.aboveWarningTemp')}</span>
-											<span class="text-sm font-semibold text-amber-500">{formatMinutes(n.warning_temp_minutes)}</span>
+											<span class="text-sm font-semibold text-warning-foreground">{formatMinutes(n.warning_temp_minutes)}</span>
 										</div>
 									{/if}
 									{#if n.critical_comp_minutes > 0}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.aboveCriticalTemp')}</span>
-											<span class="text-sm font-semibold text-red-400">{formatMinutes(n.critical_comp_minutes)}</span>
+											<span class="text-sm font-semibold text-destructive">{formatMinutes(n.critical_comp_minutes)}</span>
 										</div>
 									{/if}
 									{#if n.temperature_sensors_c.length > 1}
@@ -770,7 +770,7 @@
 									{#if s.grown_defect_list != null}
 										<div class="flex flex-col">
 											<span class="text-[0.7rem] uppercase text-muted-foreground">{i18n.t('disks.grownDefects')}</span>
-											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-red-400' : s.grown_defect_list > 0 ? 'text-amber-500' : ''}" title={i18n.t('disks.grownDefectsTitle')}>{formatNumber(s.grown_defect_list)}</span>
+											<span class="text-sm font-semibold {s.grown_defect_list > 10 ? 'text-destructive' : s.grown_defect_list > 0 ? 'text-warning-foreground' : ''}" title={i18n.t('disks.grownDefectsTitle')}>{formatNumber(s.grown_defect_list)}</span>
 										</div>
 									{/if}
 									{#if s.power_on_minutes_since_format != null}
@@ -797,7 +797,7 @@
 									{/if}
 								</div>
 
-								<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">{i18n.t('disks.ioErrorCounters')} {#if anyUncorrected}<span class="ml-2 rounded bg-red-950 px-1.5 py-0.5 text-[0.65rem] font-bold text-red-400">{i18n.t('disks.uncorrectedErrors')}</span>{/if}</h5>
+								<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">{i18n.t('disks.ioErrorCounters')} {#if anyUncorrected}<span class="ml-2 rounded bg-destructive/15 px-1.5 py-0.5 text-[0.65rem] font-bold text-destructive">{i18n.t('disks.uncorrectedErrors')}</span>{/if}</h5>
 								<table class="w-full text-xs">
 									<thead>
 										<tr>
@@ -811,7 +811,7 @@
 										{#each [{ label: i18n.t('disks.read'), e: s.read_errors }, { label: i18n.t('disks.write'), e: s.write_errors }, { label: i18n.t('disks.verify'), e: s.verify_errors }] as row}
 											<tr class="border-t border-border/30">
 												<td class="p-2 font-semibold">{row.label}</td>
-												<td class="p-2 text-right font-mono {row.e.uncorrected_total > 0 ? 'font-bold text-red-400' : ''}">{formatNumber(row.e.uncorrected_total)}</td>
+												<td class="p-2 text-right font-mono {row.e.uncorrected_total > 0 ? 'font-bold text-destructive' : ''}">{formatNumber(row.e.uncorrected_total)}</td>
 												<td class="p-2 text-right font-mono text-muted-foreground">{formatNumber(row.e.corrected_total)}</td>
 												<td class="p-2 text-right font-mono text-muted-foreground">{formatNumber(row.e.gigabytes_processed, { maximumFractionDigits: 1 })}</td>
 											</tr>
@@ -824,7 +824,7 @@
 									<h5 class="mt-5 mb-2 text-[0.7rem] uppercase tracking-wide text-muted-foreground">{i18n.t('disks.selfTestHistory', { count: s.self_test_count })}</h5>
 									<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
 										<span class="font-semibold">{t.code}</span>
-										<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-bold {t.in_progress ? 'bg-blue-950 text-blue-400' : t.passed ? 'bg-green-950 text-green-400' : 'bg-amber-950 text-amber-400'}">
+										<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-bold {t.in_progress ? 'bg-info/15 text-info-foreground' : t.passed ? 'bg-success/15 text-success-foreground' : 'bg-warning/15 text-warning-foreground'}">
 											{t.in_progress ? i18n.t('disks.inProgress') : t.passed ? i18n.t('disks.passed') : i18n.t('disks.aborted')}
 										</span>
 										<span class="text-xs text-muted-foreground">{t.result}</span>
@@ -858,7 +858,7 @@
 						<span class="rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">PCI {group.pci}</span>
 						{#if link}
 							<span
-								class="rounded px-2 py-0.5 font-mono text-xs {linkDowngraded ? 'bg-amber-950 text-amber-400' : 'bg-muted text-muted-foreground'}"
+								class="rounded px-2 py-0.5 font-mono text-xs {linkDowngraded ? 'bg-warning/15 text-warning-foreground' : 'bg-muted text-muted-foreground'}"
 								title={linkDowngraded
 									? i18n.t('disks.linkDowngradedTitle', { speed: link.max_speed, width: link.max_width })
 									: i18n.t('disks.linkTitle')}
@@ -894,7 +894,7 @@
 									<td class="p-3 text-sm">{disk.model}</td>
 									<td class="p-3 font-mono text-xs text-muted-foreground">{disk.serial}</td>
 									<td class="p-3 text-sm">{formatBytes(disk.capacity_bytes)}</td>
-									<td class="p-3 text-sm {disk.temperature_c != null && disk.temperature_c > 55 ? 'text-red-400' : disk.temperature_c != null && disk.temperature_c > 45 ? 'text-amber-500' : ''}">
+									<td class="p-3 text-sm {disk.temperature_c != null && disk.temperature_c > 55 ? 'text-destructive' : disk.temperature_c != null && disk.temperature_c > 45 ? 'text-warning-foreground' : ''}">
 										{formatTemp(disk.temperature_c) ?? '—'}
 									</td>
 									<td class="p-3">
@@ -902,8 +902,8 @@
 											{disk.smart_status === 'UNAVAILABLE'
 												? 'bg-muted text-muted-foreground'
 												: disk.health_passed
-													? 'bg-green-950 text-green-400'
-													: 'bg-red-950 text-red-400'}">
+													? 'bg-success/15 text-success-foreground'
+													: 'bg-destructive/15 text-destructive'}">
 											{disk.smart_status}
 										</span>
 									</td>

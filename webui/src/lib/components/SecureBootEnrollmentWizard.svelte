@@ -233,7 +233,7 @@
 				<div class="flex items-center gap-2">
 					<ShieldCheck size={18} class="text-muted-foreground" />
 					<h2 class="text-base font-semibold">{i18n.t('secureBoot.title')}</h2>
-					<span class="rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+					<span class="rounded bg-warning/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
 						{i18n.t('secureBoot.badge')}
 					</span>
 				</div>
@@ -244,7 +244,7 @@
 				{/if}
 			</div>
 
-			<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+			<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 				<div class="flex items-start gap-2">
 					<AlertTriangle size={14} class="mt-0.5 shrink-0" />
 					<div>
@@ -288,7 +288,7 @@
 									{i18n.t('secureBoot.rebuilding')}
 								</span>
 							{:else if rebuildSucceeded}
-								<span class="inline-flex items-center gap-2 text-xs text-emerald-400">
+								<span class="inline-flex items-center gap-2 text-xs text-success-foreground">
 									<ShieldCheck size={14} />
 									{i18n.t('secureBoot.rebuildSucceeded')}
 								</span>
@@ -350,7 +350,7 @@
 					{/if}
 				</p>
 			{:else if enrollment.phase.kind === 'post_enrollment'}
-				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
+				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-emerald-200">
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
 						<strong>{i18n.t('secureBoot.enforcingLead')}</strong>{i18n.t('secureBoot.enforcingBody')}
@@ -386,7 +386,7 @@
 
 				{@render manualUnenroll()}
 			{:else if enrollment.phase.kind === 'complete'}
-				<div class="rounded border border-emerald-700/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
+				<div class="rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-emerald-200">
 					<ShieldCheck size={14} class="mr-1 inline" />
 					{i18n.t('secureBoot.completeOn', {
 						date: formatComponents(enrollment.phase.completed_at * 1000, {

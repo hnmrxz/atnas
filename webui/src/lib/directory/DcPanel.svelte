@@ -235,7 +235,7 @@
 				{#if pwUser === user.name}
 					<div class="flex flex-wrap items-end gap-2 border-t border-border bg-muted/20 px-3 py-2">
 						<div class="min-w-[10rem] flex-1">
-							<label for="dc-pw-{user.name}" class="text-xs text-muted-foreground">{i18n.t('directory.panel.newPassword')} {#if !pwNew && pwTried}<span class="text-xs font-normal text-amber-500">{i18n.t('directory.panel.required')}</span>{/if}</label>
+							<label for="dc-pw-{user.name}" class="text-xs text-muted-foreground">{i18n.t('directory.panel.newPassword')} {#if !pwNew && pwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('directory.panel.required')}</span>{/if}</label>
 							<input
 								id="dc-pw-{user.name}"
 								type="password"
@@ -258,7 +258,7 @@
 		<div class="mb-4 space-y-3 rounded-md border border-border p-3">
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<div>
-					<label for="dc-new-user-name" class="text-xs text-muted-foreground">{i18n.t('directory.panel.name')} {#if !newUserName.trim() && newUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('directory.panel.required')}</span>{/if}</label>
+					<label for="dc-new-user-name" class="text-xs text-muted-foreground">{i18n.t('directory.panel.name')} {#if !newUserName.trim() && newUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('directory.panel.required')}</span>{/if}</label>
 					<input
 						id="dc-new-user-name"
 						type="text"
@@ -268,7 +268,7 @@
 					/>
 				</div>
 				<div>
-					<label for="dc-new-user-pw" class="text-xs text-muted-foreground">{i18n.t('directory.panel.password')} {#if !newUserPassword && newUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('directory.panel.required')}</span>{/if}</label>
+					<label for="dc-new-user-pw" class="text-xs text-muted-foreground">{i18n.t('directory.panel.password')} {#if !newUserPassword && newUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('directory.panel.required')}</span>{/if}</label>
 					<input
 						id="dc-new-user-pw"
 						type="password"
@@ -305,7 +305,7 @@
 
 	<div class="mb-4 flex flex-wrap items-end gap-2">
 		<div>
-			<label for="dc-new-group" class="text-xs text-muted-foreground">{i18n.t('directory.panel.newGroup')} {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-amber-500">{i18n.t('directory.panel.required')}</span>{/if}</label>
+			<label for="dc-new-group" class="text-xs text-muted-foreground">{i18n.t('directory.panel.newGroup')} {#if !newGroupName.trim() && newGroupTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('directory.panel.required')}</span>{/if}</label>
 			<input
 				id="dc-new-group"
 				type="text"

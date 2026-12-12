@@ -39,7 +39,7 @@
 					<span class="font-medium text-muted-foreground">{i18n.t('dashboard.system.infoUnavailable')}</span>
 				{/if}
 				{#if health}
-					<span class="ml-auto flex items-center gap-1.5 font-semibold {health.status === 'ok' && downCount === 0 ? 'text-emerald-400' : 'text-red-400'}">
+					<span class="ml-auto flex items-center gap-1.5 font-semibold {health.status === 'ok' && downCount === 0 ? 'text-success-foreground' : 'text-destructive'}">
 						<span class="h-1.5 w-1.5 rounded-full {health.status === 'ok' && downCount === 0 ? 'bg-emerald-400' : 'bg-red-400'}"></span>
 						{downCount > 0 ? servicesDownLabel() : health.status.toUpperCase()}
 					</span>
@@ -73,7 +73,7 @@
 						class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3 transition-opacity hover:opacity-80"
 						aria-expanded={expanded}
 					>
-						<span class="text-sm font-semibold {health.status === 'ok' ? 'text-emerald-400' : 'text-red-400'}">
+						<span class="text-sm font-semibold {health.status === 'ok' ? 'text-success-foreground' : 'text-destructive'}">
 							{health.status.toUpperCase()}
 						</span>
 						{#each health.services as service}
@@ -96,7 +96,7 @@
 									<span class="h-2 w-2 rounded-full {service.running ? 'bg-emerald-400' : 'bg-red-400'}"></span>
 									<span class="text-sm font-medium">{service.name}</span>
 								</div>
-								<span class="rounded-md border px-2 py-0.5 text-xs font-medium {service.running ? 'border-emerald-700 bg-emerald-950 text-emerald-400' : 'border-red-700 bg-red-950 text-red-400'}">
+								<span class="rounded-md border px-2 py-0.5 text-xs font-medium {service.running ? 'border-emerald-700 bg-success/15 text-success-foreground' : 'border-red-700 bg-destructive/15 text-destructive'}">
 									{service.running ? i18n.t('dashboard.system.runningLabel') : i18n.t('dashboard.system.downLabel')}
 								</span>
 							</div>

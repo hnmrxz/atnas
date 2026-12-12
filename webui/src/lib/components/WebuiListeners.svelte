@@ -76,7 +76,7 @@
 			{#if proposedUrl}<p class="text-xs">{i18n.t('components.webuiListeners.rollbackHintLead')}<a href={proposedUrl} target="_blank" rel="noopener noreferrer" class="underline">{proposedUrl}</a>{i18n.t('components.webuiListeners.rollbackHintTail')}</p>{/if}
 			{#if !validListenerPorts(https, httpEnabled ? http : null)}<p class="text-xs text-destructive">{i18n.t('components.webuiListeners.invalidPorts')}</p>{/if}
 			{#if pending}
-				<p class="text-sm text-amber-500">{i18n.t('components.webuiListeners.pendingRollback', { seconds: Math.max(0, Math.ceil(pending.deadline - clock / 1000)) })}</p>
+				<p class="text-sm text-warning-foreground">{i18n.t('components.webuiListeners.pendingRollback', { seconds: Math.max(0, Math.ceil(pending.deadline - clock / 1000)) })}</p>
 				<a href={nextUrl} target="_blank" rel="noopener noreferrer" class="text-sm underline">{i18n.t('components.webuiListeners.openNewUrl', { url: nextUrl })}</a>
 				<div class="flex gap-2"><Button size="sm" disabled={busy || !canConfirm} onclick={() => finish('confirm')}>{i18n.t('components.webuiListeners.confirmPorts')}</Button><Button size="sm" variant="outline" disabled={busy} onclick={() => finish('rollback')}>{i18n.t('components.webuiListeners.rollbackNow')}</Button></div>
 				{#if !canConfirm}<p class="text-xs text-muted-foreground">{i18n.t('components.webuiListeners.confirmHint')}</p>{/if}
