@@ -176,7 +176,7 @@
 			size="sm"
 			class="h-8 w-full justify-start gap-2 rounded-none px-2.5 text-xs font-normal {item.enabled
 				? ''
-				: 'text-muted-foreground/60'}"
+				: 'text-muted-foreground'}"
 			role="menuitem"
 			tabindex={-1}
 			aria-disabled={item.enabled ? undefined : 'true'}

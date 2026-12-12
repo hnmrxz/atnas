@@ -480,7 +480,7 @@
 			<h2 id="command-palette-title" class="sr-only">{title}</h2>
 
 			<div class="flex items-center gap-2 border-b border-border px-3">
-				<Search size={15} class="shrink-0 text-muted-foreground/60" aria-hidden="true" />
+				<Search size={15} class="shrink-0 text-muted-foreground" aria-hidden="true" />
 				<Input
 					bind:ref={searchInput}
 					type="text"
@@ -507,7 +507,7 @@
 					}}
 					class="h-11 w-full border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
 				/>
-				<kbd class="hidden shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground/60 sm:block">Esc</kbd>
+				<kbd class="hidden shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:block">Esc</kbd>
 			</div>
 
 			{#if mode === 'pages'}
@@ -571,9 +571,9 @@
 										The `{#each}` is on one line on purpose: whitespace between
 										the branches would land inside the excerpt.
 									-->
-									<span class="min-w-0 max-w-[55%] truncate text-xs text-muted-foreground/80">{#each row.segments as segment, segmentIndex (segmentIndex)}{#if segment.match}<mark class="rounded-sm bg-primary/15 px-0.5 font-medium text-foreground">{segment.text}</mark>{:else}{segment.text}{/if}{/each}</span>
+									<span class="min-w-0 max-w-[55%] truncate text-xs text-muted-foreground">{#each row.segments as segment, segmentIndex (segmentIndex)}{#if segment.match}<mark class="rounded-sm bg-primary/15 px-0.5 font-medium text-foreground">{segment.text}</mark>{:else}{segment.text}{/if}{/each}</span>
 								{:else if row.detail}
-									<span class="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground/80">{row.detail}</span>
+									<span class="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground">{row.detail}</span>
 								{/if}
 								{#if row.lineText}
 									<span class="shrink-0 text-xs text-muted-foreground">{row.lineText}</span>
@@ -597,12 +597,12 @@
 							<dd class="flex shrink-0 items-center gap-1.5">
 								{#each row.chords as chord, chordIndex}
 									{#if chordIndex > 0}
-										<span class="text-xs text-muted-foreground/60">/</span>
+										<span class="text-xs text-muted-foreground">/</span>
 									{/if}
 									<span class="flex items-center gap-1">
 										{#each chord as key, keyIndex}
 											{#if keyIndex > 0}
-												<span class="text-muted-foreground/40" aria-hidden="true">+</span>
+												<span class="text-muted-foreground" aria-hidden="true">+</span>
 											{/if}
 											<kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{key}</kbd>
 										{/each}

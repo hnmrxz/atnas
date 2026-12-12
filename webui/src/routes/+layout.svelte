@@ -615,7 +615,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let releaseUpdateClass = $derived(
 		releaseUpdate.kind === 'current' ? 'text-emerald-400'
 		: releaseUpdate.kind === 'available' ? 'text-amber-400'
-		: 'text-muted-foreground/60'
+		: 'text-muted-foreground'
 	);
 	setContext(NAVIGATION_CONTEXT, {
 		get kvmAvailable() { return sysInfo?.kvm_available === true; },
@@ -2130,7 +2130,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				<!-- Logo hidden (restore via Settings → Appearance). Slim bar keeps
 				     the collapse toggle reachable and reclaims the logo's height. -->
 				<div class="shrink-0 border-b border-border px-2 py-1.5 flex justify-end">
-					<button onclick={toggleSidebar} class="text-muted-foreground/50 hover:text-foreground transition-colors" title="Collapse sidebar">
+					<button onclick={toggleSidebar} class="text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
 						<PanelLeftClose size={15} />
 					</button>
 				</div>
@@ -2139,10 +2139,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
 					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
 				</a>
-					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 text-muted-foreground/50 hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
+					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
 						<EyeOff size={15} />
 					</button>
-					<button onclick={toggleSidebar} class="absolute top-2 right-2 text-muted-foreground/50 hover:text-foreground transition-colors" title="Collapse sidebar">
+					<button onclick={toggleSidebar} class="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
 						<PanelLeftClose size={15} />
 					</button>
 				</div>
@@ -2166,7 +2166,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							<span class="h-2 w-2 shrink-0 rounded-full {statusDot}"></span>
 							<span class="min-w-0 flex-1 truncate font-medium {statusText}">{systemStatus.headline}</span>
 							{#if statusHasDetail}
-								<span class="shrink-0 text-muted-foreground/60">{statusExpanded ? '−' : '+'}</span>
+								<span class="shrink-0 text-muted-foreground">{statusExpanded ? '−' : '+'}</span>
 							{/if}
 						</button>
 						{#if statusExpanded && statusHasDetail}
@@ -2192,12 +2192,12 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 			{#if !sidebarCollapsed && uiPrefs.menuStyle !== 'launcher'}
 				<div class="shrink-0 px-2 pt-2 relative">
 					<div class="relative">
-						<Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50" />
+						<Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
 						<input
 							type="text"
 							bind:value={sidebarSearch}
 							placeholder={i18n.t('common.search')}
-							class="w-full rounded-md border border-border bg-transparent pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-ring"
+							class="w-full rounded-md border border-border bg-transparent pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
 						/>
 					</div>
 				</div>
@@ -2252,13 +2252,13 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 
 			{#if !sidebarCollapsed}
 				<!-- Clock — centered above the footer separator -->
-				<div class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground/60">{clockText}</div>
+				<div class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground">{clockText}</div>
 
 				<!-- Footer — version info -->
 				<div class="shrink-0 border-t border-border px-4 py-3">
 					{#if sysInfo}
 						<div class="flex items-center justify-between">
-							<a href="/licenses" class="text-[0.68rem] text-muted-foreground/50 hover:text-muted-foreground transition-colors">ATNAS</a>
+							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>
 							{#if releaseUpdate.kind === 'available'}
 								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-amber-400 transition-colors hover:text-amber-300" title={releaseUpdate.title} aria-label={`${sysInfo.version}. ${releaseUpdate.title}`}>
 									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
@@ -2270,23 +2270,23 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							{/if}
 						</div>
 						<div class="flex items-center justify-between mt-0.5">
-							<span class="text-[0.68rem] text-muted-foreground/50">kernel</span>
-							<span class="text-[0.68rem] font-mono text-muted-foreground/70 truncate ml-2 text-right" title={sysInfo.kernel}>{sysInfo.kernel}</span>
+							<span class="text-[0.68rem] text-muted-foreground">kernel</span>
+							<span class="text-[0.68rem] font-mono text-muted-foreground truncate ml-2 text-right" title={sysInfo.kernel}>{sysInfo.kernel}</span>
 						</div>
 						{@const bcachefsCommit = sysInfo.bcachefs_is_custom && sysInfo.bcachefs_commit && !/^v\d/.test(sysInfo.bcachefs_pinned_ref ?? '') ? sysInfo.bcachefs_commit : null}
 						{#if bcachefsCommit}
 							<div class="mt-0.5">
-								<span class="text-[0.68rem] text-muted-foreground/50">bcachefs</span>
-								<div class="text-[0.68rem] font-mono text-muted-foreground/70">{sysInfo.bcachefs_version} @ {bcachefsCommit}</div>
+								<span class="text-[0.68rem] text-muted-foreground">bcachefs</span>
+								<div class="text-[0.68rem] font-mono text-muted-foreground">{sysInfo.bcachefs_version} @ {bcachefsCommit}</div>
 							</div>
 						{:else}
 							<div class="flex items-center justify-between mt-0.5">
-								<span class="text-[0.68rem] text-muted-foreground/50">bcachefs</span>
-								<span class="text-[0.68rem] font-mono text-muted-foreground/70">{sysInfo.bcachefs_version}</span>
+								<span class="text-[0.68rem] text-muted-foreground">bcachefs</span>
+								<span class="text-[0.68rem] font-mono text-muted-foreground">{sysInfo.bcachefs_version}</span>
 							</div>
 						{/if}
 					{:else}
-						<div class="text-[0.68rem] text-muted-foreground/40">Loading…</div>
+						<div class="text-[0.68rem] text-muted-foreground">Loading…</div>
 					{/if}
 				</div>
 			{/if}
@@ -2324,7 +2324,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-green-400' :
-							terminalStatus.value === 'connecting' ? 'text-amber-500' : 'text-muted-foreground/50'
+							terminalStatus.value === 'connecting' ? 'text-amber-500' : 'text-muted-foreground'
 						}">{terminalStatus.value}</span>
 					{/if}
 					{#if currentNav.href === '/terminal' && terminalStatus.toolbar}
@@ -2380,8 +2380,8 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								<span>bcachefs</span>
 								<span class="font-mono text-xs">{bcachefsSwitching ? 'Switching...' : `→ ${sysInfo.bcachefs_recommended_ref}`}</span>
 								<span class="flex items-center gap-1.5">
-									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground/30'} /></span>
-									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground/30'} /></span>
+									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground'} /></span>
+									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
 								</span>
 							</button>
 						{:else}
@@ -2392,8 +2392,8 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							>
 								<span>bcachefs</span>
 								<span class="flex items-center gap-1.5">
-									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground/30'} /></span>
-									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground/30'} /></span>
+									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground'} /></span>
+									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
 								</span>
 							</a>
 						{/if}
@@ -2453,7 +2453,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						onclick={() => (paletteOpen = true)}
 					>
 						<Search size={14} />
-						<kbd class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground/70 lg:inline">Ctrl K</kbd>
+						<kbd class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground lg:inline">Ctrl K</kbd>
 					</Button>
 
 					<!--

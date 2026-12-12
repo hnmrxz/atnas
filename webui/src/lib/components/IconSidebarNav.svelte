@@ -236,7 +236,7 @@
 					>
 						<Icon size={22} class="transition-transform group-hover:scale-110" />
 						<span class="text-xs font-medium leading-tight">{entry.label}</span>
-						<ChevronRight size={12} class="absolute right-1.5 top-1.5 text-muted-foreground/50" />
+						<ChevronRight size={12} class="absolute right-1.5 top-1.5 text-muted-foreground" />
 					</button>
 				{:else}
 					<a

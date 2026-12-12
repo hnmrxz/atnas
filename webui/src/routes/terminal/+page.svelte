@@ -255,7 +255,7 @@
 			{/if}
 			<button
 				onclick={() => { fullscreen = !fullscreen; setTimeout(() => fitAddon?.fit(), 0); }}
-				class="flex items-center rounded-md bg-black/50 p-1.5 text-muted-foreground/60 transition-colors hover:bg-black/80 hover:text-foreground"
+				class="flex items-center rounded-md bg-black/50 p-1.5 text-muted-foreground transition-colors hover:bg-black/80 hover:text-foreground"
 				title={fullscreen ? i18n.t('terminal.exitFullscreen') : i18n.t('terminal.fullscreen')}
 			>
 				{#if fullscreen}

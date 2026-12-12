@@ -134,7 +134,7 @@
 		<div class="mb-6">
 			<h2 class="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
 				{server === 'srv0' ? i18n.t('ingress.serverHttps') : server === 'srv1' ? i18n.t('ingress.serverHttpRedirect') : server}
-				<span class="ml-2 text-muted-foreground/60">{list.length === 1 ? i18n.t('ingress.routeOne') : i18n.t('ingress.routesMany', { count: list.length })}</span>
+				<span class="ml-2 text-muted-foreground">{list.length === 1 ? i18n.t('ingress.routeOne') : i18n.t('ingress.routesMany', { count: list.length })}</span>
 			</h2>
 			<div class="overflow-x-auto rounded-md border border-border">
 				<table class="w-full text-sm">
