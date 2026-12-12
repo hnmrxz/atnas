@@ -18,8 +18,11 @@
 	 */
 	import { page } from '$app/state';
 	import BackupsView from '$lib/components/backups/BackupsView.svelte';
+	import RouteHeading from '$lib/components/RouteHeading.svelte';
 
 	const openCreate = $derived(page.url.searchParams.get('create') === 'config');
 </script>
+	<RouteHeading key="nav.backups" />
+
 
 <BackupsView {openCreate} />

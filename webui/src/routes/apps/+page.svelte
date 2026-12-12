@@ -22,6 +22,7 @@
 	import { page } from '$app/state';
 	import AppsView from '$lib/components/apps/AppsView.svelte';
 	import { routeHost } from '$lib/components/desktop/context';
+	import RouteHeading from '$lib/components/RouteHeading.svelte';
 
 	/**
 	 * Read ONCE, at mount. `?app=` and `?template=` are deep links, not live
@@ -41,5 +42,7 @@
 	// The view is mounted with an explicit host: route mode is "no window", and
 	// `host.windowId === null` is how the view knows it may use plain navigation.
 </script>
+	<RouteHeading key="nav.apps" />
+
 
 <AppsView {host} />

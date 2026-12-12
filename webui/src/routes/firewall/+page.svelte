@@ -189,6 +189,10 @@
 		await loadFirewall();
 	}
 </script>
+<!-- Heading level 1 for this route: the shell repeats the same text in the top
+     bar, but a screen-reader user needs a heading landmark on the page itself. -->
+	<h1 class="sr-only">{i18n.t('nav.firewall')}</h1>
+
 
 <div>
 	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('firewall.subtitle')}</p>

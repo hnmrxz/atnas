@@ -13,8 +13,11 @@
 	 */
 	import DownloadsView from '$lib/components/downloads/DownloadsView.svelte';
 	import { routeHost } from '$lib/components/desktop/context';
+	import RouteHeading from '$lib/components/RouteHeading.svelte';
 
 	const host = routeHost({ initial: {} });
 </script>
+	<RouteHeading key="nav.downloads" />
+
 
 <DownloadsView {host} />
