@@ -11,14 +11,14 @@
 	"tolerance_note": "These rules count rendered text, and the console renders live data (clock, uptime, counters): two identical builds moved label-content-name-mismatch 85 -> 87 in run 48987072190, and after the contrast token fix the same code measured color-contrast 178 (run 49011607443) and 207 (run 49012729093) because rows of live data come and go. The baseline takes the larger number and a tolerance that covers the observed spread; static and critical rules get no slack - they are absent here, so their tolerance is 0.",
 	"totals": {
 		"critical": 0,
-		"serious": 236,
+		"serious": 148,
 		"moderate": 0,
 		"minor": 0
 	},
 	"rules": {
 		"color-contrast": {
 			"impact": "serious",
-			"nodes": 207,
+			"nodes": 119,
 			"routes": [
 				"/",
 				"/alerts",
