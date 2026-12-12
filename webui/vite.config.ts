@@ -12,7 +12,12 @@ export default defineConfig({
 		// cache in front of a dev server makes every reload impossible to
 		// trust. The shell registers by hand in +layout.svelte, gated on
 		// `import.meta.env.PROD` (see src/lib/pwa/register.ts).
-		serviceWorker: { register: false }
+		serviceWorker: { register: false },
+		// DIAGNOSTIC ONLY (branch atnas/tmp-diag-keys, not for main): compile
+		// with Svelte's dev checks even in a production build, because the
+		// production `each_key_duplicate` error names no component. Dev mode
+		// attaches the component to the error and runs validate_each_keys.
+		compilerOptions: { dev: true }
 	})],
 	resolve: {
 		// Kit 3 no longer supplies $lib; preserve our existing imports explicitly.
