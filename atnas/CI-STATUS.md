@@ -226,6 +226,8 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 比较方式是**棘轮，不是零容忍**：每条规则的节点数写进 [a11y-baseline.json](a11y-baseline.json)，
 规则变新或节点数变大就红；`--write-baseline` 是它下降的方式（在和修复同一个 PR 里）。
+
+**容差**：少数规则数的是**渲染出来的文本**，而控制台会渲染活数据（时钟、uptime、计数）—— 第一次严格运行就证明了这一点：同一份构建，`label-content-name-mismatch` 在两轮之间从 85 变 87（run `48987072190`）。所以基线里给这几条规则一个**有名字的容差**（`tolerance`），默认 0：`color-contrast` 20、`label-content-name-mismatch` 6、`target-size` 3、`link-in-text-block` 1；**critical 规则（`select-name`、`aria-required-children`）没有容差**。抬高容差是一次 baseline 改动，要写理由。
 没有 baseline 的第一次运行不猜：写 `a11y-baseline.candidate.json` 到 artifact、在 job summary 里说明、exit 0。
 
 **当前基线**（CI run `48985885451`，hermetic 栈，29 路由）：
