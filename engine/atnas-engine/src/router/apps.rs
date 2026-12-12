@@ -4,12 +4,47 @@
 
 #![allow(unused_imports, unused_variables)]
 
+use atnas_common::jobs::JobState;
 use atnas_common::{ErrorCode, Request, Response};
 use serde::Deserialize;
 
 use super::*;
 use crate::AppState;
 use crate::auth::{Role, Session};
+
+/// Record a deploy in the engine-wide job registry (#1032) so the app centre and
+/// the task centre can show it while it runs and after it failed.
+///
+/// A second deploy of the same app is refused rather than queued: the two would
+/// race on the compose document, its bind mounts and its ingress route, and the
+/// loser's half-written state is worse than "try again in a minute".
+fn begin_deploy(
+    state: &AppState,
+    kind: &str,
+    target: &str,
+) -> Result<atnas_common::jobs::Job, String> {
+    state
+        .jobs
+        .start(kind, "apps", target, false)
+        .map_err(|running| {
+            format!(
+                "deploy_busy: {} is already running for `{}`; wait for it to finish",
+                running.kind, running.target
+            )
+        })
+}
+
+/// Close a deploy job. The return value is deliberately ignored: the registry is
+/// UX, and a job that aged out of the window while the deploy ran must not turn a
+/// successful deploy into an error.
+fn end_deploy(
+    state: &AppState,
+    job: &atnas_common::jobs::Job,
+    end: JobState,
+    error: Option<String>,
+) {
+    let _ = state.jobs.finish(&job.id, end, error);
+}
 
 fn simple_requires_admin(req: &atnas_apps::InstallAppRequest) -> bool {
     req.allow_unsafe
@@ -251,18 +286,27 @@ pub(super) async fn try_route(
                     .as_deref()
                     .map(str::trim)
                     .is_some_and(|s| !s.is_empty());
+                let deploy_target = p.name.clone();
+                let job = match begin_deploy(state, "apps.install", &deploy_target) {
+                    Ok(job) => job,
+                    Err(message) => return Some(invalid(req, message)),
+                };
                 match state
                     .apps
                     .install_with_app_registry_guard(p, app_registry_guard)
                     .await
                 {
                     Ok(v) => {
+                        end_deploy(state, &job, JobState::Succeeded, None);
                         if chose_subdomain {
                             tokio::spawn(atnas_system::settings::reapply_tls_from_disk());
                         }
                         ok(req, v)
                     }
-                    Err(e) => err(req, e),
+                    Err(e) => {
+                        end_deploy(state, &job, JobState::Failed, Some(e.to_string()));
+                        err(req, e)
+                    }
                 }
             }
             Err(e) => invalid(req, e),
@@ -299,13 +343,24 @@ pub(super) async fn try_route(
                 {
                     return Some(err(req, error));
                 }
+                let deploy_target = p.name.clone();
+                let job = match begin_deploy(state, "apps.update", &deploy_target) {
+                    Ok(job) => job,
+                    Err(message) => return Some(invalid(req, message)),
+                };
                 match state
                     .apps
                     .update_with_app_registry_guard(p, app_registry_guard)
                     .await
                 {
-                    Ok(v) => ok(req, v),
-                    Err(e) => err(req, e),
+                    Ok(v) => {
+                        end_deploy(state, &job, JobState::Succeeded, None);
+                        ok(req, v)
+                    }
+                    Err(e) => {
+                        end_deploy(state, &job, JobState::Failed, Some(e.to_string()));
+                        err(req, e)
+                    }
                 }
             }
             Err(e) => invalid(req, e),
@@ -441,11 +496,27 @@ pub(super) async fn try_route(
                 return Some(response);
             }
             match parse_params::<crate::app_templates::TemplateInstallRequest>(req) {
-                Ok(p) => match crate::app_templates::install(state, &p).await {
-                    Ok(v) => ok(req, v),
-                    Err(crate::app_templates::InstallFailure::Refused(e)) => invalid(req, e),
-                    Err(crate::app_templates::InstallFailure::Deploy(e)) => err(req, e),
-                },
+                Ok(p) => {
+                    let deploy_target = p.name.clone().unwrap_or_else(|| p.id.clone());
+                    let job = match begin_deploy(state, "apps.template.install", &deploy_target) {
+                        Ok(job) => job,
+                        Err(message) => return Some(invalid(req, message)),
+                    };
+                    match crate::app_templates::install(state, &p).await {
+                        Ok(v) => {
+                            end_deploy(state, &job, JobState::Succeeded, None);
+                            ok(req, v)
+                        }
+                        Err(crate::app_templates::InstallFailure::Refused(e)) => {
+                            end_deploy(state, &job, JobState::Refused, Some(e.clone()));
+                            invalid(req, e)
+                        }
+                        Err(crate::app_templates::InstallFailure::Deploy(e)) => {
+                            end_deploy(state, &job, JobState::Failed, Some(e.clone()));
+                            err(req, e)
+                        }
+                    }
+                }
                 Err(e) => invalid(req, e),
             }
         }
@@ -465,10 +536,23 @@ pub(super) async fn try_route(
                     {
                         return Some(response);
                     }
+                    let job = match begin_deploy(state, "apps.template.update", &p.name) {
+                        Ok(job) => job,
+                        Err(message) => return Some(invalid(req, message)),
+                    };
                     match crate::app_templates::update(state, &p).await {
-                        Ok(v) => ok(req, v),
-                        Err(crate::app_templates::InstallFailure::Refused(e)) => invalid(req, e),
-                        Err(crate::app_templates::InstallFailure::Deploy(e)) => err(req, e),
+                        Ok(v) => {
+                            end_deploy(state, &job, JobState::Succeeded, None);
+                            ok(req, v)
+                        }
+                        Err(crate::app_templates::InstallFailure::Refused(e)) => {
+                            end_deploy(state, &job, JobState::Refused, Some(e.clone()));
+                            invalid(req, e)
+                        }
+                        Err(crate::app_templates::InstallFailure::Deploy(e)) => {
+                            end_deploy(state, &job, JobState::Failed, Some(e.clone()));
+                            err(req, e)
+                        }
                     }
                 }
                 Err(e) => invalid(req, e),
@@ -511,8 +595,13 @@ pub(super) async fn try_route(
                 if let Some(response) = existing_app_access_error(req, state, session, name).await {
                     return Some(response);
                 }
+                let job = match begin_deploy(state, "apps.remove", name) {
+                    Ok(job) => job,
+                    Err(message) => return Some(invalid(req, message)),
+                };
                 match state.apps.remove(name).await {
                     Ok(()) => {
+                        end_deploy(state, &job, JobState::Succeeded, None);
                         // Cover the case where the removed app had a
                         // subdomain ingress — Caddy stops trying to renew
                         // the now-orphaned cert. The internal remove path
@@ -521,7 +610,10 @@ pub(super) async fn try_route(
                         tokio::spawn(atnas_system::settings::reapply_tls_from_disk());
                         ok(req, "ok")
                     }
-                    Err(e) => err(req, e),
+                    Err(e) => {
+                        end_deploy(state, &job, JobState::Failed, Some(e.to_string()));
+                        err(req, e)
+                    }
                 }
             }
             Err(r) => r,

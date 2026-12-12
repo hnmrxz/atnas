@@ -100,7 +100,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 版本 | **0.1.4**（`engine/Cargo.toml` 的 `workspace.package.version`） |
 | Rust crate | **10 个**（`atnas-engine` / `atnas-common` / `atnas-metrics` / `atnas-storage` / `atnas-sharing` / `atnas-snapshot` / `atnas-system` / `atnas-vm` / `atnas-apps` / `atnas-backup`） |
 | WebUI 路由页 | **36 个**（`webui/src/routes/**/+page.svelte`，含 `/desktop`） |
-| JSON-RPC 方法 | **402 个**，`x-atnas-role` **402/402**、`x-atnas-access` **402/402**（三值：`root_equivalent` 65 / `conditionally_root_equivalent` 6 / `role_based` 331）。生成物见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
+| JSON-RPC 方法 | **403 个**（`jobs.list` 随 M2 加入），`x-atnas-role` **403/403**、`x-atnas-access` **403/403**（三值：`root_equivalent` 65 / `conditionally_root_equivalent` 6 / `role_based` 332）。生成物见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) —— **矩阵本身尚未包含 `jobs.list`**：它是从运行中的引擎导出，需要在有引擎的机器上重跑 `atnas/scripts/gen-authz-matrix.mjs`（issue #59） |
 | 官方应用模板 | **14 个**（`templates/<slug>/`，P0 6 + P1 8） |
 | 发布 | **v0.1.4**：`atnas-installer-x86_64.iso` **1,401,028,608 B**、`atnas-installer-aarch64.iso` **1,346,760,704 B**，每架构**单一资产**（不拆分），附 `SHA256SUMS` 与逐资产 `.sha256` |
 | 发布验证 | x86_64 ISO 已在 qemu 中启动到安装程序提示符（`ATNAS v0.1.4` / `atnas-install`），VGA 截图核实。**未验证**：端到端完整安装、物理硬件、aarch64 启动 —— 见 [CI-STATUS.md](CI-STATUS.md) |
