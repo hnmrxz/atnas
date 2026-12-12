@@ -115,7 +115,7 @@
 
 <div class="mb-4">
 	<p class="mt-1 text-sm text-muted-foreground">
-		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-blue-400 hover:text-blue-300">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
+		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-blue-400 underline decoration-1 underline-offset-2 hover:text-blue-300">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
 	</p>
 </div>
 
