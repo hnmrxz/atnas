@@ -13,6 +13,12 @@
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import type { DashboardDensity } from '$lib/dashboard.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	// A hwmon tree can report two chips with the same `name` (two NVMe drives
+	// both called "nvme", two ACPI zones), so `chip/attribute` is not guaranteed
+	// unique. Raw keyed `{#each}` threw `each_key_duplicate` and took the whole
+	// route down with a 500 under the hermetic browser gate (issue #50); this is
+	// the list it was actually coming from.
+	import { uniqueKeys } from '$lib/list-keys';
 	import {
 		formatSensorRpm,
 		formatSensorTemperature,
@@ -66,7 +72,7 @@
 								<span class="font-normal text-muted-foreground">{report.temperatures.length}</span>
 							</h4>
 							<ul class="divide-y divide-border/50">
-								{#each report.temperatures as sensor (`${sensor.chip}/${sensor.attribute}`)}
+								{#each uniqueKeys(report.temperatures, (sensor) => `${sensor.chip}/${sensor.attribute}`, 'sensors.temperatures') as { key: listKey, item: sensor } (listKey)}
 									{@const tone = sensorTone(sensor)}
 									<li class="flex flex-wrap items-center gap-2 py-1 text-sm">
 										<span class="min-w-0 flex-1 truncate" title={`${sensor.chip} ${sensor.attribute}`}>
@@ -112,7 +118,7 @@
 								<span class="font-normal text-muted-foreground">{report.fans.length}</span>
 							</h4>
 							<ul class="divide-y divide-border/50">
-								{#each report.fans as fan (`${fan.chip}/${fan.attribute}`)}
+								{#each uniqueKeys(report.fans, (fan) => `${fan.chip}/${fan.attribute}`, 'sensors.fans') as { key: listKey, item: fan } (listKey)}
 									<li class="flex flex-wrap items-center gap-2 py-1 text-sm">
 										<span class="min-w-0 flex-1 truncate" title={`${fan.chip} ${fan.attribute}`}>
 											{fan.label}
@@ -135,7 +141,7 @@
 								<span class="font-normal text-muted-foreground">{report.voltages.length}</span>
 							</h4>
 							<ul class="divide-y divide-border/50">
-								{#each report.voltages as rail (`${rail.chip}/${rail.attribute}`)}
+								{#each uniqueKeys(report.voltages, (rail) => `${rail.chip}/${rail.attribute}`, 'sensors.voltages') as { key: listKey, item: rail } (listKey)}
 									<li class="flex flex-wrap items-center gap-2 py-1 text-sm">
 										<span class="min-w-0 flex-1 truncate" title={`${rail.chip} ${rail.attribute}`}>
 											{rail.label}
