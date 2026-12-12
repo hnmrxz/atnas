@@ -1251,7 +1251,7 @@ try {
 			(await session.evalJs(`JSON.stringify({
 				path: location.pathname,
 				h1: document.querySelector('h1')?.textContent.trim() ?? null,
-				text: document.body.innerText.trim().slice(0, 400),
+				text: document.body.innerText.trim(),
 				dialog: !!document.querySelector('[role="dialog"]')
 			})`)) ?? 'null'
 		);
@@ -1259,6 +1259,10 @@ try {
 		flow.check(
 			'the page says Not Found rather than staying blank',
 			/404/.test(page?.h1 ?? '') && /Not\s*Found/.test(page?.text ?? '') && (page?.text ?? '').length > 20,
+			// The detail quotes the TAIL, not a 400-char prefix: on a stack that
+			// boots without storage the shell paints its boot-phase banners above
+			// the content, so a prefix window can end before the 404 region starts
+			// and make a page that does say "Not Found" look blank (run 48944829167).
 			(page?.text ?? '').slice(-60)
 		);
 		flow.check('the unknown route is kept in the address bar', page?.path === unknown, page?.path);
