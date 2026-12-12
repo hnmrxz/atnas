@@ -41,9 +41,9 @@ class RecoveryTests(unittest.TestCase):
 
     def test_private_copy_and_read_only_redacted_inspection(self):
         secret = "DO-NOT-DISPLAY-this-password"
-        self.put("var/lib/nasty/auth.json", json.dumps({"users": [{"password_hash": secret}]}))
-        self.put("var/lib/nasty/settings.json", json.dumps({"token": secret}))
-        self.put("var/lib/nasty/version", "v0.1.1")
+        self.put("var/lib/atnas/auth.json", json.dumps({"users": [{"password_hash": secret}]}))
+        self.put("var/lib/atnas/settings.json", json.dumps({"token": secret}))
+        self.put("var/lib/atnas/version", "v0.1.1")
         self.put("etc/machine-id", "a" * 32)
         self.put("etc/nixos/custom.nix", 'throw "must never evaluate"')
         self.put("var/lib/caddy/key", secret)
@@ -62,9 +62,25 @@ class RecoveryTests(unittest.TestCase):
         for p in session.rglob("*"):
             self.assertEqual(p.stat().st_mode & 0o777, 0o700 if p.is_dir() else 0o600)
 
+    def test_snapshot_taken_before_the_state_rename_is_still_inspected(self):
+        # Snapshots from a pre-rename box store the same state under
+        # var/lib/nasty; recovery must not report them as missing or unreadable.
+        self.put("var/lib/nasty/auth.json", json.dumps({"users": [{"password_hash": "h"}]}))
+        self.put("var/lib/nasty/settings.json", "{}")
+        self.put("var/lib/nasty/version", "v0.1.1")
+        self.put("etc/machine-id", "b" * 32)
+        self.put("var/lib/caddy/key", "k")
+        self.put("var/lib/systemd/credential.secret", "s")
+        report = self.inspect(self.stage()["stage_id"])
+        self.assertEqual(report["coverage"]["atnas_state"], "present")
+        self.assertEqual(report["version_relation"], "matches_local_label")
+        self.assertNotIn("missing_or_empty:atnas_state", report["blockers"])
+        self.assertNotIn("unvalidated_json:management_auth", report["blockers"])
+        self.assertNotIn("unvalidated_json:settings", report["blockers"])
+
     def test_missing_and_malformed_material_is_not_recovery_ready(self):
-        self.put("var/lib/nasty/auth.json", "secret is not JSON")
-        self.put("var/lib/nasty/version", "unrecognized-password")
+        self.put("var/lib/atnas/auth.json", "secret is not JSON")
+        self.put("var/lib/atnas/version", "unrecognized-password")
         self.put("etc/machine-id", "0" * 32)
         report = self.inspect(self.stage()["stage_id"])
         self.assertIn("missing_or_empty:host_credential_key", report["blockers"])
@@ -139,7 +155,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(missing.exists())
 
     def test_interruption_cannot_publish_a_completed_stage(self):
-        self.put("var/lib/nasty/settings.json", "{}")
+        self.put("var/lib/atnas/settings.json", "{}")
         with patch.object(recovery, "walk", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 self.stage()
@@ -161,7 +177,7 @@ class RecoveryTests(unittest.TestCase):
             self.inspect(result["stage_id"])
 
     def test_version_label_difference_is_only_a_compatibility_blocker(self):
-        self.put("var/lib/nasty/version", "v9.9.9")
+        self.put("var/lib/atnas/version", "v9.9.9")
         report = self.inspect(self.stage()["stage_id"])
         self.assertEqual(report["version_relation"], "different_label")
         self.assertIn("version_compatibility_unverified", report["blockers"])
@@ -199,7 +215,7 @@ class RecoveryTests(unittest.TestCase):
         archive = self.archive([
             (".", tarfile.DIRTYPE, b""), ("etc/", tarfile.DIRTYPE, b""),
             ("etc/machine-id", tarfile.REGTYPE, b"a" * 32),
-            ("var/lib/nasty/settings.json", tarfile.REGTYPE, b"{}"),
+            ("var/lib/atnas/settings.json", tarfile.REGTYPE, b"{}"),
         ])
         destination, result = self.extract(archive)
         self.assertEqual((destination / "etc/machine-id").read_bytes(), b"a" * 32)
@@ -291,16 +307,16 @@ class RecoveryTests(unittest.TestCase):
 
     def snapshot(self, **fields):
         return {"id": "b" * 64, "time": "2026-10-16T20:34:42.123456789+02:00[Europe/Warsaw]",
-                "hostname": "nasty", "paths": ["/var/lib/nasty", "/etc", "/var/lib/caddy",
+                "hostname": "atnas", "paths": ["/var/lib/atnas", "/etc", "/var/lib/caddy",
                                                "/var/lib/systemd/credential.secret"], **fields}
 
     def test_snapshot_listing_reports_only_validated_fields_and_coverage(self):
         full = self.snapshot(tags=["secret-tag"], label="private-label", summary={"x": 1})
-        partial = self.snapshot(id="c" * 64, paths=["/var/lib/nasty"])
+        partial = self.snapshot(id="c" * 64, paths=["/var/lib/atnas"])
         whole = self.snapshot(id="d" * 64, paths=["/"])
         hostile = self.snapshot(id="e" * 64, time="yesterday\n", hostname="evil\x1b[2J", paths=["relative"])
         for document in ([full, partial, whole, hostile],
-                         [{"group_key": {"hostname": "nasty"}, "snapshots": [full, partial]},
+                         [{"group_key": {"hostname": "atnas"}, "snapshots": [full, partial]},
                           {"group_key": {}, "snapshots": [whole, hostile]}]):
             listed = recovery.summarize_snapshots(document)
             self.assertEqual([set(s) for s in listed], [{"id", "time", "hostname", "missing_recovery_paths"}] * 4)

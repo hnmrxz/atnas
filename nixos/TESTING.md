@@ -1,4 +1,4 @@
-# NASty Testing Guide
+# ATNAS Testing Guide
 
 ## Option 1: QEMU VM (recommended for first test)
 
@@ -6,15 +6,15 @@ Build and run a VM with 3 virtual 1GB disks:
 
 ```bash
 # Build the VM (first run downloads NixOS, takes a while)
-nix build .#nixosConfigurations.nasty-vm.config.system.build.vm
+nix build .#nixosConfigurations.atnas-vm.config.system.build.vm
 
 # Run it
-./result/bin/run-nasty-vm
+./result/bin/run-atnas-vm
 ```
 
 Access from your host:
 - **WebUI**: https://localhost:8443 (accept self-signed cert)
-- **SSH**: `ssh -p 2222 root@localhost` (password: `nasty`)
+- **SSH**: `ssh -p 2222 root@localhost` (password: `atnas`)
 - **Health**: `curl -k https://localhost:8443/health`
 
 Default WebUI login: `admin` / `admin`
@@ -26,14 +26,14 @@ Default WebUI login: `admin` / `admin`
 ssh -p 2222 root@localhost
 
 # 1. Check engine is running
-systemctl status nasty-engine
-journalctl -u nasty-engine --no-pager -n 20
+systemctl status atnas-engine
+journalctl -u atnas-engine --no-pager -n 20
 
 # 2. Check Caddy/TLS is working
 curl -k https://localhost/health
 
 # 3. Check self-signed cert was generated
-ls -la /var/lib/nasty/tls/
+ls -la /var/lib/atnas/tls/
 
 # 4. List available virtual disks
 lsblk
@@ -41,15 +41,15 @@ lsblk
 # 5. Test pool creation (use virtual disks)
 # Do this from the WebUI, or manually:
 bcachefs format /dev/vdb
-mkdir -p /mnt/nasty/testpool
-bcachefs mount /dev/vdb /mnt/nasty/testpool
+mkdir -p /mnt/atnas/testpool
+bcachefs mount /dev/vdb /mnt/atnas/testpool
 
 # 6. Test subvolume creation
-bcachefs subvolume create /mnt/nasty/testpool/mydata
+bcachefs subvolume create /mnt/atnas/testpool/mydata
 
 # 7. Check NFS server
 systemctl status nfs-server
-cat /etc/exports.d/nasty.exports 2>/dev/null || echo "(empty - no shares yet)"
+cat /etc/exports.d/nasty.exports 2>/dev/null || echo "(empty - no shares yet)"  # engine-owned filename
 
 # 8. Check Samba
 systemctl status smb
@@ -61,7 +61,7 @@ systemctl status smb
 
 ```bash
 # Build the installer ISO
-nix build .#nixosConfigurations.nasty-iso.config.system.build.isoImage
+nix build .#nixosConfigurations.atnas-iso.config.system.build.isoImage
 
 # ISO will be at:
 ls result/iso/
@@ -84,33 +84,33 @@ bootloader as well as the OS:
 qemu-img create -f qcow2 bios-install.qcow2 20G
 qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 \
   -drive file=bios-install.qcow2,format=qcow2 \
-  -cdrom result/iso/nasty-*.iso -boot d
+  -cdrom result/iso/atnas-*.iso -boot d
 ```
 
 Install in whole-disk mode. Confirm that the installer reports **BIOS**, that
 partition 1 has the `bios_grub` flag, and that `/etc/nixos/nasty-installer-boot.nix` selects
 GRUB. Power off and boot again **without** `-cdrom` to verify the GRUB menu and
-first boot. Then test `nixos-rebuild switch --flake /etc/nixos#nasty` and a
+first boot. Then test `nixos-rebuild switch --flake /etc/nixos#atnas` and a
 generation rollback; neither should silently switch back to systemd-boot.
 Run a separate OVMF/UEFI install to check the EFI path remains intact.
 
 ## Option 3: Deploy to existing NixOS
 
-Add NASty as a flake input in your system configuration:
+Add ATNAS as a flake input in your system configuration:
 
 ```nix
 # flake.nix
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nasty.url = "path:/path/to/NAS"; # or github:your-org/nasty
+    atnas.url = "path:/path/to/atnas"; # or github:your-org/atnas
   };
 
-  outputs = { nixpkgs, nasty, ... }: {
+  outputs = { nixpkgs, atnas, ... }: {
     nixosConfigurations.mynas = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
-        nasty.nixosModules.nasty
+        atnas.nixosModules.atnas
         ./hardware-configuration.nix
         {
           services.atnas = {
@@ -121,8 +121,8 @@ Add NASty as a flake input in your system configuration:
             nvmeof.enable = true;
 
             # Optional: use your own TLS cert
-            # tls.certFile = "/etc/ssl/nasty/cert.pem";
-            # tls.keyFile = "/etc/ssl/nasty/key.pem";
+            # tls.certFile = "/etc/ssl/atnas/cert.pem";
+            # tls.keyFile = "/etc/ssl/atnas/key.pem";
           };
         }
       ];
@@ -131,15 +131,20 @@ Add NASty as a flake input in your system configuration:
 }
 ```
 
+> A flake input named `nasty` and the `nixosModules.nasty` /
+> `nixosConfigurations.nasty` outputs still resolve: they are kept as aliases so
+> configurations written before the rebrand keep evaluating. New configurations
+> should use `atnas`.
+
 Then: `sudo nixos-rebuild switch --flake .#mynas`
 
 ## Troubleshooting
 
 ### Engine won't start
 ```bash
-journalctl -u nasty-engine -f
+journalctl -u atnas-engine -f
 # Check state directory exists
-ls -la /var/lib/nasty/
+ls -la /var/lib/atnas/
 ```
 
 ### WebUI shows "Connecting to engine..."
@@ -153,8 +158,8 @@ journalctl -u caddy -f
 ### Self-signed cert issues
 ```bash
 # Regenerate cert
-rm /var/lib/nasty/tls/*.pem
-systemctl restart nasty-selfsigned-cert
+rm /var/lib/atnas/tls/*.pem
+systemctl restart atnas-selfsigned-cert
 systemctl restart caddy
 ```
 

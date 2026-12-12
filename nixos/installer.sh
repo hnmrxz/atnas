@@ -2,6 +2,16 @@
 
 set -euo pipefail
 
+# Environment contract. The canonical names are ATNAS_*. The root flake's
+# installer wrapper (`nix run .#installer`) and .github/workflows/ci.yml still
+# export the pre-rebrand NASTY_* names and are outside this change, so both
+# spellings are accepted; ATNAS_* wins when both are set.
+ATNAS_INSTALL_SYSTEM=${ATNAS_INSTALL_SYSTEM:-${NASTY_INSTALL_SYSTEM:-}}
+ATNAS_INSTALL_BOOT_HELPER=${ATNAS_INSTALL_BOOT_HELPER:-${NASTY_INSTALL_BOOT_HELPER:-}}
+ATNAS_SYSTEM_FLAKE=${ATNAS_SYSTEM_FLAKE:-${NASTY_SYSTEM_FLAKE:-}}
+ATNAS_INSTALL_ALLOW_LOOP=${ATNAS_INSTALL_ALLOW_LOOP:-${NASTY_INSTALL_ALLOW_LOOP:-}}
+ATNAS_INSTALL_FLAKE_URL=${ATNAS_INSTALL_FLAKE_URL:-${NASTY_INSTALL_NASTY_FLAKE_URL:-}}
+
 TARGET_ROOT=/mnt
 DISK=""
 PART_MODE=""
@@ -102,16 +112,19 @@ case "$(uname -m)" in
   aarch64) LOCAL_SYSTEM=aarch64-linux ;;
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
-[ "$LOCAL_SYSTEM" = "$NASTY_INSTALL_SYSTEM" ] \
+[ "$LOCAL_SYSTEM" = "$ATNAS_INSTALL_SYSTEM" ] \
   || die "installer is for $NASTY_INSTALL_SYSTEM, but this host is $LOCAL_SYSTEM"
 
-: "${NASTY_INSTALL_BOOT_HELPER:?installer boot helper is missing}"
+: "${ATNAS_INSTALL_BOOT_HELPER:?installer boot helper is missing}"
 # Never allow a caller-supplied test path to override real firmware detection
 # during a destructive install.
-[ "$DRY_RUN" -eq 1 ] || unset NASTY_EFI_DIR
+# Never allow a caller-supplied test path to override real firmware detection
+# during a destructive install. ATNAS_EFI_DIR is the canonical spelling, the
+# pre-rebrand one is still exported by older callers.
+[ "$DRY_RUN" -eq 1 ] || unset ATNAS_EFI_DIR NASTY_EFI_DIR
 # shellcheck source=nixos/installer-boot.sh
-source "$NASTY_INSTALL_BOOT_HELPER"
-BOOT_MODE=$(nasty_select_boot_mode "$BOOT_MODE_REQUESTED" "$LOCAL_SYSTEM") \
+source "$ATNAS_INSTALL_BOOT_HELPER"
+BOOT_MODE=$(atnas_select_boot_mode "$BOOT_MODE_REQUESTED" "$LOCAL_SYSTEM") \
   || die "cannot install in the requested firmware mode"
 
 shopt -s nullglob
@@ -153,7 +166,7 @@ fi
 DISK=$(readlink -f "$DISK")
 DISK_TYPE=$(lsblk -dn -o TYPE "$DISK")
 if [ "$DISK_TYPE" != disk ]; then
-  [ "${NASTY_INSTALL_ALLOW_LOOP:-0}" = 1 ] && [ "$DISK_TYPE" = loop ] \
+  [ "${ATNAS_INSTALL_ALLOW_LOOP:-0}" = 1 ] && [ "$DISK_TYPE" = loop ] \
     || die "$DISK is not a whole disk"
 fi
 [ "$(lsblk -dn -o RO "$DISK")" = 0 ] || die "$DISK is read-only"
@@ -218,9 +231,9 @@ done < <(lsblk -nrpo NAME,TYPE "$DISK" | awk '$2 == "part" { print $1 }')
 
 echo
 echo "==> Resolving and evaluating the ATNAS release before disk changes..."
-STAGE_DIR=$(mktemp -d -t nasty-install.XXXXXX)
-cp "$NASTY_SYSTEM_FLAKE/networking.nix" "$STAGE_DIR/"
-cp "$NASTY_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
+STAGE_DIR=$(mktemp -d -t atnas-install.XXXXXX)
+cp "$ATNAS_SYSTEM_FLAKE/networking.nix" "$STAGE_DIR/"
+cp "$ATNAS_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
 
 # Point the `nasty` input somewhere other than the published tag.
 #
@@ -234,19 +247,19 @@ cp "$NASTY_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
 # CI sets this to `path:$GITHUB_WORKSPACE` so the evaluation covers the
 # code being merged. A real install must never set it: it points the
 # system at an unpinned path.
-if [ -n "${NASTY_INSTALL_NASTY_FLAKE_URL:-}" ]; then
-  case "$NASTY_INSTALL_NASTY_FLAKE_URL" in
-    *[!A-Za-z0-9._:/+@=~-]*) die "NASTY_INSTALL_NASTY_FLAKE_URL contains unsupported characters" ;;
+if [ -n "${ATNAS_INSTALL_FLAKE_URL:-}" ]; then
+  case "$ATNAS_INSTALL_FLAKE_URL" in
+    *[!A-Za-z0-9._:/+@=~-]*) die "ATNAS_INSTALL_FLAKE_URL contains unsupported characters" ;;
   esac
   sed -i \
-    "s|^\([[:space:]]*\)nasty\.url = \".*\";|\1nasty.url = \"${NASTY_INSTALL_NASTY_FLAKE_URL}\";|" \
+    "s|^\([[:space:]]*\)nasty\.url = \".*\";|\1nasty.url = \"${ATNAS_INSTALL_FLAKE_URL}\";|" \
     "$STAGE_DIR/flake.nix"
-  grep -Fq "nasty.url = \"${NASTY_INSTALL_NASTY_FLAKE_URL}\";" "$STAGE_DIR/flake.nix" \
-    || die "could not point the nasty input at ${NASTY_INSTALL_NASTY_FLAKE_URL}"
-  echo "==> nasty input overridden to ${NASTY_INSTALL_NASTY_FLAKE_URL} (test hook)"
+  grep -Fq "nasty.url = \"${ATNAS_INSTALL_FLAKE_URL}\";" "$STAGE_DIR/flake.nix" \
+    || die "could not point the nasty input at ${ATNAS_INSTALL_FLAKE_URL}"
+  echo "==> nasty input overridden to ${ATNAS_INSTALL_FLAKE_URL} (test hook)"
 fi
 
-nasty_write_boot_module "$STAGE_DIR/nasty-installer-boot.nix" "$BOOT_MODE" "$DISK" \
+atnas_write_boot_module "$STAGE_DIR/nasty-installer-boot.nix" "$BOOT_MODE" "$DISK" \
   || die "could not configure the bootloader"
 cat > "$STAGE_DIR/hardware-configuration.nix" <<'EOF'
 # Evaluation-only placeholder. The installer replaces this after partitioning.
@@ -270,7 +283,7 @@ fi
 printf '}\n' >> "$STAGE_DIR/hardware-configuration.nix"
 nix --extra-experimental-features 'nix-command flakes' flake lock "$STAGE_DIR"
 nix --extra-experimental-features 'nix-command flakes' eval --raw \
-  "$STAGE_DIR#nixosConfigurations.nasty.config.system.build.toplevel.drvPath" >/dev/null
+  "$STAGE_DIR#nixosConfigurations.atnas.config.system.build.toplevel.drvPath" >/dev/null
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run passed. No disk changes were made."
@@ -296,7 +309,7 @@ wipefs --all --force "$DISK"
 sgdisk --zap-all "$DISK"
 
 echo "==> Partitioning $DISK..."
-nasty_partition_disk "$DISK" "$BOOT_MODE" "$PART_MODE"
+atnas_partition_disk "$DISK" "$BOOT_MODE" "$PART_MODE"
 
 partprobe "$DISK" 2>/dev/null || true
 udevadm settle --timeout=10
@@ -342,7 +355,7 @@ mkdir -p "$TARGET_ROOT/etc/nixos"
 cp -a "$STAGE_DIR/." "$TARGET_ROOT/etc/nixos/"
 
 echo "==> Generating hardware configuration..."
-HW_DIR=$(mktemp -d -t nasty-hardware.XXXXXX)
+HW_DIR=$(mktemp -d -t atnas-hardware.XXXXXX)
 nixos-generate-config --root "$TARGET_ROOT" --dir "$HW_DIR"
 awk '
   /fileSystems\."\/fs\// { skip=1; depth=0 }
@@ -367,23 +380,23 @@ cat > "$TARGET_ROOT/etc/nixos/networking.nix" <<'EOF'
 }
 EOF
 
-mkdir -p "$TARGET_ROOT/var/lib/nasty"
-cat > "$TARGET_ROOT/var/lib/nasty/networking.json" <<'EOF'
+mkdir -p "$TARGET_ROOT/var/lib/atnas"
+cat > "$TARGET_ROOT/var/lib/atnas/networking.json" <<'EOF'
 { "interfaces": [], "dns": [], "bonds": [], "vlans": [] }
 EOF
 
-NASTY_REF=$(jq -r '.nodes["nasty"].original.ref // empty' \
+ATNAS_REF=$(jq -r '.nodes["nasty"].original.ref // empty' \
   "$TARGET_ROOT/etc/nixos/flake.lock")
-NASTY_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' \
+ATNAS_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' \
   "$TARGET_ROOT/etc/nixos/flake.lock")
-case "$NASTY_REF" in
-  v*|s*) printf '%s\n' "$NASTY_REF" > "$TARGET_ROOT/var/lib/nasty/version" ;;
-  *) [ -z "$NASTY_REV" ] || printf '%s\n' "${NASTY_REV:0:7}" > "$TARGET_ROOT/var/lib/nasty/version" ;;
+case "$ATNAS_REF" in
+  v*|s*) printf '%s\n' "$ATNAS_REF" > "$TARGET_ROOT/var/lib/atnas/version" ;;
+  *) [ -z "$ATNAS_REV" ] || printf '%s\n' "${ATNAS_REV:0:7}" > "$TARGET_ROOT/var/lib/atnas/version" ;;
 esac
 
 echo "==> Installing ATNAS..."
 nixos-install --root "$TARGET_ROOT" \
-  --flake "$TARGET_ROOT/etc/nixos#nasty" \
+  --flake "$TARGET_ROOT/etc/nixos#atnas" \
   --no-root-passwd
 
 echo

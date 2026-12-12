@@ -13,12 +13,12 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler
 
-ACTIVE = Path('/run/nasty-maintenance')
-FLAG = Path('/var/lib/nasty/maintenance')
-RUNTIME = Path('/run/nasty-maintenance-web')
-SOCKET = Path('/run/nasty-maintenance-http/status.sock')
-LISTENERS = Path('/var/lib/nasty/webui-listeners.json')
-RESTRICTIONS = Path('/var/lib/nasty/firewall-restrictions.json')
+ACTIVE = Path('/run/atnas-maintenance')
+FLAG = Path('/var/lib/atnas/maintenance')
+RUNTIME = Path('/run/atnas-maintenance-web')
+SOCKET = Path('/run/atnas-maintenance-http/status.sock')
+LISTENERS = Path('/var/lib/atnas/webui-listeners.json')
+RESTRICTIONS = Path('/var/lib/atnas/firewall-restrictions.json')
 MOUNTINFO = Path('/proc/1/mountinfo')
 BOOT_ID = Path('/proc/sys/kernel/random/boot_id')
 
@@ -59,9 +59,9 @@ def configured_ports():
     if path.exists():
         ports = json.loads(path.read_text())['confirmed']
     else:
-        ports = {'https_port': int(os.environ['NASTY_WEBUI_HTTPS_PORT']),
-                 'http_port': None if os.environ['NASTY_WEBUI_HTTP_PORT'] == 'disabled'
-                 else int(os.environ['NASTY_WEBUI_HTTP_PORT'])}
+        ports = {'https_port': int(os.environ['ATNAS_WEBUI_HTTPS_PORT']),
+                 'http_port': None if os.environ['ATNAS_WEBUI_HTTP_PORT'] == 'disabled'
+                 else int(os.environ['ATNAS_WEBUI_HTTP_PORT'])}
     for value in [ports['https_port'], ports['http_port']]:
         if value is not None and (type(value) is not int or not 1 <= value <= 65535 or value in (2019, 2137)):
             raise ValueError('Invalid maintenance listener port')
@@ -72,11 +72,11 @@ def configured_ports():
 
 def prepare():
     records = mount_records(MOUNTINFO.read_text())
-    if not os_path(RUNTIME, records) or not os_path('/var/lib/nasty-maintenance-caddy', records):
+    if not os_path(RUNTIME, records) or not os_path('/var/lib/atnas-maintenance-caddy', records):
         raise ValueError('Maintenance web state must be on the OS filesystem')
     ports = configured_ports()
     pairs = []
-    cert, key = os.environ.get('NASTY_MAINTENANCE_CERT'), os.environ.get('NASTY_MAINTENANCE_KEY')
+    cert, key = os.environ.get('ATNAS_MAINTENANCE_CERT'), os.environ.get('ATNAS_MAINTENANCE_KEY')
     if cert and key and os_path(cert, records) and os_path(key, records):
         pairs.append({'certificate': cert, 'key': key})
     cache = '/var/lib/caddy/.local/share/caddy/certificates'
@@ -99,7 +99,7 @@ def prepare():
         'tls_connection_policies': [{'default_sni': 'nasty.local', 'fallback_sni': 'nasty.local'}],
         'routes': [{'handle': [{'handler': 'headers', 'response': {'set': headers}},
                               {'handler': 'reverse_proxy', 'headers': {'request': {'delete': ['Cookie', 'Authorization']}},
-                               'upstreams': [{'dial': 'unix//run/nasty-maintenance-http/status.sock'}]}]}]}}
+                               'upstreams': [{'dial': 'unix//run/atnas-maintenance-http/status.sock'}]}]}]}}
     if pairs:
         servers['maintenance']['tls_connection_policies'][0]['certificate_selection'] = {'any_tag': ['maintenance-default']}
     if ports['http_port'] is not None:
@@ -163,7 +163,7 @@ def ssh_ready(ports):
 
 
 def status():
-    ports = json.loads(os.environ['NASTY_MAINTENANCE_SSH_PORTS'])
+    ports = json.loads(os.environ['ATNAS_MAINTENANCE_SSH_PORTS'])
     mounts = 'unknown'
     try:
         mounts = 'mounted' if data_mounts_present(mount_records(MOUNTINFO.read_text())) else 'unmounted'
@@ -209,13 +209,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/health':
             body, mime = b'{"status":"maintenance","maintenance":true}', 'application/json'
         elif path in ('/maintenance.js', '/maintenance.css'):
-            body = (Path(os.environ['NASTY_MAINTENANCE_ASSETS']) / path[1:]).read_bytes()
+            body = (Path(os.environ['ATNAS_MAINTENANCE_ASSETS']) / path[1:]).read_bytes()
             mime = 'text/javascript' if path.endswith('.js') else 'text/css'
         elif path.startswith(('/api/', '/ws')):
             self.send_error(404)
             return
         else:
-            body = (Path(os.environ['NASTY_MAINTENANCE_ASSETS']) / 'index.html').read_bytes()
+            body = (Path(os.environ['ATNAS_MAINTENANCE_ASSETS']) / 'index.html').read_bytes()
             mime = 'text/html; charset=utf-8'
         self.send_response(200)
         self.send_header('Content-Type', mime)

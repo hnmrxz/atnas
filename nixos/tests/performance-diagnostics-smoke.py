@@ -28,7 +28,7 @@ def rpc(method, params=None):
             assert "error" not in response, response
             return response["result"]
 
-checkpoint = Path("/var/lib/nasty/performance-diagnostics.json")
+checkpoint = Path("/var/lib/atnas/performance-diagnostics.json")
 try:
     if sys.argv[1] == "enable":
         rpc("system.diagnostics.clear")

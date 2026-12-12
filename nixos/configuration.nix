@@ -1,4 +1,4 @@
-{ config, lib, pkgs, nasty-engine, nasty-webui ? null, ... }:
+{ config, lib, pkgs, atnas-engine, atnas-webui ? null, ... }:
 
 {
   imports = [

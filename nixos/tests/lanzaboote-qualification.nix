@@ -1,4 +1,4 @@
-# Run the pinned upstream tests with NASty's stable nixpkgs. The upstream
+# Run the pinned upstream tests with ATNAS's stable nixpkgs. The upstream
 # fixture uses a newer image.repart.enable option; on 26.05, importing the
 # repart module unconditionally enables image construction instead.
 { pkgs, lanzaboote, test }:

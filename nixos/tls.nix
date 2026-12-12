@@ -1,4 +1,4 @@
-# Managed by NASty — edit via WebUI Settings > TLS
+# Managed by ATNAS — edit via WebUI Settings > TLS
 { ... }:
 {
 }
