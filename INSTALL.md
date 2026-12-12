@@ -1,66 +1,128 @@
 # ATNAS 安装
 
-ATNAS 自带安装介质：[Releases](https://github.com/hnmrxz/atnas/releases/latest) 里的
-`atnas-installer-x86_64.iso`（同一条 release 里还有 aarch64）。安装器渲染出的系统 flake
-把 `nasty.url` 钉在 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`，所以装上去的是该
-release 对应的代码，**不是 `main`**。
+ATNAS 自带可启动安装介质：[Releases](https://github.com/hnmrxz/atnas/releases/tag/v0.1.4)
+里的 `atnas-installer-x86_64.iso` 或 `atnas-installer-aarch64.iso`。
 
-> **状态（v0.1.2）**：镜像可构建、已发布、内容可核验 —— ISO 9660、`nix-store.squashfs`
-> 内的 `nixos-system` 闭包、以及与已上传资产一致的 `SHA256SUMS`。
-> **尚未在真机上验证启动**，因此不宣称硬件认证。二进制缓存仍是上游 `nasty.cachix.org`
-> （见 [atnas/REBRAND.md](atnas/REBRAND.md) A3）。
+安装器写出的系统 flake 把输入钉在 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`
+（当前即 `v0.1.4`），所以装上去的是**那个 tag 的代码，不是 `main`**。
+
+| 资产 | 大小 | 说明 |
+|---|---|---|
+| `atnas-installer-x86_64.iso` | 1,401,028,608 B | 单文件，BIOS + UEFI |
+| `atnas-installer-aarch64.iso` | 1,346,760,704 B | 单文件，UEFI |
+| `*.iso.sha256`、`SHA256SUMS` | — | 校验值 |
+
+> **每个架构只有一个资产。** 镜像控制在 GitHub 单资产上限（2 GiB）以内，不需要合并分片。
+> v0.1.2 及更早的发布才是 `.part-01/.part-02` 形式；装旧版本时才需要按名称顺序 `cat` 合并。
 
 ---
 
-## 方式一：ISO 安装（推荐）
+## 一、写盘与启动
 
-1. 从 [Releases](https://github.com/hnmrxz/atnas/releases/latest) 下载 `atnas-installer-x86_64.iso`
-   与 `SHA256SUMS`
-2. 校验：`sha256sum -c SHA256SUMS --ignore-missing`
-   （Windows：`certutil -hashfile atnas-installer-x86_64.iso SHA256` 后与 `SHA256SUMS` 比对）
-3. 写入 U 盘（**整盘设备**，不是分区）：
-   `sudo dd if=atnas-installer-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync`
-4. 从 U 盘启动：UEFI，且**关闭 Secure Boot**（镜像未签名）
-5. 按安装器提示选择要擦除的整盘（**该盘数据全部销毁**）
-6. 浏览器打开 `https://<设备IP>`
-7. 首次登录 **admin** / **admin**，随后强制改密
+### 1. 下载并校验
 
-支持 UEFI 启动；在 x86_64 上实验性支持 legacy BIOS（无 Secure Boot）。请以你希望保留的模式启动安装器。
-若 ISO 无法在你的固件上启动，见方式二。
-
-> **每个架构只有一个 `.iso` 资产**：安装镜像已控制在 2 GiB 以内（GitHub 单资产上限），
-> 不需要合并分片。只有下载 **v0.1.2 及更早**的分片发布时才需要先按名称顺序合并：
->
-> ```sh
-> cat atnas-installer-x86_64.iso.part-* > atnas-installer-x86_64.iso
-> sha256sum -c SHA256SUMS --ignore-missing
-> ```
-
-## 方式二：从任意 Linux live 环境安装
-
-若 ISO 无法启动，用 SystemRescue / Ubuntu / Debian 等 live 环境安装。打包的安装器与 ISO 使用同一套机内 wrapper 与 release 输入，支持 SATA、NVMe、virtio 与 eMMC 整盘安装，无需手工构造分区名。
-
-以你希望的模式启动 live 环境：UEFI（两种架构均支持），或 x86_64 上的 legacy BIOS。**首次 UEFI 安装必须关闭 Secure Boot**；BIOS 安装不支持 UEFI Secure Boot。
-
-### 前置条件
-
-- 可用的互联网连接
-- 64 位 x86_64 或 aarch64 Linux live 环境
-- root 权限、`curl`、用户管理工具、可写的 `/nix`
-- 目标磁盘（**全部数据将被擦除**）
-
-### 步骤
-
-启动 live 环境并打开 root shell。确认固件模式与目标整盘：
-
-```bash
-if test -d /sys/firmware/efi; then echo UEFI; else echo BIOS; fi
-lsblk -dp -o NAME,SIZE,MODEL,SERIAL,TRAN,TYPE,MOUNTPOINTS
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-若 live 系统未自带 Nix，先安装。官方单用户安装器以 root 运行时需要标准 `nixbld` 构建用户：
+Windows 没有 `sha256sum` 时：
 
-```bash
+```powershell
+certutil -hashfile atnas-installer-x86_64.iso SHA256
+# 与 SHA256SUMS 里对应的值逐字节比对
+```
+
+### 2. 写入 U 盘
+
+写的是**整块设备**，不是分区——写错了目标会丢掉那台机器上的一块盘：
+
+```sh
+sudo dd if=atnas-installer-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+Windows 用 Rufus 或 balenaEtcher，并选 **DD 镜像模式**（不是 ISO 模式）。
+
+### 3. 启动
+
+- **UEFI**：可以，但必须**关闭 Secure Boot**——这个介质没有签名，安装器会直接拒绝继续
+  （`disable Secure Boot for the initial installation`）。
+- **legacy BIOS**：x86_64 支持，实验性，同样没有 Secure Boot。
+
+启动后在 `ATNAS` 菜单里回车。内核与 initrd 从 ISO 内部加载，控制台进入 live 环境并
+**自动在 tty1 启动安装器**。如果你落在 shell 里，手动跑：
+
+```sh
+atnas-install
+```
+
+> 安装器是**纯文本控制台**，不是图形安装程序。装完后的管理界面才是浏览器里的 Web UI。
+
+## 二、安装器怎么用
+
+安装器先列出可写的整盘，再问两件事：装到哪块盘、用哪种分区模式。
+
+### 两种模式
+
+| 模式 | 布局 | 最低容量 | 什么时候用 |
+|---|---|---|---|
+| **whole**（1） | 整盘给系统 | 16 GiB | 推荐。系统与数据分盘，数据盘之后在 WebUI 里加 |
+| **split**（2） | 50 GiB 系统分区 + 剩余空间留作未格式化的第三个分区 | 52 GiB | 只有一块盘，想先装系统、之后再从 WebUI 建 bcachefs |
+
+**选中的整盘会被完全擦除。** 安装器会拒绝：非整盘设备、只读盘、已挂载或带活动 swap 的盘、
+以及上面叠着 LVM/RAID/crypt 的盘。
+
+### 启动模式
+
+默认 `--boot-mode auto`，由你启动 live 环境的方式决定。装好后：
+
+- **UEFI** 用 FAT32 EFI 分区 + systemd-boot
+- **BIOS** 用小 GPT BIOS-boot 分区 + GRUB
+
+所选模式写进 `/etc/nixos/nasty-installer-boot.nix`，系统更新会保留引导器。
+**要换模式请重装**，不要改 WebUI 设置。
+
+### 装完之后
+
+控制台会打印 `Installation complete. Default WebUI login: admin / admin`，
+并问你要不要现在设 root 密码（可选）。然后重启，拔掉 U 盘。
+
+首次安装需要联网：目标机会从 GitHub 取这个 release、从 Nix 二进制缓存和
+`nasty.cachix.org`（**仍是上游缓存**）取包。视网络与硬件，通常 10–30 分钟。
+
+## 三、首次启动
+
+浏览器打开 `https://<设备IP>`（首次是自签证书，接受即可），用 **admin** / **admin**
+登录，随后强制改密。默认不开启 root 的密码 SSH。
+
+安装器用 DHCP 配置网络；静态地址、桥接、VLAN 都在 WebUI 里改。
+
+## 四、已知限制（请先读完再决定）
+
+| 限制 | 具体是什么 |
+|---|---|
+| **没有硬件认证** | 镜像能构建、能发布、内容可核验，但**没有任何一台物理机通过认证** |
+| **没有端到端安装记录** | 已发布的 x86_64 ISO 在 qemu 中启动到了安装程序（画面已抓取、资产 sha256 与发布值一致），但**没有人在磁盘上跑完一次真实安装** |
+| **aarch64 未启动过** | 该架构的镜像已构建并发布（结构与卷标已核验），**没有启动过** |
+| **不支持 Secure Boot** | 介质未签名；UEFI 安装前必须关掉 Secure Boot |
+| **精简固件集** | 为了让镜像塞进单个资产，安装器只带**有线网卡与存储控制器**的固件。网卡/控制器需要其它 blob 的机器能启动但没有网络，也就装不了；装好的系统同样不带 `linux-firmware`，因此这不减少装后能力 |
+| **二进制缓存不是自己的** | 仍用上游 `nasty.cachix.org`；ATNAS 自有缓存未上线 |
+| **无硬件协议证据** | IOMMU/vfio/SR-IOV/热插拔在物理机上没有测试记录 |
+
+> 因此**不要把 ATNAS 装到存放唯一数据的机器上**，也不要在生产环境部署。
+> 关注这一点的话，[atnas/PROJECT.md](atnas/PROJECT.md) §6 与
+> [atnas/CI-STATUS.md](atnas/CI-STATUS.md) 是数字与证据的出处。
+
+---
+
+## 五、介质在你的固件上启动不了？
+
+用任意 64 位 Linux live 环境（SystemRescue / Ubuntu / Debian）装。安装器与 ISO 用的是
+同一套 wrapper 和 release 输入，支持 SATA、NVMe、virtio 与 eMMC 整盘安装。
+
+前置条件：root 权限、`curl`、可用互联网、可写的 `/nix`、一块会被擦除的目标盘。
+live 环境若没有 Nix，先装官方单用户版（root 运行需要 `nixbld` 组与 `nixbld1..10` 用户）：
+
+```sh
 groupadd -r nixbld 2>/dev/null || true
 for i in $(seq 1 10); do
   useradd -r -g nixbld -G nixbld -d /var/empty \
@@ -70,13 +132,14 @@ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon --yes
 . /root/.nix-profile/etc/profile.d/nix.sh
 ```
 
-安装器以 UEFI 模式安装，或在 x86_64 上以 legacy BIOS 模式（无 Secure Boot）安装。启动模式由你启动 live 系统的方式决定；`--boot-mode auto` 为默认，显式指定 `uefi` 或 `bios` 时必须与实际匹配。唯一例外是那些 U-Boot 以非 UEFI 方式启动 live、但向已安装系统提供 UEFI 的 aarch64 板卡，见下文。
+确认固件模式与目标整盘，然后**先做 dry run**（校验固件模式、Secure Boot、目标盘安全性、
+release 解析与 Nix 求值，**不写磁盘**）：
 
-先做 dry run。它会检查启动模式、Secure Boot、目标盘安全性、release 解析、wrapper 锁与 NixOS 求值，且**不修改磁盘**：
+```sh
+if test -d /sys/firmware/efi; then echo UEFI; else echo BIOS; fi
+lsblk -dp -o NAME,SIZE,MODEL,SERIAL,TRAN,TYPE,MOUNTPOINTS
 
-```bash
-# 安装器 ref 指向 ATNAS 仓库的发布 tag。v0.1.2 已发布，且 tag 与 release 的 commit 一致：
-INSTALLER_REF=v0.1.2        # 换版本时改成对应的 vX.Y.Z tag
+INSTALLER_REF=v0.1.4        # 换成你要装的 tag
 DISK=/dev/nvme0n1
 
 nix --extra-experimental-features 'nix-command flakes' run \
@@ -84,41 +147,32 @@ nix --extra-experimental-features 'nix-command flakes' run \
   --disk "$DISK" --mode whole --dry-run
 ```
 
-> 安装器渲染出的 wrapper 会把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<engine/Cargo.toml 的版本>`，
-> 所以**发布必须打 tag**：tag 不存在时 dry run 会在"解析 release"这一步以
-> `No commit found for SHA: vX.Y.Z`（GitHub API 422）失败 —— 这是 2026-12-11 CI 实际抓到的失败。
-> `.github/workflows/build-iso.yml` 现在会在构建前校验该 tag 存在且指向被构建的 commit，
-> 因此不会再产出"能构建、装不上"的 ISO。历史记录见 [atnas/CI-STATUS.md](atnas/CI-STATUS.md)。
+dry run 通过后去掉 `--dry-run` 再执行一次。其余选项与 ISO 内安装器完全一致
+（`--mode split`、`--boot-mode uefi|bios`、`--no-reboot`）。
 
-dry run 通过后去掉 `--dry-run` 再执行一次。
+> **发布必须打 tag。** 安装器把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<版本>`；
+> tag 不存在时 dry run 会在"解析 release"这一步以 `No commit found for SHA` 失败。
+> `.github/workflows/build-iso.yml` 现在会在构建前校验 tag 存在且指向被构建的 commit，
+> 因此不会再产出"能构建、装不上"的 ISO。
 
-`--mode split` 会创建 50 GiB 的 OS 分区，剩余空间留作未格式化的第三个分区。安装器为已安装系统使用 DHCP；首次启动后从 WebUI 配置静态网络。
+### aarch64 与 U-Boot
 
-重启后打开 `https://<设备IP>`，用 **admin** / **admin** 登录，首次登录强制改密。
+Odroid N2+ 之类的单板机可以通过主线 U-Boot 运行（U-Boot 向已安装系统提供 UEFI）。三个要点：
 
-### 说明
-
-- 优先用 `--mode whole` 并配独立数据盘。
-- 擦除前必须确认目标路径。已挂载、只读、活动 swap、以及叠加的 LVM/RAID/crypt 设备会被拒绝。
-- 视网络与硬件，安装通常需 10–30 分钟。
-- split 模式下分区 3 故意不格式化，首次启动后从 WebUI 创建 bcachefs。
-- BIOS 安装使用小 GPT BIOS-boot 分区 + GRUB；UEFI 使用 FAT32 EFI 分区 + systemd-boot。安装器把所选模式写入 `/etc/nixos/nasty-installer-boot.nix`，使更新保留引导器。要换模式请重装，不要改 WebUI 设置。
-- 首次安装需要访问 GitHub、Nix 缓存与 `nasty.cachix.org`（**仍是上游缓存**；ATNAS 自有缓存未上线，见 [atnas/REBRAND.md](atnas/REBRAND.md) A3 与 issue #11）。
-
-### aarch64 板卡与 U-Boot
-
-Odroid N2+ 等单板机可通过主线 U-Boot 运行，U-Boot 向已安装系统提供 UEFI。
-
-- **引导器**：使用主线 U-Boot。经 `kexec` 把控制权交给主线内核的厂商引导器（如 Petitboot）可能在启动时挂起。
-- **引导器位置**：Amlogic 等 SoC 期望引导器位于启动设备前部，而那里正是安装器写 GPT 的位置。请把 U-Boot 放在安装器不写的地方：SPI flash、SD 卡，或 eMMC 的 `boot0` 硬件分区。
-- **启动模式**：若 U-Boot 经 extlinux 启动 live 系统，`/sys/firmware/efi` 不存在。此时传 `--boot-mode uefi`，安装器会在回退路径 `EFI/BOOT/BOOTAA64.EFI` 布置 systemd-boot 而不写 EFI 启动变量（U-Boot 无法存储）。
-- **设备树**：若 U-Boot 传了错误的设备树，在 U-Boot 环境设置 `fdtfile`，或安装后在 `/etc/nixos/nasty-installer-boot.nix` 设置 `hardware.deviceTree.name`（例如 `"amlogic/meson-g12b-odroid-n2-plus.dtb"`）。
-- **内存**：4 GiB 及以下的板卡若本地构建包可能耗尽内存。安装前加 swap，或用 `NIX_CONFIG=$'max-jobs = 1\ncores = 2'` 限制并行构建。
+- **引导器放安装器不写的地方**：Amlogic 等 SoC 期望引导器位于启动设备前部，而那正是安装器
+  写 GPT 的位置——把 U-Boot 放在 SPI flash、SD 卡或 eMMC 的 `boot0`。
+- **启动模式**：U-Boot 经 extlinux 启动 live 系统时 `/sys/firmware/efi` 不存在，
+  此时显式传 `--boot-mode uefi`，安装器会在回退路径 `EFI/BOOT/BOOTAA64.EFI` 布置
+  systemd-boot，而不写 EFI 启动变量。
+- **设备树与内存**：设备树认错就在 U-Boot 里设 `fdtfile`，或装完后在
+  `/etc/nixos/nasty-installer-boot.nix` 设 `hardware.deviceTree.name`；
+  4 GiB 及以下的板子本地编译容易 OOM，先加 swap 或用
+  `NIX_CONFIG=$'max-jobs = 1\ncores = 2'` 限制并行。
 
 ---
 
-## 开发环境安装（推荐用于当前阶段）
+## 六、只想参与开发
 
-现在要参与 ATNAS 开发或跑测试，**不要**装 appliance，直接用 WSL2/Linux 构建环境：
-
-见 [atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)。当前实测（2026-12-11）：`cargo test --workspace --all-targets` → **2141 passed / 0 failed**（10 个 target）、`cargo fmt --all -- --check` rc=0、`npm run check` → 0 error / 0 warning、`npx vitest run` → **2341 passed**（142 个文件）。数字口径以 [atnas/PROJECT.md](atnas/PROJECT.md) §6 为准。
+不要装 appliance。用 WSL2 / Linux 直接跑构建环境，见
+[atnas/ENVIRONMENT.md](atnas/ENVIRONMENT.md)；门禁命令与当前数字见
+[CONTRIBUTING.md](CONTRIBUTING.md)。

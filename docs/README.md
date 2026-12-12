@@ -1,52 +1,69 @@
 # docs/ 目录说明
 
-本目录是 **ATNAS 的文档区**。它与导入的上游工程档案明确分区：一眼看得出哪些是我们的文档，哪些是代码来源的历史记录。
+这个目录下面只有两种东西，规则完全不同：
 
-## 分区
-
-| 路径 | 归属 | 维护规则 |
+| 路径 | 是什么 | 维护规则 |
 |---|---|---|
-| `docs/`（本层） | **ATNAS 自有** | 可自由新增与修改 |
-| `docs/upstream/` | **上游 NASty 工程档案** | **只读**，逐字保留 |
-| `docs/upstream/screenshots/` | 上游旧 UI 截图（NASty 品牌） | **只读**存档。ATNAS 自有截图在 `images/` |
-| `atnas/` | **ATNAS 项目治理文档** | 可自由修改，见 [../atnas/PROJECT.md](../atnas/PROJECT.md) |
+| `docs/upstream/` | **导入的上游工程档案**（来自 NASty） | **只读**，逐字保留。不要改写、不要删除 |
+| 本目录（`docs/` 其它位置） | ATNAS 文档与生成物 | 可自由新增与修改 |
 
-## 为什么保留 `docs/upstream/`
+ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不在这个目录里。
 
-`docs/upstream/` 下有 29 份上游工程文档（合计约 300 KB），包括：
+## `docs/upstream/` 是什么
 
-- `api-role-review.md` —— 上游对 329 个 RPC 方法的授权评审（**ATNAS 的风险登记册引用它为证据**）
-- `engineering-improvement-roadmap.md` —— 48 项路线图台账（ATNAS 的相位映射与它对照）
-- `operations-control-center.md` —— 任务中心设计（避免重复建设的依据）
-- `adr/`、`plans/`、`superpowers/plans/` —— 上游设计与实施记录
-- `CHANGELOG-NASty.md` —— 上游历史变更日志（约 110 KB）
+它是导入代码时一并带过来的上游工程记录，**不是我们的文档，也不是待办清单**：
 
-保留它们是**有意为之**，理由有三：
+- 24 份顶层工程文档，另有 `adr/`、`plans/`、`superpowers/plans/` 下 6 份设计与实施记录
+  （合计 30 份 Markdown），再加 7 张上游旧 UI 截图（`screenshots/`，NASty 品牌）
+- 内容包括 `api-role-review.md`（上游对 RPC 方法的授权评审）、
+  `engineering-improvement-roadmap.md`（48 项路线图台账）、`operations-control-center.md`
+  （任务中心设计）、以及 `CHANGELOG-NASty.md`（上游历史变更日志）
 
-1. **可审计性** —— ATNAS 的风险登记册与验收文档直接引用这些文件作为证据。删掉或改写会让自己的引用失效。
-2. **不篡改历史** —— 这些是导入代码自带的记录，不是我们的。把上游的工程决策文档改写成自己的口径，会让审计链失真。
-3. **可追溯** —— 后人排查某个设计为什么长这样时，能直接读到当时的决策依据。
+保留它的三个理由：
 
-> 因此：**要表达 ATNAS 的立场，请写新的文档到 `atnas/` 或 `docs/`，不要改写 `docs/upstream/`。** 这条已写入 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+1. **可审计** —— 风险登记册与验收文档直接引用这些文件作为证据。改写会让自己的引用失效
+2. **不篡改历史** —— 这些是导入代码自带的记录，不是我们的。把上游的工程决策改写成自己的口径，
+   会让审计链失真
+3. **可追溯** —— 后人排查某个设计为什么长这样时，能直接读到当时的决策依据
 
-## 当前 ATNAS 文档索引
+> 结论：**要表达 ATNAS 的立场，写新的文档到 [`atnas/`](../atnas/README.md) 或本目录，
+> 不要改 `docs/upstream/`。** 这条规则也写在 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
-| 文档 | 内容 |
+## 去哪里找什么
+
+| 你想知道 | 去哪里 |
 |---|---|
-| [../atnas/README.md](../atnas/README.md) | 项目入口与状态 |
-| [../atnas/PROJECT.md](../atnas/PROJECT.md) | 仓库治理、分支模型、A0–A7 相位、文档更新触发规则 |
-| [../atnas/BASELINE.md](../atnas/BASELINE.md) | 基线锁定、代码库地图、能力 × 实况矩阵 |
-| [../atnas/RISK-REGISTER.md](../atnas/RISK-REGISTER.md) | 风险登记册 |
-| [../atnas/ACCEPTANCE-A0.5.md](../atnas/ACCEPTANCE-A0.5.md) | 验收口径与门禁、硬件验证协议 |
-| [../atnas/ENVIRONMENT.md](../atnas/ENVIRONMENT.md) | 构建环境实测记录 |
-| [../atnas/REBRAND.md](../atnas/REBRAND.md) | 品牌与上游耦合缺口 |
+| ATNAS 是什么、现在能不能用 | [README.md](../README.md) |
+| 怎么装 | [INSTALL.md](../INSTALL.md) |
+| 怎么升级、怎么回滚 | [UPDATE.md](../UPDATE.md) |
+| bcachefs / 硬件兼容 / 支持范围 | [FAQ.md](../FAQ.md) |
+| 每个版本改了什么 | [CHANGELOG.md](../CHANGELOG.md) |
+| 怎么贡献、门禁与棘轮 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 相位、基线、风险册、门禁明细、事故复盘 | [atnas/](../atnas/README.md) |
+| 上游当年怎么想的 | `docs/upstream/`（只读） |
 
-## 生成的文档
+`atnas/` 里的重点几份：
 
-`docs/api.md` 由引擎在运行时生成（`nasty-engine registry` 的 markdown 渲染器），不在 git 中跟踪。生成：
+- [PROJECT.md](../atnas/PROJECT.md) —— 仓库治理、分支模型、A0–A7 相位、门禁数字的唯一来源
+- [BASELINE.md](../atnas/BASELINE.md) —— 基线锁定、代码库地图、能力 × 实况矩阵
+- [RISK-REGISTER.md](../atnas/RISK-REGISTER.md) —— 风险登记册（已复核 / 未验证分开标注）
+- [UPGRADE-ROLLBACK.md](../atnas/UPGRADE-ROLLBACK.md) —— 升级与回滚的唯一权威规程
+- [DESKTOP.md](../atnas/DESKTOP.md) · [I18N.md](../atnas/I18N.md) —— 桌面化与中英双语的完成记录
+- [CI-STATUS.md](../atnas/CI-STATUS.md) —— CI 与发布的真实台账（含安装器启动验证）
+
+## 生成物
+
+引擎能把自己的方法注册表渲染成文档，产物**不在 git 中跟踪**：
 
 ```bash
-cd engine && cargo run -p nasty-engine -- --dump-docs
+cd engine
+cargo run -p nasty-engine -- --dump-docs <输出目录>
 ```
 
-> 注意：`docs/upstream/engineering-improvement-roadmap.md` 中提到的 `docs/api.md` 指向的正是这个生成产物。
+会写出两个文件：
+
+- `api.md` —— 按分组的方法参考（含 `x-nasty-role` / `x-nasty-access`）
+- `openapi.json` —— 同一份注册表的 OpenAPI 表示，`atnas/AUTHZ-MATRIX.md` 就是用它的产物
+
+> `--dump-docs` 需要一个输出目录参数，不是无参命令。
+> `docs/upstream/engineering-improvement-roadmap.md` 里提到的 `docs/api.md` 指的就是这个生成物。
