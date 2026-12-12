@@ -1917,7 +1917,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				<ShieldAlert size={14} class="shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1">{i18n.t('banner.sshPasswordAuth')}</span>
 				<Button variant="outline" size="xs" onclick={() => goto('/services?configure=ssh')}>{i18n.t('banner.configureSsh')}</Button>
-				<button onclick={dismissSshPasswordAuth} class="shrink-0 rounded px-1 text-xs opacity-60 transition-opacity hover:opacity-100">{i18n.t('banner.dismiss')}</button>
+				<button onclick={dismissSshPasswordAuth} class="grid min-h-6 min-w-6 shrink-0 place-items-center rounded px-1 text-xs text-muted-foreground transition-colors hover:text-foreground">{i18n.t('banner.dismiss')}</button>
 			</div>
 		{/if}
 		{#if configBackupMissing}
@@ -1925,7 +1925,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				<ArchiveRestore size={14} class="shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1">{i18n.t('banner.noRecoveryBackup')}</span>
 				<Button variant="outline" size="xs" onclick={() => goto('/backups?create=config')}>{i18n.t('banner.createRecoveryBackup')}</Button>
-				<button onclick={dismissConfigBackup} class="shrink-0 rounded px-1 text-xs opacity-60 transition-opacity hover:opacity-100">{i18n.t('banner.dismiss')}</button>
+				<button onclick={dismissConfigBackup} class="grid min-h-6 min-w-6 shrink-0 place-items-center rounded px-1 text-xs text-muted-foreground transition-colors hover:text-foreground">{i18n.t('banner.dismiss')}</button>
 			</div>
 		{/if}
 		{#if bootStatus && bootStatus.overall === 'ready_with_errors' && !bootBannerDismissed}
@@ -2139,10 +2139,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
 					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
 				</a>
-					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
+					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
 						<EyeOff size={15} />
 					</button>
-					<button onclick={toggleSidebar} class="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
+					<button onclick={toggleSidebar} class="absolute top-2 right-2 grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
 						<PanelLeftClose size={15} />
 					</button>
 				</div>
