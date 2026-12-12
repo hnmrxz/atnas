@@ -78,13 +78,13 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
 | T1 | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets --no-deps -- -D warnings` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ rc=0，clippy 无 finding |
-| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2141 passed / 0 failed，10 个 target** |
-| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **157 files / 2594 tests passed**；`svelte-check found 0 errors and 0 warnings` |
+| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2169 passed / 0 failed，10 个 target**（`78037652` 实测，见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
+| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **161 files / 2696 tests passed**；`svelte-check found 0 errors and 0 warnings`（同一提交实测） |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
-| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**，**不在 CI 里**；证据只能是人工真机运行记录 —— 见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
-| CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build —— 见 [CI-STATUS.md](CI-STATUS.md) |
+| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
+| CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行（尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
 
