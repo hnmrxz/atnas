@@ -235,7 +235,6 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
 | `color-contrast` | serious | **207**（原 483；#69 修 token + 去透明度后同一代码两次实测 178 与 207，基线取大者） | 全部 29 条 |
-| `label-content-name-mismatch` | serious | **29**（原 85；#71 修三处 aria-label 覆盖、#72 修 Ctrl+K 与 /disks 行） | 全部 29 条 |
 | `target-size` | serious | **58** | 全部 29 条 |
 | `link-in-text-block` | serious | **2** | `/ingress`、`/settings` |
 
@@ -243,6 +242,10 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 在设备上用探针实测：`aria-label="搜索或跳转到页面（Ctrl+K）"`，`innerText="Ctrl+K"` —— **可见文本就在名字里**，
 但 axe 仍然点名它。也就是说我对这条规则"什么算可见文本"的模型是错的；下一步是读 axe 的 check 实现，
 而不是继续猜着改。`--detail` 现在会同时打印节点的 `outerHTML`（截断 300 字符），下一次运行就能看到实际结构。
+**label 也已归零（2026-12-13，#71–#73，85 → 0）**：规则是"可访问名必须包含可见文本"。
+#71 修三处 aria-label 覆盖、#72 修 `Ctrl K`/`Ctrl+K` 与 /disks 行，最后一条是读 axe 实现才解开的：
+`curateTokens()` 里的 `removeParentheticals()` 会**删掉 ASCII 括号组**，所以 `… (Ctrl+K)` 的名字在比较前就丢了快捷键。
+标签改成括号外写法后，规则整条从报告里消失，基线也不再保留它。
 **critical 已归零（2026-12-13，#68）**：`select-name`（`/logs` 2 个 + `/settings` 1 个）与
 `aria-required-children`（`/terminal`）都是命名/结构问题，原位修掉后基线里不再保留这两条规则 ——
 它们不是"容忍的债务"，而是"修好的 bug"；重新出现会被当作新规则挡住。
