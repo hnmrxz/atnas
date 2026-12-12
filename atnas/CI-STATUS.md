@@ -234,7 +234,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **178**（原 483，2026-12-13 #69 修 token + 去透明度） | 全部 29 条 |
+| `color-contrast` | serious | **207**（原 483；#69 修 token + 去透明度后同一代码两次实测 178 与 207，基线取大者） | 全部 29 条 |
 | `label-content-name-mismatch` | serious | **85** | 全部 29 条 |
 | `target-size` | serious | **58** | 全部 29 条 |
 | `link-in-text-block` | serious | **2** | `/ingress`、`/settings` |
