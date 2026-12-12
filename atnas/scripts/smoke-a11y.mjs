@@ -191,7 +191,9 @@ for (const [id, entry] of Object.entries(current)) {
 	// three per route). A count tells you the debt exists; the targets are what
 	// you fix. Off by default: the gate output stays a summary.
 	if (detailRule && id === detailRule) {
-		for (const target of entry.targets.slice(0, 12)) console.log(`      ${target}`);
+		// `current` is the serialised summary (it deliberately drops targets), so
+		// read them from the live aggregation map instead.
+		for (const target of violations.get(id)?.targets ?? []) console.log(`      ${target}`);
 	}
 }
 
