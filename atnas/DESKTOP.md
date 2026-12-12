@@ -1,351 +1,319 @@
-# ATNAS Desktop —— 交互范式（A1.0）
+# ATNAS Desktop —— 交互模型与契约
 
-> **这不是 UI 美化，而是产品形态改变**：从"Web 管理控制台"变成"家庭 NAS 桌面"。
-> 用户打开浏览器，看到的是桌面、图标、窗口、Dock，而不是侧边栏菜单和表单页。
+> **桌面是登录落地页**：管理角色登录后进入 `/desktop`（`DESKTOP_HOME`）；标准 `user` 角色进 `/portal`。
+> **经典控制台是显式模式**：`/` 仍是原来的 dashboard，不重定向、不改写，靠账户菜单在两种模式间往返。
 >
-> 本文是**约束文档**，不是愿望清单。每一项都有"为什么"和"怎么验收"。
-> 技术评审的不通过项已写成硬约束（§4），违反它们的实现不予合入。
+> 本文只描述**现在**：模型、必须成立的契约、三种宽度的行为、验收记录。不写轮次过程，不写路线图。
+> 代码注释仍按旧编号引用本文（`§4.1`、`C5`、`R2.1-07` 等），映射见[文末附录](#附录旧编号映射)。
+> §2 的任何一条被违反，实现不予合入 —— 这些约束全部来自已经发生过的真实缺陷。
 
 ---
 
-## 1. 原则
+## 1. 模型
 
-1. **桌面是默认首页**，不是管理菜单。
-2. **应用以图标启动、以窗口运行**；常见操作在当前窗口里用 Modal / Drawer / Popover 完成。
-3. **不牺牲**已有功能、权限、安全边界、无障碍。
-4. **不重写 Rust 引擎 / RPC / 权限 / 存储**。桌面化只换外层交互框架。
-5. **不用 iframe 作为长期窗口化方案。**
-6. **不复制竞品品牌、图标或专有资源。**
+### 1.1 谁决定落地
 
-## 2. 分层
+落地决策收敛在一个纯函数里（`webui/src/lib/desktop-entry.ts`）：`landingDestination()` 决定去哪，`landingDecision()` 决定这次登录的标记能否被消费，`shellDestination()` 再把 `access.ts` 的角色约束组合进来，保证"哪一页赢"是单点答案。
 
-```
-Desktop Shell        桌面 · Dock · 任务栏 · 通知中心 · 全局搜索
-─────────────────────────────────────────────────────────
-统一交互层            Window Manager · Modal Host · Drawer · Context Menu · Dismiss Stack
-─────────────────────────────────────────────────────────
-业务视图             文件 · 照片 · 应用 · 存储 · 备份 · 设置   ← 复用现有页面组件
-─────────────────────────────────────────────────────────
-现有 Rust Engine / JSON-RPC / REST / 权限 / 存储              ← 不动
-```
-
-## 3. 分阶段（每阶段独立可回滚）
-
-| 阶段 | 内容 | 状态 |
+| 情形 | 结果 | 依据 |
 |---|---|---|
-| **R0 地基** | z-index token 体系、Dismiss Stack、`canOpenPage()`、i18n 棘轮覆盖 `lib/components`、CDP `mouseDrag` | 本轮 |
-| **R1 桌面骨架** | `/desktop` 路由（**新增，不替换**现有 shell）、Dock、Taskbar、窗口管理器（最大化路由宿主 + 焦点/层级/关闭）、Modal/Drawer 原语 + 迁移 2 处 | 本轮 |
-| **R2** | 文件管理器、应用中心窗口化 | |
-| **R3** | 存储、备份、任务中心窗口化 | |
-| **R4** | 照片、下载、虚拟机、系统设置 | |
-| **R5** | 平板/手机自适应 + 真浏览器验收 | |
+| 登录（凭证仪式成功），角色可进桌面 | `/desktop` | `landingDestination()`（`desktop-entry.ts:147-181`） |
+| 登录，标准 `user` 角色 | `/portal` | 同上；`canEnterDesktop()` 对 `user` 为 false（`:120-125`） |
+| 已有会话打开任意 URL（刷新 / 书签 / 前进后退） | 落地不改写它；角色限制仍可能把标准 `user` 送去 `/portal` | `landingDestination()` 返回 null（`:166`），随后由 `redirectForRole()` 兜底（`:205-210`） |
+| URL 带深链参数（`?path=` `?file=` `?app=` `?template=`） | 原地不动 | `hasQuery`（`:176`） |
+| 首跑向导 `/welcome` | 原地不动，落地在向导退出后补 | `:171`、`landingDecision()`（`:190-197`） |
 
-**R1 用 `/desktop` 新路由而不是替换 `+layout.svelte`**：现有两道浏览器门禁（86 + 75 条断言）编码的是侧边栏语义，替换会让它们红而失去意义。默认首页的切换放到 R2 末尾，且必须伴随门禁更新。
+"无环"不是口号，是性质测试：`desktop-entry.test.ts` 对全部路由 × 每种角色（含 `null` 与未知字符串）× 2 种原因 × 有无查询参数断言"唯一非空目的地是 home，而 home 不再映射"（`ROLES` 见 `:82`，未知角色表见 `:94`）。
 
-## 4. 技术评审的硬约束（不通过项）
+模式切换是两个**真链接**，不是瞬时状态，所以刷新、书签、前进后退都落在被选择的模式里：
 
-> 来源：Technical Review Team（架构 / 安全 / 验收三维度），逐条给出位置、触发条件、影响、最小修复。
+- 账户菜单：`+layout.svelte:2590-2615`，`data-shell-mode="classic"` / `"desktop"`；
+- 桌面状态条：`经典管理模式` 按钮（`routes/desktop/+page.svelte:545-548`，`data-desktop-classic-mode`）。
 
-### 4.1 授权：窗口必须自带门（**BLOCKER**）
+`canEnterDesktop()` 就是 `canOpenPage(role, 'dashboard')` —— 没有第二张角色表；`user` 角色看不到切换入口，因为桌面不为它开任何窗。
 
-- **现状**：唯一的页面挂载门在 `+layout.svelte` 的 `pageDenial`，键是 `pageIdForPath(page.url.pathname)`。`{:else} {@render children()}` 之外的任何窗口**不会经过这道门**。
-- **影响**：`/users` `/settings` `/logs` `/terminal` `/welcome` 在页面内**没有第二道防线**（`permissions.test.ts` 明确写着"已由 shell 覆盖"）。窗口化后 readonly 用户可以打开这些界面。
-- **不是提权**：引擎侧 `system.logs` 是 Admin、终端是 RootEquivalent 且拒绝会审计。但 `system.logs.units` 是 universally-allowed 而 `/logs` 页是 admin-only —— **UI 门是那道枚举的唯一控制**。
-- **硬约束**：窗口宿主必须在**挂载时**用 `canOpenPage(role, pageId, caps)` 判定；`pageId` 必须是白名单，不能由组件路径推导；**role 未知 = 拒绝**（现布局在 role 为空时 fail-open）。
+### 1.2 桌面由哪些面组成
 
-### 4.2 会话：窗口必须随会话销毁（**BLOCKER**）
-
-- **现状**：`{@render children()}` 之外的窗口不会因为 `connected=false` / `authInfo=null` 被卸载。12 个模块已注册 `registerSessionReset`。
-- **影响**：登出 / 401 后，管理员界面与缓存数据仍留在屏幕上。
-- **硬约束**：窗口 store 注册 `registerSessionReset(closeAllWindows)`，且窗口状态按 `getSessionGeneration()` 归属。
-
-### 4.3 Dock 不能成为第二套可见性来源（**BLOCKER**）
-
-- **现状**：`navigation.ts` 的可见性是**从 `PAGE_POLICY` 派生**的（R11 就是为此），`/menu` 通过 `NAVIGATION_CONTEXT` 拿响应式 role。
-- **硬约束**：Dock 项必须由 `resolveNavigation(ctx)` 派生，图标映射是纯函数；**不允许**新写一份图标清单。
-
-### 4.4 层级与 Esc：必须先有仲裁者
-
-- **现状**：无 z-index token（`app.css` 只有颜色）；`z-50/60/1000` 散落；Esc 是**多个 document 监听 + 成对硬编码例外**（`if (paletteOpen) return;`）。`stopPropagation` 拦不住同一节点上的兄弟监听器。
-- **硬约束**：先落地
-  1. **z 阶 token**（`--z-dock < --z-window < --z-overlay < --z-palette < --z-toast`），禁止 token 之外的裸 `z-[…]`（棘轮断言）；
-  2. **Dismiss Stack**：纯模块，`push/pop/ownerOf`，**唯一**的 document 级监听把 Esc 只派给栈顶；
-  3. `aria-modal="true"` 只给真正的模态；多窗口下不得让 AT 认为其它可见窗口不可交互。
-
-### 4.5 现有门禁的 DOM 契约（会被无意打破）
-
-| 断言 | 契约 | 约束 |
+| 面 | 实现 | 内容与来源 |
 |---|---|---|
-| `smoke-e2e` 375px | `main` 宽**恰好** 375 | 窗口内容渲染在 `<main>` 内；Dock **覆盖**而**不内缩**（`<md`） |
-| `smoke-e2e` 1440px | `aside` 贴左、抽屉开关隐藏 | 保留 `<aside>`/`<main>` 语义 |
-| `smoke-interactions` 命令面板 | Enter 后 `location.pathname` 变成目标路由 | R1 保持"先导航再开窗"，不改这条断言 |
-| 设计系统棘轮 | 原生 `<button>` 231 / 输入 226 / 小字号 301 | Dock/窗口 chrome 只用 `<Button>` 与语义 token；**改动上限需单独提交并说明** |
-| i18n 棘轮 | 只扫 `src/routes/**/+page.svelte` | **先扩到 `lib/components/**`**，否则 Dock 全英文也能过门禁（已列为 R0） |
+| 桌面根 / 壁纸 | `components/desktop/DesktopShell.svelte` | `[data-desktop-root]`，壁纸是 `data-desktop-wallpaper` 选中的四套 CSS 定义，全部由语义 token 生成（`app.css`：`--wallpaper-*`），不引入二进制素材 |
+| 图标区 | `DesktopItems` + `routes/desktop/+page.svelte:565-597` | 每个**可开窗**应用一个图标；列 5 个、向右生长（`grid-rows-5 grid-flow-col`）；顺序是操作者的 `dockOrder`，拖 A 到 B 即重排 |
+| 快捷方式 / 文件夹 | `DesktopFolderPanel`、`DesktopShell`、`preferences.svelte.ts` | 钉在桌面上的条目与文件夹，同一个落点既接受"钉到桌面"也接受"重排"（payload 相同，落点决定语义） |
+| 桌面菜单 | `DesktopShell.svelte:138-252` | **一个** target-aware context menu：应用 / 快捷方式 / 文件夹 / 空白桌面四种目标共用一套条目 |
+| 应用清单（launcher） | `components/desktop/DesktopAppList.svelte`，数据来自 `desktop-entry.ts:212-351` | **完整目录** = `resolveNavigation()` ∩ 可开窗判定，按导航自身的分组呈现；可开窗的行开窗口，其余是到经典路由的 `<a>`。桌面不是产品的精选子集 |
+| Dock | `components/desktop/DesktopDock.svelte` | 收藏栏 + **折叠的其余应用**（`更多应用（n）`，`data-desktop-dock-more`）+ 运行中实例。规则见 `:12-34`：网格是工作区，Dock 是常驻轨道，两者都不是第二份可见性 |
+| 状态条 | `routes/desktop/+page.svelte:517-550` | 系统状态 → `/operations`、问题计数 → `/alerts`、提醒指示器、`经典管理模式`；数据走 `SHELL_STATUS_CONTEXT`，不另起一个轮询 |
+| 底栏（任务栏） | `components/desktop/DesktopTaskbar.svelte`，组合 Dock | **一条**底栏：应用清单开关 + Dock + 关闭全部。不要再拆成两条：那会把窗口列表画两遍，并留下一条读起来是空的栏 |
+| 窗口层 | `WindowFrame.svelte` + `desktop.svelte.ts` | `[data-desktop-windows]`，每个 open 实例一帧；最小化的窗口**不在 DOM 里** |
+| 覆盖层 | `ui/dialog` / `ui/drawer` / `ui/popover` / `ui/context-menu`、命令面板、toast | 全部按 `--z-*` 排序（§2.3）；窗口内的模态参与根 stacking context，不会被 Dock 或后来的窗口盖住 |
+| 提醒 | `components/desktop/DesktopNoticeCenter.svelte` | 状态条上**一个** `⚠ n 条提醒` 指示器；点开是带 action 与单独忽略的面板。手机上没有状态条，指示器在 Home 上 |
+| 手机 | `PhoneDockBar.svelte`、`PhoneSwitcher.svelte` | 拇指栏 + 应用切换抽屉（`ui/drawer`） |
 
-### 4.6 深链是全局输入
+提醒的**唯一清单**是 `$lib/shell-notices.ts`：`install / update / ssh-password-auth / recovery-backup / boot-errors` 五种（`:22-27`），顺序、语气、可忽略性都在数据里（`:74-127`）；`update` 不可忽略，因为不刷新就真的还在服务旧构建。经典壳把同一份清单渲染成行内行，两者用 `data-shell-notice="<id>"` 对齐，漂移由单测挡。
 
-- **现状**：`files` / `apps` 从 `window.location.search` 读 `?path=` `?file=` `?app=` `?template=`（**不是**路由状态）。
-- **影响**：两个 `/files` 窗口会读同一个 query；地址栏不是 `/files` 时开窗会读到过期参数并覆盖用户当前目录。
-- **硬约束**：窗口接受**显式 `initial` 参数**；页面不再直接读 `window.location.search`（R2 完成迁移，R1 只开一个窗口时不触发）。
+### 1.3 应用与实例
 
-### 4.7 轮询不会自动收敛
+可开窗的应用是一个**白名单**（`appRegistry.ts:116-199`）：
 
-- **现状**：`apps` 每 2s stats + 5s list；`document.hidden` 才暂停。
-- **硬约束**：最小化 = **挂起**而不是 CSS 隐藏；轮询条件为 `windowActive && !document.hidden`；关闭时清理定时器（有断言）。
+| pageId | 实例策略 | 说明 |
+|---|---|---|
+| `dashboard` `filesystems` `alerts` `apps` `backups` `logs` `photos` `downloads` `vms` | `single` | 再次打开 = 聚焦已有窗口 |
+| `files` | `multi` | 每个窗口有自己的 `initial.path`，两个目录并排是功能本身 |
 
-## 5. 验收
+`vms` 受 KVM 能力门约束（`PAGE_POLICY`），没有 `/dev/kvm` 就打不开 —— 窗口宿主重查的是同一个 `canOpenPage`。
 
-R1 的验收 = **现有两道门禁保持全绿** + **新增 `smoke-desktop.mjs`**：
+启动只有一个入口：`isDesktopPageId()` + `canOpenDesktopPage()` + `desktop.openWindow()`（`DesktopShell.svelte:131-136`、`routes/desktop/+page.svelte:231-237`）。没有"由组件路径推导页面"或"由 URL 构造窗口"的路径。Dock 与图标区从 `deriveDockItems()`（`appRegistry.ts:300-308`）派生，应用清单从 `desktopCatalogue()`（`desktop-entry.ts:212-351`）派生 —— 两者都是 `resolveNavigation()` ∩ `canOpenPage()`，不允许出现第二份图标/可见性清单。
 
-| 断言 | 工具 |
-|---|---|
-| Dock 项集合 === `resolveNavigation()` 输出 | vitest（纯函数） |
-| `canOpenPage` 真值表（含 role 未知 → false） | vitest |
-| Dismiss Stack 优先级表 | vitest |
-| 窗口 z 排序计算 | vitest |
-| 打开 3 个窗口、焦点/层级/关闭、Esc 阶梯 | **浏览器**（新增 gate，需 `mouseDrag`） |
-| readonly 无法从 Dock 打开 admin 页 | **浏览器** |
-| 窗口无关的既有 29 路由仍渲染、仍中文 | 现有 `smoke-e2e`（**不改**） |
-| 命令面板 Enter 仍导航 | 现有 `smoke-interactions`（**不改**） |
+窗口标题默认取导航的 `nav.*`；`files` 多实例以目录消歧（`windowTitle()`，`appRegistry.ts:245-254`），否则任务栏里三个"文件"无法区分。
 
-**vitest 是 Node 环境、没有 DOM**：任何"拖动/缩放/焦点/层级"的结论都必须来自浏览器门禁。用 vitest 报"拖动已测"会被打回。
+窗口操作是 `open / close / focus / minimize / restore / maximize / restoreSize / move / resize / snap`（`desktop.svelte.ts:506-638`）。其中 `zIndexOf / clampBounds / raise / remove` 是**纯函数**并单独测试 —— 指针只能在浏览器里证明，栈序与几何不需要。`focus` = 置顶 + 取消最小化；`minimize` 只改状态（页面卸载由宿主完成）；`maximize` 只改状态、保留还原矩形；`snap` 把窗口放到左半/右半/整屏，半屏仍是 `state: 'open'` 的矩形。
 
+### 1.4 桌面模式与经典模式差在哪
 
----
+两者渲染**同一批页面组件**，桌面把路由组件直接装进窗口，从不用 iframe（`appRegistry.ts:86-87`）。差异只有外壳：
 
-# R2 冻结契约（2026-12-11，基线 `9b089d27`）
-
-> **这一节是接口契约，先冻结再并行开发。** Agent A 拥有 `desktop.svelte.ts` 与
-> `WindowFrame.svelte`；B/C 只能消费这里定义的接口，不得各自发明窗口状态。
-
-## C1. WindowDescriptor
-
-```ts
-type WindowState = 'open' | 'minimized' | 'maximized';
-
-interface WindowBounds { x: number; y: number; w: number; h: number }
-
-interface WindowDescriptor {
-  windowId: string;          // 唯一且稳定：`dw:<appId>:<seq>`（seq 从 1 递增，不复用）
-  appId: string;             // appRegistry 的键
-  pageId: PageId;            // 授权键：canOpenPage 用它，不由 component 推导
-  initial: AppInitial;       // 显式、可序列化、**不含密钥/令牌**
-  bounds: WindowBounds;      // 还原尺寸（工作区坐标）；maximized 时保留以便还原
-  state: WindowState;
-  order: number;             // 稠密栈序，0 在最底；focus 之后重排
-  sessionGeneration: number; // 打开时的 getSessionGeneration()
-}
-```
-
-**不变量**
-1. `windowId` 永不复用（关闭后再开是新的 seq），否则持久化会复活错误的实例。
-2. `pageId` 是授权唯一依据；`appId` 只能映射到 `pageId`，不能反过来。
-3. `order` 永远是 `0..n-1` 的稠密整数，`focus` = 移到末尾并把其余顺次前移。
-4. `sessionGeneration` 不写盘；加载时用当前值覆盖。
-
-## C2. 实例策略（appRegistry）
-
-```ts
-interface DesktopApp {
-  pageId: PageId;
-  titleKey: string;
-  icon: Component;
-  instances: 'single' | 'multi';   // R2 起必填
-  initialFromQuery?: (q: URLSearchParams) => AppInitial;  // 路由模式用
-}
-```
-- `files` = `multi`（每个窗口独立目录）
-- `apps` = `single`
-- 其余 R1 应用 = `single`
-- `multi` 应用每次 `openWindow` 新建实例；`single` 应用聚焦已有实例。
-
-## C3. 窗口操作接口（唯一实现者：Agent A）
-
-```ts
-openWindow(appId, initial?, opts?): string | null   // 无权限/未知 app → null
-closeWindow(windowId): void
-focusWindow(windowId): void          // 置顶 + 取消最小化
-minimizeWindow(windowId): void       // 卸载页面（真挂起），任务栏保留
-restoreWindow(windowId): void        // 恢复并置顶
-maximizeWindow(windowId): void       // 记录 bounds 后铺满工作区
-restoreSize(windowId): void          // 回到 maximize 前的 bounds
-moveWindow(windowId, x, y): void     // 受 C5 夹取
-resizeWindow(windowId, w, h): void   // 受 C5 夹取
-snapWindow(windowId, edge): void     // 'left' | 'right' | 'maximize'
-```
-`zIndexOf`、`clampBounds`、`raise`、`remove` 必须是**纯函数**并单独测试。
-
-## C4. AppHostContext（视图与宿主之间唯一的通道）
-
-```ts
-interface AppHostContext {
-  windowId: string | null;       // null = 路由模式
-  initial: AppInitial;           // 窗口模式由 openWindow 传入；路由模式由查询参数构造
-  active: boolean;               // 顶层且未最小化
-  minimized: boolean;
-  openWindow(appId, initial?): string | null;
-  closeWindow(): void;
-  setTitle(title: string): void;
-  refresh(): void;               // 只刷新本窗口数据
-}
-```
-- 由 `WindowFrame` 通过 `setContext(APP_HOST_CONTEXT, ctx)` 提供。
-- **视图必须两种模式通用**：`getContext` 拿不到时进入路由模式（`initial` 来自
-  `page.url.searchParams`，`active` 恒为 true）。这就是"直接访问 /files 与窗口打开 /files
-  行为一致"的实现方式，也是**不复制业务逻辑**的唯一做法。
-- **禁止**视图在窗口模式下读 `window.location.search`（会串到别的窗口）。B/C 必须把
-  R1 遗留的 `window.location.search` 读取改成通过 `ctx.initial`，路由模式下再由适配层填。
-
-## C5. 几何约束
-
-- 工作区 = 桌面 surface 的 `getBoundingClientRect()`，随窗口尺寸变化重算。
-- 最小尺寸 `320 × 200`；最大化 = 工作区。
-- **标题栏必须可找回**：`clampBounds` 保证顶部 32px 标题栏至少有 96px 在工作区内，
-  且 `y >= workspace.top`。工作区缩小后要重新夹取所有窗口。
-- 拖动 `pointermove` 必须节流到 `requestAnimationFrame`；松手才写持久化。
-
-## C6. 持久化
-
-- 键：`nasty:desktop_windows:v2:<owner>`（owner 可用时），否则 `nasty:desktop_windows:v2`。
-- 只存 `{windowId, appId, pageId, initial, bounds, state, order}`；**不存** token、密码、
-  sessionGeneration。`initial` 只允许注册表声明过的键（白名单，防止把敏感参数塞进去）。
-- 加载时：逐条 `canOpenPage` 复核 → 丢弃无权限项 → `clampBounds` → 重新盖
-  `sessionGeneration` → 去重 `order`。**任一窗口不通过就整体丢弃该窗口，不做降级猜测。**
-
-## C7. Esc 与键盘（与 R0 的 Dismiss Stack 对齐）
-
-| 键 | 行为 |
-|---|---|
-| `Escape` | **只**关闭最顶层 Modal / Drawer / Popover / 菜单；**不关窗口** |
-| `Ctrl/Cmd+W` | 关闭当前活动窗口（有未保存内容先确认） |
-| `Ctrl/Cmd+K` | 命令面板（不变） |
-| `Ctrl/Cmd+Tab` | 在窗口间切换（可选，R2 末） |
-
-窗口**不注册**到 dismiss stack —— 这是 R1 两条 SKIP 中"Esc 关窗口"被明确排除的原因：
-按用户要求 Esc 不该关窗口。**该 SKIP 因此转为"按设计不做"，而不是缺陷。**
-
-## C8. 轮询与生命周期
-
-视图从 `ctx` 取 `active` / `minimized`，遵守：
-- `active && !document.hidden` 才跑高频轮询；
-- 最小化 = 卸载页面（已实现），定时器随 `onDestroy` 消失；
-- **引擎侧任务（备份/恢复/下载）不是轮询**，由任务中心订阅，失焦不得中止；
-- 关闭窗口必须清理定时器、订阅与 WS 引用；
-- 登出/401/角色变化：`registerSessionReset` 关闭全部窗口（已实现，B/C 不得绕过）。
-
-## C9. R2 完成判据（本轮不产生 SKIP）
-
-`smoke-desktop.mjs` 必须覆盖用户列出的 20 条断言，且**本轮范围内 0 SKIP**。
-唯一允许标注的是**设备适配**与**物理硬件**：平板/手机视口若未实现，明确写"未实现"，
-不得以"跳过"冒充通过。
+- 桌面模式不渲染侧栏、内容区不加内边距/不裁剪（`+layout.svelte:2066-2071,2699`）；
+- 经典壳把提醒渲染成行内行（`:2710`）；桌面渲染成一个指示器，且**不**把提醒卡片浮在工作区上，因为安全/数据安全提醒既不能盖住壁纸也不能被藏掉（`DesktopNoticeCenter.svelte:21-51`）；
+- `/desktop` 自己带 `sr-only` 的 `<h1>`（桌面没有可见标题的位置，但每个路由页必须有标题：`routes/desktop/+page.svelte:374-379`）。
 
 ---
 
-# R2 验收记录（2026-12-11，设备 `192.168.118.128`）
+## 2. 契约
 
-## 结果
+### 2.1 每扇窗自带授权门
 
-| 门禁 | 结果 |
-|---|---|
-| `smoke-e2e.mjs` | **PASS — 86 断言** |
-| `smoke-interactions.mjs` | **PASS — 75 断言 / 8 流程** |
-| `smoke-desktop.mjs` | **204 断言 / 25 流程，4 失败，0 跳过** |
+**为什么必须自带**：壳里唯一的页面挂载门是 `+layout.svelte` 的 `pageDenial`，它只覆盖 `{@render children()}`；窗口宿主在那个分支之外，永远不会经过它。窗口化后，只读角色能打开只有管理员能看的界面。
 
-任务书 20 条断言：**16 条稳定通过**，4 条（A2 / A10 / A14 / A16）在**整套运行**里失败、**单独运行通过**。
+**契约**（`appRegistry.ts:1-38`、`:265-275`）：
 
-| 通过 | A1 A3 A4 A5 A6 A7 A8 A9 A11 A12 A13 A15 A17 A18 A19 A20 |
-|---|---|
-| 不稳定 | A2 A10 A14 A16 |
+1. 开窗时用 `canOpenPage(role, pageId, { kvm })` 判定，**role 未知/空 = 拒绝**（`canOpenDesktopPage()` 的返回值对 `null`、`undefined`、`''`、`user` 都是 false）；
+2. `pageId` 只能来自注册表白名单，**不能**由组件路径或 URL 推导；
+3. `appId → pageId` 是单向映射，反过来不成立；
+4. 恢复持久化窗口时**逐条重查**同一道门（`desktop.svelte.ts:686-694`、`parsePersistedWindows()` `:316-372`），角色变化后下一次加载会把被撤权的窗口丢掉。
 
-## 这不叫"完成"
+浏览器门禁 A18 从每一个入口（Dock、图标、launcher、深链）尝试用 readonly 打开 admin 页，全部被拒。
 
-任务书写明"本轮实现范围内不能有 SKIP"，我做到了 0 SKIP；但它同样要求真实通过，而 4 条不稳定就是**不稳定**，
-不是通过。**R2-08（切换默认首页）因此不执行** —— 前置条件 R2-01~07 未全绿。
+### 2.2 窗口随会话销毁
 
-## 4 条不稳定的诊断（每一轮都不同，这是关键证据）
+**为什么必须**：窗口不在 `{@render children()}` 里，不会因为 `connected=false` / `authInfo=null` 被卸载。登出或 401 后，管理员界面与缓存数据会留在屏幕上。
 
-- **A16 后台轮询**：整套运行里观测到 `UNCHANGED`（后台窗口仍发 6 帧/6 秒）；单独跑 `--only background-polling`
-  则 **PASS**。根因指向测试之间的**会话/窗口残留与资源竞争**，不是 `mayPoll()` 逻辑（该逻辑已有 8 个单测）。
-- **A2/A10**：与 apps 窗口首帧内容相关 —— 依赖 `apps.list` 返回速度；整套跑时前面 24 个流程占满了同一浏览器会话。
-- **A14**：未保存确认依赖 shell 的 `confirm()` 与 `FileDialog` 的 `Z.popover` 层序；整套跑时队列里残留的
-  表面会让第一个 Escape 落到别处。
+**契约**：
 
-## 下一步（R2.1，必须先做）
+1. `desktop.svelte.ts:700` 注册 `registerSessionReset(() => clearWindows(true))` —— 清空列表、删除持久化键，并**关闭持久化**直到下一次 hydrate，防止登出后一次写入把管理员窗口集复活（`:432-436`）；
+2. 每个窗口带打开时的 `getSessionGeneration()`，从不写盘，加载时用当前值覆盖（C1 不变量 4）；`windowIsActive()` 对上一代会话的窗口返回 false（`:249-256`）；
+3. 401 后重新认证不能复活陈旧窗口：页面加载发现没有活会话时必须 `resetClient()`（R2.1 修掉的真实缺口）。
 
-1. **流程隔离**：每个流程独立浏览器上下文 + 独立会话，或每个流程前强制 `closeAllWindows` + 清持久化键。
-2. **等待条件统一**：所有跨帧断言改为"条件轮询 + 稳定期"（当前已有 `waitFor`，但 apps 首帧与 drawer 关闭仍用固定 `sleep`）。
-3. 三者全绿后才执行 R2-08（默认首页），并同步更新 `smoke-e2e` 中编码了侧边栏语义的断言。
+门禁 A17：登出后没有窗口、持久化键不存在。
 
-## 已修的两个门禁自身缺陷（不是产品问题）
+### 2.3 层级：一套 token，一个模块
 
-- A10 读 `port.container_port`，而 `apps.template.list` 发布 `port.container` —— 旧字段名让断言**对任何实现都不可能通过**。
-- A12 在故意打开两个窗口后断言"只剩一个窗口" —— 与自身前置矛盾。现改为断言真正要证明的事：**Esc 阶梯没有关闭任何窗口**。
+```
+base 0 · window 10 · dock 30 · popover 45 · overlay 50 · palette 60 · toast 1000
+```
+
+值在 `app.css:131-137`，类名只允许从 `$lib/z.ts` 取（`Z.window` / `Z.dock` / …）。两条**故意**的取值：
+
+- **dock(30) 高于 window(10)**。早期文字曾把链路写成 `dock < window`，与实现相反 —— `app.css:118-121` 至今引用着那个旧说法。方向以"dock 必须在窗口之上"为准：被窗口盖住的 dock 点不到。
+- **popover 45** 是唯一的新取值：它必须高于页面自己的 popover 层（40）、低于模态层（50），这样迁移 token 不会改变任何既有层序。
+
+窗口 frame **故意不带 z-index**（`WindowFrame.svelte:62-73`）：在定位元素上写 z-index 会创建 stacking context，窗口内渲染的模态会被垫到 `--z-window`，于是后面的窗口和 dock 都能盖住它 —— 这是 R2 评审的真实缺陷 4.4。窗口之间靠 DOM 顺序（即 store 的 `order`）决定前后，不靠数字。
+
+门禁（`design-system.ratchet.test.ts`）：裸 `z-<数字>` **33 处 / 上限 43**，只减不增；`routes/+layout.svelte`、`CommandPalette`、`TaskCenter` 额外被钉住"必须用 `Z.`"。`fixed inset-0` 手写遮罩 **17 / 上限 18**，同样只减不增（白名单只有 terminal 的全屏模式）。
+
+### 2.4 Escape 只有一个仲裁者
+
+**为什么**：旧壳有多个并列的 document keydown 监听，靠 `if (paletteOpen) return;` 成对写例外。`stopPropagation` 拦不住同一节点上的兄弟监听，例外表会平方增长，过期的布尔量就是"焦点陷阱失效/ Esc 失灵"。
+
+**契约**（`$lib/dismiss-stack.ts:1-51`）：打开的表面 `pushSurface(id)`，**唯一**的 document 监听把 Esc 派给栈顶；`popSurface(id)` 从任意位置删除且不改变其余相对顺序；重复注册不提升位置；`dispatchEscape()` 本身不改栈。按下 Esc 只关闭**最顶层**的 palette/drawer/popover/menu。
+
+**窗口不在 dismiss stack 上**：Esc 不关窗口，这是设计决定，不是缺陷。窗口因此是 `role="region"` 而不是 `role="dialog"`，也不宣称 `aria-modal` —— 多窗口下不能让辅助技术把其它可见窗口当成不可交互（`WindowFrame.svelte:41-46`）。键盘关闭窗口是 `Ctrl/Cmd+W`（`routes/desktop/+page.svelte:304-324`）。
+
+门禁 A12 断言"一次 Escape 只关模态、窗口仍在"，A13 断言关掉模态后焦点回到打开它的控件。
+
+### 2.5 几何：整窗包含在工作区里
+
+**为什么**：工作区是 `[data-desktop-windows]` 这一 flex 子项，dock 是它下面的兄弟行（dock 在 `--z-dock`，命中测试优先）。窗口底边一旦落进 dock 条，`se` 缩放把手就点不到 —— 这是 R2.1 修掉的真实缺陷。只保住 32px 标题栏**不够**，那允许窗体贴到 dock 底下。
+
+**契约**（`desktop-geometry.ts:17-40`、`:224-270`）：
+
+- 工作区 = 实测的窗口层矩形，**不含 dock**；尺寸变化重算并重新夹取所有窗口（`desktop.svelte.ts:482-494`）；
+- 最小尺寸 `320 × 200`，尺寸不超过工作区；
+- 垂直方向：整窗在工作区内 —— `y ≥ workspace.top` 且 `y + h ≤ workspace.top + height`；
+- 水平方向：标题栏至少 96px 留在工作区内，拖到左右边缘外仍能抓回来；
+- 新窗口在底边留 `WINDOW_BOTTOM_ROOM`（两条标题栏高），所以不会一出生就贴着底；
+- 新窗口按 26px 级联（8 步回绕），永远经 `clampBounds`，小工作区得到小窗口而不是窗外窗口；
+- 拖动/缩放用**累计** delta 重算，`pointermove` 最多每帧一次 `requestAnimationFrame`，`pointerup` 才写持久化（`WindowFrame.svelte:19-39`）。
+
+手机/平板的矩形是**投影**（`phoneBounds` / `tiledBounds`），不写回 `bounds`：拉宽浏览器就回到桌面原来的浮动矩形。
+
+### 2.6 持久化：只存白名单字段，失败就丢
+
+键 `nasty:desktop_windows:v2`（有 owner 时 `:v2:<owner>`，`desktop.svelte.ts:140-152`）。只写 `{windowId, appId, pageId, initial, bounds, state, order}`（`:277-293`）；`sessionGeneration` 与视图给的 `title` 从不写盘；`initial` 在写入与读出时都过 `sanitizeInitial()` 白名单。
+
+加载时逐条校验（`:316-372`）：appId 在注册表 → `pageId` 与注册表一致 → 当前角色的 `canOpenPage` 允许 → `windowId` 是 `dw:<appId>:<seq>` 且未被其它条目占用 → 边界是四个有限数且不小于最小值 → `state` 是三种之一。**任一条不通过就整条丢弃，不做降级猜测**；`order` 去重后重排成 `0..n-1`。装载顺序是"先测量工作区，再 hydrate（逐条校验并夹取）"（`routes/desktop/+page.svelte:342-356`），所以恢复的窗口在首帧就已经在真实工作区内。
+
+`hydrate()` 只生效一次：同一标签页里回到 `/desktop` 保留当前窗口，不重新读盘。
+
+### 2.7 视图只通过 host 上下文说话
+
+`WindowFrame` 是唯一提供 `AppHostContext` 的地方（`WindowFrame.svelte:14,48-51`）：`windowId`（null = 路由模式）、`initial`、`active`、`minimized`、`openWindow/closeWindow/setTitle/refresh`。视图拿不到 context 就进入路由模式，`initial` 来自 `page.url.searchParams`、`active` 恒为 true —— 这是"直接访问 `/files` 与窗口打开 `/files` 行为一致"的唯一做法，也避免复制业务逻辑。
+
+**窗口模式下禁止视图读 `window.location.search`**：两个 `/files` 窗口会读到同一个 query，地址栏不是 `/files` 时还会读到过期参数并覆盖用户当前目录。深链只按"启动种子"读一次（`routes/desktop/+page.svelte:326-334`），`?app=<id>` 只认注册表 id，`multi` 应用每次开新实例，被角色拒绝的 id 静默忽略（Dock 与 launcher 才是可发现入口）。
+
+### 2.8 轮询与生命周期
+
+- 视图从 `ctx` 读 `active` / `minimized`，只有 `active && !document.hidden` 才跑高频轮询；
+- **最小化 = 卸载**，不是 CSS 隐藏：宿主的 `onDestroy` 清掉定时器/订阅/socket（`routes/desktop/+page.svelte:630-634`；`desktop.svelte.ts:38-43`）；
+- 引擎侧任务（备份/恢复/下载）不是轮询，由任务中心订阅，失焦不得中止；
+- 关闭窗口清理定时器、订阅与 WS 引用；登出 / 401 / 角色变化走 §2.2；
+- 手机上只有一个应用在屏幕上，其余全部卸载，所以只有一个轮询器、一条 socket —— 和"最小化=挂起"是同一条规则。
 
 ---
 
-# R2.1 批次一验收记录（2026-12-11，设备世代 `7lxmm1xj`）
+## 3. 每宽度行为
 
-## 结果：20 条里 19 条在整套运行中通过，第 20 条单独运行通过
+### 3.1 断点契约
 
-| 门禁 | 结果 |
+`desktop-layout.svelte.ts` 是**唯一**把宽度解析成模式的地方：
+
+| 宽度 | 模式 | 依据 |
+|---|---|---|
+| `< 640` | `phone` | `LAYOUT_BREAKPOINTS.phoneMax = 640`（`desktop-layout.svelte.ts:86-93`）；非有限输入按 phone 处理（fail small，`:108-113`） |
+| `640 ≤ w ≤ 1024` | `tablet` | `tabletMax = 1024`，边界值归 tablet |
+| `> 1024` | `desktop` | 1440 是参考宽度 |
+
+规则表 `layoutRules(mode)`（`:161-207`）声明每个模式允许什么：`windows / singleApp / dragWindows / resizeWindows / bottomNav / appSwitcher / dock / taskbar / longPress / hover / minTarget / navLimit`。组件**只许问**，不许各自读 `window.innerWidth`；`layout` 是唯一的响应式读取，`startLayoutTracking()` 由壳调用并引用计数（`:336-398`）。
+
+测量前假定 1440（`ASSUMED_DESKTOP_WIDTH`）：先假定手机再重渲染是"错误产品的闪帧"，先假定桌面只是过宽一帧的 chrome，没有可操作后果。
+
+### 3.2 桌面 `> 1024`
+
+| 能力 | 行为 |
 |---|---|
-| `smoke-e2e.mjs` | **PASS — 86** |
-| `smoke-interactions.mjs` | **PASS — 75 / 8 流程** |
-| `smoke-desktop.mjs` | **207 断言 / 25 流程，1 失败，0 跳过** |
+| 窗口呈现 | `floating`：自由矩形，拖动标题栏移动，八个把手缩放，双击标题栏最大化/还原 |
+| 捕捉 | `snapWindow`：左右各半屏或铺满工作区；半屏仍是 `state: 'open'` 的矩形，不是最大化 |
+| 命中尺寸 | `minTarget: 32`（桌面模式的最小命中边；平板与手机是 44） |
+| 悬停 | `hover: true`，悬停显示的 affordance 在这个模式是合法的 |
+| 外壳 | Dock + 任务栏 + 状态条 |
+| 右键 | 桌面/菜单用真右键；长按不影响桌面 |
 
-**A1–A9、A11–A20 全过**（含 R2 里不稳定的 A2 / A14 / A16 —— 批次一修掉了它们）。
-**A10（应用安装向导）** 在整套运行时失败一次，`--only apps-wizard` 单独运行 **8/8 通过**（含
-"评审步骤显示端口"与"显示数据位置"）。
+### 3.3 平板 `640–1024`
 
-这与 R2 时 4 条不稳定的性质相同：**同一浏览器会话下 25 个流程互相污染**，不是产品缺陷。
-诊断见下。
+保留整个桌面，只把自由几何换成**槽位**：
 
-## 批次一修掉的三件事
+| 打开窗口数 | 布局 | 依据 |
+|---|---|---|
+| 1 | 铺满工作区 | `tiledSlots()`（`desktop-layout.svelte.ts:252-300`） |
+| 2 | 分屏：两列全高 | 同上 |
+| 3 | 上两列 + 下一个通栏行 | 同上 |
+| 4 | 2×2 | 同上 |
+| `> 4` | 两列 + 等分若干行 | 同上 |
 
-1. **默认入口**：`/desktop` 成为登录落地页，经典控制台变成显式模式（顶栏"经典管理模式" / 账户菜单"桌面工作区"双向可达，刷新各自保持）。落地决策收敛到一个纯函数 `desktop-entry.ts`，**环路自由是性质测试**：对每条路由 × 6 角色 × 2 原因 × 有无查询参数断言"唯一非空落地是 home，而 home 不再映射"。
-2. **真正的 401 缺口**：页面加载发现没有活会话时**没有**调用 `resetClient()`，所以重新认证后陈旧窗口会复活。已修。
-3. **评审缺陷 4.4**：窗口不再创建 z 轴上下文，窗口内渲染的模态不再被 Dock 和后来的窗口盖住（可视化 Agent 用真实指针做了前后对比）。
+- 不画拖拽、不画缩放手柄、不响应双击最大化 —— 指尖无法瞄准自由几何（`WindowFrame.svelte:90-98,140-148`，`data-window-presentation="tiled"`）；
+- 命中尺寸 44px，长按开上下文菜单，无 hover 依赖；
+- Dock 与任务栏照旧；计数只数**画出来**的窗口（最小化的不占槽，`routes/desktop/+page.svelte:182-188`）；
+- 槽位经 `clampBounds` 兜底（`:200-202`），所以再小的工作区也不会给出界外矩形。
 
-## A10 整套失败、单独通过 —— 为什么必须记下来
+### 3.4 手机 `< 640`
 
-任务书要求"本轮范围内不允许无说明 SKIP"。这里是 **0 SKIP**，但有 1 条**不稳定**。
-把"整套 1 失败"写成"20/20 通过"就是造假；写成"未实现"也是造假。所以：
-**它是流程污染，修法是流程隔离（R2.1-09 的活），不是产品改动。**
+不是缩小的桌面，是**全屏应用模型**：
 
-## 未做（下一轮）
+- 窗口层只画一个应用 —— 窗口栈顶、未挂起的那一个（`topVisible()`，`desktop-layout.svelte.ts:325-330`；`routes/desktop/+page.svelte:177-180`）。打开另一个应用 = 压栈；返回 = 关闭当前（`:287-291`），露出上一个或 Home；
+- 其余窗口**卸载**，所以手机上只有一个轮询器/一条 socket；
+- Dock 变拇指栏（`PhoneDockBar`），只放 `navLimit: 3` 个主要目的地，其余在应用清单里；运行中实例进应用切换抽屉（`PhoneSwitcher`，`ui/drawer` 底部 sheet）；
+- 长按开上下文菜单（`rules.longPress`），44px 命中；
+- 不渲染桌面状态条：在 375×812 的屏幕上省下一行；它独有的动作不消失 —— `经典管理模式` 与"关闭全部"移进切换抽屉，提醒指示器留在 Home（`:391-397`）；
+- 应用 chrome 只有返回与关闭（`appMode`，`WindowFrame.svelte:99-100`）；
+- 窗口矩形恒等于工作区上方（`phoneBounds()`），没有任何可记忆的自由几何。
 
-批次二（存储 / 备份 / 照片·下载·虚拟机桌面化）、批次三（移动端视口、i18n 扩展、20 项端到端验收）
-本轮**未开始**。`/desktop` 已成为默认入口，但把侧边栏从"主要入口"降级为"经典模式"的视觉收尾仍在批次三。
+### 3.5 门禁读取的标记
+
+行为不是靠文案验证的，靠属性：`data-layout-mode`、`data-window-id` / `data-window-app` / `data-window-state` / `data-window-active` / `data-window-z` / `data-window-bounds` / `data-window-presentation`、`data-desktop-dock{,-favourites,-more,-more-open,-running}`、`data-phone-stage` / `data-phone-home`、`data-desktop-classic-mode`、`data-shell-mode`。
 
 ---
 
-# R2.1 完成记录（2026-12-12）
+## 4. 验收记录
 
-## 门禁：**255 断言 / 27 流程，0 失败，0 跳过，0 未实现**，A1–A22 全过
+### 4.1 三道门禁
 
-| 门禁 | 断言 |
+| 门禁 | 规模 | 覆盖 |
+|---|---|---|
+| `atnas/scripts/smoke-e2e.mjs` | 86 断言 / 29 路由 | 经典壳语义（侧栏、375px、1440px）、命令面板导航。桌面化没有改 e2e 与 interactions 这两个脚本，它们仍是侧栏语义的守卫 |
+| `atnas/scripts/smoke-interactions.mjs` | 75 断言 / 8 流程 | 控件真的驱动引擎 |
+| `atnas/scripts/smoke-desktop.mjs` | **255 断言 / 27 流程** | 桌面模型、窗口管理、会话、权限、视口；A1–A22 全覆盖 |
+
+`smoke-desktop.mjs` 的断言映射表在 `:324-351`（A1–A22），流程由 `await runFlow(` 发起 —— 脚本里恰好 27 处，**流程数**可静态复核。最近一次整套运行（2026-12-12，设备世代 `7lxmm1xj`）：255 断言、27 流程、0 失败、0 跳过、0 未实现；A21 手机模型 34 条、A22 平板分屏 9 条。断言数会随流程内容增长，所以它记录的是**那次运行**，不是常量。
+
+A1–A22 证明的性质：
+
+| 断言 | 证明 |
 |---|---|
-| `smoke-e2e.mjs` | 86 |
-| `smoke-interactions.mjs` | 75 / 8 流程 |
-| `smoke-desktop.mjs` | **255 / 27 流程**（新增 A21 手机模型 34 条、A22 平板分屏 9 条） |
+| A1 | 1440px：桌面在壳内、图标 + dock + 任务栏，页面级无横向滚动 |
+| A2 | 三个应用同时打开，各自渲染自己的内容 |
+| A3–A6 | 真实指针：标题栏拖动位移 = delta；角把手缩放两维都变；双击最大化 = 工作区且可还原；最小化从 DOM 消失、任务栏说 `minimized` 并能恢复几何 |
+| A7–A11 | 两个 files 窗口各自目录；新建文件夹模态；属性抽屉；应用安装向导评审显示端口与数据位置；应用详情抽屉 |
+| A12–A14 | 一次 Escape 只关模态（窗口仍在）；关模态后焦点回到触发控件；有改动的对话框 Escape 先确认 |
+| A15–A16 | 最小化后轮询停止（网络观测）；可见但未聚焦的窗口轮询降频或不跑 |
+| A17–A18 | 登出清空窗口与持久化键；readonly 从任一入口都打不开 admin 页 |
+| A19–A22 | 375 / 820 / 1440 布局；手机单应用栈 + 返回 + 拇指栏 + 切换器 + 触摸菜单；平板分屏、无自由缩放、44px 命中 |
 
-## 这轮补上的四块
+### 4.2 单元门禁（Node，无 DOM）
 
-**1. 手机不再是缩小的桌面。** 一个断点契约 `desktop-layout.svelte.ts`（phone <640 / tablet 640–1024 / desktop >1024，33 个纯函数测试）。手机是**全屏应用模型**：第二个应用压栈、其余卸载（与"最小化=挂起"同一条规则，所以只有一个轮询器和一条 socket），Dock 变拇指栏，任务栏变成应用切换抽屉，返回是真控件。
-**平板是平铺**：1 个占满、2 个 50/50、3 个两列+一个通栏、4 个 2×2。平铺是纯投影，所以**不持久化**任何平板专属矩形；拉宽窗口即恢复桌面原矩形。
+| 文件 | 钉住什么 |
+|---|---|
+| `desktop-geometry.test.ts` | `clampBounds` 真值表（底边包含、96px 标题栏、最小尺寸、工作区收缩重夹）、`resizeWithin` 八个把手、`snap`、级联与 `WINDOW_BOTTOM_ROOM` |
+| `desktop.test.ts` | 描述符不变量、永不复用的 `dw:<appId>:<seq>`、密集 `order`、实例策略、持久化白名单与丢弃语义、会话代际 |
+| `desktop-layout.test.ts` | **33 个 `it` 用例**（纯函数）：断点边界、三个模式的规则表、平铺槽位、手机单应用、引用计数监听 |
+| `appRegistry.test.ts` | 白名单与 `pageId` 一致、未知角色真值表、`deriveDockItems` = 导航 ∩ 可开窗、`windowTitle` 消歧 |
+| `dismiss-stack.test.ts` | 优先级表、乱序 pop、重复注册不提升、空 id 抛错 |
+| `desktop-entry.test.ts` | 落地函数与环路自由性质（全路由 × 角色 × 原因 × 查询参数） |
+| `shell-notices.test.ts` | 提醒清单与顺序、`update` 不可忽略、语气聚合 |
 
-**2. i18n 覆盖真正扩到全部出货界面**：115 → 188 个文件（`ui/` 原语、`+page.svelte` 之外的路由组件、以及一个**从未被扫描过**的 `lib/directory/DcPanel.svelte`）。检测也扩了：整行内联文本、CJK 字面量、以及 `.ts` 模块里 `toast`/`confirm` 的字符串参数（137 个文件）。
-**抓到的真 bug：中文界面里每个确认框的按钮都是英文** —— 默认标签是硬编码。另有 `toast.svelte.ts` 用模板字符串拼句子、`StorageView` 四处 title/placeholder 明文（键其实早就存在）。
-新增只减不增的 `audit.test.ts` 度量句子启发式看不见的类别（aria-label / placeholder / title / alt / 模板字面量 / en≡zh），并列出 70 个 placeholder **故意不翻译**（它们是示例值）。
+**vitest 是 Node 环境、没有 DOM**：任何"拖动/缩放/焦点/层级/命中"的结论必须来自浏览器门禁。用 vitest 报"拖动已测"会被打回。
 
-**3. UI 两轮**：token 体系（圆角 8/12/10/999、间距 2/4/8/12/16/24、字号 20/15/14/12、一套状态色取代约 90 处 amber）、桌面真正全屏；第二轮把**提醒卡片移出工作区**（收成状态条上 `⚠ n 条提醒`，每项仍可单独忽略、`shell-notices.ts` 是唯一清单）、**Dock 不再重复网格**（网格=全部应用可拖拽排序，Dock=收藏+运行中，其余收进"更多应用 (n)"）、**合并成一条底栏**。
-棘轮**下降**：调色板 983→893，小于 12px 文字 301→274。i18n 模板字面量 19→15（其中 4 条是 `<!-- -->` 注释里的代码示例，属于度量工具的假阳性，已修并收紧上限）。
+### 4.3 棘轮（只减不增，当前 / 上限）
 
-**4. 三个真缺陷**（都不是审美问题）
-- 安装器 `nasty.url = …/v<version>` 而仓库**没有任何 tag** → 任何人安装都会 422。现在 tag 由版本推导、必须指向被构建的 commit，否则拒绝出 ISO。
-- `clampBounds` 不约束**底边** → 窗口可挂进 Dock 下方，缩放把手与低处按钮点不到。
-- 门禁 `waitFor` 把页面 eval 报错当成功 → A2/A5 曾是**假通过**（修完 212 断言才可信）。
+| 指标 | 当前 / 上限 | 说明 |
+|---|---|---|
+| 原生 `<button>` | **212 / 231** | 新代码用 `<Button>` |
+| 原生 `<input>` | **224 / 226** | 新代码用 `<Input>` |
+| 硬编码调色板类 | **893 / 983** | 缺的是状态色以外的迁移 |
+| `<12px` 任意字号 | **274 / 301** | 设计系统下限是 12px（`app.css:25`） |
+| 裸 `z-<数字>` | **33 / 43** | 新层必须进 `app.css` + `Z.` |
+| 手写 `fixed inset-0` | **17 / 18** | 新表面用 `ui/drawer` / `ui/popover` / `ui/context-menu` |
+| 零引用的原语 | 5 个（Select/Table/Tooltip/Separator/Skeleton） | 棘轮钉在 0，只允许"真的采用"时改 |
+| i18n 硬编码句子 | **0 / 0** | walker 覆盖 192 个 `.svelte`（下限断言 185）与 140 个模块；含 `ui/` 原语与 `toast/confirm` 参数 |
 
-## 仍然不宣称
+设计系统的取值只有一套：圆角 8/12/10/999、间距 2/4/8/12/16/24/32、字号 20/15/14/12（不低于 12）、控件 32px / 表行 40px / 卡片内边距 16px，状态色每套主题一组三件（`-surface` / `-border` / `-foreground`）（`app.css:16-47,171-182`）。页面组合 `.surface` / `.data-table` / `.empty` / `.notice`，不自己写第二种卡片。
 
-真机 / 虚拟机启动、安装器实际执行、物理硬件认证、aarch64 未在真机启动过。
+### 4.4 不宣称
+
+真机/虚拟机启动、安装器实际执行、物理硬件认证、aarch64 真机启动，均不在本记录内 —— 它们由部署与硬件验收文档负责，桌面文档不为它们背书。
+
+---
+
+## 附录：旧编号映射
+
+代码注释仍按旧编号引用本文（`§4.1`、`C5`、`R2.1-07` 等）。照下表读，不要按旧编号找小节：
+
+| 旧编号 | 现在的位置 |
+|---|---|
+| §4.1 窗口必须自带门 | §2.1 |
+| §4.2 窗口随会话销毁 | §2.2 |
+| §4.3 Dock 不是第二套可见性 | §1.3（派生规则）、§1.2（Dock 职责） |
+| §4.4 层级与 Esc | §2.3（层级）、§2.4（Esc） |
+| §4.5 门禁的 DOM 契约 | §4.3（数字）、§3.5（标记） |
+| §4.6 深链是全局输入 | §2.7 |
+| §4.7 轮询不自动收敛 | §2.8 |
+| §5 验收 | §4.1 |
+| C1 WindowDescriptor | §2.6（字段与不变量）、§1.3（实例） |
+| C2 实例策略 | §1.3 |
+| C3 窗口操作 | §1.3（操作表） |
+| C4 AppHostContext | §2.7 |
+| C5 几何约束 | §2.5 |
+| C6 持久化 | §2.6 |
+| C7 Esc 与键盘 | §2.4 |
+| C8 轮询与生命周期 | §2.8 |
+| C9 R2 完成判据 | §4.1 |
+| R2.1-07 断点/手机/平板 | §3 |
+| R2.1-08 i18n 覆盖面 | §4.3 末行 |
