@@ -1138,6 +1138,8 @@ const enLogs: Catalog = {
 	// must never be translated; `logs.errorPrefix` is the one string this page
 	// adds around engine output when the RPC fails.
 	'logs.subtitle': 'View and stream systemd journal logs for ATNAS services.',
+	'logs.selectUnit': 'Unit to show logs for',
+	'logs.selectLines': 'How many lines to load',
 	'logs.errorPrefix': 'Error: {error}',
 	'logs.lineCount': '{count} lines',
 	'logs.grepPlaceholder': 'grep pattern',
@@ -1153,6 +1155,8 @@ const enLogs: Catalog = {
 
 const zhLogs: Catalog = {
 	'logs.subtitle': '查看并实时跟踪 ATNAS 各项服务的 systemd journald 日志。',
+	'logs.selectUnit': '要查看日志的服务单元',
+	'logs.selectLines': '加载多少行',
 	'logs.errorPrefix': '错误：{error}',
 	'logs.lineCount': '{count} 行',
 	'logs.grepPlaceholder': 'grep 模式',
