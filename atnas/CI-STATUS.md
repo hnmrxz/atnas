@@ -10,7 +10,7 @@
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
 - **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`25284de1`）四道全部 success。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
-- 浏览器 E2E 门禁（86 / 75 / 255 条断言）**仍然不在 CI 里**，见 §6。
+- 浏览器 E2E 门禁（86 / 75 / 347 条断言）**仍然不在 CI 里**，见 §6。
 
 ---
 
