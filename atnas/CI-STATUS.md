@@ -8,7 +8,7 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`91aee4bc`，PR #46 标识符改名）四道全部 success —— CI `48950024876`、Security `48950024839`、Integration `48950024842`、Nix engine build `48950024981`。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`78037652`，PR #47）：CI `48978758310` ✅、Security `48978758320` ✅，Integration `48978758315` 与 Nix engine build `48978758368` 在本表写入时仍在运行（见 §4）。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
 - 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 347 断言 35 流程）已经进了
   `browser-e2e.yml`：PR 命中路径跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
@@ -52,16 +52,32 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `25284de1`）
+## 4. 最近一次结果（`main` @ `78037652`，2026-12-12T13:30Z 前后）
 
-| workflow | run id | 结论 | 耗时 |
+> 上一版本这里是 `25284de1` 那一批。`78037652` 是 PR #47 的合并提交（`browser-e2e.yml` 进主线的那一次），
+> 也是本表的核对基准。每一行都可用 `gh run view <id>` 复核。
+
+| workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `48905609599` | ✅ success | 5m32s |
-| Security | `48905609639` | ✅ success | 56s |
-| Integration | `48905609610` | ✅ success | 1h4m49s |
-| Nix engine build | `48905609702` | ✅ success | 18m34s |
+| CI | `48978758310` | ✅ success | Engine / WebUI / npmDepsHash / Installer template / Installer wrapper-lock / Live-system installer package 全绿；`installer-dry-run` 按默认输入 **skipped** |
+| Security | `48978758320` | ✅ success | `cargo-deny` + `npm audit` |
+| Integration | `48978758315` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)`；完成后的结论以 run 页面为准，**不要提前写成通过** |
+| Nix engine build | `48978758368` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
+| Browser E2E | PR 上运行，非 push | ✅ `harness` + `hermetic` | 见 §6.1；`main` 的 push 不触发它（`browser-e2e.yml` 只挂 `pull_request` + `workflow_dispatch`） |
 
-CI 内部的 job 结论：`Engine` ✅、`WebUI` ✅、`npmDepsHash freshness` ✅、`Installer template` ✅、`Installer wrapper-lock` ✅、`Live-system installer package` ✅、`Installer dry run (full wrapper evaluation)` **skipped**（按默认输入跳过，见 §6）。
+### 4.1 同一提交上的本地 T1 复跑（2026-12-12，WSL2 Ubuntu 24.04）
+
+`78037652` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
+
+| 命令 | 结果 |
+|---|---|
+| `npx vitest run`（`webui/`） | **161 files / 2696 tests passed** |
+| `npm run check` | `svelte-check found 0 errors and 0 warnings` |
+| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2169 passed / 0 failed，10 个 target** |
+
+结论：PROJECT.md §5 的 T1 数字已按本提交更新；此前的 2141 / 157 / 2594 是 `40440731` 上的数字，
+保留在 HISTORY 的语境里，不再当现状引用。
+
 
 ---
 

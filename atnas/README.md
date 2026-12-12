@@ -6,7 +6,7 @@
 
 > **宪章铁律**：所有对标能力以**验收测试通过**为准，不以功能菜单存在为准。
 >
-> 本目录的文档索引只有这一份。门禁数字只看 [`PROJECT.md`](PROJECT.md) §6，CI 只看
+> 本目录的文档索引只有这一份。门禁数字只看 [`PROJECT.md`](PROJECT.md) §5，CI 只看
 > [`CI-STATUS.md`](CI-STATUS.md)，历史只看 [`HISTORY.md`](HISTORY.md) —— 三处之外的数字都是快照。
 
 ---
@@ -18,9 +18,9 @@
 | 装一台 / 升级一台 | 仓库根 [`INSTALL.md`](../INSTALL.md)、[`UPDATE.md`](../UPDATE.md) |
 | 在真机上做升级、回滚或负向演练 | [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) —— **唯一权威规程** |
 | 把代码部署到一台新设备 | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
-| 判断"这个能力到底做完没有" | [`PROJECT.md`](PROJECT.md) §6 门禁 + [`FEATURE-PARITY.md`](FEATURE-PARITY.md) |
+| 判断"这个能力到底做完没有" | [`PROJECT.md`](PROJECT.md) §5 门禁 + [`FEATURE-PARITY.md`](FEATURE-PARITY.md) |
 | 查一个已知风险或它的修复状态 | [`RISK-REGISTER.md`](RISK-REGISTER.md) |
-| 改引擎的授权 / 审计代码 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)（生成物，禁止手改）+ [`PROJECT.md`](PROJECT.md) §6 |
+| 改引擎的授权 / 审计代码 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)（生成物，禁止手改）+ [`PROJECT.md`](PROJECT.md) §5 |
 | 改 WebUI 或写新页面 | [`UI-AUDIT.md`](UI-AUDIT.md)、[`I18N.md`](I18N.md)、[`DESKTOP.md`](DESKTOP.md) |
 | 想知道"以前为什么这么做" | [`HISTORY.md`](HISTORY.md) |
 
