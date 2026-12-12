@@ -352,7 +352,7 @@ ls -d /var/lib/nasty/update.* 2>/dev/null       # 事务残留目录（含 backu
 ## 8. 两次事故与更正后的规程
 
 两次都发生在真机上（`dde5e9a`，"记录两次演练事故与更正后的回滚规程"）。原文与完整日志在
-[`REBRAND.md`](REBRAND.md) 附录 B；这里是规程需要的那部分。
+[`HISTORY.md`](HISTORY.md) 附录 B；这里是规程需要的那部分。
 
 ### 8.1 事故 1：回滚后引擎起不来，22/443 全部 timeout
 

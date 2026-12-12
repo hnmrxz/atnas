@@ -30,7 +30,7 @@ tag `v0.1.4` → `39ec5563`。资产：`atnas-installer-x86_64.iso` 1,401,028,60
     44 px 命中框由 `data-layout-mode` 驱动而不是媒体查询
 - **桌面第二遍 UI**：提醒卡片移出工作区（收成状态条上的 `⚠ n 条提醒`）、
   Dock 不再重复应用网格（网格=全部应用可排序，Dock=收藏+运行中）、底栏合并为一条
-- **i18n 棘轮扩到整个出货面**：扫描范围 115 → 188 个文件（含 `ui/` 原语与
+- **i18n 棘轮扩到整个出货面**：扫描范围 115 → **192** 个 `.svelte` + 140 个模块（R2.1-08 落地时是 188 + 137，其后又增；含 `ui/` 原语与
   `lib/directory/DcPanel.svelte`）；新增 `audit.test.ts` 计量 aria-label / placeholder /
   title / alt / 模板字面量 / en≡zh 六类启发式看不见的字符串
 

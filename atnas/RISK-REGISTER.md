@@ -7,7 +7,7 @@
 > 本文**不重复**别处的数字，只在需要时链接：
 > 门禁状态 → [`PROJECT.md`](PROJECT.md) §6；CI → [`CI-STATUS.md`](CI-STATUS.md)；
 > 授权矩阵与 `x-nasty-access` → [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)；
-> 桌面契约 → [`DESKTOP.md`](DESKTOP.md)；验收口径 → [`ACCEPTANCE-A0.5.md`](ACCEPTANCE-A0.5.md)。
+> 桌面契约 → [`DESKTOP.md`](DESKTOP.md)；验收口径 → [`HISTORY.md`](HISTORY.md)。
 >
 > 每条必须有 **位置** 与 **验证方式**。硬件行为（bcachefs 真盘、SATA 热插拔、IOMMU、vfio、
 > SR-IOV）仍是**零验证** —— WSL 内核无 bcachefs、无真实 PCIe/SATA，只能上物理靶机。

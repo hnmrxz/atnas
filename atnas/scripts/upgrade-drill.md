@@ -9,7 +9,7 @@
 > `inet nasty`"。这些做法**会让设备下线**，已改为：回滚 = **重启进旧世代**，永不手工删表。
 > 隔离区与编号（DEP-1…DEP-5）见 `UPGRADE-ROLLBACK.md` §6。
 
-> 中文摘要：本文是 `nasty` → `atnas` 标识符迁移（issue #12 / `REBRAND.md` §B）在**真实设备**上的
+> 中文摘要：本文是 `nasty` → `atnas` 标识符迁移（issue #12 / `HISTORY.md` §B）在**真实设备**上的
 > 升级演练判据。每一项迁移都必须在"旧版本 → 升级 → 回滚"三个状态下各验一次，并把命令输出贴进
 > 文末的日志表。配套的只读检查器是 `atnas/scripts/upgrade-drill-verify.sh`。
 > **本文件描述的演练我本人（agent）没有在真实设备上执行过** —— 这正是它存在的原因。

@@ -159,7 +159,7 @@ atnas/aN-<slug>     相位内工作分支，例如 atnas/a0.5-gate
 | 方向 | 内容 | 需要什么 |
 |---|---|---|
 | **端到端安装** | 在真机或虚拟磁盘上跑完 `atnas-install` 并记录结果 | 一台可擦的机器 + 30 分钟 |
-| **硬件验证** | 跑 [atnas/ACCEPTANCE-A0.5.md](atnas/ACCEPTANCE-A0.5.md) 第 4 节协议 | x86 + AHCI + 热插拔背板 + ≥3 块可擦测试盘 |
+| **硬件验证** | 跑 [HISTORY.md](atnas/HISTORY.md) 第 4 节协议 | x86 + AHCI + 热插拔背板 + ≥3 块可擦测试盘 |
 | **门禁进 CI** | 把三道浏览器门禁搬到自托管 runner 或 `nixos/tests` 内 | Linux + `/dev/kvm` |
 | **集成门禁** | 跑通 `checks.x86_64-linux.*` 全套并在 HEAD 复跑（其中的 5 项是 NixOS VM 测试） | nix + `/dev/kvm` |
 

@@ -45,7 +45,7 @@ ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不�
 `atnas/` 里的重点几份：
 
 - [PROJECT.md](../atnas/PROJECT.md) —— 仓库治理、分支模型、A0–A7 相位、门禁数字的唯一来源
-- [BASELINE.md](../atnas/BASELINE.md) —— 基线锁定、代码库地图、能力 × 实况矩阵
+- [HISTORY.md](../atnas/HISTORY.md) —— 基线锁定、代码库地图、能力 × 实况矩阵
 - [RISK-REGISTER.md](../atnas/RISK-REGISTER.md) —— 风险登记册（已复核 / 未验证分开标注）
 - [UPGRADE-ROLLBACK.md](../atnas/UPGRADE-ROLLBACK.md) —— 升级与回滚的唯一权威规程
 - [DESKTOP.md](../atnas/DESKTOP.md) · [I18N.md](../atnas/I18N.md) —— 桌面化与中英双语的完成记录

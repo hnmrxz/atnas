@@ -4,10 +4,11 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Manual entry point. Load-bearing for this repository: push-triggered runs
-  # have never been delivered by GitHub (see atnas/CI-STATUS.md), so the only
-  # way to get a real run on a given `main` SHA is to dispatch it by hand.
-  # A dispatched run executes exactly the same jobs — it is not a stand-in.
+  # Manual entry point. This repository once had a period where push triggers
+  # were not delivered by GitHub; that is no longer true (a merged PR's push
+  # does run - see atnas/CI-STATUS.md). `workflow_dispatch` is kept because it
+  # is the only way to get a real run on an arbitrary SHA, e.g. to reproduce a
+  # failure on a branch tip or to run the checks on a tag before a release.
   workflow_dispatch:
     inputs:
       installer_dry_run:

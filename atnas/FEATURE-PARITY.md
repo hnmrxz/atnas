@@ -127,7 +127,7 @@
    理由：那需要一个由我们运营的中继与信任模型；ATNAS 用 WireGuard/Tailscale + 反向代理 + TLS 解决远程访问。
    证据：`system.tailscale.*`、`apps.ingress.*`、`system.tls.*`；仓库内无中继服务端。
 4. **无遥测。** 默认关闭，且**没有编入任何收集端点**：`telemetry.rs` 只在编译期提供 `ATNAS_TELEMETRY_URL` 时才会发；没有它，`send_report` 拒绝运行。
-   证据：`engine/nasty-engine/src/telemetry.rs`；[RISK-REGISTER.md](RISK-REGISTER.md) A2 与 [REBRAND.md](REBRAND.md) A 节。
+   证据：`engine/nasty-engine/src/telemetry.rs`；[RISK-REGISTER.md](RISK-REGISTER.md) A2 与 [HISTORY.md](HISTORY.md) A 节。
 
 ---
 

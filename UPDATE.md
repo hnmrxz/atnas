@@ -117,4 +117,4 @@ journalctl -u atnas-engine -n 100
 
 配置名 `#atnas` 与 `#nasty` 都可用（同一个 `nixosSystem`）；`/var/lib/nasty` 仍是唯一真实状态
 路径；`nasty-update` 等 unit 名保留旧别名。这些是代码标识符，改名是破坏性变更，
-计划见 [atnas/REBRAND.md](atnas/REBRAND.md)。
+计划见 [HISTORY.md](atnas/HISTORY.md)。

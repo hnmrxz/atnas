@@ -53,12 +53,12 @@ ZimaOS（界面与容器体验）。
 
 ## 界面
 
-> 下面这些图截取自 v0.1.2 那一轮的真机部署（记录见 [atnas/DEPLOYMENT.md](atnas/DEPLOYMENT.md)）。
-> 0.1.4 的界面比它们新：登录后落在**全屏桌面**，侧栏布局是显式的「经典管理模式」，
-> 手机与平板各有一套布局。截图展示的是功能，不是当前像素级外观。
+> 除登录页（自 v0.1.2 起未变）外，下面这些图截取自 **v0.1.4** 的真机部署（构建 `25284de1`，1576×861 视口，中文界面）。
+> 登录后落在全屏桌面；侧栏布局是显式的「经典管理模式」；手机（<640px）与平板（640–1024px）
+> 各有一套布局（全屏应用栈 / 平铺分屏），截图只覆盖桌面宽度。
 
 <p align="center">
-  <img src="images/atnas-login.png" width="640" alt="ATNAS 登录界面" />
+  <img src="images/atnas-login-zh.png" width="640" alt="ATNAS 登录界面" />
 </p>
 <p align="center"><em>登录页</em></p>
 
@@ -68,14 +68,14 @@ ZimaOS（界面与容器体验）。
 <p align="center"><em>总览：概览面板 + 服务状态 + CPU/内存/存储小组件（中文界面）</em></p>
 
 <p align="center">
-  <img src="images/atnas-desktop-r1-zh.png" width="860" alt="桌面页的应用图标网格" />
+  <img src="images/atnas-desktop-zh.png" width="860" alt="桌面：全屏工作区、图标网格与底部程序坞" />
 </p>
-<p align="center"><em>桌面页（R1）：应用网格。之后它成为登录落地页，并改为全屏工作区</em></p>
+<p align="center"><em>桌面：登录后的落地页。全屏工作区 + 图标网格 + 底部程序坞，「经典管理模式」仍可一键切回侧栏布局</em></p>
 
 | | |
 |---|---|
-| ![文件系统](images/atnas-filesystems.png) | ![共享](images/atnas-sharing.png) |
-| ![磁盘](images/atnas-disks.png) | ![设置](images/atnas-settings.png) |
+| ![文件系统](images/atnas-filesystems-zh.png) | ![共享](images/atnas-sharing-zh.png) |
+| ![磁盘](images/atnas-disks-zh.png) | ![设置](images/atnas-settings-zh.png) |
 
 ## 60 秒开始
 
@@ -146,6 +146,6 @@ docs/           docs/upstream/ = 只读的上游工程档案，见 docs/README.m
 ATNAS 是独立项目，代码基础来自 [NASty](https://github.com/nasty-project/nasty)
 基线 `897e3a78`（GPL-3.0），作为初始资料一次性导入，**不与上游同步**。
 代码里的 `nasty` 标识符（crate 名、`/var/lib/nasty`、`services.nasty` 别名等）沿用上游，
-改名是破坏性变更，方案见 [atnas/REBRAND.md](atnas/REBRAND.md)。
+改名是破坏性变更，方案见 [HISTORY.md](atnas/HISTORY.md)。
 
 GPL-3.0-only。第三方许可见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。

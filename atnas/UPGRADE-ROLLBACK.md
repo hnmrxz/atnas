@@ -5,7 +5,7 @@
 >
 > 1. 同一个规程以前抄在两个文件里，而且两份对"回滚"的定义相反 —— 一份要求手工
 >    `nft delete`，另一份明令禁止。这类矛盾只能靠"只有一处正文"消除。
-> 2. `REBRAND.md`、[`scripts/upgrade-drill.md`](scripts/upgrade-drill.md)、`README.md`、
+> 2. `HISTORY.md`、[`scripts/upgrade-drill.md`](scripts/upgrade-drill.md)、`README.md`、
 >    `PROJECT.md` 仍按本文的**章节号**引用（§1、§3、§6）。删文件会让这些引用全部悬空，
 >    而它们不在本次改动范围内；保留一张按章节号索引的对照表，引用仍然可读。
 

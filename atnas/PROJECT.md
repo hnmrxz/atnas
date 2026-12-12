@@ -44,7 +44,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | `docs/upstream/` | 导入的上游工程档案 | 只读存档：作为风险登记册的证据引用，**不要改写成自己的口径** |
 | `engine/` `webui/` `nixos/` `templates/` | 代码与数据 | 按 §5 门禁维护 |
 
-> 代码与 NixOS 选项内仍沿用上游的 `nasty` 标识符（crate 名、`services.nasty`、`/var/lib/nasty` 等），这是**待迁移的现状**，不是目标状态；迁移方案与爆炸半径见 [REBRAND.md](REBRAND.md) 与 [BRAND-MIGRATION-PLAN.md](BRAND-MIGRATION-PLAN.md)。
+> 代码与 NixOS 选项内仍沿用上游的 `nasty` 标识符（crate 名、`services.nasty`、`/var/lib/nasty` 等），这是**待迁移的现状**，不是目标状态；迁移方案与爆炸半径见 [HISTORY.md](HISTORY.md) 与 [HISTORY.md](HISTORY.md)。
 
 ---
 
@@ -55,7 +55,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | ATNAS 相位 | 内容 | 对应上游既有 ID | 当前状态 |
 |---|---|---|---|
 | **A0** | 基线评估与硬件验证 | — | 基线锁定 ✅ / **硬件验证 ❌ 无证据**（issue #8；唯一"真机"是一台 VM，不是物理靶机） |
-| **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **主体完成**：R1 / R1b / R3 已修复并有测试；R2 部分缓解。逐条状态见 [RISK-REGISTER.md](RISK-REGISTER.md) 与 [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) |
+| **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **主体完成**：R1 / R1b / R3 已修复并有测试；R2 部分缓解。逐条状态见 [RISK-REGISTER.md](RISK-REGISTER.md) 与 [HISTORY.md](HISTORY.md) |
 | **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：每个管理路由页都有 `PAGE_POLICY` 条目（`portal` / `share` / `menu` / `desktop` 四个非管理页按设计豁免，`desktop` 的窗口在挂载时逐个过 `canOpenDesktopPage`）、`x-nasty-access` 三值已发布、桌面化 R0/R1/R2 已落地且 `/desktop` 是默认入口；"侧边栏降级为经典模式"的收尾未做（[DESKTOP.md](DESKTOP.md)） |
 | A2 | 存储生命周期与动态调整 | — | 能力与 UI 均具备；**物理硬件侧未验收** |
 | A3 | 虚拟化与硬件直通 | — | 代码在，**零物理硬件验证** |
@@ -66,7 +66,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 > **"当前在哪一相位"的唯一口径**：A0 **未闭合**（缺硬件证据），A0.5 主体完成，**当前工作面是 A1**。任何文档不得再写"ATNAS 处于 A0 阶段"而不提硬件验证缺口。
 >
-> ⚠️ **命名撞车**：`REBRAND.md` 的 `A1/A2/A3` 是**发布阻断项编号**，不是本表的相位。两者同名不同义，引用时必须带文件名。
+> ⚠️ **命名撞车**：`HISTORY.md` 的 `A1/A2/A3` 是**发布阻断项编号**，不是本表的相位。两者同名不同义，引用时必须带文件名。
 
 ---
 
@@ -81,8 +81,8 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2141 passed / 0 failed，10 个 target** |
 | T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **157 files / 2594 tests passed**；`svelte-check found 0 errors and 0 warnings` |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
-| T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [T2-INTEGRATION-REPORT.md](T2-INTEGRATION-REPORT.md) |
-| T3 | 硬件协议（[ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
+| T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
+| T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
 | E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 255（27 流程，A1–A22，0 失败 0 跳过 0 未实现）**，**不在 CI 里**；证据只能是人工真机运行记录 —— 见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build —— 见 [CI-STATUS.md](CI-STATUS.md) |
 
@@ -122,7 +122,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | R2 剩余 | 2 处角色声明与实际门不符（`apps.container.logs`、`system.ssh.status`），属产品决策 | `router/authorization_guard_tests.rs` 的 `KNOWN_ROLE_MISMATCHES`；[RISK-REGISTER.md](RISK-REGISTER.md) R2 |
 | R4–R8 | 变更审计字段、二次确认的服务端语义、NFS `insecure`/`no_root_squash`、SMB 签名、浏览器门禁不进 CI | [RISK-REGISTER.md](RISK-REGISTER.md) |
-| 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**PBS/borg/对象锁缺失** | [BASELINE.md](BASELINE.md) §3 |
+| 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**PBS/borg/对象锁缺失** | [HISTORY.md](HISTORY.md) §3 |
 | 安装验证 | 只到安装程序提示符；完整安装、aarch64 启动、物理硬件均未验证 | [CI-STATUS.md](CI-STATUS.md) |
 | 桌面化收尾 | `/desktop` 已是默认入口，侧边栏"经典模式"降级未做 | [DESKTOP.md](DESKTOP.md) |
 | 应用商店 | 只有 14 个官方模板；无分类浏览 / 更新 / 卸载 / 官方认证 | [APP-STORE.md](APP-STORE.md) |
@@ -140,12 +140,12 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | [PROJECT.md](PROJECT.md) | 本文件：治理、相位映射、门禁与交付状态 | 分支模型 / 门禁数字 / 相位 / 交付状态变化 |
 | [README.md](README.md) | `atnas/` 入口索引与状态摘要 | 新增文档、状态摘要变化 |
-| [BASELINE.md](BASELINE.md) | 基线 commit、代码库地图、能力 × 实况矩阵 | 新增/删除 crate、能力判定变化 |
+| [HISTORY.md](HISTORY.md) | 基线 commit、代码库地图、能力 × 实况矩阵 | 新增/删除 crate、能力判定变化 |
 | [RISK-REGISTER.md](RISK-REGISTER.md) | 风险登记册（含已复核/未验证标注、禁止重造清单） | 修复任何风险、发现新风险、复核结论变化 |
-| [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) | 验收口径、门禁分层、硬件协议、执行记录 | 每次门禁执行、相位切换 |
+| [HISTORY.md](HISTORY.md) | 验收口径、门禁分层、硬件协议、执行记录 | 每次门禁执行、相位切换 |
 | [ENVIRONMENT.md](ENVIRONMENT.md) | 构建环境实测记录 | 工具链/环境变更、新增依赖 |
-| [REBRAND.md](REBRAND.md) | 品牌与上游耦合缺口清单（更新源、遥测、介质、代码标识符） | 解决/新增任何品牌或上游耦合缺口 |
-| [BRAND-MIGRATION-PLAN.md](BRAND-MIGRATION-PLAN.md) | 剩余品牌标识符全量清单与迁移时序（按爆炸半径 L0–L4） | 每完成一组迁移后更新对应条目 |
+| [HISTORY.md](HISTORY.md) | 品牌与上游耦合缺口清单（更新源、遥测、介质、代码标识符） | 解决/新增任何品牌或上游耦合缺口 |
+| [HISTORY.md](HISTORY.md) | 剩余品牌标识符全量清单与迁移时序（按爆炸半径 L0–L4） | 每完成一组迁移后更新对应条目 |
 | [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) | **生成物**：method × role 授权矩阵（来自本仓库二进制的 OpenAPI） | 引擎方法集或角色声明变化后重新生成，**禁止手改** |
 | [UI-AUDIT.md](UI-AUDIT.md) | WebUI 诊断与改造方案（含优先级清单与验收判据） | 完成任一 P 级项、棘轮基线变化 |
 | [UI-BENCHMARK.md](UI-BENCHMARK.md) | 对标 fnOS / ZimaOS 的**交互**差距（每条带来源 URL 与验收判据） | 每完成一个对标项后更新附录 |
@@ -154,7 +154,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | [I18N.md](I18N.md) | 中英双语机制、进度、边界与已知盲区 | 每批页面翻译完成、棘轮变化 |
 | [APP-STORE.md](APP-STORE.md) | 应用商店现状：模板库、预装原则、后续清单 | 每落地一个模板或一个阶段 |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | 部署到设备的完整流程、坑与验证结果 | 部署方式变化、目标机环境变化 |
-| [T2-INTEGRATION-REPORT.md](T2-INTEGRATION-REPORT.md) | T2 集成门禁（7 项 NixOS VM 测试）实测报告 | 每次复跑 `checks.x86_64-linux.*` 后 |
+| [HISTORY.md](HISTORY.md) | T2 集成门禁（7 项 NixOS VM 测试）实测报告 | 每次复跑 `checks.x86_64-linux.*` 后 |
 | [UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md) | 升级与回滚的**唯一规程**（含被否定的废弃步骤隔离区） | 规程变化、演练完成后 |
 | [CI-STATUS.md](CI-STATUS.md) | GitHub Actions 台账：跑什么、卡什么、最近一次结果、ISO 发布与启动验证 | 每次 workflow 变化或发布 |
 

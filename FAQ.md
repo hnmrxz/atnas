@@ -12,7 +12,7 @@ ATNAS 是**独立项目**，代码基础来自 NASty（commit `897e3a78`，GPL-3
 
 所以有些地方还留着 `nasty` 这个名字：crate 名（`nasty-engine` 等）、`/var/lib/nasty`、
 `services.nasty` 别名。它们是代码标识符，改名是破坏性变更，方案见
-[atnas/REBRAND.md](atnas/REBRAND.md)。
+[HISTORY.md](atnas/HISTORY.md)。
 
 导入的上游工程文档保留在 [docs/upstream/](docs/README.md)，作为风险登记册的证据存档，不改写。
 
@@ -144,7 +144,7 @@ ZFS 经过长期考验，这没有争议。选择 bcachefs 的理由：
 见 [CONTRIBUTING.md](CONTRIBUTING.md)。当前价值最高的三件事：
 
 - **端到端安装** —— 在真机或虚拟磁盘上跑完 `atnas-install`，记录结果
-- **硬件验证** —— 跑 [atnas/ACCEPTANCE-A0.5.md](atnas/ACCEPTANCE-A0.5.md) 第 4 节协议
+- **硬件验证** —— 跑 [HISTORY.md](atnas/HISTORY.md) 第 4 节协议
 - **浏览器门禁** —— 三道门禁需要真机 + 浏览器，把它们搬进 CI 是长期欠账
 
 ## 名字怎么来的？
