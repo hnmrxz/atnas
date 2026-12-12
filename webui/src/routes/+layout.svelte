@@ -2252,10 +2252,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 
 			{#if !sidebarCollapsed}
 				<!-- Clock — centered above the footer separator -->
-				<div class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground">{clockText}</div>
+				<div data-visual-volatile class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground">{clockText}</div>
 
 				<!-- Footer — version info -->
-				<div class="shrink-0 border-t border-border px-4 py-3">
+				<div data-visual-volatile class="shrink-0 border-t border-border px-4 py-3">
 					{#if sysInfo}
 						<div class="flex items-center justify-between">
 							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>

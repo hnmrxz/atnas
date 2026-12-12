@@ -1013,12 +1013,12 @@
 				<section class="rounded-lg border border-border p-5" data-settings-section="general.system">
 					<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.system.title')}</h2>
 
-					<div class="mb-4 flex items-center justify-between">
+					<div data-visual-volatile class="mb-4 flex items-center justify-between">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.hostname')}</span>
 						<span class="text-sm font-medium font-mono">{info?.hostname ?? '—'}</span>
 					</div>
 
-					<div class="flex gap-2">
+					<div data-visual-volatile class="flex gap-2">
 						<input
 							id="hostname"
 							type="text"
