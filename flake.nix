@@ -20,18 +20,18 @@
     # Pinned but inert by default. The lanzaboote module is loaded
     # into every NASty NixOS configuration so the `boot.lanzaboote.*`
     # option space exists, but `boot.lanzaboote.enable` stays false
-    # unless the operator flips `nasty.secureBoot.enable = true`
+    # unless the operator flips `atnas.secureBoot.enable = true`
     # (per-box opt-in, same shape as TPM2 binding). On boxes that
     # never opt in this is just a `flake.lock` entry and a few option
     # declarations — no boot path changes, no `lzbt` in the closure.
     #
-    # Why pinned in nasty (not just in the wrapper): operators
+    # Why pinned in atnas (not just in the wrapper): operators
     # shouldn't pick a lanzaboote rev — its protocol with sd-stub /
     # the firmware key formats / the install-hook contract are all
     # things NASty needs to test against, so we own the version.
     #
     # nixpkgs.follows: keeps lanzaboote's nixpkgs aligned with
-    # nasty's, so cachix-substituted artifacts match by content
+    # atnas's, so cachix-substituted artifacts match by content
     # hash and we don't ship a second nixpkgs in the closure.
     lanzaboote.url = "github:nix-community/lanzaboote/v1.2.0";
     lanzaboote.inputs.nixpkgs.follows = "nixpkgs";
@@ -71,7 +71,7 @@
             prev.fetchurl args;
       }) ];
     };
-    nasty-version = (builtins.fromTOML (builtins.readFile ./engine/Cargo.toml)).workspace.package.version;
+    atnas-version = (builtins.fromTOML (builtins.readFile ./engine/Cargo.toml)).workspace.package.version;
     rootLock = builtins.fromJSON (builtins.readFile ./flake.lock);
 
     # Where the installer sends an *installed* system: the `nasty` input of the
@@ -88,17 +88,17 @@
     # was built from. A tag that does not exist fails loudly at install time
     # ("No commit found for SHA: vX.Y.Z"), so `build-iso.yml` refuses to build
     # unless that tag exists and points at the commit being built.
-    installerNastyRef = "v${nasty-version}";
+    installerAtnasRef = "v${atnas-version}";
 
     mkEngine = system: let
       pkgs = mkPkgs system;
       # The engine source plus the out-of-tree files it pulls in at
       # compile time:
       #   - `nixos/system-flake/flake.nix.template` and `flake.nix` are
-      #     embedded via `include_str!` from `engine/nasty-system/src/update.rs`
+      #     embedded via `include_str!` from `engine/atnas-system/src/update.rs`
       #     (wrapper-flake rendering + canonical bcachefs-tools ref).
       #   - `vendor/swagger-ui/` is embedded via `include_dir!` from
-      #     `engine/nasty-engine/src/swagger_ui.rs` — the Swagger UI
+      #     `engine/atnas-engine/src/swagger_ui.rs` — the Swagger UI
       #     assets served at `/api/docs`.
       # Each path-up navigation walks out of `engine/` into the repo
       # root, so the Nix sandbox must contain these files at their
@@ -118,8 +118,8 @@
         ];
       };
     in pkgs.rustPlatform.buildRustPackage {
-      pname = "nasty-engine";
-      version = nasty-version;
+      pname = "atnas-engine";
+      version = atnas-version;
       src = engineSrc;
       # `engineSrc` unpacks to `source/`; cargo runs from the engine
       # subdirectory so it finds the workspace Cargo.toml.
@@ -146,7 +146,7 @@
       # chosen deliberately: no X11/SDL, ~300 MiB of closure on a 3.8 GB
       # appliance instead of ~1.0 GiB for the full ffmpeg.
       postFixup = ''
-        wrapProgram $out/bin/nasty-engine \
+        wrapProgram $out/bin/atnas-engine \
           --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg-headless ]}
       '';
       # `rustPlatform.buildRustPackage` defaults to `doCheck = true`,
@@ -169,15 +169,15 @@
       # isn't sandbox-fragile.
       doCheck = false;
       # Bake the flake's source rev into the engine binary as
-      # NASTY_GIT_SHA, picked up by engine/nasty-system/build.rs and
+      # ATNAS_GIT_SHA, picked up by engine/atnas-system/build.rs and
       # exposed at runtime via option_env!. The engine uses this as
-      # the authoritative answer to "what nasty rev am I" — see the
+      # the authoritative answer to "what atnas rev am I" — see the
       # check() flow in update.rs. `self.rev` is set when the flake
       # tree is clean (committed); `self.dirtyRev` is set when
       # uncommitted changes are present (cargo / dev iteration); the
       # final "unknown" fallback is for flakes evaluated without git
       # at all (extremely unusual but possible).
-      NASTY_GIT_SHA = self.rev or self.dirtyRev or "unknown";
+      ATNAS_GIT_SHA = self.rev or self.dirtyRev or "unknown";
       meta = {
         description = "NASty NAS engine";
         license = pkgs.lib.licenses.gpl3Only;
@@ -185,8 +185,8 @@
     };
 
     mkWebui = system: let pkgs = mkPkgs system; in pkgs.buildNpmPackage {
-      pname = "nasty-webui";
-      version = nasty-version;
+      pname = "atnas-webui";
+      version = atnas-version;
       src = ./webui;
       npmDepsHash = "sha256-GrTo6h+aP8y6Fqc8oaaaxIYVvDkKmvuu0GzXw2YtB7c=";
       npmFlags = [ "--legacy-peer-deps" ];
@@ -195,8 +195,8 @@
         npm run build
       '';
       installPhase = ''
-        mkdir -p $out/share/nasty-webui
-        cp -r build/* $out/share/nasty-webui/
+        mkdir -p $out/share/atnas-webui
+        cp -r build/* $out/share/atnas-webui/
       '';
     };
 
@@ -286,13 +286,13 @@
       wrapperVersion = "sha256-${builtins.substring 0 16 (builtins.hashString "sha256" hashBody)}";
       renderedFlake = builtins.replaceStrings
         [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" "@WRAPPER_FLAKE_VERSION@" ]
-        [ installerNastyRef system wrapperVersion ]
+        [ installerAtnasRef system wrapperVersion ]
         template;
-      systemFlake = pkgs.runCommand "nasty-installer-system-flake" {} ''
+      systemFlake = pkgs.runCommand "atnas-installer-system-flake" {} ''
         mkdir -p "$out"
         cp ${./nixos/system-flake/hardware-configuration.nix} "$out/hardware-configuration.nix"
         cp ${./nixos/system-flake/networking.nix} "$out/networking.nix"
-        cp ${pkgs.writeText "nasty-system-flake.nix" renderedFlake} "$out/flake.nix"
+        cp ${pkgs.writeText "atnas-system-flake.nix" renderedFlake} "$out/flake.nix"
       '';
     in pkgs.writeShellApplication {
       name = "atnas-install";
@@ -312,22 +312,22 @@
         util-linux
       ];
       text = ''
-        export NASTY_INSTALL_SYSTEM=${system}
-        export NASTY_SYSTEM_FLAKE=${systemFlake}
-        export NASTY_INSTALL_BOOT_HELPER=${./nixos/installer-boot.sh}
+        export ATNAS_INSTALL_SYSTEM=${system}
+        export ATNAS_SYSTEM_FLAKE=${systemFlake}
+        export ATNAS_INSTALL_BOOT_HELPER=${./nixos/installer-boot.sh}
         exec ${pkgs.bash}/bin/bash ${./nixos/installer.sh} "$@"
       '';
     };
 
     mkNixosConfigs = system: let
       pkgs = mkPkgs system;
-      nasty-engine = mkEngine system;
-      nasty-webui = mkWebui system;
-      nasty-bcachefs-tools = mkBcachefsTools system;
-      nasty-tailscale = tailscale-nixpkgs.legacyPackages.${system}.tailscale;
+      atnas-engine = mkEngine system;
+      atnas-webui = mkWebui system;
+      atnas-bcachefs-tools = mkBcachefsTools system;
+      atnas-tailscale = tailscale-nixpkgs.legacyPackages.${system}.tailscale;
       installerSystemFlakeNix = builtins.replaceStrings
         [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" ]
-        [ installerNastyRef system ]
+        [ installerAtnasRef system ]
         (builtins.readFile ./nixos/system-flake/flake.nix.template);
       # No seed flake.lock is bundled. PR #343 tried a minimal seed
       # (just nasty pre-resolved); install-time `nix flake lock` then
@@ -345,44 +345,44 @@
       # That's ~20s of install-time network the operator's box can
       # afford (the install already needs network for binary cache
       # substitution).
-      nastySystemFlakeSnapshot = pkgs.runCommand "nasty-system-flake-snapshot" {} ''
+      atnasSystemFlakeSnapshot = pkgs.runCommand "atnas-system-flake-snapshot" {} ''
         mkdir -p "$out"
         cp ${self}/flake.nix "$out/flake.nix"
         cp ${self}/flake.lock "$out/flake.lock"
       '';
-      installerSystemFlake = pkgs.runCommand "nasty-system-flake" {} ''
+      installerSystemFlake = pkgs.runCommand "atnas-system-flake" {} ''
         mkdir -p "$out"
         cp ${./nixos/system-flake/hardware-configuration.nix} "$out/hardware-configuration.nix"
         cp ${./nixos/system-flake/networking.nix} "$out/networking.nix"
-        cp ${pkgs.writeText "nasty-system-flake.nix" installerSystemFlakeNix} "$out/flake.nix"
+        cp ${pkgs.writeText "atnas-system-flake.nix" installerSystemFlakeNix} "$out/flake.nix"
       '';
     in rec {
       # Full NASty appliance configuration
-      nasty = nixpkgs.lib.nixosSystem {
+      atnas = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nasty-tailscale nastySystemFlakeSnapshot lanzaboote; };
+        specialArgs = { inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools atnas-tailscale atnasSystemFlakeSnapshot lanzaboote; };
         modules = [
           ./nixos/modules/bcachefs.nix
           ./nixos/modules/linuxquota.nix
 
-          ./nixos/modules/nasty.nix
+          ./nixos/modules/atnas.nix
           ./nixos/configuration.nix
         ];
       };
 
-      nasty-rootfs = nixpkgs.lib.nixosSystem {
+      atnas-rootfs = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nasty-tailscale nastySystemFlakeSnapshot lanzaboote; };
+        specialArgs = { inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools atnas-tailscale atnasSystemFlakeSnapshot lanzaboote; };
         modules = [
           ./nixos/modules/bcachefs.nix
           ./nixos/modules/linuxquota.nix
-          ./nixos/modules/nasty.nix
+          ./nixos/modules/atnas.nix
           ./nixos/configuration.nix
           ({ lib, ... }: {
             boot.isContainer = true;
             # `boot.isContainer = true` flips
             # `networking.useHostResolvConf` to true by default (so
-            # containers inherit the host's DNS), but nasty.nix also
+            # containers inherit the host's DNS), but atnas.nix also
             # enables systemd-resolved — and the two trip the
             # "Using host resolv.conf is not supported with
             # systemd-resolved" assertion.  This rootfs is bundled
@@ -397,11 +397,11 @@
       };
 
       # ISO image for installation
-      nasty-iso = nixpkgs.lib.nixosSystem {
+      atnas-iso = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = {
-          inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nixpkgs;
-          nasty-rootfs-toplevel = nasty-rootfs.config.system.build.toplevel;
+          inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools nixpkgs;
+          atnas-rootfs-toplevel = atnas-rootfs.config.system.build.toplevel;
           installerSystemFlake = installerSystemFlake;
         };
         modules = [
@@ -414,12 +414,12 @@
 
       # Alternative ISO with systemd-boot for hardware where GRUB EFI fails
       # (e.g. ODROID H3 with JSL firmware)
-      # Build: nix build .#nixosConfigurations.nasty-iso-sd.config.system.build.isoImage
-      nasty-iso-sd = nixpkgs.lib.nixosSystem {
+      # Build: nix build .#nixosConfigurations.atnas-iso-sd.config.system.build.isoImage
+      atnas-iso-sd = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = {
-          inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nixpkgs;
-          nasty-rootfs-toplevel = nasty-rootfs.config.system.build.toplevel;
+          inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools nixpkgs;
+          atnas-rootfs-toplevel = atnas-rootfs.config.system.build.toplevel;
           installerSystemFlake = installerSystemFlake;
         };
         modules = [
@@ -436,28 +436,28 @@
       };
 
       # QEMU VM for testing
-      nasty-vm = nixpkgs.lib.nixosSystem {
+      atnas-vm = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nasty-tailscale nastySystemFlakeSnapshot lanzaboote; };
+        specialArgs = { inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools atnas-tailscale atnasSystemFlakeSnapshot lanzaboote; };
         modules = [
           ./nixos/modules/bcachefs.nix
           ./nixos/modules/linuxquota.nix
 
-          ./nixos/modules/nasty.nix
+          ./nixos/modules/atnas.nix
           ./nixos/configuration.nix
           ./nixos/vm.nix
         ];
       };
 
       # Cloud/CI disk image (Oracle Cloud compatible)
-      nasty-cloud = nixpkgs.lib.nixosSystem {
+      atnas-cloud = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit nasty-engine nasty-webui nasty-version nasty-bcachefs-tools nasty-tailscale nastySystemFlakeSnapshot lanzaboote; };
+        specialArgs = { inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools atnas-tailscale atnasSystemFlakeSnapshot lanzaboote; };
         modules = [
           "${nixpkgs}/nixos/modules/virtualisation/oci-image.nix"
           ./nixos/modules/bcachefs.nix
           ./nixos/modules/linuxquota.nix
-          ./nixos/modules/nasty.nix
+          ./nixos/modules/atnas.nix
           ./nixos/tls.nix
           ./nixos/cloud.nix
         ];
@@ -472,8 +472,8 @@
       bcachefs-tools = mkBcachefsTools "x86_64-linux";
       tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
       installer = mkInstaller "x86_64-linux";
-      nasty-rootfs = (mkNixosConfigs "x86_64-linux").nasty-rootfs.config.system.build.toplevel;
-      nasty-cloud-image = (mkNixosConfigs "x86_64-linux").nasty-cloud.config.system.build.OCIImage;
+      atnas-rootfs = (mkNixosConfigs "x86_64-linux").atnas-rootfs.config.system.build.toplevel;
+      atnas-cloud-image = (mkNixosConfigs "x86_64-linux").atnas-cloud.config.system.build.OCIImage;
       default = mkEngine "x86_64-linux";
     };
 
@@ -483,8 +483,8 @@
       bcachefs-tools = mkBcachefsTools "aarch64-linux";
       tailscale = tailscale-nixpkgs.legacyPackages.aarch64-linux.tailscale;
       installer = mkInstaller "aarch64-linux";
-      nasty-rootfs = (mkNixosConfigs "aarch64-linux").nasty-rootfs.config.system.build.toplevel;
-      nasty-cloud-image = (mkNixosConfigs "aarch64-linux").nasty-cloud.config.system.build.OCIImage;
+      atnas-rootfs = (mkNixosConfigs "aarch64-linux").atnas-rootfs.config.system.build.toplevel;
+      atnas-cloud-image = (mkNixosConfigs "aarch64-linux").atnas-cloud.config.system.build.OCIImage;
       default = mkEngine "aarch64-linux";
     };
 
@@ -492,8 +492,8 @@
     nixosModules = {
       # Canonical name is `atnas`; `nasty` stays as an alias for configurations
       # written against the pre-rebrand module set (issue #12).
-      atnas = ./nixos/modules/nasty.nix;
-      nasty = ./nixos/modules/nasty.nix;
+      atnas = ./nixos/modules/atnas.nix;
+      nasty = ./nixos/modules/atnas.nix;
       bcachefs = ./nixos/modules/bcachefs.nix;
       linuxquota = ./nixos/modules/linuxquota.nix;
       appliance-base = ./nixos/appliance-base.nix;
@@ -509,37 +509,42 @@
     # `nixosSystem` value, so evaluation and the built closures are identical —
     # there is no second definition to drift.
     nixosConfigurations = let
-      legacy = (mkNixosConfigs "x86_64-linux") // (
+      canonical = (mkNixosConfigs "x86_64-linux") // (
         let configs = mkNixosConfigs "aarch64-linux"; in {
-          "nasty-aarch64" = configs.nasty;
-          "nasty-rootfs-aarch64" = configs.nasty-rootfs;
-          "nasty-iso-aarch64" = configs.nasty-iso;
-          "nasty-vm-aarch64" = configs.nasty-vm;
-          "nasty-cloud-aarch64" = configs.nasty-cloud;
+          "atnas-aarch64" = configs.atnas;
+          "atnas-rootfs-aarch64" = configs.atnas-rootfs;
+          "atnas-iso-aarch64" = configs.atnas-iso;
+          "atnas-vm-aarch64" = configs.atnas-vm;
+          "atnas-cloud-aarch64" = configs.atnas-cloud;
         }
       );
-    in legacy // {
-      atnas = legacy.nasty;
-      atnas-rootfs = legacy.nasty-rootfs;
-      atnas-iso = legacy.nasty-iso;
-      atnas-iso-sd = legacy.nasty-iso-sd;
-      atnas-vm = legacy.nasty-vm;
-      atnas-cloud = legacy.nasty-cloud;
-      atnas-aarch64 = legacy.nasty-aarch64;
-      atnas-rootfs-aarch64 = legacy.nasty-rootfs-aarch64;
-      atnas-iso-aarch64 = legacy.nasty-iso-aarch64;
-      atnas-vm-aarch64 = legacy.nasty-vm-aarch64;
-      atnas-cloud-aarch64 = legacy.nasty-cloud-aarch64;
+    in canonical // {
+      # Pre-rebrand keys, kept as aliases (not second definitions): an installed
+      # box still rebuilds with `nixos-rebuild switch --flake /etc/nixos#nasty`,
+      # and a wrapper flake written before the rebrand names `nasty` too. Each
+      # value is the *same* `nixosSystem` the `atnas*` key above returns, so the
+      # closures are identical and cannot drift.
+      nasty = canonical.atnas;
+      nasty-rootfs = canonical.atnas-rootfs;
+      nasty-iso = canonical.atnas-iso;
+      nasty-iso-sd = canonical.atnas-iso-sd;
+      nasty-vm = canonical.atnas-vm;
+      nasty-cloud = canonical.atnas-cloud;
+      nasty-aarch64 = canonical.atnas-aarch64;
+      nasty-rootfs-aarch64 = canonical.atnas-rootfs-aarch64;
+      nasty-iso-aarch64 = canonical.atnas-iso-aarch64;
+      nasty-vm-aarch64 = canonical.atnas-vm-aarch64;
+      nasty-cloud-aarch64 = canonical.atnas-cloud-aarch64;
     };
 
     # Integration tests built via `nix build .#checks.x86_64-linux.<name>`.
     # Run by .github/workflows/integration.yml on push to main + manual dispatch.
     checks.x86_64-linux = let
       pkgs = mkPkgs "x86_64-linux";
-      nasty-engine = mkEngine "x86_64-linux";
-      nasty-webui = mkWebui "x86_64-linux";
-      nasty-bcachefs-tools = mkBcachefsTools "x86_64-linux";
-      nasty-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
+      atnas-engine = mkEngine "x86_64-linux";
+      atnas-webui = mkWebui "x86_64-linux";
+      atnas-bcachefs-tools = mkBcachefsTools "x86_64-linux";
+      atnas-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
 
       # ── `services.nasty` → `services.atnas` alias probe (issue #12 item 1) ──
       #
@@ -556,7 +561,7 @@
           values = {
             enable = true;
             engine = {
-              logLevel = "nasty_engine=debug,nasty_system=debug";
+              logLevel = "atnas_engine=debug,atnas_system=debug";
               port = 2137;
             };
             webui = {
@@ -582,13 +587,13 @@
       aliasProbeConfig = legacy: (nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
-          inherit nasty-engine nasty-webui nasty-bcachefs-tools nasty-tailscale;
-          nasty-version = "alias-probe";
+          inherit atnas-engine atnas-webui atnas-bcachefs-tools atnas-tailscale;
+          atnas-version = "alias-probe";
         };
         modules = [
           ./nixos/modules/bcachefs.nix
           ./nixos/modules/linuxquota.nix
-          ./nixos/modules/nasty.nix
+          ./nixos/modules/atnas.nix
           (aliasProbeValues legacy)
         ];
       }).config;
@@ -688,10 +693,10 @@
       firewall-table-rename =
         let
           lib = nixpkgs.lib;
-          ruleset = (mkNixosConfigs "x86_64-linux").nasty.config.networking.nftables.ruleset;
-          engineFirewall = builtins.readFile ./engine/nasty-system/src/firewall.rs;
-          engineDhcpRelay = builtins.readFile ./engine/nasty-system/src/network/dhcp_relay.rs;
-          maintenance = builtins.readFile ./nixos/modules/nasty-maintenance.nix;
+          ruleset = (mkNixosConfigs "x86_64-linux").atnas.config.networking.nftables.ruleset;
+          engineFirewall = builtins.readFile ./engine/atnas-system/src/firewall.rs;
+          engineDhcpRelay = builtins.readFile ./engine/atnas-system/src/network/dhcp_relay.rs;
+          maintenance = builtins.readFile ./nixos/modules/atnas-maintenance.nix;
           forbidden = [
             "table inet nasty {"
             "add rule inet nasty"
@@ -730,33 +735,33 @@
       # unit during a generation switch or it races the engine's quiesce step.
       iscsi-engine-owned-lifecycle = let
         restartIfChanged =
-          (mkNixosConfigs "x86_64-linux").nasty.config.systemd.services.target.restartIfChanged;
+          (mkNixosConfigs "x86_64-linux").atnas.config.systemd.services.target.restartIfChanged;
       in pkgs.runCommand "iscsi-engine-owned-lifecycle" {} ''
         test "${nixpkgs.lib.boolToString restartIfChanged}" = false
         touch "$out"
       '';
       tailscale-independent-package = let
-        config = (mkNixosConfigs "x86_64-linux").nasty.config;
+        config = (mkNixosConfigs "x86_64-linux").atnas.config;
         expected = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
-        moduleArgs = builtins.functionArgs (import ./nixos/modules/nasty.nix);
+        moduleArgs = builtins.functionArgs (import ./nixos/modules/atnas.nix);
       in pkgs.runCommand "tailscale-independent-package" {} ''
         test "${config.services.atnas.tailscale.package}" = "${expected}"
         test "${nixpkgs.lib.boolToString config.systemd.services.atnas-tailscale.stopIfChanged}" = false
-        test "${nixpkgs.lib.boolToString (moduleArgs ? nasty-tailscale)}" = false
+        test "${nixpkgs.lib.boolToString (moduleArgs ? atnas-tailscale)}" = false
         touch "$out"
       '';
       bcachefs-smoke = import ./nixos/tests/bcachefs-smoke.nix {
-        inherit pkgs nasty-bcachefs-tools;
+        inherit pkgs atnas-bcachefs-tools;
       };
       appliance-smoke = import ./nixos/tests/appliance-smoke.nix {
-        inherit pkgs nasty-engine nasty-webui nasty-bcachefs-tools;
-        nasty-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
+        inherit pkgs atnas-engine atnas-webui atnas-bcachefs-tools;
+        atnas-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
       };
       ad-dc = import ./nixos/tests/ad-dc.nix {
-        inherit pkgs nasty-engine nasty-webui nasty-bcachefs-tools;
+        inherit pkgs atnas-engine atnas-webui atnas-bcachefs-tools;
       };
       dhcp-relay = import ./nixos/tests/dhcp-relay.nix {
-        inherit pkgs nasty-engine nasty-webui nasty-bcachefs-tools;
+        inherit pkgs atnas-engine atnas-webui atnas-bcachefs-tools;
       };
       recovery-material = import ./nixos/tests/recovery-material.nix {
         inherit pkgs;

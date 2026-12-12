@@ -170,9 +170,11 @@ atnas/aN-<slug>     相位内工作分支，例如 atnas/a0.5-gate
 ## 六、不要做的事
 
 - **不要重写 `docs/upstream/`**。要表达 ATNAS 的立场，写新的 `atnas/` 文档
-- **不要机械全局替换 `nasty`**。它是代码标识符（crate 名、`/var/lib/nasty`、`services.nasty`
-  别名、`#nasty` 配置名、`nasty_session` cookie、localStorage 键、unit 别名）。
-  改这些是破坏性变更，需要迁移方案，先开 issue
+- **不要机械全局替换仍然保留的旧名**。标识符主语已是 `atnas`，以下**有意保留**：
+  `nasty-*.service` unit 别名、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session`
+  cookie、`NASTY_*` 环境变量、`x-nasty-*` 请求头、localStorage 键（`nasty:*`、`nasty-theme`、
+  `nasty-debug`）、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `NASTY_*`、`nasty-csi:*` 子卷属性、
+  `X-NASty-Signature`、上游项目引用。改这些是破坏性变更，需要迁移方案，先开 issue
 - **不要在未验证的情况下声称对标能力已达成**
 - **不要提交含真实密钥、指纹、主机名或业务数据的日志**
 

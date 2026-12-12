@@ -21,9 +21,9 @@
 | 系统 flake | `/etc/nixos`（wrapper），nixpkgs pin `nixos-26.05` | `flake.nix`、`/etc/nixos/flake.lock` |
 | 配置名 | `#atnas` 与 `#nasty` 指向**同一个** `nixosSystem` | `flake.nix` `nixosConfigurations` |
 | RPC 方法 | **402**（`any 159 / admin 148 / operator 95`） | `registry/methods.rs`；矩阵见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
-| 状态目录 | **`/var/lib/nasty`，真实目录**（不是软链；`/var/lib/atnas` 必须不存在） | `nixos/scripts/atnas-migrate-state.sh` |
-| 防火墙表 | **`inet atnas`**（含 `dhcp_relay` 链）；旧表 `inet nasty` 由同一 `nft -f` 事务销毁 | `nixos/modules/nasty.nix` `nastyFirewallBaselineText` |
-| 系统 profile | `/nix/var/nix/profiles/system` | `engine/nasty-system/src/update.rs` |
+| 状态目录 | **`/var/lib/atnas`，真实目录**（不是软链；`/var/lib/atnas` 必须不存在） | `nixos/scripts/atnas-migrate-state.sh` |
+| 防火墙表 | **`inet atnas`**（含 `dhcp_relay` 链）；旧表 `inet nasty` 由同一 `nft -f` 事务销毁 | `nixos/modules/atnas.nix` `atnasFirewallBaselineText` |
+| 系统 profile | `/nix/var/nix/profiles/system` | `engine/atnas-system/src/update.rs` |
 
 unit 命名：8 个常驻 unit 用 `atnas-*`，每个带 `nasty-*` 的 systemd **别名符号链接**
 （`/etc/systemd/system/nasty-engine.service` 等）。别名是链接，不是 `Aliases=` 属性，
@@ -102,7 +102,7 @@ nixos-version; readlink -f /run/current-system
 systemctl is-active atnas-engine atnas-metrics
 curl -s http://127.0.0.1:2137/api/openapi.json | jq -r '.info.version', '.paths | length'
 #   ^ 期望 0.1.4 与 402（引擎只监听 127.0.0.1，所以这条要在设备上跑；openapi 无需认证）
-ls -ld /var/lib/nasty /var/lib/atnas                        # nasty 是目录；atnas 不存在
+ls -ld /var/lib/atnas                                    # 唯一状态根；真实目录，不是软链
 nft list tables | grep -E 'inet (atnas|nasty)'              # 只有 inet atnas
 ```
 
@@ -139,15 +139,15 @@ Update 页有两条动作，都落到**同一个 wrapper 事务**：
 | 旧 wrapper 的横幅 **Upgrade** | `system.version.upgrade_tagged_release` | 用最新 tag 的模板重新引导 wrapper，再走一次 switch |
 | （API 保留）按通道取最新 | `system.update.apply` | 按 release channel 取最新并应用；当前 Update 页不调它 |
 
-按钮不是裸 `nixos-rebuild`，而是 `nasty-update` 单元里的一个事务：
+按钮不是裸 `nixos-rebuild`，而是 `atnas-update` 单元里的一个事务：
 
-1. 取 `nasty-update.lock`（`/run/lock/nasty-update.lock`）—— 与 `nasty-cleanup` 互斥；
+1. 取 `atnas-update.lock`（`/run/lock/atnas-update.lock`）—— 与 `atnas-cleanup` 互斥；
 2. 检查 `/nix/store` 余量：**低于 4 GiB 直接拒绝**（build-dir 只搬临时工作区，不搬 store）；
 3. 把 `/etc/nixos` 复制到 `stage/`，在 stage 里跑更新步骤（`nix flake update nasty` 或按通道
    `--override-input nasty`）、重渲染 wrapper、`nix build` 出 `result`；
-4. 校验 stage 的 flake 与 result 里 `/etc/nasty-system-flake/` 的副本逐字节一致；
-5. 检查 ESP 余量（新内核 + initrd 不够就拒绝，提示先 `nasty-cleanup all`）；
-6. 落 `/run/nasty-wrapper-update-in-progress` 标记 → 覆盖 `/etc/nixos` 的 flake 对 →
+4. 校验 stage 的 flake 与 result 里 `/etc/atnas-system-flake/` 的副本逐字节一致；
+5. 检查 ESP 余量（新内核 + initrd 不够就拒绝，提示先 `atnas-cleanup all`）；
+6. 落 `/run/atnas-wrapper-update-in-progress` 标记 → 覆盖 `/etc/nixos` 的 flake 对 →
    `nix-env --set <result>` 产生新 generation → `switch-to-configuration switch`；
 7. 轮询引擎 `/health` 与 Caddy `/health`（最多 120 s），要求报告出预期 commit；
 8. 失败则**事务回滚**：恢复 `/etc/nixos` 的 flake 对、`nix-env --switch-generation <旧代>`、
@@ -178,9 +178,9 @@ sudo bash atnas/scripts/upgrade-drill-verify.sh 2>&1 | tee /root/drill-$(date +%
 再手工确认三条最容易误判的：
 
 ```bash
-journalctl -u atnas-engine -n 50          # 用新名；nasty-engine 返回 "No entries" 是正常的
-ls -ld /var/lib/nasty /var/lib/atnas      # nasty 是目录；atnas 不存在
-cat /var/lib/nasty/.migrated-from-nasty 2>/dev/null   # 迁移标记（可选）
+journalctl -u atnas-engine -n 50          # 用新名；atnas-engine 返回 "No entries" 是正常的
+ls -ld /var/lib/atnas      # 唯一状态根；真实目录，不是软链
+cat /var/lib/atnas/.migrated-from-nasty 2>/dev/null   # 迁移标记（可选）
 ```
 
 ### 4.4 幂等性
@@ -190,9 +190,9 @@ cat /var/lib/nasty/.migrated-from-nasty 2>/dev/null   # 迁移标记（可选）
 
 ### 4.5 generation 的保留
 
-- `nasty-cleanup`（WebUI 终端里可用）删除旧代：`nix-env --delete-generations +3 -p /nix/var/nix/profiles/system`
+- `atnas-cleanup`（WebUI 终端里可用）删除旧代：`nix-env --delete-generations +3 -p /nix/var/nix/profiles/system`
   —— **保留最近 3 个**，随后 `nix-collect-garbage` 并重装引导项；
-- `nasty-cleanup all` 删除除当前代以外的全部（含被失败更新留下的"比当前新"的代）；
+- `atnas-cleanup all` 删除除当前代以外的全部（含被失败更新留下的"比当前新"的代）；
 - 自动 GC：`nix.gc` 每周执行 `--delete-older-than 30d`；
 - 引导菜单上限 20 条（`boot.loader.systemd-boot.configurationLimit`），由上面两者决定实际条数。
 
@@ -240,7 +240,7 @@ sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
   `system.update.rollback` 这个 RPC 做的事**正是它**（`update.rs` 里以
   `systemd-run … nixos-rebuild switch --rollback` 启动），所以它同样不是"安全的回滚"；
   现行前端已经不用它，改用 `system.generations.switch` + 重启；
-- ❌ 把状态目录做成软链，或 `mv /var/lib/atnas /var/lib/nasty` 之类"状态回滚"——
+- ❌ 把状态目录做成软链，或 `mv /var/lib/atnas /var/lib/atnas` 之类"状态回滚"——
   数据从未移动过，搬动只会让引擎读到空目录。
 
 ---
@@ -258,14 +258,14 @@ sudo journalctl -u atnas-migrate-state -n 30    # 期望：CONFLICT … refusing
 sudo systemctl start atnas-engine               # 期望：起不来（Requires= 失败单元）
 systemctl is-active atnas-engine                # 期望：inactive/failed
 nft list table inet atnas >/dev/null && echo "firewall still up"   # 期望：防火墙仍在
-# 收尾：只删你刚造出来的那个目录，绝不碰 /var/lib/nasty
+# 收尾：只删你刚造出来的那个目录，绝不碰 /var/lib/atnas
 sudo rm -rf /var/lib/atnas
 sudo systemctl reset-failed atnas-migrate-state
 sudo systemctl restart atnas-migrate-state && sudo systemctl start atnas-engine
-ls -ld /var/lib/nasty /var/lib/atnas            # 期望：nasty 是目录；atnas 不存在
+ls -ld /var/lib/atnas            # 期望：真实目录，不是软链
 ```
 
-注意：不要用 `ln -s /var/lib/atnas /var/lib/nasty` 收尾 —— 那会把设备放回事故 1 的布局。
+注意：不要用 `ln -s /var/lib/atnas /var/lib/atnas` 收尾 —— 那会把设备放回事故 1 的布局。
 
 ### 6.2 旧防火墙表残留 → 由新基线在一次事务里清掉
 
@@ -291,7 +291,7 @@ systemctl is-active atnas-engine             # 期望：active；SSH 仍通
 |---|---|---|
 | ping 通，**所有 TCP 端口**连不上（含 22/443） | 引擎没起来。引导基线 `policy drop` 只放行 ICMP/DHCP，SSH 那条 accept 是**引擎运行时**加的 | 控制台/IPMI 上去看 `systemctl status atnas-engine atnas-migrate-state`，按 7.2 处理 |
 | 443 通、页面停在维护页 | 设备处于 storage maintenance | 按 7.3 退出维护 |
-| 页面能开但更新卡在 running/failed | 更新事务失败并已回滚，或回滚也没成 | `journalctl -u nasty-update -n 100`，按 7.4 处理 |
+| 页面能开但更新卡在 running/failed | 更新事务失败并已回滚，或回滚也没成 | `journalctl -u atnas-update -n 100`，按 7.4 处理 |
 | 只能控制台，SSH 不通 | 防火墙表不对/别名坏 | §8 的四条硬规则，别删表 |
 
 ### 7.2 引擎起不来
@@ -299,36 +299,36 @@ systemctl is-active atnas-engine             # 期望：active；SSH 仍通
 先确认状态目录（这是事故 1 的现场特征）：
 
 ```bash
-ls -ld /var/lib/nasty /var/lib/atnas        # 软链 = 事故 1 布局；atnas 存在 = 半边迁移
+ls -ld /var/lib/atnas        # 软链 = 事故 1 布局；指回 /var/lib/nasty = 半边迁移
 systemctl status atnas-migrate-state        # 冲突会 exit 1 并打印 CONFLICT
 journalctl -u atnas-migrate-state -n 40
 ```
 
-- `/var/lib/nasty` 是**软链**指向 `/var/lib/atnas`：现行 `atnas-migrate-state` 会自愈
-  （`rm` 掉链接，把真实目录搬回 `/var/lib/nasty`）——它每次启动都跑这一条，重启一次即可；
+- `/var/lib/atnas` 是**软链**指向 `/var/lib/atnas`：现行 `atnas-migrate-state` 会自愈
+  （`rm` 掉链接，把真实目录搬回 `/var/lib/atnas`）——它每次启动都跑这一条，重启一次即可；
 - **两个目录都有内容**：迁移拒绝启动，按 §6.1 收尾后重跑；
 - `StateDirectory=` 不接受软链（systemd 以 `238/STATE_DIRECTORY` 拒绝），所以任何"把旧路径
   做成软链"的修法都会让症状从"引擎读不到数据"变成"引擎根本起不来"。
 
-无法通过 SSH 时用控制台执行；`nasty-maintenance` 也只能 root 执行。
+无法通过 SSH 时用控制台执行；`atnas-maintenance` 也只能 root 执行。
 
 ### 7.3 维护模式（数据池离线）
 
 进入：WebUI 顶栏电源菜单里的 **Storage maintenance**（仅 admin 可见；`system.maintenance.enter`
-→ `nasty-maintenance enter` → 写 `/var/lib/nasty/maintenance` 并 3 s 后重启）。守卫把这些单元
+→ `atnas-maintenance enter` → 写 `/var/lib/atnas/maintenance` 并 3 s 后重启）。守卫把这些单元
 全部挡住：engine、metrics、caddy、nfs/samba/dc、docker、target/nvmet、rest-server、libvirtd、
 smartd、watchdog，以及 `/fs*` 的 mount/automount。
 
 维护模式下：
 
-- SSH 由 `nasty-maintenance-access.service` 独立打开（不依赖引擎），Tailscale 开启时也一并恢复；
-- 另有一个只读维护页（`nasty-maintenance-{web,http,caddy}`），只报就绪状态，不代理任何应用；
+- SSH 由 `atnas-maintenance-access.service` 独立打开（不依赖引擎），Tailscale 开启时也一并恢复；
+- 另有一个只读维护页（`atnas-maintenance-{web,http,caddy}`），只报就绪状态，不代理任何应用；
 - 退出：
 
 ```bash
-sudo nasty-maintenance status     # 看当前状态
-sudo nasty-maintenance exit       # 清标记，仍需重启才回到正常启动
-sudo nasty-maintenance exit --no-reboot   # 只清标记，不自动重启
+sudo atnas-maintenance status     # 看当前状态
+sudo atnas-maintenance exit       # 清标记，仍需重启才回到正常启动
+sudo atnas-maintenance exit --no-reboot   # 只清标记，不自动重启
 ```
 
 维护状态必须落在 OS 文件系统上：脚本会拒绝 `/fs*` 或数据池上的状态路径
@@ -339,12 +339,12 @@ sudo nasty-maintenance exit --no-reboot   # 只清标记，不自动重启
 失败时事务已尝试自动回滚（见 §4.1 第 8 步）。若回滚也失败：
 
 ```bash
-journalctl -u nasty-update -n 200
-systemctl status nasty-update
-ls -d /var/lib/nasty/update.* 2>/dev/null       # 事务残留目录（含 backup/）
+journalctl -u atnas-update -n 200
+systemctl status atnas-update
+ls -d /var/lib/atnas/update.* 2>/dev/null       # 事务残留目录（含 backup/）
 ```
 
-`nasty-cleanup` 只清理"没有被保护的 update result 链接"，不会动备份与事务目录；
+`atnas-cleanup` 只清理"没有被保护的 update result 链接"，不会动备份与事务目录；
 不要手工删这些目录，除非你已经确认没有更新或回滚在跑。
 
 ---
@@ -356,11 +356,11 @@ ls -d /var/lib/nasty/update.* 2>/dev/null       # 事务残留目录（含 backu
 
 ### 8.1 事故 1：回滚后引擎起不来，22/443 全部 timeout
 
-迁移脚本一度把 `/var/lib/nasty` 换成指向 `/var/lib/atnas` 的软链。旧 generation 的
-`StateDirectory = "nasty"` 指向软链，systemd 以 **238/STATE_DIRECTORY** 拒绝启动；而 SSH 的
+迁移脚本一度把 `/var/lib/atnas` 换成指向 `/var/lib/atnas` 的软链。旧 generation 的
+`StateDirectory = "atnas"` 指向软链，systemd 以 **238/STATE_DIRECTORY** 拒绝启动；而 SSH 的
 accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全部 TCP 挡掉，**只有 ping 通**。
 
-更正后：状态路径**不改名**。`/var/lib/nasty` 永远是真实目录，`/var/lib/atnas` 不存在；
+更正后：状态路径**不改名**。`/var/lib/atnas` 永远是真实目录，`/var/lib/atnas` 不存在；
 迁移脚本就地重建布局，并在每次启动时**自愈**软链布局（`rm` 链接 + `mv` 数据回真实目录）。
 决策表：`noop / adopt / already / migrate / conflict`，`conflict` 时拒绝并 exit 1。
 
@@ -380,9 +380,9 @@ accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全
 1. **回滚 = 重启**（或 `nix-env --switch-generation N` + `switch-to-configuration`，然后重启）；
    不是 `nixos-rebuild --rollback`。
 2. **永不在远端会话里删 `inet atnas` / `inet nasty`**。要清表就让基线事务清。
-3. **状态目录不加别名**：`/var/lib/nasty` 是真实目录，`StateDirectory=` 不接受软链。
+3. **状态目录不加别名**：`/var/lib/atnas` 是真实目录，`StateDirectory=` 不接受软链。
 4. **判据以本文为准**。`atnas/scripts/upgrade-drill-verify.sh` 有两处仍在教旧路：
-   状态目录小节断言"`/var/lib/nasty` 是软链、`/var/lib/atnas` 存在"（正是事故 1 的布局），
+   状态目录小节断言"`/var/lib/atnas` 是软链、`/var/lib/atnas` 存在"（正是事故 1 的布局），
    防火墙小节建议"从控制台 `nft delete table inet <另一张>`"（正是事故 2）。
    `scripts/upgrade-drill.md` 与 `README.md`/`PROJECT.md` 的表格里也仍把该脚本当判据。
    **在这些小节上它会假失败甚至给出危险建议；不要照着执行。**
@@ -391,11 +391,11 @@ accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全
 
 | 编号 | 废弃步骤 | 为什么危险 | 现行替代 |
 |---|---|---|---|
-| **DEP-1** | 把 `/var/lib/nasty` 做成指向 `/var/lib/atnas` 的软链，并把 `StateDirectory` 改成 `atnas` | systemd 对软链返回 238 → 引擎起不来 → 全端口 drop（事故 1） | 状态路径不改名；迁移就地重建 + 自愈 |
+| **DEP-1** | 把 `/var/lib/atnas` 做成指向 `/var/lib/atnas` 的软链，并把 `StateDirectory` 改成 `atnas` | systemd 对软链返回 238 → 引擎起不来 → 全端口 drop（事故 1） | 状态路径不改名；迁移就地重建 + 自愈 |
 | **DEP-2** | 回滚时 `nft delete table inet atnas`（旧文档标为"必须手工执行"） | 跨世代两表并存，删的那张可能正是生效中的那张（事故 2） | 重启进旧世代，由该代基线建表 |
 | **DEP-3** | 用 `nixos-rebuild switch --rollback` 热切完成回滚 | 热切不清 nft 状态，两代 `policy drop` 链并存且顺序未定义 | §5：切代 + **重启** |
-| **DEP-4** | 演练收尾用 `ln -s /var/lib/atnas /var/lib/nasty` 恢复软链 | 演练结束即把设备放回 DEP-1 的故障布局 | §6.1：只删演练自己造出的目录 |
-| **DEP-5** | "回滚后状态目录仍需回滚 / `mv /var/lib/atnas /var/lib/nasty`" | 数据从未移动，执行会把唯一真实目录搬走，看起来像数据丢了 | 不需要任何状态回滚 |
+| **DEP-4** | 演练收尾用 `ln -s /var/lib/atnas /var/lib/atnas` 恢复软链 | 演练结束即把设备放回 DEP-1 的故障布局 | §6.1：只删演练自己造出的目录 |
+| **DEP-5** | "回滚后状态目录仍需回滚 / `mv /var/lib/atnas /var/lib/atnas`" | 数据从未移动，执行会把唯一真实目录搬走，看起来像数据丢了 | 不需要任何状态回滚 |
 
 ---
 
@@ -442,20 +442,20 @@ nft list chain inet atnas dhcp_relay
 nft list ruleset | head -40
 
 # 状态目录
-ls -ld /var/lib/nasty /var/lib/atnas
+ls -ld /var/lib/atnas
 systemctl status atnas-migrate-state
 
 # 服务
 systemctl status atnas-engine atnas-metrics
 journalctl -u atnas-engine -n 100
-systemctl status nasty-engine          # 别名符号链接仍然有效
+systemctl status atnas-engine          # 别名符号链接仍然有效
 
 # 维护模式
-sudo nasty-maintenance status
-sudo nasty-maintenance enter           # 写标记 + 3 s 后重启
-sudo nasty-maintenance exit            # 清标记（仍需重启回到正常启动）
+sudo atnas-maintenance status
+sudo atnas-maintenance enter           # 写标记 + 3 s 后重启
+sudo atnas-maintenance exit            # 清标记（仍需重启回到正常启动）
 
 # 清理旧代（保留最近 3 个）
-nasty-cleanup
-nasty-cleanup all
+atnas-cleanup
+atnas-cleanup all
 ```

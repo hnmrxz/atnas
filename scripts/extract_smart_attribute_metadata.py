@@ -19,7 +19,7 @@ the changes; review the diff before committing.
 Why not RPC the data from the engine? Pure static lookup table, ~20KB
 JSON. Putting it on the frontend avoids a per-page-load RPC and keeps
 the engine surface narrow. If a future use case wants the metadata
-in alert rules, copy the same file into nasty-common as a Rust const.
+in alert rules, copy the same file into atnas-common as a Rust const.
 """
 import json
 import re

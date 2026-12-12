@@ -5,7 +5,7 @@
  * easy to fake and hard to test inside a `+page.svelte`:
  *
  *  1. **The scan is bounded.** `/api/files/browse` lists ONE directory per
- *     request (`engine/nasty-engine/src/main.rs::files_browse_handler`), so a
+ *     request (`engine/atnas-engine/src/main.rs::files_browse_handler`), so a
  *     photo wall has to walk the tree itself. Walking "everything under /fs" is
  *     unbounded by construction, so the walk is a breadth-first scan with an
  *     explicit budget (`PHOTO_SCAN_BUDGET`) that stops instead of growing. The

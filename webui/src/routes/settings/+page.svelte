@@ -226,9 +226,9 @@
 	let logFilter = $state('');
 	let savingLog = $state(false);
 	const logPresets = [
-		{ label: 'settings.log.presetNormal', value: 'nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,tower_http=info' },
-		{ label: 'settings.log.presetDebug', value: 'nasty_engine=debug,nasty_storage=debug,nasty_sharing=debug,nasty_snapshot=debug,nasty_system=debug,tower_http=debug' },
-		{ label: 'settings.log.presetTrace', value: 'nasty_engine=trace,nasty_storage=trace,nasty_sharing=trace,nasty_snapshot=trace,nasty_system=trace,tower_http=trace' },
+		{ label: 'settings.log.presetNormal', value: 'atnas_engine=info,atnas_storage=info,atnas_sharing=info,atnas_snapshot=info,atnas_system=info,tower_http=info' },
+		{ label: 'settings.log.presetDebug', value: 'atnas_engine=debug,atnas_storage=debug,atnas_sharing=debug,atnas_snapshot=debug,atnas_system=debug,tower_http=debug' },
+		{ label: 'settings.log.presetTrace', value: 'atnas_engine=trace,atnas_storage=trace,atnas_sharing=trace,atnas_snapshot=trace,atnas_system=trace,tower_http=trace' },
 	];
 
 	// Tuning
@@ -1020,7 +1020,7 @@
 							type="text"
 							bind:value={hostnameInput}
 							class="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-							placeholder="nasty"
+							placeholder="atnas"
 						/>
 						<Button size="sm" onclick={saveHostname} disabled={savingHostname}>
 							{savingHostname ? i18n.t('settings.saving') : i18n.t('common.apply')}
@@ -1141,7 +1141,7 @@
 				<section class="rounded-lg border border-border p-5" data-settings-section="general.custom">
 					<h2 class="mb-2 text-base font-semibold">{i18n.t('settings.custom.title')} <span class="ml-1 align-middle text-xs font-normal text-muted-foreground">{i18n.t('settings.custom.advanced')}</span></h2>
 					<p class="mb-4 text-sm text-muted-foreground">
-						{i18n.t('settings.custom.help1')} <code class="rounded bg-muted px-1 py-0.5 text-xs">/etc/nixos/custom.nix</code> {i18n.t('settings.custom.help2')} <code class="break-all rounded bg-muted px-1 py-0.5 text-xs">nixos-rebuild switch --flake /etc/nixos#nasty</code>{i18n.t('settings.custom.help3')} <code class="rounded bg-muted px-1 py-0.5 text-xs">lib.mkForce</code> {i18n.t('settings.custom.help4')}
+						{i18n.t('settings.custom.help1')} <code class="rounded bg-muted px-1 py-0.5 text-xs">/etc/nixos/custom.nix</code> {i18n.t('settings.custom.help2')} <code class="break-all rounded bg-muted px-1 py-0.5 text-xs">nixos-rebuild switch --flake /etc/nixos#atnas</code>{i18n.t('settings.custom.help3')} <code class="rounded bg-muted px-1 py-0.5 text-xs">lib.mkForce</code> {i18n.t('settings.custom.help4')}
 					</p>
 					{#if !customConfigLoaded}
 						<p class="text-xs text-muted-foreground">{i18n.t('settings.custom.loading')}</p>
@@ -1193,7 +1193,7 @@
 						type="text"
 						bind:value={logFilter}
 						class="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-						placeholder="nasty_engine=debug,nasty_system=trace"
+						placeholder="atnas_engine=debug,atnas_system=trace"
 					/>
 					<span class="mt-1 block text-xs text-muted-foreground">
 						{i18n.t('settings.log.helpBefore')} <a href="https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html" target="_blank" class="text-blue-400 hover:underline">tracing EnvFilter</a> {i18n.t('settings.log.helpAfter')}
@@ -2001,7 +2001,7 @@
 							</div>
 							<div>
 								<label for="nf-from" class="text-xs text-muted-foreground">{i18n.t('settings.notif.from')}</label>
-								<input id="nf-from" bind:value={nfFrom} placeholder="nasty@example.com" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm" />
+								<input id="nf-from" bind:value={nfFrom} placeholder="atnas@example.com" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm" />
 							</div>
 							<div>
 								<label for="nf-to" class="text-xs text-muted-foreground">{i18n.t('settings.notif.to')}</label>
@@ -2035,7 +2035,7 @@
 						</div>
 						<div>
 							<label for="nf-ntfy-topic" class="text-xs text-muted-foreground">{i18n.t('settings.notif.topic')}</label>
-							<input id="nf-ntfy-topic" bind:value={nfNtfyTopic} placeholder="my-nasty-alerts" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono" />
+							<input id="nf-ntfy-topic" bind:value={nfNtfyTopic} placeholder="my-atnas-alerts" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono" />
 						</div>
 						<div>
 							<label for="nf-ntfy-token" class="text-xs text-muted-foreground">{i18n.t('settings.notif.token')}</label>

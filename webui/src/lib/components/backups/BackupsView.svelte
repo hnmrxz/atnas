@@ -1431,7 +1431,7 @@
 	 * map the known paths to catalog keys so the checkbox list translates while
 	 * the shared module stays locale-agnostic. An unknown path keeps its label. */
 	const RECOVERY_SOURCE_KEYS: Record<string, string> = {
-		'/var/lib/nasty': 'backups.recoverySource.atnasSettings',
+		'/var/lib/atnas': 'backups.recoverySource.atnasSettings',
 		'/etc/nixos': 'backups.recoverySource.nixosConfig',
 		'/var/lib/caddy': 'backups.recoverySource.caddy',
 		'/var/lib/systemd/credential.secret': 'backups.recoverySource.credentialSecret',
@@ -1686,12 +1686,12 @@
 						<div><Label for="bk-sftp-h">{i18n.t('backups.host')}</Label><Input id="bk-sftp-h" bind:value={newSftpHost} placeholder={i18n.t('backups.placeholderSftpHost')} class="mt-1 font-mono" /></div>
 						<div><Label for="bk-sftp-port">{i18n.t('backups.port')}</Label><Input id="bk-sftp-port" type="number" bind:value={newSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
 						<div><Label for="bk-sftp-u">{i18n.t('backups.user')}</Label><Input id="bk-sftp-u" bind:value={newSftpUser} placeholder={i18n.t('backups.placeholderSftpUser')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-p">{i18n.t('backups.path')}</Label><Input id="bk-sftp-p" bind:value={newSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
+						<div><Label for="bk-sftp-p">{i18n.t('backups.path')}</Label><Input id="bk-sftp-p" bind:value={newSftpPath} placeholder="/backups/atnas" class="mt-1 font-mono" /></div>
 					</div>
 				{:else if newTargetType === 'rest'}
 					<div>
 						<Label for="bk-rest">{i18n.t('backups.restUrl')}</Label>
-						<Input id="bk-rest" bind:value={newRestUrl} placeholder="https://rest-server:8000/nasty" class="mt-1 font-mono" />
+						<Input id="bk-rest" bind:value={newRestUrl} placeholder="https://rest-server:8000/atnas" class="mt-1 font-mono" />
 						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restUrlHelp')}</p>
 					</div>
 					<div class="grid grid-cols-2 gap-3">
@@ -1962,12 +1962,12 @@
 										<div><Label for="ed-sftp-h">{i18n.t('backups.host')}</Label><Input id="ed-sftp-h" bind:value={editSftpHost} placeholder={i18n.t('backups.placeholderSftpHost')} class="mt-1 font-mono" /></div>
 										<div><Label for="ed-sftp-port">{i18n.t('backups.port')}</Label><Input id="ed-sftp-port" type="number" bind:value={editSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
 										<div><Label for="ed-sftp-u">{i18n.t('backups.user')}</Label><Input id="ed-sftp-u" bind:value={editSftpUser} placeholder={i18n.t('backups.placeholderSftpUser')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-p">{i18n.t('backups.path')}</Label><Input id="ed-sftp-p" bind:value={editSftpPath} placeholder="/backups/nasty" class="mt-1 font-mono" /></div>
+										<div><Label for="ed-sftp-p">{i18n.t('backups.path')}</Label><Input id="ed-sftp-p" bind:value={editSftpPath} placeholder="/backups/atnas" class="mt-1 font-mono" /></div>
 									</div>
 								{:else if editTargetType === 'rest'}
 									<div>
 										<Label for="ed-rest">{i18n.t('backups.restUrl')}</Label>
-										<Input id="ed-rest" bind:value={editRestUrl} placeholder="https://rest-server:8000/nasty" class="mt-1 font-mono" />
+										<Input id="ed-rest" bind:value={editRestUrl} placeholder="https://rest-server:8000/atnas" class="mt-1 font-mono" />
 									</div>
 									<div class="grid grid-cols-2 gap-3">
 										<div><Label for="ed-rest-user">{i18n.t('backups.username')}</Label><Input id="ed-rest-user" bind:value={editRestUser} placeholder={i18n.t('backups.placeholderRestUser')} class="mt-1 font-mono" /></div>

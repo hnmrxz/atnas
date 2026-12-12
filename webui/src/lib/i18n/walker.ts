@@ -286,7 +286,7 @@ export function sentenceCopy(raw: string, minWords = 3): string | null {
 	// Identifiers and menu paths, not prose:
 	//   `dirty_background_ratio (%)`  — a sysctl name
 	//   `Options → QEMU Guest Agent`  — a path inside another product's UI
-	//   `sudo nasty-maintenance exit` — a command the operator types
+	//   `sudo atnas-maintenance exit` — a command the operator types
 	if (display.includes('_') || display.includes('→')) return null;
 	const tokens = words(display);
 	if (tokens.length < minWords) return null;

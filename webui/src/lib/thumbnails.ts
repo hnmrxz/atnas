@@ -5,7 +5,7 @@
  * Three decisions live here so a browser is not needed to assert them:
  *
  *  1. **Which URL a tile asks for.** `/api/files/thumbnail` is a real engine
- *     route (`engine/nasty-engine/src/thumbnail.rs`): it decodes the image,
+ *     route (`engine/atnas-engine/src/thumbnail.rs`): it decodes the image,
  *     cover-crops it to a square, encodes one small JPEG and caches it on disk.
  *     The size is one of three fixed values the engine accepts, because a
  *     one-off size per tile would fill the cache with near-duplicates.
@@ -33,7 +33,7 @@ export const THUMBNAIL_ENDPOINT = '/api/files/thumbnail';
  */
 const CONTENT_ENDPOINT = '/api/files/content';
 
-/** Must match `SIZES` in `engine/nasty-engine/src/thumbnail.rs`. */
+/** Must match `SIZES` in `engine/atnas-engine/src/thumbnail.rs`. */
 export const THUMBNAIL_SIZES = [128, 256, 512] as const;
 
 export type ThumbnailSize = (typeof THUMBNAIL_SIZES)[number];

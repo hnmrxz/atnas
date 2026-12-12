@@ -113,7 +113,7 @@
 	// lightbox uses it, because that is where the detail matters.
 	//
 	// ALBUMS AND FAVOURITES. Curation is stored by the engine, per account
-	// (`engine/nasty-engine/src/photo_albums.rs`, RPC methods `photos.albums.*` /
+	// (`engine/atnas-engine/src/photo_albums.rs`, RPC methods `photos.albums.*` /
 	// `photos.favorites.*`), and this page is its only client. Three decisions
 	// live here:
 	//

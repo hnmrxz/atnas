@@ -47,7 +47,7 @@
 - 重算设计系统棘轮当前值：原生 `<button>` 212 / 上限 231、`<input>` 224 / 226、调色板 893 / 983、小于 12px 的任意字号 274 / 301、裸 z 33 / 43、手写 `fixed inset-0` 17 / 18（算法与 `lib/design-system.ratchet.test.ts` 相同：walk `src/`，排除 `lib/components/ui/**` 与测试）。
 - i18n walker 实际覆盖 **192 个 `.svelte`**（`catalogs.test.ts` 的下限断言是 185）与 **140 个 `.ts` 模块**；覆盖棘轮上限 **0**。
 - `smoke-desktop.mjs` 的流程由 `await runFlow(` 计数 = **27**；断言映射表在 `:324-351`（A1–A22）。最近记录的整套运行是 255 断言 / 27 流程 / 0 跳过。
-- 旧版本里"缩略图复用 content 端点、大图仍传全量字节"的说法**已过时**：现在是引擎侧 `/api/files/thumbnail`（`thumbnails.ts:1-27`，对应 `engine/nasty-engine/src/thumbnail.rs`）。
+- 旧版本里"缩略图复用 content 端点、大图仍传全量字节"的说法**已过时**：现在是引擎侧 `/api/files/thumbnail`（`thumbnails.ts:1-27`，对应 `engine/atnas-engine/src/thumbnail.rs`）。
 
 ### 1.3 没有做的事
 
@@ -168,7 +168,7 @@
 
 ### 5.3 仍缺：ETA / 速率
 
-全仓没有**任务/传输**的 ETA 或速率字段：文件复制只显示 `bytes_done / bytes_total` 与当前文件名（`FilesView.svelte:3531-3549`），运维任务只有 `progress_percent` + 引擎 detail。网络接口的 `in_rate` / `out_rate` 是接口吞吐，不是某个任务的速率。这是**需要引擎补字段**的中成本项（依赖 `nasty_system::Operation` 的 wire shape），不是前端能单独补的。
+全仓没有**任务/传输**的 ETA 或速率字段：文件复制只显示 `bytes_done / bytes_total` 与当前文件名（`FilesView.svelte:3531-3549`），运维任务只有 `progress_percent` + 引擎 detail。网络接口的 `in_rate` / `out_rate` 是接口吞吐，不是某个任务的速率。这是**需要引擎补字段**的中成本项（依赖 `atnas_system::Operation` 的 wire shape），不是前端能单独补的。
 
 ### 5.4 判定
 
@@ -267,7 +267,7 @@ fnOS / ZimaOS 的 toast、undo、破坏性确认策略均 `未验证`（无公�
 | # | 差距 | 影响 | 成本 | 证据 / 判据 |
 |---|---|---|---|---|
 | 1 | 文件页的上传/复制进度条没有 ARIA（裸 div） | 中高：屏幕阅读器完全无感，且棘轮看不见 | 0.5 d | `FilesView.svelte:3540-3546,3583-3585`；修法 = 换成 `ProgressBar`，断言 `[role="progressbar"][aria-valuenow]` |
-| 2 | 任务/传输没有 ETA 与速率 | 中：能看"到哪了"，看不到"还要多久" | 2–3 d（需引擎字段） | `FilesView.svelte:3531-3549` 只有 bytes；`nasty_system::Operation` 只有 `progress_percent`；接口的 `in_rate/out_rate` 不是任务速率（`types.ts:1245-1246`） |
+| 2 | 任务/传输没有 ETA 与速率 | 中：能看"到哪了"，看不到"还要多久" | 2–3 d（需引擎字段） | `FilesView.svelte:3531-3549` 只有 bytes；`atnas_system::Operation` 只有 `progress_percent`；接口的 `in_rate/out_rate` 不是任务速率（`types.ts:1245-1246`） |
 | 3 | 表单必填校验的 ARIA 覆盖不足 | 中：59 次 `requiredFieldCls(` vs 8 处 `aria-invalid` | 1 d | `design-system.ratchet.test.ts:109-114`；目标 = 差值归零并下调上限 |
 | 4 | 设置页没有页内搜索 | 低（自评，非对标） | 1 d | `routes/settings/+page.svelte` 无 search 输入 |
 

@@ -7,7 +7,7 @@ package:
 - Tarball: `https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.33.3.tgz`
 - Integrity: `sha512-7xJKxAjf+/ajlW/V/dMfbiY+NC5BWtbvzzdI/AsX5UzMtOMudmFz/tjuKN0jN7QVe5drKKnx01CdYEJvTFvQlw==`
 
-Served by the engine at `/api/docs` (via `engine/nasty-engine/src/swagger_ui.rs`)
+Served by the engine at `/api/docs` (via `engine/atnas-engine/src/swagger_ui.rs`)
 loading the spec from `/api/openapi.json`. Embedded into the engine binary at
 compile time with the `include_dir` macro so the docs page works without any
 runtime file dependency — including on air-gapped boxes.
@@ -34,5 +34,5 @@ done
 ```
 
 Update the version, tarball, and registry integrity in this README, the comment
-at the top of `engine/nasty-engine/src/swagger_ui.rs`, and other current-version
+at the top of `engine/atnas-engine/src/swagger_ui.rs`, and other current-version
 references.

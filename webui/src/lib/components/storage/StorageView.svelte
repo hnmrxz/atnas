@@ -1008,7 +1008,7 @@
 			// token is the pool name. This dialog is NOT the safety boundary:
 			// `fs.create` demands a matching `device.prepare.inspect` snapshot per
 			// whole disk and is RootEquivalent server-side
-			// (nasty-storage/src/filesystem.rs `checked_preparation`; router/fs.rs
+			// (atnas-storage/src/filesystem.rs `checked_preparation`; router/fs.rs
 			// `requires_root_equivalent`). The dialog only makes the operator read
 			// what the engine is about to erase.
 			const selectedDisks = devices.filter((device) => paths.includes(device.path));
@@ -1122,7 +1122,7 @@
 	 * model, size), the capacity that disappears, and — via `fs.dependents` —
 	 * every subvolume, app, VM, backup job and share that lives on it. The typed
 	 * token is the pool name, and the engine independently requires
-	 * `confirm_name === name` (nasty-storage/src/filesystem.rs `destroy()`), an
+	 * `confirm_name === name` (atnas-storage/src/filesystem.rs `destroy()`), an
 	 * admin-only role, `check_filesystem_in_use()` and a not-running scrub. The
 	 * dialog is a courtesy, not the boundary.
 	 */

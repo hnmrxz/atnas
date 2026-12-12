@@ -11,7 +11,7 @@
  * formatter takes the translator in, so a test asserts the exact key instead of
  * asserting English copy.
  *
- * The engine side is `engine/nasty-engine/src/router/snapshot_files.rs`, which
+ * The engine side is `engine/atnas-engine/src/router/snapshot_files.rs`, which
  * serves the same field names the file browser uses (`name`, `is_dir`, `size`,
  * `modified`) and builds the breadcrumb trail itself — the server is the single
  * source of truth for what a path inside a snapshot means.
@@ -61,7 +61,7 @@ export interface SnapshotInfo {
 
 export type SnapshotRestoreState = 'running' | 'succeeded' | 'refused' | 'failed' | 'cancelled';
 
-/** One `nasty_common::jobs::Job` from `snapshot_files.restore.status`. */
+/** One `atnas_common::jobs::Job` from `snapshot_files.restore.status`. */
 export interface SnapshotRestoreJob {
 	id: string;
 	kind: string;

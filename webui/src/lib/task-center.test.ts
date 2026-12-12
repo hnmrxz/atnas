@@ -2,14 +2,14 @@
  * The task centre's aggregation, really tested.
  *
  * Every fixture below is a payload as the engine serializes it, copied from the
- * schema in `engine/nasty-engine/src/registry/methods.rs` (or, for the two
+ * schema in `engine/atnas-engine/src/registry/methods.rs` (or, for the two
  * sources whose shapes the UI already documents, from the view-model module the
  * owning page uses: `$lib/downloads.ts`, `$lib/snapshot-files.ts`):
  *
- *   `system.operations.list`          → `nasty_system::Operation`
- *   `backup.jobs.list`                → `nasty_backup::jobs::BackupJob`
+ *   `system.operations.list`          → `atnas_system::Operation`
+ *   `backup.jobs.list`                → `atnas_backup::jobs::BackupJob`
  *   `downloads.list`                  → `DownloadJob` (`router/downloads.rs`)
- *   `snapshot_files.restore.status`   → `nasty_common::jobs::Job`
+ *   `snapshot_files.restore.status`   → `atnas_common::jobs::Job`
  *
  * The point of these tests is that the numbers the shell shows are arithmetic
  * over data the UI can already fetch — not a second, divergent reading of the
@@ -227,7 +227,7 @@ const DOWNLOAD_CANCELLED: DownloadJob = {
 	started_at: NOW - 30
 };
 
-/** `snapshot_files.restore.status`: `nasty_common::jobs::Job` in flight. */
+/** `snapshot_files.restore.status`: `atnas_common::jobs::Job` in flight. */
 const RESTORE_RUNNING: SnapshotRestoreJob = {
 	id: 'r-1',
 	kind: 'files.copy',

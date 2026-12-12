@@ -6,7 +6,7 @@
  * restored from the recycle bin carries today's date, so a 2019 holiday showed
  * up under "this month". DSM Photos and fnOS group by the date the camera wrote
  * into EXIF, which is what `GET/POST /api/files/photo-info` supplies (see
- * `engine/nasty-engine/src/photo_meta.rs`).
+ * `engine/atnas-engine/src/photo_meta.rs`).
  *
  * Four decisions live here, and none of them needs a browser to check:
  *
@@ -57,7 +57,7 @@ export const CAPTURE_BATCH_ENDPOINT = '/api/files/photo-info/batch';
 
 /**
  * Paths per batch call. Must match `MAX_PATHS_PER_CALL` in
- * `engine/nasty-engine/src/photo_meta.rs`; it is also the wall's image budget
+ * `engine/atnas-engine/src/photo_meta.rs`; it is also the wall's image budget
  * (`PHOTO_SCAN_BUDGET.maxImages`), so one wall load is one call.
  */
 export const CAPTURE_BATCH_MAX = 200;

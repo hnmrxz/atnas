@@ -4,11 +4,11 @@
 // Why: RISK-REGISTER R2 records that the declared role and the enforced gate had
 // no set-level assertion, and docs/api-role-review.md carries hand-written counts
 // that already drifted (it claimed 329 methods against 353 in the registry). The
-// engine emits `x-nasty-role` per method at /api/openapi.json, so the matrix
+// engine emits `x-atnas-role` per method at /api/openapi.json, so the matrix
 // should be generated, never transcribed.
 //
 // It also measures the gap that still exists: the engine publishes only a
-// three-valued role and no `x-nasty-access`, yet its own operation descriptions
+// three-valued role and no `x-atnas-access`, yet its own operation descriptions
 // say "Requires an unscoped session" for a large number of methods. The
 // information is present as prose while being unusable by a program. That is the
 // cheapest possible fix for R2: emit the EndpointAccess the handlers already
@@ -41,12 +41,15 @@ for (const [route, item] of Object.entries(paths)) {
 		if (typeof op !== 'object' || op === null) continue;
 
 		const method = route.replace(/^\/api\/v1\//, '').replace(/\//g, '.').replace(/\/$/, '');
-		const role = op['x-nasty-role'] ?? '(undeclared)';
-		if (op['x-nasty-role']) withRole++;
-		if (op['x-nasty-access']) withAccess++;
+		// Canonical keys are `x-atnas-*`. A spec captured before the rename
+		// still carries `x-nasty-*`; accept it so an old atnas-openapi.json
+		// regenerates without hand edits (the engine itself reads both).
+		const role = op['x-atnas-role'] ?? op['x-nasty-role'] ?? '(undeclared)';
+		if (op['x-atnas-role'] ?? op['x-nasty-role']) withRole++;
+		if (op['x-atnas-access'] ?? op['x-nasty-access']) withAccess++;
 
 		const detail = `${op.summary ?? ''} ${op.description ?? ''}`;
-		const access = op['x-nasty-access'] ?? '(undeclared)';
+		const access = op['x-atnas-access'] ?? op['x-nasty-access'] ?? '(undeclared)';
 		rows.push({
 			method,
 			role,
@@ -70,7 +73,7 @@ for (const r of rows) {
 	byDomain.get(domain).push(r);
 }
 
-// The contract, not a guess. x-nasty-access is published by the engine and asserted
+// The contract, not a guess. x-atnas-access is published by the engine and asserted
 // by the Rust guard tests, so the matrix reports it directly.
 const byAccess = new Map();
 for (const r of rows) byAccess.set(r.access, (byAccess.get(r.access) ?? 0) + 1);
@@ -124,7 +127,12 @@ const md = `# Authorization matrix (generated)
 
 This file exists because \`docs/api-role-review.md\` carried hand-transcribed
 counts that had already drifted from reality (RISK-REGISTER R2). The engine emits
-\`x-nasty-role\` per method, so the matrix is a build artefact, not a document.
+\`x-atnas-role\` per method, so the matrix is a build artefact, not a document.
+
+The published names are \`x-atnas-role\` / \`x-atnas-access\`. The engine also accepts
+the pre-rebrand \`x-nasty-role\` / \`x-nasty-access\` on input, and this generator falls
+back to them, so an OpenAPI document captured before the rename still produces this
+matrix.
 
 ## Totals
 
@@ -133,8 +141,8 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 ${roleTotals}
 | **total** | **${rows.length}** |
 
-- Methods carrying \`x-nasty-role\`: **${withRole} / ${rows.length}**
-- Methods carrying \`x-nasty-access\`: **${withAccess} / ${rows.length}**
+- Methods carrying \`x-atnas-role\`: **${withRole} / ${rows.length}**
+- Methods carrying \`x-atnas-access\`: **${withAccess} / ${rows.length}**
 
 ## The session-scoping gap, measured
 
@@ -155,10 +163,10 @@ descriptions, because the Rust handlers carry that reasoning:
 So the data exists in prose while being unusable by a program. The cheap fix for
 R2 is therefore **not** to invent ${rows.length} new declarations: it is to have
 \`registry/openapi.rs\` emit the \`EndpointAccess\` that the dispatcher already
-applies, as \`x-nasty-access\`. That is one serialisation change on the engine
+applies, as \`x-atnas-access\`. That is one serialisation change on the engine
 side, verifiable by regenerating this file.
 
-${withAccess === 0 ? '> ⚠️ `x-nasty-access` is currently absent.' : '> `x-nasty-access` is present.'}
+${withAccess === 0 ? '> ⚠️ `x-atnas-access` is currently absent.' : '> `x-atnas-access` is present.'}
 
 ## Per domain
 

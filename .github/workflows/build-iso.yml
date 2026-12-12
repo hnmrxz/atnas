@@ -121,10 +121,10 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-latest
-            nix_config: nasty-iso
+            nix_config: atnas-iso
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            nix_config: nasty-iso-aarch64
+            nix_config: atnas-iso-aarch64
     env:
       TAG: ${{ needs.release-meta.outputs.tag }}
     steps:
@@ -274,7 +274,7 @@ jobs:
           # squashfs root *is* the store (paths are `<hash>-<name>`), so match
           # on the 32-char store hash rather than on any directory prefix.
           sudo unsquashfs -l /mnt/iso/nix-store.squashfs > /tmp/squash-list.txt 2>/dev/null || true
-          grep -E '[a-z0-9]{32}-(nixos-system|atnas-engine|nasty-engine)' \
+          grep -E '[a-z0-9]{32}-(nixos-system|atnas-engine)' \
             /tmp/squash-list.txt | head -10 > /tmp/squash.txt || true
           cat /tmp/squash.txt
           test -s /tmp/squash.txt \

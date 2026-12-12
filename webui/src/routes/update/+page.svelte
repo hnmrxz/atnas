@@ -294,7 +294,7 @@
 
 	function isOfficialTaggedReleaseUrl(url: string): boolean {
 		// ATNAS's engine pins the wrapper input to github:hnmrxz/atnas (see
-		// DEFAULT_NASTY_OWNER/REPO in engine/nasty-system/src/update.rs). The
+		// DEFAULT_NASTY_OWNER/REPO in engine/atnas-system/src/update.rs). The
 		// pre-rebrand upstream slug stays accepted because a wrapper rendered
 		// before the rebrand still points there.
 		return /^github:(hnmrxz\/atnas|nasty-project\/nasty)\/v\d+\.\d+\.\d+$/.test(url.trim());
@@ -766,7 +766,7 @@
 							<div class="font-medium text-amber-200">{i18n.t('update.lastAttemptFailed')}</div>
 							<p class="mt-1 text-muted-foreground">
 								{i18n.t('update.lastAttemptBody1')}
-								<code class="font-mono text-xs">nasty-cleanup all</code>{i18n.t('update.lastAttemptBody2')}
+								<code class="font-mono text-xs">atnas-cleanup all</code>{i18n.t('update.lastAttemptBody2')}
 								<code class="font-mono text-xs">/boot</code>{i18n.t('update.lastAttemptBody3')}
 							</p>
 						</div>
@@ -1021,8 +1021,8 @@
 						{#if buildDirExpanded}
 							<div class="space-y-3 border-t border-border/60 p-4">
 								<p class="text-xs text-muted-foreground">
-									{i18n.t('update.buildIntro1')} <code class="font-mono">/tmp</code> {i18n.t('update.buildIntro2')} <strong>{i18n.t('update.buildIntroWarn')}</strong> {i18n.t('update.buildIntro3')} <code class="font-mono">NIX_REMOTE=local</code>{i18n.t('update.buildIntro4')} <code class="font-mono">--option build-dir &lt;pool&gt;/.nasty-nix-build</code>{i18n.t('update.buildIntro5')}
-									<strong>{i18n.t('update.buildNote1')} <code class="font-mono">/nix/store</code>{i18n.t('update.buildNote2')}</strong> {i18n.t('update.buildNote3')} <code class="font-mono">nasty-cleanup</code>{i18n.t('update.buildNote4')}
+									{i18n.t('update.buildIntro1')} <code class="font-mono">/tmp</code> {i18n.t('update.buildIntro2')} <strong>{i18n.t('update.buildIntroWarn')}</strong> {i18n.t('update.buildIntro3')} <code class="font-mono">NIX_REMOTE=local</code>{i18n.t('update.buildIntro4')} <code class="font-mono">--option build-dir &lt;pool&gt;/.atnas-nix-build</code>{i18n.t('update.buildIntro5')}
+									<strong>{i18n.t('update.buildNote1')} <code class="font-mono">/nix/store</code>{i18n.t('update.buildNote2')}</strong> {i18n.t('update.buildNote3')} <code class="font-mono">atnas-cleanup</code>{i18n.t('update.buildNote4')}
 								</p>
 								<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 									<select
@@ -1097,7 +1097,7 @@
 
 					{#if status?.state === 'failed'}
 						<p class="mt-4 text-xs text-muted-foreground">
-							{i18n.t('update.failedHintBefore')} <code class="font-mono">nasty-cleanup all</code>{i18n.t('update.failedHintAfter')}
+							{i18n.t('update.failedHintBefore')} <code class="font-mono">atnas-cleanup all</code>{i18n.t('update.failedHintAfter')}
 						</p>
 						<div class="mt-3 flex gap-2">
 							<Button variant="secondary" size="sm" onclick={() => status = { state: 'idle', log: '', reboot_required: false, webui_changed: false }}>{i18n.t('common.dismiss')}</Button>

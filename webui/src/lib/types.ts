@@ -223,7 +223,7 @@ export interface SecureBootEnrollmentState {
 	rebuild_triggered_at: number | null;
 }
 
-/** Live snapshot of the wizard-driven `nasty-rebuild` unit, queried
+/** Live snapshot of the wizard-driven `atnas-rebuild` unit, queried
  * via systemctl on every status call. The wizard polls this every
  * few seconds while a rebuild is in flight; we don't try to
  * persist it because systemd is the source of truth and survives
@@ -1204,7 +1204,7 @@ export interface UpdateBuildDirConfig {
 	path: string | null;
 	/** Mounted bcachefs pools discovered live from `/proc/mounts`. */
 	available_pools: string[];
-	/** Where the sandbox will actually land (`<pool>/.nasty-nix-build`). */
+	/** Where the sandbox will actually land (`<pool>/.atnas-nix-build`). */
 	resolved: string | null;
 }
 
@@ -2134,7 +2134,7 @@ export interface ImageInspectResult {
 	/** Curated recipe for serving this image under /apps/<name>/. When
 	 * present, the install form offers an "Apply" button that appends
 	 * the recipe's env entries (with `{name}`/`{host}`/`{scheme}`
-	 * placeholders substituted) — see SubPathRecipe in nasty-apps. */
+	 * placeholders substituted) — see SubPathRecipe in atnas-apps. */
 	subpath_recipe?: SubPathRecipe | null;
 }
 

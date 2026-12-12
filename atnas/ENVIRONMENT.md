@@ -53,7 +53,7 @@
 
 ## 4. 踩过的坑：缺 `jq` 会让 2 个测试假失败
 
-**现象**：`cargo test --workspace` → `nasty-system` lib **465 passed / 2 failed**：
+**现象**：`cargo test --workspace` → `atnas-system` lib **465 passed / 2 failed**：
 
 ```
 update::tests::esp_preflight_refuses_only_when_missing_boot_files_do_not_fit
@@ -127,29 +127,29 @@ stderr 当终止错误；预览服务器必须在**构建之后**启动（先启
 
 | unit | 别名（`nasty-*` 链接） | StateDirectory / RuntimeDirectory | 说明 |
 |---|---|---|---|
-| `atnas-engine` | `nasty-engine.service` | `nasty`，`RuntimeDirectory=nasty-docker-config` | 引擎。`Type=notify`，`Restart=always`，`Nice=-5` |
-| `atnas-metrics` | `nasty-metrics.service` | `nasty` | 指标 sidecar，`Type=notify` |
-| `atnas-rest-server` | `nasty-rest-server.service` | `nasty/rest-server` | restic REST，`--listen :8000`，按需启动（`wantedBy` 被清空） |
-| `atnas-tailscale` | `nasty-tailscale.service` | `nasty/tailscale` | `tailscaled --state=/var/lib/nasty/tailscale/tailscaled.state` |
-| `atnas-watchdog` | `nasty-watchdog.service` | — | 看门狗，配置 `/var/lib/nasty/watchdog.conf` |
-| `atnas-dhcp-relay` | `nasty-dhcp-relay.service` | `nasty-dhcp-relay` | dnsmasq，配置 `/var/lib/nasty/dhcp-relay.conf` |
+| `atnas-engine` | `nasty-engine.service` | `atnas`，`RuntimeDirectory=atnas-docker-config` | 引擎。`Type=notify`，`Restart=always`，`Nice=-5` |
+| `atnas-metrics` | `nasty-metrics.service` | `atnas` | 指标 sidecar，`Type=notify` |
+| `atnas-rest-server` | `nasty-rest-server.service` | `atnas/rest-server` | restic REST，`--listen :8000`，按需启动（`wantedBy` 被清空） |
+| `atnas-tailscale` | `nasty-tailscale.service` | `atnas/tailscale` | `tailscaled --state=/var/lib/atnas/tailscale/tailscaled.state` |
+| `atnas-watchdog` | `nasty-watchdog.service` | — | 看门狗，配置 `/var/lib/atnas/watchdog.conf` |
+| `atnas-dhcp-relay` | `nasty-dhcp-relay.service` | `atnas-dhcp-relay` | dnsmasq，配置 `/var/lib/atnas/dhcp-relay.conf` |
 | `atnas-apply-hostname` | `nasty-apply-hostname.service` | — | 启动时套用 `settings.json` 里的主机名 |
 | `atnas-apply-timezone` | `nasty-apply-timezone.service` | — | 启动时套用保存的时区 |
 | `atnas-migrate-state` | — | — | oneshot，`Requires=` 的前置：重排状态目录布局 + 自愈 |
 | `recover-generation-flake` | `nasty-restore-system-flake.service` | — | 从当前代恢复 `/etc/nixos` 的 flake 快照 |
-| `nasty-maintenance-{state,access,web,http,caddy}` | — | `nasty-maintenance-{web,http,caddy}` | 仅维护模式存在（`ConditionPathExists=/run/nasty-maintenance`） |
+| `atnas-maintenance-{state,access,web,http,caddy}` | — | `atnas-maintenance-{web,http,caddy}` | 仅维护模式存在（`ConditionPathExists=/run/atnas-maintenance`） |
 
-`StateDirectory = "nasty"` 出现 4 次（engine / metrics / rest-server / tailscale）。**它要求真实
+`StateDirectory = "atnas"` 出现 4 次（engine / metrics / rest-server / tailscale）。**它要求真实
 目录**：指向软链会让 systemd 以 `238/STATE_DIRECTORY` 拒绝启动。`atnas-migrate-state` 每次启动
 都会把软链布局自愈回真实目录。
 
-### 7.2 `/var/lib/nasty` 布局
+### 7.2 `/var/lib/atnas` 布局
 
 根目录 `0751 root`，每启动重排一次（`atnas-migrate-state` 的 `ensure_layout`）：
 
 | 路径 | 模式 / 属主 | 内容 |
 |---|---|---|
-| `/var/lib/nasty/` | 0751 root | 唯一状态根 |
+| `/var/lib/atnas/` | 0751 root | 唯一状态根 |
 | `reports/` `subvolumes/` `vms/` `nut/` | 0750 root | 报告、子卷元数据、VM 定义、NUT 配置 |
 | `shares/{nfs,smb,iscsi,nvmeof}/` | 0750 root | 各协议导出/共享配置 |
 | `caddy/acme.env` | 0640 caddy | ACME DNS 凭据（引擎写入，Caddy 读） |
@@ -174,42 +174,43 @@ stderr 当终止错误；预览服务器必须在**构建之后**启动（先启
 **核法**（这也是"有没有漏"的检查方式）：
 
 ```bash
-grep -rho '"/var/lib/nasty[^"]*"' engine/nasty-*/src | sort -u
+grep -rho '"/var/lib/atnas[^"]*"' engine/atnas-*/src | sort -u
 ```
 
 **不在**这个根下的相关路径：`/var/lib/caddy/`（Caddy 内部 CA 与签发的证书）、
-`/var/lib/docker`（可能是指向 `/fs/<pool>/…` 的软链，`nasty-docker-storage-ready`
+`/var/lib/docker`（可能是指向 `/fs/<pool>/…` 的软链，`atnas-docker-storage-ready`
 负责校验目标真的挂上）、`/var/lib/sbctl`（Secure Boot 密钥）、
-`/var/lib/nasty-maintenance-caddy`（维护页 Caddy 的 `HOME`）。
+`/var/lib/atnas-maintenance-caddy`（维护页 Caddy 的 `HOME`）。
 
 ### 7.3 环境变量
 
 | 变量 | 值/默认 | 谁设置 | 谁读 |
 |---|---|---|---|
-| `RUST_LOG` | `nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,nasty_apps=info,nasty_backup=info,nasty::cmd=info,tower_http=info`（选项 `services.atnas.engine.logLevel`） | 模块 | 引擎 |
-| `NASTY_WEBUI_ENABLED` | `true` / `false`（`webui.package != null`） | 模块 | 引擎（决定是否对外提供 WebUI 面） |
-| `NASTY_WEBUI_HTTPS_PORT` | `443`（`webui.port`） | 模块 | 引擎、Caddy、维护页 |
-| `NASTY_WEBUI_HTTP_PORT` | `80`（`webui.httpPort`，`null` 时为 `disabled`） | 模块 | 同上 |
+| `RUST_LOG` | `atnas_engine=info,atnas_storage=info,atnas_sharing=info,atnas_snapshot=info,atnas_system=info,atnas_apps=info,atnas_backup=info,atnas::cmd=info,tower_http=info`（选项 `services.atnas.engine.logLevel`） | 模块 | 引擎 |
+| `ATNAS_WEBUI_ENABLED` | `true` / `false`（`webui.package != null`） | 模块 | 引擎（决定是否对外提供 WebUI 面） |
+| `ATNAS_WEBUI_HTTPS_PORT` | `443`（`webui.port`） | 模块 | 引擎、Caddy、维护页 |
+| `ATNAS_WEBUI_HTTP_PORT` | `80`（`webui.httpPort`，`null` 时为 `disabled`） | 模块 | 同上 |
 | `TPM2TOOLS_TCTI` | `device:/dev/tpmrm0` | 模块 | 引擎（`tpm2-tools`） |
-| `DOCKER_CONFIG` | `/run/nasty-docker-config` | 模块 | 引擎、docker CLI |
+| `DOCKER_CONFIG` | `/run/atnas-docker-config` | 模块 | 引擎、docker CLI |
 | `ATNAS_TEMPLATE_DIR` | 未设置时 `/etc/atnas/templates` | **默认不设**，可覆盖 | 引擎（读取官方模板库） |
-| `RUST_LOG`（metrics） | `nasty_metrics=info` | 模块 | `atnas-metrics` |
-| `NUT_CONFPATH` | `/var/lib/nasty/nut` | 模块 | `nut-{driver,server,monitor}` |
-| `KRB5_CONFIG` | `/etc/samba/nasty-krb5.conf` | 模块 | Samba（ADS/DC） |
-| `NASTY_MAINTENANCE_CERT` / `_KEY` / `_SSH_PORTS` / `_ASSETS` | TLS 证书/私钥、SSH 端口 JSON、维护页静态资源 | 模块 | `nasty-maintenance-{web,http}` |
-| `NASTY_WEBUI_TERMINAL` | `1` | **引擎**（`terminal.rs`）写进 Web 终端的 PTY 环境 | 终端里的 shell 脚本（用来改变输出形态） |
-| `NASTY_SHELL` | 持久 shell 的 id | 引擎 | `tmux` 会话脚本 |
+| `RUST_LOG`（metrics） | `atnas_metrics=info` | 模块 | `atnas-metrics` |
+| `NUT_CONFPATH` | `/var/lib/atnas/nut` | 模块 | `nut-{driver,server,monitor}` |
+| `KRB5_CONFIG` | `/etc/samba/atnas-krb5.conf` | 模块 | Samba（ADS/DC） |
+| `ATNAS_MAINTENANCE_CERT` / `_KEY` / `_SSH_PORTS` / `_ASSETS` | TLS 证书/私钥、SSH 端口 JSON、维护页静态资源 | 模块 | `atnas-maintenance-{web,http}` |
+| `ATNAS_WEBUI_TERMINAL` | `1` | **引擎**（`terminal.rs`）写进 Web 终端的 PTY 环境 | 终端里的 shell 脚本（用来改变输出形态） |
+| `ATNAS_SHELL` | 持久 shell 的 id | 引擎 | `tmux` 会话脚本 |
 | `ATNAS_TELEMETRY_URL` | 编译期 `env!()`，未编入则为空 | 构建 | 引擎；为空时 `send_report()` 直接返回 |
-| `NASTY_GIT_SHA` / `NASTY_BUILD_DATE` | 编译期 | 构建 | 引擎（`version_info`） |
+| `ATNAS_GIT_SHA` / `ATNAS_BUILD_DATE` | 编译期 | 构建 | 引擎（`version_info`） |
 | `ATNAS_DOWNLOAD_E2E_URL` | 未设置 | 仅测试 | 引擎下载流程的 E2E 钩子 |
 | `ATNAS_STATE_OLD` / `ATNAS_STATE_NEW` | 默认 `/var/lib/nasty` / `/var/lib/atnas` | 演练与测试 | `atnas-migrate-state.sh` |
 | `ATNAS_SESSION_TOKEN` / `ATNAS_EXPECT` | 未设置 | 操作者 | `atnas/scripts/upgrade-drill-verify.sh`（cookie 兼容检查 / `upgraded`\|`rolled-back`） |
 | `NIXOS_INSTALL_BOOTLOADER` | `0` | 更新事务脚本 | `switch-to-configuration`（更新时不重装引导器） |
-| `NIX_REMOTE` / `--option build-dir` | `local` / `/fs/<pool>/.nasty-nix-build` | 设了 `system.update.build_dir.set` 时 | 更新事务里的 `nix build` |
+| `NIX_REMOTE` / `--option build-dir` | `local` / `/fs/<pool>/.atnas-nix-build` | 设了 `system.update.build_dir.set` 时 | 更新事务里的 `nix build` |
 
-**核心事实**：引擎自己只读 `NASTY_WEBUI_{ENABLED,HTTPS_PORT,HTTP_PORT}` 与
-`ATNAS_TEMPLATE_DIR` 这几个运行时变量；其余 `NASTY_*` 是模块写给脚本/工具的，
-`ATNAS_TELEMETRY_URL`、`NASTY_GIT_SHA`、`NASTY_BUILD_DATE` 是编译期常量，改环境变量无效。
+**核心事实**：变量前缀是 `ATNAS_`；旧名 `NASTY_*` 仍被接受（这一面是输入，改名只为可读性），
+新写入一律用 `ATNAS_*`。引擎自己只读 `ATNAS_WEBUI_{ENABLED,HTTPS_PORT,HTTP_PORT}` 与
+`ATNAS_TEMPLATE_DIR` 这几个运行时变量；其余 `ATNAS_*` 是模块写给脚本/工具的，
+`ATNAS_TELEMETRY_URL`、`ATNAS_GIT_SHA`、`ATNAS_BUILD_DATE` 是编译期常量，改环境变量无效。
 
 ### 7.4 监听端口
 
@@ -230,7 +231,7 @@ grep -rho '"/var/lib/nasty[^"]*"' engine/nasty-*/src | sort -u
 
 ### 7.5 nftables
 
-一条 `nft -f` 事务装载的基线（`nastyFirewallBaselineText`）：
+一条 `nft -f` 事务装载的基线（`atnasFirewallBaselineText`）：
 
 ```
 destroy table inet atnas
@@ -250,11 +251,11 @@ destroy table inet nasty      # 旧表在同一事务里销毁
 ### 7.6 引擎能 shell out 到什么
 
 引擎 unit 的 `path` 是它的**基础 PATH**，也是 Web 终端 PTY 的初始 PATH。终端的 shell 由
-`/etc/nasty/terminal-rc` 启动并 `source /etc/bashrc`，因此 `environment.systemPackages` 里的命令
-（`nasty-cleanup`、`jq`、`nvim`…）在终端里可用；**但引擎自己 `Command::new()` 的工具必须在
+`/etc/atnas/terminal-rc` 启动并 `source /etc/bashrc`，因此 `environment.systemPackages` 里的命令
+（`atnas-cleanup`、`jq`、`nvim`…）在终端里可用；**但引擎自己 `Command::new()` 的工具必须在
 unit 的 `path` 里** —— 漏一个就是运行时报 "No such file or directory"。
 
-主要几类（`nixos/modules/nasty.nix` 的 `systemd.services.atnas-engine.path`）：
+主要几类（`nixos/modules/atnas.nix` 的 `systemd.services.atnas-engine.path`）：
 bash/tmux、`systemctl`/`journalctl`/`systemd-run`、`nixos-rebuild`/`nix`/`git`、
 bcachefs 工具与 `linuxquota`（`setproject`/`setquota`/`repquota`）、
 `util-linux`（`lsblk`/`blkid`/`wipefs`/`mount`）、`e2fsprogs`/`xfsprogs`/`gptfdisk`/`parted`、
@@ -285,12 +286,12 @@ Caddy（WebUI/反代/ACME）、sshd、nftables、NetworkManager、avahi、samba�
 | 系统 | NixOS 26.05，内核 **6.18.x**（部署时实测 6.18.57）；VM 内无嵌套 KVM，所以 `/vms` 页会被隐藏 |
 | 部署 | **本仓库 0.1.4**（登录页与全部页面为 ATNAS 品牌） |
 | 用途 | 唯一能做端到端实测的环境：真实登录、真实 RPC、真实渲染、真实截图、升级/回滚演练 |
-| 公开面 | `GET /api/openapi.json` 无需认证即可读（402 个方法，每个带 `x-nasty-role` 与 `x-nasty-access`）；矩阵由它生成 |
+| 公开面 | `GET /api/openapi.json` 无需认证即可读（402 个方法，每个带 `x-atnas-role` 与 `x-atnas-access`）；矩阵由它生成 |
 
 **注意**：
 
 - 2 核 3.8 GB 无 swap，**不要在上面直接编译**（Rust/npm 都会 OOM）；构建在 WSL 做，再复制闭包。
-- 方法集与上游不同（上游 0.1.2 是 349 个方法、`x-nasty-access` 0 覆盖）：比较时按方法名对齐，
+- 方法集与上游不同（上游 0.1.2 是 349 个方法、`x-atnas-access` 0 覆盖）：比较时按方法名对齐，
   不要按数量对齐。
 - 它的 UI 截图不能当上游文档用，反过来也一样。
 

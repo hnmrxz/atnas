@@ -96,7 +96,7 @@
 		// Abort copy depends on whether a rebuild has actually
 		// happened in this ceremony. Without that distinction the
 		// dialog used to tell every operator they'd need to run
-		// nasty-rebuild again to revert — even when the overlay
+		// atnas-rebuild again to revert — even when the overlay
 		// file was the only thing written and the running system
 		// was untouched. The engine tracks rebuild_triggered_at;
 		// we just branch on it.
@@ -213,11 +213,11 @@
 				<li><strong>{i18n.t('secureBoot.manualDisableLead')}</strong>{i18n.t('secureBoot.manualDisableBody')}</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualDropLead')}</strong>{i18n.t('secureBoot.manualDropTail')}
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/nasty/secure-boot-enrollment.json</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/atnas/secure-boot-enrollment.json</pre>
 				</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualRebuildLead')}</strong>
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">nasty-rebuild</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">atnas-rebuild</pre>
 					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.atnas.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
 				</li>
 				<li><strong>{i18n.t('secureBoot.manualRebindLead')}</strong>{i18n.t('secureBoot.manualRebindBodyLead')}<code class="rounded bg-muted px-1">.tpm</code>{i18n.t('secureBoot.manualRebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.manualRebindBodyTail')}</li>
@@ -276,7 +276,7 @@
 				<ol class="mb-4 list-decimal space-y-4 pl-5 text-sm">
 					<li>
 						<strong>{i18n.t('secureBoot.applyOverlayLead')}</strong>
-						{i18n.t('secureBoot.applyOverlayBodyLead')}<code class="rounded bg-muted px-1 font-mono text-xs">nasty-rebuild</code>{i18n.t('secureBoot.applyOverlayBodyTail')}
+						{i18n.t('secureBoot.applyOverlayBodyLead')}<code class="rounded bg-muted px-1 font-mono text-xs">atnas-rebuild</code>{i18n.t('secureBoot.applyOverlayBodyTail')}
 						<div class="mt-2 flex flex-wrap items-center gap-2">
 							{#if !rebuildRunning && !rebuildSucceeded}
 								<Button size="sm" disabled={busy} onclick={rebuild}>

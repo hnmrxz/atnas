@@ -31,6 +31,6 @@
 		<p class="text-sm text-muted-foreground">{i18n.t('components.maintenanceReboot.offline')}</p>
 		<p class="text-sm text-muted-foreground">{i18n.t('components.maintenanceReboot.unreachable')}</p>
 		<a href="/" class="inline-block text-sm underline">{i18n.t('components.maintenanceReboot.manualLink')}</a>
-		<p class="text-sm">{i18n.t('components.maintenanceReboot.exitHint')} <code>sudo nasty-maintenance exit</code></p>
+		<p class="text-sm">{i18n.t('components.maintenanceReboot.exitHint')} <code>sudo atnas-maintenance exit</code></p>
 	</div>
 </div>

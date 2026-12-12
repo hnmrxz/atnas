@@ -382,14 +382,14 @@
 		{/if}
 	</div>
 
-	<!-- nasty-top suggestion -->
+	<!-- atnas-top suggestion -->
 	<div class="flex items-center gap-2 rounded-md border border-border bg-secondary/30 px-4 py-2 text-sm">
 		<span class="text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.topSuggestion')}</span>
 		<a
-			href="/terminal?cmd=nasty-top"
+			href="/terminal?cmd=atnas-top"
 			class="inline-flex items-center gap-1 font-mono font-medium text-primary hover:underline"
 		>
-			nasty-top
+			atnas-top
 			<SquareArrowOutUpRight size={12} />
 		</a>
 	</div>

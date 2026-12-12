@@ -44,7 +44,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | `docs/upstream/` | 导入的上游工程档案 | 只读存档：作为风险登记册的证据引用，**不要改写成自己的口径** |
 | `engine/` `webui/` `nixos/` `templates/` | 代码与数据 | 按 §5 门禁维护 |
 
-> 代码与 NixOS 选项内仍沿用上游的 `nasty` 标识符（crate 名、`services.nasty`、`/var/lib/nasty` 等），这是**待迁移的现状**，不是目标状态；迁移方案与爆炸半径见 [HISTORY.md](HISTORY.md) 与 [HISTORY.md](HISTORY.md)。
+> 代码与 NixOS 选项内的标识符已迁移为 `atnas`（crate/二进制名、`ATNAS_*` 环境变量、`/var/lib/atnas`）；旧名只在回滚面保留并被接受：`nasty-*.service` unit 别名、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session` cookie、`NASTY_*` 环境变量、`x-nasty-*` 请求头。迁移方案与爆炸半径见 [HISTORY.md](HISTORY.md)。
 
 ---
 
@@ -56,7 +56,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|---|
 | **A0** | 基线评估与硬件验证 | — | 基线锁定 ✅ / **硬件验证 ❌ 无证据**（issue #8；唯一"真机"是一台 VM，不是物理靶机） |
 | **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **主体完成**：R1 / R1b / R3 已修复并有测试；R2 部分缓解。逐条状态见 [RISK-REGISTER.md](RISK-REGISTER.md) 与 [HISTORY.md](HISTORY.md) |
-| **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：每个管理路由页都有 `PAGE_POLICY` 条目（`portal` / `share` / `menu` / `desktop` 四个非管理页按设计豁免，`desktop` 的窗口在挂载时逐个过 `canOpenDesktopPage`）、`x-nasty-access` 三值已发布、桌面化 R0/R1/R2 已落地且 `/desktop` 是默认入口；"侧边栏降级为经典模式"的收尾未做（[DESKTOP.md](DESKTOP.md)） |
+| **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：每个管理路由页都有 `PAGE_POLICY` 条目（`portal` / `share` / `menu` / `desktop` 四个非管理页按设计豁免，`desktop` 的窗口在挂载时逐个过 `canOpenDesktopPage`）、`x-atnas-access` 三值已发布、桌面化 R0/R1/R2 已落地且 `/desktop` 是默认入口；"侧边栏降级为经典模式"的收尾未做（[DESKTOP.md](DESKTOP.md)） |
 | A2 | 存储生命周期与动态调整 | — | 能力与 UI 均具备；**物理硬件侧未验收** |
 | A3 | 虚拟化与硬件直通 | — | 代码在，**零物理硬件验证** |
 | A4 | 共享与非 IT 用户层 | — | 已具备（四协议 + 访客共享 + 文件门户）；PWA 可安装，**无原生 App** |
@@ -95,9 +95,9 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 项 | 值 |
 |---|---|
 | 版本 | **0.1.4**（`engine/Cargo.toml` 的 `workspace.package.version`） |
-| Rust crate | **10 个**（`nasty-engine` / `nasty-common` / `nasty-metrics` / `nasty-storage` / `nasty-sharing` / `nasty-snapshot` / `nasty-system` / `nasty-vm` / `nasty-apps` / `nasty-backup`） |
+| Rust crate | **10 个**（`atnas-engine` / `atnas-common` / `atnas-metrics` / `atnas-storage` / `atnas-sharing` / `atnas-snapshot` / `atnas-system` / `atnas-vm` / `atnas-apps` / `atnas-backup`） |
 | WebUI 路由页 | **36 个**（`webui/src/routes/**/+page.svelte`，含 `/desktop`） |
-| JSON-RPC 方法 | **402 个**，`x-nasty-role` **402/402**、`x-nasty-access` **402/402**（三值：`root_equivalent` 65 / `conditionally_root_equivalent` 6 / `role_based` 331）。生成物见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
+| JSON-RPC 方法 | **402 个**，`x-atnas-role` **402/402**、`x-atnas-access` **402/402**（三值：`root_equivalent` 65 / `conditionally_root_equivalent` 6 / `role_based` 331）。生成物见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
 | 官方应用模板 | **14 个**（`templates/<slug>/`，P0 6 + P1 8） |
 | 发布 | **v0.1.4**：`atnas-installer-x86_64.iso` **1,401,028,608 B**、`atnas-installer-aarch64.iso` **1,346,760,704 B**，每架构**单一资产**（不拆分），附 `SHA256SUMS` 与逐资产 `.sha256` |
 | 发布验证 | x86_64 ISO 已在 qemu 中启动到安装程序提示符（`ATNAS v0.1.4` / `atnas-install`），VGA 截图核实。**未验证**：端到端完整安装、物理硬件、aarch64 启动 —— 见 [CI-STATUS.md](CI-STATUS.md) |
@@ -113,7 +113,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | [#8](https://github.com/hnmrxz/atnas/issues/8) | A0 硬件靶机执行 P0 协议 | 无物理靶机执行记录（唯一"真机"是 VM） |
 | [#11](https://github.com/hnmrxz/atnas/issues/11) | 安装器引用与二进制缓存改指 ATNAS | 安装器引用已改指 ATNAS（tag 校验 + 三份 release）；`nixos/binary-cache.nix` **仍指 `nasty.cachix.org`**，新装机的包来源仍是上游缓存 |
-| [#12](https://github.com/hnmrxz/atnas/issues/12) | 代码内品牌标识符迁移 | crate 名、`services.nasty`、`/var/lib/nasty`、cookie、NixOS 选项仍为 `nasty` |
+| [#12](https://github.com/hnmrxz/atnas/issues/12) | 代码内品牌标识符迁移 | crate 名/二进制/`ATNAS_*`/`/var/lib/atnas`/unit 已是 `atnas-*`；回滚面仍接受 `nasty-*.service`、`services.nasty`、`nasty_session`、`NASTY_*`、`x-nasty-*` |
 | [#18](https://github.com/hnmrxz/atnas/issues/18) | 限定会话能看到多少整机信息 | 口径未定（`system.disks` 序列号、`fs.dependents` 可指名兄弟文件系统） |
 
 **未关闭的风险与能力缺口**

@@ -26,10 +26,10 @@
  * re-renders instead of freezing labels at import time, and the filter/badge
  * arithmetic is testable without a DOM.
  *
- * The wire types mirror `nasty_system::notifications::DeliveryRecord` /
+ * The wire types mirror `atnas_system::notifications::DeliveryRecord` /
  * `NotificationHistory` / `TestSendResult`, which are declared in
- * `engine/nasty-system/src/notifications.rs` and registered in
- * `engine/nasty-engine/src/registry/methods.rs`.
+ * `engine/atnas-system/src/notifications.rs` and registered in
+ * `engine/atnas-engine/src/registry/methods.rs`.
  */
 
 /** Outcome of one delivery attempt, as the engine records it. */

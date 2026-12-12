@@ -13,7 +13,7 @@
  *
  * ## Sources — only what the UI already calls
  *
- * Read from `engine/nasty-engine/src/registry/methods.rs`, and deliberately the
+ * Read from `engine/atnas-engine/src/registry/methods.rs`, and deliberately the
  * same RPCs the owning pages poll, so the panel cannot disagree with the page it
  * links to:
  *

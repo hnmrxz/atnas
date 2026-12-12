@@ -28,7 +28,7 @@
 	 * Installed state is PROVEN or absent, never guessed — see the long note on
 	 * `matchInstalledApps` in `$lib/app-templates`. The proof is the engine's
 	 * persisted `template_id` on each app record (`App.template_id`): the id
-	 * survives a restart because `nasty-apps` stores it with the compose project,
+	 * survives a restart because `atnas-apps` stores it with the compose project,
 	 * so the markers this gallery shows are correct after a reload, not only in
 	 * the visit that watched the install. A card whose template no app references
 	 * carries the neutral "link unknown" state.
