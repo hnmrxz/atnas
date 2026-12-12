@@ -4,9 +4,9 @@
 > `node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md`
 >
 > Source document: `atnas-openapi.json`
-> Engine: NASty JSON-RPC API (REST gateway) version 0.1.2
+> Engine: NASty JSON-RPC API (REST gateway) version 0.1.4
 
-This file exists because `docs/api-role-review.md` carried hand-transcribed
+This file exists because `docs/upstream/api-role-review.md` carried hand-transcribed
 counts that had already drifted from reality (RISK-REGISTER R2). The engine emits
 `x-nasty-role` per method, so the matrix is a build artefact, not a document.
 
@@ -22,29 +22,56 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 - Methods carrying `x-nasty-role`: **402 / 402**
 - Methods carrying `x-nasty-access`: **402 / 402**
 
-## The session-scoping gap, measured
+## The session-scoping axis, published
 
 The three-valued role cannot distinguish a plain admin mutation from a
-`RootEquivalent` one, so no OpenAPI consumer — including our own WebUI — can
-derive which operations need an unscoped session. That is why
-`webui/src/lib/permissions.ts` still hand-maintains `PAGE_POLICY`.
+`RootEquivalent` one, so a consumer cannot derive from the role alone which
+operations need an unscoped session. That is why `webui/src/lib/permissions.ts`
+still hand-maintains `PAGE_POLICY`.
 
-**But the engine already knows.** The requirement is written into the operation
-descriptions, because the Rust handlers carry that reasoning:
+The engine publishes that axis itself as `x-nasty-access`
+(`registry::endpoint_access_for()`):
 
-| measurement | count |
-|---|---:|
-| operations whose description mentions "unscoped" | **60** |
-| operations stating exactly "Requires an unscoped session" | **28** |
-| of those, contradicted by the contract (access says role_based) | **0** |
+| access | methods | meaning |
+|---|---:|---|
+| `root_equivalent` | **65** | every call needs the declared role **plus** an unscoped session |
+| `conditionally_root_equivalent` | **6** | the role is enough for an ordinary payload; the unscoped session is only demanded for the dangerous variant |
+| `role_based` | **331** | no unscoped requirement at all |
+| **total** | **402** | |
 
-So the data exists in prose while being unusable by a program. The cheap fix for
-R2 is therefore **not** to invent 402 new declarations: it is to have
-`registry/openapi.rs` emit the `EndpointAccess` that the dispatcher already
-applies, as `x-nasty-access`. That is one serialisation change on the engine
-side, verifiable by regenerating this file.
+Derivation, all counted in `engine/nasty-engine/src/registry/mod.rs`:
 
-> `x-nasty-access` is present.
+- `UNSCOPED_SESSION_REQUIRED_METHODS` = **25** (the five `alert.*`, the ten backup
+  reads, `device.list`, `device.external.list`, `system.status`, `system.alerts`,
+  and the six `scheduler.*`) → `root_equivalent`;
+- `ROOT_EQUIVALENT_METHODS` = **46**, of which **6** are conditional
+  (`share.smb.create`, `share.smb.update`, `share.iscsi.create`,
+  `share.iscsi.add_lun`, `share.nvmeof.create`, `share.nvmeof.add_namespace`)
+  → 40 unconditional, also `root_equivalent`;
+- 65 = 25 + 40; the 6 conditional methods are published as
+  `conditionally_root_equivalent`; 331 = 402 − 65 − 6. The conditional list is a
+  subset of the root-equivalent list and shares no method with the unscoped list.
+
+`router/authorization_guard_tests.rs` asserts the declared list equals the
+dispatch sites in both directions, so these numbers cannot drift silently.
+
+### How this file was verified (provenance)
+
+- Counted in `registry/methods.rs`: **402** `name:` entries, with
+  `MethodRole::Any` 159 / `Admin` 148 / `Operator` 95 — identical to **Totals**.
+- Recomputed the 29 per-domain rows from the same file — identical to **Per
+  domain**.
+- Recomputed the access split from the three lists above — **65 / 6 / 331**, i.e.
+  the three-way contract is still what the registry says, and all 402 methods get
+  both `x-nasty-role` and `x-nasty-access`.
+- Checked this file's own provenance note: it said **version 0.1.2**, which is not
+  this tree (`engine/Cargo.toml` says **0.1.4**). Corrected above.
+- ⚠ The generator template (`atnas/scripts/gen-authz-matrix.mjs`) still emits the
+  pre-`x-nasty-access` narrative ("the engine publishes only a three-valued role",
+  "the cheap fix is to emit …"). Regenerating from a live `/api/openapi.json`
+  reproduces these numbers but re-emits that stale prose, so the version line, the
+  `docs/upstream/...` path above, and this section are hand corrections. The
+  **Totals**, **Per domain** and **Full matrix** tables are the generated artefact.
 
 ## Per domain
 
