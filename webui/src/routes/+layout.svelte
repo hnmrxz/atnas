@@ -207,6 +207,25 @@
 	function closeMobileSidebar() {
 		mobileSidebarOpen = false;
 	}
+	/**
+	 * Which shell this document is in (DESKTOP.md §1.4): the desktop, or the
+	 * classic console.
+	 *
+	 * ONE derivation, read by four things — the two classic-sidebar guards below,
+	 * the drawer reset, and the `data-shell-mode` marker other browser gates read
+	 * to tell the two shells apart. A second copy of "is this the desktop" is
+	 * exactly how a shell ends up half in each mode, which is what the mobile
+	 * drawer was: its trigger and its scrim were rendered on `/desktop`, where
+	 * there is no sidebar to open (fixed in A1.1).
+	 */
+	const desktopMode = $derived(isDesktopPath(page.url.pathname));
+	// A drawer opened on a classic page must not survive the move to the
+	// desktop: there is no sidebar to draw, so an open drawer would be a scrim
+	// over the desk with nothing behind it. (The trigger is not rendered there
+	// either — see the `{#if !desktopMode}` on its header button.)
+	$effect(() => {
+		if (desktopMode) mobileSidebarOpen = false;
+	});
 
 	let bootBannerDismissed = $state(
 		typeof localStorage !== 'undefined'
@@ -2063,21 +2082,28 @@
 	</div>
 {:else}
 	<!--
-		`/desktop` is the same shell with two things changed: the sidebar is not
-		rendered (a desktop has no navigation rail) and the content surface is
-		unpadded and unclipped (the desktop owns the viewport). Everything else —
-		the top bar with search, the task centre, help, the ACCOUNT menu and power —
-		stays mounted, because those are the only paths to sign-out and shutdown
-		(DESKTOP.md R2-08 relies on the account menu; a desktop without it strands
-		the operator).
+		`/desktop` is the same shell with two things changed: the classic sidebar
+		(and its mobile drawer — trigger, scrim and all) is not rendered (a desktop
+		has no navigation rail), and the content surface is unpadded and unclipped
+		(the desktop owns the viewport). Everything else — the top bar with search,
+		the task centre, help, the ACCOUNT menu and power — stays mounted, because
+		those are the only paths to sign-out and shutdown (DESKTOP.md R2-08 relies
+		on the account menu; a desktop without it strands the operator).
+
+		`data-shell-mode` publishes WHICH mode this document is in. Before A1.1 the
+		attribute existed only on the two account-menu links (where it names the
+		mode a link SWITCHES TO), so no gate could tell "the desktop renders no
+		sidebar" from "the sidebar is merely hidden", and the drawer leak below was
+		invisible to the browser gate. The root marker is a `div`; the menu links
+		are `a[data-shell-mode]`, so the two meanings stay distinguishable.
 	-->
-	{@const desktopMode = isDesktopPath(page.url.pathname)}
-	<div class="relative flex h-screen overflow-hidden">
+	<div class="relative flex h-screen overflow-hidden" data-shell-mode={desktopMode ? 'desktop' : 'classic'}>
 		<!-- Sidebar -->
 		<!-- Backdrop only exists while the drawer is open, and only below md.
 		     Escape is not handled here: the drawer registers with the dismiss stack
-		     and the shell's one document listener closes it. -->
-		{#if mobileSidebarOpen}
+		     and the shell's one document listener closes it. It is also not rendered
+		     in desktop mode: there is no sidebar for it to dim. -->
+		{#if !desktopMode && mobileSidebarOpen}
 			<div
 				class="fixed inset-0 z-30 bg-foreground/40 md:hidden"
 				onclick={closeMobileSidebar}
@@ -2264,6 +2290,15 @@
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
 			<header class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:px-5">
+			<!--
+				The classic drawer's trigger, and ONLY the classic drawer's. In
+				desktop mode it was a control that could not do its job: the sidebar
+				is not rendered there, so pressing it painted the drawer's scrim over
+				the desk and revealed nothing (the phone's desktop model has its own
+				app list in the bottom bar). Hidden, not disabled — a visible control
+				that cannot act is worse than no control.
+			-->
+			{#if !desktopMode}
 			<Button
 				variant="ghost"
 				size="icon"
@@ -2275,6 +2310,7 @@
 			>
 				<Menu size={18} />
 			</Button>
+			{/if}
 				<div class="flex min-w-0 items-center gap-2">
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
 					<span class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
