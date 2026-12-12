@@ -289,7 +289,11 @@ export const en: Catalog = {
 	'palette.universal.truncated': 'Showing the first matches for {groups}',
 	'palette.universal.unavailable': 'File, app and template search is unavailable right now',
 	'palette.universal.groupSeparator': ', ',
-	'palette.trigger': 'Search or jump to a page (Ctrl+K)',
+	// No ASCII parentheses around the shortcut: axe's label-content-name-mismatch
+	// strips ASCII parentheticals from BOTH the visible text and the accessible
+	// name before comparing tokens, so '...(Ctrl+K)' lost the shortcut and the
+	// visible kbd 'Ctrl+K' was reported as not contained in the name.
+	'palette.trigger': 'Search or jump to a page — Ctrl+K',
 	'palette.openShortcuts': 'Keyboard shortcuts',
 	'palette.backToPages': 'Back to pages',
 	'palette.footerHint': '↑↓ to move · ↵ to open · Esc to close',
@@ -564,7 +568,7 @@ export const zhCN: Catalog = {
 	'palette.universal.truncated': '仅显示{groups}的前若干条匹配',
 	'palette.universal.unavailable': '文件、应用与模板搜索暂时不可用',
 	'palette.universal.groupSeparator': '、',
-	'palette.trigger': '搜索或跳转到页面（Ctrl+K）',
+	'palette.trigger': '搜索或跳转到页面 Ctrl+K',
 	'palette.openShortcuts': '键盘快捷键',
 	'palette.backToPages': '返回页面列表',
 	'palette.footerHint': '↑↓ 选择 · ↵ 打开 · Esc 关闭',
