@@ -358,6 +358,35 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
+      - name: Visual regression (pixel diff, baseline ratchet)
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/visual
+          node atnas/scripts/smoke-visual.mjs \
+            --base "$ATNAS_E2E_BASE" \
+            --password "$ATNAS_E2E_PASSWORD" \
+            --out artifacts/visual 2>&1 | tee artifacts/visual/stdout.log
+          rc=${PIPESTATUS[0]}
+          echo "visual exit code: $rc"
+          {
+            echo
+            echo "## Visual regression (16 shots, static pages only)"
+            echo
+            echo '```'
+            grep -E 'captured|smoke-visual:' artifacts/visual/stdout.log || true
+            echo '```'
+            if [ -f artifacts/visual/visual-manifest.candidate.json ]; then
+              echo
+              echo "No committed baseline existed, so this run bootstrapped one:"
+              echo "commit artifacts/visual/blob/ as atnas/visual-baseline/ to make the step strict."
+            fi
+            if [ -d artifacts/visual/diff ] && [ -n "$(ls -A artifacts/visual/diff 2>/dev/null)" ]; then
+              echo
+              echo "**Diff images are in the artifact under \`visual/diff/\`.**"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       - name: Upload gate output, screenshots and console logs
         if: always()
         uses: actions/upload-artifact@v7
