@@ -39,7 +39,7 @@ sudo ATNAS_SESSION_TOKEN=<token> bash atnas/scripts/upgrade-drill-verify.sh 2>&1
 ```sh
 cp -a /etc/nixos /root/etc-nixos-pre-upgrade
 nixos-version; readlink -f /run/current-system
-sha256sum /var/lib/nasty/{auth.json,settings.json} 2>/dev/null
+sha256sum /var/lib/atnas/{auth.json,settings.json} 2>/dev/null
 nft list ruleset > /root/drill-ruleset-before.nft
 ```
 
@@ -63,7 +63,7 @@ nft list ruleset > /root/drill-ruleset-before.nft
 
 - **API token 不受影响**：它以 SHA-256 哈希持久化，自动化与脚本凭据跨重启继续有效
 - 会话有效期本来就是 8 小时
-- 旧版本留在 `/var/lib/nasty/auth.json` 里的 `sessions` 数组会被忽略，不会被载入
+- 旧版本留在 `/var/lib/atnas/auth.json` 里的 `sessions` 数组会被忽略，不会被载入
 
 ## 回滚
 
@@ -73,7 +73,8 @@ sudo reboot
 ```
 
 旧 generation 自己加载自己的 nftables 基线：内存里的表全被丢弃，起来的只有它自己那张表，
-没有孤儿表。状态目录**不需要回滚**——两代都认 `/var/lib/nasty`，数据从来没被移动过。
+没有孤儿表。状态目录**不需要人工回滚**——两代都不会改写它的位置，所以也不要手工移动或
+软链它（`StateDirectory=` 对软链返回 238，引擎起不来）。
 
 回滚后验证：
 
@@ -89,14 +90,14 @@ sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
 |---|---|
 | 在远端会话里 `nft delete table inet atnas` 或 `inet nasty` | 删掉的可能正是当前生效的那张，连接立刻断 |
 | 把 `nixos-rebuild switch --rollback` 当作"回滚完成" | 热切不清 nft 状态，两代 `policy drop` 链并存 |
-| 把 `/var/lib/nasty` 做成指向 `/var/lib/atnas` 的软链 | systemd 对软链上的 `StateDirectory=` 返回 238，引擎起不来，全端口被 drop |
-| 把 `/var/lib/nasty` 移到别处 | 数据从未移动；搬走它等于让引擎读到空目录 |
+| 把 `/var/lib/atnas` 做成指向别处的软链（例如指回 `/var/lib/nasty`） | systemd 对软链上的 `StateDirectory=` 返回 238，引擎起不来，全端口被 drop |
+| 把 `/var/lib/atnas` 移到别处 | 数据从未移动；搬走它等于让引擎读到空目录 |
 
 最后一条的判断方法很简单：
 
 ```sh
-ls -ld /var/lib/nasty /var/lib/atnas
-# 期望：nasty 是真实目录；atnas: No such file or directory
+ls -ld /var/lib/atnas
+# 期望：真实目录（不是软链）；StateDirectory= 对软链返回 238
 ```
 
 ## 升级失败怎么办
@@ -113,8 +114,9 @@ journalctl -u atnas-engine -n 100
 > 排障请用 `atnas-engine`。`systemctl status nasty-engine` 能工作，是因为它是指向
 > `atnas-engine` 的符号链接。
 
-## 代码标识符仍沿用上游
+## 代码标识符
 
-配置名 `#atnas` 与 `#nasty` 都可用（同一个 `nixosSystem`）；`/var/lib/nasty` 仍是唯一真实状态
-路径；`nasty-update` 等 unit 名保留旧别名。这些是代码标识符，改名是破坏性变更，
-计划见 [HISTORY.md](atnas/HISTORY.md)。
+配置名 `#atnas` 与 `#nasty` 都可用（同一个 `nixosSystem`）；`/var/lib/atnas` 是唯一真实状态
+路径。crate、二进制、unit、env 前缀都是 `atnas-*`；旧名只在回滚面保留并被接受：
+`nasty-*.service` unit 别名、`services.nasty` 选项别名、`nasty_session` cookie、`NASTY_*` 环境变量。
+完整清单与理由见 [HISTORY.md](atnas/HISTORY.md)。

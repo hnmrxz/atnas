@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NASty · Storage maintenance</title><link rel="stylesheet" href="/maintenance.css"><script src="/maintenance.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ATNAS · Storage maintenance</title><link rel="stylesheet" href="/maintenance.css"><script src="/maintenance.js" defer></script></head>
 <body>
 <main>
-  <header><span class="brand">NASty</span><span class="badge">STORAGE MAINTENANCE</span></header>
+  <header><span class="brand">ATNAS</span><span class="badge">STORAGE MAINTENANCE</span></header>
   <h1>Maintenance mode is active</h1>
   <p class="intro">The normal dashboard, data pools, shares, apps, and VMs are not started automatically. No repairs run automatically.</p>
   <section class="status" aria-live="polite">
@@ -29,7 +29,7 @@
   <section>
     <h2>Return to normal operation</h2>
     <p>When you are finished, run this over SSH or at the console. It explicitly exits maintenance and reboots the NAS.</p>
-    <div class="command"><code>sudo nasty-maintenance exit</code><button data-copy="sudo nasty-maintenance exit">Copy command</button></div>
+    <div class="command"><code>sudo atnas-maintenance exit</code><button data-copy="sudo atnas-maintenance exit">Copy command</button></div>
     <p class="note">This page will detect the normal dashboard returning after reboot. It cannot exit maintenance or run commands for you.</p>
     <a id="dashboard" href="/" hidden>Open the normal dashboard →</a>
   </section>

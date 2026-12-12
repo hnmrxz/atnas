@@ -2,7 +2,7 @@
  * Dedicated storage provisioning for one-click template installs — the pure
  * logic behind the create dialog's optional "Dedicated storage" block.
  *
- * The engine owns the real decision (`engine/nasty-engine/src/app_templates.rs`):
+ * The engine owns the real decision (`engine/atnas-engine/src/app_templates.rs`):
  * it resolves the filesystem from the chosen data path, derives or validates the
  * subvolume name, creates the subvolume, rewrites every `filesystem_path`
  * parameter into it, deploys the app, then binds the retention policy and the
@@ -36,7 +36,7 @@ export type { Translator } from './snapshot-policy';
 /** `SUBVOLUME_PREFIX` in `app_templates.rs`. */
 export const SUBVOLUME_PREFIX = 'app-';
 
-/** `MAX_SUBVOLUME_NAME_BYTES` in `app_templates.rs` (and `nasty-storage`). */
+/** `MAX_SUBVOLUME_NAME_BYTES` in `app_templates.rs` (and `atnas-storage`). */
 export const MAX_SUBVOLUME_NAME_BYTES = 200;
 
 /** `MAX_QUOTA_BYTES` in `app_templates.rs`: 256 TiB. */

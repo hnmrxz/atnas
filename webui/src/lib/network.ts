@@ -258,7 +258,7 @@ export function validateDnsServer(s: string): string | null {
 }
 
 /** Validate an NFS client host entry. Mirrors the engine's
- * `validate_nfs_host` (engine/nasty-sharing/src/nfs.rs): rejects
+ * `validate_nfs_host` (engine/atnas-sharing/src/nfs.rs): rejects
  * whitespace, control chars, and the shell-injection-relevant
  * punctuation (`(`, `)`, `"`, `'`, `;`, `,`, `\`) that could let a
  * value escape its position in the exports file's

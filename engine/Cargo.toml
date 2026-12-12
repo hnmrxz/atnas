@@ -1,16 +1,16 @@
 [workspace]
 resolver = "2"
 members = [
-    "nasty-engine",
-    "nasty-common",
-    "nasty-metrics",
-    "nasty-storage",
-    "nasty-sharing",
-    "nasty-snapshot",
-    "nasty-system",
-    "nasty-vm",
-    "nasty-apps",
-    "nasty-backup",
+    "atnas-engine",
+    "atnas-common",
+    "atnas-metrics",
+    "atnas-storage",
+    "atnas-sharing",
+    "atnas-snapshot",
+    "atnas-system",
+    "atnas-vm",
+    "atnas-apps",
+    "atnas-backup",
 ]
 
 [workspace.package]

@@ -1,8 +1,8 @@
-# VM configuration for testing NASty in QEMU
-# Build:   nix build .#nixosConfigurations.nasty-vm.config.system.build.vm
-# Run:     ./result/bin/run-nasty-vm
+# VM configuration for testing ATNAS in QEMU
+# Build:   nix build .#nixosConfigurations.atnas-vm.config.system.build.vm
+# Run:     ./result/bin/run-atnas-vm
 # Access:  https://localhost:8443  (WebUI)
-#          ssh -p 2222 root@localhost  (SSH, password: nasty)
+#          ssh -p 2222 root@localhost  (SSH, password: atnas)
 
 { config, pkgs, lib, ... }:
 
@@ -28,7 +28,7 @@
   };
 
   # Allow root login with password for VM testing
-  users.users.root.initialPassword = "nasty";
+  users.users.root.initialPassword = "atnas";
   services.openssh.settings.PermitRootLogin = lib.mkForce "yes";
   services.openssh.settings.PasswordAuthentication = lib.mkForce true;
 
@@ -42,7 +42,7 @@
     ██║ ╚████║██║  ██║███████║   ██║      ██║       ╚████╔╝ ██║ ╚═╝ ██║
     ╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝   ╚═╝      ╚═╝        ╚═══╝  ╚═╝     ╚═╝
 
-    NASty NAS Test VM
+    ATNAS NAS Test VM
 
     WebUI:      https://localhost:8443  (from host)
     API:        https://localhost:8443/api/

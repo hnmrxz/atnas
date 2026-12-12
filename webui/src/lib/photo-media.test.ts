@@ -30,7 +30,7 @@ import { THUMBNAIL_SIZE, thumbnailUrl, tileImageSource } from './thumbnails';
 // What it CANNOT prove, and a browser with real video files is still needed for:
 // that a given MP4/MOV actually decodes in a given browser, that the engine's
 // ffmpeg really produced a frame (its argv and failure modes are asserted in
-// `engine/nasty-engine/src/thumbnail.rs`), that Range seeking works against the
+// `engine/atnas-engine/src/thumbnail.rs`), that Range seeking works against the
 // engine, and that `loadedmetadata` really fires with the values
 // `videoMetadataFrom` expects.
 

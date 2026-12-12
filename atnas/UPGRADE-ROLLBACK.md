@@ -26,7 +26,7 @@
 1. **回滚是重启**（或 `nix-env --switch-generation N` + `switch-to-configuration`，然后重启），
    不是 `nixos-rebuild --rollback`。
 2. **永不在远端会话里删 `inet atnas` / `inet nasty`**：跨表改名只走某一代自己的基线事务。
-3. **`/var/lib/nasty` 是真实目录**，不是软链；`StateDirectory=` 对软链返回 238，
+3. **`/var/lib/atnas` 是真实目录**，不是软链；`StateDirectory=` 对软链返回 238，
    引擎起不来就等于所有 TCP 端口被 drop（ping 仍然通）。
 
 > 见到"删除 nftables 表""把状态目录做成软链""用 switch --rollback 当回滚"这三类动作，

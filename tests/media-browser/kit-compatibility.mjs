@@ -105,6 +105,11 @@ async function scenario(name, role, run) {
       password_required: false, unlocked: true, expires_at: null, media_preview_enabled: false });
     if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html });
     if (url.pathname.startsWith('/_app/')) return route.continue();
+    // Static assets the BUILT index.html declares itself (the PWA manifest icons).
+    // They are same-origin files, not network access the assertion is about - and
+    // Firefox fetches the apple-touch-icon link while Chromium does not, which is
+    // why only the firefox job saw them.
+    if (url.pathname.startsWith('/icons/')) return route.continue();
     unexpected.push(`${request.method()} ${url.pathname}`);
     return json({ error: 'Unmocked fixture request' }, 404);
   });
@@ -125,6 +130,20 @@ async function scenario(name, role, run) {
         'system.stats': stats, 'fs.list': [], 'system.alerts': [], 'system.disks': [],
         'service.protocol.list': [], 'apps.status': { installed: false, running: false, pool: null },
         'auth.me': { username: 'fixture', role, groups: [], must_change_password: false },
+        // The dashboard, the task centre and the needs-attention panel poll these on
+        // mount. They were missing from this fixture because the workflow only runs
+        // when its own paths change, so the gap went unnoticed until this file was
+        // touched. Empty answers are the honest fixture: a machine with nothing
+        // running and no sensors. Shapes follow webui/src/lib/{attention,task-center,
+        // dashboard,sensors}.ts.
+        'system.operations.list': [],
+        'backup.jobs.list': [],
+        'backup.profile.list': [],
+        'backup.schedule.list': [],
+        'downloads.list': [],
+        'system.tls.host_statuses': [],
+        'system.sensors': { temperatures: [], fans: [], voltages: [] },
+        'dashboard.layout.get': {},
       };
       let result;
       if (method === 'system.metrics.history') {

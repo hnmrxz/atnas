@@ -1,8 +1,8 @@
 /**
  * Notification-history view model, really tested.
  *
- * Fixtures are payloads as `nasty_system::notifications::DeliveryRecord`
- * serializes them (see `engine/nasty-system/src/notifications.rs`). The masking
+ * Fixtures are payloads as `atnas_system::notifications::DeliveryRecord`
+ * serializes them (see `engine/atnas-system/src/notifications.rs`). The masking
  * and error-scrubbing assertions belong to the Rust store, which owns them; the
  * UI must never see a raw recipient, so every fixture here already carries the
  * masked form the engine sends.

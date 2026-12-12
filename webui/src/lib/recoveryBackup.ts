@@ -1,5 +1,5 @@
 export const CORE_RECOVERY_SOURCES = [
-	{ path: '/var/lib/nasty', label: 'ATNAS settings and service definitions' },
+	{ path: '/var/lib/atnas', label: 'ATNAS settings and service definitions' },
 	{ path: '/etc/nixos', label: 'installed system and hardware configuration' },
 	{ path: '/var/lib/caddy', label: 'TLS certificates and local CA identity' },
 	{ path: '/var/lib/systemd/credential.secret', label: 'host key for encrypted credentials' },

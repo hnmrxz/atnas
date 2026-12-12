@@ -324,7 +324,7 @@
 	let appdataStoragePath: string | null = $state(null);
 	/** Engine-computed per-subvolume usage. Source of truth for the
 	 * Usage column — see `subvolume.list_dependents` in
-	 * nasty-engine/src/subvolume_dependents.rs. The local consumer
+	 * atnas-engine/src/subvolume_dependents.rs. The local consumer
 	 * lists above (allNfs/allSmb/...) are kept for the detail pane,
 	 * which still wants full entity objects for drilldown, but
 	 * counts/names in the table proper come from this server-side

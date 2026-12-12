@@ -57,12 +57,12 @@ ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不�
 
 ```bash
 cd engine
-cargo run -p nasty-engine -- --dump-docs <输出目录>
+cargo run -p atnas-engine -- --dump-docs <输出目录>
 ```
 
 会写出两个文件：
 
-- `api.md` —— 按分组的方法参考（含 `x-nasty-role` / `x-nasty-access`）
+- `api.md` —— 按分组的方法参考（含 `x-atnas-role` / `x-atnas-access`）
 - `openapi.json` —— 同一份注册表的 OpenAPI 表示，`atnas/AUTHZ-MATRIX.md` 就是用它的产物
 
 > `--dump-docs` 需要一个输出目录参数，不是无参命令。

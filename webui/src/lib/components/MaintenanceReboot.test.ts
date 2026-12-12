@@ -8,7 +8,7 @@ describe('maintenance reboot waiting screen', () => {
 		expect(body).toContain('Rebooting into storage maintenance');
 		expect(body).toContain('Maintenance reboot requested.');
 		expect(body).toContain('No repairs run automatically.');
-		expect(body).toContain('sudo nasty-maintenance exit');
+		expect(body).toContain('sudo atnas-maintenance exit');
 		expect(body).not.toContain('SSH service ready');
 	});
 });

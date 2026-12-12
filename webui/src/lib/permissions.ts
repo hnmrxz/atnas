@@ -82,9 +82,9 @@ export interface PagePolicy {
 }
 
 /**
- * Derived from the server's method registry (`engine/nasty-engine/src/registry/methods.rs`,
+ * Derived from the server's method registry (`engine/atnas-engine/src/registry/methods.rs`,
  * 353 methods: Admin 142 / Any 129 / Operator 82) plus the
- * `require_root_equivalent` gates in `engine/nasty-engine/src/router/*.rs`.
+ * `require_root_equivalent` gates in `engine/atnas-engine/src/router/*.rs`.
  *
  * NOTE: this is a sampled derivation (~40 methods plus every root-equivalent
  * gate), not an exhaustive 353-method reconciliation. Generating it from

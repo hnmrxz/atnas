@@ -95,7 +95,7 @@
 	}
 
 	// DNS-01 plugins compiled into the Caddy binary shipped with ATNAS
-	// (see `pkgs.caddy.withPlugins` in nixos/modules/nasty.nix). Picking
+	// (see `pkgs.caddy.withPlugins` in nixos/modules/atnas.nix). Picking
 	// anything outside this list will fail at Caddy reload time with an
 	// "unknown module" error, so we don't expose them.
 	const popularDnsProviders = [
@@ -351,7 +351,7 @@
 					bind:value={tlsDomain}
 					oninput={() => tlsChanged = true}
 					class="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-					placeholder="nasty.example.com"
+					placeholder="atnas.example.com"
 				/>
 				<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('tls.domainHelp')}</span>
 			</div>

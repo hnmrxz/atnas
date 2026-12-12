@@ -5,7 +5,7 @@ on:
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'nixos/modules/nasty-secure-boot.nix'
+      - 'nixos/modules/atnas-secure-boot.nix'
       - 'nixos/tests/lanzaboote-qualification.nix'
       - '.github/workflows/lanzaboote.yml'
   workflow_dispatch:
@@ -23,11 +23,11 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-latest
-            configuration: nasty-vm
+            configuration: atnas-vm
           - runner: ubuntu-24.04-arm
-            configuration: nasty-vm-aarch64
+            configuration: atnas-vm-aarch64
     env:
-      NASTY_CONFIG: ${{ matrix.configuration }}
+      ATNAS_CONFIG: ${{ matrix.configuration }}
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
@@ -40,7 +40,7 @@ jobs:
           nix build --impure --no-link -L --expr '
             let
               flake = builtins.getFlake (toString ./.);
-              base = builtins.getAttr (builtins.getEnv "NASTY_CONFIG") flake.nixosConfigurations;
+              base = builtins.getAttr (builtins.getEnv "ATNAS_CONFIG") flake.nixosConfigurations;
               enabled = base.extendModules {
                 modules = [ {
                   services.atnas.secureBoot.enable = true;

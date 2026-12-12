@@ -1,4 +1,4 @@
-{ config, lib, pkgs, nasty-engine, nasty-webui ? null, nasty-version ? "dev", ... }:
+{ config, lib, pkgs, atnas-engine, atnas-webui ? null, atnas-version ? "dev", ... }:
 
 {
   imports = [ ./binary-cache.nix ];
@@ -29,7 +29,7 @@
   # aarch64 et al.
   #
   # Note for future Secure Boot work: memtest86+ isn't signed by
-  # NASty's keys, so under SB it will refuse to launch. The
+  # ATNAS's keys, so under SB it will refuse to launch. The
   # systemd-boot module keeps the entry visible but the boot
   # attempt fails; that's acceptable since SB-protected boxes are
   # the ones where memtest's "unsigned-but-trusted" model doesn't
@@ -43,7 +43,7 @@
   # cannot rename an existing machine.
   networking.hostName = "atnas";
 
-  # Dynamic TTY banner: a oneshot service writes /run/nasty-issue with the
+  # Dynamic TTY banner: a oneshot service writes /run/atnas-issue with the
   # current IP (via 'ip route get') before getty starts on tty1.
   # We use ip route get instead of agetty's \4 escape because \4 can resolve
   # to the wrong interface (e.g. systemd-resolved's 127.0.0.2).
@@ -51,7 +51,7 @@
   # The service name and the issue-file path are internal identifiers (kept:
   # they are referenced by the unit alias set); the *text* it prints is a user
   # facing console banner and must carry the ATNAS name.
-  systemd.services.nasty-tty-banner = {
+  systemd.services.atnas-tty-banner = {
     description = "ATNAS TTY login banner";
     wantedBy = [ "getty@tty1.service" ];
     before = [ "getty@tty1.service" ];
@@ -79,30 +79,30 @@
       done
       IP=''${IP:-"(not yet assigned)"}
       printf '\n  ATNAS -- Storage with attitude\n\n  WebUI:   https://%s\n  Login:   admin / admin\n\n' \
-        "$IP" > /run/nasty-issue
+        "$IP" > /run/atnas-issue
     '';
   };
 
   services.getty.helpLine = lib.mkForce "";
-  services.getty.extraArgs = [ "--issue-file" "/run/nasty-issue" ];
+  services.getty.extraArgs = [ "--issue-file" "/run/atnas-issue" ];
 
-  # Enable the NASty module with all protocols
+  # Enable the ATNAS module with all protocols
   services.atnas = {
     enable = true;
 
     engine = {
-      package = nasty-engine;
+      package = atnas-engine;
       port = 2137;
       # NOTE: the appliance sets logLevel explicitly here, which OVERRIDES the
-      # `mkOption` default in modules/nasty.nix — so any allowlist change must
+      # `mkOption` default in modules/atnas.nix — so any allowlist change must
       # be made in BOTH places (a default-only change is dead code on a real
-      # box). `nasty::cmd` carries every subprocess failure (run/try_run/
+      # box). `atnas::cmd` carries every subprocess failure (run/try_run/
       # run_ok); without it those warnings are dropped from the journal (#543).
-      logLevel = "nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,nasty_apps=info,nasty::cmd=info,tower_http=info";
+      logLevel = "atnas_engine=info,atnas_storage=info,atnas_sharing=info,atnas_snapshot=info,atnas_system=info,atnas_apps=info,atnas::cmd=info,tower_http=info";
     };
 
     webui = {
-      package = nasty-webui;
+      package = atnas-webui;
     };
 
     storage.mountBase = "/fs";
@@ -128,18 +128,18 @@
   # visible, so both carry the ATNAS name.
   system.nixos.distroName = "ATNAS";
   system.nixos.distroId = "atnas";
-  # Boot menu entries read as `NASty v<release>` instead of the
-  # default `NASty <release>.<commit-date>.<commit-hash>` nixpkgs
+  # Boot menu entries read as `ATNAS v<release>` instead of the
+  # default `ATNAS <release>.<commit-date>.<commit-hash>` nixpkgs
   # blob. Falls back to "dev" when this file is consumed standalone
   # (no specialArgs from the flake) — typical for nixos-rebuild
   # tests that import the module without the wrapper.
-  system.nixos.label = "v${nasty-version}";
+  system.nixos.label = "v${atnas-version}";
 
   # Useful tools
   environment.systemPackages = with pkgs; [ vim file binutils git fwupd rsync iotop-c btop ];
 
   # Allow SSH for management. PasswordAuthentication is owned by the
-  # engine-managed override in modules/nasty.nix; don't set it here.
+  # engine-managed override in modules/atnas.nix; don't set it here.
   services.openssh = {
     enable = true;
     settings = {
@@ -169,7 +169,7 @@
   # 120" — which reads like 120 °C and alarms operators who think their disks
   # are cooking (#424). The real temperature is the attribute's *raw* value
   # (~30 °C). `-r 194 -r 190` appends that raw value to the change lines so the
-  # actual temperature is visible (e.g. "... [Raw 30]"). NASty's own disk-temp
+  # actual temperature is visible (e.g. "... [Raw 30]"). ATNAS's own disk-temp
   # alerting already reads smartctl's raw °C, so this only de-confuses the log.
   #
   # `-r` (report raw alongside the normalized value) — deliberately NOT `-R`,
@@ -185,7 +185,7 @@
   # Proxmox. `services.qemuGuest` defaults to pulling a separate
   # `qemu-host-cpu-only` (~72 MiB closure) just for that one binary — but
   # full `pkgs.qemu` is ALREADY in the appliance for the VM feature
-  # (nasty.nix systemPackages) and ships `bin/qemu-ga`, so pointing the
+  # (atnas.nix systemPackages) and ships `bin/qemu-ga`, so pointing the
   # package at it makes this ~zero marginal closure. The unit self-gates
   # on `ConditionVirtualization`, so it's inert on bare metal and other
   # hypervisors. The heavier VMware (open-vm-tools, ~500 MiB) and Hyper-V

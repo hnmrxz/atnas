@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Shared by the ISO and packaged live-system installers.
 
-nasty_detect_boot_mode() {
-  if [ -d "${NASTY_EFI_DIR:-/sys/firmware/efi}" ]; then
+atnas_detect_boot_mode() {
+  # ATNAS_EFI_DIR is the test hook; the pre-rebrand spelling is still exported by
+  # nixos/tests/installer-boot.sh and by older callers, so accept both.
+  local efi_dir=${ATNAS_EFI_DIR:-${NASTY_EFI_DIR:-/sys/firmware/efi}}
+  if [ -d "$efi_dir" ]; then
     printf '%s\n' uefi
   else
     printf '%s\n' bios
   fi
 }
 
-nasty_select_boot_mode() {
+atnas_select_boot_mode() {
   local requested=$1 system=$2 detected
-  detected=$(nasty_detect_boot_mode)
+  detected=$(atnas_detect_boot_mode)
   case "$requested" in
     auto) requested=$detected ;;
     bios|uefi) ;;
@@ -32,7 +35,7 @@ nasty_select_boot_mode() {
   printf '%s\n' "$requested"
 }
 
-nasty_partition_disk() {
+atnas_partition_disk() {
   local disk=$1 mode=$2 layout=$3
   case "$mode:$layout" in
     bios:whole)
@@ -71,7 +74,7 @@ nasty_partition_disk() {
 
 # Prefer an identity-stable disk path for GRUB installation on subsequent
 # updates. Serial/model-based by-id paths can collide on virtual disks.
-nasty_grub_disk_path() {
+atnas_grub_disk_path() {
   local disk=$1 dir link resolved
   for dir in /dev/disk/by-id /dev/disk/by-path; do
     [ -d "$dir" ] || continue
@@ -97,9 +100,9 @@ nasty_grub_disk_path() {
   printf '%s\n' "$disk"
 }
 
-nasty_write_boot_module() {
+atnas_write_boot_module() {
   local dest=$1 mode=$2 disk=$3 grub_disk
-  if [ "$mode" = uefi ] && [ "$(nasty_detect_boot_mode)" = uefi ]; then
+  if [ "$mode" = uefi ] && [ "$(atnas_detect_boot_mode)" = uefi ]; then
     cat > "$dest" <<'EOF'
 # Installer-selected boot mode. Preserved by ATNAS updates.
 { ... }: {
@@ -121,7 +124,7 @@ EOF
 EOF
     return
   fi
-  grub_disk=$(nasty_grub_disk_path "$disk")
+  grub_disk=$(atnas_grub_disk_path "$disk")
   # Only allow path characters safe to interpolate into a Nix string.
   if [[ ! "$grub_disk" =~ ^/dev/[a-zA-Z0-9_./:+-]+$ ]]; then
     printf 'unsupported GRUB disk path: %s\n' "$grub_disk" >&2
@@ -143,3 +146,10 @@ EOF
 }
 EOF
 }
+
+# ── Pre-rebrand helper name ────────────────────────────────────────────────
+# .github/workflows/ci.yml sources this file and calls `nasty_partition_disk`
+# (the "Check both boot partition layouts" job). .github is outside this
+# change, so the old name forwards to the renamed helper until that workflow is
+# updated; it is the only externally-called helper in this file.
+nasty_partition_disk() { atnas_partition_disk "$@"; }

@@ -7,7 +7,7 @@
  * is every decision behind that layer that needs no browser:
  *
  *  1. **The engine contract.** `photos.albums.*` and `photos.favorites.*` are
- *     JSON-RPC methods served by `engine/nasty-engine/src/photo_albums.rs`. The
+ *     JSON-RPC methods served by `engine/atnas-engine/src/photo_albums.rs`. The
  *     engine keys the store on the authenticated username and never on a
  *     parameter, so these calls are implicitly "my albums"; there is no user
  *     argument anywhere in this module, by design.
@@ -64,7 +64,7 @@ export const FAVORITES_LIST_METHOD = 'photos.favorites.list';
 /** Star or unstar one path; `{ path, favorite }`. */
 export const FAVORITE_SET_METHOD = 'photos.favorites.set';
 
-// ── Bounds, mirrored from `engine/nasty-engine/src/photo_albums.rs` ─────────
+// ── Bounds, mirrored from `engine/atnas-engine/src/photo_albums.rs` ─────────
 
 /** Albums one account may have (`MAX_ALBUMS`). */
 export const MAX_ALBUMS = 100;

@@ -23,7 +23,7 @@
 # as wildcards because they lack a version constraint. Those are
 # intentional and safe — `allow-wildcard-paths` carves them out (and
 # only does so for crates marked `publish = false`, which is why each
-# nasty-* member's Cargo.toml carries that flag).
+# atnas-* member's Cargo.toml carries that flag).
 #
 # See https://embarkstudios.github.io/cargo-deny/ for the schema.
 
@@ -127,8 +127,8 @@ ignore = [
     # RUSTSEC-2026-0543 — `chrono` is unmaintained. An unmaintained
     # notice, not a vulnerability; no patched or successor release exists.
     #
-    # Reach in our codebase: direct in nasty-apps, nasty-backup,
-    # nasty-engine, nasty-storage and nasty-system, and transitive via
+    # Reach in our codebase: direct in atnas-apps, atnas-backup,
+    # atnas-engine, atnas-storage and atnas-system, and transitive via
     # bollard, cron, oauth2 and openidconnect. Replacing our own uses
     # would not drop it from the graph.
     #

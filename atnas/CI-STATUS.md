@@ -23,8 +23,8 @@
 | **Integration**（`integration.yml`） | push `main`（总是）、PR（仅 `nixos/**`、`engine/**`、`webui/**`、`flake.nix`、`flake.lock` 变动时）、dispatch | bcachefs NixOS VM 测试 + aarch64 包推送 Cachix | 否（有 path 过滤） | `48905609610` ✅ |
 | **Nix engine build**（`nix-engine-build.yml`） | PR、push `main`；dispatch | 沙箱可见性门禁：引擎在 Nix 构建环境里真的能编过 | 否 | `48905609702` ✅ |
 | **Build ATNAS installer ISO**（`build-iso.yml`） | 仅 dispatch | 三段式：解析 tag → 逐架构构建/校验/上传 → 发布 `SHA256SUMS` 与 release 说明 | 否 | `48895907821` ✅（`v0.1.4`） |
-| **Lanzaboote qualification**（`lanzaboote.yml`） | PR（仅 `flake.nix`/`flake.lock`/`nasty-secure-boot.nix` 等路径）、dispatch | Secure Boot 构建 + 启动链资格检查（x86_64 与 aarch64 两个矩阵） | 否 | `48811155675` ✅ |
-| **ncdu package smoke**（`ncdu.yml`） | PR（仅 `nixos/modules/nasty.nix`、`flake.*`）、dispatch | Nix 打包冒烟（x86_64 + aarch64） | 否 | `48811155634` ✅ |
+| **Lanzaboote qualification**（`lanzaboote.yml`） | PR（仅 `flake.nix`/`flake.lock`/`atnas-secure-boot.nix` 等路径）、dispatch | Secure Boot 构建 + 启动链资格检查（x86_64 与 aarch64 两个矩阵） | 否 | `48811155675` ✅ |
+| **ncdu package smoke**（`ncdu.yml`） | PR（仅 `nixos/modules/atnas.nix`、`flake.*`）、dispatch | Nix 打包冒烟（x86_64 + aarch64） | 否 | `48811155634` ✅ |
 | **Media browser regression**（`media-browser.yml`） | PR（`media-*`、`share/**`、`tests/media-browser/**`）、dispatch | 真 Firefox（含 Android 模拟器）媒体预览回归 | 否 | **从未运行** |
 | **Weekly nixpkgs bump**（`nixpkgs-bump.yml`） | 每周一 05:00 UTC cron、dispatch | 自动提 nixpkgs 升级 PR | 否 | **从未运行** |
 | **Track Stars**（`star-tracker.yml`） | 每日 00:00 UTC cron、dispatch | 记录 star 历史 | 否 | **从未运行** |

@@ -1,34 +1,38 @@
-# Cloud disk image configuration for NASty.
+# Cloud disk image configuration for ATNAS.
 # Uses the NixOS OCI image module which handles boot, serial console,
 # filesystem layout, and cloud-init automatically.
 #
 # Build:
-#   nix build .#packages.x86_64-linux.nasty-cloud-image
+#   nix build .#packages.x86_64-linux.atnas-cloud-image
 #
 # The resulting image has:
-#   - NASty engine + WebUI running on boot
+#   - ATNAS engine + WebUI running on boot
 #   - DHCP networking
 #   - SSH enabled (key-based auth only)
 #   - cloud-init for provider provisioning
 #   - No pre-configured storage pool
 #
-# CI builds opt in to known credentials (root password "nasty", password SSH)
-# by passing NASTY_CLOUD_TESTING_CREDS=1 in the build environment. Production
+# CI builds opt in to known credentials (root password "atnas", password SSH)
+# by passing ATNAS_CLOUD_TESTING_CREDS=1 in the build environment. Production
 # images must never be built with this flag.
 
-{ config, lib, pkgs, nasty-engine, nasty-webui ? null, nasty-version ? "dev", ... }:
+{ config, lib, pkgs, atnas-engine, atnas-webui ? null, atnas-version ? "dev", ... }:
 
 let
   # Refuse to bake known-bad credentials unless the operator explicitly opts in
-  # by setting NASTY_CLOUD_TESTING_CREDS=1 at build time.
-  testingCreds = (builtins.getEnv "NASTY_CLOUD_TESTING_CREDS") == "1";
+  # at build time. ATNAS_CLOUD_TESTING_CREDS is canonical; the pre-rebrand
+  # NASTY_CLOUD_TESTING_CREDS is still honoured because the build environment
+  # that sets it (.github/workflows) is outside this change.
+  testingCreds =
+    (builtins.getEnv "ATNAS_CLOUD_TESTING_CREDS") == "1"
+    || (builtins.getEnv "NASTY_CLOUD_TESTING_CREDS") == "1";
 in
 {
   networking.hostName = "atnas-cloud";
 
   # Default: SSH key-based root login, no password auth.
-  # CI: opts in to a known root password via NASTY_CLOUD_TESTING_CREDS=1.
-  users.users.root.initialPassword = lib.mkIf testingCreds "nasty";
+  # CI: opts in to a known root password via ATNAS_CLOUD_TESTING_CREDS=1.
+  users.users.root.initialPassword = lib.mkIf testingCreds "atnas";
   services.openssh = {
     enable = true;
     settings = {
@@ -39,16 +43,16 @@ in
   networking.firewall.allowedTCPPorts = [ 22 ];
 
   warnings = lib.optional testingCreds
-    "cloud.nix: NASTY_CLOUD_TESTING_CREDS=1 is set — image will ship root:nasty and password SSH. DO NOT publish this image.";
+    "cloud.nix: ATNAS_CLOUD_TESTING_CREDS=1 is set — image will ship root:atnas and password SSH. DO NOT publish this image.";
 
   services.atnas = {
     enable = true;
     engine = {
-      package = nasty-engine;
+      package = atnas-engine;
       port = 2137;
-      logLevel = "nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,nasty_apps=info,tower_http=info";
+      logLevel = "atnas_engine=info,atnas_storage=info,atnas_sharing=info,atnas_snapshot=info,atnas_system=info,atnas_apps=info,tower_http=info";
     };
-    webui.package = nasty-webui;
+    webui.package = atnas-webui;
     storage.mountBase = "/storage";
     nfs.enable = true;
     smb.enable = true;
@@ -68,6 +72,6 @@ in
   system.nixos.distroId = "atnas";
   # Same boot-menu rename as appliance-base. Falls back to "dev"
   # when consumed standalone outside the flake's specialArgs.
-  system.nixos.label = "v${nasty-version}";
+  system.nixos.label = "v${atnas-version}";
   system.stateVersion = "24.11";
 }

@@ -95,7 +95,7 @@ ZimaOS（界面与容器体验）。
 | 项 | 现状 |
 |---|---|
 | 版本 | **0.1.4** |
-| 代码规模 | **10** 个 Rust crate · **36** 个路由页 · **14** 个官方应用模板 · **402** 个 JSON-RPC 方法（全部带 `x-nasty-role` 与 `x-nasty-access`） |
+| 代码规模 | **10** 个 Rust crate · **36** 个路由页 · **14** 个官方应用模板 · **402** 个 JSON-RPC 方法（全部带 `x-atnas-role` 与 `x-atnas-access`） |
 | 引擎测试 | ✅ **2141 passed / 0 failed**（`cargo test --workspace --all-targets`，10 个 target） |
 | WebUI 测试 | ✅ **157 files / 2594 tests**；`svelte-check` 0 error / 0 warning |
 | 浏览器门禁 | 🟡 `smoke-e2e` **86** 条断言 · `smoke-interactions` **75** 条 / 8 流程 · `smoke-desktop` **255** 条 / 27 流程（A1–A22，0 skipped）。需要真机 + 浏览器，**不在 CI 内** |
@@ -145,7 +145,8 @@ docs/           docs/upstream/ = 只读的上游工程档案，见 docs/README.m
 
 ATNAS 是独立项目，代码基础来自 [NASty](https://github.com/nasty-project/nasty)
 基线 `897e3a78`（GPL-3.0），作为初始资料一次性导入，**不与上游同步**。
-代码里的 `nasty` 标识符（crate 名、`/var/lib/nasty`、`services.nasty` 别名等）沿用上游，
-改名是破坏性变更，方案见 [HISTORY.md](atnas/HISTORY.md)。
+代码标识符已统一到 `atnas`（crate/二进制名、`/var/lib/atnas`、`ATNAS_*` 环境变量）；
+旧名只保留在回滚面：`nasty-*.service` unit 别名、`services.nasty` 选项别名、`nasty_session`
+cookie、`x-nasty-*` 头，以及仍被接受的 `NASTY_*` 环境变量。逐条理由见 [HISTORY.md](atnas/HISTORY.md)。
 
 GPL-3.0-only。第三方许可见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。

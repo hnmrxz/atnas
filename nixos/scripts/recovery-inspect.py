@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import uuid
 
 
-BASE = "/var/lib/nasty-recovery"
+BASE = "/var/lib/atnas-recovery"
 MAX_ENTRIES = 50_000
 MAX_BYTES = 1024 * 1024 * 1024
 MAX_FILE = 64 * 1024 * 1024
@@ -28,8 +28,14 @@ MAX_SNAPSHOTS = 10_000
 MAX_LISTING = 16 * 1024 * 1024
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 REGULAR = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+# Snapshot tree paths. `var/lib/atnas` is the canonical state directory; a
+# snapshot taken before the state-directory rename carries the same content
+# under `var/lib/nasty`, and recovery must still read those (an appliance's
+# oldest snapshot is exactly the one you need after a bad upgrade). Each source
+# therefore carries a tuple of candidate paths, first match wins.
+STATE_PATHS = ("var/lib/atnas", "var/lib/nasty")
 SOURCES = {
-    "nasty_state": ("var/lib/nasty", "directory"),
+    "atnas_state": (STATE_PATHS, "directory"),
     "system_configuration": ("etc/nixos", "directory"),
     "tls_identity": ("var/lib/caddy", "directory"),
     "host_credential_key": ("var/lib/systemd/credential.secret", "file"),
@@ -272,6 +278,29 @@ def presence(root, path, directory):
         return "missing"
 
 
+def presence_any(root, paths, directory):
+    """presence() over alternate paths; the canonical path wins, then legacy."""
+    if isinstance(paths, str):
+        return presence(root, paths, directory)
+    states = [presence(root, path, directory) for path in paths]
+    if "present" in states:
+        return "present"
+    return "empty" if "empty" in states else "missing"
+
+
+def read_any(root, paths, maximum=MAX_JSON):
+    """read_beneath() over alternate paths, returning the first readable one."""
+    if isinstance(paths, str):
+        return read_beneath(root, paths, maximum)
+    last = None
+    for path in paths:
+        try:
+            return read_beneath(root, path, maximum)
+        except (OSError, Refusal) as error:
+            last = error
+    raise last if last is not None else Refusal("invalid_directory_path")
+
+
 def inspect(identifier, workspace, local_version=None, uid=0):
     if not re.fullmatch(r"[a-f0-9]{32}", identifier):
         raise Refusal("invalid_stage_id")
@@ -285,15 +314,17 @@ def inspect(identifier, workspace, local_version=None, uid=0):
         tree = os.open("tree", DIRECTORY, dir_fd=session)
         private_directory(tree, uid)
         budget = walk(tree)
-        coverage = {name: presence(tree, path, kind != "file") for name, (path, kind) in SOURCES.items()}
+        coverage = {name: presence_any(tree, path, kind != "file") for name, (path, kind) in SOURCES.items()}
         blockers = ["system_import_not_implemented", "snapshot_consistency_unverified"]
         for name, (_, kind) in SOURCES.items():
             if kind != "optional-directory" and coverage[name] != "present":
                 blockers.append(f"missing_or_empty:{name}")
-        for path, code in (("var/lib/nasty/auth.json", "management_auth"),
-                           ("var/lib/nasty/settings.json", "settings")):
+        for paths, code in (
+            (tuple(f"{state}/auth.json" for state in STATE_PATHS), "management_auth"),
+            (tuple(f"{state}/settings.json" for state in STATE_PATHS), "settings"),
+        ):
             try:
-                if not isinstance(json.loads(read_beneath(tree, path)), dict):
+                if not isinstance(json.loads(read_any(tree, paths)), dict):
                     raise ValueError()
             except (OSError, ValueError, RecursionError, Refusal):
                 blockers.append(f"unvalidated_json:{code}")
@@ -305,7 +336,9 @@ def inspect(identifier, workspace, local_version=None, uid=0):
             blockers.append("invalid_source_machine_identity")
         relation = "unavailable"
         try:
-            version = read_beneath(tree, "var/lib/nasty/version", 128).decode().strip()
+            version = read_any(
+                tree, tuple(f"{state}/version" for state in STATE_PATHS), 128
+            ).decode().strip()
             if not re.fullmatch(r"v?\d+\.\d+\.\d+|[a-f0-9]{7,40}", version):
                 relation = "unrecognized"
             elif local_version:
@@ -583,8 +616,13 @@ def recovery_paths(paths):
     for name, (path, kind) in SOURCES.items():
         if kind == "optional-directory":
             continue
-        wanted = "/" + path
-        if not any(p == "/" or wanted == p or wanted.startswith(p.rstrip("/") + "/") for p in paths):
+        candidates = (path,) if isinstance(path, str) else path
+        covered = any(
+            any(p == "/" or "/" + wanted == p or ("/" + wanted).startswith(p.rstrip("/") + "/")
+                for p in paths)
+            for wanted in candidates
+        )
+        if not covered:
             missing.append(name)
     return missing
 
@@ -687,7 +725,7 @@ def main():
             result = snapshots(args.options_file, workspace)
         else:
             try:
-                with open("/etc/nasty-version", encoding="utf-8") as stream:
+                with open("/etc/atnas-version", encoding="utf-8") as stream:
                     local_version = stream.read(129)
             except OSError:
                 local_version = None

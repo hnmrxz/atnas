@@ -32,9 +32,9 @@ class MaintenanceWebTests(unittest.TestCase):
         web.FLAG.touch()
         web.SOCKET = root / 'http.sock'
         self.enterContext(patch.dict(os.environ, {
-            'NASTY_WEBUI_HTTPS_PORT': '8443', 'NASTY_WEBUI_HTTP_PORT': '8080',
-            'NASTY_MAINTENANCE_SSH_PORTS': '[22]', 'NASTY_MAINTENANCE_CERT': '', 'NASTY_MAINTENANCE_KEY': '',
-            'NASTY_MAINTENANCE_ASSETS': str(Path(__file__).parents[1] / 'maintenance-web')
+            'ATNAS_WEBUI_HTTPS_PORT': '8443', 'ATNAS_WEBUI_HTTP_PORT': '8080',
+            'ATNAS_MAINTENANCE_SSH_PORTS': '[22]', 'ATNAS_MAINTENANCE_CERT': '', 'ATNAS_MAINTENANCE_KEY': '',
+            'ATNAS_MAINTENANCE_ASSETS': str(Path(__file__).parents[1] / 'maintenance-web')
         }))
 
     def test_actual_mounts_not_the_maintenance_flag_determine_readiness(self):

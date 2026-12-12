@@ -123,7 +123,7 @@ compiled into the WebUI build output.
 
 ## System components (selected)
 
-The appliance's package set is defined by `nixos/modules/nasty.nix` and the
+The appliance's package set is defined by `nixos/modules/atnas.nix` and the
 service modules it imports; the installer image adds the boot chain and a
 reduced firmware set. The authoritative license of every package is the
 `meta.license` nixpkgs carries for it (evaluated through `flake.lock`); the

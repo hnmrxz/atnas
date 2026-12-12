@@ -25,7 +25,7 @@
  * ## The rule this file protects
  *
  * A window close/minimise is a UI event. The engine's job registry
- * (`JobRegistry` in `engine/nasty-backup/src/jobs.rs`) owns the job: the work is
+ * (`JobRegistry` in `engine/atnas-backup/src/jobs.rs`) owns the job: the work is
  * a tokio task, the registry lives on the long-lived `BackupService`, and no
  * RPC in the engine cancels a backup job. So the only thing a close can stop is
  * polling — and even that is expressed here as `shouldPollJobs`, never as a

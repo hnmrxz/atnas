@@ -6,7 +6,7 @@ let
     [ "${pkgs.rustic}/bin/rustic" "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" ]
     (builtins.readFile ../scripts/recovery-inspect.py));
 in pkgs.writeShellApplication {
-  name = "nasty-recovery";
+  name = "atnas-recovery";
   text = ''
     exec ${pkgs.python3}/bin/python3 ${script} "$@"
   '';

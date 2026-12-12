@@ -129,7 +129,7 @@ export type TemplateLibraryState = 'loading' | 'ready' | 'unavailable';
 /** Why the library is unavailable, so the page can explain the degradation. */
 export type TemplateLibraryUnavailableReason = 'missing_method' | 'error' | 'malformed';
 
-/** The engine's builtin `{{appdata}}` placeholder (nasty_apps::APPDATA_LINK). */
+/** The engine's builtin `{{appdata}}` placeholder (atnas_apps::APPDATA_LINK). */
 const ENGINE_APPDATA = '/appdata';
 
 /** Expand the engine-builtin placeholders a default may carry. The engine does
@@ -517,7 +517,7 @@ export function countTemplatesByCategory(
 // ── Installed linkage (what the engine can and cannot prove) ─────────────
 //
 // The engine persists the link: `apps.template.install` hands the template id to
-// `nasty_apps::compose_install`, which stores it in the compose project's sidecar
+// `atnas_apps::compose_install`, which stores it in the compose project's sidecar
 // record, and `apps.list` returns it as `App.template_id`. A reload re-reads that
 // record, so the link outlives the WebUI visit — that is the source of truth
 // this module compares against.
@@ -920,7 +920,7 @@ export function validateParam(param: TemplateParam, value: ParamValue | undefine
 			if (normalized === '' || normalized === '/fs' || normalized === '/appdata') {
 				return { paramId: param.id, code: 'path_outside' };
 			}
-			if (normalized.startsWith('/var/lib/nasty')) {
+			if (normalized.startsWith('/var/lib/atnas')) {
 				return { paramId: param.id, code: 'path_outside' };
 			}
 			if (!normalized.startsWith('/fs/') && !normalized.startsWith('/appdata/')) {

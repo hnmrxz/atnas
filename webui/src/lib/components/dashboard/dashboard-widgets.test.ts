@@ -35,7 +35,7 @@ const alert = (severity: ActiveAlert['severity'], message: string): ActiveAlert 
 });
 
 const info: SystemInfo = {
-	hostname: 'nasty',
+	hostname: 'atnas',
 	version: '1.2.3',
 	uptime_seconds: 3600,
 	kernel: '6.18.0',

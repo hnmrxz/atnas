@@ -363,6 +363,208 @@ dependencies = [
 ]
 
 [[package]]
+name = "atnas-apps"
+version = "0.1.4"
+dependencies = [
+ "atnas-common",
+ "bollard",
+ "chrono",
+ "futures-util",
+ "libc",
+ "reqwest",
+ "schemars 1.2.3",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "atnas-backup"
+version = "0.1.4"
+dependencies = [
+ "atnas-common",
+ "chrono",
+ "cron",
+ "jiff",
+ "rustic_backend",
+ "rustic_core",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "atnas-common"
+version = "0.1.4"
+dependencies = [
+ "base64 0.23.1",
+ "libc",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "atnas-engine"
+version = "0.1.4"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "async_zip",
+ "atnas-apps",
+ "atnas-backup",
+ "atnas-common",
+ "atnas-sharing",
+ "atnas-snapshot",
+ "atnas-storage",
+ "atnas-system",
+ "atnas-vm",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "chrono",
+ "futures-util",
+ "http",
+ "image",
+ "include_dir",
+ "libc",
+ "openidconnect",
+ "portable-pty",
+ "rand 0.10.3",
+ "regex",
+ "reqwest",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "webauthn-rs",
+]
+
+[[package]]
+name = "atnas-metrics"
+version = "0.1.4"
+dependencies = [
+ "anyhow",
+ "atnas-common",
+ "axum",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "atnas-sharing"
+version = "0.1.4"
+dependencies = [
+ "atnas-common",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "atnas-snapshot"
+version = "0.1.4"
+dependencies = [
+ "atnas-storage",
+]
+
+[[package]]
+name = "atnas-storage"
+version = "0.1.4"
+dependencies = [
+ "atnas-common",
+ "chrono",
+ "cron",
+ "libc",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "xattr",
+]
+
+[[package]]
+name = "atnas-system"
+version = "0.1.4"
+dependencies = [
+ "atnas-apps",
+ "atnas-common",
+ "base64 0.23.1",
+ "bcrypt",
+ "chrono",
+ "hmac 0.13.0",
+ "lettre",
+ "libc",
+ "rand 0.10.3",
+ "reqwest",
+ "rnix",
+ "rowan",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "x509-parser 0.18.1",
+ "zbus",
+]
+
+[[package]]
+name = "atnas-vm"
+version = "0.1.4"
+dependencies = [
+ "atnas-common",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3005,208 +3207,6 @@ name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
-
-[[package]]
-name = "nasty-apps"
-version = "0.1.3"
-dependencies = [
- "bollard",
- "chrono",
- "futures-util",
- "libc",
- "nasty-common",
- "reqwest",
- "schemars 1.2.3",
- "serde",
- "serde-saphyr",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "nasty-backup"
-version = "0.1.3"
-dependencies = [
- "chrono",
- "cron",
- "jiff",
- "nasty-common",
- "rustic_backend",
- "rustic_core",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "nasty-common"
-version = "0.1.3"
-dependencies = [
- "base64 0.23.1",
- "libc",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "nasty-engine"
-version = "0.1.4"
-dependencies = [
- "anyhow",
- "argon2",
- "async_zip",
- "axum",
- "base64 0.23.1",
- "bollard",
- "chrono",
- "futures-util",
- "http",
- "image",
- "include_dir",
- "libc",
- "nasty-apps",
- "nasty-backup",
- "nasty-common",
- "nasty-sharing",
- "nasty-snapshot",
- "nasty-storage",
- "nasty-system",
- "nasty-vm",
- "openidconnect",
- "portable-pty",
- "rand 0.10.3",
- "regex",
- "reqwest",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "webauthn-rs",
-]
-
-[[package]]
-name = "nasty-metrics"
-version = "0.1.3"
-dependencies = [
- "anyhow",
- "axum",
- "libc",
- "nasty-common",
- "rusqlite",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "nasty-sharing"
-version = "0.1.3"
-dependencies = [
- "nasty-common",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "nasty-snapshot"
-version = "0.1.3"
-dependencies = [
- "nasty-storage",
-]
-
-[[package]]
-name = "nasty-storage"
-version = "0.1.3"
-dependencies = [
- "chrono",
- "cron",
- "libc",
- "nasty-common",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
- "xattr",
-]
-
-[[package]]
-name = "nasty-system"
-version = "0.1.3"
-dependencies = [
- "base64 0.23.1",
- "bcrypt",
- "chrono",
- "hmac 0.13.0",
- "lettre",
- "libc",
- "nasty-apps",
- "nasty-common",
- "rand 0.10.3",
- "reqwest",
- "rnix",
- "rowan",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
- "x509-parser 0.18.1",
- "zbus",
-]
-
-[[package]]
-name = "nasty-vm"
-version = "0.1.3"
-dependencies = [
- "nasty-common",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
 
 [[package]]
 name = "nix"

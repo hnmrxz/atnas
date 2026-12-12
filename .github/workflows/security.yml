@@ -20,7 +20,7 @@ on:
   pull_request:
   schedule:
     # Monday 04:17 UTC — catches advisories disclosed since last weekday's
-    # CI, without overlapping the 04:00 nasty-docs regen.
+    # CI, without overlapping the 04:00 atnas-docs regen.
     - cron: '17 4 * * 1'
   workflow_dispatch:
 

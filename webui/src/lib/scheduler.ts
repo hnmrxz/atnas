@@ -10,7 +10,7 @@
  * Two sources of truth meet here, deliberately:
  *
  *  * the **engine** owns the real grammar, the closed action set and the run
- *    history (`engine/nasty-engine/src/router/scheduler.rs`);
+ *    history (`engine/atnas-engine/src/router/scheduler.rs`);
  *  * this module mirrors the grammar for instant feedback in the dialog, so an
  *    operator is told "two digits for the hour" without a round trip.
  *

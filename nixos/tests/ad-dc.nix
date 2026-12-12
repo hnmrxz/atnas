@@ -1,9 +1,9 @@
-# Two-node AD test, DC side: a NASty box provisions a brand-new Active
-# Directory domain via the engine API (real `nasty.nix` samba-dc.service,
-# real `dc.provision` RPC — not a throwaway script-unit) and a second NASty
+# Two-node AD test, DC side: a ATNAS box provisions a brand-new Active
+# Directory domain via the engine API (real `atnas.nix` samba-dc.service,
+# real `dc.provision` RPC — not a throwaway script-unit) and a second ATNAS
 # box joins it with the shipped member flow (#627). This is the fleet
 # money-shot for #20: it proves the two roles this feature ships —
-# "NASty hosts a domain" and "NASty joins a domain" — actually interop,
+# "ATNAS hosts a domain" and "ATNAS joins a domain" — actually interop,
 # end to end, over the wire.
 #
 # ad-member.nix is the harness template this file cribs from: module
@@ -11,7 +11,7 @@
 # pattern (login → bearer → call), and the out-of-band smbclient check
 # from the other node. The one structural difference: ad-member's DC side
 # is a throwaway samba-tool script-unit standing in for "some AD DC";
-# here BOTH boxes are full NASty appliances, so the DC side exercises the
+# here BOTH boxes are full ATNAS appliances, so the DC side exercises the
 # real engine-owned unit + provisioning path this feature actually ships.
 #
 # Node IPs come from the NixOS test framework's default net: nodes are
@@ -20,7 +20,7 @@
 # same mechanism ad-member.nix documents for its `dc`/`nasty` nodes).
 #
 # This is samba-dc.service's first live exercise (unit tests cover the
-# argv/render/parse logic in nasty-system/src/dc.rs, but never a real
+# argv/render/parse logic in atnas-system/src/dc.rs, but never a real
 # `samba-tool domain provision` + service start). Two named risk areas if
 # this VM run disproves an assumption the code makes:
 #   (a) Type=notify readiness — samba-dc.service's ExecStart execs `samba
@@ -38,16 +38,16 @@
 #       where the module's ExecStart expects it. If samba-tool refuses to
 #       write there, the fallback is `--targetdir` into a scratch dir with
 #       the generated smb.conf moved to DC_CONF_PATH afterward.
-{ pkgs, nasty-engine, nasty-webui, nasty-bcachefs-tools }:
+{ pkgs, atnas-engine, atnas-webui, atnas-bcachefs-tools }:
 
 let
-  realm = "NASTYDC.LAN";
-  # derive_workgroup(realm) (nasty-system/src/domain.rs): first label,
-  # NetBIOS-truncated to 15 chars, uppercased. "NASTYDC" needs no
+  realm = "ATNASDC.LAN";
+  # derive_workgroup(realm) (atnas-system/src/domain.rs): first label,
+  # NetBIOS-truncated to 15 chars, uppercased. "ATNASDC" needs no
   # truncation — spelling it out here (rather than deriving it in Nix)
   # keeps this file honest about what the wbinfo domain prefix actually
   # has to be.
-  workgroup = "NASTYDC";
+  workgroup = "ATNASDC";
   adminPass = "Passw0rd.123";
   alicePass = "UserPass.123";
   # Fixed and deterministic rather than "the test net's gateway" — this
@@ -127,7 +127,7 @@ let
 
     def authed_ws():
         # First boot uses admin/admin with a forced change, same gate
-        # ad-member.py's authed_ws() clears — every fresh NASty box starts
+        # ad-member.py's authed_ws() clears — every fresh ATNAS box starts
         # here regardless of which role it ends up playing.
         for pw in (NEW_PW, "admin"):
             try:
@@ -161,7 +161,7 @@ let
         })
         assert prov["status"]["hosting"] is True, prov
         # A static-IP *warning* is expected here — this VM's address isn't
-        # configured through NASty's own network.* RPC (networking.json
+        # configured through ATNAS's own network.* RPC (networking.json
         # never gets written), so the precondition can't confirm a static
         # address and downgrades Fail to Warn (dc.rs::static_ip_check).
         # Provision must still succeed with a non-empty warnings array —
@@ -249,31 +249,31 @@ in
 pkgs.testers.runNixOSTest {
   name = "ad-dc";
 
-  # ── The NASty box that hosts the domain ───────────────────────────
-  # Both nodes below are full NASty appliances (same imports/_module.args
+  # ── The ATNAS box that hosts the domain ───────────────────────────
+  # Both nodes below are full ATNAS appliances (same imports/_module.args
   # as ad-member.nix's "nasty" node), and both hit the same
-  # NetworkManager-vs-test-network snag it documents: nasty.nix hands
+  # NetworkManager-vs-test-network snag it documents: atnas.nix hands
   # networking to NetworkManager and force-clears `networking.interfaces`,
   # but there's no DHCP on this test net, so scripted networking is
   # reasserted on both (NM off, static IP above the module's mkForce).
   # ad-member only needed this workaround on its single "nasty" node;
-  # here it applies to both, since there is no "nasty.nix doesn't apply"
+  # here it applies to both, since there is no "atnas.nix doesn't apply"
   # side of this topology.
   nodes.dcbox = { lib, ... }: {
     imports = [
       ../modules/bcachefs.nix
       ../modules/linuxquota.nix
-      ../modules/nasty.nix
+      ../modules/atnas.nix
     ];
     _module.args = {
-      inherit nasty-engine nasty-webui nasty-bcachefs-tools;
-      nasty-version = "test";
+      inherit atnas-engine atnas-webui atnas-bcachefs-tools;
+      atnas-version = "test";
     };
 
     services.atnas = {
       enable = true;
-      engine.package = nasty-engine;
-      webui.package = nasty-webui;
+      engine.package = atnas-engine;
+      webui.package = atnas-webui;
       # SMB must stay on: it's what pulls in the DC-capable samba build
       # (sambaAds) that samba-dc.service execs. The other share protocols
       # are irrelevant here and only add boot time.
@@ -293,7 +293,7 @@ pkgs.testers.runNixOSTest {
     # (DNS=127.0.0.1, samba's internal DNS) — nothing needed here
     # upstream of that; this isolated test net has no real resolver.
 
-    # qemu-vm.nix forces timesyncd off; nasty.nix turns it on. Defer to
+    # qemu-vm.nix forces timesyncd off; atnas.nix turns it on. Defer to
     # the VM infra — clock sync is irrelevant in a transient test VM,
     # and both guests share the host clock so Kerberos sees ~0 skew.
     services.timesyncd.enable = lib.mkForce false;
@@ -304,22 +304,22 @@ pkgs.testers.runNixOSTest {
     virtualisation.memorySize = 3072;
   };
 
-  # ── The NASty box that joins it ───────────────────────────────────
+  # ── The ATNAS box that joins it ───────────────────────────────────
   nodes.member = { lib, ... }: {
     imports = [
       ../modules/bcachefs.nix
       ../modules/linuxquota.nix
-      ../modules/nasty.nix
+      ../modules/atnas.nix
     ];
     _module.args = {
-      inherit nasty-engine nasty-webui nasty-bcachefs-tools;
-      nasty-version = "test";
+      inherit atnas-engine atnas-webui atnas-bcachefs-tools;
+      atnas-version = "test";
     };
 
     services.atnas = {
       enable = true;
-      engine.package = nasty-engine;
-      webui.package = nasty-webui;
+      engine.package = atnas-engine;
+      webui.package = atnas-webui;
       # SMB must stay on — it's what pulls in winbindd, the winbind NSS
       # modules, and the KRB5_CONFIG wiring the join depends on. The
       # other share protocols are irrelevant here and only add boot time.

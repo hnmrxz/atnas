@@ -10,9 +10,10 @@ ATNAS 是**独立项目**，代码基础来自 NASty（commit `897e3a78`，GPL-3
 - **目标不同**：上游是个人主导的实验性项目；ATNAS 以**产品化**为目标——单 Web UI 管理一切，
   并对标 Proxmox VE / Synology DSM / 飞牛 fnOS / ZimaOS
 
-所以有些地方还留着 `nasty` 这个名字：crate 名（`nasty-engine` 等）、`/var/lib/nasty`、
-`services.nasty` 别名。它们是代码标识符，改名是破坏性变更，方案见
-[HISTORY.md](atnas/HISTORY.md)。
+代码里的标识符已统一到 `atnas`：crate 名（`atnas-engine` 等）、二进制、`/var/lib/atnas`、
+`NASTY_*`→`ATNAS_*` 环境变量前缀。旧名只保留在回滚面：`nasty-*.service` unit 别名、
+`services.nasty` 选项别名、`nasty_session` cookie、`x-nasty-*` 请求头，以及仍被接受的
+`NASTY_*` 环境变量。逐条清单见 [HISTORY.md](atnas/HISTORY.md)。
 
 导入的上游工程文档保留在 [docs/upstream/](docs/README.md)，作为风险登记册的证据存档，不改写。
 

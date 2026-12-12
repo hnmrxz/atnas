@@ -260,7 +260,7 @@ export const en: Catalog = {
 	'help.avahi.term': 'Avahi (mDNS)',
 	'help.avahi.summary': 'Automatic network discovery — makes ATNAS findable by name.',
 	'help.avahi.detail':
-		'Avahi broadcasts ATNAS\'s hostname on the local network using mDNS (multicast DNS). This is why you can reach your NAS at nasty.local instead of memorizing an IP address. Works out of the box on macOS and most Linux desktops. Windows may need Bonjour installed.',
+		'Avahi broadcasts ATNAS\'s hostname on the local network using mDNS (multicast DNS). This is why you can reach your NAS at atnas.local instead of memorizing an IP address. Works out of the box on macOS and most Linux desktops. Windows may need Bonjour installed.',
 
 	'help.smart.term': 'SMART',
 	'help.smart.summary': 'Self-Monitoring, Analysis and Reporting Technology for disks.',
@@ -270,13 +270,13 @@ export const en: Catalog = {
 	'help.terminal.term': 'Terminal',
 	'help.terminal.summary': 'A command-line shell running directly on ATNAS.',
 	'help.terminal.detail':
-		'The built-in terminal gives you a bash shell on the NAS, accessible from the web UI. Useful for running bcachefs commands, inspecting logs, or anything the web UI doesn\'t cover. Commands like nasty-top are available here.',
+		'The built-in terminal gives you a bash shell on the NAS, accessible from the web UI. Useful for running bcachefs commands, inspecting logs, or anything the web UI doesn\'t cover. Commands like atnas-top are available here.',
 
 	'help.caddy.term': 'Caddy',
 	'help.caddy.summary':
 		'The reverse proxy and TLS terminator running in front of the engine.',
 	'help.caddy.detail':
-		'Caddy serves the web UI on port 443, terminates HTTPS, and proxies /api/* and /ws/* to the engine on 127.0.0.1:2137. Certificates come from either Let\'s Encrypt (ACME) when you\'ve set a real domain, or from Caddy\'s built-in "internal" CA when you haven\'t — that\'s the self-signed cert you\'ll see on nasty.local and on the box\'s IP addresses. The engine talks to Caddy through its admin API on 127.0.0.1:2019 to push per-app routes and TLS automation policies at runtime, so app installs and TLS settings changes apply without restarting anything. Replaced nginx in 0.0.8. Logs: journalctl -u caddy.',
+		'Caddy serves the web UI on port 443, terminates HTTPS, and proxies /api/* and /ws/* to the engine on 127.0.0.1:2137. Certificates come from either Let\'s Encrypt (ACME) when you\'ve set a real domain, or from Caddy\'s built-in "internal" CA when you haven\'t — that\'s the self-signed cert you\'ll see on atnas.local and on the box\'s IP addresses. The engine talks to Caddy through its admin API on 127.0.0.1:2019 to push per-app routes and TLS automation policies at runtime, so app installs and TLS settings changes apply without restarting anything. Replaced nginx in 0.0.8. Logs: journalctl -u caddy.',
 
 	'help.acme.term': 'ACME / Let\'s Encrypt',
 	'help.acme.summary': 'Automatic TLS certificates for the web UI.',
@@ -324,13 +324,13 @@ export const en: Catalog = {
 	'help.auditLog.term': 'Audit Log',
 	'help.auditLog.summary': 'Append-only record of every action operators take on the box.',
 	'help.auditLog.detail':
-		'Lives at /var/lib/nasty/audit.log (mode 0600) and is mirrored to journald with target "audit", so tampering with the file still leaves a trail. Every state-changing RPC the engine accepts is recorded with the username, client IP, method name, and a safelist-filtered parameter summary (secrets like passwords / API tokens / TLS DNS credentials never make it in). Logged in addition to mutations: every login attempt (success and failure), permission denials, terminal / VM-console / log-stream opens, and unsafe app deploys — anything an auditor would want to reconstruct after the fact. Unscoped administrators can read the global history via the audit.list RPC or the Logs page; other users can read their own activity via audit.mine. Rotated by logrotate at 10 MB.',
+		'Lives at /var/lib/atnas/audit.log (mode 0600) and is mirrored to journald with target "audit", so tampering with the file still leaves a trail. Every state-changing RPC the engine accepts is recorded with the username, client IP, method name, and a safelist-filtered parameter summary (secrets like passwords / API tokens / TLS DNS credentials never make it in). Logged in addition to mutations: every login attempt (success and failure), permission denials, terminal / VM-console / log-stream opens, and unsafe app deploys — anything an auditor would want to reconstruct after the fact. Unscoped administrators can read the global history via the audit.list RPC or the Logs page; other users can read their own activity via audit.mine. Rotated by logrotate at 10 MB.',
 
 	'help.webauthn.term': 'WebAuthn / Passkey / Security Key',
 	'help.webauthn.summary':
 		'A non-password authentication factor — Touch ID, YubiKey, Windows Hello, etc.',
 	'help.webauthn.detail':
-		'WebAuthn is a browser standard for proving who you are without a password. The "credential" lives on a device you control: a hardware key (YubiKey, Solo 2, Trezor — sometimes called a security key), a platform authenticator (Touch ID on a Mac, Windows Hello on a PC), or a syncable passkey (iCloud Keychain, 1Password, Bitwarden). ATNAS supports them as a third login backend alongside local password and SSO. Each credential is bound to one origin (a hostname like nasty.local) — moving ATNAS to a different hostname silently invalidates registered credentials, and IP-based access can never use them by spec. Register and manage your own under Access Control → Tokens & Keys.',
+		'WebAuthn is a browser standard for proving who you are without a password. The "credential" lives on a device you control: a hardware key (YubiKey, Solo 2, Trezor — sometimes called a security key), a platform authenticator (Touch ID on a Mac, Windows Hello on a PC), or a syncable passkey (iCloud Keychain, 1Password, Bitwarden). ATNAS supports them as a third login backend alongside local password and SSO. Each credential is bound to one origin (a hostname like atnas.local) — moving ATNAS to a different hostname silently invalidates registered credentials, and IP-based access can never use them by spec. Register and manage your own under Access Control → Tokens & Keys.',
 
 	'help.tpm2.term': 'TPM2',
 	'help.tpm2.summary':
@@ -796,7 +796,7 @@ export const zhCN: Catalog = {
 	'help.avahi.term': 'Avahi（mDNS）',
 	'help.avahi.summary': '自动网络发现 —— 让 ATNAS 可以被名称找到。',
 	'help.avahi.detail':
-		'Avahi 通过 mDNS（多播 DNS）在局域网内广播 ATNAS 的主机名。这就是为什么你可以用 nasty.local 访问 NAS，而不必记住 IP 地址。在 macOS 和大多数 Linux 桌面上开箱即用。Windows 可能需要安装 Bonjour。',
+		'Avahi 通过 mDNS（多播 DNS）在局域网内广播 ATNAS 的主机名。这就是为什么你可以用 atnas.local 访问 NAS，而不必记住 IP 地址。在 macOS 和大多数 Linux 桌面上开箱即用。Windows 可能需要安装 Bonjour。',
 
 	'help.smart.term': 'SMART',
 	'help.smart.summary': '磁盘的自监测、分析与报告技术。',
@@ -806,12 +806,12 @@ export const zhCN: Catalog = {
 	'help.terminal.term': '终端',
 	'help.terminal.summary': '直接运行在 ATNAS 上的命令行 shell。',
 	'help.terminal.detail':
-		'内置终端为你在 NAS 上提供一个 bash shell，可从 Web 界面访问。适合执行 bcachefs 命令、查看日志，或处理 Web 界面未覆盖的任何操作。像 nasty-top 这样的命令可以在这里使用。',
+		'内置终端为你在 NAS 上提供一个 bash shell，可从 Web 界面访问。适合执行 bcachefs 命令、查看日志，或处理 Web 界面未覆盖的任何操作。像 atnas-top 这样的命令可以在这里使用。',
 
 	'help.caddy.term': 'Caddy',
 	'help.caddy.summary': '运行在引擎之前的反向代理与 TLS 终结者。',
 	'help.caddy.detail':
-		'Caddy 在 443 端口提供 Web 界面，终结 HTTPS，并把 /api/* 与 /ws/* 代理到 127.0.0.1:2137 上的引擎。证书来自 Let\'s Encrypt（ACME，当你配置了真实域名时），或来自 Caddy 内置的“内部”CA（当你没有配置时）—— 后者就是你在 nasty.local 和本机 IP 地址上看到的自签名证书。引擎通过 127.0.0.1:2019 上的管理 API 与 Caddy 通信，运行时推送按应用的路由与 TLS 自动化策略，因此安装应用和修改 TLS 设置都无需重启任何服务即可生效。0.0.8 版本取代了 nginx。日志：journalctl -u caddy。',
+		'Caddy 在 443 端口提供 Web 界面，终结 HTTPS，并把 /api/* 与 /ws/* 代理到 127.0.0.1:2137 上的引擎。证书来自 Let\'s Encrypt（ACME，当你配置了真实域名时），或来自 Caddy 内置的“内部”CA（当你没有配置时）—— 后者就是你在 atnas.local 和本机 IP 地址上看到的自签名证书。引擎通过 127.0.0.1:2019 上的管理 API 与 Caddy 通信，运行时推送按应用的路由与 TLS 自动化策略，因此安装应用和修改 TLS 设置都无需重启任何服务即可生效。0.0.8 版本取代了 nginx。日志：journalctl -u caddy。',
 
 	'help.acme.term': 'ACME / Let\'s Encrypt',
 	'help.acme.summary': '为 Web 界面自动签发 TLS 证书。',
@@ -857,12 +857,12 @@ export const zhCN: Catalog = {
 	'help.auditLog.term': '审计日志',
 	'help.auditLog.summary': '以仅追加方式记录运维人员在这台机器上的每一个动作。',
 	'help.auditLog.detail':
-		'审计日志位于 /var/lib/nasty/audit.log（权限 0600），并镜像到 journald 的 "audit" target，因此即使有人篡改文件，也仍会留下痕迹。引擎接受的每一个改变状态的 RPC 都会记录用户名、客户端 IP、方法名，以及经过安全清单过滤的参数摘要（密码 / API 令牌 / TLS DNS 凭据之类的机密永远不会被记录）。除变更操作外，还会记录：每一次登录尝试（成功与失败）、权限拒绝、终端 / 虚拟机控制台 / 日志流的打开，以及不安全的应用部署 —— 凡是审计人员事后想要还原的内容都会记录。不受范围限制的管理员可以通过 audit.list RPC 或「日志」页面查看全局历史；其他用户可以通过 audit.mine 查看自己的活动。日志由 logrotate 在 10 MB 时轮转。',
+		'审计日志位于 /var/lib/atnas/audit.log（权限 0600），并镜像到 journald 的 "audit" target，因此即使有人篡改文件，也仍会留下痕迹。引擎接受的每一个改变状态的 RPC 都会记录用户名、客户端 IP、方法名，以及经过安全清单过滤的参数摘要（密码 / API 令牌 / TLS DNS 凭据之类的机密永远不会被记录）。除变更操作外，还会记录：每一次登录尝试（成功与失败）、权限拒绝、终端 / 虚拟机控制台 / 日志流的打开，以及不安全的应用部署 —— 凡是审计人员事后想要还原的内容都会记录。不受范围限制的管理员可以通过 audit.list RPC 或「日志」页面查看全局历史；其他用户可以通过 audit.mine 查看自己的活动。日志由 logrotate 在 10 MB 时轮转。',
 
 	'help.webauthn.term': 'WebAuthn / Passkey / 安全密钥',
 	'help.webauthn.summary': '非密码的认证因子 —— Touch ID、YubiKey、Windows Hello 等。',
 	'help.webauthn.detail':
-		'WebAuthn 是一个浏览器标准，用于在不使用密码的情况下证明你的身份。“凭据”保存在你自己掌控的设备上：硬件密钥（YubiKey、Solo 2、Trezor —— 有时称为安全密钥）、平台内置认证器（Mac 上的 Touch ID、PC 上的 Windows Hello），或可同步的 passkey（iCloud 钥匙串、1Password、Bitwarden）。ATNAS 把它们作为第三种登录后端，与本地密码和 SSO 并存。每个凭据都绑定一个源（例如 nasty.local 这样的主机名）—— 把 ATNAS 换到别的主机名会使已注册的凭据静默失效，而按规范，基于 IP 的访问永远无法使用它们。在「访问控制 → 令牌与密钥」中注册和管理你自己的凭据。',
+		'WebAuthn 是一个浏览器标准，用于在不使用密码的情况下证明你的身份。“凭据”保存在你自己掌控的设备上：硬件密钥（YubiKey、Solo 2、Trezor —— 有时称为安全密钥）、平台内置认证器（Mac 上的 Touch ID、PC 上的 Windows Hello），或可同步的 passkey（iCloud 钥匙串、1Password、Bitwarden）。ATNAS 把它们作为第三种登录后端，与本地密码和 SSO 并存。每个凭据都绑定一个源（例如 atnas.local 这样的主机名）—— 把 ATNAS 换到别的主机名会使已注册的凭据静默失效，而按规范，基于 IP 的访问永远无法使用它们。在「访问控制 → 令牌与密钥」中注册和管理你自己的凭据。',
 
 	'help.tpm2.term': 'TPM2',
 	'help.tpm2.summary': '主板上的一颗小芯片，用于保存密钥和度量值。',
