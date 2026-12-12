@@ -121,11 +121,35 @@ jobs:
       - name: No gate falls back to a Windows-only browser path
         run: |
           set -euo pipefail
-          if grep -rn 'Program Files (x86)' atnas/scripts/*.mjs atnas/scripts/lib/*.mjs; then
-            echo "::error::a gate still hardcodes the Windows Edge path; use ./lib/browser.mjs"
-            exit 1
-          fi
-          echo "no hardcoded Windows browser path in atnas/scripts"
+          # The invariant is about executable code, not prose: the discovery
+          # module documents the old literal on purpose (`browser.mjs:5`), and a
+          # guard that cannot tell a comment from a spawn path fails on its own
+          # documentation — which is exactly what this step did on 48944541851.
+          node --input-type=module - <<'NODE'
+          import { readFileSync, readdirSync } from 'node:fs';
+          const files = [
+            ...readdirSync('atnas/scripts').filter((f) => f.endsWith('.mjs')).map((f) => `atnas/scripts/${f}`),
+            ...readdirSync('atnas/scripts/lib').filter((f) => f.endsWith('.mjs')).map((f) => `atnas/scripts/lib/${f}`),
+          ];
+          const stripComments = (src) =>
+            src
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .split('\n')
+              .map((line) => line.replace(/(^|[^:])\/\/.*$/, '$1'))
+              .join('\n');
+          let bad = 0;
+          for (const file of files) {
+            const code = stripComments(readFileSync(file, 'utf8'));
+            code.split('\n').forEach((line, i) => {
+              if (line.includes('Program Files (x86)')) {
+                console.error(`::error file=${file},line=${i + 1}::executable code hardcodes the Windows Edge path; use ./lib/browser.mjs`);
+                bad += 1;
+              }
+            });
+          }
+          if (bad > 0) process.exit(1);
+          console.log(`no hardcoded Windows browser path in executable code (${files.length} modules scanned)`);
+          NODE
 
   hermetic:
     name: Browser E2E (hermetic stack)
