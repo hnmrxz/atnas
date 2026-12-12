@@ -234,7 +234,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **483** | 全部 29 条 |
+| `color-contrast` | serious | **178**（原 483，2026-12-13 #69 修 token + 去透明度） | 全部 29 条 |
 | `label-content-name-mismatch` | serious | **85** | 全部 29 条 |
 | `target-size` | serious | **58** | 全部 29 条 |
 | `link-in-text-block` | serious | **2** | `/ingress`、`/settings` |
@@ -244,7 +244,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 它们不是"容忍的债务"，而是"修好的 bug"；重新出现会被当作新规则挡住。
 
 真机交叉验证（同一套规则，设备 `192.168.118.128` 的旧构建）：contrast 444、label 84、target-size 58、
-critical 4 —— 数量级一致，说明 **483 不是 CI 环境造成的假象**，是真实的色板/aria 问题（那 4 个 critical
+critical 4 —— 数量级一致，说明 **当时那个量级不是 CI 环境造成的假象**，是真实的色板/aria 问题（那 4 个 critical
 现在已归零）。
 
 修复方向属于**设计系统层**，不是逐页糊补丁（M4 的内容）：
