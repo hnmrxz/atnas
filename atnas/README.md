@@ -44,6 +44,7 @@
 | [`RISK-REGISTER.md`](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）与禁止重造清单 |
 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md) | **生成物**：method × role × scope 授权矩阵，由本仓库二进制导出，禁止手改 |
 | [`FEATURE-PARITY.md`](FEATURE-PARITY.md) | 功能对标表：ATNAS vs 群晖 DSM vs 飞牛，含明确缺失与刻意的取舍 |
+| [`PHOTO-BACKUP.md`](PHOTO-BACKUP.md) | 手机照片备份的**冻结契约**：设备身份、备份状态与最后成功时间、5 个分块会话端点、错误码、去重语义，以及明确不做的事（后台备份 / 原生 App） |
 
 ### 操作（真机上照着做）
 
@@ -51,7 +52,7 @@
 |---|---|
 | [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) | 升级、回滚、负向演练的**唯一权威规程**；含废弃步骤隔离区（DEP-1…DEP-5）与两次事故的处置依据 |
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | 部署到真实设备的完整可复现流程、验证清单与踩到的坑 |
-| [`scripts/`](scripts/) | 真机门禁与演练脚本：`smoke-e2e.mjs`（86 断言）、`smoke-interactions.mjs`（75）、`smoke-desktop.mjs`（84）、`acceptance-*.mjs`、`upgrade-drill.md` 与只读检查器 |
+| [`scripts/`](scripts/) | 门禁与演练脚本：`smoke-e2e.mjs`（86 断言）、`smoke-interactions.mjs`（75）、`smoke-desktop.mjs`（347 断言 / 35 流程）、`e2e-stack.mjs`（hermetic 栈）、`collect-evidence.mjs` + `check-docs.mjs`（证据与文档一致性）、`acceptance-*.mjs`、`upgrade-drill.md` |
 
 ### 产品与设计
 
