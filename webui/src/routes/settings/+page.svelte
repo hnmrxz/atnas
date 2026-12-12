@@ -1206,7 +1206,7 @@
 						placeholder="atnas_engine=debug,atnas_system=trace"
 					/>
 					<span class="mt-1 block text-xs text-muted-foreground">
-						{i18n.t('settings.log.helpBefore')} <a href="https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html" target="_blank" class="text-blue-400 hover:underline">tracing EnvFilter</a> {i18n.t('settings.log.helpAfter')}
+						{i18n.t('settings.log.helpBefore')} <a href="https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html" target="_blank" class="text-blue-400 underline decoration-1 underline-offset-2">tracing EnvFilter</a> {i18n.t('settings.log.helpAfter')}
 					</span>
 				</div>
 
@@ -2178,7 +2178,7 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-6 xl:grid-cols-2" data-settings-section="tuning">
 			<p class="text-sm text-muted-foreground col-span-full">
-				{i18n.t('settings.tuning.redirectBefore')} <a href="/services" class="text-blue-400 hover:underline">{i18n.t('settings.tuning.servicesLink')}</a> {i18n.t('settings.tuning.redirectAfter')}
+				{i18n.t('settings.tuning.redirectBefore')} <a href="/services" class="text-blue-400 underline decoration-1 underline-offset-2">{i18n.t('settings.tuning.servicesLink')}</a> {i18n.t('settings.tuning.redirectAfter')}
 			</p>
 
 			<!-- VM Writeback -->

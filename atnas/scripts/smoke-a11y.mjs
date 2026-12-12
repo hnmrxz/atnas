@@ -49,7 +49,12 @@ const USER = args.user ?? 'admin';
 const OUT = resolve(args.out ?? 'reports/a11y');
 const BASELINE = resolve(args.baseline ?? 'atnas/a11y-baseline.json');
 const WRITE_BASELINE = process.argv.includes('--write-baseline');
-const detailRule = typeof args.detail === 'string' ? args.detail : null;
+const detailRules = new Set(
+	(typeof args.detail === 'string' ? args.detail : '')
+		.split(',')
+		.map((rule) => rule.trim())
+		.filter(Boolean)
+);
 const PORT = Number(args.port ?? 9333 + Math.floor(Math.random() * 400));
 
 if (!BASE || !PASSWORD) {
@@ -193,7 +198,7 @@ for (const [id, entry] of Object.entries(current)) {
 	// `--detail <rule>` prints the axe targets collected for that rule (up to
 	// three per route). A count tells you the debt exists; the targets are what
 	// you fix. Off by default: the gate output stays a summary.
-	if (detailRule && id === detailRule) {
+	if (detailRules.has(id)) {
 		// `current` is the serialised summary (it deliberately drops targets), so
 		// read them from the live aggregation map instead.
 		const live = violations.get(id);

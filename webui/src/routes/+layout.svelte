@@ -2139,10 +2139,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
 					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-40" />
 				</a>
-					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
+					<button onclick={() => uiPrefs.setLogoHidden(true)} class="absolute top-2 right-7 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
 						<EyeOff size={15} />
 					</button>
-					<button onclick={toggleSidebar} class="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
+					<button onclick={toggleSidebar} class="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
 						<PanelLeftClose size={15} />
 					</button>
 				</div>
