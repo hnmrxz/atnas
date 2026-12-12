@@ -234,7 +234,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **207**（原 483；#69 修 token + 去透明度后同一代码两次实测 178 与 207，基线取大者） | 全部 29 条 |
+| `color-contrast` | serious | **119**（483 → 207（#69 token）→ 119（#75 状态色改语义 token）） | 全部 29 条 |
 | `target-size` | serious | **29**（原 58，2026-12-13 #74 把侧栏两个控制按钮放大到 24×24） | 全部 29 条 |
 
 **label 规则的未解部分（2026-12-13）**：85 → 29 之后，剩下的目标里最顽固的是命令面板触发器。

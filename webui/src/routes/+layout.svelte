@@ -614,7 +614,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let releaseUpdate = $derived(releaseUpdateDisplay(releaseInfo, releaseRequestState));
 	let releaseUpdateClass = $derived(
 		releaseUpdate.kind === 'current' ? 'text-emerald-400'
-		: releaseUpdate.kind === 'available' ? 'text-amber-400'
+		: releaseUpdate.kind === 'available' ? 'text-warning-foreground'
 		: 'text-muted-foreground'
 	);
 	setContext(NAVIGATION_CONTEXT, {
@@ -972,9 +972,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		: 'bg-green-500'
 	);
 	const statusText = $derived(
-		systemStatus?.level === 'critical' ? 'text-red-400'
-		: systemStatus?.level === 'activity' ? 'text-amber-400'
-		: 'text-green-400'
+		systemStatus?.level === 'critical' ? 'text-destructive'
+		: systemStatus?.level === 'activity' ? 'text-warning-foreground'
+		: 'text-success-foreground'
 	);
 	const statusHasDetail = $derived(
 		!!systemStatus && (systemStatus.operations.length > 0
@@ -2260,7 +2260,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						<div class="flex items-center justify-between">
 							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>
 							{#if releaseUpdate.kind === 'available'}
-								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-amber-400 transition-colors hover:text-amber-300" title={releaseUpdate.title}>
+								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-warning-foreground transition-colors hover:text-amber-300" title={releaseUpdate.title}>
 									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
 								</a>
 							{:else}
@@ -2323,7 +2323,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					<span class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
-							terminalStatus.value === 'connected' ? 'text-green-400' :
+							terminalStatus.value === 'connected' ? 'text-success-foreground' :
 							terminalStatus.value === 'connecting' ? 'text-amber-500' : 'text-muted-foreground'
 						}">{terminalStatus.value}</span>
 					{/if}
@@ -2380,7 +2380,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								<span>bcachefs</span>
 								<span class="font-mono text-xs">{bcachefsSwitching ? 'Switching...' : `→ ${sysInfo.bcachefs_recommended_ref}`}</span>
 								<span class="flex items-center gap-1.5">
-									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground'} /></span>
+									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-warning-foreground' : 'text-muted-foreground'} /></span>
 									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
 								</span>
 							</button>
@@ -2392,7 +2392,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							>
 								<span>bcachefs</span>
 								<span class="flex items-center gap-1.5">
-									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-amber-400' : 'text-muted-foreground'} /></span>
+									<span title="Reboot pending — running module differs from the pinned version"><Settings size={14} class={sysInfo.bcachefs_is_custom ? 'text-warning-foreground' : 'text-muted-foreground'} /></span>
 									<span title="Debug checks enabled in the running module"><Bug size={14} class={sysInfo.bcachefs_debug_checks ? 'text-blue-400' : 'text-muted-foreground'} /></span>
 								</span>
 							</a>
