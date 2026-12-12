@@ -149,3 +149,29 @@ npx vitest run                             → 142 files / 2341 tests passed（�
 | **installer 完整 dry-run 在 hosted runner 上跑不完** | 磁盘不够（两次实测）；已拆成 dispatch-only job | 更大的 scratch 盘 / 自托管 runner；在此之前不得声称"dry run 通过" |
 | 没有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 所有者建 ATNAS Cachix（`REBRAND.md` A3） |
 | 没有发布 tag / ISO | **已解决**：`v0.1.2` 已打 tag 并发布安装器 ISO（`atnas-installer-<arch>.iso` + `SHA256SUMS`）。镜像**未在真机验证启动** | 真机冒烟（UEFI/BIOS 各一次）后才能宣称硬件可用 |
+
+
+---
+
+## v0.1.4 安装器：**已实测启动到安装程序**（2026-12-12）
+
+之前的所有记录都写"未在真机/虚拟机启动过"。这次补上了：
+
+```
+下载已发布资产 → sha256 与发布值逐字节一致（5824d25a…ff441）
+qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
+→ isolinux 菜单：            ATNAS / ATNAS v0.1.4 Installer
+→ 按回车后内核与 initrd 从 ISO 内加载：
+   Loading /boot//nix/store/…-linux-6.18.63/bzImage... ok
+   Loading /boot//nix/store/…-initrd-linux-6.18.63/initrd...ok
+→ 屏幕（VGA 截图，非串口推断）：
+   ### Welcome to ATNAS v0.1.4 (x86_64, legacy BIOS) ###
+   Run the installer with the "atnas-install" command!
+   The installer supports two modes: 1) Entire disk … 2) Single-disk …
+   [  OK  ] Started NixOS Installer
+   atnas-installer:~#
+```
+
+**结论**：发布的 ISO 可启动、能进安装环境、命令就是 `atnas-install`，界面上**没有** legacy 名称。
+
+**仍然不宣称**：没有实际执行一次完整安装（没有在虚拟磁盘上跑完 `atnas-install`），没有物理硬件认证，aarch64 未启动过（只验证了镜像结构与卷标）。
