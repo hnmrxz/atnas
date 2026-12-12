@@ -188,7 +188,7 @@
       pname = "atnas-webui";
       version = atnas-version;
       src = ./webui;
-      npmDepsHash = "sha256-GrTo6h+aP8y6Fqc8oaaaxIYVvDkKmvuu0GzXw2YtB7c=";
+      npmDepsHash = "sha256-Iq3u/Vn71OeZkYXGXnue0+qn8nOslf+/8mSmNiTtCAs=";
       npmFlags = [ "--legacy-peer-deps" ];
       buildPhase = ''
         npm run prepare
