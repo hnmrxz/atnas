@@ -46,6 +46,18 @@ fn end_deploy(
     let _ = state.jobs.finish(&job.id, end, error);
 }
 
+/// Params for `apps.remove` / `apps.compose.remove`.
+///
+/// `keep_data` defaults to false so an existing client keeps the behaviour it had
+/// before the field existed. The UI never sends it implicitly: it asks the
+/// operator to choose, because the two answers differ by whether their volumes
+/// survive.
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+struct RemoveAppParams {
+    name: String,
+    #[serde(default)]
+    keep_data: bool,
+}
 fn simple_requires_admin(req: &atnas_apps::InstallAppRequest) -> bool {
     req.allow_unsafe
         || req.network.as_deref() == Some("host")
@@ -590,8 +602,9 @@ pub(super) async fn try_route(
             }
             Err(r) => r,
         },
-        "apps.remove" => match require_str(req, "name") {
-            Ok(name) => {
+        "apps.remove" => match parse_params::<RemoveAppParams>(req) {
+            Ok(params) => {
+                let name = params.name.as_str();
                 if let Some(response) = existing_app_access_error(req, state, session, name).await {
                     return Some(response);
                 }
@@ -599,7 +612,7 @@ pub(super) async fn try_route(
                     Ok(job) => job,
                     Err(message) => return Some(invalid(req, message)),
                 };
-                match state.apps.remove(name).await {
+                match state.apps.remove(name, params.keep_data).await {
                     Ok(()) => {
                         end_deploy(state, &job, JobState::Succeeded, None);
                         // Cover the case where the removed app had a
@@ -616,7 +629,7 @@ pub(super) async fn try_route(
                     }
                 }
             }
-            Err(r) => r,
+            Err(e) => invalid(req, e),
         },
         "apps.stop" => match require_str(req, "name") {
             Ok(name) => {
@@ -764,17 +777,18 @@ pub(super) async fn try_route(
             }
             Err(e) => invalid(req, e),
         },
-        "apps.compose.remove" => match require_str(req, "name") {
-            Ok(name) => {
+        "apps.compose.remove" => match parse_params::<RemoveAppParams>(req) {
+            Ok(params) => {
+                let name = params.name.as_str();
                 if let Some(response) = require_root_equivalent(req, session, "compose_lifecycle") {
                     return Some(response);
                 }
-                match state.apps.compose_remove(name).await {
+                match state.apps.compose_remove(name, params.keep_data).await {
                     Ok(()) => ok(req, "ok"),
                     Err(e) => err(req, e),
                 }
             }
-            Err(r) => r,
+            Err(e) => invalid(req, e),
         },
         "apps.compose.get" => {
             if let Some(response) = require_root_equivalent(req, session, "compose_source_read") {

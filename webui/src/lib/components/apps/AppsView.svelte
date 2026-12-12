@@ -1808,33 +1808,54 @@
 		resetForm();
 	}
 
-	/**
-	 * Uninstall. The engine has no "keep the data" flag — `apps.remove` deletes
-	 * the container (compose stacks go through `docker compose down -v`), and its
-	 * own description calls the data left behind "persistent data on the
-	 * filesystem". So the prompt must do two things honestly:
+		/**
+	 * Uninstall. Both engine methods take `keep_data` now (default false, which is
+	 * the old behaviour); this dialog never picks a side for the operator:
 	 *
-	 *   1. name the paths that SURVIVE (the bind sources `apps.config` reports,
-	 *      fetched here when the drawer has not already loaded them), and
-	 *   2. say that Docker-managed volumes go with the app.
+	 *   1. the first question is the recommended one - uninstall and KEEP the
+	 *      Docker volumes, naming the bind sources that survive either way;
+	 *   2. answering "delete data" opens a second, destructive question. Only a
+	 *      second explicit confirmation deletes volumes, because that answer is
+	 *      irreversible while "keep" is not.
 	 *
-	 * It does not offer a "delete everything" checkbox: that would need a new
-	 * engine parameter, and inventing one here would be a second path for the
-	 * same operation (APP-STORE.md's first design rule).
-	 */
-	async function removeApp(app: App) {
+	 * Host bind mounts under /fs or /appdata are never deleted by either path -
+	 * they belong to the storage layer, not to the app - and the dialog says so
+	 * instead of implying the choice covers them.
+	 */async function removeApp(app: App) {
 		const paths = await uninstallPaths(app);
-		const body =
+		// Two explicit answers, never an implicit one. The first dialog is the
+		// recommended path (uninstall, keep the volumes); its "cancel" leads to the
+		// destructive question rather than aborting, because "no, not like that"
+		// and "delete everything" are different intents and the second one needs a
+		// second, clearly labelled confirmation.
+		const keepBody =
 			app.kind === 'compose'
-				? i18n.t('apps.uninstallComposeBody')
+				? i18n.t('apps.uninstallKeepBodyCompose')
 				: paths.length > 0
-					? i18n.t('apps.uninstallSimpleBody', { paths: paths.join(', ') })
+					? i18n.t('apps.uninstallKeepBodySimple', { paths: paths.join(', ') })
 					: i18n.t('apps.uninstallNoBindPaths');
-		if (!await confirm(i18n.t('apps.uninstallTitle', { name: app.name }), body)) return;
+		const keep = await confirm(i18n.t('apps.uninstallTitle', { name: app.name }), keepBody, {
+			confirmLabel: i18n.t('apps.uninstallKeepData'),
+			cancelLabel: i18n.t('apps.uninstallDeleteData')
+		});
+		let keepData = true;
+		if (!keep) {
+			const deleteBody =
+				app.kind === 'compose'
+					? i18n.t('apps.uninstallComposeBody')
+					: i18n.t('apps.uninstallDeleteBody');
+			const drop = await confirm(
+				i18n.t('apps.uninstallDeleteTitle', { name: app.name }),
+				deleteBody,
+				{ confirmLabel: i18n.t('apps.uninstallDeleteData') }
+			);
+			if (!drop) return;
+			keepData = false;
+		}
 		await withToast(
 			async () => {
 				try {
-					await client.call('apps.remove', { name: app.name });
+					await client.call('apps.remove', { name: app.name, keep_data: keepData });
 				} catch (e: unknown) {
 					// The remove RPC takes a few seconds (docker stop + rm
 					// + ingress detach) and can land on a brief WS blip.

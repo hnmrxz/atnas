@@ -766,7 +766,16 @@ export const en: Catalog = {
 	// The engine records every deploy in its job registry; these strings say what
 	// the strip is showing without implying that an empty strip means "nothing is
 	// deployed" (the registry is in memory).
-	'apps.deploy.stripLabel': 'Deploy activity',
+		// -- Apps: uninstall has two answers now (keep the volumes, or delete them) --
+	'apps.uninstallKeepData': 'Uninstall, keep data',
+	'apps.uninstallDeleteData': 'Uninstall and delete data',
+	'apps.uninstallDeleteTitle': 'Permanently delete the data of "{name}"?',
+	'apps.uninstallDeleteBody':
+		'The Docker volumes this app created are deleted and cannot be recovered. Host directories bind-mounted under /fs or /appdata are not touched.',
+	'apps.uninstallKeepBodyCompose':
+		'The stack is torn down and its compose project is removed. Its Docker volumes and bind-mounted host data stay on disk, so a reinstall can pick them up.',
+	'apps.uninstallKeepBodySimple':
+		'The container is removed. Its Docker volumes and the data under these host paths stay on disk: {paths}','apps.deploy.stripLabel': 'Deploy activity',
 	'apps.deploy.running': 'Deploying',
 	'apps.deploy.failed': 'Deploy failed',
 	'apps.deploy.refused': 'Deploy refused',
@@ -1675,7 +1684,13 @@ export const zhCN: Catalog = {
 	'apps.uninstallComposeBody': '该栈会被拆除，Docker 卷与其 compose 项目一并删除。从 /fs 或 /appdata 绑定挂载的数据会保留在磁盘上。',
 
 	// ── Apps: 部署动态（`jobs.list`，kind `apps.*`）──
-	'apps.deploy.stripLabel': '部署动态',
+		// -- 应用：卸载现在有两个答案（保留卷，或删除卷）--
+	'apps.uninstallKeepData': '卸载，保留数据',
+	'apps.uninstallDeleteData': '卸载并删除数据',
+	'apps.uninstallDeleteTitle': '永久删除「{name}」的数据？',
+	'apps.uninstallDeleteBody': '该应用创建的 Docker 卷会被删除且无法恢复。绑定挂载在 /fs 或 /appdata 下的主机目录不受影响。',
+	'apps.uninstallKeepBodyCompose': '该栈会被拆除、compose 项目会被删除。它的 Docker 卷与绑定挂载的主机数据保留在磁盘上，重装时还能接上。',
+	'apps.uninstallKeepBodySimple': '容器会被删除。它的 Docker 卷以及以下主机路径上的数据会保留：{paths}','apps.deploy.stripLabel': '部署动态',
 	'apps.deploy.running': '正在部署',
 	'apps.deploy.failed': '部署失败',
 	'apps.deploy.refused': '部署被拒绝',
