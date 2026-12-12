@@ -56,7 +56,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|---|
 | **A0** | 基线评估与硬件验证 | — | 基线锁定 ✅ / **硬件验证 ❌ 无证据**（issue #8；唯一"真机"是一台 VM，不是物理靶机） |
 | **A0.5** | 授权与审计可判定性 | AUTH-3、AUTH-4 | **主体完成**：R1 / R1b / R3 已修复并有测试；R2 部分缓解。逐条状态见 [RISK-REGISTER.md](RISK-REGISTER.md) 与 [HISTORY.md](HISTORY.md) |
-| **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：每个管理路由页都有 `PAGE_POLICY` 条目（`portal` / `share` / `menu` / `desktop` 四个非管理页按设计豁免，`desktop` 的窗口在挂载时逐个过 `canOpenDesktopPage`）、`x-nasty-access` 三值已发布、桌面化 R0/R1/R2 已落地且 `/desktop` 是默认入口；"侧边栏降级为经典模式"的收尾未做（[DESKTOP.md](DESKTOP.md)） |
+| **A1** | 统一 UI、RBAC、审计 | AUTH-3、ARCH-2（任务中心） | **进行中**：每个管理路由页都有 `PAGE_POLICY` 条目（`portal` / `share` / `menu` / `desktop` 四个非管理页按设计豁免，`desktop` 的窗口在挂载时逐个过 `canOpenDesktopPage`）、`x-nasty-access` 三值已发布、桌面化 R0/R1/R2 + **A1.1 收尾**已落地：`/desktop` 是登录落地、经典控制台是显式模式（桌面不渲染侧栏**及其手机抽屉**，`div[data-shell-mode]` 发布当前模式，三个宽度的切换入口都在），切换/刷新/前进后退/深链/角色/会话过期/375px 由 A23–A30 以真输入证明（[DESKTOP.md](DESKTOP.md) §4.5） |
 | A2 | 存储生命周期与动态调整 | — | 能力与 UI 均具备；**物理硬件侧未验收** |
 | A3 | 虚拟化与硬件直通 | — | 代码在，**零物理硬件验证** |
 | A4 | 共享与非 IT 用户层 | — | 已具备（四协议 + 访客共享 + 文件门户）；PWA 可安装，**无原生 App** |
@@ -83,7 +83,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
-| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 255（27 流程，A1–A22，0 失败 0 跳过 0 未实现）**，**不在 CI 里**；证据只能是人工真机运行记录 —— 见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
+| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP） | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**，**不在 CI 里**；证据只能是人工真机运行记录 —— 见 [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build —— 见 [CI-STATUS.md](CI-STATUS.md) |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
@@ -124,7 +124,6 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | R4–R8 | 变更审计字段、二次确认的服务端语义、NFS `insecure`/`no_root_squash`、SMB 签名、浏览器门禁不进 CI | [RISK-REGISTER.md](RISK-REGISTER.md) |
 | 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**PBS/borg/对象锁缺失** | [HISTORY.md](HISTORY.md) §3 |
 | 安装验证 | 只到安装程序提示符；完整安装、aarch64 启动、物理硬件均未验证 | [CI-STATUS.md](CI-STATUS.md) |
-| 桌面化收尾 | `/desktop` 已是默认入口，侧边栏"经典模式"降级未做 | [DESKTOP.md](DESKTOP.md) |
 | 应用商店 | 只有 14 个官方模板；无分类浏览 / 更新 / 卸载 / 官方认证 | [APP-STORE.md](APP-STORE.md) |
 | 移动端 | 响应式 + 手机模型 + 平板分屏 + PWA；**无原生 App** | [DESKTOP.md](DESKTOP.md) |
 
@@ -164,7 +163,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | [smoke-e2e.mjs](scripts/smoke-e2e.mjs) | E2E 门禁：**86 条断言 / 29 条路由**，真机实跑（不在 CI 内） | 每次部署后必跑 |
 | [smoke-interactions.mjs](scripts/smoke-interactions.mjs) | 交互门禁：**75 条断言 / 8 条流程**，证明控件真的驱动引擎 | 每次部署后必跑 |
-| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**255 条断言 / 27 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A22 | 每次桌面化改动后必跑 |
+| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**347 条断言 / 35 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A30 | 每次桌面化改动后必跑 |
 | [acceptance-smoke.mjs](scripts/acceptance-smoke.mjs) | 功能性验收：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
 | [gen-authz-matrix.mjs](scripts/gen-authz-matrix.mjs) | 从 `openapi.json` 重新生成 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) | 引擎方法集变化后 |
 

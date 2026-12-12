@@ -8,11 +8,12 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`25284de1`）四道全部 success。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`40440731`，PR #45）四道全部 success —— CI `48924709162`、Security `48924709189`、Nix engine build `48924709209`、Integration `48924709270`（含 `bcachefs smoke (NixOS test)`）。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
-- 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 255 条断言）已经进了
-  `browser-e2e.yml`，但**截至本 commit 还没有一次 GitHub 运行**，而且真机门禁仍是 dispatch-only、
-  需要一台 GitHub runner 能连到的设备。现状、实测数字与仍缺的东西见 §6。
+- 浏览器 E2E 门禁（`smoke-e2e` **86** / `smoke-interactions` **75** / `smoke-desktop` **347 断言 35 流程**，
+  A23–A30 加入后）已经进了 `browser-e2e.yml`：`harness` + `hermetic` 在 PR 上跑，`appliance` 为
+  dispatch-only 真机模式。**本台账不宣称"已在 CI 里跑绿"** —— 该 workflow 的第一批 PR 运行见 §6.1；
+  真机门禁仍需要一台 GitHub runner 连得到的设备。仍缺的东西见 §6。
 
 ---
 
@@ -51,16 +52,36 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `25284de1`）
+## 4. 最近一次结果（`main` @ `40440731`，2026-12-12T03:22Z）
+
+> 上一版本这里记的是 `25284de1`（run `48905609599` 那一批）。`40440731` 是 PR #45 的合并提交，
+> 也是本条目的核对基准：**下面的 run id 全部指向这个 SHA**，可用 `gh run view <id>` 复核。
 
 | workflow | run id | 结论 | 耗时 |
 |---|---|---|---|
-| CI | `48905609599` | ✅ success | 5m32s |
-| Security | `48905609639` | ✅ success | 56s |
-| Integration | `48905609610` | ✅ success | 1h4m49s |
-| Nix engine build | `48905609702` | ✅ success | 18m34s |
+| CI | `48924709162` | ✅ success | — |
+| Security | `48924709189` | ✅ success | — |
+| Integration | `48924709270` | ✅ success | — |
+| Nix engine build | `48924709209` | ✅ success | — |
+| Browser E2E | — | ⬜ 未在 `40440731` 上跑过：该 workflow 由本批次 PR 引入，运行记录见 §6.1 | — |
 
-CI 内部的 job 结论：`Engine` ✅、`WebUI` ✅、`npmDepsHash freshness` ✅、`Installer template` ✅、`Installer wrapper-lock` ✅、`Live-system installer package` ✅、`Installer dry run (full wrapper evaluation)` **skipped**（按默认输入跳过，见 §6）。
+CI `48924709162` 的 job 结论：`Engine (fmt, clippy, test)` ✅、`WebUI (svelte-check, build)` ✅、
+`npmDepsHash freshness` ✅、`Installer template canonical shape…` ✅、`Installer wrapper-lock shape stable…` ✅、
+`Live-system installer package` ✅、`Installer dry run (full wrapper evaluation)` **skipped**（按默认输入跳过，见 §6）。
+Integration `48924709270` 的两个 job：`bcachefs smoke (NixOS test)` ✅、`Build & push aarch64 packages to Cachix` ✅。
+
+### 4.1 同一 SHA 上的本地 T1 复跑（2026-12-12，WSL2 Ubuntu 24.04 / Node 22 语义）
+
+`40440731` 上实际执行、用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
+
+| 命令 | 结果 |
+|---|---|
+| `npx vitest run`（`webui/`） | **157 files / 2594 tests passed**，89.4 s |
+| `npm run check` | `svelte-check found 0 errors and 0 warnings` |
+| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2141 passed / 0 failed，10 个 target**：engine 811、system 494、storage 203、sharing 199、apps 181、backup 129、common 51、metrics 43、vm 28、snapshot 2 |
+
+结论：PROJECT.md §5 的 T1 数字**在 `40440731` 上逐条复现**，此前只是没有标注 SHA；本表补上。
+
 
 ---
 
