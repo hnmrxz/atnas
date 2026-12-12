@@ -79,14 +79,14 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|---|
 | T1 | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets --no-deps -- -D warnings` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ rc=0，clippy 无 finding |
 | T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2174 passed / 0 failed，10 个 target**（`f119c3d5` 实测，见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
-| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **163 files / 2719 tests passed**；`svelte-check found 0 errors and 0 warnings`（`f119c3d5` 实测） |
+| T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **163 files / 2720 tests passed**；`svelte-check found 0 errors and 0 warnings`（`f119c3d5` 实测） |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
 | E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 358（36 流程，A1–A31，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行，`docs-consistency` 与包体积预算随 `CI` 一起跑（均尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
 | Perf | `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | ubuntu-latest（CI 的 `WebUI` job，Node 22） | ✅ gzip 预算：entry 4.1 ≤ 6 KB、全部 JS 1735.8 ≤ 1820 KB、全部 CSS 28.4 ≤ 34 KB、最大 chunk 292.9 ≤ 310 KB（[bundle-budget.json](bundle-budget.json)，[evidence.json](evidence.json)） |
-| A11y | `node atnas/scripts/smoke-a11y.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900，29 条路由，axe WCAG 2.2 A/AA） | 🟡 **critical 4 / serious 354（节点数）**，基线棘轮只降不升；分布与修复方向见 [CI-STATUS.md](CI-STATUS.md) §6.4 与 [a11y-baseline.json](a11y-baseline.json) |
+| A11y | `node atnas/scripts/smoke-a11y.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900，29 条路由，axe WCAG 2.2 A/AA） | 🟡 **critical 4 / serious 301（节点数）**，基线棘轮只降不升；分布与修复方向见 [CI-STATUS.md](CI-STATUS.md) §6.4 与 [a11y-baseline.json](a11y-baseline.json) |
 | Visual | `node atnas/scripts/smoke-visual.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900 明/暗 + 375×812 手机，16 张静态页） | ✅ 16 张基线全部匹配（0 像素差）；基线在 [visual-baseline/](visual-baseline/)，边界见 [CI-STATUS.md](CI-STATUS.md) §6.5 |
 
 **任何"能力已就位"的主张，必须指向上表某一行已通过的记录。菜单存在不算。**
