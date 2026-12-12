@@ -28,8 +28,21 @@
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { PNG } from 'pngjs';
-import pixelmatch from 'pixelmatch';
+import { pathToFileURL } from 'node:url';
+
+// webui/ owns the devDependencies and this script lives in atnas/scripts, so a
+// bare specifier would have to climb out of the repo to resolve. Load them by
+// file URL instead - the same 'no second dependency tree' rule the a11y gate
+// follows for axe-core.
+const WEBUI_MODULES = resolve(import.meta.dirname, '..', '..', 'webui', 'node_modules');
+const pngModule = await import(pathToFileURL(join(WEBUI_MODULES, 'pngjs', 'lib', 'png.js')).href);
+const PNG = pngModule.PNG ?? pngModule.default?.PNG;
+const pixelmatchModule = await import(pathToFileURL(join(WEBUI_MODULES, 'pixelmatch', 'index.js')).href);
+const pixelmatch = pixelmatchModule.default;
+if (!PNG || !pixelmatch) {
+	console.error('smoke-visual: could not load pngjs/pixelmatch from webui/node_modules; run npm ci in webui/');
+	process.exit(2);
+}
 import { createProfile, connectCdp, launchEdge, parseArgs, sleep, waitFor, setViewport, clearViewport, DEFAULT_EDGE } from './lib/cdp.mjs';
 
 const args = parseArgs(process.argv);
