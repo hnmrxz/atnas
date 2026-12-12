@@ -5,54 +5,76 @@
 对标 Proxmox VE（虚拟化/直通）、Synology DSM（数据保护）、fnOS（易用性）、ZimaOS（界面与容器体验）。
 
 > **宪章铁律**：所有对标能力以**验收测试通过**为准，不以功能菜单存在为准。
+>
+> 本目录的文档索引只有这一份。门禁数字只看 [`PROJECT.md`](PROJECT.md) §6，CI 只看
+> [`CI-STATUS.md`](CI-STATUS.md)，历史只看 [`HISTORY.md`](HISTORY.md) —— 三处之外的数字都是快照。
 
 ---
 
-## 快速导航
+## 从哪里开始
 
-| 文档 | 什么时候看 |
+| 你要做什么 | 先读 |
 |---|---|
-| [PROJECT.md](PROJECT.md) | 仓库治理、分支模型、相位映射（A0–A7）、文档更新规则 |
-| [BASELINE.md](BASELINE.md) | 基线 commit、代码库地图、**宪章能力 × 基线实况矩阵** |
-| [RISK-REGISTER.md](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）、禁止重造清单 |
-| [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md) | 验收口径、门禁分层、**当前增量计划**、P0 硬件协议 |
-| [ENVIRONMENT.md](ENVIRONMENT.md) | 构建环境实测记录（WSL2 已验证） |
-| [CI-STATUS.md](CI-STATUS.md) | **GitHub Actions 台账**：真实 run id / SHA / 结论，以及"直推不投递、合并 PR 的 push 会运行"这一已知缺陷 |
-| [UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md) | **升级与回滚的唯一权威规程**（含被 `dde5e9a` 否定的废弃步骤隔离区） |
-| [REBRAND.md](REBRAND.md) | 品牌与上游耦合缺口清单（发布阻断项 A1–A3；**§0 是废弃规程隔离区**） |
-| [UI-AUDIT.md](UI-AUDIT.md) | WebUI 诊断与改造方案（对标 fnOS/ZimaOS，含优先级与验收判据）
+| 装一台 / 升级一台 | 仓库根 [`INSTALL.md`](../INSTALL.md)、[`UPDATE.md`](../UPDATE.md) |
+| 在真机上做升级、回滚或负向演练 | [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) —— **唯一权威规程** |
+| 把代码部署到一台新设备 | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
+| 判断"这个能力到底做完没有" | [`PROJECT.md`](PROJECT.md) §6 门禁 + [`FEATURE-PARITY.md`](FEATURE-PARITY.md) |
+| 查一个已知风险或它的修复状态 | [`RISK-REGISTER.md`](RISK-REGISTER.md) |
+| 改引擎的授权 / 审计代码 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)（生成物，禁止手改）+ [`PROJECT.md`](PROJECT.md) §6 |
+| 改 WebUI 或写新页面 | [`UI-AUDIT.md`](UI-AUDIT.md)、[`I18N.md`](I18N.md)、[`DESKTOP.md`](DESKTOP.md) |
+| 想知道"以前为什么这么做" | [`HISTORY.md`](HISTORY.md) |
 
 ---
 
-## 当前状态（2026-12-11）
+## 文档索引
 
-> 数字口径：**门禁现状只看 [`PROJECT.md`](PROJECT.md) §6**；CI 只看 [`CI-STATUS.md`](CI-STATUS.md)。
-> 本表是它的快照，两边不一致时以那两处为准。
+### 治理与记录
 
-| 项 | 状态 |
+| 文档 | 一行用途 |
 |---|---|
-| 代码来源 | ✅ NASty `897e3a78`（GPL-3.0）作为初始资料导入 |
-| 历史 | ✅ 已归一为单一初始提交，不再与上游同步 |
-| 代码库地图 | ✅ |
-| 引擎门禁 T1（Rust） | ✅ **2141 passed / 0 failed，10 个 target**（WSL2 Ubuntu 24.04 / cargo 1.99.1，2026-12-11 实跑） |
-| WebUI 门禁 T1 | ✅ **142 files / 2341 tests passed**；`svelte-check` 0 error / 0 warning |
-| 依赖漏洞门禁 | ✅ `cargo deny check` 四项全 ok（`lettre` 升到 0.11.26 后） |
-| 集成门禁 T2（NixOS VM × 7） | ✅ **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），未在 HEAD 复跑；aarch64 未测 —— 见 [`T2-INTEGRATION-REPORT.md`](T2-INTEGRATION-REPORT.md) |
-| 硬件验证 T3 | ⬜ **未执行**（issue #8 无证据，已恢复为未完成） |
-| 真机 E2E | 🟡 脚本在库内（86 / 75 / 84 条断言），**不在 CI 内**，证据是人工真机运行 |
-| GitHub Actions | 🟡 直推 `main` 不产生运行，**合并 PR 的 push 会运行**；PR 与 `workflow_dispatch` 正常 —— 见 [`CI-STATUS.md`](CI-STATUS.md) |
+| [`PROJECT.md`](PROJECT.md) | 仓库治理：分支模型、A0–A7 相位映射、**门禁数字的唯一来源**、文档更新责任表 |
+| [`HISTORY.md`](HISTORY.md) | 单一工程史：里程碑、品牌迁移的改名/不改名决策、两次真机事故的证据、T2 结果、明确未做的事 |
+| [`CI-STATUS.md`](CI-STATUS.md) | GitHub Actions 台账：真实 run id / SHA / 结论，以及"直推不投递、合并 PR 的 push 会运行"这一已知缺陷 |
+| [`ENVIRONMENT.md`](ENVIRONMENT.md) | 构建环境实测记录（WSL2 已验证，含缺 `jq` 之类的假失败陷阱） |
 
-### 相位：A0 未闭合，A0.5 主体完成，当前工作面 A1
+### 验收与风险
 
-- **A0（基线评估与硬件验证）**：基线锁定 ✅，**硬件验证 ❌ 无任何物理测试证据**（issue #8）。
-- **A0.5（授权与审计可判定性）**：R1 / R1b / R3 / R4 已修复并有测试；**R2 部分缓解**（集合级守卫已落地，仍有 6 处 `KNOWN_ROLE_MISMATCHES` 待产品决策）。
-- **A1（统一 UI / RBAC / 审计）**：**进行中** —— 页面级权限已接线、`x-nasty-access` 三值已发布、桌面化 R0/R1 已落地、R2 契约已冻结（[`DESKTOP.md`](DESKTOP.md)）。
+| 文档 | 一行用途 |
+|---|---|
+| [`RISK-REGISTER.md`](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）与禁止重造清单 |
+| [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md) | **生成物**：method × role × scope 授权矩阵，由本仓库二进制导出，禁止手改 |
+| [`FEATURE-PARITY.md`](FEATURE-PARITY.md) | 功能对标表：ATNAS vs 群晖 DSM vs 飞牛，含明确缺失与刻意的取舍 |
 
-**为什么 A0.5 先做**：引擎以 root 运行且无权限降级，RBAC 是这台设备唯一的安全边界；而该边界的下半层（Admin 内的 root 等价层）原本**零测试断言**。
+### 操作（真机上照着做）
 
-已修复的首要风险 **R1**：`system.ssh.add_key`（`engine/nasty-engine/src/router/system.rs`）写 `/root/.ssh/authorized_keys` 时**没有任何 root 等价门**，一个 filesystem-scoped Admin token 即可拿到宿主机持久 root。现四个 arm 全部前置 `require_root_equivalent*`，并有一个 `include_str!` 源码守卫防止新增未加门的 arm。
+| 文档 | 一行用途 |
+|---|---|
+| [`UPGRADE-ROLLBACK.md`](UPGRADE-ROLLBACK.md) | 升级、回滚、负向演练的**唯一权威规程**；含废弃步骤隔离区（DEP-1…DEP-5）与两次事故的处置依据 |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md) | 部署到真实设备的完整可复现流程、验证清单与踩到的坑 |
+| [`scripts/`](scripts/) | 真机门禁与演练脚本：`smoke-e2e.mjs`（86 断言）、`smoke-interactions.mjs`（75）、`smoke-desktop.mjs`（84）、`acceptance-*.mjs`、`upgrade-drill.md` 与只读检查器 |
 
-详见 [RISK-REGISTER.md](RISK-REGISTER.md) 与 [ACCEPTANCE-A0.5.md](ACCEPTANCE-A0.5.md)。
+### 产品与设计
+
+| 文档 | 一行用途 |
+|---|---|
+| [`DESKTOP.md`](DESKTOP.md) | 桌面化交互范式：原则、分层、R2 窗口契约的硬约束（授权/会话/层级/Esc/门禁 DOM） |
+| [`UI-AUDIT.md`](UI-AUDIT.md) | WebUI 诊断与改造方案（对标 fnOS/ZimaOS，含优先级与验收判据） |
+| [`UI-BENCHMARK.md`](UI-BENCHMARK.md) | 对标项的逐条来源 URL 与可执行验收判据 |
+| [`I18N.md`](I18N.md) | 中英双语：机制、覆盖率棘轮、边界与踩过的坑 |
+| [`APP-STORE.md`](APP-STORE.md) | 应用商店路线图：模板库现状、预装原则、P0/P1/P2 清单 |
+
+其它：`logo/` 是自建的 ATNAS wordmark（非上游资源）。
+
+---
+
+## 当前在哪
+
+- **A0 未闭合**：基线锁定 ✅，**硬件验证仍无任何物理测试证据**（issue #8）。
+- **A0.5 主体完成**：R1 / R1b / R3 / R4 已修复并有测试；R2 有集合级守卫，仍有 6 处 `KNOWN_ROLE_MISMATCHES` 待产品决策。
+- **当前工作面是 A1（统一 UI / RBAC / 审计）**：页面级权限已接线、`x-nasty-access` 已发布、桌面化 R0→R2.1 已落地。
+- **发布线**：`v0.1.4` 已发布双架构安装 ISO；x86_64 已实测启动到安装程序，**未跑完一次完整安装** —— 见 [`HISTORY.md`](HISTORY.md) §10。
+
+为什么 A0.5 先做：引擎以 root 运行且无权限降级，RBAC 是这台设备唯一的安全边界；而该边界的下半层（Admin 内的 root 等价层）原本**零测试断言** —— R1 的 `system.ssh.add_key` 就是从这个缺口漏出去的。
 
 ---
 
@@ -64,12 +86,14 @@ origin    hnmrxz/atnas    ← 唯一仓库（独立项目）
 来源      nasty-project/nasty @ 897e3a78   ← GPL-3.0 代码基础，仅作初期资料
 ```
 
-ATNAS 是独立项目，**不与上游同步**；历史已归一为单一初始提交。代码库中的 `nasty` 标识符（crate 名、`services.nasty`、`/var/lib/nasty` 等）沿用上游，改名是破坏性变更，方案见 [REBRAND.md](REBRAND.md) B 节。
+ATNAS 是独立项目，**不与上游同步**；历史已归一为单一初始提交。
 
-安装与构建见仓库根的 [INSTALL.md](../INSTALL.md)、[CHANGELOG](../CHANGELOG.md)。
+代码库中的 `nasty` 标识符是**有意保留**的，不是遗漏：crate/二进制名、`/var/lib/nasty`（`StateDirectory` 在符号链接上会以 238 拒绝启动）、NM profile 前缀、iSCSI IQN、`systemd-creds` 密钥名、xattr 与 AD 组等，改名会分别造成丢日志、设备离线、掉盘、密码永久不可解密、丢归属。完整清单与每条的理由见 [`HISTORY.md`](HISTORY.md) §7。
+
+安装与构建见仓库根的 [`INSTALL.md`](../INSTALL.md)，变更日志见 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ---
 
 ## 许可证
 
-GPL-3.0-only，继承自上游 NASty。第三方许可见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。
+GPL-3.0-only，继承自上游 NASty。第三方许可见 [`THIRD-PARTY-LICENSES.md`](../THIRD-PARTY-LICENSES.md)。
