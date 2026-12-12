@@ -19,6 +19,7 @@
 import { join } from 'node:path';
 
 import {
+	DEFAULT_EDGE,
 	closeEdge,
 	connectCdp,
 	createProfile,
@@ -33,8 +34,9 @@ const BASE = args.base;
 const PASSWORD = args.password;
 const OUT = args.out ?? join(process.cwd(), 'reports', 'e2e');
 const USER = args.user ?? 'admin';
-const EDGE =
-	args.edge ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+// Same default as the other two gates: `--edge` keeps working, and without it
+// ./lib/browser.mjs resolves the host platform's browser (see browser.mjs).
+const EDGE = args.edge ?? DEFAULT_EDGE;
 const PORT = Number(args.port ?? 9337);
 
 if (!BASE || !PASSWORD) {
