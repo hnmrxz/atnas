@@ -71,7 +71,7 @@
 
 - **A0 未闭合**：基线锁定 ✅，**硬件验证仍无任何物理测试证据**（issue #8）。
 - **A0.5 主体完成**：R1 / R1b / R3 / R4 已修复并有测试；R2 有集合级守卫，仍有 6 处 `KNOWN_ROLE_MISMATCHES` 待产品决策。
-- **当前工作面是 A1（统一 UI / RBAC / 审计）**：页面级权限已接线、`x-nasty-access` 已发布、桌面化 R0→R2.1 已落地。
+- **当前工作面是 A1（统一 UI / RBAC / 审计）**：页面级权限已接线、`x-atnas-access` 已发布、桌面化 R0→R2.1 已落地。
 - **发布线**：`v0.1.4` 已发布双架构安装 ISO；x86_64 已实测启动到安装程序，**未跑完一次完整安装** —— 见 [`HISTORY.md`](HISTORY.md) §10。
 
 为什么 A0.5 先做：引擎以 root 运行且无权限降级，RBAC 是这台设备唯一的安全边界；而该边界的下半层（Admin 内的 root 等价层）原本**零测试断言** —— R1 的 `system.ssh.add_key` 就是从这个缺口漏出去的。
@@ -88,7 +88,7 @@ origin    hnmrxz/atnas    ← 唯一仓库（独立项目）
 
 ATNAS 是独立项目，**不与上游同步**；历史已归一为单一初始提交。
 
-代码库中的 `nasty` 标识符是**有意保留**的，不是遗漏：crate/二进制名、`/var/lib/nasty`（`StateDirectory` 在符号链接上会以 238 拒绝启动）、NM profile 前缀、iSCSI IQN、`systemd-creds` 密钥名、xattr 与 AD 组等，改名会分别造成丢日志、设备离线、掉盘、密码永久不可解密、丢归属。完整清单与每条的理由见 [`HISTORY.md`](HISTORY.md) §7。
+代码库中的标识符已统一到 `atnas`（crate/二进制名、`/var/lib/atnas`、`ATNAS_*` 环境变量）。以下**有意保留** `nasty`，不是遗漏，因为改名会分别造成设备离线、掉盘、密码永久不可解密、丢归属、丢客户端持久状态：`nasty-*.service` unit 别名（回滚安全）、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session` cookie、`NASTY_*` 环境变量（仍是输入）、`x-nasty-*` 请求头（引擎同时读）、NM profile 前缀、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `NASTY_ROOT`/`NASTY_EFI`、`systemd-creds` 密钥名、xattr 与 AD 组、`nasty-csi:*` 子卷属性、localStorage 键、`X-NASty-Signature`、上游项目引用。完整清单与每条的理由见 [`HISTORY.md`](HISTORY.md) §7。
 
 安装与构建见仓库根的 [`INSTALL.md`](../INSTALL.md)，变更日志见 [`CHANGELOG.md`](../CHANGELOG.md)。
 

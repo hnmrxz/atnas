@@ -166,9 +166,9 @@ describe('i18n coverage ratchet', () => {
 		expect(sentenceCopy('Options → QEMU Guest Agent')).toBeNull();
 		// Commands are handled by the tokenizer, not by the text test: a
 		// `<code>`/`<pre>` block is program text the operator copies, even though
-		// `sudo nasty-maintenance exit` reads as words.
+		// `sudo atnas-maintenance exit` reads as words.
 		const tokens = tokenizeMarkup(
-			blankExpressions(svelteSource('<p>x</p><code>sudo nasty-maintenance exit</code>'))
+			blankExpressions(svelteSource('<p>x</p><code>sudo atnas-maintenance exit</code>'))
 		);
 		expect(tokens.filter((t) => t.kind === 'text' && !t.inCode).map((t) => sentenceCopy(t.raw))).toEqual([null]);
 		// Documented blind spot: a one-word label cannot be told from a product

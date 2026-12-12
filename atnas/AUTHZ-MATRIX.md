@@ -8,7 +8,12 @@
 
 This file exists because `docs/upstream/api-role-review.md` carried hand-transcribed
 counts that had already drifted from reality (RISK-REGISTER R2). The engine emits
-`x-nasty-role` per method, so the matrix is a build artefact, not a document.
+`x-atnas-role` per method, so the matrix is a build artefact, not a document.
+
+The published names are `x-atnas-role` / `x-atnas-access`. The engine also accepts
+the pre-rebrand `x-nasty-role` / `x-nasty-access` on input, and this generator falls
+back to them, so an OpenAPI document captured before the rename still produces this
+matrix.
 
 ## Totals
 
@@ -19,8 +24,8 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 | `operator` | 95 |
 | **total** | **402** |
 
-- Methods carrying `x-nasty-role`: **402 / 402**
-- Methods carrying `x-nasty-access`: **402 / 402**
+- Methods carrying `x-atnas-role`: **402 / 402**
+- Methods carrying `x-atnas-access`: **402 / 402**
 
 ## The session-scoping axis, published
 
@@ -29,7 +34,7 @@ The three-valued role cannot distinguish a plain admin mutation from a
 operations need an unscoped session. That is why `webui/src/lib/permissions.ts`
 still hand-maintains `PAGE_POLICY`.
 
-The engine publishes that axis itself as `x-nasty-access`
+The engine publishes that axis itself as `x-atnas-access`
 (`registry::endpoint_access_for()`):
 
 | access | methods | meaning |
@@ -39,7 +44,7 @@ The engine publishes that axis itself as `x-nasty-access`
 | `role_based` | **331** | no unscoped requirement at all |
 | **total** | **402** | |
 
-Derivation, all counted in `engine/nasty-engine/src/registry/mod.rs`:
+Derivation, all counted in `engine/atnas-engine/src/registry/mod.rs`:
 
 - `UNSCOPED_SESSION_REQUIRED_METHODS` = **25** (the five `alert.*`, the ten backup
   reads, `device.list`, `device.external.list`, `system.status`, `system.alerts`,
@@ -63,11 +68,11 @@ dispatch sites in both directions, so these numbers cannot drift silently.
   domain**.
 - Recomputed the access split from the three lists above — **65 / 6 / 331**, i.e.
   the three-way contract is still what the registry says, and all 402 methods get
-  both `x-nasty-role` and `x-nasty-access`.
+  both `x-atnas-role` and `x-atnas-access`.
 - Checked this file's own provenance note: it said **version 0.1.2**, which is not
   this tree (`engine/Cargo.toml` says **0.1.4**). Corrected above.
 - ⚠ The generator template (`atnas/scripts/gen-authz-matrix.mjs`) still emits the
-  pre-`x-nasty-access` narrative ("the engine publishes only a three-valued role",
+  pre-`x-atnas-access` narrative ("the engine publishes only a three-valued role",
   "the cheap fix is to emit …"). Regenerating from a live `/api/openapi.json`
   reproduces these numbers but re-emits that stale prose, so the version line, the
   `docs/upstream/...` path above, and this section are hand corrections. The
@@ -235,7 +240,7 @@ _None found by the heuristic._
 | `dc.user.list` | `admin` | GET | List domain users (Admin — enumerates the hosted directory). |
 | `dc.user.set_password` | `admin` | PUT | Reset a domain user's password via `samba-tool user setpassword`. Sent over stdin — never  |
 | `device.external.list` | `any` | GET | List drives outside any pool that can be mounted read-only for copying (#1080): exFAT, FAT |
-| `device.external.mount` | `admin` | POST | Mount an external drive read-only under /run/nasty/external; the Files page shows it as @e |
+| `device.external.mount` | `admin` | POST | Mount an external drive read-only under /run/atnas/external; the Files page shows it as @e |
 | `device.external.unmount` | `admin` | POST | Eject an external drive: unmount it so it can be unplugged. Takes the device or the drive' |
 | `device.list` | `any` | GET | List all block devices and partitions visible to the system. Requires an unscoped session; |
 | `device.prepare.inspect` | `admin` | POST | Inspect whole disks for explicit confirmation before destructive preparation. Rejects in-u |
@@ -325,7 +330,7 @@ _None found by the heuristic._
 | `service.protocol.disable` | `operator` | POST | Disable a protocol or system service. Share protocols require an unscoped Operator; system |
 | `service.protocol.enable` | `operator` | POST | Enable a protocol or system service. Share protocols (`nfs`, `smb`, `iscsi`, `nvmeof`) req |
 | `service.protocol.list` | `any` | GET | List all protocols and their current status. Available to filesystem-scoped sessions; whic |
-| `service.rest_server.config` | `any` | GET | Return the configured filesystem path used by the embedded `nasty-rest-server` (restic RES |
+| `service.rest_server.config` | `any` | GET | Return the configured filesystem path used by the embedded `atnas-rest-server` (restic RES |
 | `service.rest_server.configure` | `admin` | POST | Set the rest-server storage path, auto-creating a subvolume under `/fs/<name>/...` if need |
 | `service.rest_server.credentials` | `admin` | POST | Return the basic-auth username + password the rest-server requires. Source-side backup pro |
 | `service.rest_server.rotate_credentials` | `admin` | POST | Generate a fresh random password (and optionally a new username), rewrite the htpasswd fil |
@@ -435,8 +440,8 @@ _None found by the heuristic._
 | `system.logs` | `admin` | GET | Return the tail of a systemd unit's journal. Requires an unscoped Admin session because jo |
 | `system.logs.units` | `any` | POST | Return the list of well-known systemd units that exist on this host (for the log-viewer un |
 | `system.maintenance.enter` | `admin` | POST | Persist storage maintenance mode and reboot. Data pools and consumers, including the engin |
-| `system.metrics.history` | `any` | GET | Proxy historical metrics samples (CPU/net/disk/etc.) from the nasty-metrics sidecar. Avail |
-| `system.metrics.prometheus` | `any` | GET | Proxy the raw Prometheus-formatted scrape from the nasty-metrics sidecar. Available to fil |
+| `system.metrics.history` | `any` | GET | Proxy historical metrics samples (CPU/net/disk/etc.) from the atnas-metrics sidecar. Avail |
+| `system.metrics.prometheus` | `any` | GET | Proxy the raw Prometheus-formatted scrape from the atnas-metrics sidecar. Available to fil |
 | `system.network.confirm` | `admin` | POST | Confirm a pending network-change rollback transaction so the new config sticks. |
 | `system.network.get` | `any` | GET | Return current network configuration including live interface state. Available to filesyst |
 | `system.network.nm_apply` | `admin` | POST | Apply the desired NetworkManager profile set (add/update/delete + activate) to the live sy |
@@ -459,8 +464,8 @@ _None found by the heuristic._
 | `system.secure_boot.enrollment.abort` | `admin` | POST | Abort an in-progress Secure Boot enrollment by removing the lanzaboote overlay and lock en |
 | `system.secure_boot.enrollment.begin` | `admin` | POST | Start the Secure Boot enrollment ceremony by writing the lanzaboote Nix overlay and lockin |
 | `system.secure_boot.enrollment.complete` | `admin` | POST | Mark the Secure Boot enrollment ceremony done (only valid from PostEnrollment phase). |
-| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `nasty-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
-| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapsho |
+| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `atnas-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
+| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `atnas-rebuild` unit snapsho |
 | `system.secure_boot.readiness` | `any` | GET | Compute the Secure Boot readiness checklist (UEFI/TPM/ESP space/lanzaboote-in-flake/sbctl  |
 | `system.sensors` | `any` | GET | Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: |
 | `system.sessions.list` | `admin` | GET | List every active login session: username, role, creation time, expiry, and the client IP  |

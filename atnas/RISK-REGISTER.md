@@ -6,7 +6,7 @@
 >
 > 本文**不重复**别处的数字，只在需要时链接：
 > 门禁状态 → [`PROJECT.md`](PROJECT.md) §6；CI → [`CI-STATUS.md`](CI-STATUS.md)；
-> 授权矩阵与 `x-nasty-access` → [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)；
+> 授权矩阵与 `x-atnas-access` → [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)；
 > 桌面契约 → [`DESKTOP.md`](DESKTOP.md)；验收口径 → [`HISTORY.md`](HISTORY.md)。
 >
 > 每条必须有 **位置** 与 **验证方式**。硬件行为（bcachefs 真盘、SATA 热插拔、IOMMU、vfio、
@@ -18,9 +18,9 @@
 
 | # | 风险 | 关闭证据（位置 + 验证） |
 |---|---|---|
-| **R1** | scoped Admin 可写 `system.ssh.add_key` → 跨作用域取得宿主机持久 root | `engine/nasty-engine/src/router/system.rs` 四个 `system.ssh.*` arm 全部前置 `require_root_equivalent*`。验证：测试 `scoped_admin_cannot_add_root_ssh_key`、`unscoped_admin_passes_the_gate`、`operator_is_refused`、`reading_root_keys_is_root_equivalent_too`，以及源码守卫 `every_ssh_endpoint_is_gated_in_the_source`（`include_str!` 扫描，新增未加门的 arm 直接失败）。`cargo test -p nasty-engine ssh_root` |
+| **R1** | scoped Admin 可写 `system.ssh.add_key` → 跨作用域取得宿主机持久 root | `engine/atnas-engine/src/router/system.rs` 四个 `system.ssh.*` arm 全部前置 `require_root_equivalent*`。验证：测试 `scoped_admin_cannot_add_root_ssh_key`、`unscoped_admin_passes_the_gate`、`operator_is_refused`、`reading_root_keys_is_root_equivalent_too`，以及源码守卫 `every_ssh_endpoint_is_gated_in_the_source`（`include_str!` 扫描，新增未加门的 arm 直接失败）。`cargo test -p atnas-engine ssh_root` |
 | **R1b** | 授予 root 访问的操作审计里查不到"谁加了哪把钥匙" | `router/mod.rs::audit_detail` 对 `key` 记指纹 `key_sha256:<16 hex>`（不落全文）。验证：`ssh_key_add_audits_a_fingerprint_not_the_key`（detail 以此开头、长度固定、不含公钥、同输入同指纹）与 `audit_detail_still_prefers_identifier_fields` |
-| **R3** | 会话 token 明文写进 `/var/lib/nasty/auth.json` | `auth.rs` 的 `AuthState.sessions` 加 `#[serde(skip)]`：交互会话**完全不落盘**，API token 仍按哈希持久化。验证：`auth_state_never_serializes_session_tokens`、`an_old_state_file_cannot_resurrect_sessions`。代价（已接受）：引擎重启后要重新登录（8h 会话，升级本来就要重启） |
+| **R3** | 会话 token 明文写进 `/var/lib/atnas/auth.json` | `auth.rs` 的 `AuthState.sessions` 加 `#[serde(skip)]`：交互会话**完全不落盘**，API token 仍按哈希持久化。验证：`auth_state_never_serializes_session_tokens`、`an_old_state_file_cannot_resurrect_sessions`。代价（已接受）：引擎重启后要重新登录（8h 会话，升级本来就要重启） |
 | **R11** | 导航可见性只有 `'kvm'` 与 `'admin'` 两值，粗于后端四角色 | `webui/src/lib/navigation.ts::isVisible()` 改为从 `PAGE_POLICY` 派生（文件注释点名 R11）。验证：`webui` 的 `permissions.test.ts`；任一 operator 账号登录后看侧栏与页面门一致 |
 | **R13** | 手抄的方法/角色计数漂移 | 矩阵改为**生成物**：`atnas/scripts/gen-authz-matrix.mjs` 从 `/api/openapi.json` 生成 [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)；WebUI `/help` 已无手写方法断言。`docs/upstream/api-role-review.md`（329 个方法）是**上游冻结件**，只能当历史，不得当现状引用 |
 | **R14（死代码部分）** | `ConfirmDangerousDialog.svelte` 全仓引用数为 0 | 已全局挂载（`webui/src/routes/+layout.svelte` import + `<ConfirmDangerousDialog />`），非测试调用点 **14** 处。强度问题见 C 表 R14 |
@@ -35,7 +35,7 @@
 `registry::{ROOT_EQUIVALENT_METHODS, CONDITIONALLY_ROOT_EQUIVALENT_METHODS,
 UNSCOPED_SESSION_REQUIRED_METHODS}`，由 `router/authorization_guard_tests.rs` **双向**断言
 （`the_declared_root_equivalent_list_matches_the_dispatch_sites`：多一条、少一条都失败），
-并作为 `x-nasty-access` 发布到 OpenAPI。三值拆分与导出规则见
+并作为 `x-atnas-access` 发布到 OpenAPI。三值拆分与导出规则见
 [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md)，不在本文重复。
 
 **仍开放**：守卫能证明"已被收窄的方法声明正确"，不能证明"**未被收窄的方法本应收窄**" ——
@@ -43,8 +43,8 @@ UNSCOPED_SESSION_REQUIRED_METHODS}`，由 `router/authorization_guard_tests.rs` 
 （`apps.container.logs`：声明 Any 而 arm 是 root 等价；`system.ssh.status`：纯读但载荷是宿主
 凭据，同一个谓词同时决定授权与审计分类）。该清单是**只减不增**的棘轮。
 
-- **位置**：`engine/nasty-engine/src/registry/mod.rs`、`router/authorization_guard_tests.rs`
-- **验证**：`cargo test -p nasty-engine authorization_guard`；重新生成矩阵后对比三值计数
+- **位置**：`engine/atnas-engine/src/registry/mod.rs`、`router/authorization_guard_tests.rs`
+- **验证**：`cargo test -p atnas-engine authorization_guard`；重新生成矩阵后对比三值计数
 
 ### R4 · 变更审计内容不足 —— 🟡 大部分关闭，残留一处
 
@@ -65,7 +65,7 @@ UNSCOPED_SESSION_REQUIRED_METHODS}`，由 `router/authorization_guard_tests.rs` 
 ### R5 · "二次确认"是客户端 UX，不是安全控制
 
 **已复核。** 后端只校验调用方**自填**的 `confirm_name`
-（`engine/nasty-storage/src/filesystem.rs:3284`、`:7225`），`DeviceActionRequest` 只有 `force`。
+（`engine/atnas-storage/src/filesystem.rs:3284`、`:7225`），`DeviceActionRequest` 只有 `force`。
 任何非浏览器客户端（`/api/v1/*` 或 `/ws`）都能跳过全部确认。
 
 - **实际覆盖**：`fs.destroy` / `fs.forget`（手打名字）、`dc.demote`、网络变更（30s
@@ -76,14 +76,14 @@ UNSCOPED_SESSION_REQUIRED_METHODS}`，由 `router/authorization_guard_tests.rs` 
 
 ### R6 · NFS 导出默认注入 `insecure`，且允许 `no_root_squash` + 通配主机
 
-**已复核。** `engine/nasty-sharing/src/nfs.rs`：`validate_nfs_options` 只做字符白名单
+**已复核。** `engine/atnas-sharing/src/nfs.rs`：`validate_nfs_options` 只做字符白名单
 （无选项语义白名单），渲染时若既无 `insecure` 也无 `secure` 就**默认加上 `insecure`**；
 `no_root_squash` 在单测里被显式断言合法，文档示例也带它。
 
 - **触发**：Operator 可创建 NFS 共享（`share.nfs.create` 在 operator 白名单内）。
 - **影响**：LAN 上任意主机以 root 写该子树，绕过属主与配额，成为进一步提权的立足点。
   Synology/TrueNAS 默认 `root_squash`。
-- **位置**：`engine/nasty-sharing/src/nfs.rs`（`validate_nfs_options`、导出文件渲染）
+- **位置**：`engine/atnas-sharing/src/nfs.rs`（`validate_nfs_options`、导出文件渲染）
 - **验证（现状）**：单测 `render_export_file_single_client_auto_injects_fsid_and_insecure`、
   `render_export_file_preserves_explicit_secure_skips_insecure_default`、`validate_nfs_options`
   的 `no_root_squash` 用例。
@@ -92,12 +92,12 @@ UNSCOPED_SESSION_REQUIRED_METHODS}`，由 `router/authorization_guard_tests.rs` 
 
 ### R7 · SMB 签名非强制
 
-**专家报告，未复核运行时行为。** `nixos/modules/nasty.nix` 的 Samba 全局配置里
+**专家报告，未复核运行时行为。** `nixos/modules/atnas.nix` 的 Samba 全局配置里
 `"server signing" = "auto"`；同处已硬化 `map to guest = Never`、`server min protocol = SMB2`，
 signing 是唯一漏项。
 
 - **影响**：LAN 内 NTLM relay / 降级面。
-- **位置**：`nixos/modules/nasty.nix`（`services.samba.settings.global` 与生成的 `smb.conf`）
+- **位置**：`nixos/modules/atnas.nix`（`services.samba.settings.global` 与生成的 `smb.conf`）
 - **验证**：真机 `testparm -s | grep "server signing"`；判据是 `mandatory`
 
 ### R8 · 三道浏览器门禁仍不在 CI 里
@@ -117,8 +117,8 @@ signing 是唯一漏项。
 
 ### R15 · God file
 
-**已复核规模**（`wc -l`）：`engine/nasty-engine/src/main.rs` ≈8.9k、
-`engine/nasty-engine/src/router/mod.rs` ≈3.4k、`engine/nasty-engine/src/registry/methods.rs` ≈4.0k、
+**已复核规模**（`wc -l`）：`engine/atnas-engine/src/main.rs` ≈8.9k、
+`engine/atnas-engine/src/router/mod.rs` ≈3.4k、`engine/atnas-engine/src/registry/methods.rs` ≈4.0k、
 `webui/src/lib/components/storage/StorageView.svelte` ≈3.4k（`routes/filesystems/+page.svelte`
 已收成 28 行适配器，逻辑在 view 里）。
 
@@ -146,8 +146,8 @@ signing 是唯一漏项。
 
 | # | 风险 | 位置 | 验证方式 |
 |---|---|---|---|
-| R9 | HTTP/REST 侧无 Origin 校验，CSRF 只靠 `SameSite=Strict` 一层；`ws_origin_check` 只挂在 WS 路由上 | `engine/nasty-engine/src/main.rs`（WS 路由的 layer、`ws_origin_check`、会话 cookie 的 `SameSite=Strict`） | 用跨站表单 POST 打 `/api/v1/fs/destroy`：会话 cookie 因 `SameSite=Strict` 不发送；WS 侧用错误 Origin 的握手必须被拒 |
-| R10 | 会话 TTL 8h 且绑定 client_ip；长任务（evacuate/backup/scrub）中途 401；时钟回拨时 `now - created_at` 无 `saturating_sub` | `engine/nasty-engine/src/auth.rs`（`SESSION_TTL_SECS`、`client_ip` 校验、`validate` 的过期判断） | 单测里把 `created_at` 设到未来（时钟回拨）跑 `validate`；长任务用一个 8h 之后的会话发起 |
+| R9 | HTTP/REST 侧无 Origin 校验，CSRF 只靠 `SameSite=Strict` 一层；`ws_origin_check` 只挂在 WS 路由上 | `engine/atnas-engine/src/main.rs`（WS 路由的 layer、`ws_origin_check`、会话 cookie 的 `SameSite=Strict`） | 用跨站表单 POST 打 `/api/v1/fs/destroy`：会话 cookie 因 `SameSite=Strict` 不发送；WS 侧用错误 Origin 的握手必须被拒 |
+| R10 | 会话 TTL 8h 且绑定 client_ip；长任务（evacuate/backup/scrub）中途 401；时钟回拨时 `now - created_at` 无 `saturating_sub` | `engine/atnas-engine/src/auth.rs`（`SESSION_TTL_SECS`、`client_ip` 校验、`validate` 的过期判断） | 单测里把 `created_at` 设到未来（时钟回拨）跑 `validate`；长任务用一个 8h 之后的会话发起 |
 | R12 | 客户端三份手维护的服务端镜像：`types.ts`（≈2.2k 行手写）、`access.ts`（39 行手抄 authorize 语义）、`navigation.ts`；`webui` 对 `/api/openapi.json` 只有 1 处注释引用，0 处代码引用 | `webui/src/lib/{types.ts,access.ts,navigation.ts,permissions.ts}` | 改任何一个 RPC 签名后 `svelte-check` 是否报错；`grep -r openapi webui/src` 只剩注释 |
 | R14 | 危险操作确认**强度不足**：单击式 `await confirm(` 是主流（棘轮上限 79），只有 14 处用 `confirmDangerous(` 要求手打名称 | `webui/src/lib/design-system.ratchet.test.ts`（`atMost('await confirm(', 79)`）、各页 `confirmDangerous(` 调用点 | 数 `grep -rc 'await confirm('` 与 `confirmDangerous(`；判据是不可逆操作必须走后者 |
 
@@ -161,16 +161,16 @@ signing 是唯一漏项。
 |---|---|
 | REST gateway 不复制授权逻辑（无双授权路径） | `rest_gateway.rs` 直接调用 `router::handle_rpc_request` |
 | 中央角色门有双向测试不变量 | `router/mod.rs`：`declared_roles_match_effective_gate`、`operator_role_methods_are_operator_allowed` |
-| 命令执行基本是 argv 形式 | `engine/` 全仓 157 处 `Command::new`；`sh -c` 只剩少数（终端 PTY、`ps` 常量、以及 `nasty-system/src/lib.rs` 里把 `xz -dc '<store 路径>'` 的输出管道给 `file -`，路径来自 `modinfo` 的 store 路径而非调用方输入） |
-| 文件路径边界是描述符式（非 canonicalize-then-open 的 TOCTOU） | `engine/nasty-engine/src/file_boundary.rs`；`user_files.rs` 拒 `/`、`..`、`\`、控制字符 |
-| 上传走 `O_EXCL` + temp + rename | `engine/nasty-engine/src/main.rs` 的上传路径 |
-| 登录防爆破：per-IP + per-user，持久化；未知用户走 dummy hash 消除时序差；Argon2 并发受限 | `engine/nasty-engine/src/auth.rs`（`auth-rate-limit.json`） |
+| 命令执行基本是 argv 形式 | `engine/` 全仓 157 处 `Command::new`；`sh -c` 只剩少数（终端 PTY、`ps` 常量、以及 `atnas-system/src/lib.rs` 里把 `xz -dc '<store 路径>'` 的输出管道给 `file -`，路径来自 `modinfo` 的 store 路径而非调用方输入） |
+| 文件路径边界是描述符式（非 canonicalize-then-open 的 TOCTOU） | `engine/atnas-engine/src/file_boundary.rs`；`user_files.rs` 拒 `/`、`..`、`\`、控制字符 |
+| 上传走 `O_EXCL` + temp + rename | `engine/atnas-engine/src/main.rs` 的上传路径 |
+| 登录防爆破：per-IP + per-user，持久化；未知用户走 dummy hash 消除时序差；Argon2 并发受限 | `engine/atnas-engine/src/auth.rs`（`auth-rate-limit.json`） |
 | 会话比较为常量时间 | `auth.rs::ct_eq_str` |
 | OIDC：PKCE + nonce + state + 验签 + 禁跟随重定向 + 禁 loopback/link-local/metadata | `auth_oidc.rs` |
 | WebAuthn：RP ID 由 `tls_domain` 派生，sign_count 重放防护 | `auth_webauthn.rs` |
-| 设备生命周期后端方法 + 防误格式化（offline member 拒绝 add） | `engine/nasty-storage/src/filesystem.rs` |
-| SMB/NFS/iSCSI/NVMe-oF 四模块 | `engine/nasty-sharing/src/{smb,nfs,iscsi,nvmeof}.rs` |
-| Tailscale / WireGuard 集成 | `engine/nasty-system/src/tailscale.rs`、`/vpn` 页、`services.atnas.tailscale` |
+| 设备生命周期后端方法 + 防误格式化（offline member 拒绝 add） | `engine/atnas-storage/src/filesystem.rs` |
+| SMB/NFS/iSCSI/NVMe-oF 四模块 | `engine/atnas-sharing/src/{smb,nfs,iscsi,nvmeof}.rs` |
+| Tailscale / WireGuard 集成 | `engine/atnas-system/src/tailscale.rs`、`/vpn` 页、`services.atnas.tailscale` |
 
 > **上游 roadmap 已过期两条，勿重做**：`AUTH-3`（非 RPC 端点无授权）与 `AUTH-5`（长连接不重验）
 > 在当前基线已基本落地 —— `validate_bearer` 返回完整 session 并做作用域校验；WS 每 30s 重验并

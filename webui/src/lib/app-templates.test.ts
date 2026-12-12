@@ -288,7 +288,7 @@ describe('local validation per parameter kind', () => {
 			'/appdata',
 			'/fs/tank/../etc',
 			'/fs/tank\\media',
-			'/var/lib/nasty/apps/appdata',
+			'/var/lib/atnas/apps/appdata',
 		]) {
 			expect(validateParam(p, bad), bad).toEqual({ paramId: 'data', code: 'path_outside' });
 		}

@@ -15,12 +15,12 @@
 | 存储池与文件系统 | bcachefs，多设备、多池、在线扩容 | `fs.*`（40 方法）、`fs.list` / `fs.create` / `fs.usage`；`webui/src/routes/filesystems/+page.svelte` | ✅ | DSM 用 Btrfs/EXT4，fnOS 用 Btrfs |
 | 子卷 | 文件/块子卷，各自配额、压缩、分层 | `subvolume.*`（15 方法）；`webui/src/routes/subvolumes/+page.svelte` | ✅ | 三家都用"子卷/数据集"承载配额 |
 | 快照 | 创建 / 删除 / 回滚 / 可写克隆 | `snapshot.create` / `.delete` / `.rollback` / `.clone` / `.list`；`webui/src/routes/snapshots/+page.svelte` | ✅ | 群晖 Snapshot Replication |
-| 快照内文件恢复 | 快照内浏览 + 单文件/目录恢复，带进度、可防逃逸 | `snapshot_files.list` / `.restore` / `.restore.status`；`engine/nasty-engine/src/router/snapshot_files.rs` | ✅ | 群晖 File Station 的"从快照还原" |
+| 快照内文件恢复 | 快照内浏览 + 单文件/目录恢复，带进度、可防逃逸 | `snapshot_files.list` / `.restore` / `.restore.status`；`engine/atnas-engine/src/router/snapshot_files.rs` | ✅ | 群晖 File Station 的"从快照还原" |
 | 快照保留策略 | `keep_last` + 每日/每周/每月分桶，预演与执行一致，删除前逐条审计 | `snapshot_policy.list/get/preview/set/apply/delete`；`webui/src/routes/snapshots/+page.svelte` | ✅ | 群晖 Snapshot Replication 的保留策略 |
 | 设备生命周期 | 在线加盘、evacuate、offline/online（re-attach 保数据）、remove | `fs.device.add` / `.evacuate` / `.offline` / `.online` / `.remove`、`device.*`（8 方法）；`webui/src/routes/disks/+page.svelte` | ✅ | 群晖存储池的"热插拔/修复" |
 | 加密生命周期 | WebUI 内锁定/解锁加密文件系统，可选 TPM2 密封 | `fs.lock` / `fs.unlock` / `fs.key.*` / `fs.tpm.*` / `fs.locked_dependents`；`webui/src/routes/filesystems/+page.svelte` | ✅ | 群晖加密共享文件夹 |
 | 存储运维 | 定时 scrub、离线 fsck、reconcile、copy-GC，带实时进度 | `fs.scrub.*`、`fs.fsck.*`、`fs.reconcile.*`、`fs.copygc.*`；`webui/src/routes/operations/+page.svelte` | ✅ | 群晖的数据清理/巡检 |
-| 存储分析 | 有界作业式扫描：深度 4/8、100 万条目、120 s、5000 节点、100 个大文件、2 并发；结果说明是精确值/下界/上界 | `storage_report.start` / `.status` / `.largest`；`engine/nasty-engine/src/router/storage_report.rs`；`webui/src/routes/storage/+page.svelte` | ✅ | 群晖 Storage Analyzer |
+| 存储分析 | 有界作业式扫描：深度 4/8、100 万条目、120 s、5000 节点、100 个大文件、2 并发；结果说明是精确值/下界/上界 | `storage_report.start` / `.status` / `.largest`；`engine/atnas-engine/src/router/storage_report.rs`；`webui/src/routes/storage/+page.svelte` | ✅ | 群晖 Storage Analyzer |
 
 ---
 
@@ -29,12 +29,12 @@
 | 能力 | ATNAS 现状 | 证据（RPC / 路由 / 文件） | 判定 | 对手形态 |
 |---|---|---|---|---|
 | 共享协议 | NFS / SMB / iSCSI / NVMe-oF 四协议齐全 | `share.nfs.*`（5）、`share.smb.*`（5）、`share.iscsi.*`（12）、`share.nvmeof.*`（11）；`webui/src/routes/sharing/+page.svelte` | ✅ | DSM 以 SMB/NFS/iSCSI 为主 |
-| 共享访问矩阵 | 每共享的访问矩阵与 ACL | `share.access.matrix` / `share.access.set`；`engine/nasty-engine/src/router/share_access.rs` | ✅ | 群晖的共享权限面板 |
+| 共享访问矩阵 | 每共享的访问矩阵与 ACL | `share.access.matrix` / `share.access.set`；`engine/atnas-engine/src/router/share_access.rs` | ✅ | 群晖的共享权限面板 |
 | 文件门户 | 浏览、上传、编辑、重命名、复制、移动、批量管理 | `GET /api/files/browse`、`POST /api/files/{mkdir,copy,rename,chmod,chown}`；`webui/src/lib/components/files/FilesView.svelte` | ✅ | 群晖 File Station |
-| 回收站 | 删除进 `.atnas-trash`，可列出、单条恢复、按 id 永久删除、清空 | `GET /api/files/trash`、`POST /api/files/trash/{restore,purge,empty}`；`engine/nasty-engine/src/file_trash.rs`；`FilesView.svelte` | ✅ | 群晖的回收站 |
-| 压缩 / 解压 | ZIP 创建与解压；解压前整体校验（zip-slip / 符号链接 / 绝对路径 / 重复名 / 炸弹上限） | `POST /api/files/archive`、`POST /api/files/archive/extract`；`engine/nasty-engine/src/file_archive.rs` | ✅ | 群晖支持 7z/rar；ATNAS 只做 ZIP |
+| 回收站 | 删除进 `.atnas-trash`，可列出、单条恢复、按 id 永久删除、清空 | `GET /api/files/trash`、`POST /api/files/trash/{restore,purge,empty}`；`engine/atnas-engine/src/file_trash.rs`；`FilesView.svelte` | ✅ | 群晖的回收站 |
+| 压缩 / 解压 | ZIP 创建与解压；解压前整体校验（zip-slip / 符号链接 / 绝对路径 / 重复名 / 炸弹上限） | `POST /api/files/archive`、`POST /api/files/archive/extract`；`engine/atnas-engine/src/file_archive.rs` | ✅ | 群晖支持 7z/rar；ATNAS 只做 ZIP |
 | 批量重命名 | 预演 + 全或无提交，能识别交换与链式改名 | `POST /api/files/rename/batch`；`webui/src/lib/files-archive.ts`；`FilesView.svelte` | ✅ | 群晖的批量重命名 |
-| 文件权限 | stat/chmod/chown + 递归预览；结构化模式输入、不跟随符号链接、chown 需 Admin 且非限定 | `GET /api/files/stat`、`POST /api/files/{chmod,chown}`；`engine/nasty-engine/src/file_permissions.rs` | ✅ | 群晖 File Station 的权限面板 |
+| 文件权限 | stat/chmod/chown + 递归预览；结构化模式输入、不跟随符号链接、chown 需 Admin 且非限定 | `GET /api/files/stat`、`POST /api/files/{chmod,chown}`；`engine/atnas-engine/src/file_permissions.rs` | ✅ | 群晖 File Station 的权限面板 |
 | 访客共享 / 公开链接 | 带密码、过期时间、下载次数限制的访客链接 | `guestshare.create/get/list/remove/revoke`；`/share/[token]`；`GET /api/public/share/{token}` | ✅ | 群晖的"共享链接" |
 | 用户文件门户 | 非管理员用户的只读/读写文件入口 | `GET /api/user/files/{browse,roots}`；`webui/src/routes/portal/+page.svelte` | ✅ | fnOS 的普通用户视图 |
 
@@ -45,14 +45,14 @@
 | 能力 | ATNAS 现状 | 证据（RPC / 路由 / 文件） | 判定 | 对手形态 |
 |---|---|---|---|---|
 | 备份 | 加密、去重、增量的 restic 兼容仓库（`rustic_core`）；本地 / S3 / SFTP / REST / B2；按配置调度与保留；运行历史 | `backup.*`（19 方法）；`webui/src/routes/backups/+page.svelte` | ✅ | 群晖 Hyper Backup |
-| 备份校验 | 仓库校验（`check`）与结果状态 | `backup.verify.status`、`engine/nasty-engine/src/router/backup_verify.rs` | ✅ | 群晖的备份完整性检查 |
-| 备份恢复 | 整快照恢复到新机器 + 选择性恢复 | `backup.restore.*`；`engine/nasty-engine/src/router/backup_restore.rs`；`BackupsView` | ✅ | 群晖的整机/选择性还原 |
+| 备份校验 | 仓库校验（`check`）与结果状态 | `backup.verify.status`、`engine/atnas-engine/src/router/backup_verify.rs` | ✅ | 群晖的备份完整性检查 |
+| 备份恢复 | 整快照恢复到新机器 + 选择性恢复 | `backup.restore.*`；`engine/atnas-engine/src/router/backup_restore.rs`；`BackupsView` | ✅ | 群晖的整机/选择性还原 |
 | 告警规则 | 规则 + 活跃告警 + 确认 | `alert.rules.*`、`alert.acknowledge`、`system.alerts`；`webui/src/routes/alerts/+page.svelte` | ✅ | 群晖的通知中心 |
 | 通知渠道 | SMTP / Telegram / Webhook / ntfy / Signal；频道测试并内联显示真实错误 | `notifications.config.get/update`、`notifications.test` / `.test_saved`；`webui/src/routes/settings/+page.svelte` | ✅ | 三家都支持邮件/webhook |
-| 通知投递历史 | 环形缓冲 **500** 条，**含失败与 skipped**；收件人打码、错误文本按值脱敏、重试次数（webhook 3 次） | `system.notifications.history`；`engine/nasty-engine/src/router/notify_history.rs`；settings 的 `notifications.history` 区块 | ✅ | 群晖没有等价的逐条投递台账 |
+| 通知投递历史 | 环形缓冲 **500** 条，**含失败与 skipped**；收件人打码、错误文本按值脱敏、重试次数（webhook 3 次） | `system.notifications.history`；`engine/atnas-engine/src/router/notify_history.rs`；settings 的 `notifications.history` 区块 | ✅ | 群晖没有等价的逐条投递台账 |
 | "需要注意"面板 | 仪表盘固定面板聚合 **7 个来源**：备份校验、巡检、磁盘、容量、证书、更新、告警；读不到的来源**明说没读** | `webui/src/lib/attention.ts`、`webui/src/lib/components/dashboard/attention-panel.svelte`；来源 RPC 见 `attention.ts` 的 `ATTENTION_SOURCE_ORDER` | ✅ | fnOS/ZimaOS 的"健康度"卡片 |
 | 全局任务中心 | 顶栏聚合运行中/最近完成：运维、备份、恢复、下载；单个数据源失败不影响其他 | `webui/src/lib/task-center.ts`（4 个来源）、`webui/src/lib/components/TaskCenter.svelte` | ✅ | DSM 的"后台任务" |
-| 定时任务 | 语法子集（every Nm/Nh/Nd、daily、weekly）+ **封闭动作集 4 种**（scrub / backup_profile / snapshot / snapshot_policy）；错过的排期不重放 | `scheduler.*`（6 方法）；`engine/nasty-engine/src/router/scheduler.rs` 的 `Action` 枚举 | ✅ | 群晖可跑任意脚本，见 §七 |
+| 定时任务 | 语法子集（every Nm/Nh/Nd、daily、weekly）+ **封闭动作集 4 种**（scrub / backup_profile / snapshot / snapshot_policy）；错过的排期不重放 | `scheduler.*`（6 方法）；`engine/atnas-engine/src/router/scheduler.rs` 的 `Action` 枚举 | ✅ | 群晖可跑任意脚本，见 §七 |
 | 系统更新 | NixOS 原子更新、检查、应用、回滚到任一 generation | `system.update.*`、`system.generations.*`；`webui/src/routes/update/+page.svelte` | ✅ | DSM 的更新与回滚 |
 | 固件更新 | 设备固件清单、约束、更新 | `firmware.available/check/constraints/devices/update`；`webui/src/routes/update/+page.svelte` | ✅ | 群晖的硬盘固件更新 |
 | 日志与审计 | 系统日志 + 变更级审计（谁改了什么，键排序、递归脱敏、200 字节上限） | `system.logs`、`audit.list` / `audit.mine`；`webui/src/routes/logs/+page.svelte` | ✅ | 群晖的日志中心 |
@@ -66,7 +66,7 @@
 |---|---|---|---|---|
 | 虚拟机 | QEMU/KVM：VNC 控制台、串口、磁盘快照、USB 直通、桥接、inline 磁盘导入（qcow2/raw/img/vdi/vmdk） | `vm.*`（16 方法）、`GET /ws/vm/{id}/vnc`、`GET /ws/vm/{id}/serial`；`webui/src/routes/vms/+page.svelte` | ✅ | DSM VMM；Proxmox VE 是主要对标 |
 | 容器 / Compose | Docker 容器与 Compose 栈；私有仓库、HTTPS ingress、托管网络、启动顺序、可迁移数据、实时用量 | `apps.*`（50 方法）；`webui/src/routes/apps/+page.svelte` | ✅ | ZimaOS 的容器体验 |
-| 应用模板库 | **14 个**官方模板（P0 6 + P1 8），一键创建；参数/端口/路径校验，坏模板照常列出并附 `problems` | `apps.template.list/get/install/update`；`templates/<slug>/`；`engine/nasty-engine/src/app_templates.rs`；[APP-STORE.md](APP-STORE.md) | ✅ | fnOS 的应用中心、ZimaOS 的应用商店 |
+| 应用模板库 | **14 个**官方模板（P0 6 + P1 8），一键创建；参数/端口/路径校验，坏模板照常列出并附 `problems` | `apps.template.list/get/install/update`；`templates/<slug>/`；`engine/atnas-engine/src/app_templates.rs`；[APP-STORE.md](APP-STORE.md) | ✅ | fnOS 的应用中心、ZimaOS 的应用商店 |
 | 硬件直通 | IOMMU 分组视图、USB 清单、跨重启保持的 vfio-pci 开关、SR-IOV 虚拟功能（每 VF 的 VLAN/MAC/trust/spoof-check） | `system.hardware.iommu`、`system.passthrough.get/update`；`webui/src/routes/hardware/+page.svelte` | 🟡 端点与界面就位，**物理硬件未验证** | Proxmox VE 的 PCI 直通 |
 | 硬件监控 | `system.sensors` 直读 `/sys/class/hwmon`（温度/风扇/电压）；无传感器时不显示空卡片 | `system.sensors`；`webui/src/lib/components/SensorsCard.svelte`；`/hardware` | ✅ | 群晖的硬件信息 |
 | 网络 | 网卡、静态地址、链路聚合、VLAN、DNS、DHCP 中继；confirm-or-rollback（未确认自动回滚） | `system.network.get/update/nm_preview/nm_apply/confirm/pending`；`webui/src/routes/settings/+page.svelte` | ✅ | 群晖的网络面板 |
@@ -88,10 +88,10 @@
 | PWA | manifest + PNG 图标（含 maskable）+ Service Worker + 离线页 + 安装/更新提示；`/api/**` 永不进缓存，HTML 文档永不预缓存 | `webui/static/manifest.webmanifest`、`webui/static/offline.html`、`webui/src/service-worker.ts`、`webui/src/lib/pwa/` | ✅ | 三家都靠原生 App |
 | 中英双语 | 主棘轮覆盖的出货界面（`src/routes/**` + `src/lib/**`，含 `ui/` 原语与 `.ts` 里的 toast/confirm 实参）已全部走 `i18n.t()`，上限 **0**；壳层 `+layout.svelte` 仍有存量（`title` 8、toast/confirm 9、模板字面量 15 为审计棘轮上限） | `webui/src/lib/i18n/catalogs.test.ts`、`webui/src/lib/i18n/audit.test.ts`；[I18N.md](I18N.md) | 🟡 主面已翻译，壳层有存量 | 群晖/飞牛的多语言支持 |
 | 统一搜索 | `search.universal`：文件 + 应用 + 模板分组返回，带边界与截断说明；命令面板内联 | `search.universal`；`webui/src/lib/universal-search.ts`、`CommandPalette.svelte` | ✅ | 群晖 Universal Search |
-| 内容搜索 | 文件内文本匹配，带行号与摘录；有界（单文件 ≤512 KiB、总读取 256 MiB、每命中摘录 200 字符）；**不做 OCR、无持久索引** | `engine/nasty-engine/src/file_search.rs` 的 `SearchLimits::content`；`FilesView` 的搜索入口 | ✅ | 群晖 Universal Search 的全文索引 |
+| 内容搜索 | 文件内文本匹配，带行号与摘录；有界（单文件 ≤512 KiB、总读取 256 MiB、每命中摘录 200 字符）；**不做 OCR、无持久索引** | `engine/atnas-engine/src/file_search.rs` 的 `SearchLimits::content`；`FilesView` 的搜索入口 | ✅ | 群晖 Universal Search 的全文索引 |
 | 照片 | 时间线（EXIF 优先、回退文件时间并**标注来源**）、灯箱、服务端缩略图（JPEG/PNG/GIF/WebP，128/256/512，磁盘 LRU 1 GiB，像素炸弹在分配前拒绝）、**视频可播放且封面帧由 ffmpeg 真实抽帧** | `photos.*`（8 方法）、`GET /api/files/thumbnail`、`GET /api/files/photo-info`；`PhotosView.svelte`、`PhotoWall.svelte`、`PhotoLightbox.svelte` | ✅ | 群晖 Photo Station、fnOS 相册 |
 | 相册与收藏 | 相册（创建/改名/删除/加项/移除）+ 收藏过滤；按路径索引，重命名会让照片掉出相册，UI 会显示"本次扫描未找到 N 张" | `photos.albums.*`（6）、`photos.favorites.list/set`；`webui/src/lib/photo-albums.ts`；`PhotosView.svelte` | ✅ | 群晖相册 / fnOS 收藏 |
-| 下载管理器 | HTTP/HTTPS 下载：并发 2、队列 100、单文件 10 GiB、单次 2 h、5 次重定向；进度/取消；失败可重试（客户端重发同一请求） | `downloads.start/list/cancel/remove`；`engine/nasty-engine/src/router/downloads.rs`；`webui/src/lib/components/downloads/DownloadsView.svelte` | ✅ | 群晖 Download Station 以 BT 为核心 |
+| 下载管理器 | HTTP/HTTPS 下载：并发 2、队列 100、单文件 10 GiB、单次 2 h、5 次重定向；进度/取消；失败可重试（客户端重发同一请求） | `downloads.start/list/cancel/remove`；`engine/atnas-engine/src/router/downloads.rs`；`webui/src/lib/components/downloads/DownloadsView.svelte` | ✅ | 群晖 Download Station 以 BT 为核心 |
 
 ---
 
@@ -119,15 +119,15 @@
 
 1. **定时任务不执行任意脚本。** 只提供封闭动作集（`scrub` / `backup_profile` / `snapshot` / `snapshot_policy`）。
    理由：能跑任意命令的定时任务等于给 Web UI 一个 root RCE 端点；需要跑脚本的用户有终端页。
-   证据：`engine/nasty-engine/src/router/scheduler.rs` 的 `Action` 枚举只解析这四个 id，且**没有** `command` / `shell` / `exec` 变体。
+   证据：`engine/atnas-engine/src/router/scheduler.rs` 的 `Action` 枚举只解析这四个 id，且**没有** `command` / `shell` / `exec` 变体。
 2. **下载器不访问环回/私网/链路本地地址**（无开关）。
    理由：引擎以 root 运行，`file://` 与内网地址是现成的提权/横向通道。
-   证据：`engine/nasty-engine/src/router/downloads.rs` 的 SSRF 策略（解析后地址必须全局可路由、限制重定向链），`atnas/scripts/acceptance-features.mjs` 断言 `file://` 与环回 URL 被拒。
+   证据：`engine/atnas-engine/src/router/downloads.rs` 的 SSRF 策略（解析后地址必须全局可路由、限制重定向链），`atnas/scripts/acceptance-features.mjs` 断言 `file://` 与环回 URL 被拒。
 3. **不提供 QuickConnect 式中继服务。**
    理由：那需要一个由我们运营的中继与信任模型；ATNAS 用 WireGuard/Tailscale + 反向代理 + TLS 解决远程访问。
    证据：`system.tailscale.*`、`apps.ingress.*`、`system.tls.*`；仓库内无中继服务端。
 4. **无遥测。** 默认关闭，且**没有编入任何收集端点**：`telemetry.rs` 只在编译期提供 `ATNAS_TELEMETRY_URL` 时才会发；没有它，`send_report` 拒绝运行。
-   证据：`engine/nasty-engine/src/telemetry.rs`；[RISK-REGISTER.md](RISK-REGISTER.md) A2 与 [HISTORY.md](HISTORY.md) A 节。
+   证据：`engine/atnas-engine/src/telemetry.rs`；[RISK-REGISTER.md](RISK-REGISTER.md) A2 与 [HISTORY.md](HISTORY.md) A 节。
 
 ---
 

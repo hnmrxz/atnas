@@ -1,7 +1,7 @@
 /**
  * Active login session view model for `system.sessions.*`.
  *
- * The engine (`engine/nasty-engine/src/router/sessions.rs` + `auth.rs`) owns the
+ * The engine (`engine/atnas-engine/src/router/sessions.rs` + `auth.rs`) owns the
  * store: the interactive sessions `/api/login` creates, held in memory for 8
  * hours and bound to the client IP that created them. This module owns what the
  * Users → Sessions table decides without a DOM: the ordering, the "this is the

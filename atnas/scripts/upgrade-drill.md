@@ -21,7 +21,7 @@ the log format; the log itself is produced by whoever runs it.
 
 Items covered: option namespace (1), configuration name (2), systemd units (3), `/var/lib`
 state migration (4), session cookie (5), nftables table (6), WebUI branding (7).
-Item 8 (crate names) is verify-only — nothing should change.
+Item 8 (crate names) used to be verify-only; the identifiers are now renamed (crates/binaries/env\nprefix are `atnas-*`), so that row checks the new names are what actually run.
 
 ---
 
@@ -108,7 +108,7 @@ Then the manual checks that need judgement:
 | 6 | firewall table replaced, not duplicated | `nft list tables` ; `nft list table inet nasty` | only `table inet atnas`; the old table fails with "No such file or directory" |
 | 6 | rules are the dynamic ones, SSH allowed | `nft list table inet atnas \| grep -E 'dport 22 accept\|policy drop'` | both lines present |
 | 7 | branding | open the WebUI, look at the tab icon and Help menu | ATNAS monogram; links to `github.com/hnmrxz/atnas`; no `r/NAStyProject` |
-| 8 | crate names (must NOT change) | `ls /nix/store/*/bin/nasty-engine` ; `RUST_LOG=nasty_engine=debug systemctl show atnas-engine -p Environment` | `nasty-engine` binary still exists; log filter still uses `nasty_engine=…` |
+| 8 | crate names renamed | `ls /nix/store/*/bin/atnas-engine` ; `RUST_LOG=atnas_engine=debug systemctl show atnas-engine -p Environment` | `atnas-engine` binary exists; the log filter uses `atnas_engine=…`; no `nasty_engine` target remains |
 
 **Session note (item 5):** the engine keeps interactive sessions in memory only, and any upgrade
 restarts it, so the browser *will* be logged out by the upgrade itself. The cookie work means two

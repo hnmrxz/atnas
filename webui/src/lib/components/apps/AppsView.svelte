@@ -290,7 +290,7 @@
 	function expandShellVars(s: string): string {
 		return s
 			.replace(/\$HOME|\$\{HOME\}|~/g, '/root')
-			.replace(/\$PWD|\$\{PWD\}/g, '/var/lib/nasty/apps')
+			.replace(/\$PWD|\$\{PWD\}/g, '/var/lib/atnas/apps')
 			.replace(/\$[A-Z_]+/g, ''); // strip any remaining unresolved vars
 	}
 

@@ -773,7 +773,7 @@ export const en: Catalog = {
 	'backups.placeholderS3Bucket': 'my-backups',
 	'backups.placeholderSftpHost': 'backup.example.com',
 	'backups.placeholderSftpUser': 'backup',
-	'backups.placeholderRestUser': 'nasty-backup',
+	'backups.placeholderRestUser': 'atnas-backup',
 	'backups.placeholderRestoreSubpath': 'restored/2026-07-09'
 };
 
@@ -1508,6 +1508,6 @@ export const zhCN: Catalog = {
 	'backups.placeholderS3Bucket': 'my-backups',
 	'backups.placeholderSftpHost': 'backup.example.com',
 	'backups.placeholderSftpUser': 'backup',
-	'backups.placeholderRestUser': 'nasty-backup',
+	'backups.placeholderRestUser': 'atnas-backup',
 	'backups.placeholderRestoreSubpath': 'restored/2026-07-09'
 };

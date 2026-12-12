@@ -8,7 +8,7 @@
  * confirmation, which is where the bugs would be. The page is then markup and RPC
  * plumbing only.
  *
- * The engine owns the real model (`engine/nasty-engine/src/router/snapshot_policy.rs`):
+ * The engine owns the real model (`engine/atnas-engine/src/router/snapshot_policy.rs`):
  * `keep_last` snapshots are kept unconditionally, and `keep_daily` /
  * `keep_weekly` / `keep_monthly` additionally keep the newest snapshot of each of
  * that many most recent periods *that contain snapshots*. The kept set is the

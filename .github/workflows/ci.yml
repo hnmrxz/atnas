@@ -139,14 +139,14 @@ jobs:
           truncate -s 72G installer-partitions.img
           LOOP=$(sudo losetup --find --show installer-partitions.img)
           trap 'sudo losetup -d "$LOOP"' EXIT
-          sudo NASTY_TEST_DISK="$LOOP" bash -c '
+          sudo ATNAS_TEST_DISK="$LOOP" bash -c '
             set -euo pipefail
             source nixos/installer-boot.sh
             for layout in whole split; do
-              nasty_partition_disk "$NASTY_TEST_DISK" bios "$layout"
-              parted -s "$NASTY_TEST_DISK" print | grep -Fq bios_grub
-              nasty_partition_disk "$NASTY_TEST_DISK" uefi "$layout"
-              parted -s "$NASTY_TEST_DISK" print | grep -Fq esp
+              atnas_partition_disk "$ATNAS_TEST_DISK" bios "$layout"
+              parted -s "$ATNAS_TEST_DISK" print | grep -Fq bios_grub
+              atnas_partition_disk "$ATNAS_TEST_DISK" uefi "$layout"
+              parted -s "$ATNAS_TEST_DISK" print | grep -Fq esp
             done
           '
 
@@ -204,10 +204,10 @@ jobs:
           # dry run resolves `github:hnmrxz/atnas/v<Cargo version>`: it would
           # validate the last release instead of this commit, or fail outright
           # with "No commit found for SHA" until that tag is published.
-          # See nixos/installer.sh (NASTY_INSTALL_NASTY_FLAKE_URL).
+          # See nixos/installer.sh (ATNAS_INSTALL_ATNAS_FLAKE_URL).
           sudo \
-            NASTY_INSTALL_ALLOW_LOOP=1 \
-            NASTY_INSTALL_NASTY_FLAKE_URL="path:$GITHUB_WORKSPACE" \
+            ATNAS_INSTALL_ALLOW_LOOP=1 \
+            ATNAS_INSTALL_ATNAS_FLAKE_URL="path:$GITHUB_WORKSPACE" \
             "$NIX_BIN" run .#installer -- \
               --disk "$LOOP" --mode split --boot-mode auto --dry-run
 
@@ -317,7 +317,7 @@ jobs:
     # construction and the template's input declarations disagree
     # on shape, nix silently rewrites the lock mid-evaluation —
     # which invalidates the `path:/mnt/etc/nixos` narHash that
-    # `nastySystemFlakeSnapshot` captures during the same eval pass
+    # `atnasSystemFlakeSnapshot` captures during the same eval pass
     # and surfaces as the cryptic "NAR hash mismatch in input
     # 'path:...'" errors. v0.0.9 cycle burned five PRs (#340-#344)
     # chasing successive sub-cases of this class before #344 landed
@@ -378,7 +378,7 @@ jobs:
           if grep -qE 'Added input|Updated input' pass-2.log; then
             echo "::error::Wrapper-lock shape is not stable — pass 2 of nix flake lock made changes."
             echo "Without this stability, install-time nixos-install would do the same lock work mid-evaluation"
-            echo "and invalidate the path:/mnt/etc/nixos narHash that nastySystemFlakeSnapshot captures,"
+            echo "and invalidate the path:/mnt/etc/nixos narHash that atnasSystemFlakeSnapshot captures,"
             echo "producing the NAR hash mismatch errors that bit the v0.0.9 cycle (PRs #340-#344)."
             echo ""
             echo "Pass 2 made these changes:"
@@ -455,7 +455,7 @@ jobs:
 
           evaluate_wrapper() {
             local wrapper="$1"
-            nix eval --json "$wrapper#nixosConfigurations.nasty.config" \
+            nix eval --json "$wrapper#nixosConfigurations.atnas.config" \
               --apply '
                 config:
                 let

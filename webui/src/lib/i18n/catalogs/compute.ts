@@ -444,11 +444,11 @@ export const en: Catalog = {
 		'Leave empty to serve under /apps/<name>/. Set an FQDN to serve at its own root — required for apps that emit absolute paths (haze, jellyfin). Caddy uses the existing TLS/ACME config; the operator points DNS at ATNAS.',
 	'apps.allowUnsafe': 'Allow unsafe',
 	'apps.allowUnsafeBody':
-		"Permit bind mounts outside the app's data dir and /fs/. Engine state under /var/lib/nasty/, the host root, and .. traversals are still rejected.",
+		"Permit bind mounts outside the app's data dir and /fs/. Engine state under /var/lib/atnas/, the host root, and .. traversals are still rejected.",
 	'apps.allowUnsafeWarn':
 		'⚠ This app will run with relaxed sandbox rules. The deploy is logged in the audit trail and shown with an unsafe badge in the app list.',
 	'apps.composeAllowUnsafeBody':
-		'Permit privileged, host namespaces, dangerous capabilities, host devices, and bind mounts outside the standard sandbox. Required for Tailscale, Plex/Jellyfin GPU transcoding, and similar workloads. Engine state under /var/lib/nasty/, the host root, and .. traversals are still rejected.',
+		'Permit privileged, host namespaces, dangerous capabilities, host devices, and bind mounts outside the standard sandbox. Required for Tailscale, Plex/Jellyfin GPU transcoding, and similar workloads. Engine state under /var/lib/atnas/, the host root, and .. traversals are still rejected.',
 	'apps.allowUnsafeWarnStack':
 		'⚠ This stack will run with elevated privileges. The deploy is logged in the audit trail and shown with an unsafe badge in the app list.',
 	'apps.install': 'Install',
@@ -1391,11 +1391,11 @@ export const zhCN: Catalog = {
 		'留空则通过 /apps/<name>/ 提供服务。填写完整域名可让应用在自身根路径提供服务 —— 对会输出绝对路径的应用（haze、jellyfin）是必需的。Caddy 会复用现有的 TLS/ACME 配置；操作员需将域名 DNS 指向 ATNAS。',
 	'apps.allowUnsafe': '允许不安全模式',
 	'apps.allowUnsafeBody':
-		'允许在应用数据目录与 /fs/ 之外做 bind mount。仍会拒绝 /var/lib/nasty/ 下的引擎状态、主机根目录以及 .. 路径穿越。',
+		'允许在应用数据目录与 /fs/ 之外做 bind mount。仍会拒绝 /var/lib/atnas/ 下的引擎状态、主机根目录以及 .. 路径穿越。',
 	'apps.allowUnsafeWarn':
 		'⚠ 该应用将在宽松的沙箱规则下运行。此次部署会记入审计日志，并在应用列表中显示「不安全」标记。',
 	'apps.composeAllowUnsafeBody':
-		'允许 privileged、主机命名空间、危险的能力、主机设备，以及标准沙箱之外的 bind mount。Tailscale、Plex/Jellyfin GPU 转码等负载需要此选项。仍会拒绝 /var/lib/nasty/ 下的引擎状态、主机根目录以及 .. 路径穿越。',
+		'允许 privileged、主机命名空间、危险的能力、主机设备，以及标准沙箱之外的 bind mount。Tailscale、Plex/Jellyfin GPU 转码等负载需要此选项。仍会拒绝 /var/lib/atnas/ 下的引擎状态、主机根目录以及 .. 路径穿越。',
 	'apps.allowUnsafeWarnStack':
 		'⚠ 该栈将以提升的权限运行。此次部署会记入审计日志，并在应用列表中显示「不安全」标记。',
 	'apps.install': '安装',

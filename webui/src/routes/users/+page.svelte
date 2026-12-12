@@ -215,7 +215,7 @@
 	let oidcSecretInput = $state('');
 	let oidcSavingConfig = $state(false);
 	let oidcTesting = $state(false);
-	let oidcTestSampleClaims = $state('{\n  "groups": ["nasty-admins"]\n}');
+	let oidcTestSampleClaims = $state('{\n  "groups": ["atnas-admins"]\n}');
 	let oidcTestResult = $state<string | null>(null);
 	const SECRET_PLACEHOLDER = '<unchanged>';
 

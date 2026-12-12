@@ -35,7 +35,7 @@
  *
  * ## Sources — what is actually readable, and what is not
  *
- * Read from `engine/nasty-engine/src/registry/methods.rs` and the handlers
+ * Read from `engine/atnas-engine/src/registry/methods.rs` and the handlers
  * behind it. Each source is exactly the RPC the owning page polls, so the panel
  * cannot disagree with the page it links to:
  *
@@ -113,7 +113,7 @@ export const ATTENTION_SEVERITY_ORDER = ['critical', 'warning', 'info'] as const
  *   - it is the monthly retention bucket, so a monthly-scheduled profile has
  *     produced a new snapshot since the last proof;
  *   - it is the same 30-day window the engine already uses for a certificate
- *     going "expiring" (`certificate_state` in `nasty-system/settings.rs`), so
+ *     going "expiring" (`certificate_state` in `atnas-system/settings.rs`), so
  *     "about to be a problem" means one month everywhere in the product;
  *   - a shorter window (7 days) would warn on every box that drills monthly by
  *     design, which is the noise that makes a panel ignorable.
@@ -124,7 +124,7 @@ export const BACKUP_VERIFICATION_STALE_DAYS = 30;
  * A filesystem at more than this percentage used is a warning.
  *
  * 80 is the threshold of the engine's *shipped* `fs-usage-warn` alert rule
- * (`nasty-system/src/alerts.rs`, `default_rules`), so the panel and a default
+ * (`atnas-system/src/alerts.rs`, `default_rules`), so the panel and a default
  * configuration agree on the number. The dashboard's own storage bar uses
  * 75/90 as cosmetics; the alert rule is the one with a stated meaning, so it
  * wins. The comparison is `> 80` — the engine's rule is `condition: above`, so
@@ -139,7 +139,7 @@ export const FILESYSTEM_USAGE_WARNING_PERCENT = 80;
 /**
  * A certificate inside this window is a warning.
  *
- * 30 is not a guess: `certificate_state()` in `nasty-system/src/settings.rs`
+ * 30 is not a guess: `certificate_state()` in `atnas-system/src/settings.rs`
  * returns `expiring` for `expires_in_days <= 30`, and the shipped
  * `certificate-expiry-warn` alert rule is `below 31` — the same boundary. Using
  * it here means the panel, the `/tls` badge and the default alert rule all
@@ -162,7 +162,7 @@ export const CERTIFICATE_EXPIRY_CRITICAL_DAYS = 0;
  * Disk temperature warning limits per drive kind, in ℃.
  *
  * Mirrors the engine's shipped temperature rules exactly (HDD 50, SSD 60, NVMe
- * 70 — `default_rules` in `nasty-system/src/alerts.rs`) because a solid-state
+ * 70 — `default_rules` in `atnas-system/src/alerts.rs`) because a solid-state
  * drive runs hotter than a spinning one without harm. A drive of unknown kind
  * gets the HDD limit, which is the strictest — the same defaulting
  * `DiskType::from_smart` applies on the engine side.
@@ -187,7 +187,7 @@ export const SMART_ATTRIBUTE_RAW_THRESHOLD = 0;
 /**
  * The ATA attributes whose non-zero raw value is a failure signal.
  *
- * Copied from `CRITICAL_ATA_ATTRIBUTES` in `nasty-system/src/alerts.rs`
+ * Copied from `CRITICAL_ATA_ATTRIBUTES` in `atnas-system/src/alerts.rs`
  * (reallocated sectors, spin retries, end-to-end errors, reported uncorrectable
  * errors, command timeouts, reallocation events, pending sectors, offline
  * uncorrectable sectors, soft read error rate). Kept as ids rather than names so

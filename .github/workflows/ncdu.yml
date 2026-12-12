@@ -3,7 +3,7 @@ name: ncdu package smoke
 on:
   pull_request:
     paths:
-      - 'nixos/modules/nasty.nix'
+      - 'nixos/modules/atnas.nix'
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/ncdu.yml'
@@ -22,11 +22,11 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-latest
-            configuration: nasty
+            configuration: atnas
           - runner: ubuntu-24.04-arm
-            configuration: nasty-aarch64
+            configuration: atnas-aarch64
     env:
-      NASTY_CONFIG: ${{ matrix.configuration }}
+      ATNAS_CONFIG: ${{ matrix.configuration }}
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
@@ -35,7 +35,7 @@ jobs:
           package=$(nix build --impure --no-link --print-out-paths --expr '
             let
               flake = builtins.getFlake (toString ./.);
-              configuration = builtins.getAttr (builtins.getEnv "NASTY_CONFIG") flake.nixosConfigurations;
+              configuration = builtins.getAttr (builtins.getEnv "ATNAS_CONFIG") flake.nixosConfigurations;
               packages = builtins.filter (p: (p.pname or "") == "ncdu") configuration.config.environment.systemPackages;
             in assert builtins.length packages == 1; builtins.head packages
           ')

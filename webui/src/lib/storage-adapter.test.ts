@@ -120,7 +120,7 @@ describe('registration as a windowable app', () => {
 // is checked out without the engine; that is reported, not silently passed.)
 
 const ENGINE = join(process.cwd(), '..', 'engine');
-const hasEngine = existsSync(join(ENGINE, 'nasty-storage', 'src', 'filesystem.rs'));
+const hasEngine = existsSync(join(ENGINE, 'atnas-storage', 'src', 'filesystem.rs'));
 
 function engineSource(relative: string): string {
 	return readFileSync(join(ENGINE, relative), 'utf8');
@@ -128,20 +128,20 @@ function engineSource(relative: string): string {
 
 describe.skipIf(!hasEngine)('engine-side guards exist for every destructive action', () => {
 	it('fs.destroy requires confirm_name === name, and refuses in-use pools', () => {
-		const filesystem = engineSource('nasty-storage/src/filesystem.rs');
+		const filesystem = engineSource('atnas-storage/src/filesystem.rs');
 		expect(filesystem).toContain('pub confirm_name: String');
 		expect(filesystem).toMatch(/if req\.confirm_name != req\.name/);
 		expect(filesystem).toContain('confirmation name does not match filesystem name');
 
-		const router = engineSource('nasty-engine/src/router/fs.rs');
+		const router = engineSource('atnas-engine/src/router/fs.rs');
 		expect(router).toContain('check_filesystem_in_use');
 		// The check itself lives in the dispatcher module.
-		expect(engineSource('nasty-engine/src/router/mod.rs')).toContain(
+		expect(engineSource('atnas-engine/src/router/mod.rs')).toContain(
 			'pub(super) async fn check_filesystem_in_use'
 		);
 		// Default-deny: the central gate lets a method through only when it is in
 		// one of the allowlists, so "not operator-allowed" means Admin.
-		const dispatcher = engineSource('nasty-engine/src/router/mod.rs');
+		const dispatcher = engineSource('atnas-engine/src/router/mod.rs');
 		const operatorAllowlist = dispatcher.match(/fn is_operator_allowed[\s\S]*?\n\}/)?.[0] ?? '';
 		expect(operatorAllowlist.length).toBeGreaterThan(0);
 		expect(operatorAllowlist).not.toContain('fs.destroy');
@@ -149,20 +149,20 @@ describe.skipIf(!hasEngine)('engine-side guards exist for every destructive acti
 	});
 
 	it('fs.forget requires confirm_name AND the persisted uuid', () => {
-		const filesystem = engineSource('nasty-storage/src/filesystem.rs');
+		const filesystem = engineSource('atnas-storage/src/filesystem.rs');
 		expect(filesystem).toContain('pub expected_uuid: String');
 		expect(filesystem).toContain('expected UUID does not match the persisted UUID');
 	});
 
 	it('fs.create over a whole disk requires an inspected snapshot (the real format guard)', () => {
-		const filesystem = engineSource('nasty-storage/src/filesystem.rs');
+		const filesystem = engineSource('atnas-storage/src/filesystem.rs');
 		expect(filesystem).toContain('pub prepare_disks: Vec<DiskPreparation>');
 		// checked_preparation() re-reads the live inventory and refuses if the disk
 		// changed since `device.prepare.inspect`.
 		expect(filesystem).toMatch(/fn checked_preparation/);
 		expect(filesystem).toContain('changed since confirmation; refresh and try again');
 
-		const router = engineSource('nasty-engine/src/router/fs.rs');
+		const router = engineSource('atnas-engine/src/router/fs.rs');
 		// RootEquivalent, on top of the Admin gate.
 		const rootGuard = router.match(/fn requires_root_equivalent[\s\S]*?\n\}/)?.[0] ?? '';
 		expect(rootGuard).toContain('"fs.create"');
@@ -171,7 +171,7 @@ describe.skipIf(!hasEngine)('engine-side guards exist for every destructive acti
 	});
 
 	it('device.wipe documents the same snapshot requirement', () => {
-		const filesystem = engineSource('nasty-storage/src/filesystem.rs');
+		const filesystem = engineSource('atnas-storage/src/filesystem.rs');
 		expect(filesystem).toMatch(/pub struct DeviceWipeRequest[\s\S]{0,300}expected: Option<DiskPreparation>/);
 		expect(filesystem).toContain('Required for whole disks; obtained from `device.prepare.inspect`');
 	});
@@ -180,14 +180,14 @@ describe.skipIf(!hasEngine)('engine-side guards exist for every destructive acti
 	// typed confirmation server-side. The engine's boundary for them is
 	// authorization + a state preflight, which is exactly what the report says.
 	it('device removal and evacuation have no confirm token — authorization + preflight only', () => {
-		const filesystem = engineSource('nasty-storage/src/filesystem.rs');
+		const filesystem = engineSource('atnas-storage/src/filesystem.rs');
 		const request = filesystem.match(/pub struct DeviceActionRequest \{[\s\S]*?\n\}/)?.[0] ?? '';
 		expect(request).toContain('pub filesystem: String');
 		expect(request).toContain('pub device: String');
 		expect(request).toContain('pub force: bool');
 		expect(request).not.toContain('confirm');
 
-		const router = engineSource('nasty-engine/src/router/fs.rs');
+		const router = engineSource('atnas-engine/src/router/fs.rs');
 		expect(router).toContain('device_remove_preflight');
 		// The preflight itself: mounted + is a member.
 		expect(filesystem).toContain('fn device_remove_preflight');

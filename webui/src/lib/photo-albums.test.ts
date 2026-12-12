@@ -7,7 +7,7 @@
  *  - **The engine contract.** `photos.albums.*` / `photos.favorites.*` answers are
  *    parsed defensively (a malformed album is dropped, junk limits fall back to
  *    the documented caps), and the UI mirrors the engine's numbers. The real
- *    enforcement is the engine's (`engine/nasty-engine/src/photo_albums.rs`) and
+ *    enforcement is the engine's (`engine/atnas-engine/src/photo_albums.rs`) and
  *    its own tests prove the caps, the per-user isolation, the atomic write and
  *    the concurrent-add behaviour.
  *  - **The identity limit, in data.** An album is a list of display paths, so a
@@ -97,7 +97,7 @@ function buttonLabelled(body: string, ariaLabel: string): string | undefined {
 describe('photo albums: the engine contract', () => {
 	it('names the methods the engine registers', () => {
 		// Pinned literals: the router dispatches on these exact strings
-		// (`engine/nasty-engine/src/photo_albums.rs::try_route`).
+		// (`engine/atnas-engine/src/photo_albums.rs::try_route`).
 		expect(ALBUMS_LIST_METHOD).toBe('photos.albums.list');
 		expect(ALBUM_CREATE_METHOD).toBe('photos.albums.create');
 		expect(ALBUM_RENAME_METHOD).toBe('photos.albums.rename');

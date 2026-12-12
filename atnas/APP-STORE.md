@@ -9,7 +9,7 @@
 | 能力 | 状态 | 位置 |
 |---|---|---|
 | 官方模板库 | **14 个**（下表） | `templates/<slug>/{template.json, compose.yaml}`；装在设备上时是 `/etc/atnas/templates` |
-| 加载与校验 | 损坏模板**照常列出**，带 `valid: false` 与 `problems`，不隐藏 | `engine/nasty-engine/src/app_templates.rs`；RPC `apps.template.list` |
+| 加载与校验 | 损坏模板**照常列出**，带 `valid: false` 与 `problems`，不隐藏 | `engine/atnas-engine/src/app_templates.rs`；RPC `apps.template.list` |
 | 参数校验 | 残留 `{{占位符}}`、`/fs` 外的路径、端口越界、端口冲突、pattern 不符、缺失必填项各自拒绝并点名 | 同上 + 端点测试 |
 | 一键创建 | `apps.template.install` 渲染后交给**同一条**部署路径（`apps.compose.install`） | 真机验收：syncthing 创建成功并出现在 `apps.list` |
 | 从模板更新 | `apps.template.update` 用**安装时存下的参数**重渲染，端口/路径不会被重置回默认 | 真机验收：`the updated compose still uses the stored port` |

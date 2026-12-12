@@ -1,7 +1,7 @@
 /**
  * Storage Analyzer view model — everything `/storage` decides without a DOM.
  *
- * The engine (`engine/nasty-engine/src/router/storage_report.rs`) owns the walk,
+ * The engine (`engine/atnas-engine/src/router/storage_report.rs`) owns the walk,
  * the bounds and the honesty flags; this module owns the arithmetic the page
  * draws: the proportional breakdown of a folder, the progress sentence, the
  * "this answer is partial" notice and the deep links into `/files`.

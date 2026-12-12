@@ -9,7 +9,7 @@
  * and `video/quicktime` inline with `Accept-Ranges: bytes`, 206 and
  * `Content-Range`, so a native `<video>` element can seek, and
  * `/api/files/thumbnail` now answers a video path with a real poster frame
- * (`engine/nasty-engine/src/thumbnail.rs`).
+ * (`engine/atnas-engine/src/thumbnail.rs`).
  *
  * Five decisions live here:
  *

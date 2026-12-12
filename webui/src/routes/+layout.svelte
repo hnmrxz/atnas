@@ -1252,7 +1252,7 @@
 		const controller = new AbortController();
 		startupAbortController = controller;
 
-		// Caddy serves the WebUI before nasty-engine binds its API port.
+		// Caddy serves the WebUI before atnas-engine binds its API port.
 		// Treat an initial gateway/network failure as "still waiting" and
 		// keep the login controls disabled until boot status is reachable.
 		for (;;) {
@@ -1517,7 +1517,7 @@
 		const safetyTimer = setTimeout(() => {
 			if (powering && !reconnecting) {
 				console.warn(
-					'[nasty] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable nasty-debug for a state-machine trace.'
+					'[atnas] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable nasty-debug for a state-machine trace.'
 				);
 				reconnecting = true;
 			}
@@ -1533,7 +1533,7 @@
 	let maintenanceRequested = $state(false);
 	async function handleMaintenance() {
 		powerOpen = false;
-		if (!await confirm('Reboot into storage maintenance?', 'Data pools, shares, apps, VMs and the normal dashboard will stay offline across reboots. A read-only maintenance page will show readiness and SSH instructions. Verify SSH access with a local OS account or console access first. Exit over SSH with sudo nasty-maintenance exit. No repairs run automatically.')) return;
+		if (!await confirm('Reboot into storage maintenance?', 'Data pools, shares, apps, VMs and the normal dashboard will stay offline across reboots. A read-only maintenance page will show readiness and SSH instructions. Verify SSH access with a local OS account or console access first. Exit over SSH with sudo atnas-maintenance exit. No repairs run automatically.')) return;
 		maintenanceRequested = true;
 		const result = await withToast(
 			() => getClient().call('system.maintenance.enter'),
