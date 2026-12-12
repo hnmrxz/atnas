@@ -10,7 +10,9 @@
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
 - **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`25284de1`）四道全部 success。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
-- 浏览器 E2E 门禁（86 / 75 / 255 条断言）**仍然不在 CI 里**，见 §6。
+- 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 255 条断言）已经进了
+  `browser-e2e.yml`，但**截至本 commit 还没有一次 GitHub 运行**，而且真机门禁仍是 dispatch-only、
+  需要一台 GitHub runner 能连到的设备。现状、实测数字与仍缺的东西见 §6。
 
 ---
 
@@ -26,6 +28,7 @@
 | **Lanzaboote qualification**（`lanzaboote.yml`） | PR（仅 `flake.nix`/`flake.lock`/`atnas-secure-boot.nix` 等路径）、dispatch | Secure Boot 构建 + 启动链资格检查（x86_64 与 aarch64 两个矩阵） | 否 | `48811155675` ✅ |
 | **ncdu package smoke**（`ncdu.yml`） | PR（仅 `nixos/modules/atnas.nix`、`flake.*`）、dispatch | Nix 打包冒烟（x86_64 + aarch64） | 否 | `48811155634` ✅ |
 | **Media browser regression**（`media-browser.yml`） | PR（`media-*`、`share/**`、`tests/media-browser/**`）、dispatch | 真 Firefox（含 Android 模拟器）媒体预览回归 | 否 | **从未运行** |
+| **Browser E2E**（`browser-e2e.yml`） | PR（仅 `webui/**`、`atnas/scripts/**`、`engine/**`、`nixos/**`、`flake.nix`、`flake.lock`、本文件）、dispatch | `harness`：跨平台浏览器发现（`scripts/lib/browser.mjs`）+ 三个门禁 `node --check`；`hermetic`：runner 上 `cargo build -p nasty-engine` → WebUI 构建 → `scripts/e2e-stack.mjs` 服务静态文件并反代 `/api`+`/ws`、seed 管理员 → 三个门禁走真 CDP，artifacts 收 gate stdout / 每 flow 失败明细 / 截图 / `browser-console.log` / engine+stack 日志；`appliance`（`dispatch -f appliance=true`）：对真机跑三个门禁，未配置就红 | 否 | **从未运行** |
 | **Weekly nixpkgs bump**（`nixpkgs-bump.yml`） | 每周一 05:00 UTC cron、dispatch | 自动提 nixpkgs 升级 PR | 否 | **从未运行** |
 | **Track Stars**（`star-tracker.yml`） | 每日 00:00 UTC cron、dispatch | 记录 star 历史 | 否 | **从未运行** |
 
@@ -110,11 +113,50 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
 
 | 缺口 | 现状 | 影响 |
 |---|---|---|
-| 浏览器 E2E 不在 CI | `smoke-e2e` / `smoke-interactions` / `smoke-desktop` 需要真机 + 管理员口令，只能人工跑 | UI 层的"通过"没有第三方可复核性 —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
+| 浏览器 E2E：CI 只覆盖"无存储"那一半 | 新增 `browser-e2e.yml`（见 §2）。PR 命中路径跑 `harness` + `hermetic`：`hermetic` 在 runner 上自己编引擎、建 WebUI、用 `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员，然后三个门禁走真 CDP，产物（gate stdout、每 flow 失败明细、截图、`browser-console.log`、engine/stack 日志）在 `if: always()` 里上传。`appliance` job 只 `workflow_dispatch -f appliance=true`，缺 `vars.ATNAS_E2E_BASE` 或 `secrets.ATNAS_E2E_PASSWORD` 时**红**并打印缺哪一项（不 skip）。**仍缺**：① runner 上没有 `/fs`/bcachefs，存储类断言只能靠真机；② 唯一真机 `192.168.118.128` 在私网，hosted runner 连不到，真机门禁要 self-hosted runner 才有意义；③ 本 commit 还没有一次 GitHub 运行（本分支不 push、不开 PR）。本地实测见 §6.1 | UI 层"通过"现在有可复现命令、产物与逐条失败明细，但**真机判定仍未在 CI 里跑过一次** —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | installer 完整 dry-run 只在 dispatch | 在 hosted runner 上两次实测耗尽磁盘；已拆成 `installer-dry-run` job（默认 `skipping`） | PR 上只验证 shellcheck / 构建 / `--help` / 两种分区布局；完整求值按需 `gh workflow run ci.yml -f installer_dry_run=true` |
 | 没有自有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 新装机的包来源仍是上游缓存（issue #11） |
 | aarch64 未启动 | 只验证了结构、卷标、启动菜单文件 | 不能宣称 aarch64 可启动 |
 | 无物理硬件认证 | 唯一"真机"是一台 VM | A0 硬件门禁（issue #8）仍未闭合 |
+
+### 6.1 浏览器 E2E：这次落地了什么、在哪跑过（实测，2026-12-12）
+
+`browser-e2e.yml` 之前，三个门禁只能用人工命令跑。现在 workflow 里的命令是这些（同一份代码，
+本机与 runner 只差"引擎自己编"这一层）：
+
+```bash
+# hermetic：本仓库 commit 自建引擎（全新 /var/lib/nasty）+ webui/build + 反代 + seed
+node atnas/scripts/e2e-stack.mjs --dist webui/build --port 8080 \
+  --seed-password <每轮随机口令> --complete-setup true
+node atnas/scripts/smoke-e2e.mjs --base http://127.0.0.1:8080 --password <pw> --out reports/e2e
+
+# 真机（唯一 VM，私网）
+node atnas/scripts/smoke-e2e.mjs    --base https://192.168.118.128 --password <pw> --out reports/e2e
+node atnas/scripts/smoke-desktop.mjs --base https://192.168.118.128 --password <pw> --out reports/desktop
+```
+
+| 目标 | 门禁 | 实测结果 |
+|---|---|---|
+| 真机 `192.168.118.128` | `smoke-e2e` | `PASS — 86 assertions, 0 failed` |
+| 真机 `192.168.118.128` | `smoke-interactions` | `FAIL — 75 assertions in 8 flows, 1 failed, 0 skipped`：`files-menu` 里右键打开的菜单自报"“lost+found”的操作"而不是被点的探针行，`Shift+F10` 打开的那份同样如此（2 条断言） |
+| 真机 `192.168.118.128` | `smoke-desktop` | `FAIL —236 assertions in 27 flows, 2 failed, 0 skipped, 0 not implemented (out of scope)`：`readonly-denial` 在 `login as readonly failed: HTTP 401` 处中止（这一条让该 flow 的 19 条断言没跑到；255 = 236 + 19），另 1 条是 `cleanliness` 删不掉那个从未建成的 readonly 探针账号 |
+| hermetic（本仓库 commit + `webui/build`） | `smoke-e2e` | `FAIL — 86 assertions, 1 failed`：`/subvolumes` 的 `main` 在固定 2.2 s 等待后还没画出汉字；同一次运行的 `route-subvolumes.png` 里是中文，说明是门禁自己的固定 sleep，不是漏翻 |
+
+三条诚实注记：
+
+1. hermetic 栈**不是**"模拟引擎"：它就是这份 commit 编出来的 `nasty-engine`，静态文件是这份
+   commit 的 `vite build`，`/api` 与 `/ws` 原样反代。它不是"更大范围的测试替身"。引擎按真机的
+   方式以 root 跑；宿主缺 `nft` 时它会在防火墙初始化处直接退出
+   （`firewall initialization failed: spawn nft validation: No such file or directory`），
+   所以 workflow 里先装 `nftables` 再启动。
+2. `--complete-setup true` 不是为了让断言变绿：全新引擎的 `settings.setup_wizard.completed`
+   是 false，WebUI 会留在 `/welcome`，于是每条 route 都变成同一张向导页（第一版实测 6 条失败，
+   其中 3 条就是 `aside` 不存在）。真机是装完向导的状态，所以这里把同一份 settings 置为
+   `completed: true` —— 向导本身仍由 `smoke-interactions` 从 Help 重新打开来验证（上面那行
+   `welcome` flow 的 10 条断言就是它）。
+3. hermetic 链路上只跑了 `smoke-e2e`：另外两个门禁要读写 `/fs` 存储，而 runner/WSL 上没有
+   bcachefs 池。它们在 workflow 的 `hermetic` job 里照样会跑，存储相关的 flow 由门禁自己
+   SKIP 或按真实结果红。
 
 ---
 
