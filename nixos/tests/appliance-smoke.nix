@@ -1,4 +1,4 @@
-# Boots the full NASty appliance (engine + Caddy + supporting services) in a
+# Boots the full ATNAS appliance (engine + Caddy + supporting services) in a
 # QEMU VM, waits for the engine to come up, and exercises both halves of the
 # WebUI ↔ engine boundary that unit tests can't reach:
 #   - HTTP: /health, /api/login (good + bad creds), /api/auth/check
@@ -8,7 +8,7 @@
 # (#32) which cover the wire shape on either side of this boundary; this
 # proves the engine actually wires up to honour both.
 
-{ pkgs, nasty-engine, nasty-webui, nasty-bcachefs-tools, nasty-tailscale }:
+{ pkgs, atnas-engine, atnas-webui, atnas-bcachefs-tools, atnas-tailscale }:
 
 let
   # Self-contained Python script run inside the guest. Putting it in its own
@@ -222,7 +222,7 @@ let
         assert "tcp dport 443 accept" not in firewall and "tcp dport 80 accept" not in firewall, firewall
         subprocess.run(["systemctl", "is-active", "--quiet", "sshd.service"], check=True)
         # Confirmed runtime settings survive Caddy-only restart.
-        listener_state = "/var/lib/nasty/webui-listeners.json"
+        listener_state = "/var/lib/atnas/webui-listeners.json"
         assert subprocess.check_output(["stat", "-c", "%a", listener_state], text=True).strip() == "600"
         assert subprocess.run(["runuser", "-u", "caddy", "--", "test", "-r", listener_state]).returncode != 0
         subprocess.run(["systemctl", "restart", "caddy.service"], check=True)
@@ -374,7 +374,7 @@ let
         new_disk = call(ws, "vm.disk.create", 411, {"filesystem":"smoke-pool", "name":"recipient-data", "volsize_bytes":67108864})
         call(ws, "vm.update", 412, {"id":vm_b["id"], "disks":[{"path":new_disk["block_device"]}]})
         assert call(ws, "vm.get", 413, {"id":vm_a["id"]})["disks"][0]["path"] == data_disk["block_device"]
-        corrupt = "/var/lib/nasty/vms/corrupt.json"
+        corrupt = "/var/lib/atnas/vms/corrupt.json"
         with open(corrupt, "w") as broken:
             broken.write("{invalid")
         try:
@@ -494,7 +494,7 @@ let
         # `pull_image` step is a no-op cache hit.
         call(ws, "apps.install", 3, {
             "name": "smoke",
-            "image": "nasty-smoke-app:test",
+            "image": "atnas-smoke-app:test",
             "ports": [{
                 "name": "http",
                 "container_port": 80,
@@ -522,13 +522,13 @@ let
   # are a known marker string the test asserts on, so we know the
   # request actually reached the container — and through which path.
   smokeAppImage = pkgs.dockerTools.buildImage {
-    name = "nasty-smoke-app";
+    name = "atnas-smoke-app";
     tag = "test";
     copyToRoot = pkgs.buildEnv {
-      name = "nasty-smoke-app-root";
+      name = "atnas-smoke-app-root";
       paths = [
         pkgs.busybox
-        (pkgs.writeTextDir "www/index.html" "nasty-smoke-test-OK")
+        (pkgs.writeTextDir "www/index.html" "atnas-smoke-test-OK")
       ];
       pathsToLink = [ "/bin" "/www" ];
     };
@@ -545,17 +545,17 @@ pkgs.testers.runNixOSTest {
     imports = [
       ../modules/bcachefs.nix
       ../modules/linuxquota.nix
-      ../modules/nasty.nix
+      ../modules/atnas.nix
     ];
     _module.args = {
-      inherit nasty-engine nasty-webui nasty-bcachefs-tools;
-      nasty-version = "test";
+      inherit atnas-engine atnas-webui atnas-bcachefs-tools;
+      atnas-version = "test";
     };
 
     services.atnas = {
       enable = true;
-      engine.package = nasty-engine;
-      webui.package = nasty-webui;
+      engine.package = atnas-engine;
+      webui.package = atnas-webui;
       # Share-protocol services aren't relevant for the API smoke and add
       # boot time + kernel module dependencies. The engine API is happy
       # without them — it just won't be able to actually create shares.
@@ -565,12 +565,12 @@ pkgs.testers.runNixOSTest {
       nvmeof.enable = false;
       watchdog.enable = true;
       tailscale.enable = true;
-      tailscale.package = nasty-tailscale;
+      tailscale.package = atnas-tailscale;
     };
 
     # Docker is needed for the apps-ingress assertion.  The engine's
     # `apps.enable` RPC starts docker.service itself, but the unit has
-    # to exist — wantedBy is cleared so it doesn't race nasty-engine
+    # to exist — wantedBy is cleared so it doesn't race atnas-engine
     # on boot.
     virtualisation.docker.enable = true;
     systemd.services.docker.wantedBy = lib.mkForce [ ];
@@ -583,7 +583,7 @@ pkgs.testers.runNixOSTest {
     # `docker load` finds it without ever needing network access.
     system.extraDependencies = [ smokeAppImage ];
 
-    # qemu-vm.nix forces timesyncd off; nasty.nix turns it on. Defer to the
+    # qemu-vm.nix forces timesyncd off; atnas.nix turns it on. Defer to the
     # VM-test infrastructure since clock sync is irrelevant inside a
     # transient test VM.
     services.timesyncd.enable = lib.mkForce false;
@@ -622,16 +622,16 @@ pkgs.testers.runNixOSTest {
     machine.start(allow_reboot=True)
 
     machine.succeed("nasty-top --version | grep -Fq '0.0.11'")
-    # nasty-run detaches long jobs into their own unit, outside nasty-engine,
+    # atnas-run detaches long jobs into their own unit, outside atnas-engine,
     # so they survive the WebUI terminal closing and engine restarts.
-    started = machine.succeed("cd /tmp && nasty-run -n smoke-job sleep 300")
-    job = next(w for w in started.split() if w.startswith("nasty-job-smoke-job-"))
+    started = machine.succeed("cd /tmp && atnas-run -n smoke-job sleep 300")
+    job = next(w for w in started.split() if w.startswith("atnas-job-smoke-job-"))
     machine.succeed(f"systemctl is-active --quiet {job}")
     machine.succeed(f"systemctl show -p Nice --value {job} | grep -qx 10")
     machine.succeed(f"systemctl show -p WorkingDirectory --value {job} | grep -qx /tmp")
     machine.succeed(f"systemctl stop {job}")
     machine.fail(f"systemctl is-active --quiet {job}")
-    machine.fail("nasty-run no-such-command-xyz")
+    machine.fail("atnas-run no-such-command-xyz")
     machine.succeed("command -v sqlite3 && sqlite3 --version")
     machine.succeed("7zz | grep -Fq '7-Zip'")
     machine.succeed("ncdu --version | grep -Fq 'ncdu 2.12.0'")
@@ -672,7 +672,7 @@ pkgs.testers.runNixOSTest {
       machine.fail("systemctl is-active --quiet atnas-tailscale.service")
       machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/atnas-tailscale.service")
       tailscale_version = json.loads(machine.succeed("tailscale version --json"))
-      assert tailscale_version["short"] == "${nasty-tailscale.version}", tailscale_version
+      assert tailscale_version["short"] == "${atnas-tailscale.version}", tailscale_version
       routes_before = json.loads(machine.succeed("ip -j -4 route show default"))
       resolver_before = machine.succeed("cat /etc/resolv.conf")
       machine.succeed("systemctl start atnas-tailscale.service")
@@ -718,7 +718,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed("test ! -e /etc/systemd/system/multi-user.target.wants/smartd.service")
     machine.fail("systemctl cat smartd.service | grep -q '^ConditionVirtualization='")
     machine.fail("systemctl is-active --quiet smartd.service")
-    protocols = json.loads(machine.succeed("cat /var/lib/nasty/protocols.json"))
+    protocols = json.loads(machine.succeed("cat /var/lib/atnas/protocols.json"))
     assert protocols["smart"] is False, protocols
     assert protocols["watchdog"] is False, protocols
     machine.fail("systemctl is-active --quiet atnas-watchdog.service")
@@ -847,7 +847,7 @@ pkgs.testers.runNixOSTest {
     )
 
     # ── Security headers on the WebUI response ─────────────────────
-    # These are the headers nasty.nix's Caddy vhost adds — every one
+    # These are the headers atnas.nix's Caddy vhost adds — every one
     # of them is a hardening assertion we don't want to silently lose
     # in a future proxy refactor.  Match prefix-only so a Caddy port
     # that ships slightly different values (e.g. `max-age=63072000`
@@ -880,7 +880,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed(
         f"${pythonWithWs}/bin/python3 ${rpcSmoke} {shlex.quote(login_obj['token'])}"
     )
-    machine.succeed("grep -Fqx 'ping = 127.0.0.1' /var/lib/nasty/watchdog.conf")
+    machine.succeed("grep -Fqx 'ping = 127.0.0.1' /var/lib/atnas/watchdog.conf")
     machine.fail("systemctl is-active --quiet atnas-watchdog.service")
 
     # ── /apps/<name>/ ingress through Caddy ───────────────────────
@@ -891,14 +891,14 @@ pkgs.testers.runNixOSTest {
     # the response proves Caddy's `handle_path` strip-prefix
     # http://host:port/` actually strips, not just appends.
     machine.wait_until_succeeds(
-        "curl -ksS https://127.0.0.1/apps/smoke/ | grep -q nasty-smoke-test-OK"
+        "curl -ksS https://127.0.0.1/apps/smoke/ | grep -q atnas-smoke-test-OK"
     )
     bare = machine.succeed("curl -ksS https://127.0.0.1/apps/smoke/")
     print(f"=== /apps/smoke/ ===\n{bare}")
-    assert "nasty-smoke-test-OK" in bare, f"unexpected ingress body: {bare!r}"
+    assert "atnas-smoke-test-OK" in bare, f"unexpected ingress body: {bare!r}"
 
     subpath = machine.succeed("curl -ksS https://127.0.0.1/apps/smoke/index.html")
-    assert "nasty-smoke-test-OK" in subpath, (
+    assert "atnas-smoke-test-OK" in subpath, (
         f"path-strip regression — /apps/smoke/index.html didn't reach "
         f"the container's /index.html: {subpath!r}"
     )
@@ -921,13 +921,13 @@ pkgs.testers.runNixOSTest {
         "ip netns exec fwclient curl -fsS --max-time 2 http://192.0.2.1:18080/"
     )
     machine.succeed(
-        "docker run -d --name unmanaged-smoke -p 18081:80 nasty-smoke-app:test"
+        "docker run -d --name unmanaged-smoke -p 18081:80 atnas-smoke-app:test"
     )
     machine.fail(
         "ip netns exec fwclient curl -fsS --max-time 2 http://192.0.2.1:18081/"
     )
     machine.succeed(
-        "docker run -d --name restricted-smoke -p 18082:80 nasty-smoke-app:test"
+        "docker run -d --name restricted-smoke -p 18082:80 atnas-smoke-app:test"
     )
     machine.wait_until_succeeds(
         "ip netns exec fwclient curl -fsS --max-time 2 http://192.0.2.1:18082/"
@@ -937,24 +937,24 @@ pkgs.testers.runNixOSTest {
     normal_cert = machine.succeed("python3 -c \"import ssl, hashlib; print(hashlib.sha256(ssl.get_server_certificate(('127.0.0.1', 443)).encode()).hexdigest())\"").strip()
     # This pool contains the managed Docker data root, so successful normal
     # restoration also proves consumers are not enabled before the pool.
-    machine.succeed("nasty-maintenance status | grep -F 'Normal operation'")
-    machine.fail("runuser -u nobody -- nasty-maintenance enter --no-reboot")
-    machine.fail("test -e /var/lib/nasty/maintenance")
+    machine.succeed("atnas-maintenance status | grep -F 'Normal operation'")
+    machine.fail("runuser -u nobody -- atnas-maintenance enter --no-reboot")
+    machine.fail("test -e /var/lib/atnas/maintenance")
     # A failed durable write must never schedule a reboot.
-    machine.succeed("mkdir /var/lib/nasty/maintenance")
-    machine.fail("nasty-maintenance enter")
-    machine.fail("systemctl list-timers --all --no-legend | grep -F nasty-maintenance-reboot")
-    machine.succeed("rmdir /var/lib/nasty/maintenance")
-    machine.succeed("nasty-maintenance enter --no-reboot")
-    machine.succeed("test -f /var/lib/nasty/maintenance")
-    machine.succeed("test $(stat -c %a /var/lib/nasty/maintenance) = 600")
-    machine.succeed("nasty-maintenance status | grep -F 'pools may still be mounted'")
+    machine.succeed("mkdir /var/lib/atnas/maintenance")
+    machine.fail("atnas-maintenance enter")
+    machine.fail("systemctl list-timers --all --no-legend | grep -F atnas-maintenance-reboot")
+    machine.succeed("rmdir /var/lib/atnas/maintenance")
+    machine.succeed("atnas-maintenance enter --no-reboot")
+    machine.succeed("test -f /var/lib/atnas/maintenance")
+    machine.succeed("test $(stat -c %a /var/lib/atnas/maintenance) = 600")
+    machine.succeed("atnas-maintenance status | grep -F 'pools may still be mounted'")
     machine.succeed("mountpoint -q /fs/smoke-pool")
     machine.reboot()
-    machine.wait_for_unit("nasty-maintenance-access.service")
+    machine.wait_for_unit("atnas-maintenance-access.service")
     machine.wait_for_unit("sshd.service")
-    machine.wait_for_unit("nasty-maintenance-caddy.service")
-    machine.succeed("assets=$(systemctl show nasty-maintenance-http.service -p Environment --value | tr ' ' '\\n' | sed -n 's/^NASTY_MAINTENANCE_ASSETS=//p'); test -f \"$assets/index.html\"; test -f \"$assets/maintenance.js\"; test -f \"$assets/maintenance.css\"")
+    machine.wait_for_unit("atnas-maintenance-caddy.service")
+    machine.succeed("assets=$(systemctl show atnas-maintenance-http.service -p Environment --value | tr ' ' '\\n' | sed -n 's/^ATNAS_MAINTENANCE_ASSETS=//p'); test -f \"$assets/index.html\"; test -f \"$assets/maintenance.js\"; test -f \"$assets/maintenance.css\"")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true and .ssh_ready == true and .data_mounts == \"unmounted\"'")
     machine.succeed("curl -kfsS https://127.0.0.1/settings | grep -F 'Maintenance mode is active'")
     machine.succeed("curl -kfsS https://127.0.0.1/maintenance.js | grep -F 'async function poll()'")
@@ -964,8 +964,8 @@ pkgs.testers.runNixOSTest {
     machine.fail("curl -kfsS -X POST https://127.0.0.1/api/maintenance/exit")
     machine.fail("curl -kfsS https://127.0.0.1/api/login")
     machine.fail("curl -kfsS https://127.0.0.1/ws")
-    machine.succeed("test -f /var/lib/nasty/maintenance")
-    machine.succeed("test $(systemctl show nasty-maintenance-http.service -p User --value) = caddy")
+    machine.succeed("test -f /var/lib/atnas/maintenance")
+    machine.succeed("test $(systemctl show atnas-maintenance-http.service -p User --value) = caddy")
     machine.fail("curl -fsS http://127.0.0.1:2019/config/")
     # A stopped SSH daemon must not be labelled ready. It is not restarted by
     # the read-only page; ordinary maintenance access stays independent.
@@ -977,7 +977,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed("mkdir -p /fs/maintenance-test; mount -t tmpfs tmpfs /fs/maintenance-test")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.data_mounts == \"mounted\"'")
     machine.succeed("umount /fs/maintenance-test; rmdir /fs/maintenance-test")
-    machine.succeed("test -e /run/nasty-maintenance")
+    machine.succeed("test -e /run/atnas-maintenance")
     machine.succeed("nft -nn list table inet atnas | grep -F 'udp sport 67 udp dport 68 accept'")
     machine.fail("mountpoint -q /fs/smoke-pool")
     machine.fail("findmnt -rn -t bcachefs")
@@ -1006,43 +1006,43 @@ pkgs.testers.runNixOSTest {
     machine.wait_until_succeeds(
         "ip netns exec maintenance-client ssh -i /root/maintenance-test-key "
         "-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
-        "root@192.0.2.1 nasty-maintenance status | grep -F 'maintenance is active'"
+        "root@192.0.2.1 atnas-maintenance status | grep -F 'maintenance is active'"
     )
     machine.succeed("ip netns exec maintenance-client curl -kfsS https://192.0.2.1/api/maintenance/status | jq -e '.maintenance == true'")
     # Reinstall maintenance SSH rules after a firewall restart too.
     machine.succeed("systemctl restart nftables.service")
-    machine.wait_for_unit("nasty-maintenance-access.service")
+    machine.wait_for_unit("atnas-maintenance-access.service")
     machine.succeed("nft list table inet atnas | grep -F 'tcp dport 22 accept'")
-    machine.wait_for_unit("nasty-maintenance-caddy.service")
+    machine.wait_for_unit("atnas-maintenance-caddy.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true'")
 
     machine.reboot()
-    machine.wait_for_unit("nasty-maintenance-access.service")
-    machine.wait_for_unit("nasty-maintenance-caddy.service")
+    machine.wait_for_unit("atnas-maintenance-access.service")
+    machine.wait_for_unit("atnas-maintenance-caddy.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true and .ssh_ready == true'")
     machine.fail("mountpoint -q /fs/smoke-pool")
     machine.fail("systemctl is-active --quiet atnas-engine.service")
 
-    machine.succeed("nasty-maintenance exit --no-reboot")
-    machine.fail("test -e /var/lib/nasty/maintenance")
-    machine.succeed("test -e /run/nasty-maintenance")
+    machine.succeed("atnas-maintenance exit --no-reboot")
+    machine.fail("test -e /var/lib/atnas/maintenance")
+    machine.succeed("test -e /run/atnas-maintenance")
     machine.succeed("systemctl daemon-reload")
-    machine.succeed("systemctl restart nasty-maintenance-state.service")
+    machine.succeed("systemctl restart atnas-maintenance-state.service")
     machine.wait_until_succeeds("curl -kfsS https://127.0.0.1/api/maintenance/status | jq -e '.maintenance == true and .exit_scheduled == true'")
-    machine.succeed("test -e /run/nasty-maintenance")
+    machine.succeed("test -e /run/atnas-maintenance")
     machine.execute("systemctl start atnas-engine.service docker.socket")
     machine.fail("systemctl is-active --quiet atnas-engine.service")
     machine.fail("systemctl is-active --quiet docker.socket")
     machine.fail("mountpoint -q /fs/smoke-pool")
     machine.reboot()
     machine.wait_for_unit("atnas-engine.service")
-    for unit in ["nasty-maintenance-web", "nasty-maintenance-http", "nasty-maintenance-caddy"]:
+    for unit in ["atnas-maintenance-web", "atnas-maintenance-http", "atnas-maintenance-caddy"]:
         machine.fail(f"systemctl is-active --quiet {unit}.service")
-    machine.fail("test -e /run/nasty-maintenance")
+    machine.fail("test -e /run/atnas-maintenance")
     machine.wait_until_succeeds("mountpoint -q /fs/smoke-pool")
     machine.succeed("test -f /fs/smoke-pool/media/movies/readme.txt")
     machine.wait_for_unit("docker.service")
-    machine.wait_until_succeeds("curl -ksS https://127.0.0.1/apps/smoke/ | grep -q nasty-smoke-test-OK")
+    machine.wait_until_succeeds("curl -ksS https://127.0.0.1/apps/smoke/ | grep -q atnas-smoke-test-OK")
     # Capture only structured diagnostics on the OS disk, preserve across a
     # service restart and full VM reboot, then explicitly delete the history.
     machine.succeed("${pythonWithWs}/bin/python3 ${performanceDiagnosticsSmoke} enable")
@@ -1060,21 +1060,24 @@ pkgs.testers.runNixOSTest {
     # production cleanup must continue refusing indeterminate system roots.
     machine.succeed("mkdir -p /nix/var/nix/profiles")
     machine.succeed('for link in /run/booted-system /nix/var/nix/profiles/system; do if [ ! -e "$link" ] && [ ! -L "$link" ]; then ln -s "$(readlink -f /run/current-system)" "$link"; fi; done')
-    machine.succeed("mkdir -m 0700 /var/lib/nasty/update.regres /var/lib/nasty/update.currnt")
-    machine.succeed("touch /var/lib/nasty/update.regres/backup-evidence")
-    machine.succeed("ln -s /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-abandoned /var/lib/nasty/update.regres/result")
-    machine.succeed("ln -s $(readlink -f /run/current-system) /var/lib/nasty/update.currnt/result")
-    machine.fail("nasty-cleanup invalid")
-    machine.succeed("test -L /var/lib/nasty/update.regres/result")
-    machine.fail("flock /run/lock/nasty-update.lock nasty-cleanup all")
+    machine.succeed("mkdir -m 0700 /var/lib/atnas/update.regres /var/lib/atnas/update.currnt")
+    machine.succeed("touch /var/lib/atnas/update.regres/backup-evidence")
+    machine.succeed("ln -s /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-abandoned /var/lib/atnas/update.regres/result")
+    machine.succeed("ln -s $(readlink -f /run/current-system) /var/lib/atnas/update.currnt/result")
+    machine.fail("atnas-cleanup invalid")
+    machine.succeed("test -L /var/lib/atnas/update.regres/result")
+    # /run/lock/nasty-update.lock and /run/nasty-wrapper-update-in-progress are
+    # the engine's update-transaction protocol (atnas-system/src/update.rs);
+    # they keep their pre-rebrand spelling in this release.
+    machine.fail("flock /run/lock/nasty-update.lock atnas-cleanup all")
     machine.succeed("touch /run/nasty-wrapper-update-in-progress")
-    machine.fail("nasty-cleanup all")
-    machine.succeed("test -L /var/lib/nasty/update.regres/result")
+    machine.fail("atnas-cleanup all")
+    machine.succeed("test -L /var/lib/atnas/update.regres/result")
     machine.succeed("rm /run/nasty-wrapper-update-in-progress")
     machine.succeed("flock /run/lock/nasty-update.lock ${pkgs.python3}/bin/python3 ${../scripts/update-roots.py}")
-    machine.fail("test -L /var/lib/nasty/update.regres/result")
-    machine.succeed("test -f /var/lib/nasty/update.regres/backup-evidence")
-    machine.succeed("test -L /var/lib/nasty/update.currnt/result")
+    machine.fail("test -L /var/lib/atnas/update.regres/result")
+    machine.succeed("test -f /var/lib/atnas/update.regres/backup-evidence")
+    machine.succeed("test -L /var/lib/atnas/update.currnt/result")
     machine.wait_for_unit("atnas-engine.service")
   '';
 }

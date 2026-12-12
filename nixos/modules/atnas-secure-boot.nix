@@ -1,17 +1,17 @@
-# Lanzaboote-using config for `services.nasty.secureBoot.enable`.
+# Lanzaboote-using config for `services.atnas.secureBoot.enable`.
 #
-# This file lives separately from `nasty.nix` so its `boot.lanzaboote.*`
+# This file lives separately from `atnas.nix` so its `boot.lanzaboote.*`
 # references don't trip NixOS's option-existence validation when
-# `nasty.nix` is imported into configurations that don't carry the
+# `atnas.nix` is imported into configurations that don't carry the
 # lanzaboote module (notably the integration tests in `nixos/tests/`,
 # which build a stripped-down system via `pkgs.nixosTest` without
-# threading a lanzaboote specialArg through). `nasty.nix` imports this
+# threading a lanzaboote specialArg through). `atnas.nix` imports this
 # file via `lib.optionals lanzabooteAvailable [...]`, so it's only
 # loaded when the lanzaboote NixOS module is also loaded — meaning the
 # option paths referenced below are guaranteed to exist.
 #
-# The option itself (`services.nasty.secureBoot.enable`) is still
-# declared in `nasty.nix`, since option declarations need to be
+# The option itself (`services.atnas.secureBoot.enable`) is still
+# declared in `atnas.nix`, since option declarations need to be
 # present unconditionally so that mentioning the option in
 # configurations is valid even on boxes where lanzaboote is absent.
 { config, lib, ... }:
@@ -46,7 +46,7 @@ in {
 
     # fwupd intentionally NOT disabled. Listing devices / refreshing
     # metadata still works under SB; what's broken is the EFI-capsule
-    # APPLY path (upstream lanzaboote#591). NASty's Firmware page
+    # APPLY path (upstream lanzaboote#591). ATNAS's Firmware page
     # uses fwupdmgr for device enumeration and would go blank if
     # services.fwupd.enable were forced off here. Gating the apply-
     # update RPC on SB state is a separate WebUI concern — tracked

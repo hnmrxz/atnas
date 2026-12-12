@@ -1,12 +1,12 @@
-args@{ config, lib, pkgs, nasty-engine ? null, nasty-webui ? null, nasty-version ? "dev", nasty-bcachefs-tools ? pkgs.bcachefs-tools, ... }:
+args@{ config, lib, pkgs, atnas-engine ? null, atnas-webui ? null, atnas-version ? "dev", atnas-bcachefs-tools ? pkgs.bcachefs-tools, ... }:
 
 let
   cfg = config.services.atnas;
   inherit (lib) mkEnableOption mkOption mkIf types;
-  nastySystemFlakeSnapshot = args.nastySystemFlakeSnapshot or null;
+  atnasSystemFlakeSnapshot = args.atnasSystemFlakeSnapshot or null;
   # Old wrapper flakes do not pass this specialArg. Keep the fallback out of
   # the module argument list so NixOS does not require it before defaults run.
-  nasty-tailscale = args.nasty-tailscale or pkgs.tailscale;
+  atnas-tailscale = args.atnas-tailscale or pkgs.tailscale;
 
   # Maintenance fork created after ncdu author Yoran Heling passed away.
   # Nixpkgs still packages the frozen v2.9.2 upstream source, so use the
@@ -59,7 +59,7 @@ let
   # transaction, so the old table never coexists with the new one on a boot
   # that loads this ruleset. `destroy` (not `delete`) is idempotent, so the
   # line is harmless on a box that never had the old table.
-  nastyFirewallBaselineText = ''
+  atnasFirewallBaselineText = ''
     destroy table inet atnas
     table inet atnas {
       chain input {
@@ -83,16 +83,16 @@ let
     # Pre-rebrand table: drop it in the same transaction (see comment above).
     destroy table inet nasty
   '';
-  nastyFirewallBaseline = pkgs.writeText "nasty-firewall-baseline.nft" nastyFirewallBaselineText;
+  atnasFirewallBaseline = pkgs.writeText "atnas-firewall-baseline.nft" atnasFirewallBaselineText;
 
   # Seeded into the state directory by atnas-migrate-state.service (this used
-  # to be a tmpfiles `C` rule for /var/lib/nasty/sshd_override.conf).
+  # to be a tmpfiles `C` rule for /var/lib/atnas/sshd_override.conf).
   sshdOverrideDefault = pkgs.writeText "sshd-default" "PasswordAuthentication yes\n";
 
   # Socket activation can bypass the engine's Apps restore guard. Verify that
   # a Docker data-root symlink under /fs resolves through an actual mount, not
   # a stale directory on the appliance root filesystem.
-  dockerStorageReady = pkgs.writeShellScript "nasty-docker-storage-ready" ''
+  dockerStorageReady = pkgs.writeShellScript "atnas-docker-storage-ready" ''
     if [[ ! -L /var/lib/docker ]]; then
       exit 0
     fi
@@ -127,7 +127,7 @@ let
   #
   # The internal-CA leaf TTL is overridden to 7 days via the engine's
   # `apps.tls.automation` admin-API push (see `build_tls_automation_json`
-  # in engine/nasty-apps/src/caddy.rs) — Caddyfile's long-form
+  # in engine/atnas-apps/src/caddy.rs) — Caddyfile's long-form
   # `tls { issuer internal { lifetime ... } }` creates a second
   # automation policy for `nasty.local` and conflicts with the one
   # auto-generated from the site address, so we keep the Caddyfile in
@@ -237,38 +237,103 @@ let
         pythonPath = (old.pythonPath or [ ]) ++ [ pkgs.python3Packages.cryptography ];
       });
 
+  # ── WebUI terminal config, one definition for two /etc names ───────────
+  # engine/atnas-engine/src/terminal.rs opens /etc/nasty/tmux.conf and
+  # /etc/nasty/terminal-rc by absolute path; the canonical names are
+  # /etc/atnas/*. Both are emitted from these strings (see environment.etc).
+  tmuxConfText = ''
+    set -g status off
+    set -g mouse off
+    set -g escape-time 0
+    set -g history-limit 50000
+    set -g window-size latest
+    set -ga terminal-overrides ',xterm-256color:smcup@:rmcup@'
+  '';
+  terminalRcText = ''
+    # Source system-wide bashrc to get correct PATH for all tools
+    [ -f /etc/bashrc ] && source /etc/bashrc
+
+    echo ""
+    echo "  Welcome to ATNAS!  |  $(hostname)  |  $(date '+%Y-%m-%d %H:%M %Z')"
+    echo ""
+    echo "  Type 'help'       to show bcachefs command reference."
+    echo "  Type 'system'     to show ATNAS system commands."
+    echo "  Type 'debug'      to show advanced debugging (perf, oops)."
+    echo "  Type 'benchmark'  to show storage benchmark commands."
+    echo "  Type 'report'     to dump diagnostic info for bug reports."
+    echo ""
+    ATNAS_SHELL_ID="''${ATNAS_SHELL:-''${NASTY_SHELL:-}}"
+    if [ -n "$ATNAS_SHELL_ID" ]; then
+      echo "  This is persistent shell $ATNAS_SHELL_ID: it keeps running when you leave"
+      echo "  the page or the engine restarts. 'exit' or Close ends it; a reboot does too."
+    else
+      echo "  Processes started here end when this session closes or the engine"
+      echo "  restarts (including updates), even with nohup. For long jobs use:"
+      echo "    atnas-run <command> [args]   e.g. atnas-run bcachefs fsck -n /dev/sdX"
+    fi
+    echo ""
+
+    help()      { cat /etc/atnas/help-cheatsheet; }
+    system()    { cat /etc/atnas/system-cheatsheet; }
+    debug()     { cat /etc/atnas/debug-cheatsheet; }
+    benchmark() { cat /etc/atnas/benchmark-cheatsheet; }
+    report()    { atnas-report; }
+    export -f help system debug benchmark report
+  '';
+
+  # ── Pre-rebrand command aliases ─────────────────────────────
+  #
+  # The engine and the root documentation still name these commands:
+  #   * engine/atnas-system/src/secure_boot_enrollment.rs executes
+  #     `/run/current-system/sw/bin/nasty-rebuild` by ABSOLUTE path (the Secure
+  #     Boot enrollment wizard), and engine/atnas-system/src/update.rs runs
+  #     `nasty-maintenance` by name;
+  #   * engine/atnas-system/src/alerts.rs tells the operator to run
+  #     `nasty-cleanup all`;
+  #   * INSTALL.md / UPDATE.md (outside `nixos/`) document every one of them.
+  # Each legacy name is a wrapper that execs the canonical command on the
+  # running system, so a generation whose engine still spells the old names
+  # keeps working. Delete this block (and the `legacyCommands` list entries)
+  # in the release that renames those callers; the canonical names are
+  # `atnas-*`.
+  legacyCommands = map
+    (tool: pkgs.writeShellScriptBin "nasty-${tool}" ''
+      exec /run/current-system/sw/bin/atnas-${tool} "$@"
+    '')
+    [ "cleanup" "maintenance" "rebuild" "report" "run" "sync" ];
+
   # ── Plymouth boot splash ────────────────────────────────────
-  nasty-logo-png = pkgs.runCommand "nasty-logo.png" {
+  atnas-logo-png = pkgs.runCommand "atnas-logo.png" {
     nativeBuildInputs = [ pkgs.librsvg ];
   } ''
     rsvg-convert -w 300 -h 300 ${../../webui/src/lib/assets/atnas-white.svg} -o $out
   '';
 
-  nasty-plymouth-theme = pkgs.stdenv.mkDerivation {
-    name = "plymouth-theme-nasty";
+  atnas-plymouth-theme = pkgs.stdenv.mkDerivation {
+    name = "plymouth-theme-atnas";
     dontUnpack = true;
     installPhase = ''
-      themeDir=$out/share/plymouth/themes/nasty
+      themeDir=$out/share/plymouth/themes/atnas
       mkdir -p "$themeDir"
 
-      cp ${nasty-logo-png} "$themeDir/nasty.png"
+      cp ${atnas-logo-png} "$themeDir/atnas.png"
 
-      cat > "$themeDir/nasty.plymouth" << EOF
+      cat > "$themeDir/atnas.plymouth" << EOF
 [Plymouth Theme]
-Name=nasty
-Description=NASty NAS System
+Name=atnas
+Description=ATNAS NAS System
 ModuleName=script
 
 [script]
 ImageDir=$themeDir
-ScriptFile=$themeDir/nasty.script
+ScriptFile=$themeDir/atnas.script
 EOF
 
-      cat > "$themeDir/nasty.script" << 'EOF'
+      cat > "$themeDir/atnas.script" << 'EOF'
 Window.SetBackgroundTopColor(0.07, 0.07, 0.09);
 Window.SetBackgroundBottomColor(0.07, 0.07, 0.09);
 
-logo_image = Image("nasty.png");
+logo_image = Image("atnas.png");
 logo_sprite = Sprite(logo_image);
 
 # Position the logo in the refresh callback so Window dimensions are known.
@@ -329,14 +394,14 @@ in {
   # Import the lanzaboote NixOS module — and the small sub-module
   # that uses its options — only when the wrapper passed lanzaboote
   # through. Splitting the lanzaboote-using config into a separate
-  # file (`./nasty-secure-boot.nix`) keeps `boot.lanzaboote.*`
+  # file (`./atnas-secure-boot.nix`) keeps `boot.lanzaboote.*`
   # references out of this file's evaluation, so configurations
-  # that import `nasty.nix` without threading lanzaboote (notably
+  # that import `atnas.nix` without threading lanzaboote (notably
   # the integration tests in `nixos/tests/`) don't trip
   # option-existence validation. On older wrappers without the
   # input, this is just `[]` — the option below stays unflippable
   # and the assertion catches anyone who flips it anyway.
-  imports = [ ./nasty-maintenance.nix ./nasty-recovery.nix ]
+  imports = [ ./atnas-maintenance.nix ./atnas-recovery.nix ]
     ++ map
       (leaf:
         lib.mkRenamedOptionModule
@@ -345,7 +410,7 @@ in {
       atnasRenamedOptionLeaves
     ++ lib.optionals lanzabooteAvailable [
       lanzaboote.nixosModules.lanzaboote
-      ./nasty-secure-boot.nix
+      ./atnas-secure-boot.nix
     ];
 
   options.services.atnas = {
@@ -354,8 +419,8 @@ in {
     engine = {
       package = mkOption {
         type = types.package;
-        default = nasty-engine;
-        description = "NASty engine package";
+        default = atnas-engine;
+        description = "ATNAS engine package";
       };
 
       port = mkOption {
@@ -366,11 +431,11 @@ in {
 
       logLevel = mkOption {
         type = types.str;
-        # `nasty::cmd` carries every subprocess failure (run/try_run/run_ok
+        # `atnas::cmd` carries every subprocess failure (run/try_run/run_ok
         # log non-zero exits + spawn errors there). Without it in the
         # allowlist those warnings are dropped — e.g. a compose stack that
         # fails to come up at boot logged nothing engine-side (#437 testing).
-        default = "nasty_engine=info,nasty_storage=info,nasty_sharing=info,nasty_snapshot=info,nasty_system=info,nasty_apps=info,nasty_backup=info,nasty::cmd=info,tower_http=info";
+        default = "atnas_engine=info,atnas_storage=info,atnas_sharing=info,atnas_snapshot=info,atnas_system=info,atnas_apps=info,atnas_backup=info,atnas::cmd=info,tower_http=info";
         description = "RUST_LOG filter for engine";
       };
     };
@@ -378,8 +443,8 @@ in {
     webui = {
       package = mkOption {
         type = types.nullOr types.package;
-        default = nasty-webui;
-        description = "NASty WebUI package (static files)";
+        default = atnas-webui;
+        description = "ATNAS WebUI package (static files)";
       };
 
       port = mkOption {
@@ -425,20 +490,20 @@ in {
 
     # Protocol options control whether packages/firewall rules are available.
     # Actual service start/stop is managed by the engine via protocols.json.
-    nfs.enable = mkEnableOption "NFS server for NASty shares" // { default = true; };
-    smb.enable = mkEnableOption "Samba server for NASty shares" // { default = true; };
-    iscsi.enable = mkEnableOption "iSCSI target (LIO) for NASty" // { default = true; };
-    nvmeof.enable = mkEnableOption "NVMe-oF target for NASty" // { default = true; };
-    nut.enable = mkEnableOption "NUT (Network UPS Tools) for NASty";
-    watchdog.enable = mkEnableOption "Linux watchdog service for NASty";
+    nfs.enable = mkEnableOption "NFS server for ATNAS shares" // { default = true; };
+    smb.enable = mkEnableOption "Samba server for ATNAS shares" // { default = true; };
+    iscsi.enable = mkEnableOption "iSCSI target (LIO) for ATNAS" // { default = true; };
+    nvmeof.enable = mkEnableOption "NVMe-oF target for ATNAS" // { default = true; };
+    nut.enable = mkEnableOption "NUT (Network UPS Tools) for ATNAS";
+    watchdog.enable = mkEnableOption "Linux watchdog service for ATNAS";
 
     # VPN — not enabled by default (requires Tailscale auth key)
     tailscale = {
-      enable = mkEnableOption "Tailscale VPN for NASty";
+      enable = mkEnableOption "Tailscale VPN for ATNAS";
       package = mkOption {
         type = types.package;
-        default = nasty-tailscale;
-        defaultText = lib.literalExpression "nasty-tailscale";
+        default = atnas-tailscale;
+        defaultText = lib.literalExpression "atnas-tailscale";
         description = "Tailscale package used by the CLI and engine-managed daemon";
       };
     };
@@ -447,26 +512,44 @@ in {
     # Lanzaboote-backed UEFI Secure Boot. Off by default everywhere;
     # operators flip it on per-box only after their firmware is in
     # Setup Mode and the on-box `sbctl enroll-keys` ceremony has
-    # been arranged. Without SB on, NASty's TPM2 sealing of bcachefs
+    # been arranged. Without SB on, ATNAS's TPM2 sealing of bcachefs
     # keys is bound to PCR-7 — which on a stock NixOS install is
     # essentially a constant (PCR-7 measures Secure Boot policy, and
     # "SB disabled" is the same value on every box). The seal looks
     # right but a box-theft attacker can boot any OS and still
-    # unseal. With SB on, PCR-7 binds to NASty-owned firmware keys,
+    # unseal. With SB on, PCR-7 binds to ATNAS-owned firmware keys,
     # so an attacker can't satisfy the policy without booting the
-    # signed NASty stub.
+    # signed ATNAS stub.
     #
     # See `docs/upstream/adr/0001-secure-boot-via-lanzaboote.md` for the full
     # picture; PR #2 (enrollment ceremony) is the operator-facing
     # half of the workflow.
     secureBoot.enable = mkEnableOption "lanzaboote-backed UEFI Secure Boot (opt-in, per box)";
+
+    # ── State-directory rename (opt-in, per box; see the unit below) ──
+    stateMigration = {
+      acceptStateRename = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Move the appliance state directory from the pre-rebrand
+          `/var/lib/nasty` to `/var/lib/atnas` on the next activation.
+
+          Deliberately off by default: the move is a one-way door for
+          generations that predate `atnas-migrate-state`, and it is only
+          correct on a release whose engine reads `/var/lib/atnas`. Set it in
+          `/etc/nixos/custom.nix` once you have read the decision record in
+          `nixos/modules/atnas.nix` ("State-directory rename").
+        '';
+      };
+    };
   };
 
   config = lib.mkMerge [
 
     # ── Secure Boot: bits that touch stock NixOS options only ───
     # The lanzaboote-specific settings (`boot.lanzaboote.*`) live in
-    # `./nasty-secure-boot.nix`, which is only imported when
+    # `./atnas-secure-boot.nix`, which is only imported when
     # lanzaboote was actually passed through — so they don't trip
     # option-existence validation in test configurations.
     # `boot.loader.systemd-boot.enable` is a stock NixOS option and
@@ -504,11 +587,11 @@ in {
     assertions = [
       {
         assertion = cfg.webui.httpPort == null || cfg.webui.httpPort != cfg.webui.port;
-        message = "NASty WebUI HTTP and HTTPS ports must differ.";
+        message = "ATNAS WebUI HTTP and HTTPS ports must differ.";
       }
       {
         assertion = !(builtins.elem cfg.webui.port [ 2019 2137 ]) && !(builtins.elem cfg.webui.httpPort [ 2019 2137 ]);
-        message = "NASty WebUI ports cannot use the Caddy admin or engine API ports (2019/2137).";
+        message = "ATNAS WebUI ports cannot use the Caddy admin or engine API ports (2019/2137).";
       }
     ];
 
@@ -518,8 +601,8 @@ in {
     # ── Boot splash ────────────────────────────────────────────
     boot.plymouth = {
       enable = true;
-      theme = "nasty";
-      themePackages = [ nasty-plymouth-theme ];
+      theme = "atnas";
+      themePackages = [ atnas-plymouth-theme ];
     };
     # Plymouth NixOS module adds "splash" automatically; we only add "quiet".
     # IOMMU enabled for VFIO passthrough (VM feature). Harmless when unused.
@@ -564,8 +647,8 @@ in {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = pkgs.writeShellScript "nasty-apply-timezone" ''
-          SETTINGS=/var/lib/nasty/settings.json
+        ExecStart = pkgs.writeShellScript "atnas-apply-timezone" ''
+          SETTINGS=/var/lib/atnas/settings.json
           TZ="UTC"
           if [ -f "$SETTINGS" ]; then
             SAVED=$(${pkgs.jq}/bin/jq -r '.timezone // "UTC"' "$SETTINGS" 2>/dev/null)
@@ -576,10 +659,25 @@ in {
       };
     };
 
-    # Version file for update system
-    environment.etc."nasty-version".text = nasty-version;
+    # ── /etc: canonical names, plus the pre-rebrand names the ENGINE opens ──
+    #
+    # The canonical path is /etc/atnas*. Every engine in this release tree still
+    # spells the pre-rebrand paths (engine/atnas-system/src/update.rs reads
+    # /etc/nasty-version, /etc/nasty-system-flake, $RESULT/etc/nasty/update-health;
+    # engine/atnas-vm/src/lib.rs reads /etc/nasty/ovmf/*;
+    # engine/atnas-engine/src/terminal.rs reads /etc/nasty/tmux.conf and
+    # /etc/nasty/terminal-rc). Rather than break those readers, the legacy names
+    # are emitted as second, generation-owned copies of the same store paths.
+    # They are not state, cannot drift (same source), and can be deleted in the
+    # release that renames the readers.
+    environment.etc."atnas-version".text = atnas-version;
+    # Pre-rebrand copy (engine update.rs VERSION_PATH_FALLBACK).
+    environment.etc."nasty-version".text = atnas-version;
 
     # OVMF UEFI firmware for QEMU virtual machines
+    environment.etc."atnas/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
+    environment.etc."atnas/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
+    # Pre-rebrand copies (engine atnas-vm/src/lib.rs OVMF_CODE/OVMF_VARS).
     environment.etc."nasty/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
     environment.etc."nasty/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
 
@@ -587,7 +685,7 @@ in {
     # CAP_NET_ADMIN, which NixOS does not give it by default. Without this
     # wrapper, `qemu-system-* -netdev bridge,br=...` fails for VMs configured
     # in bridge mode. The allow-list is `allow all` because the only user
-    # that ever invokes the helper on a NASty appliance is nasty-engine
+    # that ever invokes the helper on a ATNAS appliance is atnas-engine
     # itself (running as root via the systemd unit) — so a static config
     # avoids having the engine rewrite /etc/qemu/bridge.conf on every
     # bridge change in the WebUI.
@@ -607,30 +705,42 @@ in {
 
     # Keep a generation-owned copy of the managed wrapper flake in /etc so the
     # exact flake used to build the active generation is readable from
-    # /run/current-system/etc/nasty-system-flake and can be restored on boot.
-    environment.etc."nasty-system-flake" = mkIf (nastySystemFlakeSnapshot != null) {
-      source = nastySystemFlakeSnapshot;
+    # /run/current-system/etc/atnas-system-flake and can be restored on boot.
+    environment.etc."atnas-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
+      source = atnasSystemFlakeSnapshot;
+    };
+    # Pre-rebrand copy: engine/atnas-system/src/update.rs compares the wrapper
+    # against /etc/nasty-system-flake while a transaction is in flight.
+    environment.etc."nasty-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
+      source = atnasSystemFlakeSnapshot;
     };
 
     # The detached update transaction reads health targets from the candidate
     # closure, so custom ports and headless installations are verified using
     # the configuration they just built rather than hard-coded defaults.
-    environment.etc."nasty/update-health".text = ''
-      # nasty-engine currently binds its internal API to 2137; cfg.engine.port
+    environment.etc."atnas/update-health".text = ''
+      # atnas-engine currently binds its internal API to 2137; cfg.engine.port
       # configures Caddy's upstream and is retained for compatibility.
       ENGINE_HEALTH_URL="http://127.0.0.1:2137/health"
       CADDY_REQUIRED=${if cfg.webui.package != null then "true" else "false"}
       CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
     '';
+    # Pre-rebrand copy: the update transaction sources
+    # $RESULT/etc/nasty/update-health (engine atnas-system/src/update.rs).
+    environment.etc."nasty/update-health".text = ''
+      ENGINE_HEALTH_URL="http://127.0.0.1:2137/health"
+      CADDY_REQUIRED=${if cfg.webui.package != null then "true" else "false"}
+      CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
+    '';
 
-    systemd.services.recover-generation-flake = mkIf (nastySystemFlakeSnapshot != null) {
+    systemd.services.recover-generation-flake = mkIf (atnasSystemFlakeSnapshot != null) {
       description = "Recover /etc/nixos flake files from the active system generation";
       wantedBy = [ "multi-user.target" ];
       before = [ "atnas-engine.service" ];
       after = [ "local-fs.target" ];
       aliases = [ "nasty-restore-system-flake.service" ];
-      restartTriggers = [ nastySystemFlakeSnapshot ];
-      unitConfig.ConditionPathExists = "/etc/nasty-system-flake/flake.nix";
+      restartTriggers = [ atnasSystemFlakeSnapshot ];
+      unitConfig.ConditionPathExists = "/etc/atnas-system-flake/flake.nix";
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -640,32 +750,34 @@ in {
           # An update transaction activates a candidate generation before it
           # knows whether the engine and proxy are healthy. Leave the original
           # wrapper pair alone until that transaction commits or rolls back.
-          if [ -e /run/nasty-wrapper-update-in-progress ]; then
+          # The engine creates the pre-rebrand marker; accept either spelling.
+          if [ -e /run/atnas-wrapper-update-in-progress ] \
+            || [ -e /run/nasty-wrapper-update-in-progress ]; then
             exit 0
           fi
 
           ${pkgs.coreutils}/bin/install -d -m 0755 /etc/nixos
 
-          if [ ! -e /etc/nasty-system-flake/flake.nix ] || [ ! -e /etc/nasty-system-flake/flake.lock ]; then
+          if [ ! -e /etc/atnas-system-flake/flake.nix ] || [ ! -e /etc/atnas-system-flake/flake.lock ]; then
             exit 0
           fi
           if [ -e /etc/nixos/flake.nix ] && [ -e /etc/nixos/flake.lock ] \
-            && ${pkgs.diffutils}/bin/cmp -s /etc/nasty-system-flake/flake.nix /etc/nixos/flake.nix \
-            && ${pkgs.diffutils}/bin/cmp -s /etc/nasty-system-flake/flake.lock /etc/nixos/flake.lock; then
+            && ${pkgs.diffutils}/bin/cmp -s /etc/atnas-system-flake/flake.nix /etc/nixos/flake.nix \
+            && ${pkgs.diffutils}/bin/cmp -s /etc/atnas-system-flake/flake.lock /etc/nixos/flake.lock; then
             exit 0
           fi
 
-          ${pkgs.coreutils}/bin/install -m 0644 -T /etc/nasty-system-flake/flake.nix /etc/nixos/.flake.nix.nasty-recover
-          ${pkgs.coreutils}/bin/install -m 0644 -T /etc/nasty-system-flake/flake.lock /etc/nixos/.flake.lock.nasty-recover
-          ${pkgs.coreutils}/bin/mv -fT /etc/nixos/.flake.nix.nasty-recover /etc/nixos/flake.nix
-          ${pkgs.coreutils}/bin/mv -fT /etc/nixos/.flake.lock.nasty-recover /etc/nixos/flake.lock
+          ${pkgs.coreutils}/bin/install -m 0644 -T /etc/atnas-system-flake/flake.nix /etc/nixos/.flake.nix.atnas-recover
+          ${pkgs.coreutils}/bin/install -m 0644 -T /etc/atnas-system-flake/flake.lock /etc/nixos/.flake.lock.atnas-recover
+          ${pkgs.coreutils}/bin/mv -fT /etc/nixos/.flake.nix.atnas-recover /etc/nixos/flake.nix
+          ${pkgs.coreutils}/bin/mv -fT /etc/nixos/.flake.lock.atnas-recover /etc/nixos/flake.lock
         '';
       };
     };
 
     # systemd starts the recovery unit on boot; activation starts it again so a
     # freshly switched generation re-applies its own flake snapshot immediately.
-    system.activationScripts.recover-generation-flake = mkIf (nastySystemFlakeSnapshot != null) ''
+    system.activationScripts.recover-generation-flake = mkIf (atnasSystemFlakeSnapshot != null) ''
       if [ -d /run/systemd/system ]; then
         ${pkgs.systemd}/bin/systemctl start recover-generation-flake.service >/dev/null 2>&1 || true
       fi
@@ -683,8 +795,8 @@ in {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = pkgs.writeShellScript "nasty-apply-hostname" ''
-          SETTINGS=/var/lib/nasty/settings.json
+        ExecStart = pkgs.writeShellScript "atnas-apply-hostname" ''
+          SETTINGS=/var/lib/atnas/settings.json
           if [ -f "$SETTINGS" ]; then
             NAME=$(${pkgs.jq}/bin/jq -r '.hostname // ""' "$SETTINGS" 2>/dev/null)
             [ -n "$NAME" ] && echo "$NAME" > /proc/sys/kernel/hostname || true
@@ -698,50 +810,21 @@ in {
     # Persistent WebUI shells run in tmux (engine terminal.rs). Keep it out of
     # sight: no status bar, and leave scrollback and selection to the browser
     # terminal (no alternate screen, no mouse capture).
-    environment.etc."nasty/tmux.conf".text = ''
-      set -g status off
-      set -g mouse off
-      set -g escape-time 0
-      set -g history-limit 50000
-      set -g window-size latest
-      set -ga terminal-overrides ',xterm-256color:smcup@:rmcup@'
-    '';
+    #
+    # Each file is defined once (tmuxConfText / terminalRcText in the `let`
+    # block) and emitted under two names: the canonical /etc/atnas/* and the
+    # pre-rebrand /etc/nasty/* that engine/atnas-engine/src/terminal.rs still
+    # opens by absolute path. Same store content, so they cannot drift; delete
+    # the legacy names in the release that renames that reader.
+    environment.etc."atnas/tmux.conf".text = tmuxConfText;
+    environment.etc."nasty/tmux.conf".text = tmuxConfText;
+    environment.etc."atnas/terminal-rc".text = terminalRcText;
+    environment.etc."nasty/terminal-rc".text = terminalRcText;
 
-    environment.etc."nasty/terminal-rc".text = ''
-      # Source system-wide bashrc to get correct PATH for all tools
-      [ -f /etc/bashrc ] && source /etc/bashrc
-
-      echo ""
-      echo "  Welcome to ATNAS!  |  $(hostname)  |  $(date '+%Y-%m-%d %H:%M %Z')"
-      echo ""
-      echo "  Type 'help'       to show bcachefs command reference."
-      echo "  Type 'system'     to show ATNAS system commands."
-      echo "  Type 'debug'      to show advanced debugging (perf, oops)."
-      echo "  Type 'benchmark'  to show storage benchmark commands."
-      echo "  Type 'report'     to dump diagnostic info for bug reports."
-      echo ""
-      if [ -n "''${NASTY_SHELL:-}" ]; then
-        echo "  This is persistent shell $NASTY_SHELL: it keeps running when you leave"
-        echo "  the page or the engine restarts. 'exit' or Close ends it; a reboot does too."
-      else
-        echo "  Processes started here end when this session closes or the engine"
-        echo "  restarts (including updates), even with nohup. For long jobs use:"
-        echo "    nasty-run <command> [args]   e.g. nasty-run bcachefs fsck -n /dev/sdX"
-      fi
-      echo ""
-
-      help()      { cat /etc/nasty/help-cheatsheet; }
-      system()    { cat /etc/nasty/system-cheatsheet; }
-      debug()     { cat /etc/nasty/debug-cheatsheet; }
-      benchmark() { cat /etc/nasty/benchmark-cheatsheet; }
-      report()    { nasty-report; }
-      export -f help system debug benchmark report
-    '';
-
-    environment.etc."nasty/help-cheatsheet".text = ''
+    environment.etc."atnas/help-cheatsheet".text = ''
 
       ╔══════════════════════════════════════════════════════╗
-      ║               NASty Command Reference                ║
+      ║               ATNAS Command Reference                ║
       ╚══════════════════════════════════════════════════════╝
 
        Examples use /fs/first — replace if your filesystem differs.
@@ -797,10 +880,10 @@ in {
 
     '';
 
-    environment.etc."nasty/debug-cheatsheet".text = ''
+    environment.etc."atnas/debug-cheatsheet".text = ''
 
       ╔══════════════════════════════════════════════════════╗
-      ║             NASty Advanced Debugging                 ║
+      ║             ATNAS Advanced Debugging                 ║
       ╚══════════════════════════════════════════════════════╝
 
        perf profiling
@@ -842,19 +925,19 @@ in {
          modinfo bcachefs -F parm | grep -q journal_seq_verify && echo "YES" || echo "NO"
 
        share findings with devs
-         cat /var/lib/nasty/bcachefs-switch.log       # bcachefs version switch history
+         cat /var/lib/atnas/bcachefs-switch.log       # bcachefs version switch history
          dmesg | nc termbin.com 9999
          perf script | nc termbin.com 9999
          journalctl -u atnas-engine | nc termbin.com 9999
-         journalctl -u nasty-bcachefs-switch | nc termbin.com 9999
+         journalctl -u atnas-bcachefs-switch | nc termbin.com 9999
 
     '';
 
 
-    environment.etc."nasty/benchmark-cheatsheet".text = ''
+    environment.etc."atnas/benchmark-cheatsheet".text = ''
 
       ╔══════════════════════════════════════════════════════╗
-      ║            NASty Benchmark Reference                 ║
+      ║            ATNAS Benchmark Reference                 ║
       ╚══════════════════════════════════════════════════════╝
 
        fio — storage tests  (examples use /fs/first — replace if your filesystem differs)
@@ -894,28 +977,28 @@ in {
 
     '';
 
-    environment.etc."nasty/system-cheatsheet".text = ''
+    environment.etc."atnas/system-cheatsheet".text = ''
 
       ╔══════════════════════════════════════════════════════╗
-      ║             NASty System Commands                    ║
+      ║             ATNAS System Commands                    ║
       ╚══════════════════════════════════════════════════════╝
 
-       nasty — built-in tools
+       ATNAS — built-in tools
          nasty-top                                  live IO, latency, tuning advisor
-         nasty-report                               dump diagnostic info for bug reports
-         nasty-cleanup                              keep 3 generations + garbage collect
-         nasty-cleanup all                          keep current generation only
-         nasty-rebuild                              force rebuild from current /etc/nixos
-         nasty-run CMD [ARGS]                       run a long job that survives this terminal
+         atnas-report                               dump diagnostic info for bug reports
+         atnas-cleanup                              keep 3 generations + garbage collect
+         atnas-cleanup all                          keep current generation only
+         atnas-rebuild                              force rebuild from current /etc/nixos
+         atnas-run CMD [ARGS]                       run a long job that survives this terminal
 
        NixOS — system management
-         nixos-rebuild switch --flake /etc/nixos#nasty     rebuild and activate
-         nixos-rebuild boot --flake /etc/nixos#nasty       rebuild, activate on next boot
+         nixos-rebuild switch --flake /etc/nixos#atnas     rebuild and activate
+         nixos-rebuild boot --flake /etc/nixos#atnas       rebuild, activate on next boot
          nix-env --list-generations -p /nix/var/nix/profiles/system   list generations
          nix-env --delete-generations +3 -p /nix/var/nix/profiles/system   keep last 3
 
        NixOS — flake management
-         nix flake update nasty --flake /etc/nixos         pull latest NASty
+         nix flake update nasty --flake /etc/nixos         pull latest ATNAS
          nix flake metadata /etc/nixos                     show current input revisions
 
        disk space
@@ -1019,7 +1102,7 @@ in {
       qemu              # QEMU/KVM for virtual machines
       pciutils          # lspci for passthrough device discovery
       tpm2-tools        # tpm2_getcap, tpm2_pcrread, tpm2_unseal — engine reads vendor info via tpm2_getcap, operators use the rest for TPM debugging
-      sbctl             # Secure Boot key + signing-state inspector. Used by operators directly (`sbctl status`, `sbctl verify`, `sbctl list-enrolled-keys`); the lanzaboote module also drives it via the `autoGenerateKeys` install hook to create `/var/lib/sbctl` keys on first boot. NASty itself only ever reads — signing/enrollment writes go through lanzaboote, never direct sbctl calls.
+      sbctl             # Secure Boot key + signing-state inspector. Used by operators directly (`sbctl status`, `sbctl verify`, `sbctl list-enrolled-keys`); the lanzaboote module also drives it via the `autoGenerateKeys` install hook to create `/var/lib/sbctl` keys on first boot. ATNAS itself only ever reads — signing/enrollment writes go through lanzaboote, never direct sbctl calls.
       docker-compose    # Docker Compose for multi-container apps
       croc              # peer-to-peer file transfer for sending debug reports
       rustic             # deduplicating encrypted backups (restic-compatible)
@@ -1051,16 +1134,18 @@ in {
         meta.mainProgram = "nasty-top";
       })
 
-      (writeShellScriptBin "nasty-cleanup" ''
+      (writeShellScriptBin "atnas-cleanup" ''
         set -euo pipefail
         if [ "$(id -u)" -ne 0 ]; then
-          echo "Run nasty-cleanup as root." >&2
+          echo "Run atnas-cleanup as root." >&2
           exit 1
         fi
         if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != all ]; }; then
-          echo "Usage: nasty-cleanup [all]" >&2
+          echo "Usage: atnas-cleanup [all]" >&2
           exit 2
         fi
+        # The engine's update transaction (atnas-system/src/update.rs) holds
+        # this exact path; renaming it needs that crate in the same step.
         exec 9>/run/lock/nasty-update.lock
         if ! ${pkgs.util-linux}/bin/flock -n 9; then
           echo "An update or cleanup is running; cleanup refused." >&2
@@ -1073,7 +1158,7 @@ in {
           ${pkgs.util-linux}/bin/renice -n 10 -p $$ >/dev/null
         ${pkgs.util-linux}/bin/ionice -c2 -n7 -p $$
         if [ "$#" -gt 1 ]; then
-          echo "Usage: nasty-cleanup [all]" >&2
+          echo "Usage: atnas-cleanup [all]" >&2
           exit 2
         fi
         case "''${1:-}" in
@@ -1088,7 +1173,7 @@ in {
             nix-env --delete-generations old -p /nix/var/nix/profiles/system 2>/dev/null || true
             ;;
           *)
-            echo "Usage: nasty-cleanup [all]" >&2
+            echo "Usage: atnas-cleanup [all]" >&2
             exit 2
             ;;
         esac
@@ -1109,17 +1194,17 @@ in {
       '')
 
       # Long jobs started from the WebUI terminal die with it: the shell is a
-      # child of nasty-engine, so closing the session or restarting the engine
+      # child of atnas-engine, so closing the session or restarting the engine
       # (every update) ends them, nohup/setsid or not. A transient unit lives
       # outside the engine and keeps output in the journal.
-      (writeShellScriptBin "nasty-run" ''
+      (writeShellScriptBin "atnas-run" ''
         set -euo pipefail
 
         usage() {
-          echo "usage: nasty-run [-n NAME] COMMAND [ARGS...]"
+          echo "usage: atnas-run [-n NAME] COMMAND [ARGS...]"
           echo "Runs COMMAND as its own low-priority systemd unit, so it keeps running"
           echo "after this terminal closes and across engine restarts. Output goes to"
-          echo "the journal. For pipes or redirects: nasty-run bash -c '...'"
+          echo "the journal. For pipes or redirects: atnas-run bash -c '...'"
         }
 
         name=""
@@ -1129,17 +1214,17 @@ in {
         esac
         [ "$#" -ge 1 ] || { usage >&2; exit 2; }
 
-        exe=$(command -v -- "$1") || { echo "nasty-run: command not found: $1" >&2; exit 127; }
+        exe=$(command -v -- "$1") || { echo "atnas-run: command not found: $1" >&2; exit 127; }
         shift
         [ -n "$name" ] || name=$(${pkgs.coreutils}/bin/basename -- "$exe")
         # Unit names allow [A-Za-z0-9:_.-]; the timestamp keeps reruns distinct.
         safe=$(printf '%s' "$name" | ${pkgs.coreutils}/bin/tr -c 'A-Za-z0-9_.-' '-')
-        unit="nasty-job-$safe-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)"
+        unit="atnas-job-$safe-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)"
 
         ${pkgs.systemd}/bin/systemd-run \
           --unit "$unit" \
           --collect \
-          --description "nasty-run: $exe $*" \
+          --description "atnas-run: $exe $*" \
           --working-directory "$PWD" \
           --setenv "PATH=$PATH" \
           --setenv "HOME=''${HOME:-/root}" \
@@ -1157,7 +1242,7 @@ in {
         echo "    stop:    systemctl stop $unit"
       '')
 
-      (writeShellScriptBin "nasty-rebuild" ''
+      (writeShellScriptBin "atnas-rebuild" ''
         set -euo pipefail
 
         # Absolute priorities keep direct and already-demoted transient-unit
@@ -1166,11 +1251,13 @@ in {
           ${pkgs.util-linux}/bin/renice -n 10 -p $$ >/dev/null
         ${pkgs.util-linux}/bin/ionice -c2 -n7 -p $$
 
-        # The WebUI terminal's PTY belongs to nasty-engine. Activation stops
+        # The WebUI terminal's PTY belongs to atnas-engine. Activation stops
         # the engine, so keeping switch-to-configuration attached to that PTY
         # makes its next stderr write fail and the Rust binary panic (exit 101).
-        if [ -n "''${NASTY_WEBUI_TERMINAL:-}" ]; then
-          unit=nasty-manual-rebuild
+        # The engine (terminal.rs) exports the pre-rebrand name; accept both.
+        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${NASTY_WEBUI_TERMINAL:-}}"
+        if [ -n "$ATNAS_WEBUI_TERMINAL" ]; then
+          unit=atnas-manual-rebuild
           if systemctl is-active --quiet "$unit"; then
             echo "==> A detached rebuild is already running: $unit"
             exit 1
@@ -1180,50 +1267,52 @@ in {
             --unit "$unit" \
             --collect \
             --no-block \
-            --description "NASty manual rebuild" \
+            --description "ATNAS manual rebuild" \
             --property StandardOutput=journal \
             --property StandardError=journal \
             --property Nice=10 \
             --property IOSchedulingClass=best-effort \
             --property IOSchedulingPriority=7 \
             --setenv "PATH=$PATH" \
-            -- /run/current-system/sw/bin/nasty-rebuild
+            -- /run/current-system/sw/bin/atnas-rebuild
           echo "==> Rebuild detached from the WebUI terminal. Follow it with:"
           echo "    journalctl -fu $unit"
           exit 0
         fi
 
-        echo "==> Rebuilding NASty from /etc/nixos..."
+        echo "==> Rebuilding ATNAS from /etc/nixos..."
+        # The engine's update transaction (atnas-system/src/update.rs) holds
+        # this exact path; renaming it needs that crate in the same step.
         exec 9>/run/lock/nasty-update.lock
         if ! ${pkgs.util-linux}/bin/flock -n 9; then
           echo "An update or cleanup is running; rebuild refused." >&2
           exit 1
         fi
-        nixos-rebuild switch --flake /etc/nixos#nasty
-        NASTY_REV=$(${pkgs.jq}/bin/jq -r '.nodes["nasty"].locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
-        [ -n "$NASTY_REV" ] && echo "''${NASTY_REV:0:7}" > /var/lib/nasty/version
-        echo "==> Done. Running: $(cat /var/lib/nasty/version 2>/dev/null || echo unknown)"
+        nixos-rebuild switch --flake /etc/nixos#atnas
+        ATNAS_REV=$(${pkgs.jq}/bin/jq -r '.nodes["nasty"].locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
+        [ -n "$ATNAS_REV" ] && echo "''${ATNAS_REV:0:7}" > /var/lib/atnas/version
+        echo "==> Done. Running: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown)"
       '')
 
-      # `nasty-sync` — the engine-bypass recovery + manual update
+      # `atnas-sync` — the engine-bypass recovery + manual update
       # CLI. Four modes:
       #
-      #   nasty-sync                Bump nasty to current main HEAD,
+      #   atnas-sync                Bump nasty to current main HEAD,
       #                             rebuild. bcachefs-tools untouched.
-      #   nasty-sync -b [<ref>]     Bump nasty AND bcachefs-tools.
+      #   atnas-sync -b [<ref>]     Bump nasty AND bcachefs-tools.
       #                             Without <ref>: bcachefs adopts the
       #                             rev nasty's new main HEAD declares
       #                             (atomic dev-build bundle).
       #                             With <ref>: bcachefs pinned to
       #                             <ref> (e.g. v1.37.2 to downgrade
       #                             when a newer rev regressed).
-      #   nasty-sync -r             Recovery: canonicalize the wrapper
+      #   atnas-sync -r             Recovery: canonicalize the wrapper
       #                             back to `bcachefs-tools.url = ...`
       #                             shape using the rev currently in
       #                             flake.lock (fixes follows-shape AND
       #                             corrupted-ref states), then update
       #                             nasty + rebuild.
-      #   nasty-sync -s             Read-only: show current state.
+      #   atnas-sync -s             Read-only: show current state.
       #
       # Why this exists at all: engine-side regressions in
       # `system.version.switch` / `system.update.apply` can strand a
@@ -1236,70 +1325,70 @@ in {
       # WebUI-terminal protection: when invoked from the engine's PTY
       # (detected via $NASTY_WEBUI_TERMINAL set by terminal.rs), all
       # rebuild work is detached into a systemd-run transient unit
-      # (`nasty-sync-rebuild`) so the rebuild survives the engine
+      # (`atnas-sync-rebuild`) so the rebuild survives the engine
       # restart that nixos-rebuild triggers as part of activation.
       # Without this detach, the WebUI terminal's bash dies when the
       # engine restarts mid-rebuild → SIGHUP → nixos-rebuild dies
       # half-applied → wrapper partly-written → box stranded worse
-      # than before nasty-sync ran. Operators invoking from a real
+      # than before atnas-sync ran. Operators invoking from a real
       # SSH session (no NASTY_WEBUI_TERMINAL env) get inline output
       # like any normal CLI tool.
-      (writeShellScriptBin "nasty-sync" ''
+      (writeShellScriptBin "atnas-sync" ''
         set -euo pipefail
 
         JQ=${pkgs.jq}/bin/jq
 
         usage() {
           cat <<HELP
-        nasty-sync — CLI update / recovery tool for NASty
+        atnas-sync — CLI update / recovery tool for ATNAS
 
         Usage:
-          nasty-sync             Bump nasty to current ref's HEAD and rebuild
+          atnas-sync             Bump nasty to current ref's HEAD and rebuild
                                  (bcachefs-tools untouched).
-          nasty-sync -n <ref>    Switch nasty.url's ref to <ref> (a branch
+          atnas-sync -n <ref>    Switch nasty.url's ref to <ref> (a branch
                                  like \"main\", a tag like \"v0.0.9\", or
                                  a PR branch name), then bump + rebuild.
                                  Useful for testing PR branches, switching
                                  channels, or rolling back to a tag.
-          nasty-sync -b          Bump nasty AND bcachefs-tools together —
+          atnas-sync -b          Bump nasty AND bcachefs-tools together —
                                  bcachefs adopts whatever rev nasty's new
                                  HEAD declares (atomic bundle).
-          nasty-sync -b <ref>    Bump nasty; pin bcachefs-tools to <ref>
+          atnas-sync -b <ref>    Bump nasty; pin bcachefs-tools to <ref>
                                  (e.g. v1.37.2 for a downgrade), rebuild.
-          nasty-sync -r          Recovery: canonicalize the wrapper back to
+          atnas-sync -r          Recovery: canonicalize the wrapper back to
                                  \`bcachefs-tools.url\` shape using the rev
                                  in flake.lock (handles follows-shape AND
                                  corrupted-ref states), then update nasty
                                  + rebuild. Use this when the WebUI Update
                                  page is broken or the wrapper got
                                  corrupted by a half-applied upgrade.
-          nasty-sync -s          Show current state (read-only).
-          nasty-sync -h          This message.
+          atnas-sync -s          Show current state (read-only).
+          atnas-sync -h          This message.
 
-        \`-n\` composes with the other modes: \`nasty-sync -n <ref> -b\` or
-        \`nasty-sync -n <ref> -r\` first rewrites nasty.url, then runs the
+        \`-n\` composes with the other modes: \`atnas-sync -n <ref> -b\` or
+        \`atnas-sync -n <ref> -r\` first rewrites nasty.url, then runs the
         requested mode. \`-n\` followed by another mode flag in either
         order is fine — getopts handles the parse.
 
         When invoked from the WebUI terminal, the rebuild is auto-detached
-        to a systemd transient unit (\`nasty-sync-rebuild.service\`) so it
+        to a systemd transient unit (\`atnas-sync-rebuild.service\`) so it
         survives the engine restart that nixos-rebuild triggers. Follow
-        live: \`journalctl -fu nasty-sync-rebuild\`. From a real SSH
+        live: \`journalctl -fu atnas-sync-rebuild\`. From a real SSH
         session, the rebuild runs inline.
         HELP
         }
 
         mode=update
-        nasty_ref=""
+        atnas_ref=""
         while getopts ":brshn:" opt; do
           case "$opt" in
             b) mode=update-with-bcachefs ;;
             r) mode=rescue ;;
             s) mode=show ;;
-            n) nasty_ref="$OPTARG" ;;
+            n) atnas_ref="$OPTARG" ;;
             h) usage; exit 0 ;;
-            :) echo "nasty-sync: option -''${OPTARG} requires a value (e.g. -n main)" >&2; usage >&2; exit 2 ;;
-            \?) echo "nasty-sync: unknown option -''${OPTARG}" >&2; usage >&2; exit 2 ;;
+            :) echo "atnas-sync: option -''${OPTARG} requires a value (e.g. -n main)" >&2; usage >&2; exit 2 ;;
+            \?) echo "atnas-sync: unknown option -''${OPTARG}" >&2; usage >&2; exit 2 ;;
           esac
         done
         shift $((OPTIND - 1))
@@ -1308,16 +1397,16 @@ in {
         # and runs nixos-rebuild, so demands root + a wrapper flake.
         if [ "$mode" != show ]; then
           if [ "$(id -u)" -ne 0 ]; then
-            echo "nasty-sync: $mode mode must run as root (writes to /etc/nixos, runs nixos-rebuild)" >&2
+            echo "atnas-sync: $mode mode must run as root (writes to /etc/nixos, runs nixos-rebuild)" >&2
             exit 1
           fi
           if [ ! -f /etc/nixos/flake.nix ]; then
-            echo "nasty-sync: /etc/nixos/flake.nix not found — not a NASty box, or the wrapper flake is missing" >&2
+            echo "atnas-sync: /etc/nixos/flake.nix not found — not a ATNAS box, or the wrapper flake is missing" >&2
             exit 1
           fi
         fi
-        if [ -n "$nasty_ref" ] && [ "$mode" = show ]; then
-          echo "nasty-sync: -n is for modifying the wrapper; combine it with the default mode, -b, or -r (not -s)" >&2
+        if [ -n "$atnas_ref" ] && [ "$mode" = show ]; then
+          echo "atnas-sync: -n is for modifying the wrapper; combine it with the default mode, -b, or -r (not -s)" >&2
           exit 2
         fi
 
@@ -1333,22 +1422,22 @@ in {
         # special regex chars aren't supported — keep it
         # github-branch-name-clean (alphanumeric + dash + underscore
         # + slash + dot).
-        if [ -n "$nasty_ref" ]; then
+        if [ -n "$atnas_ref" ]; then
           # Reject inputs with shell-meaningful characters that could
           # break out of the sed quoting. Branch / tag names don't
           # need any of these.
-          case "$nasty_ref" in
+          case "$atnas_ref" in
             *[\"\$\\\`\|\&\;\<\>\(\)\{\}\[\]\*\?]*)
-              echo "nasty-sync: ref '$nasty_ref' contains characters not allowed in a git ref" >&2
+              echo "atnas-sync: ref '$atnas_ref' contains characters not allowed in a git ref" >&2
               exit 2
               ;;
           esac
           if ! grep -qE '^\s*nasty\.url\s*=\s*"github:hnmrxz/atnas/' /etc/nixos/flake.nix; then
-            echo "nasty-sync: /etc/nixos/flake.nix doesn't declare nasty.url with the canonical github:hnmrxz/atnas/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
+            echo "atnas-sync: /etc/nixos/flake.nix doesn't declare nasty.url with the canonical github:hnmrxz/atnas/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
             exit 1
           fi
-          echo "==> Switching nasty.url ref to: $nasty_ref"
-          sed -i -E "s#^(\s*nasty\.url\s*=\s*\")github:hnmrxz/atnas/[^\"]+(\")#\1github:hnmrxz/atnas/$nasty_ref\2#" /etc/nixos/flake.nix
+          echo "==> Switching nasty.url ref to: $atnas_ref"
+          sed -i -E "s#^(\s*nasty\.url\s*=\s*\")github:hnmrxz/atnas/[^\"]+(\")#\1github:hnmrxz/atnas/$atnas_ref\2#" /etc/nixos/flake.nix
         fi
 
         run_bulk() (
@@ -1364,12 +1453,14 @@ in {
         # that nixos-rebuild's activation triggers).
         #
         # Takes the rebuild shell command as a single argument string;
-        # uses a transient unit name unique to this nasty-sync mode so
+        # uses a transient unit name unique to this atnas-sync mode so
         # rescue runs don't collide with update-with-bcachefs runs.
         run_rebuild() {
           local script="$1"
           local unit_name="$2"
-          if [ -n "''${NASTY_WEBUI_TERMINAL:-}" ]; then
+          # The engine (terminal.rs) exports the pre-rebrand name; accept both.
+        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${NASTY_WEBUI_TERMINAL:-}}"
+        if [ -n "$ATNAS_WEBUI_TERMINAL" ]; then
             echo ""
             echo "==> WebUI terminal detected — detaching rebuild to systemd unit '$unit_name'"
             echo "==> The rebuild will outlive this shell. Follow live with:"
@@ -1380,14 +1471,14 @@ in {
             # --collect: clean the unit up after it exits.
             # --no-block: return immediately so the WebUI terminal
             #   isn't waiting for completion (it'd die mid-rebuild
-            #   anyway when nasty-engine restarts during activation).
+            #   anyway when atnas-engine restarts during activation).
             # --setenv PATH: pass through the calling shell's PATH so
             #   the unit can find nixos-rebuild and friends.
             systemd-run \
               --unit "$unit_name" \
               --collect \
               --no-block \
-              --description "nasty-sync detached rebuild" \
+              --description "atnas-sync detached rebuild" \
               --property Nice=10 \
               --property IOSchedulingClass=best-effort \
               --property IOSchedulingPriority=7 \
@@ -1402,28 +1493,28 @@ in {
         # Write the version stamp file after a successful nasty update.
         # Factored out so the inline + detached paths use the same
         # post-rebuild bookkeeping.
-        stamp_nasty_version() {
+        stamp_atnas_version() {
           local rev
           rev=$("$JQ" -r '.nodes.nasty.locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
           if [ -n "$rev" ]; then
-            echo "''${rev:0:7}" > /var/lib/nasty/version
+            echo "''${rev:0:7}" > /var/lib/atnas/version
           fi
         }
 
         case "$mode" in
           show)
-            echo "── NASty state ──────────────────────────────────────"
+            echo "── ATNAS state ──────────────────────────────────────"
             if [ -f /etc/nixos/flake.lock ]; then
-              NASTY_REV=$("$JQ" -r '.nodes.nasty.locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
-              NASTY_REF=$("$JQ" -r '.nodes.nasty.original.ref // "main"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
+              ATNAS_REV=$("$JQ" -r '.nodes.nasty.locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
+              ATNAS_REF=$("$JQ" -r '.nodes.nasty.original.ref // "main"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
               BCACHEFS_REV=$("$JQ" -r '.nodes["bcachefs-tools"].locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
               BCACHEFS_TAG=$("$JQ" -r '.nodes["bcachefs-tools"].original.ref // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
-              printf "  nasty:          %s (tracking: %s)\n" "''${NASTY_REV:0:12}" "$NASTY_REF"
+              printf "  nasty:          %s (tracking: %s)\n" "''${ATNAS_REV:0:12}" "$ATNAS_REF"
               printf "  bcachefs-tools: %s (%s)\n" "$BCACHEFS_TAG" "''${BCACHEFS_REV:0:12}"
             else
               echo "  /etc/nixos/flake.lock missing — can't read pinned revs"
             fi
-            ENGINE_VER=$(cat /etc/nasty-version 2>/dev/null || echo "?")
+            ENGINE_VER=$(cat /etc/atnas-version 2>/dev/null || echo "?")
             printf "  engine:         %s\n" "$ENGINE_VER"
             RUNNING_BCACHEFS=$(modinfo --field version bcachefs 2>/dev/null | head -1 || true)
             RUNNING_BCACHEFS=''${RUNNING_BCACHEFS:-?}
@@ -1444,13 +1535,13 @@ in {
             echo "==> Bumping nasty input to current main HEAD..."
             cd /etc/nixos
             run_bulk nix flake update nasty
-            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "nasty-sync-rebuild"
+            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "atnas-sync-rebuild"
             # Inline-path bookkeeping. Detached path can't update this
             # in real time; the engine startup hook will reconcile.
-            if [ -z "''${NASTY_WEBUI_TERMINAL:-}" ]; then
-              stamp_nasty_version
+            if [ -z "$ATNAS_WEBUI_TERMINAL" ]; then
+              stamp_atnas_version
               echo ""
-              echo "==> Done. Now on: $(cat /var/lib/nasty/version 2>/dev/null || echo unknown)"
+              echo "==> Done. Now on: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown)"
             fi
             ;;
 
@@ -1466,19 +1557,19 @@ in {
               BCACHEFS_REF="$1"
               echo "==> Pinning bcachefs-tools to user-specified ref: $BCACHEFS_REF"
             else
-              NASTY_SRC=$(nix flake metadata --json /etc/nixos | "$JQ" -r '.locks.nodes.nasty.locked.path // empty' 2>/dev/null || echo "")
-              if [ -z "$NASTY_SRC" ]; then
+              ATNAS_SRC=$(nix flake metadata --json /etc/nixos | "$JQ" -r '.locks.nodes.nasty.locked.path // empty' 2>/dev/null || echo "")
+              if [ -z "$ATNAS_SRC" ]; then
                 # `path` isn't populated for github: inputs; resolve via the eval path instead.
-                NASTY_SRC=$(nix eval --raw /etc/nixos#inputs.nasty.outPath 2>/dev/null || echo "")
+                ATNAS_SRC=$(nix eval --raw /etc/nixos#inputs.nasty.outPath 2>/dev/null || echo "")
               fi
-              if [ -z "$NASTY_SRC" ] || [ ! -f "$NASTY_SRC/flake.nix" ]; then
-                echo "nasty-sync: couldn't locate nasty's flake.nix in /nix/store to read its bcachefs-tools pin" >&2
-                echo "nasty-sync: re-run with an explicit ref, e.g. nasty-sync -b v1.38.3" >&2
+              if [ -z "$ATNAS_SRC" ] || [ ! -f "$ATNAS_SRC/flake.nix" ]; then
+                echo "atnas-sync: couldn't locate nasty's flake.nix in /nix/store to read its bcachefs-tools pin" >&2
+                echo "atnas-sync: re-run with an explicit ref, e.g. atnas-sync -b v1.38.3" >&2
                 exit 1
               fi
-              BCACHEFS_REF=$(grep -oE 'bcachefs-tools\.url = "github:koverstreet/bcachefs-tools/[^"]+"' "$NASTY_SRC/flake.nix" | sed -E 's#.*/([^"]+)"#\1#' | head -1)
+              BCACHEFS_REF=$(grep -oE 'bcachefs-tools\.url = "github:koverstreet/bcachefs-tools/[^"]+"' "$ATNAS_SRC/flake.nix" | sed -E 's#.*/([^"]+)"#\1#' | head -1)
               if [ -z "$BCACHEFS_REF" ]; then
-                echo "nasty-sync: couldn't extract bcachefs-tools ref from nasty's flake.nix" >&2
+                echo "atnas-sync: couldn't extract bcachefs-tools ref from nasty's flake.nix" >&2
                 exit 1
               fi
               echo "==> Adopting bcachefs-tools ref from nasty's main HEAD: $BCACHEFS_REF"
@@ -1489,16 +1580,16 @@ in {
             if grep -qE '^\s*bcachefs-tools\.(follows|url)\s*=' /etc/nixos/flake.nix; then
               sed -i -E "s#^(\s*)bcachefs-tools\.(follows|url)\s*=\s*\"[^\"]*\"#\1bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/$BCACHEFS_REF\"#" /etc/nixos/flake.nix
             else
-              echo "nasty-sync: /etc/nixos/flake.nix has no bcachefs-tools declaration to rewrite" >&2
+              echo "atnas-sync: /etc/nixos/flake.nix has no bcachefs-tools declaration to rewrite" >&2
               exit 1
             fi
             echo "==> Re-resolving lock for bcachefs-tools..."
             run_bulk nix flake lock
-            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "nasty-sync-rebuild"
-            if [ -z "''${NASTY_WEBUI_TERMINAL:-}" ]; then
-              stamp_nasty_version
+            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "atnas-sync-rebuild"
+            if [ -z "$ATNAS_WEBUI_TERMINAL" ]; then
+              stamp_atnas_version
               echo ""
-              echo "==> Done. nasty: $(cat /var/lib/nasty/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
+              echo "==> Done. nasty: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
             fi
             ;;
 
@@ -1510,8 +1601,8 @@ in {
             # update. Read original.ref (the tag string) here.
             BCACHEFS_REF=$("$JQ" -r '.nodes["bcachefs-tools"].original.ref // empty' /etc/nixos/flake.lock 2>/dev/null || echo "")
             if [ -z "$BCACHEFS_REF" ] || [ "$BCACHEFS_REF" = "null" ]; then
-              echo "nasty-sync: can't determine bcachefs-tools ref from /etc/nixos/flake.lock" >&2
-              echo "nasty-sync: try -b <ref> with an explicit version (e.g. nasty-sync -b v1.38.3)" >&2
+              echo "atnas-sync: can't determine bcachefs-tools ref from /etc/nixos/flake.lock" >&2
+              echo "atnas-sync: try -b <ref> with an explicit version (e.g. atnas-sync -b v1.38.3)" >&2
               exit 1
             fi
             echo "==> Recovery: pinning bcachefs-tools to $BCACHEFS_REF (read from flake.lock)"
@@ -1522,22 +1613,22 @@ in {
             if grep -qE '^\s*bcachefs-tools\.(follows|url)\s*=' /etc/nixos/flake.nix; then
               sed -i -E "s#^(\s*)bcachefs-tools\.(follows|url)\s*=\s*\"[^\"]*\"#\1bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/$BCACHEFS_REF\"#" /etc/nixos/flake.nix
             else
-              echo "nasty-sync: /etc/nixos/flake.nix has no bcachefs-tools declaration to rewrite" >&2
+              echo "atnas-sync: /etc/nixos/flake.nix has no bcachefs-tools declaration to rewrite" >&2
               exit 1
             fi
             echo "==> Bumping nasty input to current main HEAD..."
             run_bulk nix flake update nasty
-            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "nasty-sync-rebuild"
-            if [ -z "''${NASTY_WEBUI_TERMINAL:-}" ]; then
-              stamp_nasty_version
+            run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "atnas-sync-rebuild"
+            if [ -z "$ATNAS_WEBUI_TERMINAL" ]; then
+              stamp_atnas_version
               echo ""
-              echo "==> Recovered. nasty: $(cat /var/lib/nasty/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
+              echo "==> Recovered. nasty: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
             fi
             ;;
         esac
       '')
 
-      (writeShellScriptBin "nasty-report" ''
+      (writeShellScriptBin "atnas-report" ''
         # `set -e` is intentionally OFF: this script is meant to be run on
         # broken systems where individual commands will fail. We want each
         # section to attempt independently and produce as much diagnostic
@@ -1550,7 +1641,7 @@ in {
 
         section() { echo ""; echo "$SEP"; echo "  $1"; echo "$SEP"; }
 
-        # Persist every report under /var/lib/nasty/reports/. Two reasons:
+        # Persist every report under /var/lib/atnas/reports/. Two reasons:
         # 1) When the WebUI is dead, the operator may roll back to a
         #    working generation and want to send us what they had on the
         #    broken one. /var/lib survives nixos-rebuild rollbacks (it's
@@ -1559,11 +1650,11 @@ in {
         #    attempts gives us a delta to look at.
         # Rotate aggressively (keep last 10) so a wedged box doesn't fill
         # the disk with reports.
-        REPORTS_DIR="/var/lib/nasty/reports"
+        REPORTS_DIR="/var/lib/atnas/reports"
         mkdir -p "$REPORTS_DIR" 2>/dev/null
         TIMESTAMP=$(date '+%Y%m%d-%H%M%S')
-        REPORT_FILE="$REPORTS_DIR/nasty-report-$TIMESTAMP.txt"
-        ls -1t "$REPORTS_DIR"/nasty-report-*.txt 2>/dev/null | tail -n +11 | xargs -r rm -f
+        REPORT_FILE="$REPORTS_DIR/atnas-report-$TIMESTAMP.txt"
+        ls -1t "$REPORTS_DIR"/atnas-report-*.txt 2>/dev/null | tail -n +11 | xargs -r rm -f
 
         # Tee everything to both stdout (the operator's terminal) and the
         # persisted file. `exec` redirects the rest of the script.
@@ -1571,9 +1662,9 @@ in {
 
         echo ""
         echo "╔═════════════════════════════════════════════════════╗"
-        echo "║              NASty Diagnostic Dump                  ║"
+        echo "║              ATNAS Diagnostic Dump                  ║"
         echo "╚═════════════════════════════════════════════════════╝"
-        echo "  $(date '+%Y-%m-%d %H:%M:%S %Z')  |  $(hostname)  |  NASty $(cat /etc/nasty-version 2>/dev/null || echo unknown)"
+        echo "  $(date '+%Y-%m-%d %H:%M:%S %Z')  |  $(hostname)  |  ATNAS $(cat /etc/atnas-version 2>/dev/null || echo unknown)"
         echo "  Saved to: $REPORT_FILE"
 
         section "System"
@@ -1600,22 +1691,22 @@ in {
         fi
 
         section "Engine State — Protocols"
-        cat /var/lib/nasty/protocols.json 2>/dev/null | ${pkgs.jq}/bin/jq . || echo "  (not found)"
+        cat /var/lib/atnas/protocols.json 2>/dev/null | ${pkgs.jq}/bin/jq . || echo "  (not found)"
 
         section "Engine State — Subvolumes"
-        count=$(find /var/lib/nasty/subvolumes -maxdepth 1 -name '*.json' 2>/dev/null | wc -l)
+        count=$(find /var/lib/atnas/subvolumes -maxdepth 1 -name '*.json' 2>/dev/null | wc -l)
         echo "  $count subvolume(s)"
-        for f in /var/lib/nasty/subvolumes/*.json; do
+        for f in /var/lib/atnas/subvolumes/*.json; do
           [ -f "$f" ] || continue
           ${pkgs.jq}/bin/jq -r '  "  • \(.name)  filesystem=\(.filesystem)  type=\(.subvolume_type)  \(if .volsize_bytes then "size=\(.volsize_bytes / 1048576 | floor)MiB" else "" end)"' "$f" 2>/dev/null || true
         done
 
         section "Engine State — Shares"
         for proto in nfs smb iscsi nvmeof; do
-          count=$(find /var/lib/nasty/shares/$proto -maxdepth 1 -name '*.json' 2>/dev/null | wc -l)
+          count=$(find /var/lib/atnas/shares/$proto -maxdepth 1 -name '*.json' 2>/dev/null | wc -l)
           [ "$count" -gt 0 ] || continue
           echo "  $proto ($count share(s)):"
-          for f in /var/lib/nasty/shares/$proto/*.json; do
+          for f in /var/lib/atnas/shares/$proto/*.json; do
             [ -f "$f" ] || continue
             ${pkgs.jq}/bin/jq -r '. | "    • \(.id[:8])  \(if .path then .path elif .nqn then .nqn elif .iqn then .iqn elif .name then .name else "" end)"' "$f" 2>/dev/null || true
           done
@@ -1871,7 +1962,8 @@ in {
       ++ lib.optionals cfg.nvmeof.enable [ nvme-cli ]
       ++ lib.optionals cfg.nut.enable [ pkgs.nut ]
       ++ lib.optionals cfg.watchdog.enable [ pkgs.watchdog ]
-      ++ lib.optionals cfg.tailscale.enable [ cfg.tailscale.package ];
+      ++ lib.optionals cfg.tailscale.enable [ cfg.tailscale.package ]
+      ++ legacyCommands;
 
     # ── State directory ────────────────────────────────────────
 
@@ -1879,7 +1971,7 @@ in {
       # The *state directory itself* (/var/lib/atnas, plus reports/, caddy/,
       # caddy/acme.env, subvolumes/, shares/*, vms/, nut/ and
       # sshd_override.conf) is created by atnas-migrate-state.service instead
-      # of tmpfiles. Reason: the pre-rebrand tree is /var/lib/nasty, and the
+      # of tmpfiles. Reason: the pre-rebrand tree is /var/lib/atnas, and the
       # one-time migration must not race a tmpfiles run that would create
       # /var/lib/atnas first — that race would make an upgrade look like the
       # "both paths exist" conflict and refuse to start the engine. The unit
@@ -1892,31 +1984,63 @@ in {
       "d ${cfg.storage.mountBase} 0755 root root -"
       "d /etc/exports.d 0755 root root -"
       "d /etc/target 0750 root root -"
+      # /etc/samba/nasty* and /etc/exports.d/nasty.exports are ENGINE-owned
+      # filenames: engine/atnas-sharing/src/smb.rs writes the include chain and
+      # engine/atnas-sharing/src/nfs.rs writes the export files. This module can
+      # only create and include the same names, so they keep their pre-rebrand
+      # spelling until that crate is renamed in the same step.
       "f /etc/samba/smb.nasty.conf 0644 root root -"
       "f /etc/samba/nasty-domain.conf 0644 root root -"
       "f /etc/samba/nasty-krb5.conf 0644 root root -"
       "d /etc/samba/nasty.d 0755 root root -"
       # Real, engine-writable dir for the dynamic Time Machine `_adisk`
       # Avahi service file (otherwise only populated by static
-      # extraServiceFiles). See nasty-sharing smb.rs::sync_timemachine_avahi.
+      # extraServiceFiles). See atnas-sharing smb.rs::sync_timemachine_avahi.
       "d /etc/avahi/services 0755 root root -"
       "d /var/state/ups 0750 root root -"
     ];
 
-    # ── State directory migration (issue #12 item 4 / REBRAND.md B3) ──
+    # ── State-directory rename (`/var/lib/nasty` -> `/var/lib/atnas`) ─────
     #
-    # `/var/lib/nasty` → `/var/lib/atnas`, exactly once, before anything that
-    # owns state starts. The old path is left as a symlink to the new one so
-    # the engine binary (whose 363 `/var/lib/nasty/...` literals are renamed in
-    # a later pass), maintenance mode and operator scripts keep working.
+    # `/var/lib/nasty` holds the operator's data (auth.json, audit.log,
+    # settings.json, shares/, vms/, keys/, the maintenance flag). It is the one
+    # identifier that cannot be renamed by editing files, so
+    # `scripts/atnas-migrate-state.sh` moves it - exactly once, before anything
+    # that owns state starts. This unit is the only writer of either path.
     #
-    # Failure policy: atnas-engine.service declares `requires` on this unit, so
-    # a conflict (both paths populated) or a failed move aborts the engine
-    # start instead of running on half-migrated state. nftables.service is
-    # deliberately NOT ordered against this unit — a migration problem must
-    # never cost the box its firewall.
+    # DECISION RECORD (the script carries the same record in its header):
+    #
+    #  * The new path must be a REAL directory. systemd refuses
+    #    `StateDirectory=` on a symlink (238/STATE_DIRECTORY); the pre-rebrand
+    #    units declare `StateDirectory=nasty`, so a symlink left at
+    #    `/var/lib/nasty` stops the OLD engine from starting - and the engine is
+    #    what opens SSH, so every TCP port is dropped. That is incident 1
+    #    (atnas/HISTORY.md §8). The migration never creates a symlink.
+    #  * A bind mount is not a safe alternative: the mount has to be declared by
+    #    the NEW generation, so after a rollback it is gone, and while it is
+    #    present the pre-rebrand migration script sees "old path exists" and
+    #    refuses to start the engine (its `dir/dir` conflict rule). Both failure
+    #    modes are worse than what they fix.
+    #  * Therefore the rename is a ONE-WAY DOOR and is OPT-IN. Without
+    #    `services.atnas.stateMigration.acceptStateRename` the script refuses
+    #    (non-zero), moves NOTHING and leaves `/var/lib/nasty` untouched. The
+    #    unit is `Requires=`d by the engine, so the engine does not start on the
+    #    candidate generation; the update transaction's own health check then
+    #    rolls the box back to the pre-rename generation, which still has its
+    #    state. An unattended fleet therefore never lands on a half-renamed box.
+    #  * After the rename, a rollback to a pre-rename generation that carries
+    #    `atnas-migrate-state` is still safe: that generation's own copy of the
+    #    script adopts the data back (`absent/dir` -> `mv` new->old) before its
+    #    engine starts. Generations predating that unit are the documented
+    #    residue of the one-way door - `atnas-migrate-state --revert` moves the
+    #    data back atomically.
+    #
+    # Failure policy: a conflict (both paths populated), a symlink at either
+    # path, or a cross-filesystem target refuses the run; nothing is copied and
+    # nothing is deleted. nftables.service is deliberately NOT ordered against
+    # this unit - a migration problem must never cost the box its firewall.
     systemd.services.atnas-migrate-state = {
-      description = "ATNAS state directory migration (/var/lib/nasty -> /var/lib/atnas)";
+      description = "ATNAS state-directory rename (/var/lib/nasty -> /var/lib/atnas)";
       wantedBy = [ "sysinit.target" ];
       after = [ "local-fs.target" ];
       before = [
@@ -1932,17 +2056,20 @@ in {
       ];
       unitConfig.DefaultDependencies = false;
       path = with pkgs; [ bash coreutils util-linux glibc.bin ];
+      environment = lib.optionalAttrs cfg.stateMigration.acceptStateRename {
+        ATNAS_STATE_ACCEPT_RENAME = "1";
+      };
       serviceConfig = {
         Type = "oneshot";
         # Keep the unit active after a successful run, so `Requires=` on the
         # engine is satisfied for the rest of the boot. A failed run leaves the
-        # unit failed, which is what blocks the engine.
+        # unit failed, which is what blocks the engine (see the decision record).
         RemainAfterExit = true;
         ExecStart = "${pkgs.bash}/bin/bash ${../scripts/atnas-migrate-state.sh} ${sshdOverrideDefault}";
       };
     };
 
-    # ── NASty Metrics service ────────────────────────────────
+    # ── ATNAS Metrics service ────────────────────────────────
 
     systemd.services.atnas-metrics = {
       description = "ATNAS Metrics Collector";
@@ -1956,13 +2083,13 @@ in {
       path = with pkgs; [
         smartmontools         # smartctl for disk health
         iproute2              # ip -j addr show
-        nasty-bcachefs-tools  # bcachefs fs usage
+        atnas-bcachefs-tools  # bcachefs fs usage
         util-linux            # lsblk
         pciutils              # lspci for controller name resolution
       ];
 
       environment = {
-        RUST_LOG = "nasty_metrics=info";
+        RUST_LOG = "atnas_metrics=info";
       };
 
       # Cap restart attempts so a deterministic panic (corrupt sysfs
@@ -1977,15 +2104,15 @@ in {
 
       serviceConfig = {
         Type = "notify";
-        ExecStart = "${cfg.engine.package}/bin/nasty-metrics";
+        ExecStart = "${cfg.engine.package}/bin/atnas-metrics";
         Restart = "always";
         RestartSec = 5;
-        # Canonical state dir is /var/lib/atnas; /var/lib/nasty is a symlink
+        # Canonical state dir is /var/lib/atnas; /var/lib/atnas is a symlink
         # created by atnas-migrate-state.service (issue #12 item 4).
-        StateDirectory = "nasty";
+        StateDirectory = "atnas";
 
-        # nasty-metrics is a read-only system inspector + Prometheus
-        # endpoint. Unlike nasty-engine it does NOT manage mounts /
+        # atnas-metrics is a read-only system inspector + Prometheus
+        # endpoint. Unlike atnas-engine it does NOT manage mounts /
         # services / kernel tunables, so we can apply most of the
         # service-hardening set without breaking what it does.
         #
@@ -2031,21 +2158,21 @@ in {
       };
     };
 
-    # ── NASty Engine service ─────────────────────────────────
+    # ── ATNAS Engine service ─────────────────────────────────
 
     systemd.services.atnas-engine = {
       description = "ATNAS Engine";
       wantedBy = [ "multi-user.target" ];
       # ── Unit-name compatibility (rebrand, issue #12 / REBRAND.md B2) ──
       #
-      # The unit is `atnas-engine.service`; `nasty-engine.service` remains a
+      # The unit is `atnas-engine.service`; `atnas-engine.service` remains a
       # systemd Alias so that an upgraded box keeps:
-      #   * `systemctl status|restart|show nasty-engine` resolving to the same
+      #   * `systemctl status|restart|show atnas-engine` resolving to the same
       #     unit (NixOS turns `aliases` into the /etc/systemd/system symlink),
       #   * `Before=`/`After=`/`partOf=` references written against the old
       #     name by other modules or by the operator's own units,
       #   * engine subprocesses that still call the old name (they live in
-      #     `engine/nasty-system/src/*.rs` and are renamed in a later pass —
+      #     `engine/atnas-system/src/*.rs` and are renamed in a later pass —
       #     an Alias makes either name correct, so no half-migrated state).
       #
       # Known Alias boundary (measured on systemd 259): `journalctl -u
@@ -2053,7 +2180,7 @@ in {
       # name only. Use `journalctl -u atnas-engine`. See REBRAND.md B2.
       #
       # Alias (not "compatibility unit"): one unit, two names. A duplicate
-      # `nasty-engine.service` unit would fight the daemon-reload ordering and
+      # `atnas-engine.service` unit would fight the daemon-reload ordering and
       # could be started concurrently, which is exactly the failure mode this
       # avoids. Remove the alias after >= 2 releases.
       aliases = [ "nasty-engine.service" ];
@@ -2067,7 +2194,7 @@ in {
       requires = [ "nftables.service" "atnas-migrate-state.service" ];
       partOf = [ "nftables.service" ];
       wants = [ "atnas-metrics.service" "caddy.service" ];
-      restartTriggers = [ nastyFirewallBaseline ];
+      restartTriggers = [ atnasFirewallBaseline ];
 
       path = with pkgs; [
         bashInteractive  # bash for terminal
@@ -2078,8 +2205,8 @@ in {
         xfsprogs         # mkfs.xfs
         gptfdisk         # sgdisk (free space detection, partition creation)
         parted           # partprobe (re-read partition table)
-        nasty-bcachefs-tools  # bcachefs
-        config.nasty.linuxquota  # setproject, setquota, repquota (bcachefs project quotas)
+        atnas-bcachefs-tools  # bcachefs
+        config.atnas.linuxquota  # setproject, setquota, repquota (bcachefs project quotas)
         iproute2         # ip (for network config detection)
         kmod             # modprobe (for iSCSI/NVMe-oF kernel modules)
         systemd          # systemctl, journalctl (for update status)
@@ -2124,10 +2251,17 @@ in {
         ++ lib.optionals cfg.nvmeof.enable [ nvme-cli ]
         ++ lib.optionals cfg.nut.enable [ pkgs.nut ]
         ++ lib.optionals cfg.watchdog.enable [ pkgs.iputils ]
-        ++ lib.optionals cfg.tailscale.enable [ cfg.tailscale.package ];
+        ++ lib.optionals cfg.tailscale.enable [ cfg.tailscale.package ]
+        ++ legacyCommands;
 
       environment = {
         RUST_LOG = cfg.engine.logLevel;
+        # Canonical names, plus the pre-rebrand spellings that the engine
+        # (engine/atnas-engine/src/webui.rs) still reads. Same values; the
+        # legacy set is deleted in the release that renames that reader.
+        ATNAS_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
+        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
+        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
         NASTY_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
         NASTY_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         NASTY_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
@@ -2141,7 +2275,7 @@ in {
         TPM2TOOLS_TCTI = "device:/dev/tpmrm0";
         # Never inherit root's Docker auth/config. Registry credentials are
         # decrypted per pull and sent only through Docker's X-Registry-Auth.
-        DOCKER_CONFIG = "/run/nasty-docker-config";
+        DOCKER_CONFIG = "/run/atnas-docker-config";
       };
 
       # Cap restart attempts so a deterministic panic (corrupt state
@@ -2164,7 +2298,7 @@ in {
 
       serviceConfig = {
         Type = "notify";
-        ExecStart = "${cfg.engine.package}/bin/nasty-engine";
+        ExecStart = "${cfg.engine.package}/bin/atnas-engine";
         Restart = "always";
         RestartSec = 5;
         # bcachefs recovery can legitimately exceed systemd's manager-wide
@@ -2172,10 +2306,10 @@ in {
         # firewall before mounting, so configured SSH remains available while
         # an unclean filesystem finishes recovery.
         TimeoutStartSec = "infinity";
-        # Canonical state dir is /var/lib/atnas; /var/lib/nasty is a symlink
+        # Canonical state dir is /var/lib/atnas; /var/lib/atnas is a symlink
         # created by atnas-migrate-state.service (issue #12 item 4).
-        StateDirectory = "nasty";
-        RuntimeDirectory = "nasty-docker-config";
+        StateDirectory = "atnas";
+        RuntimeDirectory = "atnas-docker-config";
         RuntimeDirectoryMode = "0700";
 
         # Keep authentication, RPC dispatch, and status polling responsive
@@ -2256,16 +2390,16 @@ in {
       # apply cannot reach nfsd. Lease/grace must be set before worker threads
       # start; thread count can be set after nfs-server becomes active.
       preStart = lib.mkAfter ''
-        if [ -f /var/lib/nasty/tuning.json ]; then
-          lease=$(${pkgs.jq}/bin/jq -er '.nfs_lease_time // 90 | numbers' /var/lib/nasty/tuning.json)
-          grace=$(${pkgs.jq}/bin/jq -er '.nfs_grace_time // 90 | numbers' /var/lib/nasty/tuning.json)
+        if [ -f /var/lib/atnas/tuning.json ]; then
+          lease=$(${pkgs.jq}/bin/jq -er '.nfs_lease_time // 90 | numbers' /var/lib/atnas/tuning.json)
+          grace=$(${pkgs.jq}/bin/jq -er '.nfs_grace_time // 90 | numbers' /var/lib/atnas/tuning.json)
           printf '%s\n' "$lease" > /proc/fs/nfsd/nfsv4leasetime
           printf '%s\n' "$grace" > /proc/fs/nfsd/nfsv4gracetime
         fi
       '';
       postStart = lib.mkAfter ''
-        if [ -f /var/lib/nasty/tuning.json ]; then
-          threads=$(${pkgs.jq}/bin/jq -er '.nfs_threads // 8 | numbers' /var/lib/nasty/tuning.json)
+        if [ -f /var/lib/atnas/tuning.json ]; then
+          threads=$(${pkgs.jq}/bin/jq -er '.nfs_threads // 8 | numbers' /var/lib/atnas/tuning.json)
           printf '%s\n' "$threads" > /proc/fs/nfsd/threads
         fi
       '';
@@ -2292,7 +2426,7 @@ in {
           "server min protocol" = "SMB2";
           # macOS Finder requires SMB signing as optional for guest access.
           "server signing" = "auto";
-          # Include NASty-managed shares and tuning from the global section.
+          # Include ATNAS-managed shares and tuning from the global section.
           # The nasty-tuning.conf include must use "include" NOT "config file" —
           # Samba's "config file" directive replaces the entire config, which
           # prevents any subsequent directives (like our share includes) from
@@ -2347,7 +2481,7 @@ in {
     # before the engine has written any tuning settings. No [global] header needed —
     # this file is included from within the [global] section of smb.nasty.conf.
     environment.etc."samba/nasty-tuning.conf" = mkIf cfg.smb.enable {
-      text = "# Engine-managed tuning — written by nasty-engine TuningService\n";
+      text = "# Engine-managed tuning — written by atnas-engine TuningService\n";
       mode = "0644";
     };
 
@@ -2365,11 +2499,11 @@ in {
     # the member-mode daemons out atomically: starting samba-dc stops
     # smbd/nmbd/winbindd, stopping it lets them return under their normal
     # toggles. The AD DC `samba` daemon runs its own smbd internally
-    # (serving sysvol + the NASty shares via the include chain in
+    # (serving sysvol + the ATNAS shares via the include chain in
     # /etc/samba/smb.dc.conf, which `dc.provision` generates — never the
     # nix-managed smb.conf).
     systemd.services.samba-dc = mkIf cfg.smb.enable {
-      description = "Samba Active Directory Domain Controller (NASty-managed)";
+      description = "Samba Active Directory Domain Controller (ATNAS-managed)";
       # Lesson from the ad-member CI DC: without network-online ordering
       # the DC races the interface and provision-time DNS registration
       # fails in ways that look like samba bugs.
@@ -2388,7 +2522,7 @@ in {
     };
 
     # ── SMB network discovery ──────────────────────────────────
-    # NASty was invisible to file-manager network browsers — TrueNAS,
+    # ATNAS was invisible to file-manager network browsers — TrueNAS,
     # Synology et al. show up because they advertise SMB over multiple
     # discovery surfaces. Cover the three that matter for modern OSes:
     #
@@ -2398,7 +2532,7 @@ in {
     #
     # All gated on the build-time SMB switch. The engine starts/stops
     # samba-wsdd alongside samba-smbd/nmbd via the protocol service
-    # list (see engine/nasty-system/src/protocol.rs::Protocol::Smb).
+    # list (see engine/atnas-system/src/protocol.rs::Protocol::Smb).
     services.avahi.extraServiceFiles = mkIf cfg.smb.enable {
       smb = ''
         <?xml version="1.0" standalone='no'?>
@@ -2438,7 +2572,7 @@ in {
 
     # ── iSCSI / LIO ───────────────────────────────────────────
     # target.service: restore LIO config from /etc/target/saveconfig.json.
-    # Not started at boot — the nasty-engine starts it on demand after
+    # Not started at boot — the atnas-engine starts it on demand after
     # loading kernel modules and patching device paths.
     systemd.services.target = mkIf cfg.iscsi.enable {
       description = "LIO iSCSI target restore";
@@ -2457,7 +2591,7 @@ in {
     };
 
     # ── NUT (Network UPS Tools) ─────────────────────────────────
-    # Custom systemd services that read config from /var/lib/nasty/nut/.
+    # Custom systemd services that read config from /var/lib/atnas/nut/.
     # Not started at boot — the engine manages lifecycle via protocol toggle.
 
     systemd.services.nut-driver = mkIf cfg.nut.enable {
@@ -2467,7 +2601,7 @@ in {
         Type = "forking";
         ExecStart = "${pkgs.nut}/bin/upsdrvctl -u root start";
         ExecStop = "${pkgs.nut}/bin/upsdrvctl stop";
-        Environment = "NUT_CONFPATH=/var/lib/nasty/nut";
+        Environment = "NUT_CONFPATH=/var/lib/atnas/nut";
       };
       wantedBy = lib.mkForce [];
     };
@@ -2480,7 +2614,7 @@ in {
         Type = "forking";
         ExecStart = "${pkgs.nut}/sbin/upsd -u root";
         ExecStop = "${pkgs.nut}/sbin/upsd -c stop";
-        Environment = "NUT_CONFPATH=/var/lib/nasty/nut";
+        Environment = "NUT_CONFPATH=/var/lib/atnas/nut";
       };
       wantedBy = lib.mkForce [];
     };
@@ -2493,7 +2627,7 @@ in {
         Type = "forking";
         ExecStart = "${pkgs.nut}/sbin/upsmon -u root";
         ExecStop = "${pkgs.nut}/sbin/upsmon -c stop";
-        Environment = "NUT_CONFPATH=/var/lib/nasty/nut";
+        Environment = "NUT_CONFPATH=/var/lib/atnas/nut";
       };
       wantedBy = lib.mkForce [];
     };
@@ -2514,7 +2648,7 @@ in {
       };
       serviceConfig = {
         Type = "simple";
-        ExecStart = "${pkgs.watchdog}/bin/watchdog --foreground --config-file /var/lib/nasty/watchdog.conf";
+        ExecStart = "${pkgs.watchdog}/bin/watchdog --foreground --config-file /var/lib/atnas/watchdog.conf";
         Restart = "on-failure";
         RestartSec = 10;
       };
@@ -2546,7 +2680,7 @@ in {
     # Auth: requires HTTP basic auth via an htpasswd file the engine
     # generates and persists. Previously ran --no-auth, which meant
     # anyone reaching port 8000 could push backups OR delete existing
-    # repos. The htpasswd file is generated by nasty_system::rest_server
+    # repos. The htpasswd file is generated by atnas_system::rest_server
     # before the protocol-enable hook starts this service (see
     # prepare_protocol in protocol.rs), and is also re-generated by
     # the rotate_credentials RPC. If the file is missing at start
@@ -2559,7 +2693,7 @@ in {
       wants = [ "network-online.target" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
       aliases = [ "nasty-rest-server.service" ];
-      # Same restart-cap rationale as nasty-engine — a misconfigured
+      # Same restart-cap rationale as atnas-engine — a misconfigured
       # repo path or a port-in-use error would otherwise tight-loop
       # every 5s once the engine started this on demand.
       unitConfig = {
@@ -2568,25 +2702,25 @@ in {
       };
       serviceConfig = {
         Type = "simple";
-        ExecStart = pkgs.writeShellScript "nasty-rest-server-start" ''
+        ExecStart = pkgs.writeShellScript "atnas-rest-server-start" ''
           set -u
-          PATH_FILE="/var/lib/nasty/rest-server-path"
+          PATH_FILE="/var/lib/atnas/rest-server-path"
           if [ -f "$PATH_FILE" ]; then
             REPO_PATH=$(cat "$PATH_FILE")
           else
-            REPO_PATH="/var/lib/nasty/rest-server"
+            REPO_PATH="/var/lib/atnas/rest-server"
           fi
           mkdir -p "$REPO_PATH"
 
           # htpasswd file: generated by the engine before this service
-          # starts (see nasty_system::rest_server::ensure_credentials,
+          # starts (see atnas_system::rest_server::ensure_credentials,
           # called from prepare_protocol). Fail loud if it's missing
           # rather than silently serving an unauthenticated write
-          # surface — an upgrade from a pre-auth NASty version should
-          # restart nasty-engine to trigger credential generation.
-          HTPASSWD="/var/lib/nasty/rest-server.htpasswd"
+          # surface — an upgrade from a pre-auth ATNAS version should
+          # restart atnas-engine to trigger credential generation.
+          HTPASSWD="/var/lib/atnas/rest-server.htpasswd"
           if [ ! -f "$HTPASSWD" ]; then
-            echo "nasty-rest-server: ERROR htpasswd file $HTPASSWD missing. The engine generates this on protocol enable. If you see this on an upgrade from a pre-auth NASty version, restart nasty-engine to trigger credential generation, or call the engine RPC service.rest_server.credentials via the WebUI." >&2
+            echo "atnas-rest-server: ERROR htpasswd file $HTPASSWD missing. The engine generates this on protocol enable. If you see this on an upgrade from a pre-auth ATNAS version, restart atnas-engine to trigger credential generation, or call the engine RPC service.rest_server.credentials via the WebUI." >&2
             exit 1
           fi
 
@@ -2597,8 +2731,8 @@ in {
           # "acme-v02.api.letsencrypt.org-directory" for ACME, and we
           # don't know which the operator picked until runtime.
           TLS_DOMAIN=""
-          if [ -f /var/lib/nasty/settings.json ]; then
-            TLS_DOMAIN=$(${pkgs.jq}/bin/jq -r '.tls_domain // ""' /var/lib/nasty/settings.json 2>/dev/null || echo "")
+          if [ -f /var/lib/atnas/settings.json ]; then
+            TLS_DOMAIN=$(${pkgs.jq}/bin/jq -r '.tls_domain // ""' /var/lib/atnas/settings.json 2>/dev/null || echo "")
           fi
           TLS_ARGS=""
           if [ -n "$TLS_DOMAIN" ]; then
@@ -2607,19 +2741,19 @@ in {
             KEY=$(${pkgs.findutils}/bin/find /var/lib/caddy/.local/share/caddy/certificates \
               -path "*/$TLS_DOMAIN/$TLS_DOMAIN.key" 2>/dev/null | head -n1)
             if [ -n "$CERT" ] && [ -n "$KEY" ]; then
-              echo "nasty-rest-server: serving HTTPS with Caddy cert for $TLS_DOMAIN ($CERT)"
+              echo "atnas-rest-server: serving HTTPS with Caddy cert for $TLS_DOMAIN ($CERT)"
               TLS_ARGS="--tls --tls-cert $CERT --tls-key $KEY"
             else
-              echo "nasty-rest-server: WARNING tls_domain=$TLS_DOMAIN but Caddy has no matching cert yet — serving HTTP. Backup clients must use http:// URLs, or wait for Caddy to issue the cert and then restart this service." >&2
+              echo "atnas-rest-server: WARNING tls_domain=$TLS_DOMAIN but Caddy has no matching cert yet — serving HTTP. Backup clients must use http:// URLs, or wait for Caddy to issue the cert and then restart this service." >&2
             fi
           else
-            echo "nasty-rest-server: no tls_domain in settings.json — serving HTTP. Configure a TLS domain in the WebUI's TLS page to enable HTTPS." >&2
+            echo "atnas-rest-server: no tls_domain in settings.json — serving HTTP. Configure a TLS domain in the WebUI's TLS page to enable HTTPS." >&2
           fi
 
           exec ${pkgs.restic-rest-server}/bin/rest-server \
             --listen :8000 --path "$REPO_PATH" --htpasswd-file "$HTPASSWD" $TLS_ARGS
         '';
-        StateDirectory = "nasty/rest-server";
+        StateDirectory = "atnas/rest-server";
         Restart = "on-failure";
         RestartSec = "5s";
         # The rest-server needs to read Caddy's cert files. Caddy's
@@ -2640,7 +2774,7 @@ in {
     # Caddy's admin-API config: the engine talks to
     # http://127.0.0.1:2019/config/... on install / remove and the
     # routes apply immediately, no file rewrite, no reload.
-    # Caddy is configured as a single named snippet (`nasty_webui_routes`)
+    # Caddy is configured as a single named snippet (`atnas_webui_routes`)
     # that holds every reverse-proxy / file-server / websocket / header
     # rule, plus a static `:<port>` vhost that mounts the snippet with the
     # self-signed (or user-supplied) cert.
@@ -2662,7 +2796,7 @@ in {
       # Provider list is intentionally short — each plugin
       # we add lengthens the Caddy build (xcaddy compiles them in via a
       # fresh `go build`). To add a provider, append to `plugins`, run
-      # `nix build .#nixosConfigurations.nasty-vm.config.services.caddy.package`,
+      # `nix build .#nixosConfigurations.atnas-vm.config.services.caddy.package`,
       # and update `hash` from the resulting "got: sha256-…" message.
       #
       # Built from `caddyPkgs`, the module's own nixpkgs pin, not from
@@ -2675,7 +2809,7 @@ in {
           # majority of selfhost users.
           "github.com/caddy-dns/cloudflare@v0.2.4"
           "github.com/caddy-dns/duckdns@v0.5.0"
-          # Cloud / hosting providers commonly running NASty boxes.
+          # Cloud / hosting providers commonly running ATNAS boxes.
           "github.com/caddy-dns/route53@v1.6.2"
           "github.com/caddy-dns/alidns@v1.0.29"
           "github.com/caddy-dns/hetzner/v2@v2.0.1"
@@ -2755,8 +2889,8 @@ in {
         skip_install_trust
       '';
       extraConfig = ''
-        (nasty_webui_routes) {
-          root * ${cfg.webui.package}/share/nasty-webui
+        (atnas_webui_routes) {
+          root * ${cfg.webui.package}/share/atnas-webui
 
           # Web-app manifest MIME type. Caddy's file_server resolves
           # Content-Type through Go's mime.TypeByExtension, and Go's built-in
@@ -2783,7 +2917,7 @@ in {
           # FLoC / Topics for the same defense-in-depth reason.
           #
           # COOP `same-origin` severs the `window.opener` channel for
-          # any popup we open. NASty doesn't deliberately open external
+          # any popup we open. ATNAS doesn't deliberately open external
           # popups today, but the cost of pre-committing to the
           # tighter policy is zero and it eliminates a future-XSS
           # pivot point.
@@ -2837,7 +2971,7 @@ in {
           #
           # The final `/ws/*` block is a catch-all for any future
           # engine WS route that might be added without a
-          # corresponding nasty.nix update — without it, a new
+          # corresponding atnas.nix update — without it, a new
           # `/ws/foo` route would silently 404 through the SPA
           # fallback.  Caddy evaluates routes in declaration order,
           # so the specific handlers above still win for their paths;
@@ -2967,7 +3101,7 @@ in {
         # `tls internal` when both are set.
         nasty.local:${toString cfg.webui.port}, :${toString cfg.webui.port} {
           ${caddyTlsDirective}
-          import nasty_webui_routes
+          import atnas_webui_routes
         }
       '';
     };
@@ -2978,6 +3112,9 @@ in {
     # before the engine has written anything.
     systemd.services.caddy = mkIf (cfg.webui.package != null) {
       environment = {
+        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
+        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
+        # Pre-rebrand spellings for the same two values (see the engine unit).
         NASTY_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         NASTY_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
       };
@@ -2985,11 +3122,11 @@ in {
       # restored on every Caddy restart, without depending on engine startup.
       # Only this helper runs as root: the engine journals state with a private
       # umask. Keep those permissions and Caddy's unprivileged daemon intact.
-      serviceConfig.ExecStartPost = "+${cfg.engine.package}/bin/nasty-engine webui-listeners-restore";
+      serviceConfig.ExecStartPost = "+${cfg.engine.package}/bin/atnas-engine webui-listeners-restore";
       after = [ "nftables.service" ];
       requires = [ "nftables.service" ];
       partOf = [ "nftables.service" ];
-      serviceConfig.EnvironmentFile = "-/var/lib/nasty/caddy/acme.env";
+      serviceConfig.EnvironmentFile = "-/var/lib/atnas/caddy/acme.env";
     };
 
     # ── Journald ───────────────────────────────────────────────
@@ -2999,8 +3136,8 @@ in {
     '';
 
     # ── Log rotation ──────────────────────────────────────────
-    services.logrotate.settings.nasty = {
-      files = "/var/lib/nasty/audit.log";
+    services.logrotate.settings.atnas = {
+      files = "/var/lib/atnas/audit.log";
       rotate = 10;
       size = "10M";
       compress = true;
@@ -3010,7 +3147,7 @@ in {
 
     # ── Tailscale VPN ─────────────────────────────────────────
     # Custom systemd service instead of the stock NixOS services.tailscale module.
-    # The engine manages tailscale up/down imperatively from /var/lib/nasty/tailscale.json.
+    # The engine manages tailscale up/down imperatively from /var/lib/atnas/tailscale.json.
     # Service is NOT auto-started — the engine starts it when Tailscale is enabled.
     systemd.services.atnas-tailscale = mkIf cfg.tailscale.enable {
       description = "ATNAS Tailscale VPN";
@@ -3019,9 +3156,9 @@ in {
       wantedBy = []; # Engine manages lifecycle via systemctl start/stop
       stopIfChanged = false; # Keep the tailnet path up until activation restarts the daemon.
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2). The
-      # engine's tailscale helper still calls `nasty-tailscale` (alias-safe).
+      # engine's tailscale helper still calls `atnas-tailscale` (alias-safe).
       aliases = [ "nasty-tailscale.service" ];
-      # Same restart-cap rationale as nasty-engine — a corrupt
+      # Same restart-cap rationale as atnas-engine — a corrupt
       # tailscaled.state file or an upstream API contract change
       # would otherwise tight-loop and burn CPU.
       unitConfig = {
@@ -3029,9 +3166,9 @@ in {
         StartLimitBurst = 5;
       };
       serviceConfig = {
-        ExecStart = "${cfg.tailscale.package}/bin/tailscaled --state=/var/lib/nasty/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock";
+        ExecStart = "${cfg.tailscale.package}/bin/tailscaled --state=/var/lib/atnas/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock";
         RuntimeDirectory = "tailscale";
-        StateDirectory = "nasty/tailscale";
+        StateDirectory = "atnas/tailscale";
         Restart = "on-failure";
         RestartSec = 5;
       };
@@ -3045,7 +3182,7 @@ in {
     networking.nftables.enable = true;
     # Never flush unrelated Docker/CNI tables when loading our baseline.
     networking.nftables.flushRuleset = lib.mkForce false;
-    networking.nftables.ruleset = nastyFirewallBaselineText;
+    networking.nftables.ruleset = atnasFirewallBaselineText;
     # Routed internal VM bridges use the upstream router for Internet NAT.
     boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkDefault 1;
     systemd.services.atnas-dhcp-relay = {
@@ -3059,9 +3196,9 @@ in {
       aliases = [ "nasty-dhcp-relay.service" ];
       serviceConfig = {
         Type = "exec";
-        ExecStartPre = "${pkgs.dnsmasq}/bin/dnsmasq --test --conf-file=/var/lib/nasty/dhcp-relay.conf";
-        ExecStart = "${pkgs.dnsmasq}/bin/dnsmasq --keep-in-foreground --conf-file=/var/lib/nasty/dhcp-relay.conf --pid-file=/run/nasty-dhcp-relay/dnsmasq.pid";
-        RuntimeDirectory = "nasty-dhcp-relay";
+        ExecStartPre = "${pkgs.dnsmasq}/bin/dnsmasq --test --conf-file=/var/lib/atnas/dhcp-relay.conf";
+        ExecStart = "${pkgs.dnsmasq}/bin/dnsmasq --keep-in-foreground --conf-file=/var/lib/atnas/dhcp-relay.conf --pid-file=/run/atnas-dhcp-relay/dnsmasq.pid";
+        RuntimeDirectory = "atnas-dhcp-relay";
         Restart = "on-failure";
         RestartSec = 5;
         ProtectSystem = "strict";
@@ -3089,7 +3226,7 @@ in {
       # override can't reach. Clients fall back to the `password` method.
       settings.KbdInteractiveAuthentication = lib.mkDefault false;
       extraConfig = ''
-        Include /var/lib/nasty/sshd_override.conf
+        Include /var/lib/atnas/sshd_override.conf
       '';
     };
     # nixpkgs derives PAM unix auth from `PasswordAuthentication == true`;
@@ -3112,7 +3249,7 @@ in {
     };
 
     # ── Networking backend (NetworkManager) ───────────────────
-    # As of v0.0.7 NASty manages the host network via NetworkManager
+    # As of v0.0.7 ATNAS manages the host network via NetworkManager
     # rather than scripted networking + dhcpcd. The engine writes NM
     # connection profiles directly via DBus; nixos-rebuild no longer
     # plays a role in network changes after the cutover migration.
@@ -3131,7 +3268,7 @@ in {
     networking.interfaces = lib.mkForce { };
     services.resolved.enable = true;
 
-    # NM ownership boundary: the engine's `nasty-*` connections are
+    # NM ownership boundary: the engine's own managed connections are
     # ours; everything else (Docker bridges, libvirt taps, container
     # veth ends, WireGuard / Tailscale tunnels, k8s CNI) is run by
     # other services and must not be touched. Glob match is the
@@ -3166,7 +3303,7 @@ in {
     # Setting multicast_snooping=0 makes the bridge flood multicast to
     # all ports unconditionally — which is what every home-LAN deployment
     # actually wants, and what the operator was already expecting
-    # the moment they put NASty on a bridged interface.
+    # the moment they put ATNAS on a bridged interface.
     #
     # The KERNEL pattern matches our brN naming convention (br0, br1, …)
     # and intentionally skips Docker's `br-<hash>` and any tap/veth

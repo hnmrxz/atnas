@@ -1,6 +1,6 @@
 # A real relay/server/client exchange, routed guest HTTP access, simulated WAN
 # access through router NAT, and confirmed/rolled-back reboot persistence.
-{ pkgs, nasty-engine, nasty-webui, nasty-bcachefs-tools }:
+{ pkgs, atnas-engine, atnas-webui, atnas-bcachefs-tools }:
 let
   python = pkgs.python3.withPackages (p: [ p.websocket-client ]);
   rpc = pkgs.writeText "relay-rpc.py" ''
@@ -76,12 +76,12 @@ let
 in pkgs.testers.runNixOSTest {
   name = "dhcp-relay";
   nodes.machine = { lib, ... }: {
-    imports = [ ../modules/bcachefs.nix ../modules/linuxquota.nix ../modules/nasty.nix ];
-    _module.args = { inherit nasty-engine nasty-webui nasty-bcachefs-tools; nasty-version = "test"; };
+    imports = [ ../modules/bcachefs.nix ../modules/linuxquota.nix ../modules/atnas.nix ];
+    _module.args = { inherit atnas-engine atnas-webui atnas-bcachefs-tools; atnas-version = "test"; };
     services.atnas = {
       enable = true;
-      engine.package = nasty-engine;
-      webui.package = nasty-webui;
+      engine.package = atnas-engine;
+      webui.package = atnas-webui;
       nfs.enable = false;
       smb.enable = false;
       iscsi.enable = false;

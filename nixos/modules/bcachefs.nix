@@ -11,19 +11,19 @@
 # list-snapshots which were added after v1.36.1):
 #
 #   1. In flake.nix, uncomment the bcachefs-tools input block.
-#   2. This file requires no changes — nasty-bcachefs-tools defaults to
+#   2. This file requires no changes — atnas-bcachefs-tools defaults to
 #      pkgs.bcachefs-tools when the flake input is absent.
 #
 # To revert to pure NixOS: comment out the flake input (step 1 above).
 
-{ config, pkgs, nasty-bcachefs-tools ? pkgs.bcachefs-tools, ... }:
+{ config, pkgs, atnas-bcachefs-tools ? pkgs.bcachefs-tools, ... }:
 
 {
   boot.supportedFilesystems = [ "bcachefs" ];
 
   # NixOS derives boot.extraModulePackages automatically from
   # boot.bcachefs.package.passthru.kernelModule — no need to set it manually.
-  boot.bcachefs.package = nasty-bcachefs-tools;
+  boot.bcachefs.package = atnas-bcachefs-tools;
 
-  environment.systemPackages = [ nasty-bcachefs-tools ];
+  environment.systemPackages = [ atnas-bcachefs-tools ];
 }

@@ -1,23 +1,23 @@
 { config, lib, pkgs, utils, ... }:
 
 let
-  flag = "/var/lib/nasty/maintenance";
-  active = "/run/nasty-maintenance";
+  flag = "/var/lib/atnas/maintenance";
+  active = "/run/atnas-maintenance";
   webEnabled = config.services.atnas.webui.package != null;
   webScript = pkgs.writeText "maintenance-web.py" (builtins.readFile ../maintenance-web.py);
   webEnvironment = {
-    NASTY_WEBUI_HTTPS_PORT = toString config.services.atnas.webui.port;
-    NASTY_WEBUI_HTTP_PORT = if config.services.atnas.webui.httpPort == null then "disabled" else toString config.services.atnas.webui.httpPort;
-    NASTY_MAINTENANCE_CERT = if config.services.atnas.tls.certFile == null then "" else toString config.services.atnas.tls.certFile;
-    NASTY_MAINTENANCE_KEY = if config.services.atnas.tls.keyFile == null then "" else toString config.services.atnas.tls.keyFile;
-    NASTY_MAINTENANCE_SSH_PORTS = builtins.toJSON (if config.services.openssh.enable then config.services.openssh.ports else []);
+    ATNAS_WEBUI_HTTPS_PORT = toString config.services.atnas.webui.port;
+    ATNAS_WEBUI_HTTP_PORT = if config.services.atnas.webui.httpPort == null then "disabled" else toString config.services.atnas.webui.httpPort;
+    ATNAS_MAINTENANCE_CERT = if config.services.atnas.tls.certFile == null then "" else toString config.services.atnas.tls.certFile;
+    ATNAS_MAINTENANCE_KEY = if config.services.atnas.tls.keyFile == null then "" else toString config.services.atnas.tls.keyFile;
+    ATNAS_MAINTENANCE_SSH_PORTS = builtins.toJSON (if config.services.openssh.enable then config.services.openssh.ports else []);
     # Interpolation copies the directory into the store and retains its runtime
     # dependency. toString only points at the flake source, which need not be in
     # the booted appliance's closure.
-    NASTY_MAINTENANCE_ASSETS = "${../maintenance-web}";
+    ATNAS_MAINTENANCE_ASSETS = "${../maintenance-web}";
   };
   command = pkgs.writeShellApplication {
-    name = "nasty-maintenance";
+    name = "atnas-maintenance";
     runtimeInputs = [ pkgs.coreutils pkgs.util-linux pkgs.systemd ];
     text = builtins.readFile ../maintenance.sh;
   };
@@ -53,26 +53,26 @@ in {
     # Generated drop-ins preserve NixOS's full unit definitions and do not
     # invent services for disabled protocols. Both flags are checked at each
     # start; daemon-reload cannot clear the latched mode after exit is queued.
-    systemd.generators.nasty-maintenance = pkgs.writeShellScript "nasty-maintenance-generator" ''
+    systemd.generators.atnas-maintenance = pkgs.writeShellScript "atnas-maintenance-generator" ''
       set -eu
       for unit in ${lib.escapeShellArgs (consumers ++ mountUnits)}; do
         ${pkgs.coreutils}/bin/mkdir -p "$1/$unit.d"
-        ${pkgs.coreutils}/bin/cat > "$1/$unit.d/90-nasty-maintenance.conf" <<'EOF'
+        ${pkgs.coreutils}/bin/cat > "$1/$unit.d/90-atnas-maintenance.conf" <<'EOF'
       ${guard}
       EOF
       done
       for unit in ${lib.escapeShellArgs consumers}; do
-        ${pkgs.coreutils}/bin/cat >> "$1/$unit.d/90-nasty-maintenance.conf" <<'EOF'
-      Requires=nasty-maintenance-state.service
-      After=nasty-maintenance-state.service
+        ${pkgs.coreutils}/bin/cat >> "$1/$unit.d/90-atnas-maintenance.conf" <<'EOF'
+      Requires=atnas-maintenance-state.service
+      After=atnas-maintenance-state.service
       EOF
       done
     '';
 
     # Latch this boot's mode. Removing the durable flag must not permit storage
     # services to start midway through a repair, even after daemon-reload.
-    systemd.services.nasty-maintenance-state = {
-      description = "Latch NASty storage maintenance mode for this boot";
+    systemd.services.atnas-maintenance-state = {
+      description = "Latch ATNAS storage maintenance mode for this boot";
       wantedBy = [ "sysinit.target" ];
       after = [ "local-fs.target" ];
       before = [ "sysinit.target" ];
@@ -88,11 +88,11 @@ in {
     # The usual fail-closed firewall relies on the engine to open SSH. In
     # maintenance, open SSH and the existing Tailscale transport independently
     # of the optional landing page, so a web failure cannot take SSH away.
-    systemd.services.nasty-maintenance-access = {
+    systemd.services.atnas-maintenance-access = {
       description = "Keep SSH and configured Tailscale available during maintenance";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "nasty-maintenance-state.service" "nftables.service" ];
-      after = [ "nasty-maintenance-state.service" "nftables.service" "network-online.target" ];
+      requires = [ "atnas-maintenance-state.service" "nftables.service" ];
+      after = [ "atnas-maintenance-state.service" "nftables.service" "network-online.target" ];
       wants = [ "network-online.target" ] ++ lib.optional config.services.openssh.enable "sshd.service";
       partOf = [ "nftables.service" ];
       unitConfig.ConditionPathExists = active;
@@ -103,7 +103,7 @@ in {
           nft add rule inet atnas input tcp dport '{ ${lib.concatMapStringsSep ", " toString config.services.openssh.ports} }' accept
         ''}
         ${lib.optionalString config.services.atnas.tailscale.enable ''
-          if [ -f /var/lib/nasty/tailscale.json ] && jq -e '.enabled == true' /var/lib/nasty/tailscale.json >/dev/null; then
+          if [ -f /var/lib/atnas/tailscale.json ] && jq -e '.enabled == true' /var/lib/atnas/tailscale.json >/dev/null; then
             nft add rule inet atnas input udp dport 41641 accept
             systemctl start atnas-tailscale.service
           fi
@@ -113,11 +113,11 @@ in {
 
     # Root only collects a small, non-secret status snapshot. It does not parse
     # HTTP requests. Public HTTP handling is in a separate unprivileged unit.
-    systemd.services.nasty-maintenance-web = lib.mkIf webEnabled {
-      description = "NASty read-only maintenance readiness page";
+    systemd.services.atnas-maintenance-web = lib.mkIf webEnabled {
+      description = "ATNAS read-only maintenance readiness page";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "nasty-maintenance-state.service" "nftables.service" ];
-      after = [ "nasty-maintenance-state.service" "nasty-maintenance-access.service" "nftables.service" ];
+      requires = [ "atnas-maintenance-state.service" "nftables.service" ];
+      after = [ "atnas-maintenance-state.service" "atnas-maintenance-access.service" "nftables.service" ];
       partOf = [ "nftables.service" ];
       unitConfig.ConditionPathExists = active;
       environment = webEnvironment;
@@ -125,12 +125,12 @@ in {
       serviceConfig = {
         Type = "exec";
         Group = "caddy";
-        RuntimeDirectory = "nasty-maintenance-web";
+        RuntimeDirectory = "atnas-maintenance-web";
         RuntimeDirectoryMode = "0750";
         UMask = "0027";
         ExecStartPre = "+${pkgs.python3}/bin/python3 ${webScript} prepare";
         ExecStart = "${pkgs.python3}/bin/python3 ${webScript} collect";
-        ExecStartPost = "+${pkgs.nftables}/bin/nft --file /run/nasty-maintenance-web/web.nft";
+        ExecStartPost = "+${pkgs.nftables}/bin/nft --file /run/atnas-maintenance-web/web.nft";
         NoNewPrivileges = true;
         CapabilityBoundingSet = "";
         ProtectSystem = "strict";
@@ -145,11 +145,11 @@ in {
       };
     };
 
-    systemd.services.nasty-maintenance-http = lib.mkIf webEnabled {
-      description = "NASty unprivileged maintenance page backend";
+    systemd.services.atnas-maintenance-http = lib.mkIf webEnabled {
+      description = "ATNAS unprivileged maintenance page backend";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "nasty-maintenance-web.service" ];
-      after = [ "nasty-maintenance-web.service" ];
+      requires = [ "atnas-maintenance-web.service" ];
+      after = [ "atnas-maintenance-web.service" ];
       partOf = [ "nftables.service" ];
       unitConfig.ConditionPathExists = active;
       environment = webEnvironment;
@@ -157,7 +157,7 @@ in {
         Type = "exec";
         User = "caddy";
         Group = "caddy";
-        RuntimeDirectory = "nasty-maintenance-http";
+        RuntimeDirectory = "atnas-maintenance-http";
         RuntimeDirectoryMode = "0750";
         ExecStart = "${pkgs.python3}/bin/python3 ${webScript} serve";
         NoNewPrivileges = true;
@@ -176,21 +176,21 @@ in {
 
     # This is NOT caddy.service: no app routes, engine proxy, admin API,
     # DNS-provider environment, or public ACME automation are restored.
-    systemd.services.nasty-maintenance-caddy = lib.mkIf webEnabled {
-      description = "NASty maintenance-only HTTPS listener";
+    systemd.services.atnas-maintenance-caddy = lib.mkIf webEnabled {
+      description = "ATNAS maintenance-only HTTPS listener";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "nasty-maintenance-http.service" ];
-      after = [ "nasty-maintenance-http.service" ];
+      requires = [ "atnas-maintenance-http.service" ];
+      after = [ "atnas-maintenance-http.service" ];
       partOf = [ "nftables.service" ];
       unitConfig.ConditionPathExists = active;
-      environment.HOME = "/var/lib/nasty-maintenance-caddy";
+      environment.HOME = "/var/lib/atnas-maintenance-caddy";
       serviceConfig = {
         Type = "notify";
         User = "caddy";
         Group = "caddy";
-        StateDirectory = "nasty-maintenance-caddy";
+        StateDirectory = "atnas-maintenance-caddy";
         StateDirectoryMode = "0700";
-        ExecStart = "${config.services.caddy.package}/bin/caddy run --config /run/nasty-maintenance-web/caddy.json";
+        ExecStart = "${config.services.caddy.package}/bin/caddy run --config /run/atnas-maintenance-web/caddy.json";
         AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
         CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
         NoNewPrivileges = true;
@@ -208,8 +208,8 @@ in {
 
     environment.interactiveShellInit = lib.mkAfter ''
       if [ -e ${active} ]; then
-        echo "NASty STORAGE MAINTENANCE: data pools and consumers are not started automatically."
-        echo "Verify pools are unmounted before repair. Run 'sudo nasty-maintenance exit' to reboot normally."
+        echo "ATNAS STORAGE MAINTENANCE: data pools and consumers are not started automatically."
+        echo "Verify pools are unmounted before repair. Run 'sudo atnas-maintenance exit' to reboot normally."
       fi
     '';
   };

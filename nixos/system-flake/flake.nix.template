@@ -1,5 +1,5 @@
 {
-  description = "NASty local system configuration";
+  description = "ATNAS local system configuration";
 
   inputs = {
     # Four inputs, split into two control regimes:
@@ -66,7 +66,7 @@
     # inherits exactly the version the running system ships — one source
     # of truth, no second pin to bump. This hardcoded value is used only
     # if that embedded flake.nix can't be parsed, or by the standalone
-    # installer targeting the current tagged NASty release (v0.1.2). Keep
+    # installer targeting the current tagged ATNAS release (v0.1.2). Keep
     # that fallback compatible with the tagged release's Cargo packaging;
     # updated engines select their own bundled pin via the rewrite above.
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.39.7";
@@ -80,7 +80,7 @@
     # Tailscale cannot self-update on NixOS because its executable lives in
     # the immutable Nix store. Track only its package on an independent,
     # cached nixpkgs input so the Update page can advance Tailscale without
-    # moving the appliance's system nixpkgs or waiting for a NASty release.
+    # moving the appliance's system nixpkgs or waiting for a ATNAS release.
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
 
@@ -98,14 +98,14 @@
     let
       # lanzaboote is engine-injected when the operator enrolls in
       # Secure Boot (see comment in `inputs` above). Absent on every
-      # non-SB box. nasty.nix:16 accepts the null and the conditional
+      # non-SB box. atnas.nix:16 accepts the null and the conditional
       # imports there keep boot.lanzaboote.* out of the option space
-      # until the input lands. nasty-secure-boot.nix is gated on the
+      # until the input lands. atnas-secure-boot.nix is gated on the
       # presence of `secure-boot.nix` and assertion-checks that
       # lanzaboote is non-null before flipping the SB knobs.
       lanzaboote = inputs.lanzaboote or null;
 
-      nasty-version =
+      atnas-version =
         (builtins.fromTOML (builtins.readFile "${nasty}/engine/Cargo.toml")).workspace.package.version;
 
       mkSystem = system:
@@ -113,7 +113,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
           # Preserve the exact wrapper flake used for this build inside the
           # system closure so it remains readable via /run/current-system/etc.
-          nastySystemFlakeSnapshot = pkgs.runCommand "nasty-system-flake-snapshot" {} ''
+          atnasSystemFlakeSnapshot = pkgs.runCommand "nasty-system-flake-snapshot" {} ''
             mkdir -p "$out"
             cp ${self}/flake.nix "$out/flake.nix"
             cp ${self}/flake.lock "$out/flake.lock"
@@ -121,18 +121,18 @@
         in nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = {
-            nasty-engine = nasty.packages.${system}.engine;
-            nasty-webui = nasty.packages.${system}.webui;
-            nasty-version = nasty-version;
-            nasty-bcachefs-tools = nasty.packages.${system}.bcachefs-tools;
-            nasty-tailscale = inputs.tailscale-nixpkgs.legacyPackages.${system}.tailscale;
-            inherit nastySystemFlakeSnapshot lanzaboote;
+            atnas-engine = nasty.packages.${system}.engine;
+            atnas-webui = nasty.packages.${system}.webui;
+            atnas-version = atnas-version;
+            atnas-bcachefs-tools = nasty.packages.${system}.bcachefs-tools;
+            atnas-tailscale = inputs.tailscale-nixpkgs.legacyPackages.${system}.tailscale;
+            inherit atnasSystemFlakeSnapshot lanzaboote;
           };
           modules = [
             "${nasty}/nixos/binary-cache.nix"
             "${nasty}/nixos/modules/bcachefs.nix"
             "${nasty}/nixos/modules/linuxquota.nix"
-            "${nasty}/nixos/modules/nasty.nix"
+            "${nasty}/nixos/modules/atnas.nix"
             "${nasty}/nixos/appliance-base.nix"
             # Ship a regular, operator-editable example without importing it.
             # tmpfiles C copies only when absent, preserving local changes.
@@ -161,16 +161,16 @@
           # Secure Boot enrollment overlay — written by the engine
           # when the operator clicks "Begin enrollment" in the
           # Hardware page's experimental SB wizard. Sets
-          # `services.nasty.secureBoot.enable = true` plus the
+          # `services.atnas.secureBoot.enable = true` plus the
           # lanzaboote auto-enroll knobs. Absent on every fresh
           # install (the wizard hasn't run); `pathExists` keeps
           # the import optional so eval doesn't fail.
           ++ nixpkgs.lib.optional (builtins.pathExists ./secure-boot.nix) ./secure-boot.nix
           # Operator's own NixOS config — hand-edited at /etc/nixos/custom.nix by
-          # advanced users who want settings the WebUI doesn't expose. NASty never
+          # advanced users who want settings the WebUI doesn't expose. ATNAS never
           # writes or re-renders this file; only the generated flake.nix is
           # re-rendered on upgrade, so anything here survives reboots AND upgrades.
-          # Use `lib.mkForce`/`lib.mkOverride` where a NASty module already sets a
+          # Use `lib.mkForce`/`lib.mkOverride` where a ATNAS module already sets a
           # value; module import order alone does not change definition priority.
           # Optional via `pathExists` — absent on a fresh install. A broken
           # custom.nix fails the rebuild, but safely: the running generation stays
@@ -192,28 +192,32 @@
           # `nixos-rebuild switch` defaults to looking up
           # `nixosConfigurations.<kernel-hostname>`. The engine writes the
           # user's chosen hostname to /proc/sys/kernel/hostname (and
-          # re-applies it on boot via nasty-apply-hostname.service), so
+          # re-applies it on boot via atnas-apply-hostname.service), so
           # after a WebUI rename the lookup would fail without an alias.
           # The engine also writes the hostname into a sibling
           # `hostname.nix` file (alongside this flake.nix) on every
-          # apply — read it here and expose it as an alias of `nasty`.
-          # `nasty` itself stays as a stable fallback so
-          # `nixos-rebuild switch --flake /etc/nixos#nasty` always works.
+          # apply — read it here and expose it as an alias of `atnas`.
+          # `atnas` itself stays as a stable fallback so
+          # `nixos-rebuild switch --flake /etc/nixos#atnas` always works.
           # Pure-eval-safe: relative path inside the flake source tree.
           hostName =
             if builtins.pathExists ./hostname.nix
             then nixpkgs.lib.strings.removeSuffix "\n" (builtins.readFile ./hostname.nix)
-            else "nasty";
+            else "atnas";
         in
-        # `atnas` is the user-facing name the installer tells operators to use
-        # (`nixos-rebuild switch --flake /etc/nixos#atnas`). `nasty` stays as
-        # the stable fallback so `--flake /etc/nixos#nasty` keeps working on
-        # every machine installed before this alias existed.
+        # `atnas` is the canonical name every command and doc uses
+        # (`nixos-rebuild switch --flake /etc/nixos#atnas`).
+        #
+        # `nasty` MUST stay: it is the output name already recorded on every
+        # installed box (its rendered /etc/nixos/flake.lock and wrapper), so
+        # `--flake /etc/nixos#nasty` and the engine's update transaction would
+        # stop resolving without it. Keep the alias for >= 2 releases after the
+        # rename, then drop it.
         {
-          nasty = sys;
           atnas = sys;
+          nasty = sys;
         }
-        // nixpkgs.lib.optionalAttrs (hostName != "" && hostName != "nasty") {
+        // nixpkgs.lib.optionalAttrs (hostName != "" && hostName != "atnas") {
           "${hostName}" = sys;
         };
     };

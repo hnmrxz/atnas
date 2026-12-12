@@ -1,7 +1,9 @@
-"""Remove only abandoned update result links; caller holds nasty-update.lock.
+"""Remove only abandoned update result links.
 
-Never remove transaction directories/backups, arbitrary GC roots, or profile
-generations. Refuse indeterminate activity/recovery state before unlinking.
+The caller holds the update transaction lock (`atnas-cleanup` / `atnas-rebuild`
+acquire it before invoking this). Never remove transaction directories/backups,
+arbitrary GC roots, or profile generations. Refuse indeterminate
+activity/recovery state before unlinking.
 """
 import os
 from pathlib import Path
@@ -11,8 +13,13 @@ import subprocess
 import sys
 
 
+def markers(value):
+    """Accept one marker path or several (the engine and NixOS each had a name)."""
+    return value if isinstance(value, (list, tuple, set)) else (value,)
+
+
 def remove_abandoned_roots(state, protected, marker, units_active, owner=0, check_only=False):
-    if marker.exists() or marker.is_symlink():
+    if any(path.exists() or path.is_symlink() for path in markers(marker)):
         raise RuntimeError("Update recovery is pending; preserve its roots and backups")
     if units_active():
         raise RuntimeError("An update, rebuild or rollback is active; cleanup refused")
@@ -39,7 +46,7 @@ def remove_abandoned_roots(state, protected, marker, units_active, owner=0, chec
         if target not in protected:
             candidates.append((link, target))
     # Do not change even one root if the safety gate fails mid-inventory.
-    if marker.exists() or marker.is_symlink() or units_active():
+    if any(path.exists() or path.is_symlink() for path in markers(marker)) or units_active():
         raise RuntimeError("Update/recovery state changed; cleanup refused")
     if check_only:
         return 0
@@ -53,7 +60,11 @@ def remove_abandoned_roots(state, protected, marker, units_active, owner=0, chec
 def active_units():
     output = subprocess.run([
         "systemctl", "list-units", "--all", "--plain", "--no-legend", "--no-pager",
-        "--state=active,activating,deactivating,reloading", "nasty-update*", "nasty-manual-rebuild*",
+        "--state=active,activating,deactivating,reloading",
+        # The update transaction unit and the detached rebuild units. The engine
+        # still creates the pre-rebrand update unit name; the rebuild unit is
+        # named after whichever generation started it, so both are matched.
+        "atnas-update*", "nasty-update*", "atnas-manual-rebuild*", "nasty-manual-rebuild*",
     ], check=True, capture_output=True, text=True)
     return bool(output.stdout.strip())
 
@@ -62,7 +73,7 @@ def main():
     if sys.argv[1:] not in ([], ["--check"]):
         raise RuntimeError("Only --check is supported")
     if os.geteuid() != 0:
-        raise RuntimeError("Run nasty-cleanup as root")
+        raise RuntimeError("Run atnas-cleanup as root")
     paths = [Path("/run/current-system"), Path("/run/booted-system"),
              Path("/nix/var/nix/profiles/system"), Path("/etc/nixos/result")]
     paths += list(Path("/nix/var/nix/profiles").glob("system-*-link"))
@@ -71,9 +82,15 @@ def main():
     if paths[0].resolve() != paths[2].resolve():
         raise RuntimeError("Running system differs from profile; cleanup refused")
     protected = {str(path.resolve()) for path in paths if path.is_symlink()}
-    count = remove_abandoned_roots(Path("/var/lib/nasty"), protected,
-                                   Path("/run/nasty-wrapper-update-in-progress"), active_units,
-                                   check_only=sys.argv[1:] == ["--check"])
+    count = remove_abandoned_roots(
+        Path("/var/lib/atnas"), protected,
+        # The engine (atnas-system/src/update.rs) still creates the pre-rebrand
+        # marker name; an in-flight transaction of either generation must block
+        # cleanup, so both are checked.
+        (Path("/run/atnas-wrapper-update-in-progress"),
+         Path("/run/nasty-wrapper-update-in-progress")),
+        active_units,
+        check_only=sys.argv[1:] == ["--check"])
     print(f"Removed {count} abandoned update result links; preserved system/profile roots and backups")
 
 

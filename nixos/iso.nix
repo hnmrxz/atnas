@@ -1,7 +1,7 @@
-{ config, pkgs, lib, nasty-engine, nasty-webui, nasty-version, nixpkgs, nasty-rootfs-toplevel ? null, installerSystemFlake, ... }:
+{ config, pkgs, lib, atnas-engine, atnas-webui, atnas-version, nixpkgs, atnas-rootfs-toplevel ? null, installerSystemFlake, ... }:
 
 let
-  nasty-grub-theme = pkgs.runCommand "nasty-grub-theme" {
+  atnas-grub-theme = pkgs.runCommand "atnas-grub-theme" {
     nativeBuildInputs = [ pkgs.librsvg pkgs.imagemagick ];
   } ''
     nixos=${pkgs.nixos-grub2-theme}
@@ -18,13 +18,13 @@ let
     # PNG24: = 8-bit RGB — GRUB requires bit depth 8 or 16.
     magick -size 1920x1080 xc:'#0f1117' -type TrueColor -depth 8 PNG24:$out/background.png
 
-    # Replace logo with the NASty logo (320×320, white SVG on transparent bg).
+    # Replace logo with the ATNAS logo (320×320, white SVG on transparent bg).
     # rsvg-convert outputs raw RGBA; re-encode as 16-bit RGBA (PNG64:) so GRUB
     # gets the full quality gradient/anti-aliasing instead of a lossy 8-bit palette.
     rsvg-convert -w 320 -h 320 \
       ${../webui/src/lib/assets/atnas-white.svg} \
-      -o /tmp/nasty-logo-raw.png
-    magick /tmp/nasty-logo-raw.png -type TrueColorAlpha -depth 16 PNG64:$out/logo.png
+      -o /tmp/atnas-logo-raw.png
+    magick /tmp/atnas-logo-raw.png -type TrueColorAlpha -depth 16 PNG64:$out/logo.png
 
     # Rewrite theme.txt: bigger logo, dark transparent menu (no white box),
     # and better contrast item colors.
@@ -157,22 +157,22 @@ in
   # closure anyway through `nix.registry.nixpkgs` (/etc/nix/registry.json
   # points at it). Left in place; the actual image savings come from the
   # firmware set and documentation below.
-  system.extraDependencies = [ nixpkgs nasty-engine ]
-    ++ lib.optional (nasty-rootfs-toplevel != null) nasty-rootfs-toplevel
-    ++ lib.optional (nasty-webui != null) nasty-webui;
+  system.extraDependencies = [ nixpkgs atnas-engine ]
+    ++ lib.optional (atnas-rootfs-toplevel != null) atnas-rootfs-toplevel
+    ++ lib.optional (atnas-webui != null) atnas-webui;
 
   # Bundle the slim local system flake on the ISO. The installed appliance keeps
   # only a wrapper flake plus machine-local modules under /etc/nixos.
-  environment.etc."nasty-system-flake".source = installerSystemFlake;
+  environment.etc."atnas-system-flake".source = installerSystemFlake;
   # The installer only needs this template. Embedding the entire source tree
-  # under /etc/nasty-source kept unrelated docs and assets in the ISO closure.
-  environment.etc."nasty-system-flake-template".source = ./system-flake/flake.nix.template;
+  # under /etc/atnas-source kept unrelated docs and assets in the ISO closure.
+  environment.etc."atnas-system-flake-template".source = ./system-flake/flake.nix.template;
 
   # ── Branding ──────────────────────────────────────────────
   image.baseName = lib.mkForce "atnas";
   # The volume label is what `file` prints, what the desktop shows for the
   # mounted USB stick, and what stage-1 matches to find the medium. It used to
-  # be NASTY_INSTALLER, i.e. the upstream name on the most visible surface of
+  # be the pre-rebrand NASTY_INSTALLER, i.e. the old name on the most visible surface of
   # the product.
   isoImage.volumeID = "ATNAS_INSTALLER";
   # `distroName` already supplies the "ATNAS " prefix and
@@ -191,7 +191,7 @@ in
   # (e.g. "26.05.20260515.d233902") with the ATNAS version. Surfaces
   # as the middle token in the boot menu — `ATNAS v0.0.8
   # Installer` reads cleaner than the nixpkgs commit blob.
-  system.nixos.label = "v${nasty-version}";
+  system.nixos.label = "v${atnas-version}";
 
   boot.supportedFilesystems = [ "bcachefs" ];
 
@@ -230,7 +230,7 @@ in
   # Support both UEFI and legacy BIOS boot
   isoImage.makeEfiBootable = true;
   isoImage.makeUsbBootable = true;
-  isoImage.grubTheme = nasty-grub-theme;
+  isoImage.grubTheme = atnas-grub-theme;
 
   # Compress the squashfs with xz instead of the nixpkgs default
   # (`zstd -Xcompression-level 19`). The store closure grew past ~2 GiB
@@ -270,14 +270,14 @@ in
         exit 1
       fi
 
-      unset NASTY_EFI_DIR
+      unset ATNAS_EFI_DIR NASTY_EFI_DIR
       source ${./installer-boot.sh}
       case "$(uname -m)" in
         x86_64) INSTALL_SYSTEM=x86_64-linux ;;
         aarch64) INSTALL_SYSTEM=aarch64-linux ;;
         *) echo "Error: unsupported CPU architecture" >&2; exit 1 ;;
       esac
-      BOOT_MODE=$(nasty_select_boot_mode auto "$INSTALL_SYSTEM") || exit 1
+      BOOT_MODE=$(atnas_select_boot_mode auto "$INSTALL_SYSTEM") || exit 1
 
       echo "=== ATNAS Guided Installer ==="
       echo "Boot mode: $BOOT_MODE (detected from the live environment)"
@@ -307,9 +307,9 @@ in
       DISK_SIZE_G=$(( DISK_SIZE_B / 1073741824 ))
       DISK_IDENTITY=$(lsblk --json -b -d -o PATH,TYPE,SIZE,RO,SERIAL,WWN "$DISK" \
         | ${pkgs.jq}/bin/jq -c '.blockdevices[0] | {path,type,size,ro,serial,wwn}')
-      BOOT_MODULE_TMP=$(mktemp /tmp/nasty-boot-mode.XXXXXX)
+      BOOT_MODULE_TMP=$(mktemp /tmp/atnas-boot-mode.XXXXXX)
       trap 'rm -f "$BOOT_MODULE_TMP"' EXIT
-      nasty_write_boot_module "$BOOT_MODULE_TMP" "$BOOT_MODE" "$DISK" || exit 1
+      atnas_write_boot_module "$BOOT_MODULE_TMP" "$BOOT_MODE" "$DISK" || exit 1
 
       echo ""
       echo "Disk: $DISK (''${DISK_SIZE_G} GiB)"
@@ -402,7 +402,7 @@ in
       echo ""
       echo "==> Partitioning $DISK..."
       if [ "$PART_MODE" = "1" ]; then LAYOUT=whole; else LAYOUT=split; fi
-      nasty_partition_disk "$DISK" "$BOOT_MODE" "$LAYOUT"
+      atnas_partition_disk "$DISK" "$BOOT_MODE" "$LAYOUT"
 
       # Re-read partition table and wait for devices to settle
       partprobe "$DISK" 2>/dev/null || true
@@ -444,13 +444,13 @@ in
         echo "Error: failed to detect local system identifier"
         exit 1
       fi
-      if [ ! -f /etc/nasty-system-flake-template ]; then
-        echo "Error: missing /etc/nasty-system-flake-template"
+      if [ ! -f /etc/atnas-system-flake-template ]; then
+        echo "Error: missing /etc/atnas-system-flake-template"
         exit 1
       fi
-      ${nasty-engine}/bin/nasty-engine bootstrap-system-flake \
+      ${atnas-engine}/bin/atnas-engine bootstrap-system-flake \
         --dest-dir /mnt/etc/nixos \
-        --template-file /etc/nasty-system-flake-template \
+        --template-file /etc/atnas-system-flake-template \
         --system "$LOCAL_SYSTEM" >/dev/null
       install -m 0644 "$BOOT_MODULE_TMP" /mnt/etc/nixos/nasty-installer-boot.nix
 
@@ -496,14 +496,14 @@ in
             '#     ATNAS imports that file when present and never overwrites it.' \
             '#   * To track a different nasty/bcachefs ref, use the WebUI Upstream section.'
           tail -n +4 /tmp/hw-config/hardware-configuration.nix
-        } > /tmp/hw-config/hardware-configuration.nix.nasty \
-          && mv /tmp/hw-config/hardware-configuration.nix.nasty /tmp/hw-config/hardware-configuration.nix
+        } > /tmp/hw-config/hardware-configuration.nix.atnas \
+          && mv /tmp/hw-config/hardware-configuration.nix.atnas /tmp/hw-config/hardware-configuration.nix
       fi
 
       cp /tmp/hw-config/hardware-configuration.nix /mnt/etc/nixos/hardware-configuration.nix
 
       echo "==> Writing network configuration..."
-      mkdir -p /mnt/var/lib/nasty
+      mkdir -p /mnt/var/lib/atnas
       if [ "$NET_MODE" = "2" ]; then
         NS_LIST=""
         for ns in $NET_DNS; do
@@ -537,7 +537,7 @@ in
           '  "bonds": [],' \
           '  "vlans": []' \
           '}' \
-          > /mnt/var/lib/nasty/networking.json
+          > /mnt/var/lib/atnas/networking.json
       else
         printf '%s\n' \
           '# Managed by ATNAS — edit via WebUI Settings > Network' \
@@ -549,7 +549,7 @@ in
         # Write default DHCP networking.json
         printf '%s\n' \
           '{ "interfaces": [], "dns": [], "bonds": [], "vlans": [] }' \
-          > /mnt/var/lib/nasty/networking.json
+          > /mnt/var/lib/atnas/networking.json
       fi
 
       # Settle the wrapper's flake.lock against the rendered
@@ -557,12 +557,12 @@ in
       # seed lock to start from (flake.nix bundles only flake.nix
       # itself, no flake.lock — see installerSystemFlake), so this
       # pass builds the whole transitive lock graph from upstream:
-      # nasty + nixpkgs + bcachefs-tools. Network-bound; the install
+      # the nasty flake input + nixpkgs + bcachefs-tools. Network-bound; the install
       # already needs network for binary cache substitution.
       #
       # Without this explicit pass, nixos-install would do the same
       # lock work mid-evaluation, which invalidates the
-      # `path:/mnt/etc/nixos` narHash that nastySystemFlakeSnapshot
+      # `path:/mnt/etc/nixos` narHash that atnasSystemFlakeSnapshot
       # captures during eval and produces the cryptic NAR hash
       # mismatch errors that bit v0.0.9. PR #340 history walks
       # through three earlier attempts that tried to hand-construct
@@ -574,25 +574,25 @@ in
         flake lock /mnt/etc/nixos
 
       echo "==> Recording installed ATNAS version..."
-      NASTY_REF=$(jq -r '.nodes["nasty"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
-      NASTY_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
-      case "$NASTY_REF" in
-        v*|s*) echo "$NASTY_REF" > /mnt/var/lib/nasty/version ;;
-        *) [ -n "$NASTY_REV" ] && echo "''${NASTY_REV:0:7}" > /mnt/var/lib/nasty/version || true ;;
+      ATNAS_REF=$(jq -r '.nodes["nasty"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
+      ATNAS_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
+      case "$ATNAS_REF" in
+        v*|s*) echo "$ATNAS_REF" > /mnt/var/lib/atnas/version ;;
+        *) [ -n "$ATNAS_REV" ] && echo "''${ATNAS_REV:0:7}" > /mnt/var/lib/atnas/version || true ;;
       esac
 
       echo "==> Installing ATNAS..."
       echo "    (this may take a while on first install)"
-      nixos-install --flake /mnt/etc/nixos#nasty --no-root-passwd
+      nixos-install --flake /mnt/etc/nixos#atnas --no-root-passwd
 
       # Detect IP address to show in post-install message
-      NASTY_IP=$(${pkgs.iproute2}/bin/ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[^ ]+' || echo "<ip>")
+      ATNAS_IP=$(${pkgs.iproute2}/bin/ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[^ ]+' || echo "<ip>")
 
       echo ""
       echo "=== Installation complete! ==="
       echo "  Installed boot mode: $BOOT_MODE"
       echo ""
-      echo "  The ATNAS WebUI will be available at https://$NASTY_IP/"
+      echo "  The ATNAS WebUI will be available at https://$ATNAS_IP/"
       echo "  Default login: admin / admin"
       echo ""
       if [ "$PART_MODE" = "2" ]; then

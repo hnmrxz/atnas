@@ -9,7 +9,7 @@
 #   - setquota -P / repquota -P: project quota limit management
 #
 # Source: http://evilpiepirate.org/git/linuxquota.git
-# Used by NASty to enforce per-subvolume size limits via bcachefs project quotas.
+# Used by ATNAS to enforce per-subvolume size limits via bcachefs project quotas.
 
 { pkgs, ... }:
 
@@ -33,7 +33,7 @@ let
     ];
 
     # ext2direct support requires e2fsprogs dev headers; disable it to keep
-    # the build simple — NASty only uses bcachefs.
+    # the build simple — ATNAS only uses bcachefs.
     configureFlags = [
       "--disable-ldap"
       "--disable-ext2direct"
@@ -52,7 +52,7 @@ let
   };
 
 in {
-  options.nasty.linuxquota = pkgs.lib.mkOption {
+  options.atnas.linuxquota = pkgs.lib.mkOption {
     type = pkgs.lib.types.package;
     default = linuxquota;
     readOnly = true;
