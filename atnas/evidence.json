@@ -20,8 +20,8 @@
 		"e2e": {
 			"smoke_e2e": 86,
 			"smoke_interactions": 75,
-			"smoke_desktop": 347,
-			"smoke_desktop_flows": 35
+			"smoke_desktop": 358,
+			"smoke_desktop_flows": 36
 		},
 		"a11y": { "routes": 29, "critical": 4, "serious": 628, "moderate": 0 },
 		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1737.9, "total_css_gzip_kb": 28.4, "largest_chunk_gzip_kb": 292.9 }

@@ -10,6 +10,7 @@
 		DialogFooter,
 	} from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
+	import { Z } from '$lib/z';
 </script>
 
 <Dialog
@@ -18,7 +19,13 @@
 		if (!open && confirmState.open) confirmRespond(false);
 	}}
 >
-	<DialogContent class="max-w-lg">
+	<!-- A confirmation outranks the surface that asked for it. Both the drawer and
+	     this dialog are modal (z-50 in the primitives), so whether the buttons are
+	     clickable used to depend on which portal mounted last - opening the
+	     uninstall confirmation from the app drawer put the dialog *under* the
+	     drawer overlay and made it un-clickable (smoke-desktop A31). The palette
+	     layer is 'above any drawer, below toasts', which is exactly this. -->
+	<DialogContent class={`max-w-lg ${Z.palette}`} data-confirm-dialog="true">
 		<DialogHeader>
 			<DialogTitle>{confirmState.title}</DialogTitle>
 			{#if confirmState.message}

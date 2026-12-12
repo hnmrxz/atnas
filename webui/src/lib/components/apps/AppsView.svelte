@@ -885,6 +885,10 @@
 	// something runs, 20 s when idle, paused entirely while the tab is hidden.
 	let deployJobs = $state<DeployJob[]>([]);
 	let deployTimer: ReturnType<typeof setTimeout> | null = null;
+	// Set when the view is torn down (a minimized desktop window is unmounted, not
+	// hidden). A poll already in flight must not schedule the next one: A15 caught
+	// exactly one leaked jobs.list after minimize.
+	let deployDisposed = false;
 	const APP_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 	const EXISTING_APP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$/;
 
@@ -1403,9 +1407,12 @@
 
 	function pollDeployJobs() {
 		deployTimer = null;
-		if (!mayPoll()) return;
+		if (deployDisposed || !mayPoll()) return;
 		void refreshDeployJobs().then(() => {
-			if (!mayPoll()) return;
+			// Re-check after the await: the window can be minimized (unmounted) while
+			// the request is in flight, and scheduling the next tick then would leak
+			// exactly one poll past teardown — which A15 observes on the wire.
+			if (deployDisposed || !mayPoll()) return;
 			// 2.5 s while a deploy runs (the row is live), 20 s when idle (the strip
 			// only needs to notice a deploy started in another tab).
 			const every = summarize(deployJobs).poll ? 2500 : 20000;
@@ -1415,10 +1422,12 @@
 
 	function startDeployPolling() {
 		if (deployTimer) return;
+		deployDisposed = false;
 		deployTimer = setTimeout(pollDeployJobs, 0);
 	}
 
 	function stopDeployPolling() {
+		deployDisposed = true;
 		if (deployTimer) {
 			clearTimeout(deployTimer);
 			deployTimer = null;
