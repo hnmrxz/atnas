@@ -1,0 +1,450 @@
+name: Browser E2E
+
+# The three browser gates (atnas/scripts/smoke-e2e.mjs,
+# smoke-interactions.mjs, smoke-desktop.mjs) are the only proof that the WebUI
+# *behaves* — every other check compiles it, type-checks it, or unit-tests a
+# helper. Until this workflow existed they ran only on somebody's desktop
+# against a deployed appliance, so "the UI passes" had no third-party
+# reproducibility (atnas/RISK-REGISTER.md R8).
+#
+# Two ways to run them, both honest about what they prove:
+#
+#   hermetic   a GitHub runner builds the engine, serves the built WebUI through
+#              atnas/scripts/e2e-stack.mjs, seeds an admin password, and drives
+#              smoke-e2e + smoke-interactions through real Chromium CDP. It
+#              proves rendering and the interaction contract against this
+#              commit. It does NOT run smoke-desktop: 27 flows / 347 assertions
+#              of window management over /files and /apps, folder modals, the
+#              install wizard and a readonly probe account all need a mounted
+#              filesystem and real engine state, and a runner has no /fs.
+#              Running it here produced 17 flow failures that described the
+#              environment, not the change (runs 48969945469, 48972647073).
+#              The step summary says so in plain text instead of hiding it.
+#
+#   appliance  workflow_dispatch with `appliance: true`, against a real box
+#              (repository variable ATNAS_E2E_BASE + secret
+#              ATNAS_E2E_PASSWORD). Missing configuration is a red step with a
+#              message naming exactly what to set — never a skipped green job.
+#              This is the only place smoke-desktop can be green.
+#
+# The gate scripts stay unmodified. They find the runner's browser through
+# atnas/scripts/lib/browser.mjs (--browser / ATNAS_BROWSER / platform
+# candidates), which is why the same command line works on Windows and Linux.
+
+on:
+  pull_request:
+    paths:
+      - 'webui/**'
+      - 'atnas/scripts/**'
+      - 'engine/**'
+      - 'nixos/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - '.github/workflows/browser-e2e.yml'
+  workflow_dispatch:
+    inputs:
+      appliance:
+        description: >
+          Also run the gates against a real appliance. Needs repository variable
+          ATNAS_E2E_BASE and secret ATNAS_E2E_PASSWORD; the job fails loudly
+          when either is unset.
+        type: boolean
+        default: false
+      hermetic:
+        description: Run the hermetic stack job on a dispatch
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: Browser harness (discovery, gate syntax)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Same package CI installs for browser work: Google's Chrome stable .deb.
+      # Not `apt install chromium` — on Ubuntu 24.04 that is a snap transition
+      # package, and snap cannot run on a hosted runner.
+      - name: Install Google Chrome stable
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-liberation
+          curl -fsSL --retry 3 -o /tmp/google-chrome.deb \
+            https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y -qq /tmp/google-chrome.deb
+          google-chrome-stable --version
+
+      - name: Discovery finds the platform browser on its own
+        run: node atnas/scripts/lib/browser.mjs
+
+      - name: Overrides win and are reported
+        run: |
+          set -euo pipefail
+          CHROME=$(node atnas/scripts/lib/browser.mjs | sed -n 's/^browser: //p')
+          test -n "$CHROME"
+          node atnas/scripts/lib/browser.mjs --browser "$CHROME" | grep -F 'source:  --browser'
+          ATNAS_BROWSER="$CHROME" node atnas/scripts/lib/browser.mjs | grep -F 'source:  $ATNAS_BROWSER'
+
+      - name: A missing browser fails and names every path tried
+        run: |
+          set -euo pipefail
+          set +e
+          OUTPUT=$(ATNAS_BROWSER=/definitely/not/chrome node atnas/scripts/lib/browser.mjs 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUTPUT"
+          test "$STATUS" -ne 0 || { echo "::error::discovery exited 0 for a missing browser"; exit 1; }
+          grep -qF '/definitely/not/chrome' <<<"$OUTPUT" || { echo "::error::failure does not name the tried path"; exit 1; }
+          grep -q 'Override with --browser' <<<"$OUTPUT" || { echo "::error::failure is not actionable"; exit 1; }
+
+      - name: Gate scripts parse under Node 22
+        run: |
+          set -euo pipefail
+          for file in \
+            atnas/scripts/lib/browser.mjs \
+            atnas/scripts/lib/cdp.mjs \
+            atnas/scripts/e2e-stack.mjs \
+            atnas/scripts/smoke-e2e.mjs \
+            atnas/scripts/smoke-interactions.mjs \
+            atnas/scripts/smoke-desktop.mjs; do
+            node --check "$file"
+            echo "parses: $file"
+          done
+
+      - name: No gate falls back to a Windows-only browser path
+        run: |
+          set -euo pipefail
+          # The invariant is about executable code, not prose: the discovery
+          # module documents the old literal on purpose (`browser.mjs:5`), and a
+          # guard that cannot tell a comment from a spawn path fails on its own
+          # documentation — which is exactly what this step did on 48944541851.
+          node --input-type=module - <<'NODE'
+          import { readFileSync, readdirSync } from 'node:fs';
+          const files = [
+            ...readdirSync('atnas/scripts').filter((f) => f.endsWith('.mjs')).map((f) => `atnas/scripts/${f}`),
+            ...readdirSync('atnas/scripts/lib').filter((f) => f.endsWith('.mjs')).map((f) => `atnas/scripts/lib/${f}`),
+          ];
+          const stripComments = (src) =>
+            src
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .split('\n')
+              .map((line) => line.replace(/(^|[^:])\/\/.*$/, '$1'))
+              .join('\n');
+          let bad = 0;
+          for (const file of files) {
+            const code = stripComments(readFileSync(file, 'utf8'));
+            code.split('\n').forEach((line, i) => {
+              if (line.includes('Program Files (x86)')) {
+                console.error(`::error file=${file},line=${i + 1}::executable code hardcodes the Windows Edge path; use ./lib/browser.mjs`);
+                bad += 1;
+              }
+            });
+          }
+          if (bad > 0) process.exit(1);
+          console.log(`no hardcoded Windows browser path in executable code (${files.length} modules scanned)`);
+          NODE
+
+  hermetic:
+    name: Browser E2E (hermetic stack)
+    if: github.event_name == 'pull_request' || inputs.hermetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Where the runner-only appliance lives. The stack script serves the WebUI
+      # and proxies /api + /ws to the engine on 2137 (the engine's fixed port).
+      ATNAS_E2E_BASE: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      # Must match rust-toolchain.toml, as ci.yml does.
+      - uses: dtolnay/rust-toolchain@1.99.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+
+      - name: Build the engine
+        working-directory: engine
+        # Not --locked: the committed engine/Cargo.lock still names the workspace
+        # crates at 0.1.3 while engine/Cargo.toml says 0.1.4, so cargo rewrites it.
+        # --locked would fail on that unrelated staleness. Same build command ci.yml uses.
+        run: cargo build -p atnas-engine
+
+      - name: Build the WebUI
+        working-directory: webui
+        run: |
+          npm ci --legacy-peer-deps
+          npm run build
+          test -f build/index.html
+
+      - name: Install the engine's boot-time CLI dependency
+        run: |
+          set -euo pipefail
+          # The engine validates an nftables ruleset during boot and exits when
+          # `nft` is absent: "firewall initialization failed: spawn nft
+          # validation: No such file or directory" (observed on a Linux host
+          # without nftables). Install it, then prove the binary is there so the
+          # next step's failure, if any, is about the engine and not PATH.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nftables
+          nft --version
+
+      - name: Prepare the throwaway engine state directory
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          # The engine's state root is /var/lib/atnas (not configurable: every
+          # service module hardcodes it). On a hosted runner this is a fresh path
+          # that no previous job has touched, and the cleanup step removes it.
+          sudo rm -rf /var/lib/atnas
+          sudo mkdir -p /var/lib/atnas
+
+      - name: Start the engine
+        env:
+          ATNAS_TEMPLATE_DIR: ${{ github.workspace }}/templates
+        run: |
+          set -euo pipefail
+          # The appliance runs the engine as root, and several boot phases touch
+          # system paths (/etc/samba, /etc/nixos, nftables). Run it the same way
+          # here rather than discovering, mid-gate, that a warning this engine
+          # logs on the appliance is a hard error for an unprivileged user.
+          sudo --preserve-env=ATNAS_TEMPLATE_DIR nohup engine/target/debug/atnas-engine \
+            > artifacts/engine.log 2>&1 &
+          sleep 5
+          for _ in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:2137/health > /dev/null 2>&1; then
+              echo "engine /health answered"
+              curl -sS http://127.0.0.1:2137/health || true
+              exit 0
+            fi
+            if ! sudo pgrep -f 'target/debug/atnas-engine' > /dev/null; then
+              echo "::error::the engine exited before answering /health"
+              tail -n 200 artifacts/engine.log
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error::the engine did not answer /health within 120s"
+          tail -n 200 artifacts/engine.log
+          exit 1
+
+      - name: Serve the WebUI and proxy the engine
+        run: |
+          set -euo pipefail
+          # A fresh password per run, generated here and never stored: it is not
+          # a credential of anything outside this job's throwaway engine.
+          E2E_PASSWORD=$(node -e "process.stdout.write(require('node:crypto').randomBytes(18).toString('hex'))")
+          echo "::add-mask::$E2E_PASSWORD"
+          echo "ATNAS_E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
+
+          nohup node atnas/scripts/e2e-stack.mjs \
+            --dist webui/build \
+            --port 8080 \
+            --seed-password "$E2E_PASSWORD" \
+            --complete-setup true \
+            > artifacts/stack.log 2>&1 &
+          echo $! > artifacts/stack.pid
+
+          for _ in $(seq 1 180); do
+            if grep -qF 'STACK READY' artifacts/stack.log; then
+              grep -F 'STACK READY' artifacts/stack.log
+              exit 0
+            fi
+            if ! kill -0 "$(cat artifacts/stack.pid)" 2>/dev/null; then
+              echo "::error::the hermetic stack exited before becoming ready"
+              cat artifacts/stack.log
+              echo "--- engine log tail ---"
+              tail -n 200 artifacts/engine.log
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error::the hermetic stack did not become ready within 180s"
+          cat artifacts/stack.log
+          tail -n 200 artifacts/engine.log
+          exit 1
+
+      - name: Run the gates this stack can honour
+        run: |
+          set -uo pipefail
+          status=0
+          # smoke-desktop is deliberately NOT in this loop. Its A1-A30 flows open
+          # windows over /files and /apps, create folders, run the install wizard
+          # and mint a readonly probe account — all of which need a mounted
+          # filesystem and real engine state. A hosted runner has no /fs, so
+          # running it here reported 17 flow failures that said nothing about the
+          # change under test (runs 48969945469, 48972647073). It is the appliance
+          # job's gate; see CI-STATUS §6 for the boundary. What this loop must
+          # keep green is the rendering + interaction contract, and those two
+          # gates are the ones that measure it.
+          for gate in smoke-e2e smoke-interactions; do
+            echo "::group::$gate"
+            mkdir -p "artifacts/$gate"
+            node "atnas/scripts/$gate.mjs" \
+              --base "$ATNAS_E2E_BASE" \
+              --password "$ATNAS_E2E_PASSWORD" \
+              --out "artifacts/$gate" 2>&1 | tee "artifacts/$gate/stdout.log"
+            rc=${PIPESTATUS[0]}
+            echo "$gate exit code: $rc"
+            [ "$rc" -eq 0 ] || status=1
+            echo "::endgroup::"
+          done
+
+          {
+            echo "## Browser E2E (hermetic)"
+            echo
+            echo '```'
+            for gate in smoke-e2e smoke-interactions; do
+              echo "--- $gate"
+              grep -E '^(PASS|FAIL|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+            done
+            echo '```'
+            echo
+            echo "**smoke-desktop: NOT RUN on this stack.** 27 flows / 347 assertions,"
+            echo "of which every flow above pure shell geometry opens a window over"
+            echo "\`/files\` or \`/apps\`, creates a folder, runs the install wizard or mints"
+            echo "a readonly probe account - all of it needs a mounted filesystem and a"
+            echo "real engine state, which a hosted runner does not have. It runs in the"
+            echo "\`appliance\` job (workflow_dispatch with \`appliance=true\`) and locally:"
+            echo "\`node atnas/scripts/smoke-desktop.mjs --base <url> --password <pw>\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$status"
+
+      - name: Upload gate output, screenshots and console logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-e2e-hermetic-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop the stack and the engine, remove their state
+        if: always()
+        run: |
+          set +e
+          [ -f artifacts/stack.pid ] && kill "$(cat artifacts/stack.pid)" 2>/dev/null
+          # The gates launch Chromium with a throwaway profile under the system
+          # temp dir; kill by that profile so an unrelated browser is untouched.
+          pkill -f 'user-data-dir=.*atnas-e2e-' 2>/dev/null
+          sleep 2
+          [ -f artifacts/stack.pid ] && kill -9 "$(cat artifacts/stack.pid)" 2>/dev/null
+          # The engine ran as root, so its process and its nftables table are
+          # root-owned; nothing else on the runner uses either.
+          sudo pkill -9 -f 'target/debug/atnas-engine' 2>/dev/null
+          sudo nft delete table inet atnas 2>/dev/null
+          sudo rm -rf /var/lib/atnas
+          echo "cleanup done"
+          exit 0
+
+  appliance:
+    name: Browser E2E (real appliance)
+    if: github.event_name == 'workflow_dispatch' && inputs.appliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install Google Chrome stable
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-liberation
+          curl -fsSL --retry 3 -o /tmp/google-chrome.deb \
+            https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y -qq /tmp/google-chrome.deb
+          google-chrome-stable --version
+
+      # Deliberately not `if: secrets.ATNAS_E2E_PASSWORD` — a job that skips
+      # itself when unconfigured turns "we never ran the appliance gate" into a
+      # green check. It fails, and says what to configure.
+      - name: Require the appliance contract
+        env:
+          BASE: ${{ vars.ATNAS_E2E_BASE }}
+          PASSWORD: ${{ secrets.ATNAS_E2E_PASSWORD }}
+        run: |
+          set -uo pipefail
+          missing=()
+          [ -n "$BASE" ] || missing+=("repository variable ATNAS_E2E_BASE (the appliance URL, e.g. https://<ip>)")
+          [ -n "$PASSWORD" ] || missing+=("repository secret ATNAS_E2E_PASSWORD (the admin password of that appliance)")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Browser E2E against a real appliance is not configured:"
+            for item in "${missing[@]}"; do echo "::error::  missing $item"; done
+            echo "Configure once per repository:"
+            echo "  gh variable set ATNAS_E2E_BASE --body 'https://<appliance-ip>'"
+            echo "  gh secret set ATNAS_E2E_PASSWORD"
+            echo "The appliance must be reachable from GitHub-hosted runners (a private LAN box is not)."
+            exit 1
+          fi
+          echo "appliance base: $BASE"
+
+      - name: Run the three browser gates
+        env:
+          ATNAS_E2E_BASE: ${{ vars.ATNAS_E2E_BASE }}
+          ATNAS_E2E_PASSWORD: ${{ secrets.ATNAS_E2E_PASSWORD }}
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts
+          status=0
+          for gate in smoke-e2e smoke-interactions smoke-desktop; do
+            echo "::group::$gate"
+            mkdir -p "artifacts/$gate"
+            node "atnas/scripts/$gate.mjs" \
+              --base "$ATNAS_E2E_BASE" \
+              --password "$ATNAS_E2E_PASSWORD" \
+              --out "artifacts/$gate" 2>&1 | tee "artifacts/$gate/stdout.log"
+            rc=${PIPESTATUS[0]}
+            echo "$gate exit code: $rc"
+            [ "$rc" -eq 0 ] || status=1
+            echo "::endgroup::"
+          done
+
+          {
+            echo "## Browser E2E (real appliance)"
+            echo
+            echo '```'
+            for gate in smoke-e2e smoke-interactions smoke-desktop; do
+              echo "--- $gate"
+              grep -E '^(PASS|FAIL|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$status"
+
+      - name: Upload gate output, screenshots and console logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-e2e-appliance-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

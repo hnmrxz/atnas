@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { getClient } from '$lib/client';
+import { uniqueKeys } from '$lib/list-keys';
 	import { withToast } from '$lib/toast.svelte';
 	import { createIoHistory } from '$lib/history.svelte';
 	import { formatComponents } from '$lib/format';
@@ -1164,7 +1165,7 @@
 				<button type="button" role="tab" aria-selected={dashboardSelection === id} aria-controls="dashboard-panel" tabindex={dashboardSelection === id ? 0 : -1} onclick={() => void switchDashboard(id)} onkeydown={handleDashboardTabKeydown} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors {dashboardSelection === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'}">{preset.label}</button>
 			{/each}
 			{#if presetTabs.length > 0}<span class="mx-1 mb-2 h-5 w-px bg-border" aria-hidden="true"></span>{/if}
-			{#each dashboardPrefs.value.customViews as view (view.id)}
+			{#each uniqueKeys(dashboardPrefs.value.customViews, (view) => view.id, 'dashboard.customViews') as { key: listKey, item: view } (listKey)}
 				{@const selection = `custom:${view.id}`}
 				<button type="button" role="tab" aria-selected={dashboardSelection === selection} aria-controls="dashboard-panel" tabindex={dashboardSelection === selection ? 0 : -1} onclick={() => void switchDashboard(selection)} onkeydown={handleDashboardTabKeydown} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors {dashboardSelection === selection ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'}">{view.name}</button>
 			{/each}
@@ -1223,7 +1224,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#each widgets as widget (widget.id)}
+		{#each uniqueKeys(widgets, (widget) => widget.id, 'dashboard.widgets') as { key: listKey, item: widget } (listKey)}
 			{@const position = gridLayout[widget.id]}
 			{@const widgetLabel = dashboardWidgetMeta[widget.id].label}
 			{@const persistentHeader = widget.id === 'history' && widget.presentation === 'standard'}

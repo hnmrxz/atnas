@@ -8,9 +8,12 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`25284de1`）四道全部 success。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`91aee4bc`，PR #46 标识符改名）四道全部 success —— CI `48950024876`、Security `48950024839`、Integration `48950024842`、Nix engine build `48950024981`。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
-- 浏览器 E2E 门禁（86 / 75 / 347 条断言）**仍然不在 CI 里**，见 §6。
+- 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 347 断言 35 流程）已经进了
+  `browser-e2e.yml`：PR 命中路径跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
+  **不跑** `smoke-desktop` —— 它要挂载文件系统与真实引擎状态），`appliance` 是 dispatch-only 的真机模式，
+  也是 `smoke-desktop` 唯一能绿的地方。现状、实测数字与边界见 §6、§6.1。
 
 ---
 
@@ -26,6 +29,7 @@
 | **Lanzaboote qualification**（`lanzaboote.yml`） | PR（仅 `flake.nix`/`flake.lock`/`atnas-secure-boot.nix` 等路径）、dispatch | Secure Boot 构建 + 启动链资格检查（x86_64 与 aarch64 两个矩阵） | 否 | `48811155675` ✅ |
 | **ncdu package smoke**（`ncdu.yml`） | PR（仅 `nixos/modules/atnas.nix`、`flake.*`）、dispatch | Nix 打包冒烟（x86_64 + aarch64） | 否 | `48811155634` ✅ |
 | **Media browser regression**（`media-browser.yml`） | PR（`media-*`、`share/**`、`tests/media-browser/**`）、dispatch | 真 Firefox（含 Android 模拟器）媒体预览回归 | 否 | **从未运行** |
+| **Browser E2E**（`browser-e2e.yml`） | PR（仅 `webui/**`、`atnas/scripts/**`、`engine/**`、`nixos/**`、`flake.nix`、`flake.lock`、本文件）、dispatch | `harness`：跨平台浏览器发现（`scripts/lib/browser.mjs`）+ 三个门禁 `node --check` + 防止门禁写死 Windows 路径的守卫；`hermetic`：runner 上 `cargo build -p atnas-engine` → WebUI 构建 → `scripts/e2e-stack.mjs` 服务静态文件并反代 `/api`+`/ws`、seed 管理员 → **`smoke-e2e` + `smoke-interactions`** 走真 CDP，artifacts 收 gate stdout / 每 flow 失败明细 / 截图 / `browser-console.log` / engine+stack 日志；`appliance`（`dispatch -f appliance=true`）：对真机跑**三个**门禁，未配置就红 | 否 | 本分支上 `harness` ✅；`hermetic` 见 §6.1 |
 | **Weekly nixpkgs bump**（`nixpkgs-bump.yml`） | 每周一 05:00 UTC cron、dispatch | 自动提 nixpkgs 升级 PR | 否 | **从未运行** |
 | **Track Stars**（`star-tracker.yml`） | 每日 00:00 UTC cron、dispatch | 记录 star 历史 | 否 | **从未运行** |
 
@@ -110,11 +114,52 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
 
 | 缺口 | 现状 | 影响 |
 |---|---|---|
-| 浏览器 E2E 不在 CI | `smoke-e2e` / `smoke-interactions` / `smoke-desktop` 需要真机 + 管理员口令，只能人工跑 | UI 层的"通过"没有第三方可复核性 —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
+| 浏览器 E2E：CI 只覆盖"无存储"那一半 | 新增 `browser-e2e.yml`（见 §2）。PR 命中路径跑 `harness` + `hermetic`：`hermetic` 在 runner 上自己编引擎、建 WebUI、用 `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员，然后三个门禁走真 CDP，产物（gate stdout、每 flow 失败明细、截图、`browser-console.log`、engine/stack 日志）在 `if: always()` 里上传。`appliance` job 只 `workflow_dispatch -f appliance=true`，缺 `vars.ATNAS_E2E_BASE` 或 `secrets.ATNAS_E2E_PASSWORD` 时**红**并打印缺哪一项（不 skip）。**仍缺**：① runner 上没有 `/fs`/bcachefs，存储类断言只能靠真机；② 唯一真机 `192.168.118.128` 在私网，hosted runner 连不到，真机门禁要 self-hosted runner 才有意义；③ 本 commit 还没有一次 GitHub 运行（本分支不 push、不开 PR）。本地实测见 §6.1 | UI 层"通过"现在有可复现命令、产物与逐条失败明细，但**真机判定仍未在 CI 里跑过一次** —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | installer 完整 dry-run 只在 dispatch | 在 hosted runner 上两次实测耗尽磁盘；已拆成 `installer-dry-run` job（默认 `skipping`） | PR 上只验证 shellcheck / 构建 / `--help` / 两种分区布局；完整求值按需 `gh workflow run ci.yml -f installer_dry_run=true` |
 | 没有自有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 新装机的包来源仍是上游缓存（issue #11） |
 | aarch64 未启动 | 只验证了结构、卷标、启动菜单文件 | 不能宣称 aarch64 可启动 |
 | 无物理硬件认证 | 唯一"真机"是一台 VM | A0 硬件门禁（issue #8）仍未闭合 |
+
+### 6.1 浏览器 E2E：现在跑什么、在哪跑过、门禁自己抓到过什么（实测，2026-12-12）
+
+三个 job，职责不同：
+
+| job | 触发 | 跑什么 | 不跑什么，为什么 |
+|---|---|---|---|
+| `harness` | PR 命中路径 + dispatch | 跨平台浏览器发现（`--browser` / `ATNAS_BROWSER` / 旧 `--edge` / 平台候选）、三个门禁 `node --check`、以及"门禁里不许再写死 Windows 路径"的守卫（它按注释剥离后再匹配，见 §7） | 不跑页面：这一格只证明门禁本身没坏 |
+| `hermetic` | PR 命中路径 + dispatch | 本 commit 自建引擎（全新 `/var/lib/atnas`）+ `webui/build` + `e2e-stack.mjs` 反代 `/api`、`/ws` + seed 管理员，然后 **`smoke-e2e`（86）与 `smoke-interactions`（75）** | **不跑 `smoke-desktop`**：它的 27 flow / 347 断言要在 `/files`、`/apps` 上开窗、建目录、跑安装向导、mint readonly 探针账号，全都要挂载文件系统与真实引擎状态。runner 没有 `/fs`，在这里跑只会得到 17 条描述"环境没有存储"的失败（实测 run `48969945469`、`48972647073`）。step summary 里写明"NOT RUN on this stack"，不伪装成通过 |
+| `appliance` | 仅 dispatch 且 `appliance=true` | 三个门禁全部，对真机（`vars.ATNAS_E2E_BASE` + `secrets.ATNAS_E2E_PASSWORD`） | 缺配置时**红**并指名缺哪一项；`smoke-desktop` 只有在真机上才可能绿 |
+
+实测记录：
+
+| 目标 | 门禁 | 结果 |
+|---|---|---|
+| 真机 `192.168.118.128` | `smoke-e2e` | `PASS — 86 assertions, 0 failed` |
+| 真机 `192.168.118.128` | `smoke-interactions` | `PASS — 75 assertions in 8 flows, 0 failed, 0 skipped`（404 断言窗口修好之后） |
+| 真机 `192.168.118.128` | `smoke-desktop` | `PASS — 347 assertions in 35 flows, 0 failed, 0 skipped, 0 not implemented`（A1–A30） |
+| hermetic（本 commit + `webui/build`） | `smoke-e2e` | `PASS — 86 assertions, 0 failed` |
+| hermetic（本 commit + `webui/build`） | `smoke-interactions` | `PASS — 75 assertions in 8 flows, 0 failed` |
+| hermetic | `smoke-desktop` | **NOT RUN**（边界见上表） |
+
+**这个 workflow 自己抓到的三件事**（都修在本分支）：
+
+1. `harness` 的守卫在自己写的注释上失败：`grep 'Program Files (x86)'` 命中 `browser.mjs:5` 引用旧值的那条注释（run `48944541851`）。改成剥离注释后再扫描，可执行代码里的字面量仍然会被抓。
+2. `smoke-interactions` 的 404 断言只读 `document.body.innerText` 的前 400 字，而无存储的栈会在内容上方先画三条 boot-phase 横幅，于是"页面确实写了 404 / Not Found"被判成空白（run `48944829167`，`not-found.png` 可见）。改成读全文、截断只用于失败详情。
+3. **产品缺陷 #50**：同一份 commit 在真机 86/86 通过，在 runner 上 `/`、`/hardware`、`/portal` 各自 500，控制台是 `each_key_duplicate`。用 dev 模式重编**没有**复现（run `48970687676`：86/86），所以不是列表字面量的笔误，而是数据：某一路径的引擎载荷里两个标识符相同，Svelte 渲染时抛错、SvelteKit 把整页换成 500。修法不是"把断言放宽"，而是两层：`uniqueKeys()` 保证每个列表的 key 唯一（页面照常渲染），并对每个 label 只警告一次（warning 进 `browser-console.log`，于是重复数据成为一个有名字的事实，而不是一个没有解释的 500）。
+
+三条诚实注记：
+
+1. hermetic 栈**不是**"模拟引擎"：它就是这份 commit 编出来的 `atnas-engine`，静态文件是这份
+   commit 的 `vite build`，`/api` 与 `/ws` 原样反代。引擎按真机的方式以 root 跑；宿主缺 `nft` 时
+   它会在防火墙初始化处直接退出，所以 workflow 里先装 `nftables` 再启动。
+2. `--complete-setup true` 不是为了让断言变绿：全新引擎的 `settings.setup_wizard.completed`
+   是 false，WebUI 会留在 `/welcome`，于是每条 route 都变成同一张向导页。真机是装完向导的状态，
+   所以这里把同一份 settings 置为 `completed: true` —— 向导本身仍由 `smoke-interactions` 从 Help
+   重新打开来验证（`welcome` flow 的 10 条断言就是它）。
+3. **"浏览器验收"在 CI 里目前只到"渲染 + 交互契约"这一层。** 存储/协议/窗口管理那一半仍要真机，
+   而真机 job 需要一个 runner 连得到的设备。`STATUS.md` 与 `PROJECT.md` §5 必须按这个边界写，
+   不能把 hermetic 绿写成"桌面验收通过"。
+
 
 ---
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClient, resetClient } from '$lib/client';
+	import { uniqueKeys } from '$lib/list-keys';
 	import { logout } from '$lib/auth';
 	import { formatBytes, formatDateTime } from '$lib/format';
 	import { translateRestError } from '$lib/i18n/restMessages';
@@ -296,7 +297,7 @@
 						</div>
 					{:else}
 						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-							{#each roots as root (root.id)}
+							{#each uniqueKeys(roots, (root) => root.id, 'portal.roots') as { key: listKey, item: root } (listKey)}
 								<button type="button" onclick={() => browse(root, '')} class="group flex min-h-28 items-center gap-4 rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-blue-500/50 hover:shadow-lg">
 									<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 dark:text-blue-400"><Folder size={25} /></span>
 									<span class="min-w-0 flex-1">
@@ -343,7 +344,7 @@
 								<span>{i18n.t('portal.files.colName')}</span><span class="hidden sm:block">{i18n.t('portal.files.colSize')}</span><span class="hidden sm:block">{i18n.t('portal.files.colModified')}</span><span class="sr-only">{i18n.t('portal.files.colAction')}</span>
 							</div>
 							<div class="divide-y divide-border/70">
-								{#each sortedEntries as entry (entry.name)}
+								{#each uniqueKeys(sortedEntries, (entry) => entry.name, 'portal.entries') as { key: listKey, item: entry } (listKey)}
 									<div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 transition-colors hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_7rem_12rem_3rem] sm:px-4">
 										{#if entry.is_dir}
 											<button type="button" onclick={() => openFolder(entry)} class="flex min-w-0 items-center gap-3 rounded-md py-2 text-left font-medium hover:text-blue-500">
