@@ -60,21 +60,26 @@ if (!BASE || !PASSWORD) {
 }
 
 /**
- * The shots. Deliberately static pages: no dashboard clock, no uptime counter, no
- * live transfer list - a baseline that changes because a second passed is worse
- * than no baseline. Phone shots only in dark (the default) to keep the committed
- * set small.
+ * The shots. Two rules decided this list, both learned from the first strict
+ * runs:
+ *
+ *   1. no live counters — the storage and hardware pages render temperatures,
+ *      ages ("checked 12 minutes ago"), usage and uptime, so their pixels change
+ *      because time passed, not because the UI changed. They were removed after
+ *      run 48995658241 failed four of them by 0.15–2.4% with no code touching
+ *      those pages. Their correctness is covered by the browser E2E assertions
+ *      and the unit tests, not by pixels.
+ *   2. no dashboard clock, no uptime strip, no transfer list — same reason.
+ *
+ * What remains is configuration and empty-state surface, which is what a layout
+ * regression actually damages. Phone shots only in dark (the default) to keep the
+ * committed set small.
  */
 const SHOTS = [
-	{ path: '/filesystems', name: 'filesystems', theme: 'dark' },
-	{ path: '/disks', name: 'disks', theme: 'dark' },
 	{ path: '/apps', name: 'apps', theme: 'dark' },
 	{ path: '/settings', name: 'settings', theme: 'dark' },
 	{ path: '/photos', name: 'photos', theme: 'dark' },
-	{ path: '/operations', name: 'operations', theme: 'dark' },
-	{ path: '/hardware', name: 'hardware', theme: 'dark' },
 	{ path: '/users', name: 'users', theme: 'dark' },
-	{ path: '/filesystems', name: 'filesystems', theme: 'light' },
 	{ path: '/apps', name: 'apps', theme: 'light' },
 	{ path: '/settings', name: 'settings', theme: 'light' },
 	{ path: '/photos', name: 'photos', theme: 'light' },
