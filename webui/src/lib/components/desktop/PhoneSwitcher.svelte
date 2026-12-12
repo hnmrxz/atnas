@@ -33,6 +33,13 @@
 	 *               list, and the way back to the classic console — the three
 	 *               entry points the phone loses when the desktop top bar is not
 	 *               rendered at this width.
+	 *
+	 * The classic entry carries the SAME `data-desktop-classic-mode` marker the
+	 * desktop status bar carries (DESKTOP.md §3.5). The marker is the contract a
+	 * browser gate reads to find "the way out of the desktop", so it has to exist
+	 * at every width — the phone does not render the status strip, and before
+	 * A1.1 that made the mode switch invisible to a gate (and to anything else
+	 * reading the attribute) at 375px.
 	 */
 	let {
 		open = $bindable(false),
@@ -142,6 +149,7 @@
 					variant="ghost"
 					class="desk-touch flex-1 justify-start gap-2 text-muted-foreground"
 					href={CLASSIC_HOME}
+					data-desktop-classic-mode
 					data-phone-switcher-classic
 				>
 					{i18n.t('desktop.classicMode')}

@@ -409,10 +409,11 @@ accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全
 |---|---|---|---|
 | 渲染 | `node atnas/scripts/smoke-e2e.mjs` | 29 条路由渲染无异常、登录可用、语言真正到达 `document`、375px 无横向溢出、移动抽屉可开合（86 断言） | 控件按下去会发生什么 |
 | 交互 | `node atnas/scripts/smoke-interactions.mjs` | 8 个流程走 CDP 真实输入：命令面板、右键菜单、删除+撤销、语言/主题、首跑引导、404、清理（75 断言） | 引擎侧权限结论 |
-| 桌面 | `node atnas/scripts/smoke-desktop.mjs` | `/desktop` 壳与窗口管理：拖拽/缩放/最大化/最小化、Esc 阶梯、焦点归还、轮询随状态停、readonly 拒绝、手机/平板视口（27 流程） | 视觉质量、屏幕阅读器 |
+| 桌面 | `node atnas/scripts/smoke-desktop.mjs` | `/desktop` 壳与窗口管理：拖拽/缩放/最大化/最小化、Esc 阶梯、焦点归还、轮询随状态停、readonly 拒绝、手机/平板视口，以及**桌面 ↔ 经典两种模式**的切换、刷新/前进后退、深链、角色与会话过期（35 流程 / 347 断言） | 视觉质量、屏幕阅读器 |
 
-最近一次记录（2026-12-12，R2.1 完成）：`86` / `75 断言 · 8 流程` / `255 断言 · 27 流程，0 失败 0 跳过`。
-逐条断言与诊断在 [DESKTOP.md](DESKTOP.md) 的验收记录里，本文不复制。
+最近一次记录（2026-12-12，A1.1 收尾）：`86` / `75 断言 · 8 流程` / `347 断言 · 35 流程，0 失败 0 跳过`。
+逐条断言与诊断在 [DESKTOP.md](DESKTOP.md) 的验收记录里，本文不复制。桌面门禁对 `/desktop` 的
+模式契约（`div[data-shell-mode]`、`data-desktop-classic-mode`）逐条断言，跑法见 DESKTOP.md §4.1。
 
 功能验收（会改数据但保证复原）：
 

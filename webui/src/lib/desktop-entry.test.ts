@@ -418,6 +418,26 @@ describe('the wiring (structural guards, not behaviour)', () => {
 		expect(page).toContain('data-desktop-classic-mode');
 	});
 
+	it('the classic shell chrome is withheld in desktop mode, and the mode is published', () => {
+		// DESKTOP.md §1.4 / §3.5. The desktop renders no navigation rail, so the
+		// rail's mobile drawer must be withheld with it: its trigger and its scrim
+		// used to render on `/desktop`, where pressing the trigger dimmed the desk
+		// and revealed nothing (the A1.1 gap A23/A30 close by real input).
+		expect(layout).toContain("data-shell-mode={desktopMode ? 'desktop' : 'classic'}");
+		const guards = layout.match(/\{#if !desktopMode\}/g) ?? [];
+		expect(guards.length, 'the sidebar and its drawer are not guarded by the mode').toBeGreaterThanOrEqual(3);
+		expect(layout).toContain('{#if !desktopMode && mobileSidebarOpen}');
+	});
+
+	it('the classic-console entry exists at every width (the status bar is desktop-only)', () => {
+		// The phone renders no status strip, so the app switcher carries the same
+		// frozen marker; otherwise "the way out of the desktop" would exist only
+		// above 640px and nothing reading the attribute could find it there.
+		const switcher = read('lib/components/desktop/PhoneSwitcher.svelte');
+		expect(switcher).toContain('data-desktop-classic-mode');
+		expect(switcher).toContain('href={CLASSIC_HOME}');
+	});
+
 	it('the desktop polls nothing: the status bar reads the shell’s snapshot', () => {
 		// A second `system.status` timer here would double the shell's polling and
 		// make the desktop's A15/A16 measurements attribute shell traffic to a

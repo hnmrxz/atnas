@@ -25,12 +25,15 @@
 
 "无环"不是口号，是性质测试：`desktop-entry.test.ts` 对全部路由 × 每种角色（含 `null` 与未知字符串）× 2 种原因 × 有无查询参数断言"唯一非空目的地是 home，而 home 不再映射"（`ROLES` 见 `:82`，未知角色表见 `:94`）。
 
-模式切换是两个**真链接**，不是瞬时状态，所以刷新、书签、前进后退都落在被选择的模式里：
+模式切换是**真链接**，不是瞬时状态，所以刷新、书签、前进后退都落在被选择的模式里。入口按宽度各有一个，三个都带冻结标记：
 
-- 账户菜单：`+layout.svelte:2590-2615`，`data-shell-mode="classic"` / `"desktop"`；
-- 桌面状态条：`经典管理模式` 按钮（`routes/desktop/+page.svelte:545-548`，`data-desktop-classic-mode`）。
+- 账户菜单：两个 `<a>`，`data-shell-mode="classic"` / `"desktop"`（`+layout.svelte:2626-2649`）；
+- 桌面状态条：`经典管理模式` 按钮（`routes/desktop/+page.svelte:545-548`，`data-desktop-classic-mode`），≥640px 才画；
+- 手机：状态条不画，入口在应用切换抽屉的页脚（`PhoneSwitcher.svelte:152`），带**同一个** `data-desktop-classic-mode` —— 否则 640px 以下"离开桌面的入口"只剩一个门禁读不到的属性（`data-phone-switcher-classic`）。
 
-`canEnterDesktop()` 就是 `canOpenPage(role, 'dashboard')` —— 没有第二张角色表；`user` 角色看不到切换入口，因为桌面不为它开任何窗。
+**当前模式**由壳的根节点发布：`div[data-shell-mode="desktop"|"classic"]`（`+layout.svelte:2100`）。一个属性名两种含义，所以门禁选择器一律带元素类型：`div[data-shell-mode]` 回答"这个文档在哪个模式"，`a[data-shell-mode="<m>"]` 回答"切到 `<m>` 的链接在哪"。在此之前 `data-shell-mode` 只存在于那两个菜单链接上：门禁无法区分"桌面没有侧栏"与"侧栏只是被藏了"，而实现当时恰好是后者的一半 —— 抽屉的触发按钮和遮罩在桌面上照旧渲染（§1.4）。
+
+`canEnterDesktop()` 就是 `canOpenPage(role, 'dashboard')` —— 没有第二张角色表；`user` 角色看不到切换入口，因为桌面不为它开任何窗。桌面不渲染的只有经典侧栏本身，账户菜单/顶栏/电源与任务中心在两个模式下都在：那是登出与关机的唯一路径（R2-08 依赖这条）。
 
 ### 1.2 桌面由哪些面组成
 
@@ -70,11 +73,16 @@
 
 ### 1.4 桌面模式与经典模式差在哪
 
-两者渲染**同一批页面组件**，桌面把路由组件直接装进窗口，从不用 iframe（`appRegistry.ts:86-87`）。差异只有外壳：
+两者渲染**同一批页面组件**，桌面把路由组件直接装进窗口，从不用 iframe（`appRegistry.ts:86-87`）。差异只有外壳，方向是"经典的东西留在经典里"：
 
-- 桌面模式不渲染侧栏、内容区不加内边距/不裁剪（`+layout.svelte:2066-2071,2699`）；
-- 经典壳把提醒渲染成行内行（`:2710`）；桌面渲染成一个指示器，且**不**把提醒卡片浮在工作区上，因为安全/数据安全提醒既不能盖住壁纸也不能被藏掉（`DesktopNoticeCenter.svelte:21-51`）；
+- 桌面模式不渲染侧栏，**也不渲染它的手机抽屉**：抽屉的触发按钮与遮罩都在 `{#if !desktopMode}` 里（`+layout.svelte:2106,2301`），进入桌面模式时已打开的抽屉会被关掉（`:221-228`）。在此之前这两处没有门控，于是 `/desktop` 在 <768px 渲染了一个"能按但打不开任何侧栏"的按钮，按下去只在桌面上盖一层遮罩；
+- 桌面不渲染经典侧栏独有的功能，也不复制它们：导航搜索、常用/全部切换、logo 折叠、状态带折叠详情、时钟与版本页脚都只在经典模式（§1.2 的侧栏表）。桌面**只**保留状态入口 —— 系统状态 → `/operations`、问题计数 → `/alerts`、提醒指示器、`经典管理模式`；导航本身由应用清单（launcher）承担，内容来自同一次 `resolveNavigation()`；
+- 经典壳把提醒渲染成行内行（`:2746`）；桌面渲染成一个指示器，且**不**把提醒卡片浮在工作区上，因为安全/数据安全提醒既不能盖住壁纸也不能被藏掉（`DesktopNoticeCenter.svelte:21-51`）；
+- 手机上的桌面临时没有状态条，于是它的独有动作移进切换抽屉（§3.4）；手机上的经典壳仍有自己的抽屉（触发按钮在，`md:hidden`）；
+- 内容区：桌面不加内边距、不裁剪（`:2735`）；
 - `/desktop` 自己带 `sr-only` 的 `<h1>`（桌面没有可见标题的位置，但每个路由页必须有标题：`routes/desktop/+page.svelte:374-379`）。
+
+两个模式的显式标记见 §1.1 与 §3.5：`div[data-shell-mode]` 是当前模式，`a[data-shell-mode="<m>"]` 是切换链接。
 
 ---
 
@@ -230,6 +238,16 @@ base 0 · window 10 · dock 30 · popover 45 · overlay 50 · palette 60 · toas
 
 行为不是靠文案验证的，靠属性：`data-layout-mode`、`data-window-id` / `data-window-app` / `data-window-state` / `data-window-active` / `data-window-z` / `data-window-bounds` / `data-window-presentation`、`data-desktop-dock{,-favourites,-more,-more-open,-running}`、`data-phone-stage` / `data-phone-home`、`data-desktop-classic-mode`、`data-shell-mode`。
 
+模式相关的三条，读法固定：
+
+| 标记 | 位置 | 含义 |
+|---|---|---|
+| `div[data-shell-mode]` | 管理壳根节点（`+layout.svelte:2100`） | **当前模式**：`desktop` / `classic` |
+| `a[data-shell-mode="<mode>"]` | 账户菜单（`+layout.svelte:2630,2642`） | 切到 `<mode>` 的**真链接** |
+| `data-desktop-classic-mode` | 桌面状态条按钮、手机切换抽屉页脚 | 离开桌面的入口；≥640px 一个，<640px 一个 |
+
+同名前缀的其它冻结属性：`data-desktop-classic-route`（应用清单里"到经典路由的 `<a>`"行，`DesktopAppList.svelte:88`）、`data-desktop-topbar` / `data-desktop-status` / `data-desktop-problems`（状态条）、`data-phone-switcher-*`（切换抽屉）。门禁选择器必须带元素类型：`div[data-shell-mode]` 与 `a[data-shell-mode]` 是两个问题。
+
 ---
 
 ## 4. 验收记录
@@ -240,11 +258,19 @@ base 0 · window 10 · dock 30 · popover 45 · overlay 50 · palette 60 · toas
 |---|---|---|
 | `atnas/scripts/smoke-e2e.mjs` | 86 断言 / 29 路由 | 经典壳语义（侧栏、375px、1440px）、命令面板导航。桌面化没有改 e2e 与 interactions 这两个脚本，它们仍是侧栏语义的守卫 |
 | `atnas/scripts/smoke-interactions.mjs` | 75 断言 / 8 流程 | 控件真的驱动引擎 |
-| `atnas/scripts/smoke-desktop.mjs` | **255 断言 / 27 流程** | 桌面模型、窗口管理、会话、权限、视口；A1–A22 全覆盖 |
+| `atnas/scripts/smoke-desktop.mjs` | **347 断言 / 35 流程** | 桌面模型、窗口管理、会话、权限、视口、**两模式之间的切换与往返**；A1–A30 全覆盖 |
 
-`smoke-desktop.mjs` 的断言映射表在 `:324-351`（A1–A22），流程由 `await runFlow(` 发起 —— 脚本里恰好 27 处，**流程数**可静态复核。最近一次整套运行（2026-12-12，设备世代 `7lxmm1xj`）：255 断言、27 流程、0 失败、0 跳过、0 未实现；A21 手机模型 34 条、A22 平板分屏 9 条。断言数会随流程内容增长，所以它记录的是**那次运行**，不是常量。
+`smoke-desktop.mjs` 的断言映射表在 `:364-404`（A1–A30），流程由 `await runFlow(` 发起 —— 脚本里恰好 35 处，**流程数**可静态复核。最近一次整套运行（2026-12-12，设备世代 `7lxmm1xj`）：**347 断言、35 流程、0 失败、0 跳过、0 未实现**；A21 手机模型 34 条、A22 平板分屏 9 条、A23–A30 模式与入口 89 条（17/8/7/8/10/18/11/10）。断言数会随流程内容增长，所以它记录的是**那次运行**，不是常量。
 
-A1–A22 证明的性质：
+跑法（那次运行的实际形态）：`webui` 按本分支构建成静态站（`npm run build`），由一个本地静态 + 反向代理（静态站 + `/api` `/ws` 转发到设备 `https://192.168.118.128`，自签证书接受）在 `127.0.0.1:4321` 上服务，然后
+
+```bash
+node atnas/scripts/smoke-desktop.mjs --base http://127.0.0.1:4321 --password <pw>
+```
+
+这样设备上的引擎状态是真的（会话、权限、RPC、文件系统），被验证的前端是**当前分支的构建**，不必先把新 WebUI 部署到设备。R2.1 那一轮用的是同一形态（端口 4319）。设备上现装的 bundle 是旧的，所以"新前端 + 真引擎"必须这样说清楚：**前端来自构建，行为由引擎裁决**。
+
+A1–A30 证明的性质：
 
 | 断言 | 证明 |
 |---|---|
@@ -256,6 +282,14 @@ A1–A22 证明的性质：
 | A15–A16 | 最小化后轮询停止（网络观测）；可见但未聚焦的窗口轮询降频或不跑 |
 | A17–A18 | 登出清空窗口与持久化键；readonly 从任一入口都打不开 admin 页 |
 | A19–A22 | 375 / 820 / 1440 布局；手机单应用栈 + 返回 + 拇指栏 + 切换器 + 触摸菜单；平板分屏、无自由缩放、44px 命中 |
+| A23 | 账户菜单两个方向都切；两个模式各自只渲染自己的外壳（经典有侧栏，桌面既无侧栏也**无**抽屉触发），切换是一次历史记录 |
+| A24 | 状态条按钮是第二条入口；切换往返**不丢工作区**（同一个窗口 id 回来）；820px 也有这个入口 |
+| A25 | 刷新保住已选模式：`/` 刷新仍是经典、`/desktop` 刷新仍是桌面，都不弹回另一个，也不重新要登录 |
+| A26 | 浏览器后退/前进按历史栈走两个模式，且不需要重新登录 |
+| A27 | `?path=` 停在 `/files`（经典）、`?app=` 在 `/desktop` 开窗并带上同一目录、`?file=` 作为种子读一次且指向不存在的条目时不清空列表 |
+| A28 | 应用清单里 settings / users / storage 都是真链接；点到 registry 不能承载的页 → 经典壳（不是半个窗口）；readonly 两个模式下都没有管理页入口，`/logs` 仍被拒 |
+| A29 | 服务端撤销会话 → 登录页、无窗口、无持久化键；再用表单登录一次**落在 `/desktop`**，旧窗口不复活 |
+| A30 | 375px：桌面无侧栏、无抽屉触发、无横向溢出；离开桌面的入口在切换抽屉里（同一标记），经典手机壳的抽屉仍能打开 |
 
 ### 4.2 单元门禁（Node，无 DOM）
 
@@ -266,7 +300,7 @@ A1–A22 证明的性质：
 | `desktop-layout.test.ts` | **33 个 `it` 用例**（纯函数）：断点边界、三个模式的规则表、平铺槽位、手机单应用、引用计数监听 |
 | `appRegistry.test.ts` | 白名单与 `pageId` 一致、未知角色真值表、`deriveDockItems` = 导航 ∩ 可开窗、`windowTitle` 消歧 |
 | `dismiss-stack.test.ts` | 优先级表、乱序 pop、重复注册不提升、空 id 抛错 |
-| `desktop-entry.test.ts` | 落地函数与环路自由性质（全路由 × 角色 × 原因 × 查询参数） |
+| `desktop-entry.test.ts` | 落地函数与环路自由性质（全路由 × 角色 × 原因 × 查询参数）；壳的接线守卫：**模式标记**、桌面模式下抽屉与遮罩被门控、经典入口在每个宽度都存在 |
 | `shell-notices.test.ts` | 提醒清单与顺序、`update` 不可忽略、语气聚合 |
 
 **vitest 是 Node 环境、没有 DOM**：任何"拖动/缩放/焦点/层级/命中"的结论必须来自浏览器门禁。用 vitest 报"拖动已测"会被打回。
@@ -289,6 +323,22 @@ A1–A22 证明的性质：
 ### 4.4 不宣称
 
 真机/虚拟机启动、安装器实际执行、物理硬件认证、aarch64 真机启动，均不在本记录内 —— 它们由部署与硬件验收文档负责，桌面文档不为它们背书。
+
+### 4.5 A1.1 收尾：缺口清单与关闭方式
+
+"桌面化收尾"这一行的实际内容不是"再加一个按钮"，而是**桌面与经典两种模式的边界**。逐条对照任务书得到下表：缺口列是动手前实测的状态（浏览器 + 源码双读），关闭列是现在的事实，证明列是门禁里的断言。
+
+| # | 缺口（A1.1 之前实测） | 关闭方式 | 证明 |
+|---|---|---|---|
+| G1 | `/desktop` 没有侧栏，但**仍渲染唯一能打开侧栏的触发按钮**（`aria-controls="app-sidebar"`）；<768px 按下去只在桌面上盖一层 `fixed inset-0` 遮罩，什么都打不开。375px 实测：按钮 32×32 在 `(16,12)` | 触发按钮与遮罩都进 `{#if !desktopMode}`；进入桌面模式时把已开的抽屉关掉 | A23 "renders no classic sidebar TRIGGER"、A30 三条（无侧栏、无触发、375 无横向溢出） |
+| G2 | `data-shell-mode` 只存在于两个菜单链接上，**壳本身没有模式标记**，门禁无法区分"桌面没画侧栏"和"侧栏被隐藏" | 根节点发布 `div[data-shell-mode="desktop"|"classic"]` | A23/A25/A26/A27/A28/A29/A30 每条都以它为前提 |
+| G3 | 手机上状态条不画，`data-desktop-classic-mode` 在 <640px **不存在**：离开桌面的入口只有一个没有冻结标记的 `data-phone-switcher-classic` | 抽屉页脚的入口带同一个 `data-desktop-classic-mode` | A30 "the app switcher carries the classic-console entry" + "the entry is a real link" |
+| G4 | 桌面的应用清单里 settings/storage/users 是**到经典路由的链接**，但没有任何门禁证明它们还在；也就是"桌面不是产品精选子集"只是文档里的一句话 | 不动实现，补真输入证明（点开 settings 的行 → 经典壳 + 侧栏 + 无窗口） | A28 前四条 + "opens in the classic console, not in a broken window" |
+| G5 | 模式选择能否活过刷新 / 前进后退 / 深链，没有浏览器证据（只有 `desktop-entry.test.ts` 的纯函数性质测试） | 不动实现，补真输入证明（`Page.reload`、`Page` 域的历史栈、三类深链参数） | A25（刷新）、A26（前进后退）、A27（`?path=` `?app=` `?file=`） |
+| G6 | 会话过期（服务端撤销）之后的行为没有证据：窗口是否清掉、重新登录落在哪个模式 | 不动实现，补真输入证明（撤销自己的会话 → 401 → 表单登录 → 落 `/desktop`） | A29 十一条 |
+| G7 | 角色策略跨模式是否保持（readonly 在经典壳里会不会多出管理页）没有证据 | 不动实现，补双方对照（admin 侧栏有 `/logs`，readonly 侧没有；`/logs` 仍拒绝） | A28 后六条 |
+
+结论：G1/G2/G3 是**代码缺陷**（桌面渲染了经典壳的残件、模式没有单点标记），已修；G4–G7 是**验收缺口**（实现正确但无证据），由 A25–A29 的新流程证明（A23/A24 另证"每个模式只渲染自己的外壳"与切换入口本身）。**没有**改动任何路由路径、RPC、权限表或窗口模型。
 
 ---
 
