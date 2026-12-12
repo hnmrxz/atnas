@@ -49,6 +49,7 @@ const USER = args.user ?? 'admin';
 const OUT = resolve(args.out ?? 'reports/a11y');
 const BASELINE = resolve(args.baseline ?? 'atnas/a11y-baseline.json');
 const WRITE_BASELINE = process.argv.includes('--write-baseline');
+const detailRule = typeof args.detail === 'string' ? args.detail : null;
 const PORT = Number(args.port ?? 9333 + Math.floor(Math.random() * 400));
 
 if (!BASE || !PASSWORD) {
@@ -186,6 +187,12 @@ console.log(`routes scanned: ${scanned}/${ROUTES.length}`);
 console.log(`nodes: critical ${totals.critical}, serious ${totals.serious}, moderate ${totals.moderate}, minor ${totals.minor}`);
 for (const [id, entry] of Object.entries(current)) {
 	console.log(`  ${String(entry.impact).padEnd(8)} ${id} (${entry.nodes} node(s))  ${entry.routes.join(' ')}`);
+	// `--detail <rule>` prints the axe targets collected for that rule (up to
+	// three per route). A count tells you the debt exists; the targets are what
+	// you fix. Off by default: the gate output stays a summary.
+	if (detailRule && id === detailRule) {
+		for (const target of entry.targets.slice(0, 12)) console.log(`      ${target}`);
+	}
 }
 
 if (WRITE_BASELINE) {
