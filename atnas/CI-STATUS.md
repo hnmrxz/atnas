@@ -239,6 +239,10 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 | `target-size` | serious | **58** | 全部 29 条 |
 | `link-in-text-block` | serious | **2** | `/ingress`、`/settings` |
 
+**label 规则的未解部分（2026-12-13）**：85 → 29 之后，剩下的目标里最顽固的是命令面板触发器。
+在设备上用探针实测：`aria-label="搜索或跳转到页面（Ctrl+K）"`，`innerText="Ctrl+K"` —— **可见文本就在名字里**，
+但 axe 仍然点名它。也就是说我对这条规则"什么算可见文本"的模型是错的；下一步是读 axe 的 check 实现，
+而不是继续猜着改。`--detail` 现在会同时打印节点的 `outerHTML`（截断 300 字符），下一次运行就能看到实际结构。
 **critical 已归零（2026-12-13，#68）**：`select-name`（`/logs` 2 个 + `/settings` 1 个）与
 `aria-required-children`（`/terminal`）都是命名/结构问题，原位修掉后基线里不再保留这两条规则 ——
 它们不是"容忍的债务"，而是"修好的 bug"；重新出现会被当作新规则挡住。

@@ -123,7 +123,8 @@ try {
 		})}).then(r => JSON.stringify(r.violations.map(v => ({
 			id: v.id, impact: v.impact, help: v.help,
 			nodes: v.nodes.length,
-			targets: v.nodes.slice(0, 3).map(n => n.target.join(' '))
+			targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')),
+			htmls: v.nodes.slice(0, 3).map(n => (n.html || '').slice(0, 300))
 		}))))`);
 
 		let found;
@@ -140,11 +141,13 @@ try {
 				help: violation.help,
 				nodes: 0,
 				routes: new Set(),
-				targets: []
+				targets: [],
+				htmls: []
 			};
 			entry.nodes += violation.nodes;
 			entry.routes.add(path);
 			if (entry.targets.length < 3) entry.targets.push(...violation.targets);
+			if (entry.htmls.length < 3) entry.htmls.push(...(violation.htmls ?? []));
 			violations.set(violation.id, entry);
 		}
 		console.log(`  scanned ${path}: ${found.length} rule(s)`);
@@ -193,7 +196,11 @@ for (const [id, entry] of Object.entries(current)) {
 	if (detailRule && id === detailRule) {
 		// `current` is the serialised summary (it deliberately drops targets), so
 		// read them from the live aggregation map instead.
-		for (const target of violations.get(id)?.targets ?? []) console.log(`      ${target}`);
+		const live = violations.get(id);
+		for (const target of live?.targets ?? []) console.log(`      ${target}`);
+		// The selector alone was not enough to explain the palette trigger, so the
+		// node's own HTML is printed too (truncated: some rows are long).
+		for (const html of live?.htmls ?? []) console.log(`      html: ${html}`);
 	}
 }
 
