@@ -51,7 +51,7 @@
 | 通知渠道 | SMTP / Telegram / Webhook / ntfy / Signal；频道测试并内联显示真实错误 | `notifications.config.get/update`、`notifications.test` / `.test_saved`；`webui/src/routes/settings/+page.svelte` | ✅ | 三家都支持邮件/webhook |
 | 通知投递历史 | 环形缓冲 **500** 条，**含失败与 skipped**；收件人打码、错误文本按值脱敏、重试次数（webhook 3 次） | `system.notifications.history`；`engine/atnas-engine/src/router/notify_history.rs`；settings 的 `notifications.history` 区块 | ✅ | 群晖没有等价的逐条投递台账 |
 | "需要注意"面板 | 仪表盘固定面板聚合 **7 个来源**：备份校验、巡检、磁盘、容量、证书、更新、告警；读不到的来源**明说没读** | `webui/src/lib/attention.ts`、`webui/src/lib/components/dashboard/attention-panel.svelte`；来源 RPC 见 `attention.ts` 的 `ATTENTION_SOURCE_ORDER` | ✅ | fnOS/ZimaOS 的"健康度"卡片 |
-| 全局任务中心 | 顶栏聚合运行中/最近完成：运维、备份、恢复、下载；单个数据源失败不影响其他 | `webui/src/lib/task-center.ts`（4 个来源）、`webui/src/lib/components/TaskCenter.svelte` | ✅ | DSM 的"后台任务" |
+| 全局任务中心 | 顶栏聚合运行中/最近完成：运维、备份、恢复、下载、**应用部署**（`jobs.list`，kind 前缀 `apps.`，脏数据源单独隔离）；单个数据源失败不影响其他 | `webui/src/lib/task-center.ts`（5 个来源）、`webui/src/lib/components/TaskCenter.svelte` | ✅ | DSM 的"后台任务" |
 | 定时任务 | 语法子集（every Nm/Nh/Nd、daily、weekly）+ **封闭动作集 4 种**（scrub / backup_profile / snapshot / snapshot_policy）；错过的排期不重放 | `scheduler.*`（6 方法）；`engine/atnas-engine/src/router/scheduler.rs` 的 `Action` 枚举 | ✅ | 群晖可跑任意脚本，见 §七 |
 | 系统更新 | NixOS 原子更新、检查、应用、回滚到任一 generation | `system.update.*`、`system.generations.*`；`webui/src/routes/update/+page.svelte` | ✅ | DSM 的更新与回滚 |
 | 固件更新 | 设备固件清单、约束、更新 | `firmware.available/check/constraints/devices/update`；`webui/src/routes/update/+page.svelte` | ✅ | 群晖的硬盘固件更新 |
