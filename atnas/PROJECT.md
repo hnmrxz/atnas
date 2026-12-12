@@ -83,7 +83,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
 | T3 | 硬件协议（[HISTORY.md](HISTORY.md) §4） | 物理靶机 | ⬜ **未执行**（issue #8；无任何物理测试证据） |
-| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 347（35 流程，A1–A30，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
+| E2E | `node atnas/scripts/smoke-e2e.mjs` / `smoke-interactions.mjs` / `smoke-desktop.mjs` | 真机 + 浏览器（CDP）；CI 侧见 `browser-e2e.yml` | 🟡 **86 / 75（8 流程）/ 358（36 流程，A1–A31，0 失败 0 跳过 0 未实现）**。`browser-e2e.yml` 在命中 `webui/**`、`engine/**`、`nixos/**`、`atnas/scripts/**`、`flake.*` 的 PR 上自动跑 **`smoke-e2e` + `smoke-interactions`**（hermetic：runner 自建引擎 + WebUI，真 CDP）；**`smoke-desktop` 只在真机 job 跑**（要挂载文件系统与真实引擎状态，见 [CI-STATUS.md](CI-STATUS.md) §6.1） |
 | CI | GitHub Actions | ubuntu-latest | ✅ `main` 受保护，合并 PR 必须通过 6 个必需检查；`main` 上每次合并都会真实运行 CI / Security / Integration / Nix engine build；`browser-e2e.yml` 在命中路径的 PR 上运行，`docs-consistency` 与包体积预算随 `CI` 一起跑（均尚未设为必需检查） —— 见 [CI-STATUS.md](CI-STATUS.md) |
 | Perf | `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | ubuntu-latest（CI 的 `WebUI` job，Node 22） | ✅ gzip 预算：entry 4.1 ≤ 6 KB、全部 JS 1735.8 ≤ 1820 KB、全部 CSS 28.4 ≤ 34 KB、最大 chunk 292.9 ≤ 310 KB（[bundle-budget.json](bundle-budget.json)，[evidence.json](evidence.json)） |
 | A11y | `node atnas/scripts/smoke-a11y.mjs --base <url> --password <pw>` | CI 的 `Browser E2E` hermetic job（1440×900，29 条路由，axe WCAG 2.2 A/AA） | 🟡 **critical 4 / serious 628（节点数）**，基线棘轮只降不升；分布与修复方向见 [CI-STATUS.md](CI-STATUS.md) §6.4 与 [a11y-baseline.json](a11y-baseline.json) |
@@ -166,7 +166,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | [smoke-e2e.mjs](scripts/smoke-e2e.mjs) | E2E 门禁：**86 条断言 / 29 条路由**；PR 命中路径时在 `browser-e2e.yml` 的 hermetic job 跑，真机 job 也跑 | 每次部署后必跑；改动门禁或页面后看 CI |
 | [smoke-interactions.mjs](scripts/smoke-interactions.mjs) | 交互门禁：**75 条断言 / 8 条流程**，证明控件真的驱动引擎 | 同上 |
-| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**347 条断言 / 35 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A30；要挂载文件系统与真实引擎状态，只在真机 job 跑 | 每次桌面化改动后必跑 |
+| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**358 条断言 / 36 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A31；要挂载文件系统与真实引擎状态，只在真机 job 跑 | 每次桌面化改动后必跑 |
 | [acceptance-smoke.mjs](scripts/acceptance-smoke.mjs) | 功能性验收：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
 | [gen-authz-matrix.mjs](scripts/gen-authz-matrix.mjs) | 从 `openapi.json` 重新生成 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) | 引擎方法集变化后 |
 | [collect-evidence.mjs](scripts/collect-evidence.mjs) | 维护 [evidence.json](evidence.json)：`check` 校验形状与 sha，`merge <dir>` 合并 CI 的 fragment，`print` 出人读表 | 每次复跑 T1/E2E 后（与文档同一提交） |

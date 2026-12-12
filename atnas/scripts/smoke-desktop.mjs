@@ -3575,6 +3575,138 @@ if (!setupError) {
 		);
 	});
 
+	// ── A31: uninstall asks keep-vs-delete, then asks again before destroying ──
+
+	await runFlow(
+		'uninstall-two-answers',
+		'A31 — uninstall offers keep-vs-delete, and deleting data needs a second confirmation',
+		async (flow) => {
+			await ensureRole('admin');
+			const ready = await resetDesktop(session);
+			if (!ready.ok) {
+				flow.check('the /desktop route exists', false, ready.reason);
+				return;
+			}
+			const installed = await rpcTry(session, 'apps.list');
+			const app = (installed.ok ? installed.value : [])?.find((entry) => entry?.name) ?? null;
+			flow.check(
+				'an installed app exists to exercise the uninstall dialog (it is never confirmed)',
+				!!app,
+				'apps.list is empty; A31 cannot be exercised on this appliance'
+			);
+			if (!app) return;
+			const windowId = await tryOpenWindow(session, 'apps');
+			if (!windowId) {
+				flow.check('an apps window can be opened', false, 'missing contract: a dock item for apps');
+				return;
+			}
+			const win = `document.querySelector('[data-window-id="' + ${js(windowId)} + '"]')`;
+			const listed = await waitFor(
+				session,
+				`(${win}?.innerText ?? '').includes(${js(app.name)})`,
+				{ timeoutMs: 15000, intervalMs: 200 }
+			)
+				.then(() => true)
+				.catch(() => false);
+			flow.check(`the apps window lists "${app.name}"`, listed === true);
+			if (!listed) return;
+
+			const rowExpr = `(() => {
+				const w = ${win};
+				if (!w) return null;
+				const rows = [...w.querySelectorAll('tr, [data-app-row], li, article')];
+				return rows.find((row) => (row.textContent || '').includes(${js(app.name)})) ?? null;
+			})()`;
+			await click(session, rowExpr, `the row for "${app.name}"`);
+			await waitFor(session, `!!document.querySelector(${js(OVERLAY_SURFACES)})`, {
+				timeoutMs: 8000,
+				intervalMs: 100
+			}).catch(() => {});
+			const drawer = drawerOf(await snapshot(session));
+			flow.check('the app detail drawer is open', !!drawer, 'no drawer appeared after clicking the row');
+			if (!drawer) return;
+
+			const removeButton = `(() => {
+				const surface = document.querySelector(${js(S.drawer)}) ?? document.querySelector(${js(OVERLAY_SURFACES)});
+				if (!surface) return null;
+				const wanted = ${reg('^(Remove|移除|卸载)$')};
+				return [...surface.querySelectorAll('button')].find((button) => wanted.test((button.textContent || '').trim())) ?? null;
+			})()`;
+			const hasRemove = await session.evalJs(`!!(${removeButton})`);
+			flow.check('the drawer offers Remove', hasRemove === true, 'missing a Remove button in the drawer');
+			if (!hasRemove) return;
+			// The drawer scrolls; a button below the fold is 'present' but not
+			// reachable by a real pointer, and this gate refuses to call
+			// element.click(). Centre it, then click it for real.
+			await session.evalJs(`(${removeButton})?.scrollIntoView({ block: 'center' })`);
+			await sleep(300);
+			await click(session, removeButton, 'the drawer Remove button');
+
+			// The confirm dialog is tagged by the component itself: the drawer is also a
+			// dialog-content surface, so "any dialog" would keep matching after the
+			// confirmation closes and the Escape assertion below could never pass.
+			const dialogExpr = `document.querySelector('[data-confirm-dialog]')`;
+			const firstOpen = await waitFor(session, `!!(${dialogExpr})`, { timeoutMs: 8000, intervalMs: 100 })
+				.then(() => true)
+				.catch(() => false);
+			flow.check('Remove opens a confirmation dialog instead of deleting at once', firstOpen === true);
+			if (!firstOpen) return;
+
+			const firstText = String((await session.evalJs(`(${dialogExpr})?.innerText ?? ''`)) ?? '');
+			flow.check(
+				'the recommended answer is KEEP the data, and it is labelled as such',
+				new RegExp('保留数据|keep[^\\n]*data', 'i').test(firstText),
+				JSON.stringify(firstText.slice(0, 200))
+			);
+			flow.check(
+				'the destructive answer is offered in the same dialog',
+				new RegExp('删除数据|delete[^\\n]*data', 'i').test(firstText),
+				JSON.stringify(firstText.slice(0, 200))
+			);
+
+			const deleteButton = `(() => {
+				const dialog = ${dialogExpr};
+				if (!dialog) return null;
+				const wanted = ${reg('删除数据|delete data', 'i')};
+				return [...dialog.querySelectorAll('button')].find((button) => wanted.test((button.textContent || '').trim())) ?? null;
+			})()`;
+			const hasDelete = await session.evalJs(`!!(${deleteButton})`);
+			flow.check('the destructive answer is a real button, not a sentence', hasDelete === true);
+			if (!hasDelete) return;
+			await click(session, deleteButton, 'the delete-data answer');
+
+			// The second confirmation reuses the same dialog element with new copy,
+			// so the assertion is on its text, not on a second surface appearing.
+			const secondExpr =
+				reg('永久|permanent|cannot be recovered|不可恢复', 'i').toString() +
+				'.test((' +
+				dialogExpr +
+				')?.innerText ?? "")';
+			const secondOpen = await waitFor(session, secondExpr, { timeoutMs: 8000, intervalMs: 100 })
+				.then(() => true)
+				.catch(() => false);
+			flow.check(
+				'the destructive answer opens a SECOND, explicitly irreversible confirmation',
+				secondOpen === true,
+				JSON.stringify(String((await session.evalJs(`(${dialogExpr})?.innerText ?? ''`)) ?? '').slice(0, 200))
+			);
+
+			// Cancel everything. Nothing was ever confirmed, so the app must still exist:
+			// this is the assertion that the two-step dialog cannot delete by accident.
+			await pressKey(session, 'Escape');
+			const closed = await waitFor(session, `!(${dialogExpr})`, { timeoutMs: 5000 })
+				.then(() => true)
+				.catch(() => false);
+			flow.check('Escape closes the confirmation', closed === true);
+			const stillThere = await rpcTry(session, 'apps.list');
+			flow.check(
+				`"${app.name}" was not removed by cancelling the dialog`,
+				stillThere.ok && (stillThere.value ?? []).some((entry) => entry?.name === app.name),
+				stillThere.ok ? 'app missing from apps.list' : stillThere.error
+			);
+			await session.shot('desktop-apps-uninstall-two-answers');
+		}
+	);
 	// ── A12: Escape priority ─────────────────────────────────────────────
 
 	await runFlow('escape-ladder', 'A12 — one Escape closes only the modal; the window survives', async (flow) => {
@@ -3955,8 +4087,25 @@ if (!setupError) {
 		recorder.reset();
 		await sleep(MEASURE_MS);
 		const openCounts = recorder.rpcMethods();
+		// Methods the SHELL polls on its own timer, whatever is on the desk: the
+		// top-bar task centre aggregates them (operations, backups, downloads,
+		// snapshot restores, app deploys) and the lock badge reads
+		// fs.locked_dependents. They are excluded from "what the page polls",
+		// because the assertion's subject is the minimized window, not the shell —
+		// subtracting a single shell baseline window cannot do that reliably when a
+		// 20–30 s shell timer happens to land after the minimize (A15 saw one
+		// jobs.list and nothing else).
+		const SHELL_OWNED = new Set([
+			'system.operations.list',
+			'backup.jobs.list',
+			'backup.profile.list',
+			'downloads.list',
+			'snapshot_files.restore.status',
+			'jobs.list',
+			'fs.locked_dependents'
+		]);
 		const pageMethods = Object.keys(openCounts).filter(
-			(method) => (openCounts[method] ?? 0) > (shellCounts[method] ?? 0)
+			(method) => !SHELL_OWNED.has(method) && (openCounts[method] ?? 0) > (shellCounts[method] ?? 0)
 		);
 		flow.check(
 			'the hosted page polls while it is open (something to stop)',
