@@ -100,7 +100,7 @@
 | 能力 | 对手形态 | ATNAS 现状 | 判定 |
 |---|---|---|---|
 | 视频转码 | Photo Station / 相册的实时转码 | 只有原图直出 + 视频封面帧抽帧，**无转码** | ❌ |
-| 手机照片自动备份 | DS Photo / fnOS App 后台备份 | 无原生 App，也没有 PWA 上传器 | ❌ |
+| 手机照片自动备份 | DS Photo / fnOS App 后台备份 | **前台** PWA 备份可用：`POST/GET/PUT/DELETE /api/files/upload/session*`（分块 + 断网/刷新续传，复用 `/api/files/upload` 的落盘与作用域）+ `photos.backup.*`（设备、上次成功时间、SHA-256 去重索引，每用户隔离）；界面载体是 `/photos` 的「备份这台手机」面板（`webui/src/lib/components/photos/PhotoBackupPanel.svelte`）。**没有**后台上传、**没有**原生 App、**不会**自动监听相册——所以要用户在前台选一次。契约见 [PHOTO-BACKUP.md](PHOTO-BACKUP.md) | 🟡 只有前台；缺口是后台传输与自动触发 |
 | BT/PT 下载 | Download Station / 飞牛下载 | 只有 HTTP/HTTPS，**无 BT 引擎、无 RSS** | ❌ |
 | 同步客户端（Drive 类） | Synology Drive / fnOS 同步 | 无客户端、无冲突解决 | ❌ |
 | 监控 / NVR | Surveillance Station | 无 | ❌ |

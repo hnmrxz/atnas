@@ -19,6 +19,10 @@ use crate::guestshare::{CreateGuestShareRequest, CreateGuestShareResult, GuestSh
 use crate::photo_albums::{
     AlbumIdParams, AlbumItemsParams, AlbumList, AlbumNameParams, FavoriteList, FavoriteSetParams,
 };
+use crate::photo_backup::{
+    BackupStatus as PhotoBackupStatus, DeviceRegisterParams, Duplicates, DuplicatesParams,
+    RecordOutcome, RecordParams,
+};
 use crate::router::backup_restore::{
     BackupBrowseParams, BackupRestoreParams, RestoreStatus, RestoreStatusParams,
 };
@@ -600,6 +604,42 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Any,
                     params: MethodParams::Schema(gen_schema::<FavoriteSetParams>(generator)),
                     result: Some(gen_schema::<FavoriteList>(generator)),
+                },
+                Method {
+                    name: "photos.backup.status",
+                    desc: "Return the signed-in user's phone-backup devices (label, created/last-seen, the finished_at of the last COMPLETE run, and the most recent run's counters) plus the limits the engine enforces. Keyed on the authenticated username, never on a parameter, so one account cannot see another's devices. A read: it does not create the store file.",
+                    role: MethodRole::Any,
+                    params: MethodParams::AdHoc(serde_json::json!({
+                        "type": "object",
+                        "properties": {
+                            "device_id": {
+                                "type": "string",
+                                "description": "Optional device id to echo back in the result.",
+                            },
+                        },
+                    })),
+                    result: Some(gen_schema::<PhotoBackupStatus>(generator)),
+                },
+                Method {
+                    name: "photos.backup.duplicates",
+                    desc: "Ask which of these SHA-256 digests are already in the signed-in user's own backup index, so the client can skip re-uploading bytes it has already stored. At most 200 digests per call, each 64 lowercase hex characters. A read: it answers from this account's index and writes nothing, and dedupe never compares across accounts.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<DuplicatesParams>(generator)),
+                    result: Some(gen_schema::<Duplicates>(generator)),
+                },
+                Method {
+                    name: "photos.backup.device.register",
+                    desc: "Register or rename one phone for the signed-in user. Idempotent: the same device id only refreshes the label and last-seen time. At most 10 devices per account, and the label is unique per account case-insensitively. Operator, because a backup record without the ability to upload would be a record of nothing.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<DeviceRegisterParams>(generator)),
+                    result: Some(gen_schema::<PhotoBackupStatus>(generator)),
+                },
+                Method {
+                    name: "photos.backup.record",
+                    desc: "Append the hashes of files this run actually uploaded to the signed-in user's dedupe index, and store the run (status, counters, timestamps). Only a `completed` run with zero failures and at least one handled file advances `last_success_at`; `partial`, `failed` and `cancelled` never do. At most 200 files per call; at 20000 hashes the index stops growing and the answer says `full`, so dedupe degrades instead of an upload failing.",
+                    role: MethodRole::Operator,
+                    params: MethodParams::Schema(gen_schema::<RecordParams>(generator)),
+                    result: Some(gen_schema::<RecordOutcome>(generator)),
                 },
             ],
         ),

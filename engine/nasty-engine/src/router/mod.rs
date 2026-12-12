@@ -307,6 +307,14 @@ fn is_operator_allowed(method: &str) -> bool {
                 // `vm.create` etc.; without import they can't
                 // populate the disk to boot from.
                 | "vm.images.ensure"
+                // Phone-backup state (`photos.backup.*`). Operator for the same
+                // reason file upload is: these two methods report on uploads
+                // that Operator performed, and a ReadOnly account cannot upload
+                // a byte. The owner is `session.username` in the module, so an
+                // Operator can only ever write its own device rows and hashes —
+                // see `crate::photo_backup`.
+                | "photos.backup.device.register"
+                | "photos.backup.record"
         )
 }
 
@@ -538,6 +546,13 @@ fn is_read_only(method: &str) -> bool {
                 // before deciding, and auditing/broadcasting it as a mutation
                 // would make the answer look like a change.
                 | "snapshot_policy.preview"
+                // Asking "do I already have these hashes?" is a read: it
+                // returns this account's own index entries and writes nothing.
+                // Its name ends in `.duplicates`, which is neither a read suffix
+                // nor a mutation verb, so without this entry only Admin could
+                // ask — while the registry declares it `Any`, because dedupe is
+                // exactly the question a ReadOnly account's phone can ask.
+                | "photos.backup.duplicates"
                 | "auth.oidc.config_status"
                 | "auth.webauthn.config"
                 | "auth.webauthn.list"
@@ -992,11 +1007,18 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         // exactly like `files.search` — owner-scoped refused, filesystem-scoped
         // confined — see `router/storage_report.rs`.
         "storage_report" => storage_report::try_route(req, state, session).await,
-        // Photo albums and favourites (`photos.albums.*`, `photos.favorites.*`):
-        // per-user curation for the Photos wall. The owner is the authenticated
-        // username and never a parameter, so this needs no domain state and no
-        // per-role narrowing — see `crate::photo_albums`.
-        "photos" => crate::photo_albums::try_route(req, session).await,
+        // Photo albums, favourites and phone-backup state (`photos.*`): per-user
+        // curation and per-user backup records. Every method in both modules
+        // keys its store on `session.username` and never on a parameter, so this
+        // needs no domain state and no per-role narrowing beyond what the
+        // modules themselves declare — see `crate::photo_albums` and
+        // `crate::photo_backup`. Albums are tried first: they own
+        // `photos.albums.*` / `photos.favorites.*`, the backup module owns
+        // `photos.backup.*`, and both return `None` for anything else.
+        "photos" => match crate::photo_albums::try_route(req, session).await {
+            Some(response) => Some(response),
+            None => crate::photo_backup::try_route(req, session).await,
+        },
         _ => None,
     };
     resp.unwrap_or_else(|| {
@@ -3228,6 +3250,37 @@ mod tests {
         }
         assert!(!is_user_allowed("photos.albums.list"));
         assert!(!is_user_allowed("photos.favorites.list"));
+    }
+
+    /// Phone-backup state is the same per-user shape, with one deliberate
+    /// difference: its two writers are Operator, not "any management role",
+    /// because a backup record without the ability to upload a byte would be a
+    /// record of nothing (`files.upload` is `EndpointAccess::Mutation`).
+    /// `duplicates` is a read whose name carries no `.list`/`.get`/`.status`
+    /// suffix, so it only stays available to ReadOnly through the explicit
+    /// entry in `is_read_only` — asserted here so a rename cannot quietly
+    /// demote it to an Admin-only call.
+    #[test]
+    fn photo_backup_state_is_per_user_and_operator_owned() {
+        assert!(is_read_only("photos.backup.status"));
+        assert!(is_read_only("photos.backup.duplicates"));
+        assert!(is_universally_allowed("photos.backup.status"));
+        assert!(is_universally_allowed("photos.backup.duplicates"));
+
+        for method in ["photos.backup.device.register", "photos.backup.record"] {
+            assert!(!is_read_only(method), "{method} must be a write");
+            assert!(
+                is_operator_allowed(method),
+                "{method} reports on an upload, so it belongs with files.upload"
+            );
+            assert!(
+                !is_universally_allowed(method),
+                "{method} must not be callable by a ReadOnly account that cannot upload"
+            );
+            assert!(!is_user_allowed(method), "{method} is a management surface");
+        }
+        assert!(!is_user_allowed("photos.backup.status"));
+        assert!(!is_user_allowed("photos.backup.duplicates"));
     }
 
     /// Domain principal enumeration is Admin-gated in the registry, so it
