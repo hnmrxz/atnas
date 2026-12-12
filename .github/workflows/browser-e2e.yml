@@ -184,7 +184,7 @@ jobs:
         # Not --locked: the committed engine/Cargo.lock still names the workspace
         # crates at 0.1.3 while engine/Cargo.toml says 0.1.4, so cargo rewrites it.
         # --locked would fail on that unrelated staleness. Same build command ci.yml uses.
-        run: cargo build -p nasty-engine
+        run: cargo build -p atnas-engine
 
       - name: Build the WebUI
         working-directory: webui
@@ -209,11 +209,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          # The engine's state root is /var/lib/nasty (not configurable: every
+          # The engine's state root is /var/lib/atnas (not configurable: every
           # service module hardcodes it). On a hosted runner this is a fresh path
           # that no previous job has touched, and the cleanup step removes it.
-          sudo rm -rf /var/lib/nasty
-          sudo mkdir -p /var/lib/nasty
+          sudo rm -rf /var/lib/atnas
+          sudo mkdir -p /var/lib/atnas
 
       - name: Start the engine
         env:
@@ -224,7 +224,7 @@ jobs:
           # system paths (/etc/samba, /etc/nixos, nftables). Run it the same way
           # here rather than discovering, mid-gate, that a warning this engine
           # logs on the appliance is a hard error for an unprivileged user.
-          sudo --preserve-env=ATNAS_TEMPLATE_DIR nohup engine/target/debug/nasty-engine \
+          sudo --preserve-env=ATNAS_TEMPLATE_DIR nohup engine/target/debug/atnas-engine \
             > artifacts/engine.log 2>&1 &
           sleep 5
           for _ in $(seq 1 120); do
@@ -233,7 +233,7 @@ jobs:
               curl -sS http://127.0.0.1:2137/health || true
               exit 0
             fi
-            if ! sudo pgrep -f 'target/debug/nasty-engine' > /dev/null; then
+            if ! sudo pgrep -f 'target/debug/atnas-engine' > /dev/null; then
               echo "::error::the engine exited before answering /health"
               tail -n 200 artifacts/engine.log
               exit 1
@@ -331,9 +331,9 @@ jobs:
           [ -f artifacts/stack.pid ] && kill -9 "$(cat artifacts/stack.pid)" 2>/dev/null
           # The engine ran as root, so its process and its nftables table are
           # root-owned; nothing else on the runner uses either.
-          sudo pkill -9 -f 'target/debug/nasty-engine' 2>/dev/null
+          sudo pkill -9 -f 'target/debug/atnas-engine' 2>/dev/null
           sudo nft delete table inet atnas 2>/dev/null
-          sudo rm -rf /var/lib/nasty
+          sudo rm -rf /var/lib/atnas
           echo "cleanup done"
           exit 0
 

@@ -220,9 +220,20 @@ export async function connectCdp({ port, out, timeoutMs = 30000, strictEval = fa
 			trace(`console.${message.params?.type ?? 'log'}`, args);
 		} else if (message.method === 'Runtime.exceptionThrown') {
 			const details = message.params?.exceptionDetails;
+			// The stack is the whole point of recording an exception: Svelte's
+			// production error URL (`svelte.dev/e/each_key_duplicate`) says what
+			// went wrong, not where. Frames name the chunk and line that threw,
+			// which is what turns "three routes are red" into a file to open.
+			const frames = (details?.stackTrace?.callFrames ?? [])
+				.slice(0, 12)
+				.map(
+					(frame) =>
+						`    at ${frame.functionName || '<anonymous>'} (${frame.url || '<inline>'}:${(frame.lineNumber ?? 0) + 1}:${(frame.columnNumber ?? 0) + 1})`
+				)
+				.join('\n');
 			trace(
 				'exception',
-				`${details?.exception?.description ?? details?.text ?? 'exception'} @ ${details?.url ?? 'inline'}`
+				`${details?.exception?.description ?? details?.text ?? 'exception'} @ ${details?.url ?? 'inline'}${frames ? `\n  stack:\n${frames}` : ''}`
 			);
 		} else if (message.method === 'Log.entryAdded') {
 			const entry = message.params?.entry;

@@ -4,7 +4,7 @@
 //
 // Why this exists: the three browser gates were written against a deployed
 // appliance, where Caddy terminates TLS, serves `webui` from
-// `share/nasty-webui`, and reverse-proxies `/api/*`, `/ws` and `/health` to the
+// `share/atnas-webui`, and reverse-proxies `/api/*`, `/ws` and `/health` to the
 // engine on 127.0.0.1:2137. A GitHub runner has no Caddy, no certificate, and
 // no appliance. Without this file the only way to run a gate in CI would be a
 // real device with a password — which is exactly the "not in CI" state
