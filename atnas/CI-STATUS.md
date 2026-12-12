@@ -176,6 +176,27 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
    而真机 job 需要一个 runner 连得到的设备。`STATUS.md` 与 `PROJECT.md` §5 必须按这个边界写，
    不能把 hermetic 绿写成"桌面验收通过"。
 
+### 6.2 文档一致性门禁（`docs-consistency`，2026-12-12 起）
+
+这三个月的返工有一半是同一类事故：文档写的数字与提交上的数字不是一回事（§1 曾经写 `25284de1`，
+README 写 `2141 / 157 / 2594`，PROJECT 说"浏览器门禁不在 CI 里"，而同一周它已经进了 CI）。
+人工"记得更新"不是办法，所以 `ci.yml` 增加一个 job，跑两个零依赖脚本：
+
+```bash
+node atnas/scripts/collect-evidence.mjs check    # evidence.json 的形状 + 它引用的 commit 存在
+node atnas/scripts/check-docs.mjs                # 链接 / 锚点 / 索引 / 数字 / sha
+```
+
+- **[`evidence.json`](evidence.json)** 是唯一数字来源：一个提交、一个时间、每个门禁一个整数。
+  没测过的指标是 `null`，**不是 0** —— "没测"和"测出 0"是两句话，checker 不许文档把前者写成后者。
+- **数字检查**：PROJECT §5 与 CI-STATUS §4.1 里引用的每一个 `N passed / M failed，K 个 target`
+  与 `N files / M tests` 都必须等于 `evidence.json`；不等就是这个 job 红，指名文件与行。
+- **索引检查**：`atnas/README.md` 必须链接 `atnas/` 下的每一份文档（它已经抓到过
+  `PHOTO-BACKUP.md` 没进索引）。
+- **sha 检查**：CI-STATUS 的「最近一次 main」与 evidence 的 sha 必须一致；两者都是 HEAD 的祖先但
+  落后于 HEAD 时只 WARN（正常合并节奏），`--strict-sha` 才判红。引用的 commit 若根本不在历史里，
+  一律红。
+- 这个 job **还不是必需检查**（先观察一段时间），但它的失败是真实失败，没有 `continue-on-error`。
 
 ---
 

@@ -51,6 +51,27 @@ jobs:
       - name: Tests
         run: cargo test --workspace --all-targets --no-fail-fast
 
+  docs-consistency:
+    name: Docs consistency (evidence, links, index)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # evidence.json names a commit; a shallow clone cannot resolve it, and
+          # the ancestor check that distinguishes "stale" from "wrong" needs the
+          # history too.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Evidence file is well formed and its commit exists
+        run: node atnas/scripts/collect-evidence.mjs check
+
+      - name: Ledgers agree with the repository and with evidence.json
+        run: node atnas/scripts/check-docs.mjs
+
   webui:
     name: WebUI (svelte-check, build)
     runs-on: ubuntu-latest

@@ -72,8 +72,8 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 ## 5. 门禁（Definition of Done）
 
-> **本节是本仓库"当前门禁数字"的唯一来源。** 其它文档引用门禁现状时必须与本表一致；引用**历史某一轮**的数字时必须带上日期与提交，不得写成现状。
-> 下表是当前提交上的快照，不是随仓库自动生长的常量：**下一个改动 `engine/`、`webui/`、`nixos/` 或 `atnas/scripts/` 的人必须重跑对应行，并在同一 PR 内更新数字。**
+> **本仓库"当前门禁数字"的唯一来源是 [`evidence.json`](evidence.json)**：一个提交、一个时间、每个门禁一个整数。本节与 [CI-STATUS.md](CI-STATUS.md) 只是它的引用；没测过的指标在它是 `null`，不许被写成 0。
+> 下表是当前提交上的快照，不是随仓库自动生长的常量：**下一个改动 `engine/`、`webui/`、`nixos/` 或 `atnas/scripts/` 的人必须重跑对应行，更新 `evidence.json`，并在同一 PR 内更新本节数字。** 这三件事由 `atnas/scripts/check-docs.mjs` 在 CI 的 `docs-consistency` job 里强制：引用的数字与 `evidence.json` 不一致就红。
 
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
@@ -161,11 +161,13 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 | 脚本 | 内容 | 更新触发 |
 |---|---|---|
-| [smoke-e2e.mjs](scripts/smoke-e2e.mjs) | E2E 门禁：**86 条断言 / 29 条路由**，真机实跑（不在 CI 内） | 每次部署后必跑 |
-| [smoke-interactions.mjs](scripts/smoke-interactions.mjs) | 交互门禁：**75 条断言 / 8 条流程**，证明控件真的驱动引擎 | 每次部署后必跑 |
-| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**347 条断言 / 35 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A30 | 每次桌面化改动后必跑 |
+| [smoke-e2e.mjs](scripts/smoke-e2e.mjs) | E2E 门禁：**86 条断言 / 29 条路由**；PR 命中路径时在 `browser-e2e.yml` 的 hermetic job 跑，真机 job 也跑 | 每次部署后必跑；改动门禁或页面后看 CI |
+| [smoke-interactions.mjs](scripts/smoke-interactions.mjs) | 交互门禁：**75 条断言 / 8 条流程**，证明控件真的驱动引擎 | 同上 |
+| [smoke-desktop.mjs](scripts/smoke-desktop.mjs) | 桌面门禁：**347 条断言 / 35 条流程**，覆盖 [DESKTOP.md](DESKTOP.md) 的 A1–A30；要挂载文件系统与真实引擎状态，只在真机 job 跑 | 每次桌面化改动后必跑 |
 | [acceptance-smoke.mjs](scripts/acceptance-smoke.mjs) | 功能性验收：真机建共享/校验/删除/恢复，自清理 | 每次部署后必跑（会短暂改动数据） |
 | [gen-authz-matrix.mjs](scripts/gen-authz-matrix.mjs) | 从 `openapi.json` 重新生成 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) | 引擎方法集变化后 |
+| [collect-evidence.mjs](scripts/collect-evidence.mjs) | 维护 [evidence.json](evidence.json)：`check` 校验形状与 sha，`merge <dir>` 合并 CI 的 fragment，`print` 出人读表 | 每次复跑 T1/E2E 后（与文档同一提交） |
+| [check-docs.mjs](scripts/check-docs.mjs) | 文档一致性门禁：相对链接、锚点、`atnas/README.md` 索引完整性、PROJECT/CI-STATUS 引用的门禁数字必须等于 `evidence.json`、CI-STATUS 的「最近一次 main」必须等于 evidence 的 sha | PR 改动任何 `*.md` 或 `evidence.json`；CI 的 `docs-consistency` job |
 
 **仓库根与 `docs/`**
 

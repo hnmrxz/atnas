@@ -1,0 +1,36 @@
+{
+	"schema": 1,
+	"sha": "78037652",
+	"generated_at": "2026-12-12T13:30:00Z",
+	"environment": {
+		"os": "WSL2 Ubuntu 24.04 (Windows 11 host)",
+		"cargo": "1.99.1",
+		"node": "24.21.0 (CI uses Node 22; the suites must pass on both)"
+	},
+	"note": "Measured on 78037652 (the commit that merged the browser gates). Commits after it were documentation-only, so these numbers still describe atnas/ and engine/ unchanged; re-run the commands below before quoting them on a newer commit. Every count in README/PROJECT/CI-STATUS must match this file - atnas/scripts/check-docs.mjs enforces it.",
+	"commands": {
+		"cargo_test": "wsl -e bash -lc \"cd engine && cargo test --workspace --all-targets\"",
+		"vitest": "cd webui && npx vitest run",
+		"svelte_check": "cd webui && npm run check"
+	},
+	"gates": {
+		"cargo_test": { "passed": 2169, "failed": 0, "targets": 10 },
+		"vitest": { "files": 161, "passed": 2696, "failed": 0 },
+		"svelte_check": { "errors": 0, "warnings": 0 },
+		"e2e": {
+			"smoke_e2e": 86,
+			"smoke_interactions": 75,
+			"smoke_desktop": 347,
+			"smoke_desktop_flows": 35
+		},
+		"a11y": { "critical": null, "serious": null, "moderate": null },
+		"perf": { "entry_js_gzip_kb": null, "entry_css_gzip_kb": null }
+	},
+	"runs": {
+		"ci": "48978758310",
+		"security": "48978758320",
+		"integration": "48978758315",
+		"nix_engine_build": "48978758368",
+		"browser_e2e": "48974362760"
+	}
+}
