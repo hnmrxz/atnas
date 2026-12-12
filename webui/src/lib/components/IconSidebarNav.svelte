@@ -117,7 +117,7 @@
 				bind:this={backButton}
 				onclick={closeGroup}
 				class="mb-2 flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md border border-border py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-				aria-label={i18n.t('components.nav.backToCategoriesAria')}
+				aria-label={`${i18n.t('components.nav.backToCategoriesAria')}: ${selectedGroup.label}`}
 				title={i18n.t('components.nav.backToCategories')}
 			>
 				<ChevronLeft size={16} />
@@ -196,7 +196,7 @@
 			bind:this={backButton}
 			onclick={closeGroup}
 			class="group mb-3 flex min-h-10 w-full items-center gap-2 border-b border-border/70 pb-2 text-left transition-colors hover:text-foreground"
-			aria-label={i18n.t('components.nav.backToCategoriesAria')}
+			aria-label={`${i18n.t('components.nav.backToCategoriesAria')}: ${selectedGroup.label}`}
 			title={i18n.t('components.nav.backToCategories')}
 		>
 			<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">

@@ -2260,7 +2260,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						<div class="flex items-center justify-between">
 							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>
 							{#if releaseUpdate.kind === 'available'}
-								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-amber-400 transition-colors hover:text-amber-300" title={releaseUpdate.title} aria-label={`${sysInfo.version}. ${releaseUpdate.title}`}>
+								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-amber-400 transition-colors hover:text-amber-300" title={releaseUpdate.title}>
 									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
 								</a>
 							{:else}
@@ -2453,7 +2453,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						onclick={() => (paletteOpen = true)}
 					>
 						<Search size={14} />
-						<kbd class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground lg:inline">Ctrl K</kbd>
+						<kbd aria-hidden="true" class="hidden rounded border border-border/70 px-1 font-mono text-xs font-normal text-muted-foreground lg:inline">Ctrl K</kbd>
 					</Button>
 
 					<!--
