@@ -116,8 +116,42 @@ describe('design system ratchet', () => {
 	});
 
 	describe('accessibility', () => {
-		// 62 required-field hints vs 8 aria-invalid: validation is mostly colour-only.
-		it('aria-invalid', () => atMost('aria-invalid', 8, /aria-invalid/g));
+		// Earlier this file capped aria-invalid at 8 because validation was mostly
+		// colour-only — i.e. it treated the CORRECT attribute as debt. More
+		// aria-invalid is better, so the ceiling is gone. What replaces it is the
+		// invariant that actually matters: an invalid control is also described, so
+		// a screen reader hears WHY it is invalid, not just that it is.
+		it('every aria-invalid control is also aria-describedby', () => {
+			const offenders: string[] = [];
+			let invalidControls = 0;
+			for (const file of FILES) {
+				if (!file.endsWith('.svelte')) continue;
+				// The primitives under components/ui forward attributes; their class
+				// strings merely mention aria-invalid selectors.
+				if (file.includes(join('lib', 'components', 'ui'))) continue;
+				const lines = readFileSync(file, 'utf8').split('\n');
+				for (let i = 0; i < lines.length; i += 1) {
+					if (!/<(?:input|textarea|select|Input|Textarea|Select)\b/.test(lines[i])) continue;
+					// Accumulate one opening tag; a line ending in '>' (or '/>') closes it.
+					let tag = lines[i];
+					let j = i;
+					while (!/>\s*$/.test(lines[j]) && j < lines.length - 1) {
+						j += 1;
+						tag += '\n' + lines[j];
+					}
+					i = j;
+					if (!/aria-invalid/.test(tag)) continue;
+					invalidControls += 1;
+					if (!/aria-describedby/.test(tag)) {
+						offenders.push(`${file.split(/[\\/]/).pop() ?? file}:${i + 1}`);
+					}
+				}
+			}
+			expect(offenders, `invalid controls without a described-by error: ${offenders.join(', ')}`).toEqual([]);
+			// The floor is deliberate: deleting the pair is the regression this guards.
+			expect(invalidControls, 'aria-invalid coverage fell').toBeGreaterThanOrEqual(6);
+		});
+
 		it('role="progressbar"', () => atMost('role="progressbar"', 1, /role="progressbar"/g));
 		// WCAG 2.3.3: 16 animate-pulse sites and no reduced-motion escape hatch.
 		it('animate-pulse sites without a reduced-motion gate', () =>
