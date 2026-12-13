@@ -72,7 +72,13 @@
 			<span data-desktop-app-dot class="absolute -bottom-0.5 size-1.5 rounded-full bg-primary ring-2 ring-card"></span>
 		{/if}
 	</span>
-	<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
+	<!--
+		Two lines, and the full label in `title`: at 5.5rem "Storage Analyzer" and
+		"Access Control" were truncated to "Storage A…", which is the one piece of
+		text a user needs to tell two apps apart. `line-clamp-2` keeps the grid
+		even; the title is the complete nav label, so nothing is lost.
+	-->
+	<span class="line-clamp-2 w-full text-center text-xs font-medium leading-tight" title={item.label}>{item.label}</span>
 	{#if running}
 		<span class="sr-only">{i18n.t('desktop.appRunning')}</span>
 	{/if}
