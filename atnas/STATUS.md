@@ -10,7 +10,7 @@
 
 | # | 判据 | 结论 | 证据 |
 |---|---|---|---|
-| 1 | 5 个 workflow 在 `main` 上绿（含 Browser E2E） | 🟢 **满足**（Browser E2E 的 push 触发是本轮补上的） | CI / Security / Integration / Nix engine build：`b56aec27` 上全部 success；Browser E2E：push 触发已加入 `.github/workflows/browser-e2e.yml`，`8ac3fc19` 的 dispatch 运行 `49066529977` 证明当前树绿 |
+| 1 | 5 个 workflow 在 `main` 上绿（含 Browser E2E） | 🟢 **满足** | CI / Security / Integration / Nix engine build：`b56aec27` 上全部 success；**Browser E2E：`8d07a472` 的 push 运行 `49067800852` success**（push 触发就是这一轮加的），另有 `8ac3fc19` 的 dispatch `49066529977` |
 | 2 | 新用户从 README 到可用 ≤15 分钟 | 🟠 **不满足（如实记录）** | README"60 秒开始"覆盖的是下载→写盘→**到安装器界面**；真正装完在无自有缓存时 **15–40 分钟**（[INSTALL.md](../INSTALL.md)、#11）。要满足这条，需要自有二进制缓存或预装镜像 |
 | 3 | 应用中心覆盖完整生命周期 | 🟢 **满足** | 安装（模板/Compose/单容器）、更新、卸载（`keep_data` 两个答案）、部署动态（`jobs.list`）、ingress、配额；证据：`APP-STORE.md` + `apps.*` 测试 + 桌面门禁 A10/A11/A31 |
 | 4 | 任务中心覆盖 6 类任务，"关窗 ≠ 取消" | 🟢 **满足** | 6 个来源：运维 / 备份 / 快照恢复 / 下载 / 应用部署 / 手机备份（`task-center.ts`）；面板内**没有取消动作**，关闭面板不会触碰引擎作业（关闭 ≠ 取消）。证据：`task-center.test.ts`、#89 |
@@ -28,9 +28,10 @@
 - Nix engine build：success
 
 **Browser E2E 此前只在 `pull_request` 与 `workflow_dispatch` 上运行**，所以"main 上绿"只能靠推断。
-本轮给它加了 `push: branches: [main]`（与 PR 相同的路径过滤），并在加之前先对 `main` 的
-`8ac3fc19` 做了一次 dispatch：运行 `49066529977`。从此以后，触及 `webui/**`、`engine/**`、
-`nixos/**`、`atnas/scripts/**`、`flake.*` 的合并都会在 main 上留下自己的运行记录。
+本轮给它加了 `push: branches: [main]`（与 PR 相同的路径过滤），先在加之前对 `8ac3fc19` dispatch
+了一次（`49066529977`，success），合并后又由 push 自动跑了一次：
+**`8d07a472` / run `49067800852` / success**。从此触及 `webui/**`、`engine/**`、`nixos/**`、
+`atnas/scripts/**`、`flake.*` 的合并都会在 main 上留下自己的运行记录 —— 这条判据不再依赖推断。
 
 ## 2. 新用户 ≤15 分钟：为什么这条不满足
 

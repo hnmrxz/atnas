@@ -370,13 +370,14 @@
 					bind:value={filesDomain}
 					oninput={() => tlsChanged = true}
 					aria-invalid={filesDomainError ? 'true' : undefined}
+					aria-describedby={filesDomainError ? 'files-domain-error' : 'files-domain-help'}
 					class="w-full rounded-md border bg-background px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring {filesDomainError ? 'border-destructive' : 'border-input'}"
 					placeholder="files.example.com"
 				/>
 				{#if filesDomainError}
-					<span class="mt-1 block text-xs text-destructive-foreground">{filesDomainError}</span>
+					<span id="files-domain-error" class="mt-1 block text-xs text-destructive-foreground">{filesDomainError}</span>
 				{:else}
-					<span class="mt-1 block text-xs text-muted-foreground">
+					<span id="files-domain-help" class="mt-1 block text-xs text-muted-foreground">
 						{i18n.t('tls.filesDomainHelp')}
 					</span>
 				{/if}
