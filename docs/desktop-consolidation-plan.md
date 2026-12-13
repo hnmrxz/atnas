@@ -117,7 +117,7 @@ Storage 8 + Protection 7 + Compute 2 + System 8（`navigation.ts:100-195`）。
 | `/help` | 顶栏 `?`（`:2518`）+ 侧栏页脚（`navIconForPageId` 注释说 "top bar"） | **不丢**（顶栏在两种模式都在） | 无需改动 |
 | `/welcome` | 顶栏 `?` →「重新运行设置」（admin，`:2541`） | **不丢** | 无需改动 |
 | `/menu` | launcher 底部「所有页面」按钮（`DesktopAppList.svelte:103`） | **不丢**，但它自己是一个经典壳页面 | 必须也渲染在桌面壳里（§3），否则又出现第二个范式 |
-| `/shares` | **全仓 0 个入站 `<a>`**（唯一「入口」是服务端把 `/shares` 重定向到 `/sharing#guest`，`permissions.ts:138`） | 与本次改造无关 | 保持现状 + 在 `UI-AUDIT.md` 记一条「已知孤儿页」；合并/删除是另一个 PR |
+| `/shares` | **全仓 0 个入站 `<a>`**（唯一「入口」是服务端把 `/shares` 重定向到 `/sharing#guest`，`permissions.ts:138`） | 与本次改造无关 | **保持现状**。更正（2026-12-13 实读）：`/shares` 不是"孤儿页"，是**刻意为旧书签保留的重定向桩**——`routes/shares/+page.svelte` 在 `onMount` 里 `goto("/sharing#guest", replaceState)`，页面上只有一行"正在跳转"。所以"零入站链接"是这个桩的**设计**，不是缺陷；`UI-AUDIT.md` 不需要记「已知孤儿页」 |
 | `/portal` | 标准 `user` 的落地（`desktop-entry.ts:159-161`），独立外壳分支 | **不丢**（`:2087` 分支不画侧栏） | 不动 |
 | `/share/<token>` | 匿名公开页，独立分支 | 不动 | 不动 |
 | **侧栏独有的非导航内容** | 系统状态带（`:2167-2205`）、导航搜索框（`:2208-2240`）、常用/全部切换（`:2223-2236`）、logo 隐藏/折叠、**时钟 + 版本/内核页脚**（`:2270-2308`） | 系统状态带 → 桌面状态条已有等价（`desktop/+page.svelte:517-550`，同一 `SHELL_STATUS_CONTEXT`）；导航搜索 → Ctrl/Cmd+K 面板 + 通用搜索；常用/全部 → `commonRank` 语义失效 | **时钟与版本/内核页脚没有桌面等价物**（桌面状态条只有状态与问题计数）→ 方案：状态条右端加一个「版本/内核」chip（点击进 `/update`），或在 `?` 菜单加「关于」。这是必须补的**真实丢失面**，且它是 `data-visual-volatile`（`smoke-visual` 冻结规则要一起改） |
@@ -440,7 +440,7 @@ P1 不能拆成「先删 aside 再改路由宿主」：那会留下一个没有�
 
 | # | 问题 | 证据 | 为什么记在这里 |
 |---|---|---|---|
-| A1 | `/shares` **全仓零入站链接** | 全库 grep `href="/shares"` = 0；只有 `permissions.ts:138` 说它重定向到 `/sharing#guest` | 不是删侧栏造成的，但「用桌面完成一切」的审计会问到它 |
+| A1 | `/shares` **全仓零入站链接** | 全库 grep `href="/shares"` = 0；`routes/shares/+page.svelte` 在 `onMount` 里 `goto("/sharing#guest", replaceState)` | **不是缺陷**：它是有意保留的重定向桩，零入站链接正是设计（旧书签仍能落到 `/sharing#guest`）。不删、不合并 |
 | A2 | `DesktopLauncher.svelte` 是死代码 | 全仓零引用；`desktop-entry.test.ts:459` 反而断言「不再渲染它」 | P1 顺手删 |
 | A3 | launcher 里有 `/desktop` 自指行 | `desktopCatalogue()` 对 `pageIdForPath('/desktop') === null` 的行给出 `windowed:false` → 变成到 `/desktop` 的链接 | 点它会关掉 launcher 再回到原处，是可见的小 bug；P1 顺手删那一行 |
 | A4 | `smoke-interactions` 的断言数三处口径不一致 | `PROJECT.md` §5 写「55 断言 / 6 流程」、§8 写「75 断言 / 8 流程」、`DESKTOP.md:260` 写「75 断言 / 8 流程」、`evidence.json` 是 `55` | 门禁数字的唯一口径是 `evidence.json`，另外两处会在 P1 顺手改对 |
