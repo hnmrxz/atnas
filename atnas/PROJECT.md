@@ -136,7 +136,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 
 > 以下是唯一的文档索引；**任何改动若涉及下表"更新触发"列，必须在同一 PR 内更新对应文档，否则评审可拒**。
 
-**仓库治理与状态（`atnas/*.md`，19 份）**
+**仓库治理与状态（`atnas/*.md`，20 份）**
 
 | 文档 | 内容 | 更新触发 |
 |---|---|---|
@@ -159,6 +159,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | [HISTORY.md](HISTORY.md) | T2 集成门禁（7 项 NixOS VM 测试）实测报告 | 每次复跑 `checks.x86_64-linux.*` 后 |
 | [UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md) | 升级与回滚的**唯一规程**（含被否定的废弃步骤隔离区） | 规程变化、演练完成后 |
 | [CI-STATUS.md](CI-STATUS.md) | GitHub Actions 台账：跑什么、卡什么、最近一次结果、ISO 发布与启动验证 | 每次 workflow 变化或发布 |
+| [ROADMAP-1.0.md](ROADMAP-1.0.md) | **1.0 的出口判据**（A–H 八组，每条都要 run id 或命令输出）与 Beta / RC / 1.0 的阶段划分；含刻意不做的清单 | 完成或否决任一判据时 |
 
 **门禁脚本（`atnas/scripts/`）**
 
