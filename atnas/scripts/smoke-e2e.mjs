@@ -249,27 +249,26 @@ try {
 		m375.mainWidth === 375,
 		`main ${m375.mainWidth}px`
 	);
-	check('sidebar is off-canvas at 375px', m375.asideLeft < 0, `aside left ${m375.asideLeft}`);
-	check('drawer toggle is visible at 375px', m375.toggleVisible === true);
-
-	// --- 6. the drawer opens and the backdrop closes it ---
-	await evalJs(`document.querySelector('header button[aria-label]')?.click()`);
-	await sleep(800);
-	const open = JSON.parse(
-		await evalJs(
-			`(() => { const a = document.querySelector('aside'); return JSON.stringify({ left: a ? Math.round(a.getBoundingClientRect().left) : null }); })()`
-		)
+	// --- 6. the rail is gone: no sidebar and no drawer at 375px ---
+	//
+	// Until P1 these assertions pinned the off-canvas drawer. The classic rail
+	// was deleted in P1 of docs/desktop-consolidation-plan.md, so what matters
+	// now is the opposite: there is no rail to open, and the one way back to the
+	// desk is present and labelled at every width.
+	const m375Rail = JSON.parse(
+		await evalJs(`(() => {
+      const a = document.querySelector('aside');
+      const home = document.querySelector('[data-desktop-home-link]');
+      return JSON.stringify({
+        aside: a !== null,
+        homeVisible: home ? getComputedStyle(home).display !== 'none' : false,
+        homeName: home ? (home.getAttribute('aria-label') || home.textContent || '').trim() : ''
+      });
+    })()`)
 	);
-	check('drawer slides in when toggled', open.left === 0, `aside left ${open.left}`);
-	await shot('drawer-open-375');
-	await evalJs(`document.querySelector('.fixed.inset-0.z-30')?.click()`);
-	await sleep(700);
-	const closed = JSON.parse(
-		await evalJs(
-			`(() => { const a = document.querySelector('aside'); return JSON.stringify({ left: a ? Math.round(a.getBoundingClientRect().left) : null }); })()`
-		)
-	);
-	check('backdrop closes the drawer', closed.left < 0, `aside left ${closed.left}`);
+	check('no navigation rail at 375px', m375Rail.aside === false);
+	check('the way back to the desk exists at 375px', m375Rail.homeVisible === true);
+	check('the way back to the desk has an accessible name', m375Rail.homeName.length > 0, `"${m375Rail.homeName}"`);
 
 	// --- 7. topbar menus behave as menus ---
 	await send('Emulation.setDeviceMetricsOverride', {
@@ -395,7 +394,7 @@ try {
 		`${progress.named}/${progress.count} named`
 	);
 
-	// --- 10. desktop layout is unaffected ---
+	// --- 10. the rail is gone at 1440px too, and the desk link is still there ---
 	await send('Emulation.setDeviceMetricsOverride', {
 		width: 1440,
 		height: 900,
@@ -405,11 +404,18 @@ try {
 	await sleep(1200);
 	const desk = JSON.parse(
 		await evalJs(
-			`(() => { const a = document.querySelector('aside'); const b = document.querySelector('header button[aria-label]'); return JSON.stringify({ asideLeft: a ? Math.round(a.getBoundingClientRect().left) : null, toggleVisible: b ? getComputedStyle(b).display !== 'none' : false }); })()`
+			`(() => {
+        const a = document.querySelector('aside');
+        const home = document.querySelector('[data-desktop-home-link]');
+        return JSON.stringify({
+          aside: a !== null,
+          homeVisible: home ? getComputedStyle(home).display !== 'none' : false
+        });
+      })()`
 		)
 	);
-	check('sidebar is in flow at 1440px', desk.asideLeft === 0, `aside left ${desk.asideLeft}`);
-	check('drawer toggle is hidden at 1440px', desk.toggleVisible === false);
+	check('no navigation rail at 1440px', desk.aside === false);
+	check('the way back to the desk exists at 1440px', desk.homeVisible === true);
 	await shot('desktop-1440');
 } catch (e) {
 	console.log(`  FAIL harness -> ${e.message}`);
