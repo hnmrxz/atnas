@@ -234,7 +234,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **53**（483 → 207 → 119 → 61 → 65 → 60 → 53；#82 新增 destructive ink token 处理两层 tint 叠加） | 全部 29 条 |
+| `color-contrast` | serious | **29**（483 → 207 → 119 → 61 → 65 → 60 → 53 → 29；#83 去掉禁用行的 opacity，禁用态改由 token 表达） | 全部 29 条 |
 
 **label 规则的未解部分（2026-12-13）**：85 → 29 之后，剩下的目标里最顽固的是命令面板触发器。
 在设备上用探针实测：`aria-label="搜索或跳转到页面（Ctrl+K）"`，`innerText="Ctrl+K"` —— **可见文本就在名字里**，
