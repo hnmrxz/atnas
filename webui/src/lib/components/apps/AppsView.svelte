@@ -2871,7 +2871,7 @@
 		id="deploy-output">{deployLog.join('\n')}</pre>
 	{#if deployAction && deployAction.action === 'create_macvlan'}
 		<div class="mt-2 flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1.5">
-			<span class="text-xs text-amber-300">{i18n.t('apps.macvlanHint', { bridge: deployAction.bridge })}</span>
+			<span class="text-xs text-warning-foreground">{i18n.t('apps.macvlanHint', { bridge: deployAction.bridge })}</span>
 			<Button size="xs" onclick={() => { const b = deployAction!.bridge; closeDeployLog(); openNetCreate(b); }}>
 				{i18n.t('apps.createMacvlanOn', { bridge: deployAction.bridge })}
 			</Button>
@@ -4846,7 +4846,7 @@
 						<span>
 							<span class="font-medium">{i18n.t('apps.hostShim')}</span>
 							{i18n.t('apps.hostShimBody')}
-							<span class="block text-xs text-amber-300">
+							<span class="block text-xs text-warning-foreground">
 								{i18n.t('apps.hostShimAdvanced')}{#if ncParentIsMgmt}
 									{i18n.t('apps.hostShimDisabledMgmt')}
 								{/if}

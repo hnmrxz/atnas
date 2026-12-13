@@ -26,7 +26,7 @@
 				<span class="font-medium">{i18n.t('dashboard.alerts.none')}</span>
 			{:else}
 				<TriangleAlert class="h-4 w-4 shrink-0 {criticalCount > 0 ? 'text-destructive' : 'text-warning-foreground'}" />
-				<span class="font-medium {criticalCount > 0 ? 'text-red-300' : 'text-amber-300'}">{alertCountLabel()}{criticalCount > 0 ? i18n.t('dashboard.alerts.critical', { count: criticalCount }) : ''}</span>
+				<span class="font-medium {criticalCount > 0 ? 'text-destructive' : 'text-warning-foreground'}">{alertCountLabel()}{criticalCount > 0 ? i18n.t('dashboard.alerts.critical', { count: criticalCount }) : ''}</span>
 				<a href="/alerts" class="ml-auto shrink-0 text-primary hover:underline">{i18n.t('dashboard.alerts.open')}</a>
 			{/if}
 		</CardContent>
@@ -48,7 +48,7 @@
 			<CardContent class={density === 'compact' ? 'px-4 pb-3' : ''}>
 				<div class="space-y-2">
 					{#each alerts as alert}
-						<div class="flex items-start gap-3 rounded-md border px-3 py-2 text-sm {alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/70 text-red-200' : 'border-warning/15 bg-warning/60 text-amber-200'}">
+						<div class="flex items-start gap-3 rounded-md border px-3 py-2 text-sm {alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/70 text-destructive' : 'border-warning/15 bg-warning/60 text-warning-foreground'}">
 							<span class="mt-1 h-2 w-2 shrink-0 rounded-full {alert.severity === 'critical' ? 'bg-red-400' : 'bg-amber-400'}"></span>
 							<span class="text-[0.65rem] font-bold uppercase tracking-wide">{alert.severity}</span>
 							<span class="min-w-0 flex-1">{alert.message}</span>

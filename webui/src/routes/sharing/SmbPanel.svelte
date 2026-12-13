@@ -82,7 +82,7 @@
 					<td class="p-3">
 						<strong>{share.name}</strong>
 						{#if share.time_machine}
-							<Badge variant="secondary" class="ml-2 bg-info/15 text-blue-300">Time Machine</Badge>
+							<Badge variant="secondary" class="ml-2 bg-info/15 text-info-foreground">Time Machine</Badge>
 						{/if}
 						{#if share.comment}<br /><span class="text-xs text-muted-foreground">{share.comment}</span>{/if}
 					</td>

@@ -253,10 +253,10 @@
 		</p>
 		{#each activeAlerts as alert (alert.instance_id)}
 			<div class="mb-2 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm {
-				alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/15 text-red-200' : 'border-warning/15 bg-warning/15 text-amber-200'
+				alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/15 text-destructive' : 'border-warning/15 bg-warning/15 text-warning-foreground'
 			}">
 				<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
-					alert.severity === 'critical' ? 'bg-destructive/15 text-red-200' : 'bg-warning/15 text-amber-200'
+					alert.severity === 'critical' ? 'bg-destructive/15 text-destructive' : 'bg-warning/15 text-warning-foreground'
 				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
 				<span class="font-mono text-xs opacity-70">{alert.source}</span>
@@ -381,7 +381,7 @@
 					</td>
 					<td class="p-3">
 						<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
-							rule.severity === 'critical' ? 'bg-destructive/15 text-red-200' : 'bg-warning/15 text-amber-200'
+							rule.severity === 'critical' ? 'bg-destructive/15 text-destructive' : 'bg-warning/15 text-warning-foreground'
 						}">{severityLabels[rule.severity]}</span>
 					</td>
 					<td class="p-3">

@@ -2266,7 +2266,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						<div class="flex items-center justify-between">
 							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>
 							{#if releaseUpdate.kind === 'available'}
-								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-warning-foreground transition-colors hover:text-amber-300" title={releaseUpdate.title}>
+								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-warning-foreground transition-colors hover:text-warning-foreground" title={releaseUpdate.title}>
 									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
 								</a>
 							{:else}

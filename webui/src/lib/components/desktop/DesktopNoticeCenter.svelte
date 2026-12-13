@@ -95,7 +95,7 @@
 			onclick={() => (open = !open)}
 		>
 			{#if tone === 'warning'}
-				<TriangleAlert size={13} class="text-warning" aria-hidden="true" />
+				<TriangleAlert size={13} class="text-warning-foreground" aria-hidden="true" />
 			{:else}
 				<Download size={13} aria-hidden="true" />
 			{/if}
@@ -126,7 +126,7 @@
 						>
 							<Icon
 								size={14}
-								class={view.tone === 'warning' ? 'mt-0.5 shrink-0 text-warning' : 'mt-0.5 shrink-0 text-muted-foreground'}
+								class={view.tone === 'warning' ? 'mt-0.5 shrink-0 text-warning-foreground' : 'mt-0.5 shrink-0 text-muted-foreground'}
 								aria-hidden="true"
 							/>
 							<div class="min-w-0 flex-1">

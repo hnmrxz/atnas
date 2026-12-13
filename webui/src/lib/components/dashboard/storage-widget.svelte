@@ -66,14 +66,14 @@
 	}
 
 	function deviceState(device: FilesystemDevice): { label: string; className: string } {
-		if (device.missing) return { label: i18n.t('dashboard.storage.device.missing'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
-		if (smartFailed(device)) return { label: i18n.t('dashboard.storage.device.smartFailed'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
-		if (device.state === 'failed') return { label: i18n.t('dashboard.storage.device.failed'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
-		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-amber-700 bg-warning/15 text-amber-300' };
-		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-amber-700 bg-warning/15 text-amber-300' };
-		if (standby(device)) return { label: i18n.t('dashboard.storage.device.standby'), className: 'border-info/15 bg-info/15 text-sky-300' };
+		if (device.missing) return { label: i18n.t('dashboard.storage.device.missing'), className: 'border-destructive/15 bg-destructive/15 text-destructive' };
+		if (smartFailed(device)) return { label: i18n.t('dashboard.storage.device.smartFailed'), className: 'border-destructive/15 bg-destructive/15 text-destructive' };
+		if (device.state === 'failed') return { label: i18n.t('dashboard.storage.device.failed'), className: 'border-destructive/15 bg-destructive/15 text-destructive' };
+		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-amber-700 bg-warning/15 text-warning-foreground' };
+		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-amber-700 bg-warning/15 text-warning-foreground' };
+		if (standby(device)) return { label: i18n.t('dashboard.storage.device.standby'), className: 'border-info/15 bg-info/15 text-info-foreground' };
 		if (smartUnavailable(device)) return { label: i18n.t('dashboard.storage.device.smartUnavailable'), className: 'border-border bg-muted text-muted-foreground' };
-		return { label: device.state ?? i18n.t('dashboard.storage.device.online'), className: 'border-success/15 bg-success/15 text-emerald-300' };
+		return { label: device.state ?? i18n.t('dashboard.storage.device.online'), className: 'border-success/15 bg-success/15 text-success-foreground' };
 	}
 
 	function policy(filesystem: Filesystem): string {

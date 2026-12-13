@@ -630,7 +630,7 @@
 				</div>
 
 				{#if !sbReadiness.ready && sbReadiness.blocker}
-					<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
+					<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 						<strong>{i18n.t('hardware.sbBlocker')}</strong> {sbReadiness.blocker}
 					</div>
 				{/if}
@@ -838,8 +838,8 @@
 		<div
 			class="mb-3 flex items-center gap-3 rounded-lg border border-amber-700 bg-warning/40 px-4 py-2.5 text-sm"
 		>
-			<span class="font-medium text-amber-200">{pendingDelta >= 0 ? '+' : ''}{i18n.t(pendingDelta === 1 ? 'hardware.changeOne' : 'hardware.changeMany', { count: pendingDelta })}</span>
-			<span class="text-xs text-amber-300/80">
+			<span class="font-medium text-warning-foreground">{pendingDelta >= 0 ? '+' : ''}{i18n.t(pendingDelta === 1 ? 'hardware.changeOne' : 'hardware.changeMany', { count: pendingDelta })}</span>
+			<span class="text-xs text-warning-foreground/80">
 				{i18n.t('hardware.applyWarn1')}
 				<code class="font-mono">/etc/nixos/passthrough.nix</code> {i18n.t('hardware.applyWarn2')}
 			</span>

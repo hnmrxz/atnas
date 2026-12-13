@@ -767,7 +767,7 @@
 					<div class="flex items-start gap-3 text-sm">
 						<span class="mt-0.5 text-warning-foreground">⚠</span>
 						<div class="flex-1">
-							<div class="font-medium text-amber-200">{i18n.t('update.lastAttemptFailed')}</div>
+							<div class="font-medium text-warning-foreground">{i18n.t('update.lastAttemptFailed')}</div>
 							<p class="mt-1 text-muted-foreground">
 								{i18n.t('update.lastAttemptBody1')}
 								<code class="font-mono text-xs">atnas-cleanup all</code>{i18n.t('update.lastAttemptBody2')}
@@ -785,7 +785,7 @@
 						<span class="mt-0.5 text-warning-foreground">⚠</span>
 						<div class="flex-1">
 							<div class="flex flex-wrap items-center justify-between gap-2">
-								<div class="font-medium text-amber-200">{i18n.t('update.githubUnreachable')}</div>
+								<div class="font-medium text-warning-foreground">{i18n.t('update.githubUnreachable')}</div>
 								<Button size="xs" variant="secondary" onclick={checkForUpdates} disabled={checking}>
 									{checking ? i18n.t('update.retrying') : i18n.t('common.retry')}
 								</Button>
@@ -1201,7 +1201,7 @@
 															if (e.key === 'Escape') editingLabel = null;
 														}}
 													/>
-													<button onclick={() => saveLabel(gen.generation)} class="text-success-foreground hover:text-green-300" title={i18n.t('common.save')}>
+													<button onclick={() => saveLabel(gen.generation)} class="text-success-foreground hover:text-success-foreground" title={i18n.t('common.save')}>
 														<Check class="h-3.5 w-3.5" />
 													</button>
 													<button onclick={() => editingLabel = null} class="text-muted-foreground hover:text-foreground" title={i18n.t('common.cancel')}>
@@ -1330,7 +1330,7 @@
 							 lanzaboote#591). Listing + check still work, so
 							 the table renders normally; only the Apply button
 							 is replaced with a tooltip explaining why. -->
-						<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
+						<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 							<strong>{i18n.t('update.firmwareBlocked')}</strong>
 							<div class="mt-1">{firmwareConstraints.sb_blocks_apply_reason}</div>
 						</div>

@@ -233,7 +233,7 @@
 				<div class="flex items-center gap-2">
 					<ShieldCheck size={18} class="text-muted-foreground" />
 					<h2 class="text-base font-semibold">{i18n.t('secureBoot.title')}</h2>
-					<span class="rounded bg-warning/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+					<span class="rounded bg-warning/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning-foreground">
 						{i18n.t('secureBoot.badge')}
 					</span>
 				</div>
@@ -244,7 +244,7 @@
 				{/if}
 			</div>
 
-			<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
+			<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 				<div class="flex items-start gap-2">
 					<AlertTriangle size={14} class="mt-0.5 shrink-0" />
 					<div>
@@ -283,7 +283,7 @@
 									{rebuildFailed ? i18n.t('secureBoot.retryRebuild') : i18n.t('secureBoot.rebuildNow')}
 								</Button>
 							{:else if rebuildRunning}
-								<span class="inline-flex items-center gap-2 text-xs text-amber-300">
+								<span class="inline-flex items-center gap-2 text-xs text-warning-foreground">
 									<RefreshCw size={14} class="animate-spin" />
 									{i18n.t('secureBoot.rebuilding')}
 								</span>
@@ -294,7 +294,7 @@
 								</span>
 							{/if}
 							{#if rebuildFailed}
-								<span class="text-xs text-amber-300">
+								<span class="text-xs text-warning-foreground">
 									{enrollment.rebuild.exit_code !== null
 										? i18n.t('secureBoot.rebuildFailedExit', { code: enrollment.rebuild.exit_code })
 										: i18n.t('secureBoot.rebuildFailed')}
@@ -350,7 +350,7 @@
 					{/if}
 				</p>
 			{:else if enrollment.phase.kind === 'post_enrollment'}
-				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-emerald-200">
+				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
 						<strong>{i18n.t('secureBoot.enforcingLead')}</strong>{i18n.t('secureBoot.enforcingBody')}
@@ -365,7 +365,7 @@
 						<p class="mb-2 text-xs text-muted-foreground">
 							{i18n.t('secureBoot.rebindBodyLead')}<a href="/filesystems" class="underline">{i18n.t('secureBoot.rebindLink')}</a>{i18n.t('secureBoot.rebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.rebindBodyTail')}
 						</p>
-						<ul class="mb-2 list-disc pl-5 text-sm font-mono text-amber-200">
+						<ul class="mb-2 list-disc pl-5 text-sm font-mono text-warning-foreground">
 							{#each enrollment.phase.stale_tpm_bindings as fs (fs)}
 								<li>{fs}</li>
 							{/each}
@@ -386,7 +386,7 @@
 
 				{@render manualUnenroll()}
 			{:else if enrollment.phase.kind === 'complete'}
-				<div class="rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-emerald-200">
+				<div class="rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mr-1 inline" />
 					{i18n.t('secureBoot.completeOn', {
 						date: formatComponents(enrollment.phase.completed_at * 1000, {
