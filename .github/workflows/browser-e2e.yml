@@ -13,8 +13,8 @@ name: Browser E2E
 #              atnas/scripts/e2e-stack.mjs, seeds an admin password, and drives
 #              smoke-e2e + smoke-interactions through real Chromium CDP. It
 #              proves rendering and the interaction contract against this
-#              commit. It does NOT run smoke-desktop: 27 flows / 347 assertions
-#              of window management over /files and /apps, folder modals, the
+#              commit. It does NOT run smoke-desktop: its 36 flows of window
+#              management over /files and /apps, folder modals, the
 #              install wizard and a readonly probe account all need a mounted
 #              filesystem and real engine state, and a runner has no /fs.
 #              Running it here produced 17 flow failures that described the
@@ -170,7 +170,17 @@ jobs:
 
   hermetic:
     name: Browser E2E (hermetic stack)
-    if: github.event_name == 'pull_request' || inputs.hermetic
+    # `inputs` only exists for workflow_dispatch, so the old
+    # `github.event_name == 'pull_request' || inputs.hermetic` evaluated to false
+    # on a push: the run appeared, the harness went green, and the only job that
+    # runs the browser gates was skipped (runs 49067800852 / 49070105494, both
+    # with artifacts: 0). A green run that skipped its one meaningful job is the
+    # failure mode this whole workflow exists to prevent, so every event that can
+    # start it is now enumerated, and dispatch keeps its manual switch.
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && inputs.hermetic == true)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -329,11 +339,11 @@ jobs:
             echo '```'
             for gate in smoke-e2e smoke-interactions; do
               echo "--- $gate"
-              grep -E '^(PASS|FAIL|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+              grep -E '^(PASS|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
             done
             echo '```'
             echo
-            echo "**smoke-desktop: NOT RUN on this stack.** 27 flows / 347 assertions,"
+            echo "**smoke-desktop: NOT RUN on this stack.** 36 flows of window management,"
             echo "of which every flow above pure shell geometry opens a window over"
             echo "\`/files\` or \`/apps\`, creates a folder, runs the install wizard or mints"
             echo "a readonly probe account - all of it needs a mounted filesystem and a"
@@ -508,7 +518,7 @@ jobs:
             echo '```'
             for gate in smoke-e2e smoke-interactions smoke-desktop; do
               echo "--- $gate"
-              grep -E '^(PASS|FAIL|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+              grep -E '^(PASS|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
             done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
