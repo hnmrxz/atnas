@@ -158,6 +158,20 @@ Linux 候选 `chromium` → `chromium-browser` → `google-chrome-stable` → `g
 
 ---
 
+### R18 · 依赖 pin 落后上游：`bcachefs-tools` v1.39.7 对 v1.40.1
+
+**未处置（2026-12-13 上游审计记录）。** `flake.lock` 把 `bcachefs-tools` 钉在 tag `v1.39.7`
+（`1098e5d778ef`，2026-10-04）；上游 main 在 2026-12-12 已是 **v1.40.1**，其间有 fsck/mount
+修复（例如 `9af6e4a3` 修的是"1.40.0 无法挂载"的字段报告）。
+
+- **为什么要小心**：用户态 `bcachefs-tools` 必须与内核侧 bcachefs 版本相容，升级需要同一次
+  发布里验证 mount / fsck / scrub，不能只换 tag；
+- **位置**：`flake.nix:16`、`flake.lock`；
+- **处置**（未执行）：独立 PR 把 pin 换到 v1.40.1，同 PR 跑 `nixos/tests/bcachefs-smoke.nix`
+  与可擦除盘上的 mount/fsck 演练，日志进 `HISTORY.md`；在此之前发布仍基于 v1.39.7；
+- **记录**：[UPSTREAM.md](UPSTREAM.md) §2/§3。
+
+---
 ## C. 低危 / 待观察
 
 | # | 风险 | 位置 | 验证方式 |
