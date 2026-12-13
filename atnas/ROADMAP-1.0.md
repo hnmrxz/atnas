@@ -21,7 +21,7 @@
 |---|---|---|---|
 | A 自动验收可信 | 6 | 🟢 5 / 🟡 1 | 假绿灯时代结束（#96/#97），但真机门禁仍未执行 |
 | B 数据安全 | 5 | 🟢 3 / ⬜ 2 | 快照与写保护齐了；**备份目标侧不可变**与**磁盘故障演练**仍缺 |
-| C 安装与升级 | 5 | 🟡 2 / ⬜ 3 | ISO 能进安装器；**完整装到磁盘、aarch64、15 分钟**都没做到 |
+| C 安装与升级 | 6 | 🟢 2 / 🟡 2 / ⬜ 2 | **完整装到磁盘（C1a）与 aarch64 启动（C2）都已做到**；物理机安装、15 分钟冷装、升级演练仍缺 |
 | D 存储与共享（真机） | 4 | 🟡 2 / ⬜ 2 | VM 上成立，物理机上零证据 |
 | E 管理与安全 | 4 | 🟢 3 / 🟡 1 | RBAC/OIDC/审计在；#18 口径未定 |
 | F 可用性 | 4 | 🟢 4 | 双语、手机布局、任务中心、通知渠道都在 |
@@ -68,7 +68,7 @@
 |---|---|---|---|
 | C1a | **完整安装到磁盘**（QEMU/loop 磁盘镜像，即安装器的真实代码路径） | 🟢 **通过**（2026-12-13）：`atnas-install --disk /dev/loop0 --mode whole --boot-mode bios --yes` 跑完 → `Installation complete`；随后用 QEMU 从该盘启动，到达 `atnas login:`（截图 [evidence/c1a-boot-login.png](evidence/c1a-boot-login.png)）。**第一版安装不可启动**（[evidence/c1a-boot-failed-before-fix.png](evidence/c1a-boot-failed-before-fix.png)：`Failed to mount /sysroot`），原因是 loop 目标让 `nixos-generate-config` 把**镜像文件路径**写成根设备；修法与边界见下方 §C-注 | 安装日志 + 首次启动截图（已在仓库内） |
 | C1b | **物理机完整安装到磁盘并首次启动** | ⬜ **未满足**：只到 QEMU 里的安装器提示符（v0.1.4） | 物理机上的完整日志（分区、格式化、引导、首次登录）+ 截图 |
-| C2 | aarch64 ISO 启动到安装器 | ⬜ **未满足**：资产已发布（1,346,760,704 B），从未启动过 | 一次真实启动的串口/画面记录 |
+| C2 | aarch64 ISO 启动到安装器 | 🟢 **通过**（2026-12-13）：`atnas-installer-aarch64.iso`（1,346,760,704 B）在 QEMU `-M virt -cpu cortex-a72` 下从 EDK2 固件启动，到达 `atnas login: root (automatic login)`，屏幕上有 `ATNAS — Storage with attitude`、`Run the guided installer: atnas-install`、两种安装模式菜单（截图 [evidence/c2-aarch64-installer.png](evidence/c2-aarch64-installer.png)）。**边界见 §C2-注** | 启动命令 + 画面记录（已在仓库内） |
 | C3 | 升级 A→B 的 WebUI 路径 + 回滚，且有演练记录 | 🟡 **规程齐备**（[UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md)），缺最近一次带日期的演练 | 升级与回滚各一次执行记录，含 generation 列表与最终健康检查 |
 | C4 | 全新安装 ≤ 15 分钟 | ⬜ **未满足**：无自有缓存时 15–40 分钟（#11） | 自有二进制缓存上线后的一次冷装计时 |
 | C5 | 安装中断/断电后不产生"半边状态" | 🟡 **部分**（fail-closed 演练有记录，[DEPLOYMENT.md](DEPLOYMENT.md) §6） | 负向演练的复跑记录 |
@@ -91,6 +91,35 @@
 
 **这条修法验证时打的是 v0.1.4 的 `installer.sh`**（安装器 pin 住那个 tag，新树装旧 tag 会先被
 预检拦住，见下一节），随下一个 tag 发布。
+
+---
+
+## C2-注：aarch64 是怎么启动的（2026-12-13 实测，可复跑）
+
+```bash
+# 1. 取发布资产（1,346,760,704 B）与其校验和
+gh release download v0.1.4 --pattern 'atnas-installer-aarch64.iso*'
+
+# 2. aarch64 的 QEMU 与 EDK2 固件都来自 nixpkgs 的 qemu（不需要交叉编译）
+nix shell nixpkgs#qemu --command bash -lc '
+  QEMU=$(command -v qemu-system-aarch64)
+  FW=$(dirname "$QEMU")/../share/qemu/edk2-aarch64-code.fd
+  "$QEMU" -M virt -cpu cortex-a72 -smp 2 -m 4096 \
+    -bios "$FW" \
+    -drive file=atnas-installer-aarch64.iso,media=cdrom,readonly=on \
+    -display none -monitor unix:/tmp/a.sock,server,nowait -daemonize
+  sleep 240                       # TCG 模拟：固件 + 内核 + 安装器要几分钟
+  echo "screendump /tmp/a.ppm" | socat - UNIX-CONNECT:/tmp/a.sock
+'
+```
+
+**这条证据证明了什么**：发布出来的 aarch64 镜像**能**在 UEFI 下引导，内核、initrd、安装器
+脚本、自动登录都在 aarch64 上工作。
+
+**这条证据没证明什么**：
+- 没有在 aarch64 **物理机**上跑过（C1b 是 x86 物理机，也还没做）；
+- 没有在 aarch64 上**完成安装**（C1a 的安装只在 x86_64 的 loop 镜像上做过）；
+- TCG 模拟的时序与真机不同，启动耗时没有参考价值。
 
 ---
 
@@ -171,8 +200,8 @@
 
 | 阶段 | 必须满足 | 可以残缺 |
 |---|---|---|
-| **Beta（内部可用）** | A1–A5、B1、B2、C3、D1（VM）、D2（VM）、E1–E2、F1–F4、H1 | A6、B3–B5、C1–C2、D3–D4、G2 |
-| **RC（可对外发镜像）** | Beta + A6、C1、C2、B4、C5、G3 | B3、B5、D3–D4、E3–E4、H2 |
+| **Beta（内部可用）** | A1–A5、B1、B2、C1a、C2、C3、D1（VM）、D2（VM）、E1–E2、F1–F4、H1 | A6、B3–B5、C1b、D3–D4、G2 |
+| **RC（可对外发镜像）** | Beta + A6、C1b、B4、C5、G3 | B3、B5、D3–D4、E3–E4、H2 |
 | **1.0** | **全部 A–H**，且每组都有真机证据 | 无 |
 
 > 今天（`1884c561`）的位置：**Beta 的大部分已成立**，但 Beta 自己要求的 A6 之外还有
