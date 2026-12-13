@@ -40,12 +40,12 @@
 | 面 | 实现 | 内容与来源 |
 |---|---|---|
 | 桌面根 / 壁纸 | `components/desktop/DesktopShell.svelte` | `[data-desktop-root]`，壁纸是 `data-desktop-wallpaper` 选中的四套 CSS 定义，全部由语义 token 生成（`app.css`：`--wallpaper-*`），不引入二进制素材 |
-| 图标区 | `DesktopItems` + `routes/desktop/+page.svelte:565-597` | 每个**可开窗**应用一个图标；列 5 个、向右生长（`grid-rows-5 grid-flow-col`）；顺序是操作者的 `dockOrder`，拖 A 到 B 即重排 |
+| 图标区 | `DesktopItems` + `components/desktop/DesktopWorkspace.svelte` | 每个**可开窗**应用一个图标；列 5 个、向右生长（`grid-rows-5 grid-flow-col`）；顺序是操作者的 `dockOrder`，拖 A 到 B 即重排 |
 | 快捷方式 / 文件夹 | `DesktopFolderPanel`、`DesktopShell`、`preferences.svelte.ts` | 钉在桌面上的条目与文件夹，同一个落点既接受"钉到桌面"也接受"重排"（payload 相同，落点决定语义） |
 | 桌面菜单 | `DesktopShell.svelte:138-252` | **一个** target-aware context menu：应用 / 快捷方式 / 文件夹 / 空白桌面四种目标共用一套条目 |
 | 应用清单（launcher） | `components/desktop/DesktopAppList.svelte`，数据来自 `desktop-entry.ts:212-351` | **完整目录** = `resolveNavigation()` ∩ 可开窗判定，按导航自身的分组呈现；可开窗的行开窗口，其余是到经典路由的 `<a>`。桌面不是产品的精选子集 |
 | Dock | `components/desktop/DesktopDock.svelte` | 收藏栏 + **折叠的其余应用**（`更多应用（n）`，`data-desktop-dock-more`）+ 运行中实例。规则见 `:12-34`：网格是工作区，Dock 是常驻轨道，两者都不是第二份可见性 |
-| 状态条 | `routes/desktop/+page.svelte:517-550` | 系统状态 → `/operations`、问题计数 → `/alerts`、提醒指示器、`经典管理模式`；数据走 `SHELL_STATUS_CONTEXT`，不另起一个轮询 |
+| 状态条 | `components/desktop/DesktopWorkspace.svelte` | 系统状态 → `/operations`、问题计数 → `/alerts`、提醒指示器、`经典管理模式`；数据走 `SHELL_STATUS_CONTEXT`，不另起一个轮询 |
 | 底栏（任务栏） | `components/desktop/DesktopTaskbar.svelte`，组合 Dock | **一条**底栏：应用清单开关 + Dock + 关闭全部。不要再拆成两条：那会把窗口列表画两遍，并留下一条读起来是空的栏 |
 | 窗口层 | `WindowFrame.svelte` + `desktop.svelte.ts` | `[data-desktop-windows]`，每个 open 实例一帧；最小化的窗口**不在 DOM 里** |
 | 覆盖层 | `ui/dialog` / `ui/drawer` / `ui/popover` / `ui/context-menu`、命令面板、toast | 全部按 `--z-*` 排序（§2.3）；窗口内的模态参与根 stacking context，不会被 Dock 或后来的窗口盖住 |

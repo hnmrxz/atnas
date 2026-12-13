@@ -147,8 +147,16 @@ describe('the two renderings of the inventory cannot drift (source guard)', () =
 	});
 
 	it('the desktop mounts the compact indicator instead of the rows', () => {
+		// The top bar moved into DesktopWorkspace (P0 of the consolidation plan);
+		// the phone branch keeps its own indicator, so both files are checked.
 		const page = readFileSync(join(process.cwd(), 'src', 'routes', 'desktop', '+page.svelte'), 'utf8');
+		const workspace = readFileSync(
+			join(process.cwd(), 'src', 'lib', 'components', 'desktop', 'DesktopWorkspace.svelte'),
+			'utf8'
+		);
+		expect(workspace).toContain('<DesktopNoticeCenter');
+		expect(workspace).toContain('data-desktop-topbar');
+		// The phone branch's indicator is the same inventory, from the page.
 		expect(page).toContain('<DesktopNoticeCenter');
-		expect(page).toContain('data-desktop-topbar');
 	});
 });

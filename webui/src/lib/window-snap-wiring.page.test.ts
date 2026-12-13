@@ -17,12 +17,17 @@ const ROOT = process.cwd();
 const read = (path: string) => readFileSync(join(ROOT, 'src', ...path.split('/')), 'utf8');
 
 const PAGE = read('routes/desktop/+page.svelte');
+const WORKSPACE = read('lib/components/desktop/DesktopWorkspace.svelte');
 const FRAME = read('lib/components/desktop/WindowFrame.svelte');
 const GEOMETRY = read('lib/desktop-geometry.ts');
 
 describe('edge snapping is wired, not inert', () => {
-	it('passes onsnap from the desktop to the window frame', () => {
-		expect(PAGE).toContain('onsnap={(edge) => desktop.snapWindow(win.windowId, edge)}');
+	it('passes onsnap from the desktop workspace to the window frame', () => {
+		// The window layer moved into DesktopWorkspace (P0 of the consolidation
+		// plan); the page still owns the store, but the frames and their callbacks
+		// live one level down.
+		expect(WORKSPACE).toContain('onsnap={(edge) => desktop.snapWindow(win.windowId, edge)}');
+		expect(PAGE).not.toContain('snapWindow');
 	});
 
 	it('only snaps a move gesture, never a resize', () => {
