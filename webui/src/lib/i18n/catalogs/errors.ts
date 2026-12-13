@@ -70,7 +70,7 @@ export const en: Catalog = {
 		"destination is not empty — enable 'overwrite existing files' to restore into it",
 	'errors.engine.destinationMustBeAbsolute': 'destination must be an absolute path',
 	'errors.engine.destinationOutsideManagedFilesystem':
-		'destination must be inside a NASty filesystem under /fs',
+		'destination must be inside an ATNAS filesystem under /fs',
 	'errors.engine.dhcpRelaySubnetsOverlap': 'DHCP relay bridge subnets must not overlap',
 	'errors.engine.dhcpRelayNeedsIpv4Forwarding':
 		'DHCP relay routing requires IPv4 forwarding to be enabled',
@@ -302,7 +302,7 @@ export const zhCN: Catalog = {
 	'errors.engine.credentialNotFound': '未找到凭据',
 	'errors.engine.destinationNotEmpty': '目标目录非空 — 勾选「覆盖已有文件」后才能恢复到该目录',
 	'errors.engine.destinationMustBeAbsolute': '目标路径必须是绝对路径',
-	'errors.engine.destinationOutsideManagedFilesystem': '目标路径必须位于 /fs 下的 NASty 文件系统内',
+	'errors.engine.destinationOutsideManagedFilesystem': '目标路径必须位于 /fs 下的 ATNAS 文件系统内',
 	'errors.engine.dhcpRelaySubnetsOverlap': 'DHCP 中继网桥的子网不能重叠',
 	'errors.engine.dhcpRelayNeedsIpv4Forwarding': 'DHCP 中继路由需要先启用 IPv4 转发',
 	'errors.engine.diskTypeOnlyForTemperatureRules': 'disk_type 仅适用于磁盘温度规则',

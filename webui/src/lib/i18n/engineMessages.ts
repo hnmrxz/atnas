@@ -116,7 +116,7 @@ export const ENGINE_ERROR_LITERALS: readonly EngineErrorLiteral[] = [
 	},
 	{ literal: 'destination must be an absolute path', key: 'errors.engine.destinationMustBeAbsolute' },
 	{
-		literal: 'destination must be inside a NASty filesystem under /fs',
+		literal: 'destination must be inside an ATNAS filesystem under /fs',
 		key: 'errors.engine.destinationOutsideManagedFilesystem'
 	},
 	{ literal: 'DHCP relay bridge subnets must not overlap', key: 'errors.engine.dhcpRelaySubnetsOverlap' },
