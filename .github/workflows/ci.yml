@@ -162,13 +162,22 @@ jobs:
         run: nix run .#installer -- --help
 
       - name: Check both boot partition layouts on an isolated disk
+        # `parted` comes from nixpkgs, not from the runner's apt sources.
+        #
+        # The apt path broke CI on every PR once `packages.microsoft.com` started
+        # answering 403 for this image's Ubuntu release:
+        #   E: Failed to fetch https://packages.microsoft.com/ubuntu/26.04/...
+        #   E: The repository ... is no longer signed.
+        #   ##[error]Process completed with exit code 100
+        # (run 49129759263, job "Live-system installer package"). A gate that goes
+        # red because a third-party apt repository moved is a false red: it says
+        # nothing about the installer. Nix already provides the tool this step
+        # needs, and the job is already running nix.
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq parted
           truncate -s 72G installer-partitions.img
           LOOP=$(sudo losetup --find --show installer-partitions.img)
           trap 'sudo losetup -d "$LOOP"' EXIT
-          sudo ATNAS_TEST_DISK="$LOOP" bash -c '
+          nix shell nixpkgs#parted --command sudo -E env ATNAS_TEST_DISK="$LOOP" bash -c '
             set -euo pipefail
             source nixos/installer-boot.sh
             for layout in whole split; do
