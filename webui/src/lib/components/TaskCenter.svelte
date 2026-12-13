@@ -377,7 +377,7 @@
 											{#if secondary}
 												<span
 													class="block truncate text-xs {row.outcome === 'failed'
-														? 'text-destructive'
+														? 'text-destructive-foreground'
 														: 'text-muted-foreground'}"
 													title={secondary}>{secondary}</span
 												>

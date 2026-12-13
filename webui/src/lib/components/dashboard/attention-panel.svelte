@@ -63,7 +63,7 @@
 			icon: OctagonAlert,
 			wordKey: 'dashboard.attention.severity.critical',
 			badge: 'destructive',
-			iconClass: 'text-destructive'
+			iconClass: 'text-destructive-foreground'
 		},
 		warning: {
 			icon: TriangleAlert,
@@ -108,7 +108,7 @@
 				<h2 id="needs-attention-title" class="flex items-center gap-2 text-base font-bold">
 					{#if model.items.length > 0}
 						<OctagonAlert
-							class="h-4 w-4 shrink-0 {counts.critical > 0 ? 'text-destructive' : 'text-chart-4'}"
+							class="h-4 w-4 shrink-0 {counts.critical > 0 ? 'text-destructive-foreground' : 'text-chart-4'}"
 							aria-hidden="true"
 						/>
 					{:else}

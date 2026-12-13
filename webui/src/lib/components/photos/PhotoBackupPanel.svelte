@@ -751,10 +751,10 @@
 			</p>
 
 			{#if runError}
-				<p class="text-xs text-destructive" role="alert">{runError}</p>
+				<p class="text-xs text-destructive-foreground" role="alert">{runError}</p>
 			{/if}
 			{#if statusError}
-				<p class="text-xs text-destructive" role="alert">{statusError}</p>
+				<p class="text-xs text-destructive-foreground" role="alert">{statusError}</p>
 			{/if}
 			{#if repickNeeded}
 				<p class="text-xs text-muted-foreground" role="status">

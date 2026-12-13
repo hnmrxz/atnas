@@ -69,11 +69,11 @@
 		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.report')}>{i18n.t('components.performanceDiagnostics.previewReport')}</button>
 		<button class="rounded border px-3 py-2 text-sm" disabled={busy} onclick={() => action('system.diagnostics.clear')}>{i18n.t('components.performanceDiagnostics.clearHistory')}</button>
 	</div>
-	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	{#if error}<p role="alert" class="text-sm text-destructive-foreground">{error}</p>{/if}
 	{#if preview}
 		<p class="text-sm">{i18n.t('components.performanceDiagnostics.summary', { backends: preview.backend_timings.length, browser: preview.client_timings.length, dropped: preview.dropped_records, state: captureState(preview.detailed_capture) })}</p>
 		<p class="text-sm">{i18n.t('components.performanceDiagnostics.sessions', { sessions: preview.persistent_capture.previous_sessions.length, state: captureState(preview.persistent_capture.active) })}</p>
-		{#if preview.persistent_capture.checkpoint_failed}<p role="alert" class="text-sm text-destructive">{i18n.t('components.performanceDiagnostics.checkpointFailed')}</p>{/if}
+		{#if preview.persistent_capture.checkpoint_failed}<p role="alert" class="text-sm text-destructive-foreground">{i18n.t('components.performanceDiagnostics.checkpointFailed')}</p>{/if}
 		<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr><th class="text-left">{i18n.t('components.performanceDiagnostics.tableOperation')}</th><th>{i18n.t('components.performanceDiagnostics.tableCount')}</th><th>{i18n.t('components.performanceDiagnostics.tableTotal')}</th><th>{i18n.t('components.performanceDiagnostics.tableMax')}</th><th>{i18n.t('components.performanceDiagnostics.tableP95')}</th></tr></thead><tbody>
 		{#each preview.summary.slice(0, 10) as row}<tr><td>{row.operation_stage}</td><td class="text-center">{row.count}</td><td class="text-center">{row.total_ms}</td><td class="text-center">{row.max_ms}</td><td class="text-center">{row.p95_ms}</td></tr>{/each}
 		</tbody></table></div>

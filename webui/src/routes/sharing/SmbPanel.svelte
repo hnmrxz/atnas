@@ -149,7 +149,7 @@
 													{:else}
 														{entry}
 													{/if}
-													<button class="ml-1 text-muted-foreground hover:text-destructive" onclick={(e) => { e.stopPropagation(); smbRemoveUser(share, entry); }}>&times;</button>
+													<button class="ml-1 text-muted-foreground hover:text-destructive-foreground" onclick={(e) => { e.stopPropagation(); smbRemoveUser(share, entry); }}>&times;</button>
 												</span>
 											{/each}
 										</div>

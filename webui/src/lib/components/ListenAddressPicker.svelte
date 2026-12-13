@@ -95,7 +95,7 @@
 			</div>
 		</div>
 		{#if error}
-			<p class="mt-1 text-[0.7rem] text-destructive">{error}</p>
+			<p class="mt-1 text-[0.7rem] text-destructive-foreground">{error}</p>
 		{/if}
 	{:else}
 		<p class="mt-1 text-[0.7rem] text-muted-foreground">

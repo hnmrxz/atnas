@@ -12,7 +12,7 @@
 			<div
 				class="flex animate-in slide-in-from-bottom-2 items-start gap-2.5 rounded-lg border px-4 py-3 text-sm shadow-lg {
 					toast.type === 'success' ? 'border-success/15 bg-success/15 text-success-foreground' :
-					toast.type === 'error' ? 'border-destructive/15 bg-destructive/15 text-destructive' :
+					toast.type === 'error' ? 'border-destructive/15 bg-destructive/15 text-destructive-foreground' :
 					'border-border bg-card text-foreground'
 				}"
 				role="alert"

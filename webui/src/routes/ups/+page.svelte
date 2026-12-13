@@ -124,7 +124,7 @@
 	function upsStatusColor(s: string): string {
 		if (s === 'OL' || s.startsWith('OL ')) return 'text-success-foreground';
 		if (s.includes('OB')) return 'text-yellow-500';
-		if (s.includes('LB')) return 'text-destructive';
+		if (s.includes('LB')) return 'text-destructive-foreground';
 		return 'text-muted-foreground';
 	}
 

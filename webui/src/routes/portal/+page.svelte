@@ -286,7 +286,7 @@
 						</div>
 					{:else if rootsError}
 						<div class="rounded-xl border border-destructive/30 bg-destructive/5 p-5" role="alert">
-							<p class="text-sm text-destructive">{rootsError}</p>
+							<p class="text-sm text-destructive-foreground">{rootsError}</p>
 							<button type="button" onclick={loadRoots} class="mt-3 flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent"><RefreshCw size={15} /> {i18n.t('common.retry')}</button>
 						</div>
 					{:else if roots.length === 0}
@@ -330,7 +330,7 @@
 							</div>
 						{:else if browseError}
 							<div class="px-5 py-12 text-center" role="alert">
-								<p class="text-sm text-destructive">{browseError}</p>
+								<p class="text-sm text-destructive-foreground">{browseError}</p>
 								<button type="button" onclick={() => activeShare && browse(activeShare, currentPath)} class="mx-auto mt-3 flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent"><RefreshCw size={15} /> {i18n.t('common.retry')}</button>
 							</div>
 						{:else if entries.length === 0}
@@ -391,7 +391,7 @@
 					{#if activityLoading && !activityLoaded}
 						<div class="space-y-2 p-4" aria-live="polite" aria-label={i18n.t('portal.activity.loadingAria')}>{#each [1, 2, 3, 4] as item}<div class="h-16 animate-pulse rounded-lg bg-muted/60" aria-hidden="true"></div>{/each}</div>
 					{:else if activityError}
-						<div class="px-5 py-12 text-center" role="alert"><p class="text-sm text-destructive">{activityError}</p><button type="button" onclick={loadActivity} class="mt-3 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent">{i18n.t('common.retry')}</button></div>
+						<div class="px-5 py-12 text-center" role="alert"><p class="text-sm text-destructive-foreground">{activityError}</p><button type="button" onclick={loadActivity} class="mt-3 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent">{i18n.t('common.retry')}</button></div>
 					{:else if activityEntries.length === 0}
 						<div class="px-5 py-14 text-center"><Activity size={30} class="mx-auto mb-3 text-muted-foreground" /><p class="font-medium">{i18n.t('portal.activity.emptyTitle')}</p><p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.activity.emptyBody')}</p></div>
 					{:else}
@@ -413,7 +413,7 @@
 					<h1 id="account-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('portal.account.title')}</h1>
 					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.account.subtitle')}</p>
 				</div>
-				{#if identityError}<div class="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{identityError}</div>{/if}
+				{#if identityError}<div class="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive-foreground" role="alert">{identityError}</div>{/if}
 				<div class="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
 					<div class="rounded-xl border border-border bg-card p-5 sm:p-6">
 						<div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground dark:text-info-foreground"><UserRound size={24} /></div>
@@ -428,7 +428,7 @@
 						<form onsubmit={(event) => { event.preventDefault(); void changePassword(); }} class="space-y-4">
 							<label class="block"><span class="text-sm font-medium">{i18n.t('portal.account.newPassword')}</span><input type="password" bind:value={newPassword} autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500/30" /></label>
 							<label class="block"><span class="text-sm font-medium">{i18n.t('portal.account.confirmPassword')}</span><input type="password" bind:value={confirmPassword} autocomplete="new-password" class="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500/30" /></label>
-							{#if passwordError}<p class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{passwordError}</p>{/if}
+							{#if passwordError}<p class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{passwordError}</p>{/if}
 							{#if passwordSuccess}<p class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-success-foreground" role="status">{passwordSuccess}</p>{/if}
 							<button type="submit" disabled={passwordPending} class="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">{passwordPending ? i18n.t('portal.account.changing') : i18n.t('portal.account.changePassword')}</button>
 						</form>

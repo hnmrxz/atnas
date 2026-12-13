@@ -855,7 +855,7 @@
 								<div class="text-xs text-muted-foreground">{restoreProgressText(job, t, bytes)}</div>
 							{/if}
 							{#if job.error}
-								<p class="text-xs text-destructive" role="status">{job.error}</p>
+								<p class="text-xs text-destructive-foreground" role="status">{job.error}</p>
 							{/if}
 						</li>
 					{/each}
@@ -984,7 +984,7 @@
 						<p class="text-xs text-muted-foreground">{i18n.t('snapshots.policy.dirtyHint')}</p>
 					{/if}
 					{#if policyDraftProblem}
-						<p class="text-sm text-destructive" role="alert">{policyDraftProblem}</p>
+						<p class="text-sm text-destructive-foreground" role="alert">{policyDraftProblem}</p>
 					{/if}
 				</div>
 			{/if}

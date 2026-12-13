@@ -432,7 +432,7 @@
 			outcome === 'ok' ? 'text-success-foreground' :
 			outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-warning-foreground' :
 			outcome === 'cancelled' ? 'text-muted-foreground' :
-			'text-destructive';
+			'text-destructive-foreground';
 		const label =
 			outcome === 'ok'
 				? i18n.t('filesystems.scrubbedOk', { ago })
@@ -543,7 +543,7 @@
 		const outcome = s.last_outcome ?? 'clean';
 		if (outcome === 'clean') return { label: i18n.t('filesystems.fsckClean', { kind, ago, dur }), cls: 'text-success-foreground' };
 		if (outcome === 'errors') return { label: i18n.t('filesystems.fsckErrors', { kind, ago, dur }), cls: 'text-warning-foreground' };
-		return { label: i18n.t('filesystems.fsckFailed', { kind, ago }), cls: 'text-destructive' };
+		return { label: i18n.t('filesystems.fsckFailed', { kind, ago }), cls: 'text-destructive-foreground' };
 	}
 
 	function startEvacuationPolling() {
@@ -1732,7 +1732,7 @@
 		switch (state) {
 			case 'rw': return 'bg-success/15 text-success-foreground';
 			case 'ro': return 'bg-info/15 text-info-foreground';
-			case 'failed': return 'bg-destructive/15 text-destructive';
+			case 'failed': return 'bg-destructive/15 text-destructive-foreground';
 			case 'spare': return 'bg-warning/15 text-warning-foreground';
 			case 'evacuating': return 'bg-warning/15 text-warning-foreground animate-pulse';
 			default: return 'bg-secondary text-muted-foreground';
@@ -2382,7 +2382,7 @@
 					{#if erasureCode}
 						<p class="mt-1 ml-6 text-xs text-muted-foreground">{i18n.t('filesystems.ecExplain', { replicas, need: replicas + 1 })}</p>
 						{#if selectedPaths.length < replicas + 1}
-							<p class="mt-1 ml-6 text-xs text-destructive">{i18n.t('filesystems.ecNotEnough', { need: replicas + 1, level: replicas === 2 ? 'RAID-5' : 'RAID-6', have: selectedPaths.length })}</p>
+							<p class="mt-1 ml-6 text-xs text-destructive-foreground">{i18n.t('filesystems.ecNotEnough', { need: replicas + 1, level: replicas === 2 ? 'RAID-5' : 'RAID-6', have: selectedPaths.length })}</p>
 						{/if}
 					{/if}
 				</div>
@@ -2451,7 +2451,7 @@
 							</div>
 						</div>
 						{#if passphrase && passphraseConfirm && passphrase !== passphraseConfirm}
-							<p class="mt-1 text-xs text-destructive">{i18n.t('filesystems.passphraseMismatch')}</p>
+							<p class="mt-1 text-xs text-destructive-foreground">{i18n.t('filesystems.passphraseMismatch')}</p>
 						{/if}
 						<label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={storeKey} class="h-4 w-4" />
@@ -2676,7 +2676,7 @@
 
 				{#if fs.last_mount_error?.message}
 					<div class="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
-						<span class="font-medium text-destructive">{i18n.t('filesystems.lastMountFailure')}</span>
+						<span class="font-medium text-destructive-foreground">{i18n.t('filesystems.lastMountFailure')}</span>
 						<span class="ml-1">{fs.last_mount_error.message}</span>
 					</div>
 				{/if}
@@ -2769,7 +2769,7 @@
 				{#if !fs.mounted && fs.last_mount_error}
 					{@const e = fs.last_mount_error}
 					<div class="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
-						<p class="font-medium text-destructive">{i18n.t('filesystems.lastMountFailed')}</p>
+						<p class="font-medium text-destructive-foreground">{i18n.t('filesystems.lastMountFailed')}</p>
 						<p class="mt-0.5 text-foreground">{e.message}</p>
 						{#if e.missing_devices.length}
 							<ul class="mt-1.5 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
@@ -3200,7 +3200,7 @@
 									</td>
 										<td class="p-2">
 											{#if dev.missing}
-												<span class="rounded bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive" title={i18n.t('filesystems.missingTitle')}>{i18n.t('filesystems.missing')}</span>
+												<span class="rounded bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive-foreground" title={i18n.t('filesystems.missingTitle')}>{i18n.t('filesystems.missing')}</span>
 											{:else if dev.state !== null}
 												{@const ds = devDisplayState(dev)}
 												<span class="rounded px-2 py-0.5 text-xs font-semibold {stateColor(ds)}">
@@ -3253,18 +3253,18 @@
 												{:else if errTotal === 0}
 													<span class="text-success-foreground" title={i18n.t('filesystems.cleanTitle')}>✓</span>
 												{:else}
-													<span class="text-destructive" title={i18n.t('filesystems.errBreakdownTitle', { read: dev.read_errors ?? 0, write: dev.write_errors ?? 0, csum: dev.checksum_errors ?? 0 })}>{errTotal} ✗</span>
+													<span class="text-destructive-foreground" title={i18n.t('filesystems.errBreakdownTitle', { read: dev.read_errors ?? 0, write: dev.write_errors ?? 0, csum: dev.checksum_errors ?? 0 })}>{errTotal} ✗</span>
 												{/if}
 											</td>
 										{/if}
 										{#if colOn('read_err')}
-											<td class="p-2 font-mono text-xs {dev.read_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.read_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.read_errors ? 'text-destructive-foreground' : 'text-muted-foreground'}">{dev.read_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('write_err')}
-											<td class="p-2 font-mono text-xs {dev.write_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.write_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.write_errors ? 'text-destructive-foreground' : 'text-muted-foreground'}">{dev.write_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('csum_err')}
-											<td class="p-2 font-mono text-xs {dev.checksum_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.checksum_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.checksum_errors ? 'text-destructive-foreground' : 'text-muted-foreground'}">{dev.checksum_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('data_allowed')}
 											<td class="p-2 font-mono text-xs text-muted-foreground">{dev.data_allowed ?? '—'}</td>
@@ -3385,7 +3385,7 @@
 														{#if dev.model}<span class="font-mono">{dev.model}</span>{/if}
 														{#if dev.serial}<span class="font-mono">SN {dev.serial}</span>{/if}
 														{#if smart}
-															<span class="font-medium {smart.health_passed ? 'text-success-foreground' : 'text-destructive'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
+															<span class="font-medium {smart.health_passed ? 'text-success-foreground' : 'text-destructive-foreground'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
 															{#if smart.power_on_hours != null}<span title={i18n.t('filesystems.powerOnHoursTitle')}>{i18n.t('filesystems.powerOnHoursValue', { n: formatNumber(smart.power_on_hours) })}</span>{/if}
 															{#if smart.temperature_c != null}<span title={i18n.t('filesystems.temperatureTitle')}>{i18n.t('filesystems.temperatureValue', { temp: smart.temperature_c })}</span>{/if}
 														{:else}

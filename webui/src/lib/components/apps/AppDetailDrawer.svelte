@@ -349,7 +349,7 @@
 						{/if}
 					</div>
 					{#if templateError}
-						<p class="mt-1 text-xs text-destructive">
+						<p class="mt-1 text-xs text-destructive-foreground">
 							{i18n.t('apps.templates.updateRefused', { error: templateError })}
 						</p>
 					{/if}

@@ -272,7 +272,7 @@
 							</div>
 							<Button size="sm" disabled={!nameAvailable} onclick={submitNameAction}>{nameAction === 'rename' ? i18n.t('dashboard.customize.rename') : nameAction === 'duplicate' ? i18n.t('dashboard.customize.duplicate') : i18n.t('common.create')}</Button>
 							<Button variant="ghost" size="sm" onclick={() => cancelNameAction(true)}>{i18n.t('common.cancel')}</Button>
-							{#if nameDraft.trim() && !nameAvailable}<p id="dashboard-view-name-error" class="w-full text-xs text-destructive" role="alert">{i18n.t('dashboard.customize.uniqueName')}</p>{/if}
+							{#if nameDraft.trim() && !nameAvailable}<p id="dashboard-view-name-error" class="w-full text-xs text-destructive-foreground" role="alert">{i18n.t('dashboard.customize.uniqueName')}</p>{/if}
 						</div>
 					{/if}
 				</div>
@@ -300,7 +300,7 @@
 					{/each}
 				</div>
 			{/if}
-			{#if invalidView}<p class="mt-3 text-xs text-destructive">{i18n.t('dashboard.customize.selectOne', { name: invalidView.name })}</p>{/if}
+			{#if invalidView}<p class="mt-3 text-xs text-destructive-foreground">{i18n.t('dashboard.customize.selectOne', { name: invalidView.name })}</p>{/if}
 		</div>
 
 		<Dialog.Footer class="border-t border-border px-6 py-4">

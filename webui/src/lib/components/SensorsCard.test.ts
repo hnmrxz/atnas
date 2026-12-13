@@ -109,7 +109,7 @@ describe('a machine with sensors', () => {
 		expect(body.match(/>Normal</g)?.length).toBe(2);
 		expect(body.match(/>Hot</g)?.length).toBe(1);
 		// The alarming reading is also the only one carrying the emphasis class.
-		expect(body.match(/text-destructive/g)?.length).toBe(1);
+		expect(body.match(/text-destructive-foreground/g)?.length).toBe(1);
 	});
 
 	test('marks a reading at or above the critical trip point as critical', () => {

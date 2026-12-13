@@ -26,7 +26,7 @@
 	} = $props();
 
 	const tone = $derived(
-		status === 'error' ? 'text-destructive' : status === 'saved' ? 'text-foreground' : 'text-muted-foreground'
+		status === 'error' ? 'text-destructive-foreground' : status === 'saved' ? 'text-foreground' : 'text-muted-foreground'
 	);
 </script>
 

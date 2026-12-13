@@ -290,7 +290,7 @@
 						aria-describedby={unlockError ? 'share-password-error' : undefined}
 						class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
 					{#if unlockError}
-						<p id="share-password-error" role="alert" class="mt-2 text-sm text-destructive">{unlockError}</p>
+						<p id="share-password-error" role="alert" class="mt-2 text-sm text-destructive-foreground">{unlockError}</p>
 					{/if}
 					<button
 						type="submit"
@@ -306,7 +306,7 @@
 				<div class="flex justify-end">
 					<a href={shareDownloadUrl(token, directVideo.root, '')} download={directVideo.name} aria-disabled={downloadPending} onclick={event => void startDownload(event, shareDownloadUrl(token, directVideo!.root, ''), directVideo!.name)} class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm {downloadPending ? 'pointer-events-none opacity-50' : ''}"><Download size={15} /> {i18n.t('guest.download')}</a>
 				</div>
-				{#if downloadError}<p role="alert" class="mt-3 text-sm text-destructive">{downloadError}</p>{/if}
+				{#if downloadError}<p role="alert" class="mt-3 text-sm text-destructive-foreground">{downloadError}</p>{/if}
 			{:else}
 				<div class="mt-6 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
 					<p class="text-sm text-muted-foreground">
@@ -356,12 +356,12 @@
 				{/if}
 
 				{#if browseError}
-					<p role="alert" class="mt-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+					<p role="alert" class="mt-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-foreground">
 						{browseError}
 					</p>
 				{/if}
 				{#if downloadError}
-					<p role="alert" class="mt-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+					<p role="alert" class="mt-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-foreground">
 						{downloadError}
 					</p>
 				{/if}

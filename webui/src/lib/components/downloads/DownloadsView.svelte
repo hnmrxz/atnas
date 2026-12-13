@@ -425,7 +425,7 @@
 							</div>
 
 							{#if job.error}
-								<p class="text-xs text-destructive" role="status">{job.error}</p>
+								<p class="text-xs text-destructive-foreground" role="status">{job.error}</p>
 							{/if}
 						</CardContent>
 					</Card>

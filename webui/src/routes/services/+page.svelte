@@ -693,7 +693,7 @@
 											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
 										</div>
 									</div>
-									{#if watchdogValidationError}<p class="text-xs text-destructive">{watchdogValidationError}</p>{/if}
+									{#if watchdogValidationError}<p class="text-xs text-destructive-foreground">{watchdogValidationError}</p>{/if}
 									<Button size="sm" onclick={saveWatchdog} disabled={savingWatchdog || watchdogValidationError !== null}>{savingWatchdog ? i18n.t('services.saving') : i18n.t('common.save')}</Button>
 								</div>
 							{:else if proto.name === 'ssh' && sshLoaded}
@@ -713,7 +713,7 @@
 												{#each sshKeys as key}
 													<div class="flex items-center gap-2 rounded bg-muted/30 px-2 py-1">
 														<code class="flex-1 text-[0.65rem] truncate">{key}</code>
-														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive hover:text-destructive/80 shrink-0">{i18n.t('common.remove')}</button>
+														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive-foreground hover:text-destructive-foreground/80 shrink-0">{i18n.t('common.remove')}</button>
 													</div>
 												{/each}
 											</div>

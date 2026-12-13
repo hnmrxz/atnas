@@ -586,7 +586,7 @@
 									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-destructive">{i18n.t('hardware.rebuildFailed')}</span>
+								<span class="text-xs text-destructive-foreground">{i18n.t('hardware.rebuildFailed')}</span>
 							{:else}
 								<Badge variant="outline" class="text-success-foreground">{i18n.t('hardware.enabledBadge')}</Badge>
 							{/if}
@@ -603,7 +603,7 @@
 									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-destructive">{i18n.t('hardware.rebuildFailed')}</span>
+								<span class="text-xs text-destructive-foreground">{i18n.t('hardware.rebuildFailed')}</span>
 							{/if}
 						{/if}
 					</div>

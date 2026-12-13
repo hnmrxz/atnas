@@ -425,7 +425,7 @@
 			<p class="text-xs text-muted-foreground">{i18n.t('components.mediaPreview.ac3Blurb')}</p>
 		</details>
 	{/if}
-	{#if audioError}<p role="alert" class="text-sm text-destructive">{audioError}</p>{/if}
+	{#if audioError}<p role="alert" class="text-sm text-destructive-foreground">{audioError}</p>{/if}
 	{#if ac3Tracks.length}
 		<details class="rounded-md border border-border p-3 text-sm" ontoggle={event => diagnosticsOpen = event.currentTarget.open}>
 			<summary class="cursor-pointer font-medium">{i18n.t('components.mediaPreview.diagnosticsTitle')}</summary>

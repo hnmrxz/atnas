@@ -134,7 +134,7 @@
 	{/if}
 
 	{#if loadError}
-		<p class="text-sm text-destructive">{loadError}</p>
+		<p class="text-sm text-destructive-foreground">{loadError}</p>
 	{:else if shares === null}
 		<p class="text-muted-foreground">{i18n.t('sharing.panel.loading')}</p>
 	{:else if visibleShares && visibleShares.length === 0}
@@ -172,7 +172,7 @@
 						</td>
 						<td class="p-3">{s.created_by}</td>
 						<td class="p-3 text-muted-foreground text-xs tabular-nums">{fmtDate(s.created_at)}</td>
-						<td class="p-3 text-xs tabular-nums {isExpired(s) ? 'text-destructive' : 'text-muted-foreground'}">
+						<td class="p-3 text-xs tabular-nums {isExpired(s) ? 'text-destructive-foreground' : 'text-muted-foreground'}">
 							{s.expires_at ? fmtDate(s.expires_at) : i18n.t('sharing.guests.never')}
 						</td>
 						<td class="p-3 text-right tabular-nums">{s.downloads}{s.max_downloads != null ? ` / ${s.max_downloads}` : ''}</td>

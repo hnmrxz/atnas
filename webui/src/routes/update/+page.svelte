@@ -1067,12 +1067,12 @@
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
 										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-destructive' :
+										failed ? 'border-red-700 bg-transparent text-destructive-foreground' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1080,7 +1080,7 @@
 							</div>
 						{/each}
 						{#if status?.state === 'failed'}
-							<span class="ml-4 text-sm text-destructive">{i18n.t('update.failed')}</span>
+							<span class="ml-4 text-sm text-destructive-foreground">{i18n.t('update.failed')}</span>
 						{/if}
 					</div>
 
@@ -1145,7 +1145,7 @@
 					during the migration drill. So the instruction is: reboot.
 				-->
 				<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/5 p-3">
-					<p class="text-sm font-semibold text-destructive">{i18n.t('update.rollbackTitle')}</p>
+					<p class="text-sm font-semibold text-destructive-foreground">{i18n.t('update.rollbackTitle')}</p>
 					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('update.rollbackBody')}</p>
 					<ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
 						<li>{i18n.t('update.rollbackStep1')}</li>
@@ -1238,7 +1238,7 @@
 													</button>
 													<button
 														onclick={() => deleteGeneration(gen.generation)}
-														class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+														class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive-foreground"
 														title={i18n.t('update.deleteGeneration')}
 														disabled={gen.booted || status?.state === 'running'}
 													>
@@ -1269,12 +1269,12 @@
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
 										done   ? 'border-blue-500 bg-blue-500 text-white' :
 										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-destructive' :
+										failed ? 'border-red-700 bg-transparent text-destructive-foreground' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive/70' : 'text-muted-foreground'}">{phase.label}</span>
+									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1282,7 +1282,7 @@
 							</div>
 						{/each}
 						{#if status?.state === 'failed'}
-							<span class="ml-4 text-sm text-destructive">{i18n.t('update.failed')}</span>
+							<span class="ml-4 text-sm text-destructive-foreground">{i18n.t('update.failed')}</span>
 						{/if}
 					</div>
 

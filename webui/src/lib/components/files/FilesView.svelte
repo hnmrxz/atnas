@@ -3435,7 +3435,7 @@
 {/if}
 
 {#if searching && searchError}
-	<div class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
+	<div class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">
 		{searchError}
 	</div>
 {/if}
@@ -3552,7 +3552,7 @@
 		     extraction entry as `skipped: …` without counting it as an error,
 		     so a successful extract with three existing files still says so. -->
 		{#if progress && (progress.error_count > 0 || progress.errors.length > 0)}
-			<details class="mt-1 text-xs text-destructive">
+			<details class="mt-1 text-xs text-destructive-foreground">
 				<summary class="cursor-pointer">
 					{#if progress.error_count > 0}
 						{progress.error_count === 1 ? i18n.t('files.errorOne') : i18n.t('files.errorMany', { count: progress.error_count })}
@@ -3601,7 +3601,7 @@
 					{#if item.state === 'done'}
 						<Check size={14} class="shrink-0 text-primary" />
 					{:else if item.state === 'failed'}
-						<CircleAlert size={14} class="shrink-0 text-destructive" />
+						<CircleAlert size={14} class="shrink-0 text-destructive-foreground" />
 					{:else if item.state === 'skipped'}
 						<CircleSlash size={14} class="shrink-0 text-muted-foreground" />
 					{:else if item.state === 'uploading'}
@@ -3614,7 +3614,7 @@
 						<span class="shrink-0 tabular-nums text-xs text-muted-foreground">{item.percent}%</span>
 					{/if}
 					<span
-						class="shrink-0 text-xs {item.state === 'failed' ? 'text-destructive' : item.state === 'done' ? 'text-primary' : 'text-muted-foreground'}"
+						class="shrink-0 text-xs {item.state === 'failed' ? 'text-destructive-foreground' : item.state === 'done' ? 'text-primary' : 'text-muted-foreground'}"
 						title={item.error ?? undefined}>
 						{uploadStateLabel(item.state)}
 					</span>
@@ -3885,7 +3885,7 @@
 									<FolderInput size={14} />
 								</button>
 								<button
-									class="text-muted-foreground hover:text-destructive transition-colors"
+									class="text-muted-foreground hover:text-destructive-foreground transition-colors"
 									tabindex="-1"
 									onclick={() => deleteTarget = entry}
 									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
@@ -3988,7 +3988,7 @@
 		/>
 	</label>
 	{#if mkdirTried && !newDirName.trim()}
-		<p class="text-xs text-destructive" role="alert">
+		<p class="text-xs text-destructive-foreground" role="alert">
 			{i18n.t('files.batchRename.problem.empty')}
 		</p>
 	{/if}
@@ -4025,11 +4025,11 @@
 		/>
 	</label>
 	{#if renameTried && !renameValue.trim()}
-		<p class="text-xs text-destructive" role="alert">
+		<p class="text-xs text-destructive-foreground" role="alert">
 			{i18n.t('files.batchRename.problem.empty')}
 		</p>
 	{:else if renameTried && renameValue === renameTarget?.name}
-		<p class="text-xs text-destructive" role="alert">{i18n.t('files.renameUnchanged')}</p>
+		<p class="text-xs text-destructive-foreground" role="alert">{i18n.t('files.renameUnchanged')}</p>
 	{/if}
 	{#snippet footer()}
 		<Button variant="secondary" onclick={requestCloseRename}>{i18n.t('common.cancel')}</Button>
@@ -4131,7 +4131,7 @@
 							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
 					</div>
 					{#if shareError}
-						<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{shareError}</p>
+						<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{shareError}</p>
 					{/if}
 
 					<div class="flex justify-end gap-2">
@@ -4162,7 +4162,7 @@
 						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
 					</div>
 				{:else if permLoadError}
-					<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{permLoadError}</p>
+					<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{permLoadError}</p>
 					<div class="flex justify-end">
 						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
 					</div>
@@ -4272,7 +4272,7 @@
 										<Loader2 size={12} class="animate-spin" /> {i18n.t('files.perm.recursiveLoading')}
 									</p>
 								{:else if permPreviewCode}
-									<p class="mt-2 text-xs text-destructive" role="alert">{refusalText(permPreviewCode)}</p>
+									<p class="mt-2 text-xs text-destructive-foreground" role="alert">{refusalText(permPreviewCode)}</p>
 								{:else if permCount !== null}
 									<p class="mt-2 text-xs text-foreground" role="status">
 										{permCount === 1
@@ -4290,7 +4290,7 @@
 					{/if}
 
 					{#if permError}
-						<p class="mb-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{permError}</p>
+						<p class="mb-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{permError}</p>
 					{/if}
 
 					<div class="flex items-center justify-end gap-2">
@@ -4498,7 +4498,7 @@
 				{#if trashLoading}
 					<p class="py-6 text-center text-sm text-muted-foreground" role="status">{i18n.t('files.trash.loading')}</p>
 				{:else if trashError}
-					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{trashError}</p>
+					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{trashError}</p>
 				{:else if trashEntries.length === 0}
 					<p class="py-8 text-center text-sm text-muted-foreground">{i18n.t('files.trash.emptyState')}</p>
 				{:else}
@@ -4658,12 +4658,12 @@
 					oninput={() => { archiveProblem = fileLeafProblem(archiveName); }}
 					onkeydown={(e) => { if (e.key === 'Enter') startCompress(); if (e.key === 'Escape') closeCompress(); }} />
 				{#if archiveTried && archiveProblem}
-					<p class="mt-1 text-xs text-destructive" role="alert">
+					<p class="mt-1 text-xs text-destructive-foreground" role="alert">
 						{i18n.t(`files.batchRename.problem.${archiveProblem}`)}
 					</p>
 				{/if}
 				{#if archiveError}
-					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{archiveError}</p>
+					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{archiveError}</p>
 				{/if}
 				<div class="mt-4 flex justify-end gap-2">
 					<Button variant="secondary" onclick={closeCompress} disabled={archiveBusy}>{i18n.t('common.cancel')}</Button>
@@ -4697,7 +4697,7 @@
 				</Button>
 				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('files.extract.overwriteHint')}</p>
 				{#if extractError}
-					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{extractError}</p>
+					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{extractError}</p>
 				{/if}
 				<div class="mt-4 flex justify-end gap-2">
 					<Button variant="secondary" onclick={() => (extractTarget = null)} disabled={extractBusy}>{i18n.t('common.cancel')}</Button>
@@ -4748,14 +4748,14 @@
 					</div>
 					<div class="min-w-0 text-xs sm:text-right">
 						{#if local}
-							<span class="text-destructive">{local}</span>
+							<span class="text-destructive-foreground">{local}</span>
 						{:else if report}
 							<span
 								class={report.status === 'ok'
 									? 'text-primary'
 									: report.status === 'noop'
 										? 'text-muted-foreground'
-										: 'text-destructive'}>
+										: 'text-destructive-foreground'}>
 								{batchRowStatus(index)}
 							</span>
 							{#if batchRowReason(index)}
@@ -4781,7 +4781,7 @@
 			{/if}
 		</div>
 		{#if batchError}
-			<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{batchError}</p>
+			<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{batchError}</p>
 		{/if}
 	</div>
 	{#snippet footer()}

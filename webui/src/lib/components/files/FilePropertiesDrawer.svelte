@@ -109,7 +109,7 @@
 			<!-- The engine refused the POSIX view (an owner-scoped session, a storage
 			     root). Say which fields are missing instead of inventing values. -->
 			<div class="mt-4 space-y-1 rounded-md border border-border px-3 py-2">
-				<p class="text-xs text-destructive" role="alert">{statError}</p>
+				<p class="text-xs text-destructive-foreground" role="alert">{statError}</p>
 				<p class="text-xs text-muted-foreground">{i18n.t('files.properties.detailsUnavailable')}</p>
 			</div>
 		{/if}

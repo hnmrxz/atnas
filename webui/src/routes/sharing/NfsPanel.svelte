@@ -127,7 +127,7 @@
 											class="mt-1 h-8 w-72 text-xs {requiredFieldCls(!nfs.addClientHost, addClientTried)} {addClientHostError ? 'border-red-400' : ''}"
 										/>
 										{#if addClientHostError}
-											<p class="mt-1 text-[0.7rem] text-destructive">{addClientHostError}</p>
+											<p class="mt-1 text-[0.7rem] text-destructive-foreground">{addClientHostError}</p>
 										{/if}
 									</div>
 									<div>

@@ -314,6 +314,6 @@ describe('dashboard wiring', () => {
 			/(?:bg|text|border|ring)-(?:red|green|blue|yellow|amber|orange|purple|pink|indigo|teal|cyan|lime|emerald|rose|fuchsia|violet|sky|slate|gray|zinc|neutral|stone)-\d{2,3}/
 		);
 		expect(code).toContain('text-chart-4');
-		expect(code).toContain('text-destructive');
+		expect(code).toContain('text-destructive-foreground');
 	});
 });

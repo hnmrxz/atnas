@@ -87,8 +87,8 @@ describe('sensorTone', () => {
 		// Normal carries no colour class: the badge still says "Normal", so the
 		// tone is never colour-only.
 		expect(sensorToneValueClass('normal')).toBe('');
-		expect(sensorToneValueClass('hot')).toBe('text-destructive');
-		expect(sensorToneValueClass('critical')).toBe('text-destructive');
+		expect(sensorToneValueClass('hot')).toBe('text-destructive-foreground');
+		expect(sensorToneValueClass('critical')).toBe('text-destructive-foreground');
 	});
 });
 

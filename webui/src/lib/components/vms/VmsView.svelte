@@ -1157,7 +1157,7 @@
 						{#if envReady.kvm}
 							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
-							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
+							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive-foreground" />
 						{/if}
 						<div class="flex-1 min-w-0">
 							<div class="text-sm font-medium">{i18n.t('vms.kvmTitle')}</div>
@@ -1170,7 +1170,7 @@
 						{#if envReady.uefi}
 							<CircleCheck size={18} class="mt-0.5 shrink-0 text-success-foreground" />
 						{:else}
-							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive" />
+							<CircleX size={18} class="mt-0.5 shrink-0 text-destructive-foreground" />
 						{/if}
 						<div class="flex-1 min-w-0">
 							<div class="text-sm font-medium">{i18n.t('vms.uefiTitle')}</div>
@@ -1890,7 +1890,7 @@
 																		{i18n.t('vms.resize')}
 																	</Button>
 																{/if}
-																<Button variant="ghost" size="xs" class="text-destructive hover:text-destructive" onclick={() => detachDisk(vm, i)}>
+																<Button variant="ghost" size="xs" class="text-destructive-foreground hover:text-destructive-foreground" onclick={() => detachDisk(vm, i)}>
 																	{i18n.t('vms.detach')}
 																</Button>
 															{/if}
@@ -1903,7 +1903,7 @@
 									{#if !vm.running}
 										{@const attachedPaths = new Set(vm.disks.map(d => d.path))}
 										{@const available = freeDisks.filter(s => s.block_device && !attachedPaths.has(s.block_device))}
-											{#if !diskInventoryReady}<p class="text-xs text-destructive">{i18n.t('vms.diskUsageUnverified')}</p>{/if}
+											{#if !diskInventoryReady}<p class="text-xs text-destructive-foreground">{i18n.t('vms.diskUsageUnverified')}</p>{/if}
 										<Button variant="outline" size="xs" class="mt-2" onclick={async () => { await loadFilesystems(); view.createDiskVm = vm.id; extraDiskFs = filesystems.find(f => f.mounted)?.name ?? ''; extraDiskName = `${vm.name}-data`; extraDiskSize = 10; }}>{i18n.t('vms.createNewDisk')}</Button>
 										{#if view.createDiskVm === vm.id}
 											<div class="mt-2 flex flex-wrap items-center gap-2">
@@ -1978,7 +1978,7 @@
 																	{/each}
 																</select>
 															{:else}
-																<span class="text-xs text-destructive">{i18n.t('vms.noBridgesShort')}</span>
+																<span class="text-xs text-destructive-foreground">{i18n.t('vms.noBridgesShort')}</span>
 															{/if}
 														{/if}
 													{/if}
@@ -1986,7 +1986,7 @@
 														<span class="font-mono text-xs text-muted-foreground">{net.mac}</span>
 													{/if}
 													{#if !vm.running}
-														<Button variant="ghost" size="xs" class="ml-auto text-destructive hover:text-destructive" onclick={() => removeNic(vm, i)}>
+														<Button variant="ghost" size="xs" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => removeNic(vm, i)}>
 															{i18n.t('common.remove')}
 														</Button>
 													{/if}
@@ -2195,7 +2195,7 @@
 					{#if importInfoLoading}
 						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('vms.readingMetadata')}</p>
 					{:else if importInfoError}
-						<p class="mt-1 text-xs text-destructive">{importInfoError}</p>
+						<p class="mt-1 text-xs text-destructive-foreground">{importInfoError}</p>
 					{:else if importInfo}
 						{#if importInfo.compression}
 							<p class="mt-1 text-xs text-muted-foreground">

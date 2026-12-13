@@ -1555,7 +1555,7 @@
 								{/if}
 								{#if failure}
 									<div class="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-										<div class="text-xs font-semibold text-destructive">{i18n.t('backups.failureTitle')}</div>
+										<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
 										<p class="text-xs text-muted-foreground">{i18n.t(failure.hintKey)}</p>
 										<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{failure.raw}</pre>
 										{#if retry}
@@ -1815,7 +1815,7 @@
 										{#if scheduleEntry?.next_run_at}
 											<span class="text-[0.6rem] text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
 										{:else if scheduleEntry?.schedule_error}
-											<span class="text-[0.6rem] text-destructive">{i18n.t('backups.invalidSchedule')}</span>
+											<span class="text-[0.6rem] text-destructive-foreground">{i18n.t('backups.invalidSchedule')}</span>
 										{/if}
 									{:else}
 										<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.manual')}</Badge>
@@ -1835,7 +1835,7 @@
 									{/if}
 								</div>
 								{#if profile.last_run}
-									<div class="mt-1 text-xs {profile.last_run.success ? 'text-success-foreground' : 'text-destructive'}">
+									<div class="mt-1 text-xs {profile.last_run.success ? 'text-success-foreground' : 'text-destructive-foreground'}">
 										{i18n.t('backups.lastRun', {
 											status: i18n.t(profile.last_run.success ? 'backups.statusSuccess' : 'backups.statusFailed'),
 											time: formatRunTimestamp(profile.last_run.timestamp),
@@ -1845,7 +1845,7 @@
 									{#if !profile.last_run.success}
 										{@const diagnosis = diagnoseFailure(profile.last_run.message)}
 										<div class="mt-2 max-w-3xl space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-											<div class="text-xs font-semibold text-destructive">{i18n.t('backups.failureTitle')}</div>
+											<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
 											<p class="text-xs text-muted-foreground">{i18n.t(diagnosis.hintKey)}</p>
 											<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{diagnosis.raw}</pre>
 											<Button size="xs" variant="outline" onclick={() => retryFailure(profile.id, 'run')}>{i18n.t('backups.retry')}</Button>
@@ -1861,7 +1861,7 @@
 											</Badge>
 											<span class="text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verification.verified_at) })}</span>
 											{#if verifyBadge.loud}
-												<span class="font-semibold text-destructive">{i18n.t('backups.verifyFailureBanner')}</span>
+												<span class="font-semibold text-destructive-foreground">{i18n.t('backups.verifyFailureBanner')}</span>
 											{/if}
 											<Button size="xs" variant="outline" onclick={() => viewVerifyProfile = profile}>{i18n.t('backups.verifyReport')}</Button>
 										</div>
@@ -2301,7 +2301,7 @@
 							{/if}
 						</div>
 						{#if reportBadge.loud}
-							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive-foreground">
 								{i18n.t('backups.verifyFailureBanner')}
 							</div>
 						{/if}
@@ -2346,7 +2346,7 @@
 								<div class="space-y-1">
 									<div class="text-xs font-semibold">{i18n.t('backups.verifyDetails')}</div>
 									{#each verificationDetailRows(verifyReport) as row}
-										<div class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs {isFailureOutcome(row.outcome) ? 'bg-destructive/10 text-destructive' : 'text-muted-foreground'}">
+										<div class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs {isFailureOutcome(row.outcome) ? 'bg-destructive/10 text-destructive-foreground' : 'text-muted-foreground'}">
 											<span class="w-24 shrink-0 font-semibold">{i18n.t(verificationOutcomeLabelKey(row.outcome))}</span>
 											<span class="break-all font-mono">{row.path}</span>
 											<span class="break-words">{row.note}</span>
@@ -2411,7 +2411,7 @@
 			</div>
 
 			{#if browseError}
-				<p class="break-words text-sm text-destructive" role="alert">
+				<p class="break-words text-sm text-destructive-foreground" role="alert">
 					{i18n.t('backups.browseError', { error: browseError })}
 				</p>
 			{/if}
@@ -2514,10 +2514,10 @@
 						</ul>
 					{/if}
 					{#if browseDestinationProblemView}
-						<p class="mt-1 text-xs text-destructive" role="alert">{browseDestinationProblemView}</p>
+						<p class="mt-1 text-xs text-destructive-foreground" role="alert">{browseDestinationProblemView}</p>
 					{/if}
 					{#if browseCollision}
-						<p class="mt-1 text-xs text-destructive" role="alert">
+						<p class="mt-1 text-xs text-destructive-foreground" role="alert">
 							{i18n.t('backups.restoreSelectionCollision')}
 						</p>
 					{/if}
@@ -2577,7 +2577,7 @@
 						<pre class="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">{restoreJob.progress}</pre>
 					{/if}
 					{#if restoreError}
-						<p class="break-words text-sm text-destructive" role="status">{restoreError}</p>
+						<p class="break-words text-sm text-destructive-foreground" role="status">{restoreError}</p>
 					{/if}
 				</div>
 			{/if}
@@ -2731,7 +2731,7 @@
 				{#if restoreError}
 					{@const panelFailure = diagnoseFailure(restoreError)}
 					<div class="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-						<div class="text-xs font-semibold text-destructive">{i18n.t('backups.failureTitle')}</div>
+						<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
 						<p class="text-xs text-muted-foreground">{i18n.t(panelFailure.hintKey)}</p>
 						<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{panelFailure.raw}</pre>
 						{#if restoreRequest}

@@ -78,6 +78,10 @@
   --accent-foreground: oklch(0.21 0.006 285.885);
   /* 0.577 measured ~4.3:1 as text on a 15% destructive tint; 0.53 keeps white-on-red buttons above 5.5:1 and the tinted text above 5:1. */
   --destructive: oklch(0.53 0.23 27.5);
+  /* Ink for destructive text on tinted surfaces (badges inside alerts sit on two
+   * translucent layers, so the darker -foreground variant still measured under
+   * 4.5:1 there). */
+  --destructive-foreground: oklch(0.42 0.19 27.5);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.705 0.015 286.067);
@@ -167,6 +171,7 @@
   --accent: oklch(0.283 0.007 286.033);
   --accent-foreground: oklch(0.972 0.002 285.823);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.80 0.13 27);
   --border: oklch(1 0 0 / 14%);
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.62 0.014 286.067);
@@ -224,6 +229,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
