@@ -47,30 +47,56 @@ npm run build
 nix build .#checks.x86_64-linux.appliance-smoke .#checks.x86_64-linux.bcachefs-smoke
 ```
 
-### 当前数字（2026-12-12）
+### 当前数字
 
-| 门禁 | 期望 |
-|---|---|
-| `cargo test --workspace --all-targets` | **2141 passed / 0 failed**（10 个 target） |
-| `npx vitest run` | **157 files / 2594 tests** passed |
-| `npm run check` | 0 error / 0 warning |
-| `cargo deny check` | 四项全 ok |
-
-### 三道浏览器门禁（需要一台真机 + 口令）
-
-它们不在 CI 里，因为需要一台能登录的设备和本机 Edge：
+**唯一来源是 [atnas/evidence.json](atnas/evidence.json)**，本页不抄写它们 —— 抄写就会漂：
 
 ```bash
-node atnas/scripts/smoke-e2e.mjs          --base https://<ip> --password <pw>   # 86 条断言
-node atnas/scripts/smoke-interactions.mjs --base https://<ip> --password <pw>   # 75 条 / 8 流程
-node atnas/scripts/smoke-desktop.mjs      --base https://<ip> --password <pw>   # 255 条 / 27 流程
+node atnas/scripts/collect-evidence.mjs print   # 当前所有门禁数字 + 测量时的 sha
+node atnas/scripts/collect-evidence.mjs check    # 结构、类型与"null 不等于 0"的校验
 ```
+
+改了一个会让数字变化的提交，就要在同一个 PR 里更新 `evidence.json`（并跑
+`node atnas/scripts/check-docs.mjs`）；文档里的计数与它不一致时，Docs consistency
+这一关会直接失败。
+
+### 浏览器门禁：两条本地可跑，一条要真机
+
+`smoke-e2e`、`smoke-interactions`、`smoke-a11y`（及 `smoke-visual`）现在都在 CI 的
+**hermetic 栈**里跑：真实引擎 + 构建出来的 WebUI，由一个 Node 反向代理同源服务。
+本地复现它不需要设备：
+
+```bash
+# 1) 一次性引擎状态（引擎硬编码 /var/lib/atnas）
+sudo rm -rf /var/lib/atnas && sudo mkdir -p /var/lib/atnas
+(cd engine && cargo build -p atnas-engine)
+sudo env ATNAS_TEMPLATE_DIR="$PWD/templates" engine/target/debug/atnas-engine &
+
+# 2) 同源服务：静态站 + /api + /ws 代理
+(cd webui && npm run build)
+node atnas/scripts/e2e-stack.mjs --dist webui/build --port 8080 --seed-password 'change-me-now'
+
+# 3) 三道门禁
+node atnas/scripts/smoke-e2e.mjs          --base http://127.0.0.1:8080 --password 'change-me-now'
+node atnas/scripts/smoke-interactions.mjs --base http://127.0.0.1:8080 --password 'change-me-now'
+node atnas/scripts/smoke-a11y.mjs         --base http://127.0.0.1:8080 --password 'change-me-now'
+```
+
+**只有 `smoke-desktop` 需要真机**（它开窗、建目录、跑安装向导、用 readonly 探针账号，
+都要挂载的文件系统与真实引擎状态）：
+
+```bash
+node atnas/scripts/smoke-desktop.mjs --base https://<ip> --password <pw>   # 358 条 / 36 流程（A1–A31）
+```
+
+`smoke-visual` 只在产生基线的那条栈上有意义，见
+[atnas/visual-baseline/README.md](atnas/visual-baseline/README.md)。
 
 - `smoke-e2e` 只证明"每页渲染无异常、登录可用、语言到达 `document`"——它**答不了**
   "按钮按下去有没有用"
 - `smoke-interactions` 和 `smoke-desktop` 走真实输入通道（CDP `Input.dispatch*`），
   不用 `element.click()`、不用合成 DOM 事件
-- `smoke-desktop` 是桌面验收门禁：A1–A22 全过，**0 跳过、0 未实现**。
+- `smoke-desktop` 是桌面验收门禁：A1–A31 全过，**0 跳过、0 未实现**。
   在范围内的功能没有"第三种状态"——要么用真实输入证明，要么失败并点名缺了哪条契约
 
 ---
@@ -82,21 +108,19 @@ node atnas/scripts/smoke-desktop.mjs      --base https://<ip> --password <pw>   
 
 ### 设计系统棘轮（`webui/src/lib/design-system.ratchet.test.ts`）
 
-| 指标 | 上限 |
-|---|---|
-| 原生 `<button>` | 231 |
-| 原生 `<input>` | 226 |
-| 原生 `<select>` | 117 |
-| 原生 `<table>` | 39 |
-| 硬编码调色板 class（`bg-red-500` 之类） | 983 |
-| `<12px` 字号 | 301 |
-| 裸 `z-index` 工具类 | 43 |
-| 临时 `fixed inset-0` 遮罩 | 18 |
-| `dark:` 变体 | 10 |
-| `await confirm(` | 79 |
+上限是**测试文件里的常量**，本页不再抄一张会过期的表 —— 要读当前值看那里，或者直接跑它：
+
+```bash
+cd webui && npx vitest run src/lib/design-system.ratchet.test.ts
+```
+
+它盯的是原生控件（`<button>`/`<input>`/`<select>`/`<table>`）、硬编码调色板 class、
+`<12px` 字号、裸 `z-index`、临时遮罩、`dark:` 变体与单键 `await confirm(`。
+**降下来是预期行为；抬上去要改测试文件本身，那是一次可评审的动作。**
 
 改 UI 时最常踩的两条：**新写一个原生 `<button>`**（请用 `ui/button` 原语）和
-**新加一个 `bg-amber-500`**（请用状态色 token）。
+**新加一个 `bg-amber-500`**（请用状态色 token —— 浅色主题下它会掉到 2:1 对比度，
+`smoke-a11y` 的基线现在是 0，任何新增违规都会让它失败）。
 
 ### i18n 覆盖率棘轮
 
@@ -108,6 +132,21 @@ node atnas/scripts/smoke-desktop.mjs      --base https://<ip> --password <pw>   
 - 还有一层 `audit.test.ts` 计数器，盯住句子启发式看不见的类别
   （`aria-label`、`placeholder`、`title`、`alt`、模板字面量、两语言值完全相同）
 
+---
+
+## 加一个 RPC 方法
+
+1. `engine/atnas-engine/src/registry/methods.rs`：加 `Method` 条目（`role`、`params`、`result`、`desc`）。`desc` 要写清"谁被拒"，OpenAPI 的 `x-atnas-role` / `x-atnas-access` 就是从这里出来的；
+2. `engine/atnas-engine/src/router/<area>.rs`：实现 arm，门必须与注册表声明一致；新模块要在 `router/mod.rs` 挂上；
+3. 若按文件系统限定：把方法名加进 `router/fs.rs` 里 `filesystem_param` 的 `name`（或 `filesystem`）组，并在 `router/scoped_inventory_tests.rs` 的 characterization 表里钉住"允许 / 拒绝"；
+4. 重新生成授权矩阵，**必须用本提交构建的引擎**（不要拿设备上旧版本的 openapi）：
+
+```bash
+curl -sS http://127.0.0.1:2137/api/openapi.json -o /tmp/openapi.json
+node atnas/scripts/gen-authz-matrix.mjs /tmp/openapi.json atnas/AUTHZ-MATRIX.md
+```
+
+5. `node atnas/scripts/check-docs.mjs`：矩阵与描述不一致、或文档数字与 `evidence.json` 不一致，都会失败 —— 两者必须一起动。
 ---
 
 ## 四、分支与提交
