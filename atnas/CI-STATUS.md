@@ -52,9 +52,9 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `48d212eb`，2026-12-13T10:26Z 记录）
+## 4. 最近一次结果（`main` @ `35586f2c`，2026-12-13T10:53Z 记录）
 
-> 记录的是 **PR 的 head 提交**（`48d212eb`，PR #111 的树）：`check-docs` 的陈旧判据是"代码变过
+> 记录的是 **PR 的 head 提交**（`35586f2c`，PR #111 的树）：`check-docs` 的陈旧判据是"代码变过
 > 没有"（`#108`），而 squash 的树与 PR 的树代码相同，所以数字在 PR 上记录、合并后依然成立。
 > 上一版基准是 `5530f59f`。
 >
@@ -63,21 +63,21 @@
 
 | workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `49098541776` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
-| Security | `49098541691` | ✅ success | `cargo-deny` + `npm audit` |
-| Integration | `49098541698` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
+| CI | `49100513593` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
+| Security | `49100513538` | ✅ success | `cargo-deny` + `npm audit` |
+| Integration | `49100513608` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
 | Nix engine build | — | **未触发** | 本 PR 没碰 `nixos/`，这一格是"没跑"而不是"通过" |
-| Browser E2E | `49098541684` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
+| Browser E2E | `49100513589` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
 
 ### 4.1 同一棵树上测出的 T1（读自 CI 的 Engine 与 WebUI job）
 
-`48d212eb` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
-`49098541776` 的日志里读出来的**，不是从散文里抄的：
+`35586f2c` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
+`49100513593` 的日志里读出来的**，不是从散文里抄的：
 
 | 命令 | 结果 | 出处 job |
 |---|---|---|
 | `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2195 passed / 0 failed，10 个 target** | `Engine (fmt, clippy, test)` |
-| `npx vitest run`（`webui/`） | **167 files / 2749 tests passed** | `WebUI (svelte-check, build)` |
+| `npx vitest run`（`webui/`） | **168 files / 2752 tests passed** | `WebUI (svelte-check, build)` |
 | `npm run check` | `svelte-check found 0 errors and 0 warnings` | 同上 |
 | `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS **1742.5** / 全部 CSS **27.8** / 最大 chunk 292.9 KB，全部在预算内 | 同上 |
 
