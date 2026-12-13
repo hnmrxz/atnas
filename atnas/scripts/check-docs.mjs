@@ -169,6 +169,17 @@ const PATTERNS = [
 		re: /(\d+) files \/ (\d+) tests/g,
 		from: (m) => ['vitest.files', 'vitest.passed'],
 		value: (m) => [Number(m[1]), Number(m[2])]
+	},
+	{
+		// The a11y numbers were the ones that drifted furthest (PROJECT said
+		// critical 4 while STATUS cited a run with 0), so they are now checked
+		// against evidence.json like the test counts always were. Historical
+		// prose in CI-STATUS writes "critical 4 ——" without the slash, so it
+		// does not match this shape and stays readable as history.
+		name: 'a11y',
+		re: /critical (\d+) \/ serious (\d+)/g,
+		from: () => ['a11y.critical', 'a11y.serious'],
+		value: (m) => [Number(m[1]), Number(m[2])]
 	}
 ];
 

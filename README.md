@@ -102,7 +102,7 @@ ZimaOS（界面与容器体验）。
 | 代码规模 | **10** 个 Rust crate · **36** 个路由页 · **14** 个官方应用模板 · **407** 个 JSON-RPC 方法（全部带 `x-atnas-role` 与 `x-atnas-access`） |
 | 引擎测试 | ✅ **2174 passed / 0 failed**（`cargo test --workspace --all-targets`，10 个 target） |
 | WebUI 测试 | ✅ **164 files / 2726 tests**；`svelte-check` 0 error / 0 warning |
-| 浏览器门禁 | 🟢 `smoke-e2e` **86** 条断言 · `smoke-interactions` **75** 条 / 8 流程 已进 CI（`browser-e2e.yml` 的 hermetic job，PR 命中路径时自动跑）；🟡 `smoke-desktop` **358** 条 / 36 流程（A1–A31，0 skipped）需要真机——它开窗、建目录、跑安装向导、mint readonly 探针账号，都要挂载文件系统 |
+| 浏览器门禁 | 🟢 `smoke-e2e` **86** 条断言 · `smoke-interactions` **hermetic 栈上 55 条 / 6 流程**（`files-menu`、`delete-undo` 需要挂载文件系统，门禁打印 `PARTIAL` 而不是 `PASS`）已进 CI（`browser-e2e.yml` 的 hermetic job，**PR 命中路径与 main push 都会跑**）；🟡 `smoke-desktop` **36 流程**（最近一次整套运行记录为 358 条断言，A1–A31）需要真机——它开窗、建目录、跑安装向导、mint readonly 探针账号，都要挂载文件系统，**本提交未测量** |
 | 发布介质 | ✅ [v0.1.4](https://github.com/hnmrxz/atnas/releases/tag/v0.1.4)：`atnas-installer-x86_64.iso` 1,401,028,608 B、`atnas-installer-aarch64.iso` 1,346,760,704 B，每架构**单个资产**（< 2 GB），另附 `.sha256` 与 `SHA256SUMS` |
 | 安装器实机证据 | ✅ 已发布的 x86_64 ISO 在 **qemu** 中启动到安装程序（从 VGA 画面读取，非串口推断）：`### Welcome to ATNAS v0.1.4 (x86_64, legacy BIOS) ###`、`Run the installer with the "atnas-install" command!`、`[ OK ] Started NixOS Installer`、`atnas-installer:~#`。下载资产的 sha256 与发布值逐字节一致 |
 | 尚未验证 | ⬜ 完整安装到磁盘 · 物理硬件 · aarch64 启动 · 硬件协议（IOMMU/vfio/SR-IOV/热插拔，无物理证据） |

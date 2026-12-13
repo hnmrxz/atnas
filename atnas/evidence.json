@@ -1,17 +1,18 @@
 {
 	"schema": 1,
-	"sha": "8d07a472",
-	"generated_at": "2026-12-13T04:41:31Z",
+	"sha": "14a6753b",
+	"generated_at": "2026-12-13T06:13:23Z",
 	"environment": {
-		"os": "WSL2 Ubuntu 24.04 (Windows 11 host)",
+		"os": "GitHub Actions ubuntu-latest (engine + webui), hermetic browser stack for a11y/e2e",
 		"cargo": "1.99.1",
-		"node": "24.21.0 (CI uses Node 22; the suites must pass on both)"
+		"node": "22 (CI toolchain; a local run on Node 24 must also pass)"
 	},
-	"note": "a11y measured in CI run 48985885451 (hermetic stack, axe WCAG 2.2 A/AA, 29 routes); everything else as cited. Measured on 78037652 (the commit that merged the browser gates). Commits after it were documentation-only, so these numbers still describe atnas/ and engine/ unchanged; re-run the commands below before quoting them on a newer commit. Every count in README/PROJECT/CI-STATUS must match this file - atnas/scripts/check-docs.mjs enforces it.",
+	"note": "Every number here was read out of a workflow run on this commit, not re-typed from prose. cargo_test/vitest/svelte_check/perf come from CI run 49074620300; smoke_e2e/smoke_interactions/a11y come from the Browser E2E hermetic run 49074620420. smoke_desktop is null on purpose: it needs a mounted filesystem, so it only runs in the appliance job, which is not configured (no ATNAS_E2E_BASE / ATNAS_E2E_PASSWORD). A null means 'not measured on this commit', never 0 - see provenance.",
 	"commands": {
-		"cargo_test": "wsl -e bash -lc \"cd engine && cargo test --workspace --all-targets\"",
-		"vitest": "cd webui && npx vitest run",
-		"svelte_check": "cd webui && npm run check"
+		"cargo_test": "cargo test --workspace --all-targets (engine/)",
+		"vitest": "npx vitest run (webui/)",
+		"svelte_check": "npm run check (webui/)",
+		"evidence": "node atnas/scripts/collect-evidence.mjs check"
 	},
 	"gates": {
 		"cargo_test": { "passed": 2174, "failed": 0, "targets": 10 },
@@ -19,19 +20,53 @@
 		"svelte_check": { "errors": 0, "warnings": 0 },
 		"e2e": {
 			"smoke_e2e": 86,
-			"smoke_interactions": 75,
-			"smoke_desktop": 358,
-			"smoke_desktop_flows": 36
+			"smoke_interactions": 55,
+			"smoke_desktop": null,
+			"smoke_desktop_flows": null
 		},
-		"a11y": { "routes": 29, "critical": 4, "serious": 0, "moderate": 0 },
-		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1739.4, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
+		"a11y": { "routes": 29, "critical": 0, "serious": 0, "moderate": 0 },
+		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1739.5, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
+	},
+	"provenance": {
+		"cargo_test": {
+			"run": "49074620300",
+			"job": "Engine (fmt, clippy, test)",
+			"conclusion": "success"
+		},
+		"vitest": {
+			"run": "49074620300",
+			"job": "WebUI (svelte-check, build)",
+			"conclusion": "success"
+		},
+		"svelte_check": {
+			"run": "49074620300",
+			"job": "WebUI (svelte-check, build)",
+			"conclusion": "success"
+		},
+		"e2e": {
+			"run": "49074620420",
+			"job": "Browser E2E (hermetic stack)",
+			"conclusion": "success",
+			"artifact": "browser-e2e-hermetic-1",
+			"note": "smoke_interactions ran 6 of 8 flows: files-menu and delete-undo skip when there is no mounted filesystem, and the gate now says PARTIAL instead of PASS. smoke_desktop is not measured here at all."
+		},
+		"a11y": {
+			"run": "49074620420",
+			"job": "Browser E2E (hermetic stack)",
+			"conclusion": "success",
+			"artifact": "browser-e2e-hermetic-1"
+		},
+		"perf": {
+			"run": "49074620300",
+			"job": "WebUI (svelte-check, build)",
+			"conclusion": "success"
+		}
 	},
 	"runs": {
-		"ci": "49063249809",
-		"security": "49063249787",
-		"integration": "49063249816",
-		"nix_engine_build": "49063249813",
-		"browser_e2e": "48984221944"
+		"ci": "49074620300",
+		"security": "49074620288",
+		"integration": "49074620301",
+		"nix_engine_build": "49074620315",
+		"browser_e2e": "49074620420"
 	}
 }
-
