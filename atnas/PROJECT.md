@@ -78,7 +78,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 层级 | 命令 | 环境 | 现状 |
 |---|---|---|---|
 | T1 | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets --no-deps -- -D warnings` | WSL2 Ubuntu 24.04 / cargo 1.99.1 | ✅ rc=0，clippy 无 finding |
-| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2191 passed / 0 failed，10 个 target**（CI run `49083399022` 的 `Engine (fmt, clippy, test)` job，见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
+| T1 | `cargo test --workspace --all-targets` | 同上 | ✅ **2195 passed / 0 failed，10 个 target**（CI run `49089179746` 的 `Engine (fmt, clippy, test)` job，见 [CI-STATUS.md](CI-STATUS.md) §4.1） |
 | T1 | `npm run check` + `npx vitest run` | Node 22（`ci.yml` 与 [ENVIRONMENT.md](ENVIRONMENT.md) 声明的工具链） | ✅ **165 files / 2736 tests passed**；`svelte-check found 0 errors and 0 warnings`（CI run `49083399022` 的 `WebUI` job） |
 | T1 | `cargo deny check`（依赖漏洞/许可/来源） | WSL2，cargo-deny 0.22.3 | ✅ advisories / bans / licenses / sources 四项全 ok |
 | T2 | `nix build .#checks.x86_64-linux.*`（7 个） | WSL2 + 嵌套 KVM | 🟡 **7/7**，但记录停在 `8fa1ebf6`（2026-12-10），**未在 HEAD 复跑**，aarch64 未测 —— 见 [HISTORY.md](HISTORY.md) |
