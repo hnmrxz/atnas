@@ -307,10 +307,10 @@
 			.replace(/"/g, '&quot;');
 		return escaped
 			.replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)\s*:/g, '<span class="text-purple-400">$1</span>:')
-			.replace(/:\s*(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)/g, ': <span class="text-green-400">$1</span>')
-			.replace(/:\s*(true|false)/g, ': <span class="text-amber-400">$1</span>')
-			.replace(/:\s*(\d+\.?\d*)/g, ': <span class="text-blue-400">$1</span>')
-			.replace(/:\s*(null)/g, ': <span class="text-red-400">$1</span>');
+			.replace(/:\s*(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)/g, ': <span class="text-success-foreground">$1</span>')
+			.replace(/:\s*(true|false)/g, ': <span class="text-warning-foreground">$1</span>')
+			.replace(/:\s*(\d+\.?\d*)/g, ': <span class="text-info-foreground">$1</span>')
+			.replace(/:\s*(null)/g, ': <span class="text-destructive">$1</span>');
 	}
 
 	function parseDockerRun(cmd: string) {
@@ -2867,7 +2867,7 @@
 		</span>
 	</div>
 	<pre
-		class="mt-2 max-h-72 min-h-40 flex-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap {deployError ? 'text-red-400' : 'text-green-400'}"
+		class="mt-2 max-h-72 min-h-40 flex-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap {deployError ? 'text-destructive' : 'text-success-foreground'}"
 		id="deploy-output">{deployLog.join('\n')}</pre>
 	{#if deployAction && deployAction.action === 'create_macvlan'}
 		<div class="mt-2 flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1.5">
@@ -3018,7 +3018,7 @@
 				<p class="mb-1 font-medium">{i18n.t('apps.needsDockerRuntime')}</p>
 				<p class="mb-4 text-sm text-muted-foreground">{i18n.t('apps.enableBody')}</p>
 				{#if filesystems.length === 0}
-					<p class="mb-4 text-sm text-amber-400">{i18n.t('apps.needFilesystemBeforeEnabling')}</p>
+					<p class="mb-4 text-sm text-warning-foreground">{i18n.t('apps.needFilesystemBeforeEnabling')}</p>
 					<Button variant="secondary" onclick={() => navigate('/filesystems', 'filesystems')}>
 						{i18n.t('apps.goToFilesystems')}
 					</Button>
@@ -3087,7 +3087,6 @@
 						<li class="min-w-0" id={appCardId(app.name)}>
 							<Button
 								variant="ghost"
-								aria-label={i18n.t('apps.openDetails', { name: app.name })}
 								class="surface h-auto w-full flex-col items-stretch gap-2 whitespace-normal px-3 py-2.5 text-left hover:bg-accent/40"
 								onclick={() => openAppDrawer(app.name)}
 							>
@@ -3099,12 +3098,12 @@
 								<span class="flex flex-wrap items-center gap-1">
 									<Badge variant="outline">{app.kind}</Badge>
 									{#if app.unsafe_mode}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-amber-400" variant="outline">
+										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
 											{i18n.t('apps.unsafeBadge')}
 										</Badge>
 									{/if}
 									{#if lockedFs}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-amber-400" variant="outline">
+										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
 											<Lock size={10} aria-hidden="true" />
 											{i18n.t('apps.onFs', { fs: lockedFs })}
 										</Badge>
@@ -3357,7 +3356,7 @@
 								<tr class="border-t border-border/40">
 									<td class="p-2 font-mono">
 										{n.name}{#if !n.exists}
-											<span class="text-amber-500" title={i18n.t('apps.missingFromDockerTitle')}>
+											<span class="text-warning-foreground" title={i18n.t('apps.missingFromDockerTitle')}>
 												{i18n.t('apps.missingFromDocker')}
 											</span>
 										{/if}
@@ -3862,7 +3861,7 @@
 						<Label for="compose-name">
 							{i18n.t('apps.appName')}
 							{#if composeNameMissing}
-								<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>
+								<span class="text-xs font-normal text-warning-foreground">{i18n.t('apps.required')}</span>
 							{/if}
 						</Label>
 						<Input
@@ -3874,14 +3873,14 @@
 							disabled={!!editingCompose}
 						/>
 						{#if composeNameInvalid}
-							<span class="mt-1 block text-xs text-red-500">{i18n.t('apps.nameInvalid')}</span>
+							<span class="mt-1 block text-xs text-destructive">{i18n.t('apps.nameInvalid')}</span>
 						{/if}
 					</div>
 					<div>
 						<Label for="compose-file">
 							docker-compose.yml
 							{#if composeContentMissing}
-								<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>
+								<span class="text-xs font-normal text-warning-foreground">{i18n.t('apps.required')}</span>
 							{/if}
 						</Label>
 						<CodeEditor
@@ -3892,7 +3891,7 @@
 							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-amber-500/50 rounded-md' : ''}"
 						/>
 						{#if composeLint && !composeLint.valid}
-							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
 								<p class="mb-1 font-medium">{i18n.t('apps.composeInvalid')}</p>
 								{#each composeLint.diagnostics as d}
 									<div class="font-mono">
@@ -3974,7 +3973,7 @@
 							</span>
 						</label>
 						{#if composeAllowUnsafe}
-							<p class="mt-2 text-xs text-amber-500">{i18n.t('apps.allowUnsafeWarnStack')}</p>
+							<p class="mt-2 text-xs text-warning-foreground">{i18n.t('apps.allowUnsafeWarnStack')}</p>
 						{/if}
 					</div>
 				</div>
@@ -4035,7 +4034,7 @@
 						<Label for="app-name">
 							{i18n.t('apps.appName')}
 							{#if appNameMissing}
-								<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>
+								<span class="text-xs font-normal text-warning-foreground">{i18n.t('apps.required')}</span>
 							{/if}
 						</Label>
 						<Input
@@ -4047,7 +4046,7 @@
 							disabled={!!editingApp}
 						/>
 						{#if appNameInvalid}
-							<span class="mt-1 block text-xs text-red-500">{i18n.t('apps.nameInvalid')}</span>
+							<span class="mt-1 block text-xs text-destructive">{i18n.t('apps.nameInvalid')}</span>
 						{:else}
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.nameHint')}</span>
 						{/if}
@@ -4056,7 +4055,7 @@
 						<Label for="app-image">
 							{i18n.t('apps.containerImage')}
 							{#if imageMissing}
-								<span class="text-xs font-normal text-amber-500">{i18n.t('apps.required')}</span>
+								<span class="text-xs font-normal text-warning-foreground">{i18n.t('apps.required')}</span>
 							{/if}
 						</Label>
 						<Input
@@ -4069,7 +4068,7 @@
 						{#if inspecting}
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.detectingPorts')}</span>
 						{:else if inspectMsg}
-							<span class="mt-1 block text-xs text-amber-500">{inspectMsg}</span>
+							<span class="mt-1 block text-xs text-warning-foreground">{inspectMsg}</span>
 						{/if}
 					</div>
 					{#if canManageRegistryCredentials && registryCredentials.length > 0}
@@ -4093,7 +4092,7 @@
 							</select>
 							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.registryHelp')}</p>
 							{#if registryCredentialRequired}
-								<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.registryRequired')}</p>
+								<p class="mt-1 text-xs text-warning-foreground">{i18n.t('apps.registryRequired')}</p>
 							{/if}
 						</div>
 					{/if}
@@ -4121,7 +4120,7 @@
 							<option value="host">{i18n.t('apps.hostNetworkOption')}</option>
 						</select>
 						{#if installLanIp}
-							<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.lanIpNote')}</p>
+							<p class="mt-1 text-xs text-warning-foreground">{i18n.t('apps.lanIpNote')}</p>
 							<div class="mt-2">
 								<Label for="app-static-ip">{i18n.t('apps.staticIp')}</Label>
 								<Input
@@ -4133,7 +4132,7 @@
 							</div>
 						{/if}
 						{#if installHostNet}
-							<p class="mt-1 text-xs text-amber-500">{i18n.t('apps.hostNetNote')}</p>
+							<p class="mt-1 text-xs text-warning-foreground">{i18n.t('apps.hostNetNote')}</p>
 						{/if}
 					</div>
 
@@ -4188,7 +4187,7 @@
 								</div>
 							{/each}
 							{#if portConflicts.length > 0}
-								<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+								<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
 									{#each portConflicts as c (c.port)}
 										{@const isAuto = newPorts.some((p) => !p.host_port && p.container_port === c.port)}
 										<div>
@@ -4210,7 +4209,7 @@
 						</div>
 						{#if subpathRecipe}
 							<div class="mt-1 flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1.5 text-xs">
-								<span class="text-blue-400">
+								<span class="text-info-foreground">
 									{i18n.t('apps.subpathSupported', { path: newName || '<name>' })}
 								</span>
 								<Button size="xs" variant="outline" onclick={applySubpathRecipe}>
@@ -4308,7 +4307,7 @@
 								class="mt-1 h-8 text-xs {newSubdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
 							/>
 							{#if newSubdomainConflict}
-								<p class="mt-1 text-xs text-amber-500">⚠ {newSubdomainConflict}</p>
+								<p class="mt-1 text-xs text-warning-foreground">⚠ {newSubdomainConflict}</p>
 							{:else}
 								<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.subdomainHint')}</p>
 							{/if}
@@ -4324,7 +4323,7 @@
 							</span>
 						</label>
 						{#if newAllowUnsafe}
-							<p class="mt-2 text-xs text-amber-500">{i18n.t('apps.allowUnsafeWarn')}</p>
+							<p class="mt-2 text-xs text-warning-foreground">{i18n.t('apps.allowUnsafeWarn')}</p>
 						{/if}
 					</div>
 				</div>
@@ -4444,7 +4443,7 @@
 						</dd>
 					</dl>
 					{#if portConflicts.length > 0}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.portConflicts')}</p>
 							{#each portConflicts as c (c.port)}
 								{@const alt = c.port < 1000 ? c.port + 8000 : c.port + 1}
@@ -4456,7 +4455,7 @@
 						</div>
 					{/if}
 					{#if deviceMissing.length > 0}
-						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
 							<p class="mb-1 font-medium">{i18n.t('apps.missingDevices')}</p>
 							{#each deviceMissing as d (d.path)}
 								{@const lineNo = composeDeviceLineMap.get(d.path)}
@@ -4475,7 +4474,7 @@
 						{@const fsMissing = volumeMismatches.filter((m) => m.filesystem_missing)}
 						{@const ownerMismatches = volumeMismatches.filter((m) => !m.filesystem_missing)}
 						{#if fsMissing.length > 0}
-							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindFsMissing')}</p>
 								{#each fsMissing as m (m.host_path)}
 									{@const fsName = m.host_path.replace(/^\/fs\//, '').split('/')[0]}
@@ -4486,7 +4485,7 @@
 							</div>
 						{/if}
 						{#if ownerMismatches.length > 0}
-							<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+							<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindPermMismatch')}</p>
 								{#each aggregateOwnerMismatches(ownerMismatches) as group (group.parent.host_path)}
 									{@const m = group.parent}
@@ -4751,7 +4750,7 @@
 					class="mt-1 {subdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
 				/>
 				{#if subdomainConflict}
-					<p class="mt-1 text-xs text-amber-500">⚠ {subdomainConflict}</p>
+					<p class="mt-1 text-xs text-warning-foreground">⚠ {subdomainConflict}</p>
 				{/if}
 				{#if dialogTcpPorts.length > 1}
 					<Label class="mt-3 block text-xs">{i18n.t('apps.upstreamPort')}</Label>
@@ -4863,7 +4862,7 @@
 					{/if}
 				</div>
 			{/if}
-			{#if ncError}<p class="text-xs text-red-500">{ncError}</p>{/if}
+			{#if ncError}<p class="text-xs text-destructive">{ncError}</p>{/if}
 		</div>
 		<Dialog.Footer class="mt-4">
 			<Button variant="secondary" size="sm" onclick={() => (showNetCreate = false)}>{i18n.t('common.cancel')}</Button>
@@ -4903,7 +4902,7 @@
 			<Dialog.Header>
 				<Dialog.Title>{i18n.t('apps.logsTitle', { name: logsApp })}</Dialog.Title>
 			</Dialog.Header>
-			<pre class="max-h-[60dvh] overflow-auto rounded-md border border-border bg-muted/40 p-4 text-xs text-green-400 font-mono whitespace-pre-wrap">{logsContent}</pre>
+			<pre class="max-h-[60dvh] overflow-auto rounded-md border border-border bg-muted/40 p-4 text-xs text-success-foreground font-mono whitespace-pre-wrap">{logsContent}</pre>
 			<Dialog.Footer class="mt-4">
 				<Button variant="secondary" onclick={() => (logsApp = null)}>{i18n.t('common.close')}</Button>
 			</Dialog.Footer>

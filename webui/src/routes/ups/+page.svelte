@@ -122,9 +122,9 @@
 	}
 
 	function upsStatusColor(s: string): string {
-		if (s === 'OL' || s.startsWith('OL ')) return 'text-green-500';
+		if (s === 'OL' || s.startsWith('OL ')) return 'text-success-foreground';
 		if (s.includes('OB')) return 'text-yellow-500';
-		if (s.includes('LB')) return 'text-red-500';
+		if (s.includes('LB')) return 'text-destructive';
 		return 'text-muted-foreground';
 	}
 

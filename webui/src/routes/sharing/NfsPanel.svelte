@@ -120,14 +120,14 @@
 							{#if nfs.addClientShare === share.id}
 								<div class="flex items-end gap-2">
 									<div>
-										<Label class="text-xs">{i18n.t('sharing.nfs.hostLabel')} {#if !nfs.addClientHost && addClientTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+										<Label class="text-xs">{i18n.t('sharing.nfs.hostLabel')} {#if !nfs.addClientHost && addClientTried}<span class="text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 										<Input
 											bind:value={nfs.addClientHost}
 											placeholder={i18n.t('sharing.nfs.hostPlaceholder')}
 											class="mt-1 h-8 w-72 text-xs {requiredFieldCls(!nfs.addClientHost, addClientTried)} {addClientHostError ? 'border-red-400' : ''}"
 										/>
 										{#if addClientHostError}
-											<p class="mt-1 text-[0.7rem] text-red-400">{addClientHostError}</p>
+											<p class="mt-1 text-[0.7rem] text-destructive">{addClientHostError}</p>
 										{/if}
 									</div>
 									<div>

@@ -55,25 +55,25 @@
 	}
 
 	function filesystemState(filesystem: Filesystem): { label: string; className: string } {
-		if (filesystem.devices.some((device) => device.missing)) return { label: i18n.t('dashboard.storage.state.missingMember'), className: 'text-red-400' };
-		if (!filesystem.mounted) return { label: i18n.t('dashboard.storage.state.unmounted'), className: 'text-amber-400' };
-		if (filesystem.devices.some((device) => device.state === 'failed' || smartFailed(device))) return { label: i18n.t('dashboard.storage.state.failedMember'), className: 'text-red-400' };
-		if (filesystem.devices.some((device) => device.state === 'ro')) return { label: i18n.t('dashboard.storage.state.readOnlyMember'), className: 'text-amber-400' };
-		if (filesystem.devices.some((device) => device.state === 'evacuating')) return { label: i18n.t('dashboard.storage.state.evacuating'), className: 'text-amber-400' };
-		if (filesystem.devices.some((device) => (device.read_errors ?? 0) + (device.write_errors ?? 0) + (device.checksum_errors ?? 0) > 0)) return { label: i18n.t('dashboard.storage.state.errorsRecorded'), className: 'text-amber-400' };
-		if (filesystem.used_bytes + filesystem.available_bytes <= 0) return { label: i18n.t('dashboard.storage.state.capacityUnavailable'), className: 'text-amber-400' };
-		return { label: i18n.t('dashboard.storage.state.healthy'), className: 'text-emerald-400' };
+		if (filesystem.devices.some((device) => device.missing)) return { label: i18n.t('dashboard.storage.state.missingMember'), className: 'text-destructive' };
+		if (!filesystem.mounted) return { label: i18n.t('dashboard.storage.state.unmounted'), className: 'text-warning-foreground' };
+		if (filesystem.devices.some((device) => device.state === 'failed' || smartFailed(device))) return { label: i18n.t('dashboard.storage.state.failedMember'), className: 'text-destructive' };
+		if (filesystem.devices.some((device) => device.state === 'ro')) return { label: i18n.t('dashboard.storage.state.readOnlyMember'), className: 'text-warning-foreground' };
+		if (filesystem.devices.some((device) => device.state === 'evacuating')) return { label: i18n.t('dashboard.storage.state.evacuating'), className: 'text-warning-foreground' };
+		if (filesystem.devices.some((device) => (device.read_errors ?? 0) + (device.write_errors ?? 0) + (device.checksum_errors ?? 0) > 0)) return { label: i18n.t('dashboard.storage.state.errorsRecorded'), className: 'text-warning-foreground' };
+		if (filesystem.used_bytes + filesystem.available_bytes <= 0) return { label: i18n.t('dashboard.storage.state.capacityUnavailable'), className: 'text-warning-foreground' };
+		return { label: i18n.t('dashboard.storage.state.healthy'), className: 'text-success-foreground' };
 	}
 
 	function deviceState(device: FilesystemDevice): { label: string; className: string } {
-		if (device.missing) return { label: i18n.t('dashboard.storage.device.missing'), className: 'border-red-800 bg-red-950 text-red-300' };
-		if (smartFailed(device)) return { label: i18n.t('dashboard.storage.device.smartFailed'), className: 'border-red-800 bg-red-950 text-red-300' };
-		if (device.state === 'failed') return { label: i18n.t('dashboard.storage.device.failed'), className: 'border-red-800 bg-red-950 text-red-300' };
-		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-amber-700 bg-amber-950 text-amber-300' };
-		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-amber-700 bg-amber-950 text-amber-300' };
-		if (standby(device)) return { label: i18n.t('dashboard.storage.device.standby'), className: 'border-sky-800 bg-sky-950 text-sky-300' };
+		if (device.missing) return { label: i18n.t('dashboard.storage.device.missing'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
+		if (smartFailed(device)) return { label: i18n.t('dashboard.storage.device.smartFailed'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
+		if (device.state === 'failed') return { label: i18n.t('dashboard.storage.device.failed'), className: 'border-destructive/15 bg-destructive/15 text-red-300' };
+		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-amber-700 bg-warning/15 text-amber-300' };
+		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-amber-700 bg-warning/15 text-amber-300' };
+		if (standby(device)) return { label: i18n.t('dashboard.storage.device.standby'), className: 'border-info/15 bg-info/15 text-sky-300' };
 		if (smartUnavailable(device)) return { label: i18n.t('dashboard.storage.device.smartUnavailable'), className: 'border-border bg-muted text-muted-foreground' };
-		return { label: device.state ?? i18n.t('dashboard.storage.device.online'), className: 'border-emerald-800 bg-emerald-950 text-emerald-300' };
+		return { label: device.state ?? i18n.t('dashboard.storage.device.online'), className: 'border-success/15 bg-success/15 text-emerald-300' };
 	}
 
 	function policy(filesystem: Filesystem): string {
@@ -110,7 +110,7 @@
 					{@const usedPercent = userCapacity > 0 ? filesystem.used_bytes / userCapacity * 100 : 0}
 					<section>
 						<div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/35 px-4 py-2.5">
-							<div class="min-w-36"><div class="flex items-center gap-2"><a href="/filesystems" class="font-semibold hover:text-primary">{filesystem.name}</a>{#if state.label !== i18n.t('dashboard.storage.state.healthy')}<TriangleAlert class="h-3.5 w-3.5 text-amber-400" />{/if}</div><div class="text-[0.68rem] text-muted-foreground">{policy(filesystem)}</div></div>
+							<div class="min-w-36"><div class="flex items-center gap-2"><a href="/filesystems" class="font-semibold hover:text-primary">{filesystem.name}</a>{#if state.label !== i18n.t('dashboard.storage.state.healthy')}<TriangleAlert class="h-3.5 w-3.5 text-warning-foreground" />{/if}</div><div class="text-[0.68rem] text-muted-foreground">{policy(filesystem)}</div></div>
 							<div class="min-w-48 flex-1">
 								{#if userCapacity > 0}
 									<div class="mb-1 flex justify-between text-xs tabular-nums"><span>{i18n.t('dashboard.storage.used', { size: formatBytes(filesystem.used_bytes) })}</span><span class="text-muted-foreground">{i18n.t('dashboard.storage.available', { size: formatBytes(filesystem.available_bytes), percent: formatPercent(filesystem.used_bytes, userCapacity) })}</span></div><div class="h-1.5 overflow-hidden rounded-full bg-secondary"><div class="h-full rounded-full {barColor(usedPercent)}" style="width: {Math.min(100, usedPercent)}%"></div></div>
@@ -137,8 +137,8 @@
 											<td class="px-3 text-right tabular-nums">{usage ? formatBytes(usage.total_bytes) : disk ? formatBytes(disk.capacity_bytes) : '-'}</td>
 											<td class="px-3 text-right"><div class="tabular-nums">{usage ? formatBytes(usage.used_bytes) : '-'}</div>{#if usage}<div class="ml-auto mt-1 h-1 w-20 overflow-hidden rounded-full bg-secondary"><div class="h-full rounded-full {barColor(allocationPercent)}" style="width: {Math.min(100, allocationPercent)}%"></div></div>{/if}</td>
 											<td class="px-3 text-right tabular-nums text-muted-foreground">{usage ? formatBytes(usage.free_bytes) : '-'}</td>
-											<td class="px-3 text-right tabular-nums"><span class="text-cyan-400">{rate ? formatBytes(rate.readRate) + '/s' : '-'}</span><span class="mx-1 text-muted-foreground">/</span><span class="text-violet-400">{rate ? formatBytes(rate.writeRate) + '/s' : '-'}</span></td>
-											<td title={disk?.standby ? i18n.t('dashboard.storage.lastReading') : undefined} class="px-4 text-right font-medium {smartFailed(device) ? 'text-red-400' : disk?.standby ? 'text-muted-foreground' : disk?.temperature_c != null && disk.temperature_c >= 50 ? 'text-amber-400' : disk?.temperature_c != null ? 'text-emerald-400' : 'text-muted-foreground'}">{formatTemp(disk?.temperature_c ?? null) ?? '-'}</td>
+											<td class="px-3 text-right tabular-nums"><span class="text-info-foreground">{rate ? formatBytes(rate.readRate) + '/s' : '-'}</span><span class="mx-1 text-muted-foreground">/</span><span class="text-violet-400">{rate ? formatBytes(rate.writeRate) + '/s' : '-'}</span></td>
+											<td title={disk?.standby ? i18n.t('dashboard.storage.lastReading') : undefined} class="px-4 text-right font-medium {smartFailed(device) ? 'text-destructive' : disk?.standby ? 'text-muted-foreground' : disk?.temperature_c != null && disk.temperature_c >= 50 ? 'text-warning-foreground' : disk?.temperature_c != null ? 'text-success-foreground' : 'text-muted-foreground'}">{formatTemp(disk?.temperature_c ?? null) ?? '-'}</td>
 										</tr>
 									{/each}
 								</tbody>

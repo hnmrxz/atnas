@@ -624,7 +624,7 @@
 					{:else if scrubFull?.last_run_at}
 						{@const outcome = scrubFull.last_outcome ?? 'ok'}
 						{@const errorKind = scrubFull.last_error_kind}
-						{@const cls = outcome === 'ok' ? 'text-green-500' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-amber-500' : outcome === 'cancelled' ? 'text-muted-foreground' : 'text-red-500'}
+						{@const cls = outcome === 'ok' ? 'text-success-foreground' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-warning-foreground' : outcome === 'cancelled' ? 'text-muted-foreground' : 'text-destructive'}
 						<div class="mb-3 flex items-center gap-2 text-sm">
 							<span class="inline-block h-2 w-2 rounded-full {outcome === 'ok' ? 'bg-green-500' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'bg-amber-500' : outcome === 'cancelled' ? 'bg-muted-foreground' : 'bg-red-500'}"></span>
 							<span class="font-medium {cls}">{i18n.t('components.bcachefsDiagnostics.lastScrub', { state: scrubOutcomeLabel(outcome, errorKind) })}</span>
@@ -637,11 +637,11 @@
 						<div class="mb-3 grid gap-2 sm:grid-cols-2">
 							<div class="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
 								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.corrected')}</div>
-								<div class="font-mono text-sm {scrubFull.last_corrected_bytes ? 'text-amber-500' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_corrected_bytes ?? 0)}</div>
+								<div class="font-mono text-sm {scrubFull.last_corrected_bytes ? 'text-warning-foreground' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_corrected_bytes ?? 0)}</div>
 							</div>
 							<div class="rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
 								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.uncorrected')}</div>
-								<div class="font-mono text-sm {scrubFull.last_uncorrected_bytes ? 'text-red-500' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_uncorrected_bytes ?? 0)}</div>
+								<div class="font-mono text-sm {scrubFull.last_uncorrected_bytes ? 'text-destructive' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_uncorrected_bytes ?? 0)}</div>
 							</div>
 						</div>
 					{/if}

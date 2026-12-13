@@ -703,7 +703,7 @@
 										<span>{i18n.t('services.sshAllowPassword')}</span>
 									</label>
 									{#if sshPasswordAuth}
-										<p class="text-xs text-amber-400">{i18n.t('services.sshPasswordWarning')}</p>
+										<p class="text-xs text-warning-foreground">{i18n.t('services.sshPasswordWarning')}</p>
 									{/if}
 
 									<div>

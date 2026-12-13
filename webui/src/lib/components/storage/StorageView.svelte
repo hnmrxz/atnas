@@ -406,7 +406,7 @@
 		if (!s) return { label: i18n.t('filesystems.scrubChipNone'), cls: 'text-muted-foreground', title: i18n.t('filesystems.scrubChipNoData') };
 		if (s.running) {
 			if (s.cancel_requested) {
-				return { label: i18n.t('filesystems.scrubCancelling'), cls: 'text-amber-500', title: i18n.t('filesystems.scrubCancelRequested') };
+				return { label: i18n.t('filesystems.scrubCancelling'), cls: 'text-warning-foreground', title: i18n.t('filesystems.scrubCancelRequested') };
 			}
 			// Prefer the parsed bcachefs percent when we have one;
 			// fall back to elapsed time so a tools build that doesn't
@@ -419,7 +419,7 @@
 							since
 						})
 					: i18n.t('filesystems.scrubbingSince', { since });
-			return { label, cls: 'text-blue-400', title: i18n.t('filesystems.scrubInProgress') };
+			return { label, cls: 'text-info-foreground', title: i18n.t('filesystems.scrubInProgress') };
 		}
 		if (!s.last_run_at) {
 			return { label: i18n.t('filesystems.neverScrubbed'), cls: 'text-muted-foreground', title: i18n.t('filesystems.neverScrubbedTitle') };
@@ -429,10 +429,10 @@
 		const errorKind = s.last_error_kind;
 		const dur = s.last_duration_secs ? humanDuration(s.last_duration_secs) : '';
 		const cls =
-			outcome === 'ok' ? 'text-green-500' :
-			outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-amber-500' :
+			outcome === 'ok' ? 'text-success-foreground' :
+			outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-warning-foreground' :
 			outcome === 'cancelled' ? 'text-muted-foreground' :
-			'text-red-500';
+			'text-destructive';
 		const label =
 			outcome === 'ok'
 				? i18n.t('filesystems.scrubbedOk', { ago })
@@ -533,7 +533,7 @@
 			const label = s.progress_percent != null
 				? i18n.t('filesystems.fsckProgress', { verb, pct, since })
 				: i18n.t('filesystems.fsckProgressSince', { verb, since });
-			return { label, cls: 'text-blue-400' };
+			return { label, cls: 'text-info-foreground' };
 		}
 		const ago = humanAgo(s.last_run_at!);
 		const dur = s.last_duration_secs
@@ -541,9 +541,9 @@
 			: '';
 		const kind = s.last_repair ? i18n.t('filesystems.fsckKindRepair') : i18n.t('filesystems.fsckKindCheck');
 		const outcome = s.last_outcome ?? 'clean';
-		if (outcome === 'clean') return { label: i18n.t('filesystems.fsckClean', { kind, ago, dur }), cls: 'text-green-500' };
-		if (outcome === 'errors') return { label: i18n.t('filesystems.fsckErrors', { kind, ago, dur }), cls: 'text-amber-500' };
-		return { label: i18n.t('filesystems.fsckFailed', { kind, ago }), cls: 'text-red-500' };
+		if (outcome === 'clean') return { label: i18n.t('filesystems.fsckClean', { kind, ago, dur }), cls: 'text-success-foreground' };
+		if (outcome === 'errors') return { label: i18n.t('filesystems.fsckErrors', { kind, ago, dur }), cls: 'text-warning-foreground' };
+		return { label: i18n.t('filesystems.fsckFailed', { kind, ago }), cls: 'text-destructive' };
 	}
 
 	function startEvacuationPolling() {
@@ -1730,11 +1730,11 @@
 
 	function stateColor(state: string | null): string {
 		switch (state) {
-			case 'rw': return 'bg-green-950 text-green-400';
-			case 'ro': return 'bg-blue-950 text-blue-400';
-			case 'failed': return 'bg-red-950 text-red-400';
-			case 'spare': return 'bg-amber-950 text-amber-400';
-			case 'evacuating': return 'bg-yellow-950 text-yellow-400 animate-pulse';
+			case 'rw': return 'bg-success/15 text-success-foreground';
+			case 'ro': return 'bg-info/15 text-info-foreground';
+			case 'failed': return 'bg-destructive/15 text-destructive';
+			case 'spare': return 'bg-warning/15 text-warning-foreground';
+			case 'evacuating': return 'bg-warning/15 text-warning-foreground animate-pulse';
 			default: return 'bg-secondary text-muted-foreground';
 		}
 	}
@@ -1913,9 +1913,9 @@
 	function classColor(cls: string): string {
 		switch (cls) {
 			case 'nvme': return 'bg-violet-950 text-violet-300';
-			case 'ssd':  return 'bg-blue-950 text-blue-300';
-			case 'mmc':  return 'bg-amber-950 text-amber-300';
-			case 'hdd':  return 'bg-emerald-950 text-emerald-300';
+			case 'ssd':  return 'bg-info/15 text-blue-300';
+			case 'mmc':  return 'bg-warning/15 text-amber-300';
+			case 'hdd':  return 'bg-success/15 text-emerald-300';
 			default:     return 'bg-secondary text-muted-foreground';
 		}
 	}
@@ -2078,7 +2078,7 @@
 												<input type="checkbox" checked={selectedPaths.includes(dev.path)}
 													onchange={() => toggleDevice(dev.path)} class="h-4 w-4 shrink-0" />
 												<span class="font-mono text-xs shrink-0">{diskPath}</span>
-												<span class="rounded bg-green-900 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.freeSpace')}</span>
+												<span class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.freeSpace')}</span>
 												<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 												<span class="text-xs text-muted-foreground">{i18n.t('filesystems.newPartitionHint')}</span>
 											</div>
@@ -2117,9 +2117,9 @@
 											</span>
 											<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 											{#if diskNeedsPreparation(dev)}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">{i18n.t('filesystems.needsPreparationBadge')}</span>
+												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-warning-foreground">{i18n.t('filesystems.needsPreparationBadge')}</span>
 											{:else if dev.fs_type}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">{i18n.t('filesystems.hasSignaturesBadge')}</span>
+												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-warning-foreground">{i18n.t('filesystems.hasSignaturesBadge')}</span>
 											{/if}
 										</div>
 										{#if dev.model || dev.vendor || dev.transport || dev.serial}
@@ -2188,7 +2188,7 @@
 												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.fastWritesMetadata')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class !== 'hdd') as dev}
-														<div class="flex items-center gap-1.5 rounded border border-blue-800/50 bg-blue-950/30 px-2 py-1">
+														<div class="flex items-center gap-1.5 rounded border border-info/50 bg-info/30 px-2 py-1">
 															<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
 															<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
 														</div>
@@ -2200,7 +2200,7 @@
 												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.slowColdData')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class === 'hdd') as dev}
-														<div class="flex items-center gap-1.5 rounded border border-amber-800/50 bg-amber-950/30 px-2 py-1">
+														<div class="flex items-center gap-1.5 rounded border border-warning/50 bg-warning/30 px-2 py-1">
 															<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
 															<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
 														</div>
@@ -2211,8 +2211,8 @@
 									{:else if profile.id === 'full_tiering'}
 										<div class="flex items-start gap-4">
 											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-violet-800/50 bg-violet-950/30'],
-											         ['ssd', i18n.t('filesystems.readCache'), 'border-blue-800/50 bg-blue-950/30'],
-											         ['hdd', i18n.t('filesystems.coldStorage'), 'border-amber-800/50 bg-amber-950/30']] as [cls, role, colors]}
+											         ['ssd', i18n.t('filesystems.readCache'), 'border-info/50 bg-info/30'],
+											         ['hdd', i18n.t('filesystems.coldStorage'), 'border-warning/50 bg-warning/30']] as [cls, role, colors]}
 												{@const devs = selectedDeviceObjects().filter(d => d.device_class === cls)}
 												{#if devs.length > 0}
 													<div>
@@ -2299,7 +2299,7 @@
 						{#each selectedDeviceObjects() as dev}
 							<span class="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs">
 								{#if dev.dev_type === 'free'}
-									<span class="rounded bg-green-900 px-1 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.free')}</span>
+									<span class="rounded bg-success/15 px-1 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.free')}</span>
 									<span class="font-mono">{dev.path.replace(':free', '')} {i18n.t('filesystems.newPartition')}</span>
 								{:else}
 									<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
@@ -2374,7 +2374,7 @@
 						<input type="checkbox" bind:checked={erasureCode} disabled={selectedPaths.length < 3} class="h-4 w-4" />
 						<span class="font-medium">{i18n.t('filesystems.erasureCoding')}</span>
 						{#if erasureCode}
-							<span class="text-xs text-amber-400">{i18n.t('filesystems.ecLayout', { level: replicas === 2 ? 'RAID-5' : 'RAID-6', data: replicas, devices: selectedPaths.length })}</span>
+							<span class="text-xs text-warning-foreground">{i18n.t('filesystems.ecLayout', { level: replicas === 2 ? 'RAID-5' : 'RAID-6', data: replicas, devices: selectedPaths.length })}</span>
 						{:else}
 							<span class="text-xs text-muted-foreground">{i18n.t('filesystems.ecHint')}</span>
 						{/if}
@@ -2464,7 +2464,7 @@
 								{i18n.t('filesystems.storeKeyOff')}
 							{/if}
 						</p>
-						<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.passphraseWarning')}</p>
+						<p class="mt-2 text-xs text-warning-foreground">{i18n.t('filesystems.passphraseWarning')}</p>
 						{#if hostTpmAvailable && storeKey}
 							<label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
 								<input type="checkbox" bind:checked={bindToTpm} class="h-4 w-4" />
@@ -2493,7 +2493,7 @@
 						<span class="inline-block w-3 text-xs">{showCreateAdvanced ? '▾' : '▸'}</span>
 						{i18n.t('filesystems.advancedFormatOptions')} </button>
 				{#if showCreateAdvanced}
-					<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.advancedWarning')}</p>
+					<p class="mt-2 text-xs text-warning-foreground">{i18n.t('filesystems.advancedWarning')}</p>
 					<div class="mt-3 flex flex-wrap gap-4">
 						<div class="flex-1 min-w-[140px]">
 							<Label for={sid('version-upgrade')}>{i18n.t('filesystems.versionUpgrade')}</Label>
@@ -2587,7 +2587,7 @@
 					</button>
 					{#if showCreateCommands}
 						{#if selectedPaths.some(path => devices.some(dev => dev.path === path && diskNeedsPreparation(dev)))}
-							<p class="mt-2 text-xs text-amber-400">{i18n.t('filesystems.prepareNotInPreview')}</p>
+							<p class="mt-2 text-xs text-warning-foreground">{i18n.t('filesystems.prepareNotInPreview')}</p>
 						{/if}
 						<pre class="mt-2 rounded-md border border-border bg-black/40 p-3 text-xs font-mono text-muted-foreground overflow-x-auto whitespace-pre-wrap">{formatCommandLines(buildFormatCommand())}
 
@@ -2607,7 +2607,7 @@
 {/if}
 
 {#if fsListError && !loading && (filesystems.length > 0 || unavailableFilesystems.length > 0)}
-	<p class="mb-4 rounded-md border border-amber-700/50 bg-amber-950/20 px-3 py-2 text-sm text-amber-300" role="status">
+	<p class="mb-4 rounded-md border border-amber-700/50 bg-warning/20 px-3 py-2 text-sm text-amber-300" role="status">
 		{i18n.t('filesystems.lastKnownState', { error: fsListError ?? '' })}
 	</p>
 {/if}
@@ -3200,7 +3200,7 @@
 									</td>
 										<td class="p-2">
 											{#if dev.missing}
-												<span class="rounded bg-red-950 px-2 py-0.5 text-xs font-semibold text-red-400" title={i18n.t('filesystems.missingTitle')}>{i18n.t('filesystems.missing')}</span>
+												<span class="rounded bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive" title={i18n.t('filesystems.missingTitle')}>{i18n.t('filesystems.missing')}</span>
 											{:else if dev.state !== null}
 												{@const ds = devDisplayState(dev)}
 												<span class="rounded px-2 py-0.5 text-xs font-semibold {stateColor(ds)}">
@@ -3231,7 +3231,7 @@
 												{#if dev.rotational == null}
 													<span class="text-muted-foreground">—</span>
 												{:else if mismatch}
-													<span class="text-amber-500" title={i18n.t('filesystems.hwMismatchTitle')}>{i18n.t('filesystems.rotationalYesWarn')}</span>
+													<span class="text-warning-foreground" title={i18n.t('filesystems.hwMismatchTitle')}>{i18n.t('filesystems.rotationalYesWarn')}</span>
 												{:else}
 													<span class="text-muted-foreground">{dev.rotational ? i18n.t('filesystems.rotationalYes') : i18n.t('filesystems.rotationalNo')}</span>
 												{/if}
@@ -3251,20 +3251,20 @@
 												{#if errTotal === null}
 													<span class="text-muted-foreground">—</span>
 												{:else if errTotal === 0}
-													<span class="text-green-500" title={i18n.t('filesystems.cleanTitle')}>✓</span>
+													<span class="text-success-foreground" title={i18n.t('filesystems.cleanTitle')}>✓</span>
 												{:else}
-													<span class="text-red-500" title={i18n.t('filesystems.errBreakdownTitle', { read: dev.read_errors ?? 0, write: dev.write_errors ?? 0, csum: dev.checksum_errors ?? 0 })}>{errTotal} ✗</span>
+													<span class="text-destructive" title={i18n.t('filesystems.errBreakdownTitle', { read: dev.read_errors ?? 0, write: dev.write_errors ?? 0, csum: dev.checksum_errors ?? 0 })}>{errTotal} ✗</span>
 												{/if}
 											</td>
 										{/if}
 										{#if colOn('read_err')}
-											<td class="p-2 font-mono text-xs {dev.read_errors ? 'text-red-500' : 'text-muted-foreground'}">{dev.read_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.read_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.read_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('write_err')}
-											<td class="p-2 font-mono text-xs {dev.write_errors ? 'text-red-500' : 'text-muted-foreground'}">{dev.write_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.write_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.write_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('csum_err')}
-											<td class="p-2 font-mono text-xs {dev.checksum_errors ? 'text-red-500' : 'text-muted-foreground'}">{dev.checksum_errors ?? '—'}</td>
+											<td class="p-2 font-mono text-xs {dev.checksum_errors ? 'text-destructive' : 'text-muted-foreground'}">{dev.checksum_errors ?? '—'}</td>
 										{/if}
 										{#if colOn('data_allowed')}
 											<td class="p-2 font-mono text-xs text-muted-foreground">{dev.data_allowed ?? '—'}</td>
@@ -3374,18 +3374,18 @@
 														<span class="rounded bg-secondary px-1 py-0.5 text-[10px] uppercase text-muted-foreground">{dev.device_class}</span>
 														{#if dev.dev_type === 'part'}<span class="rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">{i18n.t('filesystems.part')}</span>{/if}
 														{#if kind === 'offline_member'}
-															<span class="rounded bg-sky-950 px-1.5 py-0.5 text-[10px] text-sky-400" title={i18n.t('filesystems.offlineMemberTitle')}>{i18n.t('filesystems.offlineMember')}</span>
+															<span class="rounded bg-info/15 px-1.5 py-0.5 text-[10px] text-info-foreground" title={i18n.t('filesystems.offlineMemberTitle')}>{i18n.t('filesystems.offlineMember')}</span>
 														{:else if kind === 'former_member'}
-															<span class="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] text-amber-400" title={i18n.t('filesystems.formerMemberTitle')}>{i18n.t('filesystems.formerMember')}</span>
+															<span class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning-foreground" title={i18n.t('filesystems.formerMemberTitle')}>{i18n.t('filesystems.formerMember')}</span>
 														{:else if dev.fs_type}
-															<span class="rounded bg-amber-950 px-1 py-0.5 text-[10px] text-amber-400" title={i18n.t('filesystems.hasFilesystemTitle')}>{dev.fs_type}</span>
+															<span class="rounded bg-warning/15 px-1 py-0.5 text-[10px] text-warning-foreground" title={i18n.t('filesystems.hasFilesystemTitle')}>{dev.fs_type}</span>
 														{/if}
 													</span>
 													<span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.7rem] text-muted-foreground">
 														{#if dev.model}<span class="font-mono">{dev.model}</span>{/if}
 														{#if dev.serial}<span class="font-mono">SN {dev.serial}</span>{/if}
 														{#if smart}
-															<span class="font-medium {smart.health_passed ? 'text-green-500' : 'text-red-500'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
+															<span class="font-medium {smart.health_passed ? 'text-success-foreground' : 'text-destructive'}" title={i18n.t('filesystems.smartHealthTitle')}>{smart.health_passed ? i18n.t('filesystems.smartHealthOk') : i18n.t('filesystems.smartHealth', { status: smart.smart_status })}</span>
 															{#if smart.power_on_hours != null}<span title={i18n.t('filesystems.powerOnHoursTitle')}>{i18n.t('filesystems.powerOnHoursValue', { n: formatNumber(smart.power_on_hours) })}</span>{/if}
 															{#if smart.temperature_c != null}<span title={i18n.t('filesystems.temperatureTitle')}>{i18n.t('filesystems.temperatureValue', { temp: smart.temperature_c })}</span>{/if}
 														{:else}

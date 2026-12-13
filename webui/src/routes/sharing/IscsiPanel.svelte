@@ -126,7 +126,7 @@
 						{i18n.t(target.luns.length !== 1 ? 'sharing.iscsi.lunMany' : 'sharing.iscsi.lunOne', { count: target.luns.length })}
 						&middot; {i18n.t(target.portals.length !== 1 ? 'sharing.iscsi.portalMany' : 'sharing.iscsi.portalOne', { count: target.portals.length })}
 						&middot; {target.acls.length === 0 ? i18n.t('sharing.iscsi.openAccess') : i18n.t(target.acls.length !== 1 ? 'sharing.iscsi.aclMany' : 'sharing.iscsi.aclOne', { count: target.acls.length })}
-						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
+						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
@@ -190,7 +190,7 @@
 												<Button size="xs" variant="ghost" onclick={cancelPortalForm}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !iscsi.addPortalIp && addPortalTried}
-												<p class="mt-1 text-[0.7rem] text-amber-500">{i18n.t('sharing.panel.listenAddressRequired')}</p>
+												<p class="mt-1 text-[0.7rem] text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}
@@ -214,13 +214,13 @@
 														<span class="ml-1 text-xs text-muted-foreground">({lun.backstore_type})</span>
 													</div>
 													{#if lun.backing_volume_unresolved}
-														<Badge variant="secondary" class="border-amber-500/50 text-amber-500">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
+														<Badge variant="secondary" class="border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
 														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairLun(target.id, lun.lun_id)}>{i18n.t('sharing.panel.reconnect')}</Button>{/if}
 													{/if}
 													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveLun(target.id, lun.lun_id)}>{i18n.t('common.remove')}</Button>
 													</div>
 													{#if lun.backing_volume_unresolved && !isAdmin}
-														<p class="mt-2 text-xs text-amber-500">{i18n.t('sharing.iscsi.adminReconnectLun')}</p>
+														<p class="mt-2 text-xs text-warning-foreground">{i18n.t('sharing.iscsi.adminReconnectLun')}</p>
 													{:else if iscsi.repairLunTarget === target.id && iscsi.repairLunId === lun.lun_id}
 														<div class="mt-2 flex items-center gap-2 border-t border-border pt-2">
 															<select bind:value={iscsi.repairLunDevice} class="h-8 min-w-72 rounded-md border border-input bg-background px-2 text-xs">
@@ -238,7 +238,7 @@
 									{#if iscsi.addLunTarget === target.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">{i18n.t('sharing.iscsi.blockDeviceOrSubvolume')} {#if !iscsi.addLunPath && addLunTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.iscsi.blockDeviceOrSubvolume')} {#if !iscsi.addLunPath && addLunTried}<span class="text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<select bind:value={iscsi.addLunPath} class="mt-1 h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs {requiredFieldCls(!iscsi.addLunPath, addLunTried)}">
 													<option value="">{i18n.t('sharing.panel.select')}</option>
 													{#each iscsi.blockSubvolumes as sv}
@@ -285,7 +285,7 @@
 									{#if iscsi.addAclTarget === target.id}
 										<div class="mt-3 rounded border p-3">
 											<div class="mb-2">
-												<Label class="text-xs">{i18n.t('sharing.iscsi.initiatorIqn')} {#if !iscsi.addAclIqn && addAclTried}<span class="text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+												<Label class="text-xs">{i18n.t('sharing.iscsi.initiatorIqn')} {#if !iscsi.addAclIqn && addAclTried}<span class="text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 												<Input bind:value={iscsi.addAclIqn} placeholder="iqn.2024-01.com.client:initiator1" class="mt-1 h-8 text-xs {requiredFieldCls(!iscsi.addAclIqn, addAclTried)}" />
 											</div>
 											<div class="grid grid-cols-2 gap-2 mb-2">

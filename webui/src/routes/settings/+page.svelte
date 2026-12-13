@@ -1206,7 +1206,7 @@
 						placeholder="atnas_engine=debug,atnas_system=trace"
 					/>
 					<span class="mt-1 block text-xs text-muted-foreground">
-						{i18n.t('settings.log.helpBefore')} <a href="https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html" target="_blank" class="text-blue-400 underline decoration-1 underline-offset-2">tracing EnvFilter</a> {i18n.t('settings.log.helpAfter')}
+						{i18n.t('settings.log.helpBefore')} <a href="https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html" target="_blank" class="text-info-foreground underline decoration-1 underline-offset-2">tracing EnvFilter</a> {i18n.t('settings.log.helpAfter')}
 					</span>
 				</div>
 
@@ -1327,7 +1327,7 @@
 	<div class="max-w-5xl">
 		<!-- Directory (Active Directory) -->
 		<section class="rounded-lg border border-border p-5" data-settings-section="directory">
-			<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.directory.title')} <span class="ml-1 align-middle text-xs font-normal text-amber-400">{i18n.t('settings.directory.experimental')}</span></h2>
+			<h2 class="mb-4 text-base font-semibold">{i18n.t('settings.directory.title')} <span class="ml-1 align-middle text-xs font-normal text-warning-foreground">{i18n.t('settings.directory.experimental')}</span></h2>
 
 			{#if domain.loading || dc.loading}
 				<p class="text-sm text-muted-foreground">{i18n.t('settings.loading')}</p>
@@ -1354,7 +1354,7 @@
 					>{i18n.t('settings.directory.dc', { state: domain.status.dc_reachable ? i18n.t('settings.directory.reachable') : domain.status.dc_reachable === false ? i18n.t('settings.directory.unreachable') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant="outline"
-						class="text-[0.65rem] {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-amber-400' : ''}"
+						class="text-[0.65rem] {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-warning-foreground' : ''}"
 					>{i18n.t('settings.directory.clockSkew', { seconds: domain.status.clock_skew_seconds ?? 0 })}</Badge>
 				</div>
 
@@ -1393,7 +1393,7 @@
 								/>
 							</div>
 						{:else}
-							<p class="text-xs text-amber-500">{i18n.t('settings.directory.localOnlyLeave')}</p>
+							<p class="text-xs text-warning-foreground">{i18n.t('settings.directory.localOnlyLeave')}</p>
 						{/if}
 						<div class="flex gap-2">
 							<Button size="sm" variant="destructive" onclick={domainLeaveConfirmed}>{i18n.t('settings.directory.confirmLeave')}</Button>
@@ -1406,7 +1406,7 @@
 				<div>
 				<h3 class="mb-3 text-sm font-semibold">{i18n.t('settings.directory.joinTitle')}</h3>
 				<div class="mb-3">
-					<label for="domain-realm" class="text-sm text-muted-foreground">{i18n.t('settings.directory.realm')} {#if !domain.realm && domainJoinTried}<span class="text-xs font-normal text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+					<label for="domain-realm" class="text-sm text-muted-foreground">{i18n.t('settings.directory.realm')} {#if !domain.realm && domainJoinTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 					<input
 						id="domain-realm"
 						type="text"
@@ -1416,7 +1416,7 @@
 					/>
 				</div>
 				<div class="mb-3">
-					<label for="domain-username" class="text-sm text-muted-foreground">{i18n.t('login.username')} {#if !domain.username && domainJoinTried}<span class="text-xs font-normal text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+					<label for="domain-username" class="text-sm text-muted-foreground">{i18n.t('login.username')} {#if !domain.username && domainJoinTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 					<input
 						id="domain-username"
 						type="text"
@@ -1426,7 +1426,7 @@
 					/>
 				</div>
 				<div class="mb-3">
-					<label for="domain-password" class="text-sm text-muted-foreground">{i18n.t('login.password')} {#if !domain.password && domainJoinTried}<span class="text-xs font-normal text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+					<label for="domain-password" class="text-sm text-muted-foreground">{i18n.t('login.password')} {#if !domain.password && domainJoinTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 					<input
 						id="domain-password"
 						type="password"
@@ -1466,11 +1466,11 @@
 				<p class="mb-3 text-sm text-muted-foreground">
 					{i18n.t('settings.directory.hostHelp')}
 				</p>
-				<div class="mb-4 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+				<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 					{i18n.t('settings.directory.provisionWarning')}
 				</div>
 				<div class="mb-3">
-					<label for="dc-realm" class="text-sm text-muted-foreground">{i18n.t('settings.directory.realm')} {#if !dc.realm && dcProvisionTried}<span class="text-xs font-normal text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+					<label for="dc-realm" class="text-sm text-muted-foreground">{i18n.t('settings.directory.realm')} {#if !dc.realm && dcProvisionTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 					<input
 						id="dc-realm"
 						type="text"
@@ -1480,7 +1480,7 @@
 					/>
 				</div>
 				<div class="mb-3">
-					<label for="dc-admin-password" class="text-sm text-muted-foreground">{i18n.t('settings.directory.adminPassword')} {#if !dc.adminPassword && dcProvisionTried}<span class="text-xs font-normal text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+					<label for="dc-admin-password" class="text-sm text-muted-foreground">{i18n.t('settings.directory.adminPassword')} {#if !dc.adminPassword && dcProvisionTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 					<input
 						id="dc-admin-password"
 						type="password"
@@ -1732,7 +1732,7 @@
 									</div>
 
 									{#if netChanged && !netDhcp}
-										<p class="text-xs text-amber-500">{i18n.t('settings.network.ipWarning')}</p>
+										<p class="text-xs text-warning-foreground">{i18n.t('settings.network.ipWarning')}</p>
 									{/if}
 
 									<Button size="sm" onclick={saveInterfaceConfig} disabled={savingNetwork || !netChanged || netHasErrors}>
@@ -1849,7 +1849,7 @@
 					<p class="text-xs text-muted-foreground">{i18n.t('settings.vlan.help')}</p>
 					<div class="grid grid-cols-2 gap-3">
 						<div>
-							<label for="vlan-parent" class="text-xs text-muted-foreground">{i18n.t('settings.vlan.parent')} {#if !vlanParent && vlanTried}<span class="text-amber-500">{i18n.t('settings.required')}</span>{/if}</label>
+							<label for="vlan-parent" class="text-xs text-muted-foreground">{i18n.t('settings.vlan.parent')} {#if !vlanParent && vlanTried}<span class="text-warning-foreground">{i18n.t('settings.required')}</span>{/if}</label>
 							<select id="vlan-parent" bind:value={vlanParent} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm {requiredFieldCls(!vlanParent, vlanTried)}">
 								<option value="">{i18n.t('settings.network.select')}</option>
 								{#if networkState}
@@ -2178,7 +2178,7 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-6 xl:grid-cols-2" data-settings-section="tuning">
 			<p class="text-sm text-muted-foreground col-span-full">
-				{i18n.t('settings.tuning.redirectBefore')} <a href="/services" class="text-blue-400 underline decoration-1 underline-offset-2">{i18n.t('settings.tuning.servicesLink')}</a> {i18n.t('settings.tuning.redirectAfter')}
+				{i18n.t('settings.tuning.redirectBefore')} <a href="/services" class="text-info-foreground underline decoration-1 underline-offset-2">{i18n.t('settings.tuning.servicesLink')}</a> {i18n.t('settings.tuning.redirectAfter')}
 			</p>
 
 			<!-- VM Writeback -->

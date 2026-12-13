@@ -35,7 +35,7 @@
 	}
 
 	function freshnessClass(freshness: DashboardHealthFreshness): string {
-		return freshness === 'stale' ? 'text-amber-500' : 'text-muted-foreground';
+		return freshness === 'stale' ? 'text-warning-foreground' : 'text-muted-foreground';
 	}
 
 	function freshnessDescription(freshness: DashboardHealthFreshness): string {
@@ -86,11 +86,11 @@
 	}
 
 	function dockerClass(): string {
-		if (containerFreshness === 'stale') return 'text-amber-500';
+		if (containerFreshness === 'stale') return 'text-warning-foreground';
 		if (!appsStatus || !appsStatus.enabled) return 'text-muted-foreground';
-		if (!appsStatus.running) return 'text-amber-500';
-		if (containers?.expected != null && containers.running === containers.expected) return 'text-emerald-500';
-		return 'text-amber-500';
+		if (!appsStatus.running) return 'text-warning-foreground';
+		if (containers?.expected != null && containers.running === containers.expected) return 'text-success-foreground';
+		return 'text-warning-foreground';
 	}
 </script>
 

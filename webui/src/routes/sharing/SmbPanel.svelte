@@ -82,7 +82,7 @@
 					<td class="p-3">
 						<strong>{share.name}</strong>
 						{#if share.time_machine}
-							<Badge variant="secondary" class="ml-2 bg-blue-950 text-blue-300">Time Machine</Badge>
+							<Badge variant="secondary" class="ml-2 bg-info/15 text-blue-300">Time Machine</Badge>
 						{/if}
 						{#if share.comment}<br /><span class="text-xs text-muted-foreground">{share.comment}</span>{/if}
 					</td>
@@ -145,7 +145,7 @@
 											{#each share.valid_users as entry}
 												<span class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs {entry.startsWith('@') ? 'border-blue-500/40 bg-blue-500/10' : 'border-border'}">
 													{#if entry.startsWith('@')}
-														<span class="text-blue-400">{entry}</span>
+														<span class="text-info-foreground">{entry}</span>
 													{:else}
 														{entry}
 													{/if}
@@ -161,7 +161,7 @@
 													<Button size="xs" variant="secondary" onclick={() => addValidUser(share, user.username)}>{user.username}</Button>
 												{/each}
 												{#each smb.groups.filter(g => !share.valid_users.includes(`@${g.name}`)) as group}
-													<Button size="xs" variant="secondary" class="text-blue-400" onclick={() => addValidUser(share, `@${group.name}`)}>@{group.name}</Button>
+													<Button size="xs" variant="secondary" class="text-info-foreground" onclick={() => addValidUser(share, `@${group.name}`)}>@{group.name}</Button>
 												{/each}
 												<Button size="xs" variant="secondary" onclick={() => goto('/users')}>{i18n.t('sharing.smb.createUserGroup')}</Button>
 												<Button variant="secondary" size="xs" onclick={() => { smb.addUserShare = null; }}>{i18n.t('sharing.smb.done')}</Button>

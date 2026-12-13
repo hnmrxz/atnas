@@ -106,8 +106,8 @@
 	}
 
 	function labelClass(tone: TilePresentation['tone']): string {
-		if (tone === 'healthy') return 'text-emerald-500';
-		if (tone === 'warning') return 'text-amber-500';
+		if (tone === 'healthy') return 'text-success-foreground';
+		if (tone === 'warning') return 'text-warning-foreground';
 		return 'text-muted-foreground';
 	}
 

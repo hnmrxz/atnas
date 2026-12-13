@@ -148,7 +148,7 @@
 					<Badge variant={app.status === 'running' ? 'default' : 'secondary'}>{app.status}</Badge>
 					{#if app.unsafe_mode}
 						<Badge
-							class="border-amber-500/40 bg-amber-500/15 text-amber-400"
+							class="border-amber-500/40 bg-amber-500/15 text-warning-foreground"
 							variant="outline"
 							title={i18n.t('apps.unsafeBadgeTitle')}
 						>
@@ -157,7 +157,7 @@
 					{/if}
 					{#if lockedFs}
 						<Badge
-							class="border-amber-500/40 bg-amber-500/15 text-amber-400"
+							class="border-amber-500/40 bg-amber-500/15 text-warning-foreground"
 							variant="outline"
 							title={i18n.t('apps.lockedFsTitle')}
 						>

@@ -80,7 +80,7 @@
 				<input type="checkbox" bind:checked={tsAcceptRoutes} onchange={saveAcceptRoutes} disabled={tsLoading} />
 				{i18n.t('vpn.acceptRoutes')}
 			</label>
-			<p class="text-xs text-amber-500">{i18n.t('vpn.acceptRoutesWarning')}</p>
+			<p class="text-xs text-warning-foreground">{i18n.t('vpn.acceptRoutesWarning')}</p>
 		</div>
 	{/if}
 
@@ -91,7 +91,7 @@
 		<div class="rounded-lg border border-green-500/30 bg-green-500/5 p-4 space-y-2">
 			<div class="flex items-center gap-2">
 				<span class="w-2 h-2 rounded-full bg-green-500"></span>
-				<span class="text-sm font-medium text-green-500">{i18n.t('vpn.connected')}</span>
+				<span class="text-sm font-medium text-success-foreground">{i18n.t('vpn.connected')}</span>
 			</div>
 			{#if tsStatus.ip}
 				<div class="text-sm"><span class="text-muted-foreground">{i18n.t('vpn.ipLabel')}</span> <span class="font-mono">{tsStatus.ip}</span></div>

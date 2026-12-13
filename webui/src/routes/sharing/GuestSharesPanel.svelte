@@ -163,7 +163,7 @@
 								<Link2 size={14} class="text-muted-foreground shrink-0" />
 								<span class="font-medium">{s.names.join(', ')}</span>
 								{#if s.password_protected}
-									<Lock size={13} class="text-amber-500 shrink-0" />
+									<Lock size={13} class="text-warning-foreground shrink-0" />
 								{/if}
 							</div>
 							{#if s.note}

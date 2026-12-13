@@ -136,7 +136,7 @@
 
 		{#if validUsers.length > 0}
 			<div class="mb-3 rounded-md border border-green-500/30 bg-green-500/5 p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-green-400/70">{i18n.t('sharing.smb.hasAccess')}</p>
+				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-success-foreground/70">{i18n.t('sharing.smb.hasAccess')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each validUsers as entry}
 						<span class="flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs">
@@ -158,7 +158,7 @@
 						</Button>
 					{/each}
 					{#each smb.groups.filter(g => !validUsers.includes(`@${g.name}`)) as group}
-						<Button size="xs" variant="secondary" class="text-blue-400" onclick={() => { validUsers = [...validUsers, `@${group.name}`]; }}>
+						<Button size="xs" variant="secondary" class="text-info-foreground" onclick={() => { validUsers = [...validUsers, `@${group.name}`]; }}>
 							@{group.name}
 						</Button>
 					{/each}
@@ -171,15 +171,15 @@
 					<h3 class="mb-4 text-lg font-semibold">{i18n.t('sharing.smb.newSystemUser')}</h3>
 					{@const inlinePwMismatch = !!inlinePasswordConfirm && inlinePassword !== inlinePasswordConfirm}
 					<div class="mb-4">
-						<Label for="inline-username">{i18n.t('sharing.smb.username')} {#if !inlineUsername && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+						<Label for="inline-username">{i18n.t('sharing.smb.username')} {#if !inlineUsername && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-username" bind:value={inlineUsername} placeholder="johndoe" autocomplete="off" class="mt-1 {requiredFieldCls(!inlineUsername, createUserTried)}" />
 					</div>
 					<div class="mb-4">
-						<Label for="inline-password">{i18n.t('sharing.smb.password')} {#if !inlinePassword && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+						<Label for="inline-password">{i18n.t('sharing.smb.password')} {#if !inlinePassword && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-password" type="password" bind:value={inlinePassword} autocomplete="new-password" class="mt-1 {requiredFieldCls(!inlinePassword, createUserTried)}" />
 					</div>
 					<div class="mb-4">
-						<Label for="inline-password-confirm">{i18n.t('sharing.smb.confirmPassword')} {#if !inlinePasswordConfirm && createUserTried}<span class="text-xs font-normal text-amber-500">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
+						<Label for="inline-password-confirm">{i18n.t('sharing.smb.confirmPassword')} {#if !inlinePasswordConfirm && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-password-confirm" type="password" bind:value={inlinePasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!inlinePasswordConfirm, createUserTried) || requiredFieldCls(inlinePwMismatch)}" />
 						{#if inlinePwMismatch}
 							<span class="mt-1 block text-xs text-destructive">{i18n.t('sharing.smb.passwordMismatch')}</span>

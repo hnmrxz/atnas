@@ -89,7 +89,7 @@
 			</div>
 			<div class="flex items-center gap-2 text-[0.68rem] font-medium text-muted-foreground">
 				{#if freshness === 'refreshing'}<span>{i18n.t('dashboard.schedule.refreshing')}</span>{/if}
-				{#if freshness === 'stale'}<span class="text-amber-500" role="status">{i18n.t('dashboard.schedule.stale')}</span>{/if}
+				{#if freshness === 'stale'}<span class="text-warning-foreground" role="status">{i18n.t('dashboard.schedule.stale')}</span>{/if}
 				<span>{i18n.t('dashboard.schedule.nextCron')}</span>
 			</div>
 		</div>
@@ -114,14 +114,14 @@
 								<div class="mt-1 text-lg font-bold tabular-nums">{datePart(entry.next_run_at, 'day')}</div>
 							</div>
 						{:else}
-							<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-amber-500/50 bg-amber-500/10 text-lg font-bold text-amber-500">!</div>
+							<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-amber-500/50 bg-amber-500/10 text-lg font-bold text-warning-foreground">!</div>
 						{/if}
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-semibold">{entry.profile_name}</div>
 							{#if entry.next_run_at}
 								<div class="mt-0.5 text-xs text-muted-foreground">{timeLabel(entry.next_run_at)}{relative ? ` - ${relative}` : ''}</div>
 							{:else}
-								<div class="mt-0.5 truncate text-xs text-amber-500">{entry.schedule_error ? i18n.t('dashboard.schedule.invalid') : i18n.t('dashboard.schedule.noFutureRuns')}</div>
+								<div class="mt-0.5 truncate text-xs text-warning-foreground">{entry.schedule_error ? i18n.t('dashboard.schedule.invalid') : i18n.t('dashboard.schedule.noFutureRuns')}</div>
 							{/if}
 						</div>
 						{#if entry.last_run}

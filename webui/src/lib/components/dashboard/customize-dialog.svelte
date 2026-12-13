@@ -257,7 +257,7 @@
 						<Button variant="outline" size="sm" disabled={draft.customViews.length <= 1} onclick={(event) => beginDelete(event.currentTarget)}><Trash2 /> {i18n.t('common.delete')}</Button>
 					</div>
 					{#if deletePending}
-						<div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-red-800 bg-red-950/40 p-3" role="alert">
+						<div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/15 bg-destructive/40 p-3" role="alert">
 							<p class="min-w-48 flex-1 text-sm">{i18n.t('dashboard.customize.deleteConfirm', { name: activeView.name })}</p>
 							<Button variant="destructive" size="sm" onclick={removeActiveView}>{i18n.t('dashboard.customize.deleteView')}</Button>
 							<Button variant="ghost" size="sm" onclick={cancelDelete}>{i18n.t('common.cancel')}</Button>
@@ -272,7 +272,7 @@
 							</div>
 							<Button size="sm" disabled={!nameAvailable} onclick={submitNameAction}>{nameAction === 'rename' ? i18n.t('dashboard.customize.rename') : nameAction === 'duplicate' ? i18n.t('dashboard.customize.duplicate') : i18n.t('common.create')}</Button>
 							<Button variant="ghost" size="sm" onclick={() => cancelNameAction(true)}>{i18n.t('common.cancel')}</Button>
-							{#if nameDraft.trim() && !nameAvailable}<p id="dashboard-view-name-error" class="w-full text-xs text-red-400" role="alert">{i18n.t('dashboard.customize.uniqueName')}</p>{/if}
+							{#if nameDraft.trim() && !nameAvailable}<p id="dashboard-view-name-error" class="w-full text-xs text-destructive" role="alert">{i18n.t('dashboard.customize.uniqueName')}</p>{/if}
 						</div>
 					{/if}
 				</div>
@@ -300,7 +300,7 @@
 					{/each}
 				</div>
 			{/if}
-			{#if invalidView}<p class="mt-3 text-xs text-red-400">{i18n.t('dashboard.customize.selectOne', { name: invalidView.name })}</p>{/if}
+			{#if invalidView}<p class="mt-3 text-xs text-destructive">{i18n.t('dashboard.customize.selectOne', { name: invalidView.name })}</p>{/if}
 		</div>
 
 		<Dialog.Footer class="border-t border-border px-6 py-4">

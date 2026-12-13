@@ -443,11 +443,11 @@
 							{i18n.t('hardware.tpmVersionUnknown')}
 						{/if}
 						{#if usable}
-							<span class="ml-1 text-xs text-emerald-400">· {i18n.t('hardware.tpmReady')}</span>
+							<span class="ml-1 text-xs text-success-foreground">· {i18n.t('hardware.tpmReady')}</span>
 						{:else if isTpm2}
-							<span class="ml-1 text-xs text-amber-500">· {i18n.t('hardware.tpmNoRm')}</span>
+							<span class="ml-1 text-xs text-warning-foreground">· {i18n.t('hardware.tpmNoRm')}</span>
 						{:else}
-							<span class="ml-1 text-xs text-amber-500"
+							<span class="ml-1 text-xs text-warning-foreground"
 								>· {i18n.t('hardware.tpmIncompatible')}</span
 							>
 						{/if}
@@ -470,15 +470,15 @@
 				{#if summary?.secure_boot.enabled === true}
 					<div class="text-sm font-medium">
 						{i18n.t('hardware.sbEnabled')}
-						<span class="ml-1 text-xs text-emerald-400">· {i18n.t('hardware.sbEnforcing')}</span>
+						<span class="ml-1 text-xs text-success-foreground">· {i18n.t('hardware.sbEnforcing')}</span>
 					</div>
 					{#if summary.secure_boot.setup_mode === true}
-						<div class="mt-1 text-xs text-amber-500">
+						<div class="mt-1 text-xs text-warning-foreground">
 							{i18n.t('hardware.sbSetupMode')}
 						</div>
 					{/if}
 					{#if summary.secure_boot.measured_uki === true}
-						<div class="mt-1 text-xs text-emerald-400">
+						<div class="mt-1 text-xs text-success-foreground">
 							{i18n.t('hardware.sbMeasuredUki')}
 						</div>
 					{/if}
@@ -493,7 +493,7 @@
 				{:else if summary?.secure_boot.enabled === false}
 					<div class="text-sm font-medium">
 						{i18n.t('hardware.sbDisabled')}
-						<span class="ml-1 text-xs text-amber-500">· {i18n.t('hardware.sbNotEnforcing')}</span>
+						<span class="ml-1 text-xs text-warning-foreground">· {i18n.t('hardware.sbNotEnforcing')}</span>
 					</div>
 					<div class="mt-1 text-xs text-muted-foreground">
 						{i18n.t('hardware.sbDisabledHelp')}
@@ -501,11 +501,11 @@
 					{#if sbReadinessLoading}
 						<div class="mt-2 text-xs text-muted-foreground">{i18n.t('hardware.sbChecking')}</div>
 					{:else if sbReadiness?.ready}
-						<div class="mt-2 text-xs text-emerald-400">
+						<div class="mt-2 text-xs text-success-foreground">
 							✓ {i18n.t('hardware.sbReadyShort')}
 						</div>
 					{:else if sbReadiness}
-						<div class="mt-2 text-xs text-amber-500">
+						<div class="mt-2 text-xs text-warning-foreground">
 							{i18n.t('hardware.sbNotReadyShort')}
 						</div>
 					{/if}
@@ -552,7 +552,7 @@
 					<!-- KVM/QEMU is covered by the always-on QEMU guest agent;
 						 nothing to enable here. -->
 					<div class="text-sm">
-						<span class="text-emerald-400">{i18n.t('hardware.guestActive')}</span> ·
+						<span class="text-success-foreground">{i18n.t('hardware.guestActive')}</span> ·
 						{i18n.t('hardware.guestKvmActive')}
 					</div>
 					<p class="mt-2 text-xs text-muted-foreground">
@@ -582,13 +582,13 @@
 								{i18n.t('hardware.disable')}
 							</Button>
 							{#if building}
-								<span class="flex items-center gap-2 text-xs text-amber-400">
+								<span class="flex items-center gap-2 text-xs text-warning-foreground">
 									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-rose-400">{i18n.t('hardware.rebuildFailed')}</span>
+								<span class="text-xs text-destructive">{i18n.t('hardware.rebuildFailed')}</span>
 							{:else}
-								<Badge variant="outline" class="text-emerald-400">{i18n.t('hardware.enabledBadge')}</Badge>
+								<Badge variant="outline" class="text-success-foreground">{i18n.t('hardware.enabledBadge')}</Badge>
 							{/if}
 						{:else}
 							<Button
@@ -599,11 +599,11 @@
 								{building ? i18n.t('hardware.building') : i18n.t('hardware.enable')}
 							</Button>
 							{#if building}
-								<span class="flex items-center gap-2 text-xs text-amber-400">
+								<span class="flex items-center gap-2 text-xs text-warning-foreground">
 									<RefreshCw class="h-3 w-3 animate-spin" /> {i18n.t('hardware.rebuilding')}
 								</span>
 							{:else if failed}
-								<span class="text-xs text-rose-400">{i18n.t('hardware.rebuildFailed')}</span>
+								<span class="text-xs text-destructive">{i18n.t('hardware.rebuildFailed')}</span>
 							{/if}
 						{/if}
 					</div>
@@ -623,14 +623,14 @@
 				<div class="mb-3 flex items-baseline justify-between">
 					<h3 class="text-sm font-semibold">{i18n.t('hardware.sbReadinessTitle')}</h3>
 					{#if sbReadiness.ready}
-						<span class="text-xs text-emerald-400">{i18n.t('hardware.sbAllChecksPass')}</span>
+						<span class="text-xs text-success-foreground">{i18n.t('hardware.sbAllChecksPass')}</span>
 					{:else}
-						<span class="text-xs text-amber-500">{i18n.t('hardware.sbNotReady')}</span>
+						<span class="text-xs text-warning-foreground">{i18n.t('hardware.sbNotReady')}</span>
 					{/if}
 				</div>
 
 				{#if !sbReadiness.ready && sbReadiness.blocker}
-					<div class="mb-3 rounded border border-amber-700/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+					<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
 						<strong>{i18n.t('hardware.sbBlocker')}</strong> {sbReadiness.blocker}
 					</div>
 				{/if}
@@ -642,16 +642,16 @@
 					 than a typed snippet helper. -->
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.uefi_boot}<span class="text-emerald-400">✓</span>
-						{:else}<span class="text-amber-500">✗</span>{/if}
+						{#if sbReadiness.uefi_boot}<span class="text-success-foreground">✓</span>
+						{:else}<span class="text-warning-foreground">✗</span>{/if}
 					</span>
 					<span class="flex-1">{i18n.t('hardware.sbCheckUefi')}</span>
 				</div>
 
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.sb_supported_by_firmware === true}<span class="text-emerald-400">✓</span>
-						{:else if sbReadiness.sb_supported_by_firmware === false}<span class="text-amber-500">✗</span>
+						{#if sbReadiness.sb_supported_by_firmware === true}<span class="text-success-foreground">✓</span>
+						{:else if sbReadiness.sb_supported_by_firmware === false}<span class="text-warning-foreground">✗</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">{i18n.t('hardware.sbCheckFirmware')}</span>
@@ -659,8 +659,8 @@
 
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.sb_currently_off === true}<span class="text-emerald-400">✓</span>
-						{:else if sbReadiness.sb_currently_off === false}<span class="text-amber-500">✗</span>
+						{#if sbReadiness.sb_currently_off === true}<span class="text-success-foreground">✓</span>
+						{:else if sbReadiness.sb_currently_off === false}<span class="text-warning-foreground">✗</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">{i18n.t('hardware.sbCheckOff')}</span>
@@ -668,8 +668,8 @@
 
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.tpm2_available}<span class="text-emerald-400">✓</span>
-						{:else}<span class="text-amber-500">✗</span>{/if}
+						{#if sbReadiness.tpm2_available}<span class="text-success-foreground">✓</span>
+						{:else}<span class="text-warning-foreground">✗</span>{/if}
 					</span>
 					<span class="flex-1">{i18n.t('hardware.sbCheckTpm2')}</span>
 				</div>
@@ -677,8 +677,8 @@
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
 						{#if sbReadiness.esp_free_bytes === null}<span class="text-muted-foreground">—</span>
-						{:else if sbReadiness.esp_free_bytes >= sbReadiness.esp_required_bytes}<span class="text-emerald-400">✓</span>
-						{:else}<span class="text-amber-500">✗</span>{/if}
+						{:else if sbReadiness.esp_free_bytes >= sbReadiness.esp_required_bytes}<span class="text-success-foreground">✓</span>
+						{:else}<span class="text-warning-foreground">✗</span>{/if}
 					</span>
 					<span class="flex-1">
 						{i18n.t('hardware.sbCheckEsp')}
@@ -697,7 +697,7 @@
 
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.wrapper_has_lanzaboote_input === true}<span class="text-emerald-400">✓</span>
+						{#if sbReadiness.wrapper_has_lanzaboote_input === true}<span class="text-success-foreground">✓</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">
@@ -716,7 +716,7 @@
 
 				<div class="flex items-start gap-3 py-1 text-xs">
 					<span class="w-4 shrink-0 font-mono">
-						{#if sbReadiness.sbctl_keys_already_generated}<span class="text-emerald-400">✓</span>
+						{#if sbReadiness.sbctl_keys_already_generated}<span class="text-success-foreground">✓</span>
 						{:else}<span class="text-muted-foreground">—</span>{/if}
 					</span>
 					<span class="flex-1">
@@ -836,7 +836,7 @@
 
 	{#if dirty}
 		<div
-			class="mb-3 flex items-center gap-3 rounded-lg border border-amber-700 bg-amber-950/40 px-4 py-2.5 text-sm"
+			class="mb-3 flex items-center gap-3 rounded-lg border border-amber-700 bg-warning/40 px-4 py-2.5 text-sm"
 		>
 			<span class="font-medium text-amber-200">{pendingDelta >= 0 ? '+' : ''}{i18n.t(pendingDelta === 1 ? 'hardware.changeOne' : 'hardware.changeMany', { count: pendingDelta })}</span>
 			<span class="text-xs text-amber-300/80">

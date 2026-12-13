@@ -99,9 +99,9 @@
 	function stateClass(state: string): string {
 		return (
 			{
-				running: 'text-amber-400',
-				active: 'text-amber-400',
-				idle: 'text-emerald-400',
+				running: 'text-warning-foreground',
+				active: 'text-warning-foreground',
+				idle: 'text-success-foreground',
 				paused: 'text-muted-foreground',
 			}[state] ?? 'text-muted-foreground'
 		);
@@ -272,7 +272,7 @@
 								<div class="text-xs {stateClass(op.state)}">{stateLabel(op.state)}</div>
 								{#if op.kind === 'scrub'}
 									{#if op.schedule_error}
-										<div class="mt-1 break-words text-xs text-red-400" role="status">
+										<div class="mt-1 break-words text-xs text-destructive" role="status">
 											{op.schedule ? i18n.t('operations.invalidSchedule') : i18n.t('operations.scheduleUnavailable')}: {op.schedule_error}
 										</div>
 									{:else}
@@ -364,7 +364,7 @@
 											/>
 											<span id={`${scheduleEditorId(op)}-custom-help`} class="mt-1 block font-normal text-muted-foreground">{i18n.t('operations.cronHelp')}</span>
 											{#if customScheduleInvalid}
-												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-red-400" role="alert">{i18n.t('operations.cronError')}</span>
+												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-destructive" role="alert">{i18n.t('operations.cronError')}</span>
 											{/if}
 										</label>
 									{/if}
