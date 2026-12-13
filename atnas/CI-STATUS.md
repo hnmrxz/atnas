@@ -8,7 +8,7 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`14a6753b`，PR #97）：CI / Security 已 success，Integration / Nix engine build 在本表写入时仍在运行（见 §4）；**Browser E2E `49074620420` success，且 `hermetic` job 真的执行了**（#96 之前它在 push 上被 `if` 跳过。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`1d12c88d`，PR #100）：CI / Security 已 success，Integration / Nix engine build 在本表写入时仍在运行（见 §4）；**Browser E2E `49080729442` success，且 `hermetic` job 真的执行了**（#96 之前它在 push 上被 `if` 跳过。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
 - 浏览器 E2E 门禁（`smoke-e2e` 86 断言 / `smoke-interactions` **hermetic 栈上 55 断言 6 流程** / `smoke-desktop` **未在 CI 里测量**）已经进了
   `browser-e2e.yml`：PR 命中路径与 **main push** 都跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
@@ -52,35 +52,36 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `14a6753b`，2026-12-13T06:05Z 合并）
+## 4. 最近一次结果（`main` @ `1d12c88d`，2026-12-13T07:12Z 合并）
 
-> 上一版本这里是 `8d07a472`。`14a6753b` 是 #97（`smoke-interactions` 不再把跳过写成 PASS）的
-> 合并提交，也是**第一个在 main push 上真正执行 hermetic 浏览器门禁的提交** —— #96 修掉了
-> `if` 里缺 push 分支的问题。每一行都可用 `gh run view <id>` 复核；**正在运行的 run 只写"运行中"**，
+> 上一版本这里是 `14a6753b`。`1d12c88d` 是 #100（快照写保护的界面接入）的合并提交；它也是
+> 引擎侧 WORM（#99）落地之后的第一次完整重测 —— 引擎测试因此从 2174 涨到 2191，WebUI 从
+> 164/2726 涨到 165/2732。每一行都可用 `gh run view <id>` 复核；**正在运行的 run 只写"运行中"**，
 > 不提前写成 success。
 
 | workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `49074620300` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
-| Security | `49074620288` | ✅ success | `cargo-deny` + `npm audit` |
-| Integration | `49074620301` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
-| Nix engine build | `49074620315` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
-| Browser E2E | `49074620420` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
+| CI | `49080729416` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
+| Security | `49080729423` | ✅ success | `cargo-deny` + `npm audit` |
+| Integration | `49080729412` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
+| Nix engine build | `49080729407` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
+| Browser E2E | `49080729442` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
 
 ### 4.1 同一提交上的 T1（读自 CI 的 Engine 与 WebUI job）
 
-`14a6753b` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
-`49074620300` 的日志里读出来的**，不是从散文里抄的：
+`1d12c88d` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
+`49080729416` 的日志里读出来的**，不是从散文里抄的：
 
 | 命令 | 结果 | 出处 job |
 |---|---|---|
-| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2174 passed / 0 failed，10 个 target** | `Engine (fmt, clippy, test)` |
-| `npx vitest run`（`webui/`） | **164 files / 2726 tests passed** | `WebUI (svelte-check, build)` |
+| `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2191 passed / 0 failed，10 个 target** | `Engine (fmt, clippy, test)` |
+| `npx vitest run`（`webui/`） | **165 files / 2732 tests passed** | `WebUI (svelte-check, build)` |
 | `npm run check` | `svelte-check found 0 errors and 0 warnings` | 同上 |
-| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS **1739.5** / 全部 CSS **27.8** / 最大 chunk 292.9 KB，全部在预算内 | 同上 |
+| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS **1741.4** / 全部 CSS **27.8** / 最大 chunk 292.9 KB，全部在预算内 | 同上 |
 
 结论：PROJECT.md §5 的 T1 与 Perf 数字、[evidence.json](evidence.json) 现在指向同一批 run。
-更早的 1739.3 / 1735.8 / 28.4 属于别的提交，不再当现状引用。
+更早的 1739.3 / 1735.8 / 28.4 属于别的提交，不再当现状引用；2174 / 164 / 2726 属于 `14a6753b`
+（WORM 与其界面落地之前）。
 
 
 ---
@@ -154,15 +155,15 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
 
 | 目标 | 门禁 | 结果 | 出处 |
 |---|---|---|---|
-| hermetic（`14a6753b`） | `smoke-e2e` | `PASS — 86 assertions, 0 failed` | run `49074620420` |
-| hermetic（`14a6753b`） | `smoke-interactions` | `PARTIAL — 55 assertions in 6 flows, 0 failed, 2 skipped (files-menu, delete-undo)` | 同上 |
+| hermetic（`1d12c88d`） | `smoke-e2e` | `PASS — 86 assertions, 0 failed` | run `49080729442` |
+| hermetic（`1d12c88d`） | `smoke-interactions` | `PARTIAL — 55 assertions in 6 flows, 0 failed, 2 skipped (files-menu, delete-undo)` | 同上 |
 | hermetic | `smoke-desktop` | **NOT RUN**（边界见上表） | — |
 | 真机 `192.168.118.128`（历史记录，**非本提交**） | `smoke-e2e` | `PASS — 86 assertions, 0 failed` | 早期部署 |
 | 真机（历史记录，**非本提交**） | `smoke-interactions` | `PASS — 75 assertions in 8 flows, 0 failed, 0 skipped`（404 断言窗口修好之后） | 早期部署 |
 | 真机（历史记录，**非本提交**） | `smoke-desktop` | 曾记录 `PASS — 347 assertions in 35 flows`（A1–A30） | 早期部署，**未在本提交复测**；流程数以脚本 `grep -c 'runFlow('` 为准是 36 |
 
 > 真机三行是**历史记录**：它们证明过那些门禁在真机上跑得起来，但**不能**用来支持任何关于
-> `14a6753b` 的主张。要在本提交上有真机证据，需要先把 `vars.ATNAS_E2E_BASE` 与
+> `1d12c88d` 的主张。要在本提交上有真机证据，需要先把 `vars.ATNAS_E2E_BASE` 与
 > `secrets.ATNAS_E2E_PASSWORD` 配置起来（当前二者皆空 → `appliance` job 结构上永不执行）。
 
 **这个 workflow 自己抓到的三件事**（都修在本分支）：
@@ -211,10 +212,10 @@ node atnas/scripts/check-docs.mjs                # 链接 / 锚点 / 索引 / �
 WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs`，它量的是 **gzip 之后**的
 产物（`build/_app/immutable`），与 [bundle-budget.json](bundle-budget.json) 里的上限比较：
 
-| 指标 | 实测（`14a6753b`，run `49074620300`） | 上限 |
+| 指标 | 实测（`1d12c88d`，run `49080729416`） | 上限 |
 |---|---|---|
 | entry JS gzip | 4.1 KB | 6 KB |
-| 全部 JS gzip | 1739.5 KB | 1820 KB |
+| 全部 JS gzip | 1741.4 KB | 1820 KB |
 | 全部 CSS gzip | 27.8 KB | 34 KB |
 | 最大单个 chunk gzip | 292.9 KB | 310 KB |
 
