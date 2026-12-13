@@ -411,6 +411,37 @@ awk '
   > "$TARGET_ROOT/etc/nixos/hardware-configuration.nix"
 rm -rf "$HW_DIR"
 
+# A loop target needs a profile the boot loader can actually honour.
+#
+# `nixos-generate-config` reads the mount source, sees a loop device, and records
+# the *backing file* as the root device with `options = [ "loop" ]`. That config
+# boots on the machine that holds the image and nowhere else: presented to a VM
+# as a plain disk, the initrd has no /root/atnas-disk0.img and the boot dies with
+# "Failed to mount /sysroot". The disk's content is identical, so address it the
+# way the installed GRUB and the partition label already do.
+if [ "${ATNAS_INSTALL_ALLOW_LOOP:-0}" = 1 ]; then
+  cat > "$TARGET_ROOT/etc/nixos/hardware-configuration.nix" <<'EOF'
+# Written by the ATNAS installer for a loop-device target.
+#
+# `nixos-generate-config` records the image *file* as the root device for a loop
+# mount (`device = "/path/to/image"; options = [ "loop" ]`), which only boots on
+# the host that holds that file. The installed system is booted as a plain disk,
+# so the root is addressed by the label the installer already writes.
+{ lib, ... }:
+{
+  boot.initrd.availableKernelModules = [ "virtio_pci" "virtio_blk" "sd_mod" "ext4" ];
+  boot.kernelModules = [ ];
+  fileSystems."/" = {
+    device = "/dev/disk/by-label/NASTY_ROOT";
+    fsType = "ext4";
+  };
+  swapDevices = [ ];
+  nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
+}
+EOF
+  echo "==> Loop target: hardware profile addresses / by label, not by image path"
+fi
+
 cat > "$TARGET_ROOT/etc/nixos/networking.nix" <<'EOF'
 # Managed by ATNAS - edit via WebUI Settings > Network
 { ... }:

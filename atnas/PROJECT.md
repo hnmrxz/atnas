@@ -109,7 +109,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | JSON-RPC 方法 | **410 个**（`registry/methods.rs` 里 410 个 `Method` 条目，可静态核对：`grep -c 'Method {'`）。`x-atnas-role` **410/410**；`x-atnas-access` 的三值分布**尚未重新生成**——[AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) 仍是 407 个方法的旧快照（issue #59），需要一台有引擎的机器重跑 `atnas/scripts/gen-authz-matrix.mjs` |
 | 官方应用模板 | **14 个**（`templates/<slug>/`，P0 6 + P1 8） |
 | 发布 | **v0.1.4**：`atnas-installer-x86_64.iso` **1,401,028,608 B**、`atnas-installer-aarch64.iso` **1,346,760,704 B**，每架构**单一资产**（不拆分），附 `SHA256SUMS` 与逐资产 `.sha256` |
-| 发布验证 | x86_64 ISO 已在 qemu 中启动到安装程序提示符（`ATNAS v0.1.4` / `atnas-install`），VGA 截图核实。**未验证**：端到端完整安装、物理硬件、aarch64 启动 —— 见 [CI-STATUS.md](CI-STATUS.md) |
+| 发布验证 | x86_64 ISO 已在 qemu 中启动到安装程序提示符（`ATNAS v0.1.4` / `atnas-install`），VGA 截图核实。**2026-12-13 新增**：一次端到端完整安装（loop 磁盘镜像，BIOS）跑通并从该盘首次启动到 `atnas login:`，截图与修法见 [ROADMAP-1.0.md](ROADMAP-1.0.md) §C1a。**未验证**：物理硬件、aarch64 启动、从 ISO 介质安装 —— 见 [CI-STATUS.md](CI-STATUS.md) |
 | 真机部署 | 一台 VM（`192.168.118.128`）运行本仓库代码，流程见 [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 ---
@@ -132,7 +132,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | R2 剩余 | 2 处角色声明与实际门不符（`apps.container.logs`、`system.ssh.status`），属产品决策 | `router/authorization_guard_tests.rs` 的 `KNOWN_ROLE_MISMATCHES`；[RISK-REGISTER.md](RISK-REGISTER.md) R2 |
 | R4–R8 | 变更审计字段、二次确认的服务端语义、NFS `insecure`/`no_root_squash`、SMB 签名、浏览器门禁不进 CI | [RISK-REGISTER.md](RISK-REGISTER.md) |
 | 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**快照写保护（WORM）引擎侧已落地**（`snapshot.lock.*`，删除与保留策略都遵守锁）；**备份目标侧的不可变保护（PBS/borg/S3 对象锁）仍缺失** | [HISTORY.md](HISTORY.md) §3、[FEATURE-PARITY.md](FEATURE-PARITY.md) |
-| 安装验证 | 只到安装程序提示符；完整安装、aarch64 启动、物理硬件均未验证 | [CI-STATUS.md](CI-STATUS.md) |
+| 安装验证 | 安装程序提示符已有；**完整安装到磁盘（loop 镜像，BIOS）已跑通并首次启动**（2026-12-13，见 [ROADMAP-1.0.md](ROADMAP-1.0.md) §C1a）；**从 ISO 介质安装、aarch64 启动、物理硬件仍未验证** | [CI-STATUS.md](CI-STATUS.md) |
 | 应用商店 | 只有 14 个官方模板；无分类浏览 / 更新 / 卸载 / 官方认证 | [APP-STORE.md](APP-STORE.md) |
 | 移动端 | 响应式 + 手机模型 + 平板分屏 + PWA；**无原生 App** | [DESKTOP.md](DESKTOP.md) |
 
