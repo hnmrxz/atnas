@@ -524,7 +524,7 @@
 				</div>
 
 				{#if draftProblem}
-					<p class="text-sm text-destructive" role="alert">{draftProblem}</p>
+					<p class="text-sm text-destructive-foreground" role="alert">{draftProblem}</p>
 				{/if}
 			</div>
 			<Dialog.Footer class="flex items-center justify-end gap-2 border-t border-border px-4 py-3">

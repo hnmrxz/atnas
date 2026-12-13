@@ -130,7 +130,7 @@
 							<span class="truncate">{attribute.name}</span>
 							<span>{attribute.value}</span>
 							<span>{attribute.worst}</span>
-							<span class={attribute.failing ? 'text-destructive' : 'text-muted-foreground'}>
+							<span class={attribute.failing ? 'text-destructive-foreground' : 'text-muted-foreground'}>
 								{attribute.failing ? i18n.t('filesystems.healthFailing') : i18n.t('filesystems.healthPassed')}
 							</span>
 						</li>

@@ -1140,7 +1140,7 @@
 						class="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 					></textarea>
 					<div class="mt-3 flex items-center justify-between gap-3">
-						<span id="dashboard-motd-count" class="text-xs {unicodeLength(settings.dashboard_motd) > 500 ? 'text-destructive' : 'text-muted-foreground'}">{i18n.t('settings.motd.count', { count: unicodeLength(settings.dashboard_motd) })}</span>
+						<span id="dashboard-motd-count" class="text-xs {unicodeLength(settings.dashboard_motd) > 500 ? 'text-destructive-foreground' : 'text-muted-foreground'}">{i18n.t('settings.motd.count', { count: unicodeLength(settings.dashboard_motd) })}</span>
 						<Button size="sm" onclick={saveDashboardMotd} disabled={savingDashboardMotd || unicodeLength(settings.dashboard_motd) > 500}>
 							{savingDashboardMotd ? i18n.t('settings.motd.saving') : i18n.t('settings.motd.save')}
 						</Button>
@@ -1580,7 +1580,7 @@
 															{/if}
 														</div>
 														{#if netIpv4AddrErrors[i]}
-															<p class="mt-0.5 text-xs text-destructive">{netIpv4AddrErrors[i]}</p>
+															<p class="mt-0.5 text-xs text-destructive-foreground">{netIpv4AddrErrors[i]}</p>
 														{/if}
 													</div>
 												{/each}
@@ -1596,7 +1596,7 @@
 													class="mt-1 w-full rounded-md border bg-background px-2 py-1 font-mono text-sm {netGatewayError ? 'border-destructive' : 'border-input'}"
 												/>
 												{#if netGatewayError}
-													<p class="mt-0.5 text-xs text-destructive">{netGatewayError}</p>
+													<p class="mt-0.5 text-xs text-destructive-foreground">{netGatewayError}</p>
 												{/if}
 											</div>
 										{/if}
@@ -1628,7 +1628,7 @@
 															{/if}
 														</div>
 														{#if netIpv6AddrErrors[i]}
-															<p class="mt-0.5 text-xs text-destructive">{netIpv6AddrErrors[i]}</p>
+															<p class="mt-0.5 text-xs text-destructive-foreground">{netIpv6AddrErrors[i]}</p>
 														{/if}
 													</div>
 												{/each}
@@ -1644,7 +1644,7 @@
 													class="mt-1 w-full rounded-md border bg-background px-2 py-1 font-mono text-sm {netIpv6GatewayError ? 'border-destructive' : 'border-input'}"
 												/>
 												{#if netIpv6GatewayError}
-													<p class="mt-0.5 text-xs text-destructive">{netIpv6GatewayError}</p>
+													<p class="mt-0.5 text-xs text-destructive-foreground">{netIpv6GatewayError}</p>
 												{/if}
 											</div>
 										{/if}
@@ -1725,7 +1725,7 @@
 											class="mt-1 w-full rounded-md border bg-background px-2 py-1 font-mono text-sm {netNameserversErrors.length > 0 ? 'border-destructive' : 'border-input'}"
 										/>
 										{#if netNameserversErrors.length > 0}
-											<p class="mt-0.5 text-xs text-destructive">
+											<p class="mt-0.5 text-xs text-destructive-foreground">
 												{netNameserversErrors[0].err} ({netNameserversErrors[0].value})
 											</p>
 										{/if}
@@ -1739,7 +1739,7 @@
 										{savingNetwork ? i18n.t('settings.network.applying') : i18n.t('common.apply')}
 									</Button>
 									{#if netChanged && netHasErrors}
-										<p class="text-xs text-destructive">{i18n.t('settings.network.fixErrors')}</p>
+										<p class="text-xs text-destructive-foreground">{i18n.t('settings.network.fixErrors')}</p>
 									{/if}
 								</div>
 							{/if}
@@ -1880,7 +1880,7 @@
 								<Badge variant="outline" class="text-[0.6rem]">bond</Badge>
 								<span class="font-mono">{bond.name}</span>
 								<span class="text-xs text-muted-foreground">{bond.mode} · {bond.members.join(', ')}{bond.mtu ? ` · MTU ${bond.mtu}` : ''}</span>
-								<Button size="xs" variant="ghost" class="ml-auto text-destructive hover:text-destructive" onclick={() => deleteBond(bond.name)}>{i18n.t('common.remove')}</Button>
+								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBond(bond.name)}>{i18n.t('common.remove')}</Button>
 							</div>
 						{/each}
 						{#each network.bridges ?? [] as bridge}
@@ -1888,7 +1888,7 @@
 								<Badge variant="outline" class="text-[0.6rem]">bridge</Badge>
 								<span class="font-mono">{bridge.name}</span>
 								<span class="text-xs text-muted-foreground">{bridge.members.length === 0 ? i18n.t('settings.bridge.noMembers') : bridge.members.join(', ')}{bridge.mtu ? ` · MTU ${bridge.mtu}` : ''}</span>
-								<Button size="xs" variant="ghost" class="ml-auto text-destructive hover:text-destructive" onclick={() => deleteBridge(bridge.name)}>{i18n.t('common.remove')}</Button>
+								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBridge(bridge.name)}>{i18n.t('common.remove')}</Button>
 							</div>
 						{/each}
 						{#each network.vlans as vlan}
@@ -1896,7 +1896,7 @@
 								<Badge variant="outline" class="text-[0.6rem]">vlan</Badge>
 								<span class="font-mono">{vlan.parent}.{vlan.vlan_id}</span>
 								{#if vlan.mtu}<span class="text-xs text-muted-foreground">MTU {vlan.mtu}</span>{/if}
-								<Button size="xs" variant="ghost" class="ml-auto text-destructive hover:text-destructive" onclick={() => deleteVlan(vlan.parent, vlan.vlan_id)}>{i18n.t('common.remove')}</Button>
+								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteVlan(vlan.parent, vlan.vlan_id)}>{i18n.t('common.remove')}</Button>
 							</div>
 						{/each}
 					</div>
@@ -1955,7 +1955,7 @@
 										<span class="text-muted-foreground">{i18n.t('settings.notif.history.retries', { count: notifTestResult.retries })}</span>
 									{/if}
 									{#if notifTestResult.error}
-										<span class="font-mono break-all text-destructive">{notifTestResult.error}</span>
+										<span class="font-mono break-all text-destructive-foreground">{notifTestResult.error}</span>
 									{/if}
 								</div>
 							{/if}
@@ -2109,7 +2109,7 @@
 			</div>
 
 			{#if notifHistoryError}
-				<p class="mt-3 text-sm text-destructive">{notifHistoryError}</p>
+				<p class="mt-3 text-sm text-destructive-foreground">{notifHistoryError}</p>
 			{/if}
 			{#if notifHistoryLoading && !notifHistory}
 				<p class="mt-3 text-sm text-muted-foreground">{i18n.t('settings.notif.history.loading')}</p>

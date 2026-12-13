@@ -310,7 +310,7 @@
 			.replace(/:\s*(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)/g, ': <span class="text-success-foreground">$1</span>')
 			.replace(/:\s*(true|false)/g, ': <span class="text-warning-foreground">$1</span>')
 			.replace(/:\s*(\d+\.?\d*)/g, ': <span class="text-info-foreground">$1</span>')
-			.replace(/:\s*(null)/g, ': <span class="text-destructive">$1</span>');
+			.replace(/:\s*(null)/g, ': <span class="text-destructive-foreground">$1</span>');
 	}
 
 	function parseDockerRun(cmd: string) {
@@ -2867,7 +2867,7 @@
 		</span>
 	</div>
 	<pre
-		class="mt-2 max-h-72 min-h-40 flex-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap {deployError ? 'text-destructive' : 'text-success-foreground'}"
+		class="mt-2 max-h-72 min-h-40 flex-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap {deployError ? 'text-destructive-foreground' : 'text-success-foreground'}"
 		id="deploy-output">{deployLog.join('\n')}</pre>
 	{#if deployAction && deployAction.action === 'create_macvlan'}
 		<div class="mt-2 flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1.5">
@@ -2942,7 +2942,7 @@
 {:else if status?.enabled && status.storage_path && !status.storage_ok}
 	<Card class="max-w-2xl border-destructive/40">
 		<CardContent class="py-8">
-			<h3 class="font-semibold text-destructive">{i18n.t('apps.storageUnavailableTitle')}</h3>
+			<h3 class="font-semibold text-destructive-foreground">{i18n.t('apps.storageUnavailableTitle')}</h3>
 			<p class="mt-2 text-sm text-muted-foreground">
 				{i18n.t('apps.storageUnavailableBody', { path: status.storage_path ?? '' })}
 			</p>
@@ -2969,7 +2969,7 @@
 {:else if status?.enabled && !status.running && startupTimedOut}
 	<Card class="max-w-2xl border-destructive/40">
 		<CardContent class="py-8 text-center">
-			<p class="font-medium text-destructive">{i18n.t('apps.runtimeDidNotStart')}</p>
+			<p class="font-medium text-destructive-foreground">{i18n.t('apps.runtimeDidNotStart')}</p>
 			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.runtimeDidNotStartBody')}</p>
 			<div class="mt-4 flex justify-center gap-2">
 				<Button size="sm" onclick={startStartupPolling}>{i18n.t('apps.retryStatusCheck')}</Button>
@@ -3007,7 +3007,7 @@
 				<span class="text-muted-foreground">{i18n.t('apps.diskUsed', { size: formatBytes(status.disk_usage_bytes) })}</span>
 			{/if}
 			{#if !status.storage_ok && status.storage_path}
-				<span class="text-destructive">{i18n.t('apps.storageMissing')}</span>
+				<span class="text-destructive-foreground">{i18n.t('apps.storageMissing')}</span>
 			{/if}
 		</div>
 	{/if}
@@ -3192,7 +3192,7 @@
 								<code class="text-xs">{status?.appdata_path ?? i18n.t('apps.appdataNotSetUp')}</code>
 							</div>
 							{#if status?.appdata_path && !status.appdata_ok}
-								<p class="text-xs text-destructive">{i18n.t('apps.appdataUnresolved')}</p>
+								<p class="text-xs text-destructive-foreground">{i18n.t('apps.appdataUnresolved')}</p>
 							{/if}
 						{/if}
 					</div>
@@ -3236,7 +3236,7 @@
 					</div>
 				{:else}
 					{#if appdataRelocate?.phase === 'failed'}
-						<p class="text-xs text-destructive">
+						<p class="text-xs text-destructive-foreground">
 							{i18n.t('apps.relocationFailed', { error: appdataRelocate.error ?? '' })}
 						</p>
 					{:else if appdataRelocate?.phase === 'done'}
@@ -3580,7 +3580,7 @@
 							<p class="text-xs text-muted-foreground" aria-busy="true">{i18n.t('apps.templates.loadingCompose')}</p>
 						{:else if templateDetailError}
 							<div class="rounded-md border border-destructive/40 p-2">
-								<p class="text-xs text-destructive">
+								<p class="text-xs text-destructive-foreground">
 									{i18n.t('apps.templates.loadError', { error: templateDetailError })}
 								</p>
 								<Button size="xs" variant="outline" class="mt-1" onclick={() => openTemplateCreate(templateDraft!)}>
@@ -3599,7 +3599,7 @@
 								class="mt-1 font-mono {requiredFieldCls(templateNameInvalid)}"
 							/>
 							{#if templateNameInvalid}
-								<p class="mt-1 text-xs text-destructive">{i18n.t('apps.nameInvalid')}</p>
+								<p class="mt-1 text-xs text-destructive-foreground">{i18n.t('apps.nameInvalid')}</p>
 							{:else}
 								<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.templates.instanceNameHint')}</p>
 							{/if}
@@ -3683,7 +3683,7 @@
 											<p class="mt-1 text-xs text-muted-foreground">{localized(param.hint, i18n.locale)}</p>
 										{/if}
 										{#if showParamError(param.id)}
-											<p class="mt-1 text-xs text-destructive">
+											<p class="mt-1 text-xs text-destructive-foreground">
 												{i18n.t(PARAM_ERROR_KEYS[paramError(param.id).code], { pattern: paramError(param.id).pattern ?? '' })}
 											</p>
 										{/if}
@@ -3725,7 +3725,7 @@
 										/>
 										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.templates.provisioning.nameHint')}</p>
 										{#if provisioningIssues.name}
-											<p class="mt-1 text-xs text-destructive">{i18n.t(provisioningIssues.name)}</p>
+											<p class="mt-1 text-xs text-destructive-foreground">{i18n.t(provisioningIssues.name)}</p>
 										{/if}
 									</div>
 									<div>
@@ -3740,7 +3740,7 @@
 										/>
 										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.templates.provisioning.quotaHint')}</p>
 										{#if provisioningIssues.quota}
-											<p class="mt-1 text-xs text-destructive">
+											<p class="mt-1 text-xs text-destructive-foreground">
 												{i18n.t(provisioningIssues.quota, { max: MAX_QUOTA_GIB })}
 											</p>
 										{/if}
@@ -3812,7 +3812,7 @@
 										</div>
 									</div>
 									{#if provisioningIssues.retention}
-										<p class="mt-1 text-xs text-destructive">{i18n.t(provisioningIssues.retention)}</p>
+										<p class="mt-1 text-xs text-destructive-foreground">{i18n.t(provisioningIssues.retention)}</p>
 									{/if}
 								{/if}
 
@@ -3843,7 +3843,7 @@
 										class="mt-2 max-w-md font-mono {requiredFieldCls(!!provisioningIssues.schedule)}"
 									/>
 									{#if provisioningIssues.schedule}
-										<p class="mt-1 text-xs text-destructive">{i18n.t(provisioningIssues.schedule)}</p>
+										<p class="mt-1 text-xs text-destructive-foreground">{i18n.t(provisioningIssues.schedule)}</p>
 									{/if}
 								{/if}
 							{/if}
@@ -3873,7 +3873,7 @@
 							disabled={!!editingCompose}
 						/>
 						{#if composeNameInvalid}
-							<span class="mt-1 block text-xs text-destructive">{i18n.t('apps.nameInvalid')}</span>
+							<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('apps.nameInvalid')}</span>
 						{/if}
 					</div>
 					<div>
@@ -3891,7 +3891,7 @@
 							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-amber-500/50 rounded-md' : ''}"
 						/>
 						{#if composeLint && !composeLint.valid}
-							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
+							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-1 font-medium">{i18n.t('apps.composeInvalid')}</p>
 								{#each composeLint.diagnostics as d}
 									<div class="font-mono">
@@ -4046,7 +4046,7 @@
 							disabled={!!editingApp}
 						/>
 						{#if appNameInvalid}
-							<span class="mt-1 block text-xs text-destructive">{i18n.t('apps.nameInvalid')}</span>
+							<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('apps.nameInvalid')}</span>
 						{:else}
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('apps.nameHint')}</span>
 						{/if}
@@ -4415,7 +4415,7 @@
 						{#if showComposePreview}
 							<p class="mt-2 text-xs text-muted-foreground">{i18n.t('apps.templates.previewNote')}</p>
 							{#if templatePreviewUnresolved.length > 0}
-								<p class="mt-1 text-xs text-destructive">
+								<p class="mt-1 text-xs text-destructive-foreground">
 									{i18n.t('apps.templates.previewUnresolved', {
 										placeholders: templatePreviewUnresolved.map((id) => '{{' + id + '}}').join(', ')
 									})}
@@ -4429,7 +4429,7 @@
 						{/if}
 					</div>
 					{#if templateInstallError}
-						<p class="text-xs text-destructive">{templateInstallError}</p>
+						<p class="text-xs text-destructive-foreground">{templateInstallError}</p>
 					{/if}
 				{:else if wizard.source === 'compose'}
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -4455,7 +4455,7 @@
 						</div>
 					{/if}
 					{#if deviceMissing.length > 0}
-						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
+						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.missingDevices')}</p>
 							{#each deviceMissing as d (d.path)}
 								{@const lineNo = composeDeviceLineMap.get(d.path)}
@@ -4474,7 +4474,7 @@
 						{@const fsMissing = volumeMismatches.filter((m) => m.filesystem_missing)}
 						{@const ownerMismatches = volumeMismatches.filter((m) => !m.filesystem_missing)}
 						{#if fsMissing.length > 0}
-							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive">
+							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindFsMissing')}</p>
 								{#each fsMissing as m (m.host_path)}
 									{@const fsName = m.host_path.replace(/^\/fs\//, '').split('/')[0]}
@@ -4605,7 +4605,7 @@
 					<p class="text-xs text-muted-foreground">{i18n.t('apps.wizard.installStarted')}</p>
 				{/if}
 				{#if templateInstallError}
-					<p class="text-xs text-destructive">{templateInstallError}</p>
+					<p class="text-xs text-destructive-foreground">{templateInstallError}</p>
 				{/if}
 			</div>
 		{/if}
@@ -4711,7 +4711,7 @@
 				</div>
 			</div>
 			{#if registryError}
-				<p class="mt-3 text-xs text-destructive" aria-live="polite">{registryError}</p>
+				<p class="mt-3 text-xs text-destructive-foreground" aria-live="polite">{registryError}</p>
 			{/if}
 			<Dialog.Footer class="mt-5">
 				<Button type="button" variant="secondary" onclick={closeRegistryCredentialForm} disabled={registrySaving}>
@@ -4862,7 +4862,7 @@
 					{/if}
 				</div>
 			{/if}
-			{#if ncError}<p class="text-xs text-destructive">{ncError}</p>{/if}
+			{#if ncError}<p class="text-xs text-destructive-foreground">{ncError}</p>{/if}
 		</div>
 		<Dialog.Footer class="mt-4">
 			<Button variant="secondary" size="sm" onclick={() => (showNetCreate = false)}>{i18n.t('common.cancel')}</Button>

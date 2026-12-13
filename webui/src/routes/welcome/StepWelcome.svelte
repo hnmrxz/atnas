@@ -76,7 +76,7 @@
 			{i18n.t('welcome.step.welcome.deviceNameHint')}
 		</p>
 		{#if error}
-			<p class="text-sm text-destructive" role="alert">{error}</p>
+			<p class="text-sm text-destructive-foreground" role="alert">{error}</p>
 		{/if}
 		{#if saved}
 			<p class="text-sm text-muted-foreground" role="status">{i18n.t('welcome.step.welcome.savedName')}</p>

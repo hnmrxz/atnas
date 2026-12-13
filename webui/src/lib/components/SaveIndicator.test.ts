@@ -51,7 +51,7 @@ describe('SaveIndicator', () => {
 	it('marks the failure state with the destructive token, not a palette colour', () => {
 		// The design-system ratchet forbids new hard-coded palette classes; a
 		// failure must read as a failure through the theme token instead.
-		expect(indicator('error')).toContain('text-destructive');
-		expect(indicator('saved')).not.toContain('text-destructive');
+		expect(indicator('error')).toContain('text-destructive-foreground');
+		expect(indicator('saved')).not.toContain('text-destructive-foreground');
 	});
 });

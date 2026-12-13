@@ -110,12 +110,12 @@ export function sensorToneVariant(tone: SensorTone): 'secondary' | 'outline' | '
 }
 
 /**
- * Extra class for the numeric value. Deliberately only `text-destructive` for
+ * Extra class for the numeric value. Deliberately only `text-destructive-foreground` for
  * the two alarming tones and nothing for normal: the tone is also carried in
  * text by the badge, so colour is never the only signal.
  */
 export function sensorToneValueClass(tone: SensorTone): string {
-	return tone === 'normal' ? '' : 'text-destructive';
+	return tone === 'normal' ? '' : 'text-destructive-foreground';
 }
 
 /**

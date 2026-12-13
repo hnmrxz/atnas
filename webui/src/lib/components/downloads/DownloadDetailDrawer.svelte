@@ -117,7 +117,7 @@
 			</div>
 
 			{#if job.error}
-				<p class="text-xs text-destructive" role="alert">{job.error}</p>
+				<p class="text-xs text-destructive-foreground" role="alert">{job.error}</p>
 			{/if}
 
 			{#if canMutate}

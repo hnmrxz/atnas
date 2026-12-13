@@ -1273,7 +1273,7 @@ import { uniqueKeys } from '$lib/list-keys';
 								onclick={() => void hideWidget(widget.id)}
 								disabled={widgets.length <= 1}
 								data-dashboard-remove={widget.id}
-								class="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-20"
+								class="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-foreground disabled:opacity-20"
 								aria-label={i18n.t('dashboard.removeFromViewLabel', { label: widgetLabel })}
 								title={widgets.length <= 1 ? i18n.t('dashboard.keepOneWidget') : i18n.t('dashboard.removeFromView')}
 							><X class="h-3.5 w-3.5" /></button>

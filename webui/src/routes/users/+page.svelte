@@ -735,14 +735,14 @@
 				<Label for="new-password">{i18n.t('login.password')} {#if !newPassword && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-password" type="password" bind:value={newPassword} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPassword, createUserTried) || requiredFieldCls(newUserPwTooShort)}" />
 				{#if newUserPwTooShort}
-					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
+					<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordTooShort')}</span>
 				{/if}
 			</div>
 			<div class="mb-4">
 				<Label for="new-password-confirm">{i18n.t('users.confirmPassword')} {#if !newPasswordConfirm && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 				<Input id="new-password-confirm" type="password" bind:value={newPasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!newPasswordConfirm, createUserTried) || requiredFieldCls(newUserPwMismatch)}" />
 				{#if newUserPwMismatch}
-					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
+					<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordMismatch')}</span>
 				{/if}
 			</div>
 			<div class="mb-4">
@@ -765,7 +765,7 @@
 						{/each}
 					</datalist>
 					{#if newFilePrincipalError && (newFilePrincipal.trim() || createUserTried)}
-						<span id="new-file-principal-help" class="mt-1 block text-xs text-destructive">{newFilePrincipalError}</span>
+						<span id="new-file-principal-help" class="mt-1 block text-xs text-destructive-foreground">{newFilePrincipalError}</span>
 					{:else}
 						<span id="new-file-principal-help" class="mt-1 block text-xs text-muted-foreground">{i18n.t('users.filePrincipal.help')}</span>
 					{/if}
@@ -872,7 +872,7 @@
 				<Label for="sys-password-confirm">{i18n.t('users.confirmPassword')}</Label>
 				<Input id="sys-password-confirm" type="password" bind:value={newSysPasswordConfirm} autocomplete="new-password" class="mt-1" />
 				{#if newSysPasswordConfirm && newSysPassword !== newSysPasswordConfirm}
-					<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
+					<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordMismatch')}</span>
 				{/if}
 			</div>
 			{#if groups.length > 0}
@@ -998,7 +998,7 @@
 			<Label for="sys-pw-confirm">{i18n.t('users.confirmPassword')} {#if !sysPwConfirm && sysPwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="sys-pw-confirm" type="password" bind:value={sysPwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!sysPwConfirm, sysPwTried) || requiredFieldCls(sysPwMismatch)}" />
 			{#if sysPwMismatch}
-				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
+				<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordMismatch')}</span>
 			{/if}
 		</div>
 		<Dialog.Footer>
@@ -1073,7 +1073,7 @@
 									{#each group.members as member}
 										<span class="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
 											{member}
-											<button class="ml-1 text-muted-foreground hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50" onclick={() => removeMember(group.name, member)} title={i18n.t('common.remove')} disabled={!canMutateSmbIdentities}>&times;</button>
+											<button class="ml-1 text-muted-foreground hover:text-destructive-foreground disabled:cursor-not-allowed disabled:opacity-50" onclick={() => removeMember(group.name, member)} title={i18n.t('common.remove')} disabled={!canMutateSmbIdentities}>&times;</button>
 										</span>
 									{/each}
 								</div>
@@ -1114,14 +1114,14 @@
 			<Label for="pw-new">{i18n.t('users.newPassword')} {#if !pwNew && changePwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="pw-new" type="password" bind:value={pwNew} placeholder={i18n.t('users.placeholder.passwordMin')} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwNew, changePwTried) || requiredFieldCls(pwTooShort)}" />
 			{#if pwTooShort}
-				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordTooShort')}</span>
+				<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordTooShort')}</span>
 			{/if}
 		</div>
 		<div class="mb-4">
 			<Label for="pw-confirm">{i18n.t('users.confirmPassword')} {#if !pwConfirm && changePwTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('users.required')}</span>{/if}</Label>
 			<Input id="pw-confirm" type="password" bind:value={pwConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!pwConfirm, changePwTried) || requiredFieldCls(pwMismatch)}" />
 			{#if pwMismatch}
-				<span class="mt-1 block text-xs text-destructive">{i18n.t('users.error.passwordMismatch')}</span>
+				<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('users.error.passwordMismatch')}</span>
 			{/if}
 		</div>
 		<Dialog.Footer>
@@ -1221,7 +1221,7 @@
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">{token.filesystem ?? '—'}</td>
 						<td class="p-3 text-xs text-muted-foreground">{formatDate(token.created_at * 1000)}</td>
-						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive' : 'text-muted-foreground'}">
+						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive-foreground' : 'text-muted-foreground'}">
 							{token.expires_at ? formatDate(token.expires_at * 1000) : '—'}
 						</td>
 						<td class="p-3 font-mono text-xs text-muted-foreground">
@@ -1556,7 +1556,7 @@
 	{#if !sessionsLoaded}
 		<p class="text-muted-foreground">{i18n.t('users.sessions.loading')}</p>
 	{:else if sessionsError}
-		<p class="text-destructive">{sessionsError}</p>
+		<p class="text-destructive-foreground">{sessionsError}</p>
 	{:else if loginSessions.length === 0}
 		<p class="text-muted-foreground">{i18n.t('users.sessions.empty')}</p>
 	{:else}

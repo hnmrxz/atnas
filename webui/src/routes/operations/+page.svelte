@@ -272,7 +272,7 @@
 								<div class="text-xs {stateClass(op.state)}">{stateLabel(op.state)}</div>
 								{#if op.kind === 'scrub'}
 									{#if op.schedule_error}
-										<div class="mt-1 break-words text-xs text-destructive" role="status">
+										<div class="mt-1 break-words text-xs text-destructive-foreground" role="status">
 											{op.schedule ? i18n.t('operations.invalidSchedule') : i18n.t('operations.scheduleUnavailable')}: {op.schedule_error}
 										</div>
 									{:else}
@@ -364,7 +364,7 @@
 											/>
 											<span id={`${scheduleEditorId(op)}-custom-help`} class="mt-1 block font-normal text-muted-foreground">{i18n.t('operations.cronHelp')}</span>
 											{#if customScheduleInvalid}
-												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-destructive" role="alert">{i18n.t('operations.cronError')}</span>
+												<span id={`${scheduleEditorId(op)}-custom-error`} class="mt-1 block font-normal text-destructive-foreground" role="alert">{i18n.t('operations.cronError')}</span>
 											{/if}
 										</label>
 									{/if}

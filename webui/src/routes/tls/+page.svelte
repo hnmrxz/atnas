@@ -219,9 +219,9 @@
 		switch (s) {
 			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-green-500/15 text-success-foreground border-green-500/40' };
 			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
-			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-destructive border-red-500/40' };
+			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-destructive-foreground border-red-500/40' };
 			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
-			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-destructive border-red-500/40' };
+			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-destructive-foreground border-red-500/40' };
 			default: return { label: i18n.t('tls.statePending'), cls: 'bg-muted text-muted-foreground border-border' };
 		}
 	}
@@ -374,7 +374,7 @@
 					placeholder="files.example.com"
 				/>
 				{#if filesDomainError}
-					<span class="mt-1 block text-xs text-destructive">{filesDomainError}</span>
+					<span class="mt-1 block text-xs text-destructive-foreground">{filesDomainError}</span>
 				{:else}
 					<span class="mt-1 block text-xs text-muted-foreground">
 						{i18n.t('tls.filesDomainHelp')}
@@ -444,7 +444,7 @@
 						/>
 					{/if}
 					{#if dnsProviderError}
-						<span id="tls-dns-provider-error" class="mt-1 block text-xs text-destructive">{dnsProviderError}</span>
+						<span id="tls-dns-provider-error" class="mt-1 block text-xs text-destructive-foreground">{dnsProviderError}</span>
 					{/if}
 					<span class="mt-1 block text-xs text-muted-foreground">
 						{i18n.t('tls.providerHelp')}
@@ -457,10 +457,10 @@
 						{#if dnsCredsStored && !dnsCredsClear}
 							<span class="flex items-center gap-2 text-xs">
 								<span class="text-green-600" title={i18n.t('tls.storedEncryptedTitle')}>{i18n.t('tls.storedEncrypted')}</span>
-								<button type="button" class="text-muted-foreground underline hover:text-destructive" onclick={() => { dnsCredsClear = true; tlsChanged = true; }}>{i18n.t('tls.clear')}</button>
+								<button type="button" class="text-muted-foreground underline hover:text-destructive-foreground" onclick={() => { dnsCredsClear = true; tlsChanged = true; }}>{i18n.t('tls.clear')}</button>
 							</span>
 						{:else if dnsCredsClear}
-							<span class="text-xs text-destructive">{i18n.t('tls.willBeCleared')} <button type="button" class="text-muted-foreground underline" onclick={() => { dnsCredsClear = false; }}>{i18n.t('tls.undo')}</button></span>
+							<span class="text-xs text-destructive-foreground">{i18n.t('tls.willBeCleared')} <button type="button" class="text-muted-foreground underline" onclick={() => { dnsCredsClear = false; }}>{i18n.t('tls.undo')}</button></span>
 						{/if}
 					</div>
 					<textarea
@@ -534,7 +534,7 @@
 			{/if}
 
 			{#if !tlsDomain.trim() || !tlsAcmeEmail.trim() || (tlsChallengeType === 'dns' && !tlsDnsProvider)}
-				<p class="mb-3 text-xs text-destructive">
+				<p class="mb-3 text-xs text-destructive-foreground">
 					{#if !tlsDomain.trim()}{i18n.t('tls.domainRequired')}
 					{:else if !tlsAcmeEmail.trim()}{i18n.t('tls.emailRequired')}
 					{:else}{i18n.t('tls.dnsProviderRequired')}
@@ -614,13 +614,13 @@
 		{:else if displayAcmeStatus.state === 'error'}
 			<div class="flex items-center gap-2 text-sm">
 				<span class="h-2 w-2 rounded-full bg-red-500"></span>
-				<span class="text-destructive font-medium">{i18n.t('tls.error')}</span>
+				<span class="text-destructive-foreground font-medium">{i18n.t('tls.error')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
 			{/if}
 			{#if displayAcmeStatus.message}
-				<pre class="mt-2 max-h-48 overflow-auto rounded bg-destructive/30 p-3 text-xs text-destructive whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
+				<pre class="mt-2 max-h-48 overflow-auto rounded bg-destructive/30 p-3 text-xs text-destructive-foreground whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
 			{/if}
 			{#if displayAcmeStatus === acmeStatus}
 				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
@@ -679,7 +679,7 @@
 							</td>
 							<td class="py-2 text-xs">
 								{#if h.renewal_error}
-									<span class="text-destructive break-all">{h.renewal_error}</span>
+									<span class="text-destructive-foreground break-all">{h.renewal_error}</span>
 								{:else if h.message}
 									<span class="text-muted-foreground break-all">{h.message}</span>
 								{:else if h.state === 'pending'}

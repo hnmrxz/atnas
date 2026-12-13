@@ -417,9 +417,9 @@
 
 										{#if !template.valid}
 											<div class="mt-2 rounded-md border border-destructive/40 p-2">
-												<p class="text-xs font-medium text-destructive">{i18n.t('apps.templates.broken')}</p>
+												<p class="text-xs font-medium text-destructive-foreground">{i18n.t('apps.templates.broken')}</p>
 												<p class="text-xs text-muted-foreground">{i18n.t('apps.templates.brokenBody')}</p>
-												<ul class="mt-1 list-disc pl-4 text-xs text-destructive">
+												<ul class="mt-1 list-disc pl-4 text-xs text-destructive-foreground">
 													{#each template.problems as problem, index (index)}
 														<li>{problem}</li>
 													{/each}
@@ -447,7 +447,7 @@
 												{:else}
 													<ul class="mt-1 space-y-0.5 text-xs">
 														{#each preview.params as row (row.id)}
-															<li class={row.known ? 'text-muted-foreground' : 'text-destructive'}>
+															<li class={row.known ? 'text-muted-foreground' : 'text-destructive-foreground'}>
 																<span class="font-medium">
 																	{localized(row.label, i18n.locale) || row.id}
 																</span>
@@ -476,7 +476,7 @@
 													<!-- The engine is the authority on whether the stored map still
 													     validates; its message names the parameter, so it is shown
 													     verbatim rather than paraphrased. -->
-													<p class="mt-1 text-xs text-destructive">
+													<p class="mt-1 text-xs text-destructive-foreground">
 														{i18n.t('apps.templates.updateRefused', {
 															error: updateErrors[preview.app],
 														})}

@@ -451,7 +451,7 @@
 		</section>
 
 		{#if saveError}
-			<p class="mt-3 text-sm text-destructive" role="alert">
+			<p class="mt-3 text-sm text-destructive-foreground" role="alert">
 				{i18n.t('welcome.saveFailed', { message: saveError })}
 			</p>
 		{/if}

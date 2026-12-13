@@ -1323,7 +1323,7 @@
 									<Badge class="bg-indigo-950 text-indigo-400 text-[0.6rem]" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
 								{/if}
 								{#if usage.vms > 0}
-									<Badge class="bg-destructive/15 text-destructive text-[0.6rem]" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
+									<Badge class="bg-destructive/15 text-destructive-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
 								{/if}
 								{#if usage.nfs > 0}
 									<Badge class="bg-success/15 text-success-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
@@ -1564,7 +1564,7 @@
 											{/each}
 											{#each detailShares.vms as vm}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-destructive/15 text-destructive text-[0.6rem]">{i18n.t('subvolumes.vmBadge')}</Badge>
+													<Badge class="bg-destructive/15 text-destructive-foreground text-[0.6rem]">{i18n.t('subvolumes.vmBadge')}</Badge>
 													<span class="text-sm">{vm.name}</span>
 													<span class="text-xs text-muted-foreground">{vm.running ? i18n.t('subvolumes.running') : i18n.t('subvolumes.stopped')}</span>
 												</div>
@@ -1857,7 +1857,7 @@
 				     lifecycles. Refuse with a clear pointer to where to
 				     clean them up. -->
 				<div class="mb-3 rounded-md border border-red-700/50 bg-destructive/30 p-3 text-sm">
-					<p class="mb-2 font-semibold text-destructive">{i18n.t('subvolumes.cannotDelete')}</p>
+					<p class="mb-2 font-semibold text-destructive-foreground">{i18n.t('subvolumes.cannotDelete')}</p>
 					<ul class="ml-4 list-disc space-y-1 text-muted-foreground">
 						{#each blockingDeps as b}
 							<li>

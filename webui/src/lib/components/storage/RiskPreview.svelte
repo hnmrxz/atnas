@@ -37,7 +37,7 @@
 	class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
 	data-storage-risk={facts.kind}
 >
-	<p class="font-medium text-destructive">{i18n.t('filesystems.riskTitle')}</p>
+	<p class="font-medium text-destructive-foreground">{i18n.t('filesystems.riskTitle')}</p>
 	<p class="mt-1 text-muted-foreground">{i18n.t(introKey, { pool: facts.pool ?? '' })}</p>
 	<ul class="mt-2 space-y-1 text-xs text-muted-foreground">
 		{#each facts.devices as device (device.path)}

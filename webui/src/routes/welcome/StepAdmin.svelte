@@ -115,10 +115,10 @@
 				/>
 			</div>
 			{#if formError}
-				<p class="text-sm text-destructive" role="alert">{formError}</p>
+				<p class="text-sm text-destructive-foreground" role="alert">{formError}</p>
 			{/if}
 			{#if error}
-				<p class="text-sm text-destructive" role="alert">
+				<p class="text-sm text-destructive-foreground" role="alert">
 					{i18n.t('welcome.step.admin.passwordFailed', { message: error })}
 				</p>
 			{/if}

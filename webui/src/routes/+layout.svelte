@@ -972,7 +972,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		: 'bg-green-500'
 	);
 	const statusText = $derived(
-		systemStatus?.level === 'critical' ? 'text-destructive'
+		systemStatus?.level === 'critical' ? 'text-destructive-foreground'
 		: systemStatus?.level === 'activity' ? 'text-warning-foreground'
 		: 'text-success-foreground'
 	);
@@ -1992,7 +1992,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				<p class="mb-6 text-sm text-muted-foreground">{i18n.t('login.subtitle')}</p>
 			{/if}
 			{#if loginError && !engineStarting}
-				<p class="mb-4 text-sm text-destructive">{loginError}</p>
+				<p class="mb-4 text-sm text-destructive-foreground">{loginError}</p>
 			{/if}
 			<form aria-busy={loginPending} onsubmit={(e) => { e.preventDefault(); handleLogin(); }}>
 				<div class="mb-4">
@@ -2055,7 +2055,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 			<h2 class="mb-2 text-lg font-semibold">Change your password</h2>
 			<p class="mb-6 text-sm text-muted-foreground">The default password must be changed before continuing.</p>
 			{#if passwordError}
-				<p class="mb-4 text-sm text-destructive">{passwordError}</p>
+				<p class="mb-4 text-sm text-destructive-foreground">{passwordError}</p>
 			{/if}
 			<form onsubmit={(e) => { e.preventDefault(); handlePasswordChange(); }}>
 				<div class="mb-4">
@@ -2420,7 +2420,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							</span>
 							{#if rollbackState.confirmationError}
 								<span
-									class="max-w-52 truncate text-xs text-destructive"
+									class="max-w-52 truncate text-xs text-destructive-foreground"
 									role="alert"
 									title={rollbackState.confirmationError}
 								>{rollbackState.confirmationError}</span>
@@ -2733,7 +2733,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 									role="menuitem"
 									tabindex="-1"
 									onclick={handleShutdown}
-									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10 rounded-b-lg"
+									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-destructive-foreground transition-colors hover:bg-destructive/10 rounded-b-lg"
 								>
 									<PowerOff size={14} />
 									Shut Down

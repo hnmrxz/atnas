@@ -372,13 +372,13 @@
 <div class="my-6 border-t border-border"></div>
 
 <!-- Danger zone -->
-<h3 class="mb-1 text-sm font-semibold text-destructive">{i18n.t('directory.panel.dangerTitle')}</h3>
+<h3 class="mb-1 text-sm font-semibold text-destructive-foreground">{i18n.t('directory.panel.dangerTitle')}</h3>
 {#if !demoteOpen}
 	<p class="mb-3 text-xs text-muted-foreground">{i18n.t('directory.panel.dangerHelp')}</p>
 	<Button size="sm" variant="destructive" onclick={() => demoteOpen = true}>{i18n.t('directory.panel.dangerDemote')}</Button>
 {:else}
 	<div class="space-y-3 rounded-md border border-destructive/40 bg-destructive/10 p-3">
-		<p class="text-xs text-destructive">
+		<p class="text-xs text-destructive-foreground">
 			{i18n.t('directory.panel.dangerConfirmHelp')}
 		</p>
 		<div>

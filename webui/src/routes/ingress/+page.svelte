@@ -88,10 +88,10 @@
 			cls = 'bg-muted text-muted-foreground border-border';
 			label = i18n.t('ingress.certLabel');
 		} else if (d < 0) {
-			cls = 'bg-red-500/15 text-destructive border-red-500/30';
+			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
 			label = i18n.t('ingress.certExpired');
 		} else if (d <= 7) {
-			cls = 'bg-red-500/15 text-destructive border-red-500/30';
+			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
 			label = i18n.t('ingress.certDays', { days: d });
 		} else if (d <= 30) {
 			cls = 'bg-amber-500/15 text-warning-foreground border-amber-500/30';
@@ -123,7 +123,7 @@
 	<p class="text-sm text-muted-foreground">{i18n.t('ingress.loading')}</p>
 {:else if error}
 	<div class="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm">
-		<div class="font-medium text-destructive">{i18n.t('ingress.loadError')}</div>
+		<div class="font-medium text-destructive-foreground">{i18n.t('ingress.loadError')}</div>
 		<div class="mt-1 text-xs text-muted-foreground font-mono">{error}</div>
 		<Button class="mt-3" size="sm" onclick={refresh}>{i18n.t('common.retry')}</Button>
 	</div>

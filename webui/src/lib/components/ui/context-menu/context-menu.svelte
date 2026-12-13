@@ -193,7 +193,7 @@
 							false
 								? 'text-muted-foreground'
 								: entry.danger
-									? 'text-destructive'
+									? 'text-destructive-foreground'
 									: ''}"
 						>
 							{#if Icon}

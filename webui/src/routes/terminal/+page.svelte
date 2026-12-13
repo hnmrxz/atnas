@@ -283,7 +283,7 @@
 			<Button size="xs" variant="secondary" onclick={newShell}>{i18n.t('terminal.newShell')}</Button>
 		{/if}
 		<Button size="xs" variant="secondary" onclick={closeShell}>{i18n.t('terminal.closeShellButton', { n: current ?? '' })}</Button>
-		{#if shellError}<span role="alert" class="text-xs text-destructive">{shellError}</span>{/if}
+		{#if shellError}<span role="alert" class="text-xs text-destructive-foreground">{shellError}</span>{/if}
 	</div>
 {/snippet}
 

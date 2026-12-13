@@ -141,7 +141,7 @@
 					{#each validUsers as entry}
 						<span class="flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs">
 							{entry}
-							<button class="ml-1 text-muted-foreground hover:text-destructive" onclick={() => { validUsers = validUsers.filter(u => u !== entry); }}>&times;</button>
+							<button class="ml-1 text-muted-foreground hover:text-destructive-foreground" onclick={() => { validUsers = validUsers.filter(u => u !== entry); }}>&times;</button>
 						</span>
 					{/each}
 				</div>
@@ -182,7 +182,7 @@
 						<Label for="inline-password-confirm">{i18n.t('sharing.smb.confirmPassword')} {#if !inlinePasswordConfirm && createUserTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('sharing.panel.required')}</span>{/if}</Label>
 						<Input id="inline-password-confirm" type="password" bind:value={inlinePasswordConfirm} autocomplete="new-password" class="mt-1 {requiredFieldCls(!inlinePasswordConfirm, createUserTried) || requiredFieldCls(inlinePwMismatch)}" />
 						{#if inlinePwMismatch}
-							<span class="mt-1 block text-xs text-destructive">{i18n.t('sharing.smb.passwordMismatch')}</span>
+							<span class="mt-1 block text-xs text-destructive-foreground">{i18n.t('sharing.smb.passwordMismatch')}</span>
 						{/if}
 					</div>
 					<div class="mb-4">
