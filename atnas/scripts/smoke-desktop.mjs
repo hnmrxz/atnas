@@ -2079,7 +2079,7 @@ try {
 	await navigate(session, '/');
 	await waitFor(
 		session,
-		`!!document.querySelector('input[type="password"]') || !!document.querySelector('aside a[href]')`,
+		`!!document.querySelector('input[type="password"]') || !!document.querySelector('[data-shell-title]')`,
 		{ timeoutMs: 20000 }
 	).catch(() => {});
 
@@ -2091,7 +2091,9 @@ try {
 	if (adminSessionId) ctx.createdSessionIds.push(adminSessionId);
 
 	await navigate(session, '/');
-	await waitFor(session, `document.querySelectorAll('aside a[href]').length > 0`, { timeoutMs: 20000 })
+	// P1 deleted the classic sidebar; the authenticated shell is the one with the
+	// top bar's page title.
+	await waitFor(session, `!!document.querySelector('[data-shell-title]')`, { timeoutMs: 20000 })
 		.catch(() => {});
 
 	// The first filesystem mount is where the files flows create their probe

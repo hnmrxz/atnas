@@ -2116,7 +2116,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 			</Button>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
-					<span class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
+					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-success-foreground' :
