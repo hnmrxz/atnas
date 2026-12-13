@@ -393,6 +393,12 @@
 	let editKeepWeekly = $state('');
 	let editKeepMonthly = $state('');
 	let editKeepYearly = $state('');
+	/**
+	 * Write-protection input, in days from now. Empty means "leave whatever the
+	 * profile already has" — which is also the only way to keep an active lock,
+	 * because the engine rejects an update that does not push it forward.
+	 */
+	let editImmutableDays = $state('');
 	let editTargetType: 'local' | 's3' | 'sftp' | 'rest' | 'b2' = $state('local');
 	let editLocalPath = $state('');
 	let editS3Endpoint = $state(''); let editS3Region = $state(''); let editS3Bucket = $state(''); let editS3Key = $state(''); let editS3Secret = $state('');
@@ -430,6 +436,7 @@
 		editKeepWeekly = (p.retention.keep_weekly ?? '').toString();
 		editKeepMonthly = (p.retention.keep_monthly ?? '').toString();
 		editKeepYearly = (p.retention.keep_yearly ?? '').toString();
+		editImmutableDays = '';
 		// Populate target-type fields from the existing target. Anything
 		// secret comes back as "***" or null; leave it blank.
 		editTargetType = p.target.type;
@@ -578,6 +585,14 @@
 		// textarea value: empty ⇒ undefined ⇒ engine drops the cert
 		// file on disk; non-empty ⇒ engine re-validates + re-writes it.
 		updated.trusted_cacert = editTrustedCacert.trim() || undefined;
+		// Write protection: only touch it when the operator typed a number. An
+		// empty field leaves the spread-in existing value alone, which is what the
+		// engine wants — omitting the field keeps an active lock, and it refuses
+		// any value that would *shorten* one.
+		if (editImmutableDays.trim()) {
+			const days = Math.max(1, Math.round(Number(editImmutableDays) || 0));
+			updated.immutable_until = Math.floor(Date.now() / 1000) + days * 86_400;
+		}
 
 		// When the target changed, force a fresh init on the new
 		// destination. Operator clicks Init Repo (or first scheduled
@@ -2029,6 +2044,23 @@
 										<div><label for="ed-km" class="text-xs text-muted-foreground">{i18n.t('backups.keepMonthly')}</label><Input id="ed-km" type="number" bind:value={editKeepMonthly} class="mt-1" /></div>
 										<div><label for="ed-ky" class="text-xs text-muted-foreground">{i18n.t('backups.keepYearly')}</label><Input id="ed-ky" type="number" bind:value={editKeepYearly} class="mt-1" /></div>
 									</div>
+								</div>
+								<div>
+									<Label for="ed-immutable">{i18n.t('backups.protection')}</Label>
+									<div class="mt-1 flex flex-wrap items-end gap-3">
+										<div>
+											<label for="ed-immutable" class="text-xs text-muted-foreground">{i18n.t('backups.protectionDays')}</label>
+											<Input id="ed-immutable" type="number" min="1" max="3650" bind:value={editImmutableDays} placeholder={i18n.t('backups.protectionKeep')} class="mt-1 w-32" />
+										</div>
+										<p class="text-xs text-muted-foreground">
+											{#if typeof profile.immutable_until === 'number' && profile.immutable_until * 1000 > Date.now()}
+												{i18n.t('backups.protectionActive', { when: formatDateTime(profile.immutable_until * 1000) })}
+											{:else}
+												{i18n.t('backups.protectionNone')}
+											{/if}
+										</p>
+									</div>
+									<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.protectionHint')}</p>
 								</div>
 								<div class="flex gap-2">
 									<Button size="sm" onclick={saveEdit} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.save')}</Button>

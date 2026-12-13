@@ -1641,6 +1641,18 @@ export interface BackupProfile {
 	 * rest-server / MinIO). Engine writes it to disk and passes the
 	 * path through to rustic_backend's `cacert` option. */
 	trusted_cacert?: string;
+	/**
+	 * Write protection for this repository, as a Unix instant (seconds).
+	 *
+	 * While `now < immutable_until` the engine refuses to prune (the only path
+	 * that deletes snapshots) and refuses to delete the profile. Extend-only:
+	 * the engine rejects a value that does not push an active lock forward, and
+	 * omitting the field on an update keeps whatever is already stored.
+	 *
+	 * This is *app-side* protection — it does not stop someone holding the
+	 * destination's credentials from deleting the repository.
+	 */
+	immutable_until?: number | null;
 }
 
 export interface BackupScheduleEntry {
