@@ -2096,25 +2096,27 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
 			<header class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:px-5">
-			<!--
-				The one way back to the desk from a classic route reached by a
-				bookmark or a deep link. It replaces the deleted drawer trigger: the
-				desktop is the hub, so every page needs exactly one control that
-				returns to it, and it must exist at every width (the phone has no
-				sidebar and no hamburger).
-			-->
-			<Button
-				variant="ghost"
-				size="sm"
-				class="mr-1 shrink-0"
-				href={DESKTOP_HOME}
-				data-desktop-home-link
-			>
-				<AppWindow size={16} />
-				<span class="ml-1.5 hidden sm:inline">{i18n.t('desktop.desktopMode')}</span>
-				<span class="sr-only sm:hidden">{i18n.t('desktop.desktopMode')}</span>
-			</Button>
 				<div class="flex min-w-0 items-center gap-2">
+					<!--
+						The one way back to the desk from a classic route reached by a
+						bookmark or a deep link. It replaces the deleted drawer trigger:
+						the desktop is the hub, so every page needs exactly one control
+						that returns to it, and it must exist at every width (the phone
+						has no sidebar and no hamburger). It is the first child of the
+						left group, not a sibling of it: as a header-level child it
+						pushed the title to the middle and squeezed the terminal's
+						toolbar (the a11y gate caught a target-size regression there).
+					-->
+					<Button
+						variant="ghost"
+						size="icon-lg"
+						class="shrink-0"
+						href={DESKTOP_HOME}
+						aria-label={i18n.t('desktop.desktopMode')}
+						data-desktop-home-link
+					>
+						<AppWindow size={18} />
+					</Button>
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
 					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}

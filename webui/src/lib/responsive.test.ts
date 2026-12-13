@@ -22,9 +22,9 @@ describe('the shell has no navigation rail at any width', () => {
 	it('offers exactly one way back to the desk, labelled for every width', () => {
 		expect((layout.match(/data-desktop-home-link/g) ?? []).length).toBe(1);
 		expect(layout).toContain('href={DESKTOP_HOME}');
-		// The label must survive at 375px, where the visible text is hidden: the
-		// sr-only copy is the accessible name.
-		expect(layout).toContain("{i18n.t('desktop.desktopMode')}");
-		expect(layout).toContain('sr-only');
+		// Icon-only, so the label is the accessible name (and the a11y gate's
+		// target-size rule is why it is `icon-lg`, not a small text button).
+		expect(layout).toContain("aria-label={i18n.t('desktop.desktopMode')}");
+		expect(layout).toContain('size="icon-lg"');
 	});
 });
