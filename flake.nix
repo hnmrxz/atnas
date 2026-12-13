@@ -435,6 +435,59 @@
         ];
       };
 
+      # ISO for INTERRUPT/FAILURE DRILLS (B5, C5-adjacent), not for users.
+      #
+      # The shipped ISO is deliberately not drivable from a serial console: its
+      # kernel command line has no `console=ttyS0`, and its root account is not
+      # auto-logged-in on the serial getty. B5 (single-disk loss → degraded pool
+      # → rebuild) needs a shell inside a bcachefs-capable guest, and three
+      # attempts to get one through the shipped image are recorded in
+      # atnas/ROADMAP-1.0.md §B5-注. This variant removes the obstacle:
+      #
+      #   qemu-system-x86_64 -m 4096 -smp 2 \
+      #     -drive file=atnas-drill.iso,media=cdrom,readonly=on \
+      #     -drive file=pool-a.img,format=raw,if=virtio \
+      #     -drive file=pool-b.img,format=raw,if=virtio \
+      #     -serial unix:/tmp/drill.sock,server,nowait -display none
+      #   socat - UNIX-CONNECT:/tmp/drill.sock      # root shell on the console
+      atnas-iso-drill = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools nixpkgs;
+          atnas-rootfs-toplevel = atnas-rootfs.config.system.build.toplevel;
+          installerSystemFlake = installerSystemFlake;
+        };
+        modules = [
+          ./nixos/modules/bcachefs.nix
+          ./nixos/modules/linuxquota.nix
+          "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+          ./nixos/iso.nix
+          ({ lib, pkgs, ... }: {
+            # Everything the boot produces goes to the serial console, so a drill
+            # can read it without a framebuffer.
+            boot.kernelParams = [ "console=ttyS0,115200" ];
+            # And the console is a root shell: no login, no password, no getty
+            # prompt to answer. This is a drill image; it must never ship.
+            systemd.services."serial-getty@ttyS0" = {
+              enable = true;
+              serviceConfig = {
+                ExecStart = lib.mkForce [
+                  "${pkgs.util-linux}/bin/agetty --autologin root --noclear --keep-baud 115200,57600,38400 %I $TERM"
+                ];
+                Type = "simple";
+                Restart = "always";
+                RestartSec = 0;
+                UtmpIdentifier = "%I";
+                TTYPath = "/dev/%I";
+                TTYReset = "yes";
+                TTYVHangup = "yes";
+                TTYVTDisallocate = "yes";
+              };
+            };
+          })
+        ];
+      };
+
       # QEMU VM for testing
       atnas-vm = nixpkgs.lib.nixosSystem {
         inherit system;
