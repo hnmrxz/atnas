@@ -340,6 +340,10 @@ P1 不能拆成「先删 aside 再改路由宿主」：那会留下一个没有�
 
 - 现状：surface 菜单只有两项（换壁纸、新建文件夹，`DesktopShell.svelte:247-252`），
   但空桌上没有任何提示说右键/长按存在。
+  **（2026-12-13 实读更正）** 图标区上方那行 `desktop.arrangeHint` 的中英文都写了右键
+  （`'Drag an icon to reorder it · right-click for more'` / `'拖动图标可调整顺序 · 右键查看更多'`），
+  所以"完全没有提示"不成立：缺的只是**空桌状态**下这行提示的可见性。V3 因此降级为
+  "把已有提示挪进空桌状态"，不再需要一条新文案。
 - 改动：空桌（`windows.length === 0`）时在图标区下方渲染一行 inert 提示（`role="note"`，走 i18n）。
 - 判据：空桌时 `[data-desktop-surface-hint]` 存在且 `role="note"`；开 1 个窗口后该元素**不存在**；
   axe 扫描 0 新增违规。
