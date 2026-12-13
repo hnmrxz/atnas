@@ -393,6 +393,9 @@ describe('the wiring (structural guards, not behaviour)', () => {
 	const read = (path: string) => readFileSync(join(process.cwd(), 'src', path), 'utf8');
 	const layout = read('routes/+layout.svelte');
 	const page = read('routes/desktop/+page.svelte');
+	// The top bar (and with it the "classic console" link) moved into the
+	// workspace component in P0 of the consolidation plan.
+	const workspace = read('lib/components/desktop/DesktopWorkspace.svelte');
 
 	it('the shell has ONE destination decision, not scattered literals', () => {
 		expect(layout).toContain('landingDecision(');
@@ -415,7 +418,7 @@ describe('the wiring (structural guards, not behaviour)', () => {
 	it('both mode directions are links, not transient state', () => {
 		expect(layout).toContain('href={CLASSIC_HOME}');
 		expect(layout).toContain('href={DESKTOP_HOME}');
-		expect(page).toContain('data-desktop-classic-mode');
+		expect(workspace).toContain('data-desktop-classic-mode');
 	});
 
 	it('the classic shell chrome is withheld in desktop mode, and the mode is published', () => {

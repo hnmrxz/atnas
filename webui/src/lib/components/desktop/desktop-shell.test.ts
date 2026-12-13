@@ -49,6 +49,7 @@ const PAGE = join(process.cwd(), 'src', 'routes', 'desktop', '+page.svelte');
 
 const COMPONENTS = [
 	'DesktopShell.svelte',
+	'DesktopWorkspace.svelte',
 	'DesktopIcon.svelte',
 	'DesktopDock.svelte',
 	'DesktopTaskbar.svelte',
@@ -410,6 +411,28 @@ describe('desktop source guards (structural, not behaviour)', () => {
 		}
 	});
 
+	// P0 of docs/desktop-consolidation-plan.md: the desktop workspace is ONE
+	// component. These guards are the whole acceptance for that extraction —
+	// without them the page could quietly grow a second copy of the window layer.
+	// The phone branch is a different presentation and keeps its own
+	// `data-desktop-windows` (full-bleed, one app), so the assertions are about
+	// the desktop-only pieces.
+	it('the route page no longer owns the desktop workspace markup', () => {
+		expect(page).not.toContain('data-desktop-topbar');
+		expect(page).not.toContain('DesktopTaskbar');
+		expect(page).not.toContain('DesktopDock');
+		// Exactly one window layer remains in the page: the phone's.
+		expect((page.match(/data-desktop-windows/g) ?? []).length).toBe(1);
+	});
+
+	it('the workspace owns the top bar and the desktop window layer', () => {
+		const workspace = sources.get('DesktopWorkspace.svelte') as string;
+		expect(workspace).toContain('data-desktop-topbar');
+		expect(workspace).toContain('data-desktop-windows');
+		expect(workspace).toContain('<DesktopTaskbar');
+		expect(workspace).toContain('<DesktopDock');
+	});
+
 	it('opens windows only through the registry gate and the store', () => {
 		expect(page).toContain("from '$lib/appRegistry'");
 		expect(page).toContain('canOpenDesktopPage(');
@@ -426,7 +449,10 @@ describe('desktop source guards (structural, not behaviour)', () => {
 
 	it('suspends a minimized window by unmounting it', () => {
 		// The whole of §4.7 in one line: not `hidden`, not `display:none`.
-		expect(page).toContain("{#if win.state !== 'minimized'}");
+		// The window layer lives in DesktopWorkspace since the P0 extraction.
+		const workspace = sources.get('DesktopWorkspace.svelte') as string;
+		expect(workspace).toContain("{#if win.state !== 'minimized'}");
+		expect(workspace).not.toContain('display: none');
 		expect(page).not.toContain('display: none');
 	});
 
