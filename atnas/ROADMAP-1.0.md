@@ -66,12 +66,31 @@
 
 | # | 判据 | 现状 | 证据要求 |
 |---|---|---|---|
-| C1a | **完整安装到磁盘**（QEMU/loop 磁盘镜像，即安装器的真实代码路径） | 🟡 **安装器在本机跑到"解析并评估 release"这一步**；被两件环境事实阻断：① 本机 WSL 对 `cache.nixos.org` 的 DNS 不稳定 → `nixos-install` 拉不到闭包；② 见下方"安装器与 tag 的耦合"注记 | 一次 `ATNAS_INSTALL_ALLOW_LOOP=1 … --mode whole --yes` 跑完的日志 + 从该盘首次启动的记录 |
+| C1a | **完整安装到磁盘**（QEMU/loop 磁盘镜像，即安装器的真实代码路径） | 🟢 **通过**（2026-12-13）：`atnas-install --disk /dev/loop0 --mode whole --boot-mode bios --yes` 跑完 → `Installation complete`；随后用 QEMU 从该盘启动，到达 `atnas login:`（截图 [evidence/c1a-boot-login.png](evidence/c1a-boot-login.png)）。**第一版安装不可启动**（[evidence/c1a-boot-failed-before-fix.png](evidence/c1a-boot-failed-before-fix.png)：`Failed to mount /sysroot`），原因是 loop 目标让 `nixos-generate-config` 把**镜像文件路径**写成根设备；修法与边界见下方 §C-注 | 安装日志 + 首次启动截图（已在仓库内） |
 | C1b | **物理机完整安装到磁盘并首次启动** | ⬜ **未满足**：只到 QEMU 里的安装器提示符（v0.1.4） | 物理机上的完整日志（分区、格式化、引导、首次登录）+ 截图 |
 | C2 | aarch64 ISO 启动到安装器 | ⬜ **未满足**：资产已发布（1,346,760,704 B），从未启动过 | 一次真实启动的串口/画面记录 |
 | C3 | 升级 A→B 的 WebUI 路径 + 回滚，且有演练记录 | 🟡 **规程齐备**（[UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md)），缺最近一次带日期的演练 | 升级与回滚各一次执行记录，含 generation 列表与最终健康检查 |
 | C4 | 全新安装 ≤ 15 分钟 | ⬜ **未满足**：无自有缓存时 15–40 分钟（#11） | 自有二进制缓存上线后的一次冷装计时 |
 | C5 | 安装中断/断电后不产生"半边状态" | 🟡 **部分**（fail-closed 演练有记录，[DEPLOYMENT.md](DEPLOYMENT.md) §6） | 负向演练的复跑记录 |
+
+---
+
+## C1a-注：loop 目标的硬件档案（2026-12-13 实测）
+
+`ATNAS_INSTALL_ALLOW_LOOP=1` 让安装器可以对一个 loop 设备安装（用于没有第二块盘的机器）。
+安装本身跑通了，但**装出来的系统不能启动**：
+
+- `nixos-generate-config --root /mnt` 读挂载源，看到 loop 设备，就把**镜像文件路径**写成根设备：
+  `fileSystems."/" = { device = "/root/atnas-disk0.img"; options = [ "loop" ]; }`；
+- 把同一份镜像作为普通磁盘交给 VM 启动时，initrd 里没有那个文件 → `Failed to mount /sysroot`
+  → 直接进 emergency mode（[evidence/c1a-boot-failed-before-fix.png](evidence/c1a-boot-failed-before-fix.png)）。
+
+修法：`ALLOW_LOOP=1` 时不用宿主探测出来那份档案，改写成分区标签（安装器本来就写
+`NASTY_ROOT`）：`device = "/dev/disk/by-label/NASTY_ROOT"`，并把 `swapDevices` 清空（宿主 swap
+的 UUID 在目标机上毫无意义）。改完重装 → 从同一块盘启动 → 到达 `atnas login:`。
+
+**这条修法验证时打的是 v0.1.4 的 `installer.sh`**（安装器 pin 住那个 tag，新树装旧 tag 会先被
+预检拦住，见下一节），随下一个 tag 发布。
 
 ---
 
