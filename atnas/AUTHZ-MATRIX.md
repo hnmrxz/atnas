@@ -3,10 +3,10 @@
 > **Generated — do not edit by hand.** Regenerate with
 > `node atnas/scripts/gen-authz-matrix.mjs <openapi.json> atnas/AUTHZ-MATRIX.md`
 >
-> Source document: `atnas-openapi.json`
-> Engine: NASty JSON-RPC API (REST gateway) version 0.1.4
+> Source document: `openapi-r25.json`
+> Engine: ATNAS JSON-RPC API (REST gateway) version 0.1.4
 
-This file exists because `docs/upstream/api-role-review.md` carried hand-transcribed
+This file exists because `docs/api-role-review.md` carried hand-transcribed
 counts that had already drifted from reality (RISK-REGISTER R2). The engine emits
 `x-atnas-role` per method, so the matrix is a build artefact, not a document.
 
@@ -19,64 +19,37 @@ matrix.
 
 | role | methods |
 |---|---:|
-| `any` | 159 |
+| `any` | 162 |
 | `admin` | 148 |
-| `operator` | 95 |
-| **total** | **402** |
+| `operator` | 97 |
+| **total** | **407** |
 
-- Methods carrying `x-atnas-role`: **402 / 402**
-- Methods carrying `x-atnas-access`: **402 / 402**
+- Methods carrying `x-atnas-role`: **407 / 407**
+- Methods carrying `x-atnas-access`: **407 / 407**
 
-## The session-scoping axis, published
+## The session-scoping gap, measured
 
 The three-valued role cannot distinguish a plain admin mutation from a
-`RootEquivalent` one, so a consumer cannot derive from the role alone which
-operations need an unscoped session. That is why `webui/src/lib/permissions.ts`
-still hand-maintains `PAGE_POLICY`.
+`RootEquivalent` one, so no OpenAPI consumer — including our own WebUI — can
+derive which operations need an unscoped session. That is why
+`webui/src/lib/permissions.ts` still hand-maintains `PAGE_POLICY`.
 
-The engine publishes that axis itself as `x-atnas-access`
-(`registry::endpoint_access_for()`):
+**But the engine already knows.** The requirement is written into the operation
+descriptions, because the Rust handlers carry that reasoning:
 
-| access | methods | meaning |
-|---|---:|---|
-| `root_equivalent` | **65** | every call needs the declared role **plus** an unscoped session |
-| `conditionally_root_equivalent` | **6** | the role is enough for an ordinary payload; the unscoped session is only demanded for the dangerous variant |
-| `role_based` | **331** | no unscoped requirement at all |
-| **total** | **402** | |
+| measurement | count |
+|---|---:|
+| operations whose description mentions "unscoped" | **60** |
+| operations stating exactly "Requires an unscoped session" | **28** |
+| of those, contradicted by the contract (access says role_based) | **0** |
 
-Derivation, all counted in `engine/atnas-engine/src/registry/mod.rs`:
+So the data exists in prose while being unusable by a program. The cheap fix for
+R2 is therefore **not** to invent 407 new declarations: it is to have
+`registry/openapi.rs` emit the `EndpointAccess` that the dispatcher already
+applies, as `x-atnas-access`. That is one serialisation change on the engine
+side, verifiable by regenerating this file.
 
-- `UNSCOPED_SESSION_REQUIRED_METHODS` = **25** (the five `alert.*`, the ten backup
-  reads, `device.list`, `device.external.list`, `system.status`, `system.alerts`,
-  and the six `scheduler.*`) → `root_equivalent`;
-- `ROOT_EQUIVALENT_METHODS` = **46**, of which **6** are conditional
-  (`share.smb.create`, `share.smb.update`, `share.iscsi.create`,
-  `share.iscsi.add_lun`, `share.nvmeof.create`, `share.nvmeof.add_namespace`)
-  → 40 unconditional, also `root_equivalent`;
-- 65 = 25 + 40; the 6 conditional methods are published as
-  `conditionally_root_equivalent`; 331 = 402 − 65 − 6. The conditional list is a
-  subset of the root-equivalent list and shares no method with the unscoped list.
-
-`router/authorization_guard_tests.rs` asserts the declared list equals the
-dispatch sites in both directions, so these numbers cannot drift silently.
-
-### How this file was verified (provenance)
-
-- Counted in `registry/methods.rs`: **402** `name:` entries, with
-  `MethodRole::Any` 159 / `Admin` 148 / `Operator` 95 — identical to **Totals**.
-- Recomputed the 29 per-domain rows from the same file — identical to **Per
-  domain**.
-- Recomputed the access split from the three lists above — **65 / 6 / 331**, i.e.
-  the three-way contract is still what the registry says, and all 402 methods get
-  both `x-atnas-role` and `x-atnas-access`.
-- Checked this file's own provenance note: it said **version 0.1.2**, which is not
-  this tree (`engine/Cargo.toml` says **0.1.4**). Corrected above.
-- ⚠ The generator template (`atnas/scripts/gen-authz-matrix.mjs`) still emits the
-  pre-`x-atnas-access` narrative ("the engine publishes only a three-valued role",
-  "the cheap fix is to emit …"). Regenerating from a live `/api/openapi.json`
-  reproduces these numbers but re-emits that stale prose, so the version line, the
-  `docs/upstream/...` path above, and this section are hand corrections. The
-  **Totals**, **Per domain** and **Full matrix** tables are the generated artefact.
+> `x-atnas-access` is present.
 
 ## Per domain
 
@@ -96,8 +69,9 @@ dispatch sites in both directions, so these numbers cannot drift silently.
 | `firmware` | 5 | admin 2, any 3 |
 | `fs` | 40 | admin 28, any 12 |
 | `guestshare` | 5 | operator 5 |
+| `jobs` | 1 | any 1 |
 | `notifications` | 4 | admin 4 |
-| `photos` | 8 | any 8 |
+| `photos` | 12 | any 10, operator 2 |
 | `scheduler` | 6 | any 2, operator 4 |
 | `search` | 1 | any 1 |
 | `service` | 9 | admin 4, any 3, operator 2 |
@@ -139,12 +113,12 @@ _None found by the heuristic._
 | `apps.compose.get` | `admin` | GET | Return the raw docker-compose.yml and operator-provided .env file contents for a named com |
 | `apps.compose.install` | `admin` | POST | Deploy a new compose-based app by writing its docker-compose.yml to disk, pre-creating bin |
 | `apps.compose.logs` | `any` | GET | Return aggregated `docker compose logs` output for a named compose app, defaulting to the  |
-| `apps.compose.remove` | `admin` | DELETE | Tear down a compose app via `docker compose down -v --remove-orphans`, delete its project  |
-| `apps.compose.set_startup` | `admin` | PUT | Set NASty-managed startup ordering for a compose stack (#437): when managed, the engine fo |
+| `apps.compose.remove` | `admin` | DELETE | Tear down a compose app via `docker compose down [--remove-orphans]`, delete its project d |
+| `apps.compose.set_startup` | `admin` | PUT | Set ATNAS-managed startup ordering for a compose stack (#437): when managed, the engine fo |
 | `apps.compose.startup.list` | `any` | GET | List every compose stack's startup config (managed flag, order, delay), sorted by order th |
 | `apps.compose.update` | `admin` | PUT | Overwrite a compose app's docker-compose.yml, resolve and pull effective images through th |
 | `apps.config` | `operator` | GET | Return the deployed configuration of a named simple app (image, ports, env, volumes, resou |
-| `apps.container.logs` | `any` | GET | Return Docker logs for an arbitrary container by ID or name (no `nasty-` prefix assumed),  |
+| `apps.container.logs` | `any` | GET | Return Docker logs for an arbitrary container by ID or name (no `atnas-` prefix assumed),  |
 | `apps.disable` | `admin` | POST | Disable the apps runtime on this box (stop Docker and clear the persisted enabled flag in  |
 | `apps.enable` | `admin` | POST | Enable the apps runtime on this box (optionally pinning the storage filesystem) and start  |
 | `apps.exec_command` | `admin` | POST | Return the `docker exec -it <container> <shell>` command string for opening an interactive |
@@ -157,21 +131,21 @@ _None found by the heuristic._
 | `apps.inspect` | `operator` | POST | Return the raw Docker `inspect` JSON for a named simple app's container as an untyped obje |
 | `apps.inspect_image` | `any` | POST | Inspect a container image (registry/local) and return its declared ports, VOLUME bind path |
 | `apps.install` | `operator` | POST | Deploy a new simple (single-container) app: validate bind mounts, pull the image, create v |
-| `apps.list` | `any` | GET | List every NASty-managed app (both simple and compose), returning each one's high-level Ap |
-| `apps.logs` | `any` | GET | Return Docker logs for a named simple app's container (the `nasty-<name>` container), defa |
-| `apps.networks.create` | `operator` | POST | Create a NASty-managed Docker network (bridge/macvlan/ipvlan) on a validated host parent i |
-| `apps.networks.list` | `any` | GET | List Docker networks NASty can manage — merges live Docker state with persisted managed-ne |
-| `apps.networks.remove` | `operator` | DELETE | Remove a NASty-managed Docker network. Refuses while any container is still attached. |
+| `apps.list` | `any` | GET | List every ATNAS-managed app (both simple and compose), returning each one's high-level Ap |
+| `apps.logs` | `any` | GET | Return Docker logs for a named simple app's container (the `atnas-<name>` container), defa |
+| `apps.networks.create` | `operator` | POST | Create an ATNAS-managed Docker network (bridge/macvlan/ipvlan) on a validated host parent  |
+| `apps.networks.list` | `any` | GET | List Docker networks ATNAS can manage — merges live Docker state with persisted managed-ne |
+| `apps.networks.remove` | `operator` | DELETE | Remove an ATNAS-managed Docker network. Refuses while any container is still attached. |
 | `apps.prune` | `operator` | POST | Prune unused Docker images and volumes, returning the number of images removed and the byt |
 | `apps.pull` | `operator` | POST | Pull the latest image(s) for a named app through the Docker API with its registry credenti |
 | `apps.registry_credentials.create` | `admin` | POST | Create a named Docker registry credential encrypted at rest with systemd-creds. The regist |
 | `apps.registry_credentials.delete` | `admin` | DELETE | Delete an unreferenced registry credential. Refuses while any app pins it. Requires an uns |
 | `apps.registry_credentials.list` | `admin` | GET | List redacted named Docker registry credentials. Secrets and ciphertext are never returned |
 | `apps.registry_credentials.update` | `admin` | PUT | Update a registry credential label, username, and optionally its password/token. Omit secr |
-| `apps.remove` | `operator` | DELETE | Remove a named simple app (stop + delete the container, clean up volume dirs, remove the C |
+| `apps.remove` | `operator` | DELETE | Remove a named simple app: delete the container and its Caddy ingress, then asynchronously |
 | `apps.restart` | `operator` | POST | Restart a named app (simple container or compose project). |
 | `apps.start` | `operator` | POST | Start a previously stopped named app (simple container or compose project). |
-| `apps.stats` | `any` | GET | Return live CPU / memory / network / block-IO stats for every NASty-managed app, summed ac |
+| `apps.stats` | `any` | GET | Return live CPU / memory / network / block-IO stats for every ATNAS-managed app, summed ac |
 | `apps.status` | `any` | GET | Return runtime status of the apps subsystem (enabled flag, Docker running, app count, memo |
 | `apps.stop` | `operator` | POST | Stop a named app (simple container or compose project) without removing it. |
 | `apps.template.get` | `any` | GET | Return one app template by id: its metadata, the raw compose body with `{{placeholder}}` s |
@@ -306,9 +280,10 @@ _None found by the heuristic._
 | `guestshare.list` | `operator` | GET | List all guest file shares (including revoked ones). Never returns plaintext tokens. |
 | `guestshare.remove` | `operator` | DELETE | Remove a *revoked* guest share from the management list. The record is kept on disk (hidde |
 | `guestshare.revoke` | `operator` | POST | Revoke a guest share. The record is kept (marked revoked) so history survives. |
+| `jobs.list` | `any` | GET | List the engine's long-running operations, newest first: kind, target, state (running / su |
 | `notifications.config.get` | `admin` | GET | Return the persisted notification-channels configuration (SMTP / Telegram / Webhook / ntfy |
 | `notifications.config.update` | `admin` | PUT | Replace the on-disk notifications config with the supplied one. Requires an unscoped Admin |
-| `notifications.test` | `admin` | POST | Send a one-shot test message ("NASty Test") through the supplied channel configuration wit |
+| `notifications.test` | `admin` | POST | Send a one-shot test message ("ATNAS Test") through the supplied channel configuration wit |
 | `notifications.test_saved` | `admin` | POST | Send a test message through an already-saved channel, identified by id. Requires an unscop |
 | `photos.albums.add_items` | `any` | POST | Append display paths to one of the signed-in user's photo albums. Duplicates are ignored,  |
 | `photos.albums.create` | `any` | POST | Create an empty photo album for the signed-in user. The name is trimmed, capped at 64 char |
@@ -316,6 +291,10 @@ _None found by the heuristic._
 | `photos.albums.list` | `any` | GET | Return the signed-in user's photo albums (id, name, ordered item paths) plus the engine's  |
 | `photos.albums.remove_items` | `any` | DELETE | Remove display paths from one of the signed-in user's photo albums. Removing a path that i |
 | `photos.albums.rename` | `any` | POST | Rename one of the signed-in user's photo albums. The album id is unchanged; the new name f |
+| `photos.backup.device.register` | `operator` | POST | Register or rename one phone for the signed-in user. Idempotent: the same device id only r |
+| `photos.backup.duplicates` | `any` | POST | Ask which of these SHA-256 digests are already in the signed-in user's own backup index, s |
+| `photos.backup.record` | `operator` | POST | Append the hashes of files this run actually uploaded to the signed-in user's dedupe index |
+| `photos.backup.status` | `any` | GET | Return the signed-in user's phone-backup devices (label, created/last-seen, the finished_a |
 | `photos.favorites.list` | `any` | GET | Return the signed-in user's favourite photo paths and the engine's limit (1000). The list  |
 | `photos.favorites.set` | `any` | PUT | Star or unstar one photo path for the signed-in user. Both directions are idempotent; star |
 | `scheduler.create` | `operator` | POST | Create a scheduled task from {name, schedule, action, enabled?, params?}. `schedule` is on |
@@ -427,7 +406,7 @@ _None found by the heuristic._
 | `system.firewall.status` | `any` | GET | Return the current firewall rules, per-service source/interface restrictions, and Docker-m |
 | `system.generations.delete` | `admin` | DELETE | Delete a specific NixOS generation from the boot menu. |
 | `system.generations.label` | `admin` | POST | Set or clear a user-assigned label (e.g. "known good") on a NixOS generation. |
-| `system.generations.list` | `any` | GET | List all NixOS generations with metadata (date, kernel, NASty version, current/booted flag |
+| `system.generations.list` | `any` | GET | List all NixOS generations with metadata (date, kernel, ATNAS version, current/booted flag |
 | `system.generations.switch` | `admin` | POST | Switch the active system to a specific NixOS generation (rebuild-switch into it). Returns  |
 | `system.guest_tools.set` | `admin` | PUT | Enable/disable the per-box VM guest integrations (VMware open-vm-tools / Hyper-V), regener |
 | `system.guest_tools.status` | `any` | GET | Return VM guest-tools state: opt-in flag, detected hypervisor, and the live rebuild state. |
@@ -464,8 +443,8 @@ _None found by the heuristic._
 | `system.secure_boot.enrollment.abort` | `admin` | POST | Abort an in-progress Secure Boot enrollment by removing the lanzaboote overlay and lock en |
 | `system.secure_boot.enrollment.begin` | `admin` | POST | Start the Secure Boot enrollment ceremony by writing the lanzaboote Nix overlay and lockin |
 | `system.secure_boot.enrollment.complete` | `admin` | POST | Mark the Secure Boot enrollment ceremony done (only valid from PostEnrollment phase). |
-| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `atnas-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
-| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `atnas-rebuild` unit snapsho |
+| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `nasty-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
+| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapsho |
 | `system.secure_boot.readiness` | `any` | GET | Compute the Secure Boot readiness checklist (UEFI/TPM/ESP space/lanzaboote-in-flake/sbctl  |
 | `system.sensors` | `any` | GET | Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: |
 | `system.sessions.list` | `admin` | GET | List every active login session: username, role, creation time, expiry, and the client IP  |
@@ -492,7 +471,7 @@ _None found by the heuristic._
 | `system.update.apply` | `admin` | POST | Fetch and apply the latest NixOS generation. Runs `nixos-rebuild switch` in the background |
 | `system.update.build_dir.get` | `any` | GET | Return the configured Nix build-dir spillover path (if any) plus the live list of mounted  |
 | `system.update.build_dir.set` | `admin` | PUT | Set or clear the Nix build-dir spillover path. Pass `{"path": "/fs/<pool>"}` to enable (mu |
-| `system.update.channel.get` | `any` | GET | Return the currently-selected release channel (Mild/Spicy/Nasty). |
+| `system.update.channel.get` | `any` | GET | Return the currently-selected release channel (Mild/Spicy/Atnas). |
 | `system.update.channel.set` | `admin` | PUT | Persist the selected release channel. |
 | `system.update.check` | `any` | GET | Check for available updates against the upstream repository. |
 | `system.update.check_cached` | `any` | GET | Check for available updates, reusing an appliance-wide result for up to five minutes. |
