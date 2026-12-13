@@ -4,7 +4,7 @@
 	import { getClient } from '$lib/client';
 	import { formatBytes, formatFixed } from '$lib/format';
 	import { isShareCollection } from '$lib/share-events';
-	import { withToast } from '$lib/toast.svelte';
+	import { withToast, success as toastSuccess, error as toastError, errorMessage } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { readSubvolumeCompressionPolicy, readSubvolumeStoragePolicy, storagePolicyUpdate, type ErasureCodeSetting } from '$lib/subvolume-storage-policy';
@@ -16,7 +16,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import SortTh from '$lib/components/SortTh.svelte';
-	import { Camera, Copy, Trash2, Pencil, Check, X, AlertTriangle, RotateCcw, History } from '@lucide/svelte';
+	import { Camera, Copy, Trash2, Pencil, Check, X, AlertTriangle, RotateCcw, History, Lock, LockOpen } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let pageTab = $state<'subvolumes' | 'snapshots'>(
@@ -38,6 +38,105 @@
 	let snapshotsLoading = $state(false);
 	let snapshotSearch = $state('');
 
+	/**
+	 * One snapshot lock, as `snapshot.lock.list` returns it.
+	 *
+	 * The engine refuses `snapshot.delete` and keeps the snapshot out of every
+	 * retention plan while `active` is true, so this panel is where the operator
+	 * can see *why* a delete would be refused, and when it stops being refused.
+	 */
+	type SnapshotLock = {
+		filesystem: string;
+		subvolume: string;
+		snapshot: string;
+		locked_until: number;
+		reason?: string | null;
+		active: boolean;
+		remaining_seconds: number;
+	};
+
+	let snapshotLocks = $state<SnapshotLock[]>([]);
+	let lockTarget = $state<Snapshot | null>(null);
+	let lockDays = $state(30);
+	let lockReason = $state('');
+	let lockBusy = $state(false);
+	let lockError = $state<string | null>(null);
+
+	const lockId = (filesystem: string, subvolume: string, snapshot: string) =>
+		`${filesystem}|${subvolume}|${snapshot}`;
+	const lockBySnapshot = $derived(
+		new Map(snapshotLocks.map((lock) => [lockId(lock.filesystem, lock.subvolume, lock.snapshot), lock]))
+	);
+
+	async function loadSnapshotLocks() {
+		try {
+			snapshotLocks = await client.call<SnapshotLock[]>('snapshot.lock.list', {});
+		} catch {
+			// A failed lock read must not hide the snapshot list. With no lock
+			// known the delete button stays enabled and the engine still refuses
+			// it, with the expiry in the message — the honest degradation.
+			snapshotLocks = [];
+		}
+	}
+
+	function lockFor(snap: Snapshot): SnapshotLock | undefined {
+		return lockBySnapshot.get(lockId(snap.filesystem, snap.subvolume, snap.name));
+	}
+
+	function lockActive(snap: Snapshot): boolean {
+		return lockFor(snap)?.active === true;
+	}
+
+	function formatLockUntil(lock: SnapshotLock): string {
+		return new Date(lock.locked_until * 1000).toLocaleString();
+	}
+
+	function openLockDialog(snap: Snapshot) {
+		lockTarget = snap;
+		lockDays = 30;
+		lockReason = '';
+		lockError = null;
+	}
+
+	async function submitLock() {
+		if (!lockTarget) return;
+		lockBusy = true;
+		lockError = null;
+		try {
+			const lock = await client.call<SnapshotLock>('snapshot.lock.set', {
+				filesystem: lockTarget.filesystem,
+				subvolume: lockTarget.subvolume,
+				snapshot: lockTarget.name,
+				duration_days: lockDays,
+				reason: lockReason.trim() || undefined
+			});
+			lockTarget = null;
+			await loadSnapshotLocks();
+			toastSuccess(i18n.t('subvolumes.snapshotLock.lockedToast', { when: formatLockUntil(lock) }));
+		} catch (e: unknown) {
+			// The dialog stays open: a refused lock (past instant, an attempt to
+			// shorten, a bad duration) is something the operator must fix here,
+			// not read as a toast that already closed the form.
+			lockError = errorMessage(e);
+		}
+		lockBusy = false;
+	}
+
+	async function releaseLock(snap: Snapshot) {
+		if (!await confirm(i18n.t('subvolumes.snapshotLock.releaseConfirm', { name: snap.name }))) return;
+		try {
+			await client.call('snapshot.lock.release', {
+				filesystem: snap.filesystem,
+				subvolume: snap.subvolume,
+				snapshot: snap.name
+			});
+			await loadSnapshotLocks();
+			toastSuccess(i18n.t('subvolumes.snapshotLock.releasedToast'));
+		} catch (e: unknown) {
+			toastError(i18n.t('subvolumes.snapshotLock.releaseFailed', { error: errorMessage(e) }));
+		}
+	}
+
 	async function loadSnapshots() {
 		const mounted = filesystems.filter(p => p.mounted);
 		if (mounted.length === 0) {
@@ -56,6 +155,7 @@
 			allSnapshots = [];
 		}
 		snapshotsLoading = false;
+		await loadSnapshotLocks();
 	}
 
 	const filteredSnapshots = $derived.by(() => {
@@ -1715,6 +1815,7 @@
 			</thead>
 			<tbody>
 				{#each sortedSnaps(group.items) as snap (`${snap.filesystem}|${snap.subvolume}|${snap.name}`)}
+					{@const lock = lockFor(snap)}
 					<tr class="border-b border-border">
 						<td class="p-3">
 							<span class="font-mono text-sm">{snap.name}</span>
@@ -1748,9 +1849,44 @@
 							<Badge variant="secondary" class="bg-warning/15 text-warning-foreground">{i18n.t('subvolumes.snapshotType')}</Badge>
 						</td>
 						<td class="p-3">
-							<Button variant="destructive" size="xs" onclick={() => deleteSnapshotFromTab(snap.filesystem, snap.subvolume, snap.name)}>
-								<Trash2 class="mr-1 h-3 w-3" />{i18n.t('common.delete')}
-							</Button>
+							<div class="flex flex-wrap items-center gap-2">
+								{#if lock?.active}
+									<Badge class="bg-info/15 text-info-foreground">
+										<Lock class="mr-1 h-3 w-3" aria-hidden="true" />
+										{i18n.t('subvolumes.snapshotLock.badge', { when: formatLockUntil(lock) })}
+									</Badge>
+									{#if lock.reason}
+										<span class="text-xs text-muted-foreground">{lock.reason}</span>
+									{/if}
+								{:else if lock}
+									<Badge variant="outline" class="text-muted-foreground">
+										<LockOpen class="mr-1 h-3 w-3" aria-hidden="true" />
+										{i18n.t('subvolumes.snapshotLock.expired', { when: formatLockUntil(lock) })}
+									</Badge>
+								{/if}
+								<Button
+									variant="destructive"
+									size="xs"
+									disabled={lock?.active === true}
+									title={lock?.active ? i18n.t('subvolumes.snapshotLock.deleteBlocked') : undefined}
+									onclick={() => deleteSnapshotFromTab(snap.filesystem, snap.subvolume, snap.name)}
+								>
+									<Trash2 class="mr-1 h-3 w-3" />{i18n.t('common.delete')}
+								</Button>
+								{#if lock?.active}
+									<Button variant="outline" size="xs" onclick={() => openLockDialog(snap)}>
+										<Lock class="mr-1 h-3 w-3" />{i18n.t('subvolumes.snapshotLock.extend')}
+									</Button>
+								{:else if lock}
+									<Button variant="outline" size="xs" onclick={() => releaseLock(snap)}>
+										<LockOpen class="mr-1 h-3 w-3" />{i18n.t('subvolumes.snapshotLock.release')}
+									</Button>
+								{:else}
+									<Button variant="outline" size="xs" onclick={() => openLockDialog(snap)}>
+										<Lock class="mr-1 h-3 w-3" />{i18n.t('subvolumes.snapshotLock.lock')}
+									</Button>
+								{/if}
+							</div>
 						</td>
 					</tr>
 				{/each}
@@ -1901,6 +2037,66 @@
 					<Button variant="secondary" size="sm" onclick={cancelDelete} disabled={cascadeRunning}>{i18n.t('common.cancel')}</Button>
 				</Dialog.Footer>
 			{/if}
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<!--
+	Snapshot lock (WORM). Deliberately a dialog and not a `prompt()`: the two
+	inputs are a bounded number and a one-line reason, and both are validated by
+	the engine — the error is shown in place so the operator can correct it
+	without reopening the form.
+-->
+<Dialog.Root
+	open={lockTarget !== null}
+	onOpenChange={(open) => {
+		if (!open) lockTarget = null;
+	}}
+>
+	<Dialog.Content class="flex max-h-[88dvh] w-[94vw] max-w-lg flex-col gap-0 bg-card p-0">
+		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
+			<Dialog.Title class="text-sm">{i18n.t('subvolumes.snapshotLock.title')}</Dialog.Title>
+		</Dialog.Header>
+		{#if lockTarget}
+			<div class="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+				<p class="text-sm text-muted-foreground">
+					{i18n.t('subvolumes.snapshotLock.subtitle', { name: lockTarget.name })}
+				</p>
+				<div class="space-y-2">
+					<Label for="snapshot-lock-days">{i18n.t('subvolumes.snapshotLock.days')}</Label>
+					<Input
+						id="snapshot-lock-days"
+						type="number"
+						min="1"
+						max="3650"
+						bind:value={lockDays}
+						disabled={lockBusy}
+					/>
+				</div>
+				<div class="space-y-2">
+					<Label for="snapshot-lock-reason">{i18n.t('subvolumes.snapshotLock.reason')}</Label>
+					<Input
+						id="snapshot-lock-reason"
+						bind:value={lockReason}
+						maxlength={200}
+						placeholder={i18n.t('subvolumes.snapshotLock.reasonPlaceholder')}
+						disabled={lockBusy}
+					/>
+				</div>
+				{#if lockError}
+					<p class="text-sm text-destructive" role="alert">
+						{i18n.t('subvolumes.snapshotLock.failed', { error: lockError })}
+					</p>
+				{/if}
+			</div>
+			<Dialog.Footer class="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+				<Button variant="ghost" disabled={lockBusy} onclick={() => (lockTarget = null)}>
+					{i18n.t('subvolumes.snapshotLock.cancel')}
+				</Button>
+				<Button disabled={lockBusy} onclick={() => void submitLock()}>
+					{lockBusy ? i18n.t('subvolumes.snapshotLock.busy') : i18n.t('subvolumes.snapshotLock.confirm')}
+				</Button>
+			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
