@@ -234,8 +234,7 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **61**（483 → 207（#69 token）→ 119（#75 状态色）→ 61（#76 横幅忽略按钮去透明度）） | 全部 29 条 |
-| `target-size` | serious | **29**（原 58，2026-12-13 #74 把侧栏两个控制按钮放大到 24×24） | 全部 29 条 |
+| `color-contrast` | serious | **65**（483 → 207 → 119 → 61 → 65：状态表面全面改语义 token 后，#77 实测；目标尺寸规则已归零） | 全部 29 条 |
 
 **label 规则的未解部分（2026-12-13）**：85 → 29 之后，剩下的目标里最顽固的是命令面板触发器。
 在设备上用探针实测：`aria-label="搜索或跳转到页面（Ctrl+K）"`，`innerText="Ctrl+K"` —— **可见文本就在名字里**，
