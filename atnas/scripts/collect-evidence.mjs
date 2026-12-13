@@ -13,6 +13,16 @@
 // and "measured zero" are different statements, and the checker refuses to let
 // a document turn one into the other.
 //
+// Every measured gate also carries a `provenance` entry, because a number with
+// no run id is a claim, not evidence. Two shapes are accepted:
+//
+//   { "run": "49072676061", "job": "Engine (fmt, clippy, test)",
+//     "conclusion": "success", "artifact": "..." }      ← CI said so
+//   { "local": true, "note": "why no run id exists" }   ← measured by hand
+//
+// `metrics: { <key>: {...} }` overrides a single metric inside a gate, which is
+// how `smoke_desktop` can be `null` while `smoke_e2e` cites the hermetic run.
+//
 // Usage:
 //   node atnas/scripts/collect-evidence.mjs print
 //   node atnas/scripts/collect-evidence.mjs check
@@ -124,6 +134,47 @@ function checkEvidence(evidence) {
 		else if (typeof runs[key] !== 'string') problems.push(`runs.${key} must be a string`);
 		else if (runs[key] && !/^\d+$/.test(runs[key])) problems.push(`runs.${key} is not a workflow run id: ${runs[key]}`);
 	}
+	problems.push(...checkProvenance(evidence));
+	return problems;
+}
+
+/** Every non-null metric must name where it came from. */
+function checkProvenance(evidence) {
+	const problems = [];
+	const provenance = evidence.provenance ?? {};
+	const isCiSource = (source) =>
+		source &&
+		typeof source.run === 'string' &&
+		/^\d+$/.test(source.run) &&
+		typeof source.job === 'string' &&
+		source.job.length > 0 &&
+		typeof source.conclusion === 'string' &&
+		source.conclusion.length > 0;
+	const isLocalSource = (source) =>
+		source && source.local === true && typeof source.note === 'string' && source.note.length > 0;
+
+	for (const [gate, metrics] of Object.entries(evidence.gates ?? {})) {
+		const measured = Object.keys(metrics).filter((key) => metrics[key] !== null);
+		if (measured.length === 0) continue;
+		const entry = provenance[gate];
+		if (!entry) {
+			problems.push(`provenance.${gate} is missing: ${measured.length} measured metric(s) with no source`);
+			continue;
+		}
+		const overrides = entry.metrics ?? {};
+		for (const key of measured) {
+			const source = overrides[key] ?? entry;
+			if (overrides[key] && !(key in metrics)) {
+				problems.push(`provenance.${gate}.metrics.${key} does not name a metric of that gate`);
+				continue;
+			}
+			if (!isCiSource(source) && !isLocalSource(source)) {
+				problems.push(
+					`provenance.${gate}.${key} needs either run+job+conclusion or local:true with a note`
+				);
+			}
+		}
+	}
 	return problems;
 }
 
@@ -140,6 +191,13 @@ function printEvidence(evidence) {
 	const width = Math.max(...rows.map((r) => r[0].length));
 	for (const [gate, key, value] of rows) {
 		console.log(`  ${gate.padEnd(width)}  ${key.padEnd(22)} ${value}`);
+	}
+	console.log('');
+	for (const [gate, source] of Object.entries(evidence.provenance ?? {})) {
+		const where = source.local
+			? `local — ${source.note}`
+			: `run ${source.run} / ${source.job} (${source.conclusion})${source.artifact ? ` / ${source.artifact}` : ''}`;
+		console.log(`  proof ${gate.padEnd(width)} ${where}`);
 	}
 	console.log('');
 	for (const [key, value] of Object.entries(evidence.runs ?? {})) {
@@ -172,6 +230,10 @@ function mergeFragments(dir) {
 			problems.push(`${name}: generated_at is not ISO-8601 Z`);
 		}
 		evidence.gates[fragment.gate] = { ...(evidence.gates[fragment.gate] ?? {}), ...fragment.metrics };
+		if (fragment.provenance) {
+			evidence.provenance = evidence.provenance ?? {};
+			evidence.provenance[fragment.gate] = { ...(evidence.provenance[fragment.gate] ?? {}), ...fragment.provenance };
+		}
 		console.log(`merged ${name}: ${fragment.gate}`);
 	}
 	if (problems.length) {
