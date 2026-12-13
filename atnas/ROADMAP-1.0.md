@@ -21,7 +21,7 @@
 |---|---|---|---|
 | A 自动验收可信 | 6 | 🟢 5 / 🟡 1 | 假绿灯时代结束（#96/#97），但真机门禁仍未执行 |
 | B 数据安全 | 5 | 🟢 3 / ⬜ 2 | 快照与写保护齐了；**备份目标侧不可变**与**磁盘故障演练**仍缺 |
-| C 安装与升级 | 6 | 🟢 2 / 🟡 2 / ⬜ 2 | **完整装到磁盘（C1a）与 aarch64 启动（C2）都已做到**；物理机安装、15 分钟冷装、升级演练仍缺 |
+| C 安装与升级 | 6 | 🟢 3 / 🟡 1 / ⬜ 2 | **完整装到磁盘（C1a）、aarch64 启动（C2）、中断可恢复（C5）都已做到**；物理机安装、15 分钟冷装、升级演练仍缺 |
 | D 存储与共享（真机） | 4 | 🟡 2 / ⬜ 2 | VM 上成立，物理机上零证据 |
 | E 管理与安全 | 4 | 🟢 3 / 🟡 1 | RBAC/OIDC/审计在；#18 口径未定 |
 | F 可用性 | 4 | 🟢 4 | 双语、手机布局、任务中心、通知渠道都在 |
@@ -71,7 +71,7 @@
 | C2 | aarch64 ISO 启动到安装器 | 🟢 **通过**（2026-12-13）：`atnas-installer-aarch64.iso`（1,346,760,704 B）在 QEMU `-M virt -cpu cortex-a72` 下从 EDK2 固件启动，到达 `atnas login: root (automatic login)`，屏幕上有 `ATNAS — Storage with attitude`、`Run the guided installer: atnas-install`、两种安装模式菜单（截图 [evidence/c2-aarch64-installer.png](evidence/c2-aarch64-installer.png)）。**边界见 §C2-注** | 启动命令 + 画面记录（已在仓库内） |
 | C3 | 升级 A→B 的 WebUI 路径 + 回滚，且有演练记录 | 🟡 **规程齐备**（[UPGRADE-ROLLBACK.md](UPGRADE-ROLLBACK.md)），缺最近一次带日期的演练 | 升级与回滚各一次执行记录，含 generation 列表与最终健康检查 |
 | C4 | 全新安装 ≤ 15 分钟 | ⬜ **未满足**：无自有缓存时 15–40 分钟（#11） | 自有二进制缓存上线后的一次冷装计时 |
-| C5 | 安装中断/断电后不产生"半边状态" | 🟡 **部分**（fail-closed 演练有记录，[DEPLOYMENT.md](DEPLOYMENT.md) §6） | 负向演练的复跑记录 |
+| C5 | 安装中断/断电后不产生"半边状态" | 🟢 **通过**（2026-12-13 实测）：拷贝阶段 `SIGKILL` 整个安装进程树后，目标盘只剩 **4 个** store 路径，**没有** boot loader、**没有** system profile → 不可启动、也不自称已安装；在同一块盘上重跑安装器 → `Installation complete`，从该盘启动到达 `atnas login:`（截图 [evidence/c5-recovery-boot.png](evidence/c5-recovery-boot.png)）。细节与边界见 §C5-注 | 中断后磁盘残留清单 + 重跑成功 + 启动画面 |
 
 ---
 
@@ -91,6 +91,39 @@
 
 **这条修法验证时打的是 v0.1.4 的 `installer.sh`**（安装器 pin 住那个 tag，新树装旧 tag 会先被
 预检拦住，见下一节），随下一个 tag 发布。
+
+---
+
+## C5-注：中断演练（2026-12-13 实测，可复跑）
+
+```bash
+# 1. 24 GiB loop 盘，跑真安装器；等到日志出现 `copying path`（正在往目标写系统）
+ATNAS_INSTALL_ALLOW_LOOP=1 NASTY_INSTALL_ALLOW_LOOP=1 \
+  atnas-install --disk /dev/loop0 --mode whole --boot-mode bios --yes --no-reboot &
+# 2. 模拟断电：整棵树 SIGKILL
+pkill -9 -f nixos-install; pkill -9 -f atnas-install
+# 3. 检查残留
+mount /dev/loop0p2 /mnt && ls /mnt            # boot etc lost+found nix tmp.* var
+find /mnt/nix/store -maxdepth 1 -mindepth 1 | wc -l    # 4
+test -f /mnt/boot/grub/grub.cfg && echo has-grub || echo no-grub   # no-grub
+test -L /mnt/nix/var/nix/profiles/system && echo has-profile || echo no-profile  # no-profile
+# 4. 恢复：同一块盘直接重跑安装器
+atnas-install --disk /dev/loop0 --mode whole --boot-mode bios --yes --no-reboot
+#    → Installation complete；从该盘启动 → atnas login:
+```
+
+**结论**：中断留下的磁盘**分区表存在、根文件系统存在、但不可启动**，也不会被误当成已安装
+（没有 boot loader、没有 system profile、store 只有 4 个路径）。恢复路径是**直接重跑**，
+安装器不要求先擦盘。
+
+**这条证据没证明**：
+- 没有演练"写到一半断电导致文件系统损坏"（用的是 SIGKILL，不是真掉电）；
+- 没有演练"中断发生在引导安装阶段"（`grub-install` 正在写 MBR 的那一刻）；
+- 恢复是**重跑**，不是"断点续传"：已拷贝的 store 路径会被 Nix 复用，但安装步骤从头再来。
+
+**演练环境须知**：第一次尝试因宿主 WSL 的 `/etc/resolv.conf` 是符号链接、被安装器挂载到
+`/mnt` 后失效而在拷贝前失败（`getting attributes of path /mnt/wsl/resolv.conf`）——那是环境
+问题，不是产品行为；加上把目标里的 resolv.conf 换成真文件的辅助循环后才走到拷贝阶段。
 
 ---
 
@@ -201,7 +234,7 @@ nix shell nixpkgs#qemu --command bash -lc '
 | 阶段 | 必须满足 | 可以残缺 |
 |---|---|---|
 | **Beta（内部可用）** | A1–A5、B1、B2、C1a、C2、C3、D1（VM）、D2（VM）、E1–E2、F1–F4、H1 | A6、B3–B5、C1b、D3–D4、G2 |
-| **RC（可对外发镜像）** | Beta + A6、C1b、B4、C5、G3 | B3、B5、D3–D4、E3–E4、H2 |
+| **RC（可对外发镜像）** | Beta + A6、C1b、B4、G3 | B3、B5、D3–D4、E3–E4、H2、C5（已通过，保留在此仅作提醒） |
 | **1.0** | **全部 A–H**，且每组都有真机证据 | 无 |
 
 > 今天（`1884c561`）的位置：**Beta 的大部分已成立**，但 Beta 自己要求的 A6 之外还有
