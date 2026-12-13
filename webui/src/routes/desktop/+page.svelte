@@ -658,6 +658,7 @@
 						onmaximize={() => desktop.maximizeWindow(win.windowId)}
 						onrestore={() => desktop.restoreSize(win.windowId)}
 						onbounds={(bounds, persist) => applyBounds(win.windowId, bounds, persist)}
+						onsnap={(edge) => desktop.snapWindow(win.windowId, edge)}
 						onopen={(appId, initial) => openApp(appId, initial)}
 						ontitle={(title) => desktop.setWindowTitle(win.windowId, title)}
 					/>

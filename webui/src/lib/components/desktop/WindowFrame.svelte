@@ -8,7 +8,9 @@
 		clampBounds,
 		maximize,
 		resizeWithin,
+		snapEdgeAt,
 		type ResizeHandle,
+		type SnapEdge,
 		type Workspace
 	} from '$lib/desktop-geometry';
 	import { APP_HOST_CONTEXT, type AppHostContext, type AppInitial } from './context';
@@ -106,6 +108,7 @@
 		onmaximize,
 		onrestore,
 		onbounds,
+		onsnap,
 		onopen,
 		ontitle
 	}: {
@@ -126,6 +129,13 @@
 		onclose: () => void;
 		onmaximize: () => void;
 		onrestore: () => void;
+		/**
+		 * Snap to a half (or to the full workspace). Called when a *move* gesture
+		 * ends within `snapEdgeAt`'s threshold of a screen edge; the frame then
+		 * leaves the final rectangle to the caller, because the snap is a layout
+		 * decision (`snapWindow`), not a drag result.
+		 */
+		onsnap?: (edge: SnapEdge) => void;
 		/** Move + resize in one call; `persist` is true only when the gesture ends. */
 		onbounds: (bounds: WindowBounds, persist: boolean) => void;
 		/** The host's "open another app" action (role-gated by the page). */
@@ -404,7 +414,24 @@
 		} catch {
 			/* the browser may already have released it */
 		}
+		// A *move* that ends against a screen edge snaps instead of committing the
+		// dragged rectangle: `snapWindow` owns the resulting geometry (and its
+		// persistence), so the frame must not also write `onbounds`. Resizes never
+		// snap — dragging a handle to the edge means "make it this big".
+		if (current.handle === null && event) {
+			const edge = edgeAt(event.clientX, event.clientY);
+			if (edge && onsnap) {
+				onsnap(edge);
+				return;
+			}
+		}
 		onbounds(nextBounds(current), true);
+	}
+
+	/** How close to a screen edge a move must end to snap there. */
+	function edgeAt(clientX: number, clientY: number): SnapEdge | null {
+		if (typeof window === 'undefined') return null;
+		return snapEdgeAt(clientX, clientY, window.innerWidth);
 	}
 
 	function handleTitlebarPointerDown(event: PointerEvent): void {
