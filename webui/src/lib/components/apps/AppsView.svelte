@@ -3291,7 +3291,7 @@
 					</thead>
 					<tbody>
 						{#each composeStacks.map((a) => startupOf(a.name)).sort((x, y) => (x.managed === y.managed ? x.order - y.order || x.name.localeCompare(y.name) : x.managed ? -1 : 1)) as e (e.name)}
-							<tr class="border-b border-border {e.managed ? '' : 'opacity-60'}">
+							<tr class="border-b border-border {e.managed ? '' : 'text-muted-foreground'}">
 								<td class="p-2">
 									<input
 										type="checkbox"
@@ -4841,7 +4841,7 @@
 			{#if ncDriver === 'macvlan'}
 				<!-- Host↔container shim (#448): advanced, mutates host networking. -->
 				<div class="rounded-md border border-border p-2">
-					<label class="flex items-start gap-2 text-xs {ncParentIsMgmt ? 'opacity-50' : 'cursor-pointer'}">
+					<label class="flex items-start gap-2 text-xs {ncParentIsMgmt ? 'text-muted-foreground' : 'cursor-pointer'}">
 						<input type="checkbox" class="mt-0.5" bind:checked={ncHostShim} disabled={ncParentIsMgmt} />
 						<span>
 							<span class="font-medium">{i18n.t('apps.hostShim')}</span>
