@@ -171,10 +171,10 @@ export const en: Catalog = {
 	'sharing.access.tab': 'Access matrix',
 	'sharing.access.title': 'Share access matrix',
 	'sharing.access.intro':
-		'Every principal NASty knows, against every SMB share. Each cell states what the system enforces and why — a cell that cannot be decided says so instead of guessing.',
+		'Every principal ATNAS knows, against every SMB share. Each cell states what the system enforces and why — a cell that cannot be decided says so instead of guessing.',
 	'sharing.access.bannerTitle': 'What this screen can and cannot promise',
 	'sharing.access.caveat.noAcl':
-		'NASty writes no per-user POSIX ACL. A share forces one identity (its first listed user, or the guest account) and its root is chmod 0777, so the filesystem cannot tell two listed users apart.',
+		'ATNAS writes no per-user POSIX ACL. A share forces one identity (its first listed user, or the guest account) and its root is chmod 0777, so the filesystem cannot tell two listed users apart.',
 	'sharing.access.caveat.oneLevelPerShare':
 		'Read vs write is one `read only` flag per share, not a per-principal level: two principals in one share always get the same level. A per-user level needs two shares.',
 	'sharing.access.caveat.oneIdentity':
@@ -214,7 +214,7 @@ export const en: Catalog = {
 	'sharing.access.badge.off': 'Off',
 	'sharing.access.why.unknownTarget': 'An unknown cell is not a writable target.',
 	'sharing.access.why.indeterminate':
-		'The current access cannot be determined, so NASty will not change it. Fix the share configuration first.',
+		'The current access cannot be determined, so ATNAS will not change it. Fix the share configuration first.',
 	'sharing.access.why.disabled': 'This share is disabled; enable it first.',
 	'sharing.access.why.guestMapped':
 		'This share maps every connection to the guest account, so its valid users list cannot add a named principal.',
@@ -931,10 +931,10 @@ export const zhCN: Catalog = {
 	'sharing.access.tab': '访问矩阵',
 	'sharing.access.title': '共享访问矩阵',
 	'sharing.access.intro':
-		'NASty 已知的每个主体 × 每个 SMB 共享。每个格子说明系统实际强制的结果及其原因——无法判定的格子会直接说明，而不是猜测。',
+		'ATNAS 已知的每个主体 × 每个 SMB 共享。每个格子说明系统实际强制的结果及其原因——无法判定的格子会直接说明，而不是猜测。',
 	'sharing.access.bannerTitle': '本页能保证什么、不能保证什么',
 	'sharing.access.caveat.noAcl':
-		'NASty 不写任何按用户的 POSIX ACL。共享会把所有连接强制为同一个身份（列表中第一个用户，或访客账户），并把共享根目录 chmod 0777，因此文件系统无法区分两个已列出的用户。',
+		'ATNAS 不写任何按用户的 POSIX ACL。共享会把所有连接强制为同一个身份（列表中第一个用户，或访客账户），并把共享根目录 chmod 0777，因此文件系统无法区分两个已列出的用户。',
 	'sharing.access.caveat.oneLevelPerShare':
 		'读/写是整个共享的一个 `read only` 开关，不是按主体的级别：同一共享内的两个主体永远得到相同级别。要按用户区分，请拆成两个共享。',
 	'sharing.access.caveat.oneIdentity':
@@ -973,7 +973,7 @@ export const zhCN: Catalog = {
 	'sharing.access.badge.off': '停用',
 	'sharing.access.why.unknownTarget': '未知格子不是可写目标。',
 	'sharing.access.why.indeterminate':
-		'当前访问无法判定，因此 NASty 不会修改它。请先修正共享配置。',
+		'当前访问无法判定，因此 ATNAS 不会修改它。请先修正共享配置。',
 	'sharing.access.why.disabled': '该共享已停用；请先启用。',
 	'sharing.access.why.guestMapped':
 		'该共享把所有连接映射为访客账户，因此不能用 valid users 添加具名主体。',

@@ -14,7 +14,7 @@ use thiserror::Error;
 pub enum RestoreDestError {
     #[error("destination must be an absolute path")]
     NotAbsolute,
-    #[error("destination must be inside a NASty filesystem under /fs")]
+    #[error("destination must be inside an ATNAS filesystem under /fs")]
     OutsideRoot,
     #[error("target filesystem does not exist (expected a mounted filesystem under /fs)")]
     FsRootMissing,

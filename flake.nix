@@ -1,5 +1,5 @@
 {
-  description = "NASty - NAS System built on NixOS and bcachefs";
+  description = "ATNAS - NAS System built on NixOS and bcachefs";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -179,7 +179,7 @@
       # at all (extremely unusual but possible).
       ATNAS_GIT_SHA = self.rev or self.dirtyRev or "unknown";
       meta = {
-        description = "NASty NAS engine";
+        description = "ATNAS NAS engine";
         license = pkgs.lib.licenses.gpl3Only;
       };
     };
