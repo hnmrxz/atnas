@@ -1372,7 +1372,7 @@
 									</div>
 								{/each}
 							{:else}
-								<button class="text-sm text-info-foreground hover:text-blue-300 transition-colors" onclick={() => { openDetail(sv); detailTab = 'snapshots'; }}>
+								<button class="text-sm text-info-foreground hover:text-info-foreground transition-colors" onclick={() => { openDetail(sv); detailTab = 'snapshots'; }}>
 									{i18n.t('subvolumes.snapshotCount', { count: sv.snapshots.length })}
 								</button>
 							{/if}
@@ -1427,7 +1427,7 @@
 														<option value="zstd">Zstd</option>
 														<option value="gzip">Gzip</option>
 													</select>
-													<button onclick={saveEdit} class="p-0.5 text-success-foreground hover:text-green-300"><Check class="h-3.5 w-3.5" /></button>
+													<button onclick={saveEdit} class="p-0.5 text-success-foreground hover:text-success-foreground"><Check class="h-3.5 w-3.5" /></button>
 													<button onclick={cancelEdit} class="p-0.5 text-muted-foreground hover:text-foreground"><X class="h-3.5 w-3.5" /></button>
 											</span>
 										{:else}
@@ -1453,7 +1453,7 @@
 												<span class="flex items-center gap-1">
 													<Input type="number" bind:value={resizeValue} class="h-7 w-24 text-xs" placeholder="GiB" min="1"
 														onkeydown={(e) => { if (e.key === 'Enter') resizeSubvolume(); if (e.key === 'Escape') showResize = false; }} />
-													<button onclick={resizeSubvolume} class="p-0.5 text-success-foreground hover:text-green-300"><Check class="h-3.5 w-3.5" /></button>
+													<button onclick={resizeSubvolume} class="p-0.5 text-success-foreground hover:text-success-foreground"><Check class="h-3.5 w-3.5" /></button>
 													<button onclick={() => showResize = false} class="p-0.5 text-muted-foreground hover:text-foreground"><X class="h-3.5 w-3.5" /></button>
 												</span>
 											{:else}
@@ -1481,7 +1481,7 @@
 										{/if}
 										{#if detailSv.parent}
 											<span class="text-muted-foreground">{i18n.t('subvolumes.parent')}</span>
-											<button class="font-mono text-xs text-info-foreground hover:text-blue-300 text-left" onclick={() => { const p = subvolumes.find(s => s.filesystem === detailSv!.filesystem && s.name === detailSv!.parent); if (p) openDetail(p); }}>{detailSv.parent}</button>
+											<button class="font-mono text-xs text-info-foreground hover:text-info-foreground text-left" onclick={() => { const p = subvolumes.find(s => s.filesystem === detailSv!.filesystem && s.name === detailSv!.parent); if (p) openDetail(p); }}>{detailSv.parent}</button>
 										{/if}
 										{#if detailSv.bcachefs_options && Object.keys(detailSv.bcachefs_options).length > 0}
 											<span class="text-muted-foreground">{i18n.t('subvolumes.bcachefsOptions')}</span>
@@ -1504,7 +1504,7 @@
 											{#if editingField === 'comments'}
 												<span class="flex items-center gap-1">
 													<Input bind:value={editValue} class="h-7 text-xs" placeholder={i18n.t('subvolumes.commentsPlaceholder')} />
-													<button onclick={saveEdit} class="p-0.5 text-success-foreground hover:text-green-300"><Check class="h-3.5 w-3.5" /></button>
+													<button onclick={saveEdit} class="p-0.5 text-success-foreground hover:text-success-foreground"><Check class="h-3.5 w-3.5" /></button>
 													<button onclick={cancelEdit} class="p-0.5 text-muted-foreground hover:text-foreground"><X class="h-3.5 w-3.5" /></button>
 												</span>
 											{:else}
@@ -1606,7 +1606,7 @@
 												{#each detailParentChain as ancestor, i}
 													<div class="flex items-center gap-1" style="padding-left: {i * 16}px">
 														<span class="text-muted-foreground text-xs">└─</span>
-														<button class="font-mono text-xs text-info-foreground hover:text-blue-300" onclick={() => { const s = subvolumes.find(x => x.filesystem === detailSv!.filesystem && x.name === ancestor); if (s) openDetail(s); }}>{ancestor}</button>
+														<button class="font-mono text-xs text-info-foreground hover:text-info-foreground" onclick={() => { const s = subvolumes.find(x => x.filesystem === detailSv!.filesystem && x.name === ancestor); if (s) openDetail(s); }}>{ancestor}</button>
 													</div>
 												{/each}
 												<div class="flex items-center gap-1" style="padding-left: {detailParentChain.length * 16}px">
@@ -1628,7 +1628,7 @@
 													<div class="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 mb-1">
 														<Badge class="{child.type === 'snapshot' ? 'bg-warning/15 text-warning-foreground' : 'bg-success/15 text-success-foreground'} text-[0.55rem]">{child.type === 'snapshot' ? i18n.t('subvolumes.snapshotType') : i18n.t('subvolumes.cloneType')}</Badge>
 														{#if child.type === 'clone'}
-															<button class="font-mono text-xs text-info-foreground hover:text-blue-300" onclick={() => { const s = subvolumes.find(x => x.filesystem === detailSv!.filesystem && x.name === child.name); if (s) openDetail(s); }}>{child.name}</button>
+															<button class="font-mono text-xs text-info-foreground hover:text-info-foreground" onclick={() => { const s = subvolumes.find(x => x.filesystem === detailSv!.filesystem && x.name === child.name); if (s) openDetail(s); }}>{child.name}</button>
 														{:else}
 															<span class="font-mono text-xs">{child.name}</span>
 														{/if}
@@ -1725,7 +1725,7 @@
 						<td class="p-3">
 							{#if subvolumes.find(sv => sv.filesystem === snap.filesystem && sv.name === snap.subvolume)}
 								<button
-									class="font-mono text-sm text-info-foreground hover:text-blue-300 transition-colors"
+									class="font-mono text-sm text-info-foreground hover:text-info-foreground transition-colors"
 									onclick={() => switchToSubvolumeAndExpand(snap.filesystem, snap.subvolume)}
 								>{snap.subvolume}</button>
 							{:else}

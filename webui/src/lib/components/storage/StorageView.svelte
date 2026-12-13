@@ -1913,9 +1913,9 @@
 	function classColor(cls: string): string {
 		switch (cls) {
 			case 'nvme': return 'bg-violet-950 text-violet-300';
-			case 'ssd':  return 'bg-info/15 text-blue-300';
-			case 'mmc':  return 'bg-warning/15 text-amber-300';
-			case 'hdd':  return 'bg-success/15 text-emerald-300';
+			case 'ssd':  return 'bg-info/15 text-info-foreground';
+			case 'mmc':  return 'bg-warning/15 text-warning-foreground';
+			case 'hdd':  return 'bg-success/15 text-success-foreground';
 			default:     return 'bg-secondary text-muted-foreground';
 		}
 	}
@@ -2078,7 +2078,7 @@
 												<input type="checkbox" checked={selectedPaths.includes(dev.path)}
 													onchange={() => toggleDevice(dev.path)} class="h-4 w-4 shrink-0" />
 												<span class="font-mono text-xs shrink-0">{diskPath}</span>
-												<span class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.freeSpace')}</span>
+												<span class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-success-foreground">{i18n.t('filesystems.freeSpace')}</span>
 												<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 												<span class="text-xs text-muted-foreground">{i18n.t('filesystems.newPartitionHint')}</span>
 											</div>
@@ -2299,7 +2299,7 @@
 						{#each selectedDeviceObjects() as dev}
 							<span class="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs">
 								{#if dev.dev_type === 'free'}
-									<span class="rounded bg-success/15 px-1 py-0.5 text-[10px] font-semibold uppercase text-green-300">{i18n.t('filesystems.free')}</span>
+									<span class="rounded bg-success/15 px-1 py-0.5 text-[10px] font-semibold uppercase text-success-foreground">{i18n.t('filesystems.free')}</span>
 									<span class="font-mono">{dev.path.replace(':free', '')} {i18n.t('filesystems.newPartition')}</span>
 								{:else}
 									<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
@@ -2607,7 +2607,7 @@
 {/if}
 
 {#if fsListError && !loading && (filesystems.length > 0 || unavailableFilesystems.length > 0)}
-	<p class="mb-4 rounded-md border border-amber-700/50 bg-warning/20 px-3 py-2 text-sm text-amber-300" role="status">
+	<p class="mb-4 rounded-md border border-amber-700/50 bg-warning/20 px-3 py-2 text-sm text-warning-foreground" role="status">
 		{i18n.t('filesystems.lastKnownState', { error: fsListError ?? '' })}
 	</p>
 {/if}

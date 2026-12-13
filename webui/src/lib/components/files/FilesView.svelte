@@ -3442,7 +3442,7 @@
 
 <!-- Bulk action bar (visible only when at least one row is selected) -->
 {#if inSnapshot}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-300">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
 		<RotateCcw size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.snapshot.lead')}<span class="font-medium">{i18n.t('files.snapshot.badge')}</span>{i18n.t('files.snapshot.mid')}
@@ -3452,7 +3452,7 @@
 {/if}
 
 {#if inExternal}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-300">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
 		<HardDrive size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.external.lead')}<span class="font-medium">{i18n.t('files.external.badge')}</span>{i18n.t('files.external.mid')}

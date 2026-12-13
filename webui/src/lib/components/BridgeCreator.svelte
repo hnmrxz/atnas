@@ -134,7 +134,7 @@
 		</label>
 	</div>
 	{#if networkState?.mgmt_iface && bridgeMembers.includes(networkState.mgmt_iface)}
-		<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 space-y-1">
+		<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground space-y-1">
 			<div class="font-medium">{i18n.t('components.bridgeCreator.mgmtTitle')}</div>
 			<p>{i18n.t('components.bridgeCreator.mgmtBodyLead')}<span class="font-mono">{networkState.mgmt_iface}</span>{i18n.t('components.bridgeCreator.mgmtBodyTail')}</p>
 			{#if bridgeMembers.length > 1}

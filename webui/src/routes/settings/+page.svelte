@@ -1466,7 +1466,7 @@
 				<p class="mb-3 text-sm text-muted-foreground">
 					{i18n.t('settings.directory.hostHelp')}
 				</p>
-				<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-amber-200">
+				<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 					{i18n.t('settings.directory.provisionWarning')}
 				</div>
 				<div class="mb-3">
@@ -1820,7 +1820,7 @@
 						</label>
 					</div>
 					{#if networkState?.mgmt_iface && bondMembers.includes(networkState.mgmt_iface)}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 space-y-1">
+						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground space-y-1">
 							<div class="font-medium">{i18n.t('settings.bond.mgmtWarningTitle')}</div>
 							<p>{i18n.t('settings.bond.mgmtWarningBody', { iface: networkState.mgmt_iface })}</p>
 							{#if bondMembers.length > 1}

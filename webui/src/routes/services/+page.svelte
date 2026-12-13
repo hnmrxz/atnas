@@ -660,7 +660,7 @@
 								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? i18n.t('services.applying') : i18n.t('common.save')}</Button>
 							{:else if proto.name === 'watchdog' && watchdogConfig}
 								<div class="max-w-2xl space-y-4">
-									<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+									<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground">
 										{i18n.t('services.watchdogIntro')}
 									</div>
 									<div>

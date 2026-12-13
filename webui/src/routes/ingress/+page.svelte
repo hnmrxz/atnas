@@ -115,7 +115,7 @@
 
 <div class="mb-4">
 	<p class="mt-1 text-sm text-muted-foreground">
-		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-info-foreground underline decoration-1 underline-offset-2 hover:text-blue-300">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
+		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-info-foreground underline decoration-1 underline-offset-2 hover:text-info-foreground">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
 	</p>
 </div>
 
@@ -166,10 +166,10 @@
 									     proxies to the container). Catch-all stays plain text — no
 									     meaningful destination. -->
 									{#if r.match_kind === 'host'}
-										<a class="text-info-foreground hover:text-blue-300" href={`https://${r.match_value}/`} target="_blank" rel="noopener noreferrer">{r.match_value}</a>
+										<a class="text-info-foreground hover:text-info-foreground" href={`https://${r.match_value}/`} target="_blank" rel="noopener noreferrer">{r.match_value}</a>
 									{:else if r.match_kind === 'path'}
 										{@const pathHref = r.match_value.replace(/\/\*+$/, '/').replace(/\*+$/, '')}
-										<a class="text-info-foreground hover:text-blue-300" href={pathHref} target="_blank" rel="noopener noreferrer">{r.match_value}</a>
+										<a class="text-info-foreground hover:text-info-foreground" href={pathHref} target="_blank" rel="noopener noreferrer">{r.match_value}</a>
 									{:else}
 										{r.match_value}
 									{/if}
@@ -203,7 +203,7 @@
 										<!-- Engine-app rows link to the Apps page so the operator
 										     can jump straight to editing the ingress (subdomain,
 										     port, etc.) — static rows have no editor target. -->
-										<button class="text-info-foreground hover:text-blue-300" onclick={() => goto('/apps')}>{r.app_name}</button>
+										<button class="text-info-foreground hover:text-info-foreground" onclick={() => goto('/apps')}>{r.app_name}</button>
 									{:else}
 										<span class="text-muted-foreground">—</span>
 									{/if}

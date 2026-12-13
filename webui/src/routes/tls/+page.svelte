@@ -410,7 +410,7 @@
 			</div>
 
 			{#if tlsChallengeType === 'tls-alpn'}
-				<div class="mb-4 rounded-lg border border-info/15 bg-info/15 px-4 py-3 text-xs text-blue-200">
+				<div class="mb-4 rounded-lg border border-info/15 bg-info/15 px-4 py-3 text-xs text-info-foreground">
 					{i18n.t('tls.tlsAlpnHelp')}
 				</div>
 			{:else}
@@ -620,7 +620,7 @@
 				<p class="mt-1 text-xs font-mono">{displayAcmeStatus.domain}</p>
 			{/if}
 			{#if displayAcmeStatus.message}
-				<pre class="mt-2 max-h-48 overflow-auto rounded bg-destructive/30 p-3 text-xs text-red-300 whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
+				<pre class="mt-2 max-h-48 overflow-auto rounded bg-destructive/30 p-3 text-xs text-destructive whitespace-pre-wrap break-words">{displayAcmeStatus.message}</pre>
 			{/if}
 			{#if displayAcmeStatus === acmeStatus}
 				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>

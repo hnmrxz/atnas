@@ -35,7 +35,7 @@
 				<span class="font-medium">{i18n.t('dashboard.operations.none')}</span>
 			{:else}
 				<Activity class="h-4 w-4 shrink-0 text-warning-foreground" />
-				<span class="min-w-0 truncate font-medium text-amber-300" title={operations[0].detail}>{i18n.t('dashboard.operations.active', { count: operations.length, kind: kindLabel(operations[0].kind), fs: operations[0].fs })}</span>
+				<span class="min-w-0 truncate font-medium text-warning-foreground" title={operations[0].detail}>{i18n.t('dashboard.operations.active', { count: operations.length, kind: kindLabel(operations[0].kind), fs: operations[0].fs })}</span>
 				<a href="/operations" class="ml-auto shrink-0 text-primary hover:underline">{i18n.t('dashboard.operations.open')}</a>
 			{/if}
 		</CardContent>
