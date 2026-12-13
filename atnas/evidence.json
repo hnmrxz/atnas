@@ -1,7 +1,7 @@
 {
 	"schema": 1,
-	"sha": "19766af8",
-	"generated_at": "2026-12-13T00:33:04Z",
+	"sha": "ccc91292",
+	"generated_at": "2026-12-13T02:26:30Z",
 	"environment": {
 		"os": "WSL2 Ubuntu 24.04 (Windows 11 host)",
 		"cargo": "1.99.1",
@@ -24,13 +24,13 @@
 			"smoke_desktop_flows": 36
 		},
 		"a11y": { "routes": 29, "critical": 4, "serious": 0, "moderate": 0 },
-		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1739.3, "total_css_gzip_kb": 28, "largest_chunk_gzip_kb": 292.9 }
+		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1739.3, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"runs": {
-		"ci": "49046199687",
-		"security": "49046199541",
-		"integration": "49046199552",
-		"nix_engine_build": "49046199660",
+		"ci": "49056268650",
+		"security": "49056268694",
+		"integration": "49056268625",
+		"nix_engine_build": "49056268666",
 		"browser_e2e": "48984221944"
 	}
 }

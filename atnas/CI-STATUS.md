@@ -8,7 +8,7 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`19766af8`，PR #79）：CI `49046199687`、Security `49046199541`、Integration `49046199552`、Nix engine build `49046199660` 在本表写入时仍在运行（见 §4）。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`ccc91292`，PR #84）：CI `49056268650`、Security `49056268694`、Integration `49056268625`、Nix engine build `49056268666` 在本表写入时仍在运行（见 §4）。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
 - 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 347 断言 35 流程）已经进了
   `browser-e2e.yml`：PR 命中路径跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
@@ -52,7 +52,7 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `19766af8`，2026-12-13T08:35Z 前后）
+## 4. 最近一次结果（`main` @ `ccc91292`，2026-12-13T10:25Z 前后）
 
 > 上一版本这里是 `78037652`（PR #47）。`f30276c5` 是 PR #54（包体积预算进必需检查）的合并提交，
 > 也是本表的核对基准；每一行都可用 `gh run view <id>` 复核。**正在运行的 run 只写"运行中"**，
@@ -60,21 +60,21 @@
 
 | workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `49046199687` | ⏳ 本表写入时仍在运行 | 含 `docs-consistency` job 与 `WebUI` 里的包体积预算 |
-| Security | `49046199541` | ⏳ 本表写入时仍在运行 | `cargo-deny` + `npm audit` |
-| Integration | `49046199552` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
-| Nix engine build | `49046199660` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
+| CI | `49056268650` | ⏳ 本表写入时仍在运行 | 含 `docs-consistency` job 与 `WebUI` 里的包体积预算 |
+| Security | `49056268694` | ⏳ 本表写入时仍在运行 | `cargo-deny` + `npm audit` |
+| Integration | `49056268625` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
+| Nix engine build | `49056268666` | ⏳ 本表写入时仍在运行 | 沙箱可见性门禁 |
 | Browser E2E | PR 上运行，非 push | ✅ `harness` + `hermetic` | 最近一次：PR #54 的 run `48984221944`（hermetic 9m51s，86/86 + 75/8 flows）；`main` 的 push 不触发它 |
 
 ### 4.1 同一提交上的本地 T1 复跑（2026-12-13，WSL2 Ubuntu 24.04）
 
-`19766af8` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
+`ccc91292` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字：
 
 | 命令 | 结果 |
 |---|---|
 | `npx vitest run`（`webui/`） | **163 files / 2720 tests passed** |
 | `npm run check` | `svelte-check found 0 errors and 0 warnings` |
-| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS 1739.3 / 全部 CSS 28.0 / 最大 chunk 292.9 KB，全部在预算内（#71–#77 把调色板类换成语义 token 后，Tailwind 产出的 CSS 也变小了） |
+| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.1 / 全部 JS 1739.3 / 全部 CSS 27.8 / 最大 chunk 292.9 KB，全部在预算内（#71–#77 把调色板类换成语义 token 后，Tailwind 产出的 CSS 也变小了） |
 | `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2174 passed / 0 failed，10 个 target**（apps 183、engine 841、system 495、storage 203、sharing 199、backup 129、common 51、metrics 43、vm 28、snapshot 2） |
 
 结论：PROJECT.md §5 的 T1 数字已按本提交更新；此前的 2169 / 162 / 2701 属于 `f30276c5`
@@ -205,7 +205,7 @@ node atnas/scripts/check-docs.mjs                # 链接 / 锚点 / 索引 / �
 WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs`，它量的是 **gzip 之后**的
 产物（`build/_app/immutable`），与 [bundle-budget.json](bundle-budget.json) 里的上限比较：
 
-| 指标 | 实测（`19766af8`） | 上限 |
+| 指标 | 实测（`ccc91292`） | 上限 |
 |---|---|---|
 | entry JS gzip | 4.1 KB | 6 KB |
 | 全部 JS gzip | 1739.3 KB | 1820 KB |
