@@ -99,7 +99,7 @@ ZimaOS（界面与容器体验）。
 | 项 | 现状 |
 |---|---|
 | 版本 | **0.1.4** |
-| 代码规模 | **10** 个 Rust crate · **36** 个路由页 · **14** 个官方应用模板 · **407** 个 JSON-RPC 方法（全部带 `x-atnas-role` 与 `x-atnas-access`） |
+| 代码规模 | **10** 个 Rust crate · **36** 个路由页 · **14** 个官方应用模板 · **410** 个 JSON-RPC 方法（全部带 `x-atnas-role`） |
 | 引擎测试 | ✅ **2174 passed / 0 failed**（`cargo test --workspace --all-targets`，10 个 target） |
 | WebUI 测试 | ✅ **164 files / 2726 tests**；`svelte-check` 0 error / 0 warning |
 | 浏览器门禁 | 🟢 `smoke-e2e` **86** 条断言 · `smoke-interactions` **hermetic 栈上 55 条 / 6 流程**（`files-menu`、`delete-undo` 需要挂载文件系统，门禁打印 `PARTIAL` 而不是 `PASS`）已进 CI（`browser-e2e.yml` 的 hermetic job，**PR 命中路径与 main push 都会跑**）；🟡 `smoke-desktop` **36 流程**（最近一次整套运行记录为 358 条断言，A1–A31）需要真机——它开窗、建目录、跑安装向导、mint readonly 探针账号，都要挂载文件系统，**本提交未测量** |

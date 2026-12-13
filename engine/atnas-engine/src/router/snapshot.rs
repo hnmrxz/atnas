@@ -62,14 +62,27 @@ pub(super) async fn try_route(
                 Ok(p) if filesystem_scope_denied(session.filesystem.as_deref(), &p.filesystem) => {
                     err(req, "access denied")
                 }
-                Ok(p) => match state
-                    .snapshots
-                    .delete(p, session.owner.as_deref(), session.role == Role::Admin)
-                    .await
-                {
-                    Ok(()) => ok(req, "ok"),
-                    Err(e) => err(req, e),
-                },
+                Ok(p) => {
+                    // A locked snapshot is undeletable, whoever is asking: the
+                    // lock exists precisely so that a stolen admin credential
+                    // cannot remove the copies that make a restore possible.
+                    let now = chrono::Utc::now().timestamp();
+                    let lock = super::snapshot_lock::service()
+                        .active(&p.filesystem, &p.subvolume, &p.name, now)
+                        .await;
+                    if let Some(lock) = lock {
+                        err(req, super::snapshot_lock::refusal(&lock, now))
+                    } else {
+                        match state
+                            .snapshots
+                            .delete(p, session.owner.as_deref(), session.role == Role::Admin)
+                            .await
+                        {
+                            Ok(()) => ok(req, "ok"),
+                            Err(e) => err(req, e),
+                        }
+                    }
+                }
                 Err(e) => invalid(req, e),
             }
         }

@@ -807,6 +807,49 @@ where
 
 /// Compute the plan and (only when the caller asked for it) execute it.
 ///
+/// Move actively locked snapshots out of the deletion candidates.
+///
+/// Retention is the *scheduled* deleter, so a lock that only blocked
+/// `snapshot.delete` would be a lock with a hole in it: the nightly policy would
+/// remove the snapshot anyway, on the same appliance and with no operator in the
+/// loop. Every plan therefore passes through this function, and a locked
+/// snapshot is kept with the reason `locked` — `preview` shows that, and the
+/// executor never sees it as a candidate.
+///
+/// A lock whose instant has passed protects nothing and is not consulted: an
+/// expired lock is a record to clean up, not a rule.
+pub(crate) fn apply_locks(
+    mut plan: RetentionPlan,
+    locked: &std::collections::BTreeMap<String, i64>,
+    now: i64,
+) -> RetentionPlan {
+    if locked.is_empty() {
+        return plan;
+    }
+    let mut kept = std::mem::take(&mut plan.kept);
+    let mut deleted = Vec::with_capacity(plan.delete.len());
+    for mut entry in std::mem::take(&mut plan.delete) {
+        match locked.get(&entry.name) {
+            Some(until) if *until > now => {
+                entry.reasons = vec![super::snapshot_lock::REASON_LOCKED.to_string()];
+                kept.push(entry);
+            }
+            _ => deleted.push(entry),
+        }
+    }
+    // `plan.kept` is documented newest-first and the tests assert the order, so
+    // the entries moved here must not break it.
+    kept.sort_by(|left, right| {
+        right
+            .created_at
+            .cmp(&left.created_at)
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    plan.kept = kept;
+    plan.delete = deleted;
+    plan
+}
+
 /// Everything the deletion touches is injected: the snapshot list and a
 /// `delete(name)` closure. That is what makes "default params delete nothing" and
 /// "preview and apply agree" properties a unit test can prove instead of a claim
@@ -815,6 +858,7 @@ pub(crate) async fn apply_with<F, Fut>(
     snapshots: &[atnas_storage::subvolume::Snapshot],
     policy: &SnapshotPolicy,
     params: &ApplyParams,
+    locked: &std::collections::BTreeMap<String, i64>,
     delete: F,
 ) -> Result<ApplyReport, String>
 where
@@ -828,7 +872,11 @@ where
             policy.filesystem, policy.subvolume
         ));
     }
-    let plan = plan_retention(snapshots, policy);
+    let plan = apply_locks(
+        plan_retention(snapshots, policy),
+        locked,
+        Utc::now().timestamp(),
+    );
     if !params.wants_deletion() {
         return Ok(ApplyReport {
             dry_run: true,
@@ -866,10 +914,21 @@ pub(crate) async fn run_policy_with(
         .await
         .map_err(|error| error.to_string())?;
 
+    // Locks are read once, per run, and handed to the pure planner: the plan a
+    // scheduled run executes is therefore the plan `preview` shows, locks
+    // included.
+    let locked = super::snapshot_lock::service()
+        .active_for_subvolume(
+            &policy.filesystem,
+            &policy.subvolume,
+            Utc::now().timestamp(),
+        )
+        .await;
+
     let filesystem = policy.filesystem.clone();
     let subvolume = policy.subvolume.clone();
     let rule = policy.describe();
-    let report = apply_with(&snapshots, policy, params, |name: &str| {
+    let report = apply_with(&snapshots, policy, params, &locked, |name: &str| {
         let request = atnas_storage::subvolume::DeleteSnapshotRequest {
             filesystem: filesystem.clone(),
             subvolume: subvolume.clone(),
@@ -1296,7 +1355,16 @@ pub(super) async fn try_route(
                             format!("no snapshot retention policy for {filesystem}/{subvolume}"),
                         ),
                         Some(policy) => match state.snapshots.list(&filesystem, None).await {
-                            Ok(snapshots) => ok(req, plan_retention(&snapshots, &policy)),
+                            Ok(snapshots) => {
+                                let now = Utc::now().timestamp();
+                                let locked = super::snapshot_lock::service()
+                                    .active_for_subvolume(&filesystem, &subvolume, now)
+                                    .await;
+                                ok(
+                                    req,
+                                    apply_locks(plan_retention(&snapshots, &policy), &locked, now),
+                                )
+                            }
                             Err(error) => err(req, error.to_string()),
                         },
                     }
@@ -1433,6 +1501,11 @@ mod tests {
             subvolume: "data".to_string(),
             dry_run,
         }
+    }
+
+    /// No locks, for the tests that are about retention and not about locks.
+    fn no_locks() -> std::collections::BTreeMap<String, i64> {
+        std::collections::BTreeMap::new()
     }
 
     // ── the rule: keep_last ──────────────────────────────────────
@@ -1764,6 +1837,7 @@ mod tests {
             &snapshots,
             &rule,
             &apply_params(Some(false)),
+            &no_locks(),
             |name: &str| {
                 asked.push(name.to_string());
                 async { Ok::<(), String>(()) }
@@ -1803,6 +1877,7 @@ mod tests {
             &snapshots,
             &rule,
             &apply_params(Some(false)),
+            &no_locks(),
             |name: &str| {
                 asked.push(name.to_string());
                 async { Ok::<(), String>(()) }
@@ -1856,10 +1931,16 @@ mod tests {
         let rule = policy(1, None, None, None);
         let mut asked: Vec<String> = Vec::new();
         // Default params: `dry_run` absent. The closure must never be called.
-        let report = apply_with(&snapshots, &rule, &apply_params(None), |name: &str| {
-            asked.push(name.to_string());
-            async { Ok::<(), String>(()) }
-        })
+        let report = apply_with(
+            &snapshots,
+            &rule,
+            &apply_params(None),
+            &no_locks(),
+            |name: &str| {
+                asked.push(name.to_string());
+                async { Ok::<(), String>(()) }
+            },
+        )
         .await
         .expect("dry run");
         assert!(report.dry_run);
@@ -1888,6 +1969,7 @@ mod tests {
             &snapshots,
             &rule,
             &apply_params(Some(false)),
+            &no_locks(),
             |name: &str| {
                 asked.push(name.to_string());
                 async { Ok::<(), String>(()) }
@@ -1911,6 +1993,7 @@ mod tests {
             &snapshots,
             &policy(1, None, None, None),
             &apply_params(Some(false)),
+            &no_locks(),
             |name: &str| {
                 asked.push(name.to_string());
                 let failing = name == "snap-1";
@@ -1949,6 +2032,7 @@ mod tests {
             &snapshots,
             &rule,
             &apply_params(Some(false)),
+            &no_locks(),
             |name: &str| {
                 asked.push(name.to_string());
                 async { Ok::<(), String>(()) }
@@ -2224,5 +2308,85 @@ mod tests {
                 .describe()
                 .contains("keep_monthly=off")
         );
+    }
+
+    // ── locks ───────────────────────────────────────────────────
+
+    #[test]
+    fn a_locked_snapshot_is_kept_not_deleted() {
+        // 10 daily snapshots, keep 3 → 7 candidates. Lock the oldest: it must
+        // move to `kept` and drop out of the deletion list entirely.
+        let snapshots = daily(10);
+        let rule = policy(3, None, None, None);
+        let plan = plan_retention(&snapshots, &rule);
+        assert_eq!(plan.delete.len(), 7);
+        let oldest = plan.delete[0].name.clone();
+        let oldest_at = plan.delete[0].created_at;
+
+        let mut locked = std::collections::BTreeMap::new();
+        locked.insert(oldest.clone(), 9_999_999_999i64);
+        let plan = apply_locks(plan, &locked, 1_000);
+
+        assert_eq!(plan.delete.len(), 6);
+        assert!(!plan.delete.iter().any(|entry| entry.name == oldest));
+        let kept = plan
+            .kept
+            .iter()
+            .find(|entry| entry.name == oldest)
+            .expect("the locked snapshot is kept");
+        assert_eq!(
+            kept.reasons,
+            vec![super::super::snapshot_lock::REASON_LOCKED.to_string()]
+        );
+        assert_eq!(kept.created_at, oldest_at);
+    }
+
+    #[test]
+    fn an_expired_lock_protects_nothing() {
+        let snapshots = daily(10);
+        let rule = policy(3, None, None, None);
+        let plan = plan_retention(&snapshots, &rule);
+        let oldest = plan.delete[0].name.clone();
+
+        let mut locked = std::collections::BTreeMap::new();
+        locked.insert(oldest.clone(), 500i64); // expired relative to `now`
+        let plan = apply_locks(plan, &locked, 1_000);
+
+        assert_eq!(
+            plan.delete.len(),
+            7,
+            "an expired lock is history, not a rule"
+        );
+        assert!(plan.delete.iter().any(|entry| entry.name == oldest));
+    }
+
+    #[test]
+    fn keeping_locked_entries_keeps_newest_first_order() {
+        let snapshots = daily(12);
+        let rule = policy(2, None, None, None);
+        let plan = plan_retention(&snapshots, &rule);
+        // Lock three olds so the merged `kept` list has to be re-sorted.
+        let mut locked = std::collections::BTreeMap::new();
+        for entry in plan.delete.iter().take(3) {
+            locked.insert(entry.name.clone(), 9_999_999_999i64);
+        }
+        let plan = apply_locks(plan, &locked, 1_000);
+        assert!(plan.kept.len() >= 3);
+        for pair in plan.kept.windows(2) {
+            assert!(
+                pair[0].created_at >= pair[1].created_at,
+                "kept must stay newest-first: {} before {}",
+                pair[0].name,
+                pair[1].name
+            );
+        }
+    }
+
+    #[test]
+    fn apply_locks_is_a_no_op_without_locks() {
+        let snapshots = daily(10);
+        let rule = policy(3, None, None, None);
+        let plan = plan_retention(&snapshots, &rule);
+        assert_eq!(apply_locks(plan.clone(), &no_locks(), 1_000), plan);
     }
 }
