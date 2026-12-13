@@ -15,6 +15,17 @@
 // `NOT IMPLEMENTED (out of scope)` section and are NEVER mixed into the pass
 // count or the exit code. `flow.checkOut()` is the only way to record one.
 //
+// ## Exit codes (a skipped run is not a pass)
+//
+//   0  PASS        every selected flow ran; zero failures, zero skips
+//   1  FAIL        at least one assertion failed
+//   2  INCOMPLETE  flows were skipped (only `--only` can do that), so this run
+//                  covers a subset. It stays usable for debugging, but it must
+//                  never be quoted as a gate pass: the word PASS is not printed.
+//
+// Before this, `--only shell` printed `PASS — ... 35 skipped` and exited 0, so a
+// debug run could be cited as proof of 36 flows. Exit code and wording now agree.
+//
 // ## The rule this gate is built on
 //
 // **Real input, observable result.** Every assertion drives
@@ -5988,6 +5999,19 @@ if (failed.length > 0) {
 	);
 	process.exit(1);
 }
+if (skipped.length > 0) {
+	console.log(
+		`\nINCOMPLETE —${ranAsserts} assertions in ${ran.length} flows, 0 failed, ` +
+			`${skipped.length} skipped (${skipped.map((flow) => flow.name).join(', ')}), ` +
+			`${outOfScope.length} not implemented (out of scope)`
+	);
+	console.log(
+		'  a run with skipped flows covers a subset (--only was used): it is a debug run, ' +
+			'not a coverage statement, and cannot be quoted as a gate pass'
+	);
+	process.exit(2);
+}
+
 console.log(
 	`\nPASS —${ranAsserts} assertions in ${ran.length} flows, 0 failed, ${skipped.length} skipped, ` +
 		`${outOfScope.length} not implemented (out of scope)`
