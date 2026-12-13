@@ -30,6 +30,9 @@ import {
 	backupRows,
 	buildTaskCenter,
 	appDeployRows,
+	photoBackupRows,
+	type PhotoBackupDevice,
+	type PhotoBackupRun,
 	collapseRows,
 	downloadRows,
 	formatSourceList,
@@ -633,7 +636,7 @@ describe('one failing source never blanks the panel', () => {
 		const model = buildTaskCenter({ operations: { data: [SCRUB_RUNNING] } });
 		expect(model.answered).toEqual(['operations']);
 		expect(model.failed).toEqual([]);
-		expect(model.absent).toEqual(['backups', 'snapshots', 'downloads', 'app-deploy']);
+		expect(model.absent).toEqual(['backups', 'snapshots', 'downloads', 'app-deploy', 'photo-backup']);
 		expect(model.running).toHaveLength(1);
 		expect(model.allFailed).toBe(false);
 	});
@@ -668,7 +671,8 @@ describe('one failing source never blanks the panel', () => {
 			backups: { data: [] },
 			snapshots: { data: [] },
 			downloads: { data: [] },
-			appDeploy: { data: [] }
+			appDeploy: { data: [] },
+			photoBackup: { data: [] }
 		});
 		expect(model.running).toEqual([]);
 		expect(model.recent).toEqual([]);
@@ -807,13 +811,14 @@ describe('the task centre’s catalog keys', () => {
 		expect(catalogs['zh-CN']['taskCenter.listSeparator']).toBe('、');
 	});
 
-	it('deep-links to the five pages that own the work', () => {
+	it('deep-links to the six pages that own the work', () => {
 		expect(TASK_SOURCE_HREF).toEqual({
 			operations: '/operations',
 			backups: '/backups',
 			snapshots: '/snapshots',
 			downloads: '/downloads',
-			'app-deploy': '/apps'
+			'app-deploy': '/apps',
+			'photo-backup': '/photos'
 		});
 	});
 });
@@ -904,5 +909,70 @@ describe('app deploys in the task centre', () => {
 		});
 		expect(model.failed).toEqual(['app-deploy']);
 		expect(model.recent.map((row) => row.source)).toEqual(['downloads']);
+	});
+});
+// ── phone backups (`photos.backup.status`) ─────────────────────────────
+//
+// The engine has no server-side job for a phone backup: the phone reports the run
+// when it ends. These tests pin the consequence — every row is "recent", nothing
+// claims progress, and `partial` reads as a failure the operator must look at.
+
+const phoneRun = (over: Partial<PhotoBackupRun> = {}): PhotoBackupRun => ({
+	status: 'completed',
+	started_at: NOW - 120,
+	finished_at: NOW - 60,
+	uploaded: 10,
+	skipped: 1,
+	duplicates: 2,
+	failed: 0,
+	bytes_uploaded: 1024,
+	...over
+});
+
+const phoneDevice = (over: Partial<PhotoBackupDevice> = {}): PhotoBackupDevice => ({
+	device_id: 'dev-1',
+	name: 'Pixel',
+	created_at: NOW - 86400,
+	last_seen_at: NOW - 60,
+	last_success_at: NOW - 60,
+	last_run: phoneRun(),
+	...over
+});
+
+describe('phone backups in the task centre', () => {
+	it('maps every run status to an outcome, and partial reads as failed', () => {
+		const rows = photoBackupRows([
+			phoneDevice({ device_id: 'a', last_run: phoneRun({ status: 'completed' }) }),
+			phoneDevice({ device_id: 'b', last_run: phoneRun({ status: 'partial' }) }),
+			phoneDevice({ device_id: 'c', last_run: phoneRun({ status: 'failed' }) }),
+			phoneDevice({ device_id: 'd', last_run: phoneRun({ status: 'cancelled' }) })
+		]);
+		expect(rows.map((row) => row.outcome)).toEqual(['ok', 'failed', 'failed', 'cancelled']);
+	});
+
+	it('is a recent row that never claims progress, and links to /photos', () => {
+		const [row] = photoBackupRows([phoneDevice()]);
+		expect(row.phase).toBe('recent');
+		expect(row.percent).toBeNull();
+		expect(row.href).toBe('/photos');
+		expect(row.labelKey).toBe('taskCenter.kind.photoBackup');
+		expect(row.target).toBe('Pixel');
+	});
+
+	it('skips a device that has never run, and keeps the id stable for one run', () => {
+		expect(photoBackupRows([phoneDevice({ last_run: null })])).toEqual([]);
+		const first = photoBackupRows([phoneDevice()])[0].id;
+		expect(first).toBe(`photo-backup:dev-1:${NOW - 60}`);
+		expect(photoBackupRows([phoneDevice()])[0].id).toBe(first);
+	});
+
+	it('a failing photo-backup run does not blank the other sources', () => {
+		const model = buildTaskCenter({
+			photoBackup: { data: [phoneDevice({ last_run: phoneRun({ status: 'failed' }) })] },
+			downloads: { data: [DOWNLOAD_FAILED] }
+		});
+		expect(model.recent.map((row) => row.source).sort()).toEqual(['downloads', 'photo-backup']);
+		expect(model.failed).toEqual([]);
+		expect(model.hasFailure).toBe(true);
 	});
 });

@@ -145,6 +145,9 @@ async function scenario(name, role, run) {
         // Omitting it made every shell flow report 'unexpected network/RPC access'
         // the next time this workflow ran (issue #78).
         'jobs.list': [],
+        // The task centre's sixth source: phone backups report a run per device, so
+        // an empty account is an empty device list plus the engine's limits.
+        'photos.backup.status': { devices: [], limits: { max_devices: 10, max_hashes: 200000, max_hashes_per_call: 200, max_files_per_record: 5000 } },
         'system.tls.host_statuses': [],
         'system.sensors': { temperatures: [], fans: [], voltages: [] },
         'dashboard.layout.get': {},
