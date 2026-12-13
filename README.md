@@ -85,6 +85,10 @@ ZimaOS（界面与容器体验）。
 3. 把 ISO 写到**整块** U 盘，从 U 盘启动（**关掉 Secure Boot**），安装器会自动出现在控制台
 4. 装完打开 `https://<设备IP>`，首次登录 **admin** / **admin**，随后强制改密
 
+> 这里的"60 秒"是**到安装器界面**的四步。真正装完视网络与硬件 **15–40 分钟**：ATNAS 的包
+> 在目标机上构建（没有自有二进制缓存，见 [INSTALL.md](INSTALL.md) 与 issue #11）。
+> 各条出口判据的现状见 [atnas/STATUS.md](atnas/STATUS.md)。
+
 完整流程（两种安装模式、盘选择、aarch64、回滚）见 [INSTALL.md](INSTALL.md)。
 
 ## 项目状态

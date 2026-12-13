@@ -41,6 +41,18 @@ on:
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/browser-e2e.yml'
+  # Push to main runs the same hermetic gates, so "green on the merged tree" is a
+  # fact with a run id instead of an inference from the PR run (exit criterion 1).
+  push:
+    branches: [main]
+    paths:
+      - 'webui/**'
+      - 'atnas/scripts/**'
+      - 'engine/**'
+      - 'nixos/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - '.github/workflows/browser-e2e.yml'
   workflow_dispatch:
     inputs:
       appliance:
