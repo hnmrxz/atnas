@@ -193,7 +193,7 @@ nix shell nixpkgs#qemu --command bash -lc '
 |---|---|---|---|
 | E1 | 角色（Admin/Operator/ReadOnly/User）+ OIDC + WebAuthn | 🟢 **满足** | `authorization_guard_tests`；OIDC/WebAuthn 的端到端记录 |
 | E2 | 破坏性动作进审计日志 | 🟢 **满足**（含快照锁的 set/release） | `auth::audit` 的落盘记录 |
-| E3 | 限定会话能看到多少整机信息有明确口径（#18） | 🟢 **满足**（2026-12-13 核对）：口径写在 [SECURITY.md](../SECURITY.md) §"Session visibility policy (the A0.5 decision)"——整机清单（含 `system.disks` 的型号/序列号/固件）对限定会话**可读**、`device.list` 与 `system.status` **被拒**、`fs.dependents` 只能指名自己的文件系统、owner 限定的列表读是**过滤**而非拒绝，并写明这是产品决策。测试钉住它们：`router/scoped_inventory_tests.rs` 的 `MACHINE_READS` 表逐方法记录 verdict，`fs_dependents_refuses_a_sibling_filesystem_name_today` 钉住"兄弟名被拒" | `cargo test -p atnas-engine` 的通过输出（CI 的 Engine job）+ 上述文件位置 |
+| E3 | 限定会话能看到多少整机信息有明确口径（#18） | 🟢 **满足**（2026-12-13 核对）：口径写在 [SECURITY.md](../SECURITY.md) §"Session visibility policy (the A0.5 decision)"——整机清单（含 `system.disks` 的型号/序列号/固件）对限定会话**可读**、`device.list` 与 `system.status` **被拒**、`fs.dependents` 只能指名自己的文件系统、owner 限定的列表读是**过滤**而非拒绝，并写明这是产品决策。测试钉住它们：`router/scoped_inventory_tests.rs` 的 `MACHINE_READS` 表逐方法记录 verdict，`fs_dependents_refuses_a_sibling_filesystem_name_today` 钉住"兄弟名被拒"。**实测**：run `49119833018` 的 `Engine (fmt, clippy, test)` job（5m28s，✅）日志里 `test router::scoped_inventory_tests::fs_dependents_refuses_a_sibling_filesystem_name_today ... ok`，该模块 30 条测试全绿 | 上述文件位置 + Engine job 日志 |
 | E4 | 代码内品牌标识符迁移完成（#12） | 🟡 **回滚面保留**（`nasty-*.service`、`services.nasty`、`nasty_session`、`NASTY_*`、`x-nasty-*`） | 迁移 + **一次回滚演练**证明兼容层可去 |
 
 ### E3-注：这条为什么从 🟡 改成 🟢（2026-12-13 核对）
