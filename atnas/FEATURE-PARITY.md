@@ -107,6 +107,7 @@
 | 监控 / NVR | Surveillance Station | 无 | ❌ |
 | 企业备份（AB4B） | Active Backup for Business | 无 | ❌ |
 | 不可变备份目标 / 对象锁 | PBS、borg、S3 Object Lock | 只有 restic 兼容仓库；无不可变/对象锁目标 | ❌ |
+| 快照写保护（WORM） | Synology WriteOnce / 不可变快照 | 引擎侧已具备：`snapshot.lock.list/set/release` + `/var/lib/atnas/snapshot-locks.json`。锁定后 `snapshot.delete` 拒绝删除（指名到期时间与原因），`snapshot_policy.preview/apply` 把锁定快照从删除候选中移出并标 `locked`，锁定只能延长不能缩短，未到期不能释放。**WebUI 尚未接入**（无锁标记与操作入口） | 🟡 引擎侧完成 |
 | 邮件 / 日历 / 笔记 / 联系人 | MailPlus / Calendar / Note Station | 无，且与 NAS 核心目标偏离 | ❌（不做） |
 | OCR | Universal Search 的图片内文字 | 内容搜索只读文本字节，不认图 | ❌ |
 | 原生移动 App | 群晖/飞牛的手机 App | 只有 PWA；无后台任务、无系统级集成 | ❌ |

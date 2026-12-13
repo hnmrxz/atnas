@@ -38,6 +38,9 @@ use crate::router::share_access::{
 use crate::router::snapshot_files::{
     SnapshotFilesListParams, SnapshotFilesRestoreParams, SnapshotListing,
 };
+use crate::router::snapshot_lock::{
+    ListLocksParams, LockKeyParams, SetLockParams, SnapshotLockView,
+};
 use crate::router::snapshot_policy::{
     ApplyParams, ApplyReport, GetPolicyParams, PolicyKeyParams, RetentionPlan, SetPolicyParams,
     SnapshotPolicy,
@@ -1247,6 +1250,33 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                     role: MethodRole::Operator,
                     params: MethodParams::Schema(gen_schema::<ApplyParams>(generator)),
                     result: Some(gen_schema::<ApplyReport>(generator)),
+                },
+            ],
+        ),
+        // ── Snapshot locks (write-once protection) ───────────────────────
+        (
+            "Snapshot Locks",
+            vec![
+                Method {
+                    name: "snapshot.lock.list",
+                    desc: "List the write-once locks visible to this session: one record per locked snapshot with its expiry, the reason it was set, who set it, whether it is still active and how many seconds of protection are left. An expired lock blocks nothing and is still listed so it can be released. Listing deletes nothing.",
+                    role: MethodRole::Any,
+                    params: MethodParams::Schema(gen_schema::<ListLocksParams>(generator)),
+                    result: Some(gen_schema::<Vec<SnapshotLockView>>(generator)),
+                },
+                Method {
+                    name: "snapshot.lock.set",
+                    desc: "Lock one snapshot until an instant: `until` (RFC 3339, must be in the future) or `duration_days` (1-3650), never both. While the lock is active `snapshot.delete` refuses it and `snapshot_policy.apply` keeps it instead of deleting it, so a compromised admin credential cannot remove the copies that make a restore possible. Setting a lock on an already locked snapshot **extends** it; shortening is refused. Admin-only: a lock that any operator could place on every snapshot would be a storage-exhaustion lever.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<SetLockParams>(generator)),
+                    result: Some(gen_schema::<SnapshotLockView>(generator)),
+                },
+                Method {
+                    name: "snapshot.lock.release",
+                    desc: "Remove the lock record for one snapshot. Refused while the lock is active — a lock that the same credential can remove is not a lock; after the expiry instant the snapshot is already deletable and this only prunes the record. Admin-only, like `snapshot.lock.set`.",
+                    role: MethodRole::Admin,
+                    params: MethodParams::Schema(gen_schema::<LockKeyParams>(generator)),
+                    result: None,
                 },
             ],
         ),

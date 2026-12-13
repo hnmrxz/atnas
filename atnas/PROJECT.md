@@ -60,7 +60,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | A2 | 存储生命周期与动态调整 | — | 能力与 UI 均具备；**物理硬件侧未验收** |
 | A3 | 虚拟化与硬件直通 | — | 代码在，**零物理硬件验证** |
 | A4 | 共享与非 IT 用户层 | — | 已具备（四协议 + 访客共享 + 文件门户）；PWA 可安装，**无原生 App** |
-| A5 | 数据保护纵深 | — | 已具备加密去重备份 + 恢复 + 校验（restic 兼容仓库，`rustic_core`）；**PBS/borg/对象锁（不可变）缺失** |
+| A5 | 数据保护纵深 | — | 已具备加密去重备份 + 恢复 + 校验（restic 兼容仓库，`rustic_core`）+ **快照写保护（WORM，`snapshot.lock.*`）**；**PBS/borg/备份目标侧对象锁仍缺失**，写保护的 WebUI 接入未做 |
 | A6 | 易用性与美观度 | — | 大部分落地：i18n、回收站、统一搜索、相册、下载、通知历史、需要注意面板、桌面/移动模型；**应用商店只有模板库** |
 | A7 | 生态与发布 | — | 发布介质已落地（v0.1.4 三份 release + tag 校验 + 启动验证）；**自有二进制缓存未完成**（issue #11）；OpenAPI/Compose 已具备 |
 
@@ -100,7 +100,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | 版本 | **0.1.4**（`engine/Cargo.toml` 的 `workspace.package.version`） |
 | Rust crate | **10 个**（`atnas-engine` / `atnas-common` / `atnas-metrics` / `atnas-storage` / `atnas-sharing` / `atnas-snapshot` / `atnas-system` / `atnas-vm` / `atnas-apps` / `atnas-backup`） |
 | WebUI 路由页 | **36 个**（`webui/src/routes/**/+page.svelte`，含 `/desktop`） |
-| JSON-RPC 方法 | **403 个**（`jobs.list` 随 M2 加入），`x-atnas-role` **403/403**、`x-atnas-access` **403/403**（三值：`root_equivalent` 65 / `conditionally_root_equivalent` 6 / `role_based` 332）。生成物见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) —— **矩阵本身尚未包含 `jobs.list`**：它是从运行中的引擎导出，需要在有引擎的机器上重跑 `atnas/scripts/gen-authz-matrix.mjs`（issue #59） |
+| JSON-RPC 方法 | **410 个**（`registry/methods.rs` 里 410 个 `Method` 条目，可静态核对：`grep -c 'Method {'`）。`x-atnas-role` **410/410**；`x-atnas-access` 的三值分布**尚未重新生成**——[AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) 仍是 407 个方法的旧快照（issue #59），需要一台有引擎的机器重跑 `atnas/scripts/gen-authz-matrix.mjs` |
 | 官方应用模板 | **14 个**（`templates/<slug>/`，P0 6 + P1 8） |
 | 发布 | **v0.1.4**：`atnas-installer-x86_64.iso` **1,401,028,608 B**、`atnas-installer-aarch64.iso` **1,346,760,704 B**，每架构**单一资产**（不拆分），附 `SHA256SUMS` 与逐资产 `.sha256` |
 | 发布验证 | x86_64 ISO 已在 qemu 中启动到安装程序提示符（`ATNAS v0.1.4` / `atnas-install`），VGA 截图核实。**未验证**：端到端完整安装、物理硬件、aarch64 启动 —— 见 [CI-STATUS.md](CI-STATUS.md) |
@@ -125,7 +125,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | R2 剩余 | 2 处角色声明与实际门不符（`apps.container.logs`、`system.ssh.status`），属产品决策 | `router/authorization_guard_tests.rs` 的 `KNOWN_ROLE_MISMATCHES`；[RISK-REGISTER.md](RISK-REGISTER.md) R2 |
 | R4–R8 | 变更审计字段、二次确认的服务端语义、NFS `insecure`/`no_root_squash`、SMB 签名、浏览器门禁不进 CI | [RISK-REGISTER.md](RISK-REGISTER.md) |
-| 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**PBS/borg/对象锁缺失** | [HISTORY.md](HISTORY.md) §3 |
+| 数据保护纵深 | restic 兼容仓库（`rustic_core`）的备份/恢复/校验已具备；**快照写保护（WORM）引擎侧已落地**（`snapshot.lock.*`，删除与保留策略都遵守锁）；**备份目标侧的不可变保护（PBS/borg/S3 对象锁）仍缺失** | [HISTORY.md](HISTORY.md) §3、[FEATURE-PARITY.md](FEATURE-PARITY.md) |
 | 安装验证 | 只到安装程序提示符；完整安装、aarch64 启动、物理硬件均未验证 | [CI-STATUS.md](CI-STATUS.md) |
 | 应用商店 | 只有 14 个官方模板；无分类浏览 / 更新 / 卸载 / 官方认证 | [APP-STORE.md](APP-STORE.md) |
 | 移动端 | 响应式 + 手机模型 + 平板分屏 + PWA；**无原生 App** | [DESKTOP.md](DESKTOP.md) |

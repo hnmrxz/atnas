@@ -55,6 +55,10 @@ mod snapshot;
 // `pub(crate)` so `registry::methods` can derive the params/result schemas from
 // the same structs the arm deserializes (as `downloads` already does).
 pub(crate) mod snapshot_files;
+// `snapshot.lock.*` — write-once protection for individual snapshots. Its own
+// module because it owns a state file, and `pub(crate)` so `registry::methods`
+// can derive the params/result schemas from the structs the arms use.
+pub(crate) mod snapshot_lock;
 pub(crate) mod snapshot_policy;
 // Storage usage analysis (`storage_report.*`): a bounded, job-backed walk that
 // answers "where did the space go?". `pub(crate)` so `registry::methods` can
@@ -958,7 +962,13 @@ async fn route(req: &Request, state: &AppState, session: &Session) -> Response {
         "fs" | "device" => fs::try_route(req, state, session).await,
         "bcachefs" => bcachefs::try_route(req, state, session).await,
         "subvolume" => subvolume::try_route(req, state, session).await,
-        "snapshot" => snapshot::try_route(req, state, session).await,
+        // `snapshot.*` also serves `snapshot.lock.*`, so a miss in the snapshot
+        // domain falls through to the lock module instead of answering "unknown
+        // method".
+        "snapshot" => match snapshot::try_route(req, state, session).await {
+            Some(response) => Some(response),
+            None => snapshot_lock::try_route(req, state, session).await,
+        },
         // Snapshot *contents* (browse a past snapshot, restore one entry out of
         // it) is its own domain: it is rooted at the snapshot directory rather
         // than at the subvolume, and it is the only snapshot surface that reads
