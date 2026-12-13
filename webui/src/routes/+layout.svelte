@@ -1936,7 +1936,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						<strong>{failed.length} boot phase{failed.length === 1 ? '' : 's'} didn't complete cleanly.</strong>
 						The engine is up, but the listed subsystems weren't restored. Check Logs for details and retry the affected operation (e.g. mount a filesystem, restart a protocol) once you've addressed the cause.
 					</span>
-					<button onclick={dismissBootBanner} class="shrink-0 text-xs opacity-60 hover:opacity-100">dismiss</button>
+					<button onclick={dismissBootBanner} class="grid min-h-6 min-w-6 shrink-0 place-items-center rounded px-1 text-xs text-muted-foreground transition-colors hover:text-foreground">dismiss</button>
 				</div>
 				<ul class="ml-1 space-y-0.5">
 					{#each failed as p (p.name)}

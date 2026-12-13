@@ -230,11 +230,15 @@ WebUI 的 `Build` 后面多了一步 `node atnas/scripts/check-bundle-budget.mjs
 **容差**：少数规则数的是**渲染出来的文本**，而控制台会渲染活数据（时钟、uptime、计数）—— 第一次严格运行就证明了这一点：同一份构建，`label-content-name-mismatch` 在两轮之间从 85 变 87（run `48987072190`）。所以基线里给这几条规则一个**有名字的容差**（`tolerance`），默认 0：`color-contrast` 20、`label-content-name-mismatch` 6、`target-size` 3、`link-in-text-block` 1；**critical 规则（`select-name`、`aria-required-children`）没有容差**。抬高容差是一次 baseline 改动，要写理由。
 没有 baseline 的第一次运行不猜：写 `a11y-baseline.candidate.json` 到 artifact、在 job summary 里说明、exit 0。
 
-**当前基线**（CI run `48985885451`，hermetic 栈，29 路由）：
+**当前基线**（CI run `49054543471`，hermetic 栈，29 路由）：**没有任何规则**。
 
 | 规则 | impact | 节点数 | 出现路由 |
 |---|---|---|---|
-| `color-contrast` | serious | **29**（483 → 207 → 119 → 61 → 65 → 60 → 53 → 29；#83 去掉禁用行的 opacity，禁用态改由 token 表达） | 全部 29 条 |
+| — | — | **0**（483 → 207 → 119 → 61 → 65 → 60 → 53 → 29 → **0**） | — |
+
+**全部归零（2026-12-13，#84）**：该运行报 `nodes: critical 0, serious 0, moderate 0, minor 0`。
+空规则表是**目标状态**，不是"没测"——门禁仍然对新规则或节点增长失败，`--detail <rule>` 保留给下一次回归。
+最后 29 个节点全部来自同一处：boot 错误横幅的"忽略"按钮（`text-xs opacity-60`），它在设备上不出现、在 hermetic 里出现。
 
 **label 规则的未解部分（2026-12-13）**：85 → 29 之后，剩下的目标里最顽固的是命令面板触发器。
 在设备上用探针实测：`aria-label="搜索或跳转到页面（Ctrl+K）"`，`innerText="Ctrl+K"` —— **可见文本就在名字里**，
