@@ -415,30 +415,37 @@ describe('the wiring (structural guards, not behaviour)', () => {
 		expect(layout).toContain('landingReason = null');
 	});
 
-	it('both mode directions are links, not transient state', () => {
-		expect(layout).toContain('href={CLASSIC_HOME}');
+	it('the desk is the only destination now: no mode switch survives', () => {
+		// P1 deleted the classic shell, so both the account-menu switch and the
+		// desktop's own "classic console" entry are gone. What remains is one link
+		// back to the desk from any classic route reached by a deep link.
 		expect(layout).toContain('href={DESKTOP_HOME}');
-		expect(workspace).toContain('data-desktop-classic-mode');
+		expect(layout).toContain('data-desktop-home-link');
+		expect(layout).not.toContain('href={CLASSIC_HOME}');
+		expect(layout).not.toContain('data-shell-mode="classic"');
+		expect(workspace).not.toContain('data-desktop-classic-mode');
 	});
 
-	it('the classic shell chrome is withheld in desktop mode, and the mode is published', () => {
-		// DESKTOP.md §1.4 / §3.5. The desktop renders no navigation rail, so the
-		// rail's mobile drawer must be withheld with it: its trigger and its scrim
-		// used to render on `/desktop`, where pressing the trigger dimmed the desk
-		// and revealed nothing (the A1.1 gap A23/A30 close by real input).
-		expect(layout).toContain("data-shell-mode={desktopMode ? 'desktop' : 'classic'}");
+	it('the shell publishes one mode and renders no rail', () => {
+		// `data-shell-mode` stays for the transition (P3 removes it) but can only
+		// ever say `desktop`: there is no classic shell left to name.
+		expect(layout).toContain('data-shell-mode="desktop"');
+		expect(layout).not.toContain('data-shell-mode={desktopMode');
+		// One `{#if !desktopMode}` remains and it is the classic ROUTE's notice
+		// rows (`shellNotices`), not a rail: the desktop renders its own indicator.
 		const guards = layout.match(/\{#if !desktopMode\}/g) ?? [];
-		expect(guards.length, 'the sidebar and its drawer are not guarded by the mode').toBeGreaterThanOrEqual(3);
-		expect(layout).toContain('{#if !desktopMode && mobileSidebarOpen}');
+		expect(guards.length, 'an extra desktopMode guard survived the deletion').toBe(1);
+		expect(layout).toContain('{#if !desktopMode}{@render shellNotices()}{/if}');
+		expect(layout).not.toContain('{#if !desktopMode && mobileSidebarOpen}');
 	});
 
-	it('the classic-console entry exists at every width (the status bar is desktop-only)', () => {
-		// The phone renders no status strip, so the app switcher carries the same
-		// frozen marker; otherwise "the way out of the desktop" would exist only
-		// above 640px and nothing reading the attribute could find it there.
+	it('no classic-console entry exists at any width', () => {
+		// The phone used to carry the same frozen marker as the desktop status bar.
+		// Both are gone: a link to a shell that no longer exists is a control that
+		// cannot do its job.
 		const switcher = read('lib/components/desktop/PhoneSwitcher.svelte');
-		expect(switcher).toContain('data-desktop-classic-mode');
-		expect(switcher).toContain('href={CLASSIC_HOME}');
+		expect(switcher).not.toContain('data-desktop-classic-mode');
+		expect(switcher).not.toContain('CLASSIC_HOME');
 	});
 
 	it('the desktop polls nothing: the status bar reads the shell’s snapshot', () => {
