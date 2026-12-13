@@ -32,8 +32,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
       - uses: cachix/cachix-action@v17
+        # Read-only substitution from this repository's own cache, when one is
+        # configured (ATNAS_CACHIX_CACHE). The upstream cache is not used; see
+        # nixos/binary-cache.nix and issue #11.
+        if: vars.ATNAS_CACHIX_CACHE != ''
         with:
-          name: nasty
+          name: ${{ vars.ATNAS_CACHIX_CACHE }}
           skipPush: true
       - name: Validate opt-in defaults and build enabled appliance (no activation)
         run: |

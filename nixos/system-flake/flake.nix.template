@@ -10,15 +10,14 @@
     # WebUI's Upstream advanced section.
     #
     # `nixpkgs.follows = "nasty/nixpkgs"` is a deliberate exception.
-    # Every Rust package in nasty's binary closure (the engine and
-    # everything it links) is built against the nixpkgs nasty pinned
-    # at CI time, and `nasty.cachix.org` substitutes those builds by
-    # content hash. If the wrapper carried its own `nixpkgs.url` and
-    # drifted from nasty's pin, the substitution would miss and every
-    # nasty bump would recompile ~92 Rust crates locally on every
-    # box. Making nixpkgs follow nasty closes that hole — the
-    # wrapper's resolved closure is byte-identical to what CI built
-    # against, cachix hits, no local recompile.
+    # Every Rust package in the engine's binary closure is built against
+    # the nixpkgs pinned at CI time, so a warm Nix cache can substitute
+    # them by content hash. If the wrapper carried its own `nixpkgs.url`
+    # and drifted from that pin, the substitution would miss and every
+    # bump would recompile ~92 Rust crates locally on every box. Making
+    # nixpkgs follow the engine input closes that hole. The upstream
+    # `nasty.cachix.org` cache is NOT trusted since 2026-12-13 (issue
+    # #11); without an ATNAS-owned cache the closure is built locally.
     #
     # bcachefs-tools doesn't have the same problem: nasty's binary
     # closure doesn't link it, it's used purely as a runtime CLI +

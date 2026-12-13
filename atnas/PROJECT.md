@@ -115,7 +115,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | # | 项 | 现状 |
 |---|---|---|
 | [#8](https://github.com/hnmrxz/atnas/issues/8) | A0 硬件靶机执行 P0 协议 | 无物理靶机执行记录（唯一"真机"是 VM） |
-| [#11](https://github.com/hnmrxz/atnas/issues/11) | 安装器引用与二进制缓存改指 ATNAS | 安装器引用已改指 ATNAS（tag 校验 + 三份 release）；`nixos/binary-cache.nix` **仍指 `nasty.cachix.org`**，新装机的包来源仍是上游缓存 |
+| [#11](https://github.com/hnmrxz/atnas/issues/11) | 安装器引用与二进制缓存改指 ATNAS | 安装器引用已改指 ATNAS（tag 校验 + 三份 release）；**上游缓存已从信任列表移除**，改用默认缓存 + 本地构建，`atnas.binaryCache.*` 留给自有缓存 |
 | [#12](https://github.com/hnmrxz/atnas/issues/12) | 代码内品牌标识符迁移 | crate 名/二进制/`ATNAS_*`/`/var/lib/atnas`/unit 已是 `atnas-*`；回滚面仍接受 `nasty-*.service`、`services.nasty`、`nasty_session`、`NASTY_*`、`x-nasty-*` |
 | [#18](https://github.com/hnmrxz/atnas/issues/18) | 限定会话能看到多少整机信息 | 口径未定（`system.disks` 序列号、`fs.dependents` 可指名兄弟文件系统） |
 

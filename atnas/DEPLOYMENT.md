@@ -66,9 +66,8 @@ cd /etc/nixos && nix flake update nasty
 # 2) 构建机：取回 /etc/nixos 原件（tar 保留权限位，否则 NAR hash 会变）
 ssh root@<host> "tar -C /etc -cf - nixos" | tar -C /root/appliance-nixos -xf -
 cd /root/appliance-nixos
+# 上游 nasty.cachix.org 已不再被信任（issue #11）；appliance 自己的包在这里本地构建。
 nix build --no-link --print-out-paths \
-  --extra-substituters https://nasty.cachix.org \
-  --extra-trusted-public-keys "nasty.cachix.org-1:s+X88yw6+asphCNphTId/RQZHfmDF4fQ0uyzEz5SxLc=" \
   ".#nixosConfigurations.nasty.config.system.build.toplevel"
 
 # 3) 复制闭包。本地构建的路径没有上游签名，目标机会拒收
@@ -111,7 +110,7 @@ nft list tables | grep -E 'inet (atnas|nasty)'              # 只有 inet atnas
 ## 3. 构建机的 nixpkgs pin 与 Caddy hash
 
 本仓库的 nixpkgs pin 与上游 appliance 的 pin 曾经不同，导致"跟着我们的 pin 走"会重建整个
-基础系统、丢掉 `nasty.cachix.org` 的缓存。当时的绕法是在**目标机 wrapper** 里覆盖：
+基础系统、丢掉 `nasty.cachix.org` 的缓存（该缓存已在 2026-12-13 从信任列表移除，见 issue #11；这段保留为历史）。当时的绕法是在**目标机 wrapper** 里覆盖：
 
 ```nix
 nasty.url = "github:hnmrxz/atnas/<commit>";
