@@ -134,7 +134,7 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
 |---|---|---|
 | 浏览器 E2E：CI 只覆盖"无存储"那一半 | 新增 `browser-e2e.yml`（见 §2）。PR 命中路径跑 `harness` + `hermetic`：`hermetic` 在 runner 上自己编引擎、建 WebUI、用 `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员，然后三个门禁走真 CDP，产物（gate stdout、每 flow 失败明细、截图、`browser-console.log`、engine/stack 日志）在 `if: always()` 里上传。`appliance` job 只 `workflow_dispatch -f appliance=true`，缺 `vars.ATNAS_E2E_BASE` 或 `secrets.ATNAS_E2E_PASSWORD` 时**红**并打印缺哪一项（不 skip）。**仍缺**：① runner 上没有 `/fs`/bcachefs，存储类断言只能靠真机；② 唯一真机 `192.168.118.128` 在私网，hosted runner 连不到，真机门禁要 self-hosted runner 才有意义；③ 本 commit 还没有一次 GitHub 运行（本分支不 push、不开 PR）。本地实测见 §6.1 | UI 层"通过"现在有可复现命令、产物与逐条失败明细，但**真机判定仍未在 CI 里跑过一次** —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | installer 完整 dry-run 只在 dispatch | 在 hosted runner 上两次实测耗尽磁盘；已拆成 `installer-dry-run` job（默认 `skipping`） | PR 上只验证 shellcheck / 构建 / `--help` / 两种分区布局；完整求值按需 `gh workflow run ci.yml -f installer_dry_run=true` |
-| 没有自有二进制缓存 | `nixos/binary-cache.nix` 仍指 `nasty.cachix.org` | 新装机的包来源仍是上游缓存（issue #11） |
+| 没有自有二进制缓存 | 上游 `nasty.cachix.org` 已移除（#11）；`atnas.binaryCache.*` 选项留空，CI 只在设置了 `vars.ATNAS_CACHIX_CACHE` 时才推送 | 新装机的 ATNAS 包与 CI 一样在本地构建（更慢）；启用自有缓存要同时给 substituter 与公钥 |
 | aarch64 未启动 | 只验证了结构、卷标、启动菜单文件 | 不能宣称 aarch64 可启动 |
 | 无物理硬件认证 | 唯一"真机"是一台 VM | A0 硬件门禁（issue #8）仍未闭合 |
 

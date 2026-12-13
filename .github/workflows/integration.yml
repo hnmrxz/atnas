@@ -62,9 +62,14 @@ jobs:
       # what used to be a separate "Push to Cachix" workflow in here means
       # we Nix-build engine/webui/bcachefs-tools once per push instead of
       # twice (the smoke checks already depend on them as derivations).
+      # Pushes/pulls only when this repository has its OWN cache configured
+      # (repository variable ATNAS_CACHIX_CACHE + secret CACHIX_AUTH_TOKEN).
+      # The upstream project's cache is deliberately not used: see
+      # nixos/binary-cache.nix and issue #11.
       - uses: cachix/cachix-action@v17
+        if: vars.ATNAS_CACHIX_CACHE != ''
         with:
-          name: nasty
+          name: ${{ vars.ATNAS_CACHIX_CACHE }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
       - name: Compute npm deps hash
@@ -106,15 +111,13 @@ jobs:
             -L --print-build-logs
 
       - name: Build and push packages to Cachix
-        # Run on push-to-main and manual dispatch (matches what the
-        # standalone cache.yml workflow used to trigger on), and only
-        # after the checks above pass. cachix-action pushes everything
-        # currently in /nix/store on exit, so explicitly building the
-        # package outputs here ensures they land in the cache for end
-        # users to pull. The checks above already pulled in
-        # engine/webui/bcachefs-tools transitively, so this is mostly a
-        # no-op rebuild that just realises the named output paths.
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        # Run on push-to-main and manual dispatch, only after the checks above
+        # pass, and only when this repository has its own cache configured.
+        # cachix-action pushes everything currently in /nix/store on exit, so
+        # explicitly building the outputs here lands them in the cache for end
+        # users to pull. Without ATNAS_CACHIX_CACHE the builds still happen (as a
+        # build check) and nothing is pushed anywhere.
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && vars.ATNAS_CACHIX_CACHE != ''
         run: |
           nix build .#packages.x86_64-linux.engine \
             --no-link -L
@@ -145,9 +148,14 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
+      # Pushes/pulls only when this repository has its OWN cache configured
+      # (repository variable ATNAS_CACHIX_CACHE + secret CACHIX_AUTH_TOKEN).
+      # The upstream project's cache is deliberately not used: see
+      # nixos/binary-cache.nix and issue #11.
       - uses: cachix/cachix-action@v17
+        if: vars.ATNAS_CACHIX_CACHE != ''
         with:
-          name: nasty
+          name: ${{ vars.ATNAS_CACHIX_CACHE }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
       - name: Compute npm deps hash

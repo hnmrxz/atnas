@@ -86,8 +86,10 @@ atnas-install
 控制台会打印 `Installation complete. Default WebUI login: admin / admin`，
 并问你要不要现在设 root 密码（可选）。然后重启，拔掉 U 盘。
 
-首次安装需要联网：目标机会从 GitHub 取这个 release、从 Nix 二进制缓存和
-`nasty.cachix.org`（**仍是上游缓存**）取包。视网络与硬件，通常 10–30 分钟。
+首次安装需要联网：目标机会从 GitHub 取这个 release，并让 Nix 从默认缓存取 nixpkgs
+依赖；**ATNAS 自己的包在目标机上构建** —— 上游项目 `nasty.cachix.org` 的缓存不再被信任
+（原因见 `nixos/binary-cache.nix` 与 issue #11），而 ATNAS 自有缓存尚未上线。
+视网络与硬件，通常 15–40 分钟。
 
 ## 三、首次启动
 
@@ -105,7 +107,7 @@ atnas-install
 | **aarch64 未启动过** | 该架构的镜像已构建并发布（结构与卷标已核验），**没有启动过** |
 | **不支持 Secure Boot** | 介质未签名；UEFI 安装前必须关掉 Secure Boot |
 | **精简固件集** | 为了让镜像塞进单个资产，安装器只带**有线网卡与存储控制器**的固件。网卡/控制器需要其它 blob 的机器能启动但没有网络，也就装不了；装好的系统同样不带 `linux-firmware`，因此这不减少装后能力 |
-| **二进制缓存不是自己的** | 仍用上游 `nasty.cachix.org`；ATNAS 自有缓存未上线 |
+| **没有自有二进制缓存** | 上游 `nasty.cachix.org` 已从信任列表移除；ATNAS 自有缓存未上线，因此 ATNAS 的包在目标机上构建（更慢，但没有第三方缓存能替换我们的产物） |
 | **无硬件协议证据** | IOMMU/vfio/SR-IOV/热插拔在物理机上没有测试记录 |
 
 > 因此**不要把 ATNAS 装到存放唯一数据的机器上**，也不要在生产环境部署。

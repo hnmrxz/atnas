@@ -208,7 +208,7 @@ atnas-installer:~#
 
 - **A0 / T3 硬件验证**：bcachefs 真盘生命周期、SATA 热插拔、IOMMU 分组、vfio-pci、SR-IOV —— 一条都没在物理靶机上执行过，issue #8 无证据。
 - **T2**：HEAD 未复跑，aarch64 未测，`nix flake check` 从未执行。
-- **品牌迁移**：ATNAS 自有二进制缓存未上线（仍指 `nasty.cachix.org`，issue #11）；flake input 名未改；更正后的回滚重启未演练；`issue #12` 的演练交付物只覆盖正向迁移与重启。
+- **品牌迁移**：ATNAS 自有二进制缓存未上线，且上游 `nasty.cachix.org` 已从 substituter 列表移除（issue #11，2026-12-13）；flake input 名未改；更正后的回滚重启未演练；`issue #12` 的演练交付物只覆盖正向迁移与重启。
 - **发布**：完整安装流程没有在虚拟磁盘或物理机上跑完；aarch64 镜像未启动。
 - **验收框架**：Playwright E2E 基线不存在；浏览器门禁是人工真机运行，不在 CI 内。
 

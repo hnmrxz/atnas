@@ -164,8 +164,9 @@ let
   # the store already has that tree (the deployed appliance's own
   # nixpkgs pin *is* this revision, so its nixpkgs source is already
   # there). The revision below is also the one the published appliance
-  # artifacts were built with, so caddy substitutes from nasty.cachix
-  # instead of being recompiled on every pin.
+  # artifacts were built with, so a warm cache (GitHub Actions cache in CI, or
+  # an ATNAS cache when configured) can substitute caddy instead of rebuilding it
+  # on every pin. The upstream nasty.cachix.org cache is no longer trusted.
   #
   # OPERATOR NOTES (measured on a 2-core / 3.8 GB box):
   #  * Forgetting to update `hash` after moving the pin fails in the *src*

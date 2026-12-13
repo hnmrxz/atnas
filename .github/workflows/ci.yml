@@ -246,8 +246,9 @@ jobs:
     #
     # 1. `nixpkgs.follows = "nasty/nixpkgs"` (no own `nixpkgs.url`).
     #    Every Rust package in nasty's binary closure is built against
-    #    the nixpkgs nasty pinned at CI time and substituted from
-    #    nasty.cachix.org by content hash. If the wrapper drifted to
+    #    the nixpkgs nasty pinned at CI time, so a warm Nix cache
+    #    (GitHub Actions cache / an ATNAS cache when configured) can
+    #    substitute them by content hash. If the wrapper drifted to
     #    its own nixpkgs rev, the substitution would miss and every
     #    nasty bump would recompile ~92 Rust crates locally on every
     #    operator's box. follows closes that hole — the wrapper's

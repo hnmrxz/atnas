@@ -452,8 +452,10 @@ jobs:
             (511 MiB EFI + ext4 root, or BIOS-boot + ext4 root).
             **Everything on the chosen disk is destroyed.**
           - The boot menu and console identify the medium as `ATNAS`.
-          - Installing needs internet: the target fetches this release from GitHub,
-            the Nix binary cache, and `nasty.cachix.org` (still the upstream cache).
+          - Installing needs internet: the target fetches this release from GitHub
+            and nixpkgs artifacts from Nix's default cache; the ATNAS packages
+            themselves are built on the target. The upstream `nasty.cachix.org`
+            cache is NOT trusted (see nixos/binary-cache.nix and issue #11).
           - The installed system tracks `github:hnmrxz/atnas/@TAG@` — the tag this
             ISO was built from, deliberately **not** `main`.
 
@@ -470,7 +472,8 @@ jobs:
             certified for this release.
           - aarch64: @AARCH64@.
           - Secure Boot is not supported on this medium.
-          - No ATNAS binary cache yet; substitution comes from `nasty.cachix.org`.
+          - No ATNAS binary cache yet, and the upstream cache is no longer trusted:
+            ATNAS packages are built locally on first install and on every upgrade.
           - The installer ships a **reduced firmware set** so the medium fits a
             single asset: wired NIC and storage-controller firmware only. A machine
             whose NIC/controller needs a blob outside that set boots the installer

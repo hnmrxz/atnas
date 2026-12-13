@@ -102,7 +102,7 @@ ZimaOS（界面与容器体验）。
 | 发布介质 | ✅ [v0.1.4](https://github.com/hnmrxz/atnas/releases/tag/v0.1.4)：`atnas-installer-x86_64.iso` 1,401,028,608 B、`atnas-installer-aarch64.iso` 1,346,760,704 B，每架构**单个资产**（< 2 GB），另附 `.sha256` 与 `SHA256SUMS` |
 | 安装器实机证据 | ✅ 已发布的 x86_64 ISO 在 **qemu** 中启动到安装程序（从 VGA 画面读取，非串口推断）：`### Welcome to ATNAS v0.1.4 (x86_64, legacy BIOS) ###`、`Run the installer with the "atnas-install" command!`、`[ OK ] Started NixOS Installer`、`atnas-installer:~#`。下载资产的 sha256 与发布值逐字节一致 |
 | 尚未验证 | ⬜ 完整安装到磁盘 · 物理硬件 · aarch64 启动 · 硬件协议（IOMMU/vfio/SR-IOV/热插拔，无物理证据） |
-| 二进制缓存 | 🟡 仍是上游 `nasty.cachix.org`；ATNAS 自有缓存未上线 |
+| 二进制缓存 | 🟡 上游 `nasty.cachix.org` 已从信任列表移除（#11）；ATNAS 自有缓存未上线，ATNAS 的包在目标机/CI 本地构建 |
 
 **结论：还不能用于生产。** 安装器能被启动、能被校验，但没有人跑完过一次真实安装，
 也没有任何一台物理机通过认证。用于 homelab、开发与学习没问题，

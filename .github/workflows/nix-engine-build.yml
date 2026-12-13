@@ -65,8 +65,12 @@ jobs:
       # builds (rustc, openssl, etc. all come from cachix), but don't
       # push. Works on forks and PRs without secrets.
       - uses: cachix/cachix-action@v17
+        # Read-only substitution from this repository's own cache, when one is
+        # configured. The upstream cache is not used; see nixos/binary-cache.nix
+        # and issue #11.
+        if: vars.ATNAS_CACHIX_CACHE != ''
         with:
-          name: nasty
+          name: ${{ vars.ATNAS_CACHIX_CACHE }}
           skipPush: true
 
       - name: Build engine package
