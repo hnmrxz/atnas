@@ -8,7 +8,7 @@
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
-- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`8d07a472`，PR #93）：CI / Security / Integration / Nix engine build 的 push 运行在本表写入时仍在运行（见 §4）；**Browser E2E `49067800852` 已 success**（push 触发首次生效）。
+- **合并后 `main` 上的 push 会真实触发运行**：CI / Security / Integration / Nix engine build 四道都在。最近一次合并（`91112bbe`，PR #94）：CI `49070105385`、Integration `49070105443`、Nix engine build `49070105397` 在本表写入时仍在运行；Security `49070105505` 与 **Browser E2E `49070105494`（push 触发）** 已 success（见 §4）。
 - 发布链只在 **`workflow_dispatch`** 上：`v0.1.4` 的三份 release 由 `Build ATNAS installer ISO` 产出，产物已做过启动验证（见 §5）。
 - 浏览器 E2E 门禁（`smoke-e2e` 86 / `smoke-interactions` 75 / `smoke-desktop` 347 断言 35 流程）已经进了
   `browser-e2e.yml`：PR 命中路径跑 `harness` + `hermetic`（后者跑 `smoke-e2e` 与 `smoke-interactions`，
@@ -52,7 +52,7 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `8d07a472`，2026-12-13T12:40Z 前后）
+## 4. 最近一次结果（`main` @ `91112bbe`，2026-12-13T13:30Z 前后）
 
 > 上一版本这里是 `78037652`（PR #47）。`f30276c5` 是 PR #54（包体积预算进必需检查）的合并提交，
 > 也是本表的核对基准；每一行都可用 `gh run view <id>` 复核。**正在运行的 run 只写"运行中"**，
