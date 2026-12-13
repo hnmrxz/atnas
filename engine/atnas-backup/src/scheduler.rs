@@ -358,6 +358,7 @@ mod tests {
             repo_initialized: false,
             last_run: None,
             trusted_cacert: None,
+            immutable_until: None,
         }
     }
 

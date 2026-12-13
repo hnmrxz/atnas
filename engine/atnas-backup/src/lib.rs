@@ -78,10 +78,74 @@ pub struct BackupProfile {
     /// at runtime that rustic_backend reads via its `cacert` option.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted_cacert: Option<String>,
+    /// App-side write protection for this repository, as a Unix instant.
+    ///
+    /// While `now < immutable_until` the engine refuses to **prune** (the only
+    /// code path that deletes snapshots) and refuses to **delete the profile**.
+    /// Backing up keeps working: new snapshots are additive, so protecting the
+    /// old ones costs nothing.
+    ///
+    /// Extend-only: an update may push the instant forward, never back, and
+    /// omitting the field on an update keeps the existing lock instead of
+    /// clearing it. That asymmetry is the point — a lock that the same
+    /// credential can shorten is a comment, not a lock.
+    ///
+    /// **This is not a target-side object lock.** It stops ATNAS's own
+    /// retention from destroying snapshots; it does not stop someone who holds
+    /// the destination's credentials from deleting the repository. Only the
+    /// target can do that (S3 Object Lock, PBS, borg append-only), which is
+    /// tracked separately in `atnas/FEATURE-PARITY.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immutable_until: Option<i64>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+/// Longest accepted write protection, matching `snapshot.lock.set`'s horizon.
+const MAX_IMMUTABLE_HORIZON_SECS: i64 = 10 * 365 * 24 * 60 * 60;
+
+/// Is this repository write-protected at `now`?
+fn immutable_active(profile: &BackupProfile, now: i64) -> bool {
+    profile.immutable_until.is_some_and(|until| until > now)
+}
+
+/// Validate a requested protection instant against the one already stored.
+///
+/// `requested == None` means "the caller did not mention it"; whether that keeps
+/// or clears the existing lock is `update_profile`'s decision, not this
+/// function's.
+fn validate_immutable_until(
+    requested: Option<i64>,
+    existing: Option<i64>,
+    now: i64,
+) -> Result<Option<i64>, BackupError> {
+    let Some(until) = requested else {
+        return Ok(None);
+    };
+    if until <= now {
+        return Err(BackupError::Failed(format!(
+            "immutable_until must be in the future: it is {} seconds in the past",
+            now - until
+        )));
+    }
+    if until - now > MAX_IMMUTABLE_HORIZON_SECS {
+        return Err(BackupError::Failed(
+            "immutable_until is more than ten years away; a protection window that long is a typo"
+                .to_string(),
+        ));
+    }
+    if let Some(current) = existing
+        && current > now
+        && until < current
+    {
+        return Err(BackupError::Failed(format!(
+            "the repository is write-protected until {current}; a lock can be extended but never \
+             shortened"
+        )));
+    }
+    Ok(Some(until))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -1268,6 +1332,11 @@ impl BackupService {
         validate_sources(&profile.sources)?;
         validate_b2_target(&profile.target)?;
         normalize_schedule(&mut profile.schedule)?;
+        profile.immutable_until = validate_immutable_until(
+            profile.immutable_until,
+            None,
+            chrono::Utc::now().timestamp(),
+        )?;
         // Encrypt plaintext secrets before persisting. If the secrets
         // backend is unavailable on this host (no systemd-creds, broken
         // TPM enrollment, etc.) we keep the legacy plaintext field
@@ -1314,6 +1383,16 @@ impl BackupService {
         // existing); we carry the existing encrypted value forward
         // when the update doesn't supply a new one.
         let existing = self.get_profile_internal(id).await?;
+        // Write protection is extend-only, and omitting the field must not
+        // quietly drop an active lock: `None` keeps it while it is running and
+        // clears the record once it has expired.
+        let now = chrono::Utc::now().timestamp();
+        update.immutable_until = match update.immutable_until {
+            Some(requested) => {
+                validate_immutable_until(Some(requested), existing.immutable_until, now)?
+            }
+            None => existing.immutable_until.filter(|until| *until > now),
+        };
         normalize_rest_url_userinfo(&mut update.target);
         carry_forward_existing_secrets(&mut update, &existing);
         invalidate_last_run_if_definition_changed(&mut update, &existing);
@@ -1347,8 +1426,19 @@ impl BackupService {
 
     pub async fn delete_profile(&self, id: &str) -> Result<(), BackupError> {
         let mut profiles = self.profiles.lock().await;
-        if !profiles.iter().any(|profile| profile.id == id) {
+        let Some(profile) = profiles.iter().find(|profile| profile.id == id) else {
             return Err(BackupError::NotFound(id.into()));
+        };
+        // Deleting the profile throws away the only record of where the
+        // repository is and how to open it, so an active write protection
+        // covers it too — not just the snapshots themselves.
+        let now = chrono::Utc::now().timestamp();
+        if immutable_active(profile, now) {
+            return Err(BackupError::Failed(format!(
+                "profile '{id}' is write-protected until {}; extend the protection or wait for it \
+                 to expire before deleting it",
+                profile.immutable_until.unwrap_or_default()
+            )));
         }
         let next = profiles
             .iter()
@@ -2171,6 +2261,19 @@ impl BackupService {
     }
 
     async fn prune(&self, profile: BackupProfile) -> Result<(), BackupError> {
+        // Write protection: pruning is the only path in this crate that deletes
+        // snapshots, so a protected repository simply skips it. The backup that
+        // triggered the prune still succeeded — only the cleanup is deferred,
+        // which is exactly the trade an immutable target would also make.
+        let now = chrono::Utc::now().timestamp();
+        if immutable_active(&profile, now) {
+            info!(
+                "Skipping prune for profile '{}': repository is write-protected until {}",
+                profile.id,
+                profile.immutable_until.unwrap_or_default()
+            );
+            return Ok(());
+        }
         let password = resolve_profile_password(&profile).await?;
         let resolved = profile.resolve_runtime().await?;
         let r = profile.retention.clone();
@@ -2536,7 +2639,79 @@ mod tests {
             repo_initialized: false,
             last_run: None,
             trusted_cacert: None,
+            immutable_until: None,
         }
+    }
+
+    // ── write protection (B3, app-side half) ───────────────────
+
+    #[test]
+    fn write_protection_must_be_in_the_future_and_within_the_horizon() {
+        let now = 1_000_000;
+        assert!(validate_immutable_until(Some(now - 1), None, now).is_err());
+        assert!(validate_immutable_until(Some(now), None, now).is_err());
+        assert!(
+            validate_immutable_until(Some(now + MAX_IMMUTABLE_HORIZON_SECS), None, now).is_ok()
+        );
+        assert!(
+            validate_immutable_until(Some(now + MAX_IMMUTABLE_HORIZON_SECS + 1), None, now)
+                .is_err()
+        );
+        // "not mentioned" is not an error: the caller decides what it means.
+        assert_eq!(
+            validate_immutable_until(None, Some(now + 10), now).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn write_protection_is_extend_only() {
+        let now = 1_000_000;
+        let current = Some(now + 1_000);
+        assert!(validate_immutable_until(Some(now + 500), current, now).is_err());
+        assert!(validate_immutable_until(Some(now + 1_000), current, now).is_ok());
+        assert!(validate_immutable_until(Some(now + 5_000), current, now).is_ok());
+        // An *expired* protection no longer constrains the next one.
+        assert!(validate_immutable_until(Some(now + 500), Some(now - 1), now).is_ok());
+    }
+
+    #[test]
+    fn an_expired_protection_protects_nothing() {
+        let now = 1_000_000;
+        let mut profile = baseline_profile(BackupTarget::Local {
+            path: "/srv/backup".into(),
+        });
+        profile.immutable_until = Some(now - 1);
+        assert!(!immutable_active(&profile, now));
+        profile.immutable_until = Some(now + 1);
+        assert!(immutable_active(&profile, now));
+        profile.immutable_until = None;
+        assert!(!immutable_active(&profile, now));
+    }
+
+    #[tokio::test]
+    async fn an_active_protection_refuses_profile_deletion_before_it_persists() {
+        let now = chrono::Utc::now().timestamp();
+        let mut profile = baseline_profile(BackupTarget::Local {
+            path: "/srv/backup".into(),
+        });
+        profile.immutable_until = Some(now + 86_400);
+        let service = BackupService {
+            profiles: std::sync::Arc::new(tokio::sync::Mutex::new(vec![profile])),
+            state_load_error: std::sync::Arc::new(None),
+            running: std::sync::Arc::new(tokio::sync::Mutex::new(None)),
+            jobs: JobRegistry::new(),
+        };
+
+        let error = service
+            .delete_profile("abc12345")
+            .await
+            .expect_err("an active write protection covers the profile record too");
+        let message = error.to_string();
+        assert!(message.contains("write-protected"), "{message}");
+        assert!(message.contains("abc12345"), "{message}");
+        // The refusal happens before any state file is touched.
+        assert_eq!(service.profiles.lock().await.len(), 1);
     }
 
     #[test]
