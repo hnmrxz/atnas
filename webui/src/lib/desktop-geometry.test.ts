@@ -28,6 +28,7 @@ import {
 	maximize,
 	resizeWithin,
 	snap,
+	snapEdgeAt,
 	workspaceFromRect,
 	type WindowBounds,
 	type Workspace
@@ -361,5 +362,35 @@ describe('snap — the tiling edges', () => {
 			narrow.width - TITLEBAR_MIN_VISIBLE - left.w + 1
 		);
 		expect(clampBounds(left, narrow)).toEqual(left);
+	});
+});
+
+describe('snapEdgeAt (the edge-snap hit test)', () => {
+	const WIDTH = 1440;
+
+	it('snaps to a half near the left and right edges', () => {
+		expect(snapEdgeAt(0, 500, WIDTH)).toBe('left');
+		expect(snapEdgeAt(8, 500, WIDTH)).toBe('left');
+		expect(snapEdgeAt(9, 500, WIDTH)).toBeNull();
+		expect(snapEdgeAt(WIDTH, 500, WIDTH)).toBe('right');
+		expect(snapEdgeAt(WIDTH - 8, 500, WIDTH)).toBe('right');
+		expect(snapEdgeAt(WIDTH - 9, 500, WIDTH)).toBeNull();
+	});
+
+	it('treats the top edge as maximize', () => {
+		expect(snapEdgeAt(700, 0, WIDTH)).toBe('maximize');
+		expect(snapEdgeAt(700, 8, WIDTH)).toBe('maximize');
+		expect(snapEdgeAt(700, 9, WIDTH)).toBeNull();
+	});
+
+	it('prefers maximize in the top-left corner', () => {
+		// Both rules match at (0,0). Maximize is the deliberate winner: `snap` has
+		// no quarter-tile geometry, so a corner must not silently mean "left".
+		expect(snapEdgeAt(0, 0, WIDTH)).toBe('maximize');
+	});
+
+	it('honours a caller-supplied threshold', () => {
+		expect(snapEdgeAt(20, 500, WIDTH, 24)).toBe('left');
+		expect(snapEdgeAt(20, 500, WIDTH, 8)).toBeNull();
 	});
 });

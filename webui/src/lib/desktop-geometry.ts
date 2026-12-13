@@ -82,6 +82,30 @@ export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 /** Where `snapWindow` puts a window. `'maximize'` is the full-workspace snap. */
 export type SnapEdge = 'left' | 'right' | 'maximize';
 
+/** How close to a screen edge a move gesture must end to snap there. */
+export const SNAP_EDGE_PX = 8;
+
+/**
+ * The edge a released *move* gesture snaps to, or `null` for "no snap".
+ *
+ * Pure so the threshold is testable without a browser: the drag path in
+ * `WindowFrame.svelte` only decides *when* to ask. The top edge means maximize —
+ * the same meaning it has on every desktop OS, and the gesture users try first.
+ * Corners are deliberately not a snap target: `snapWindow` has no quarter-tile
+ * geometry, and guessing one would be a new contract rather than a wired one.
+ */
+export function snapEdgeAt(
+	clientX: number,
+	clientY: number,
+	viewportWidth: number,
+	threshold: number = SNAP_EDGE_PX
+): SnapEdge | null {
+	if (clientY <= threshold) return 'maximize';
+	if (clientX <= threshold) return 'left';
+	if (clientX >= viewportWidth - threshold) return 'right';
+	return null;
+}
+
 /** C5: 320 x 200 minimum. */
 export const MIN_WINDOW_SIZE: Size = { w: 320, h: 200 };
 

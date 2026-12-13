@@ -1,13 +1,13 @@
 {
 	"schema": 1,
-	"sha": "5530f59f",
-	"generated_at": "2026-12-13T09:28:21Z",
+	"sha": "48d212eb",
+	"generated_at": "2026-12-13T10:40:37Z",
 	"environment": {
 		"os": "GitHub Actions ubuntu-latest (engine + webui), hermetic browser stack for a11y/e2e",
 		"cargo": "1.99.1",
 		"node": "22 (CI toolchain; a local run on Node 24 must also pass)"
 	},
-	"note": "Every number here was read out of a workflow run on this commit, not re-typed from prose. cargo_test/vitest/svelte_check/perf come from CI run 49083399022 (Engine and WebUI jobs); smoke_e2e/smoke_interactions/a11y/visual come from the Browser E2E hermetic run 49083399028. The WebUI suite grew by 6 with the write-protection field in the backup profile editor (#109): one new page gate, and the bundle moved by 0.6 KB. The engine total is unchanged from #106. smoke_desktop is null on purpose: it needs a mounted filesystem, so it only runs in the appliance job, which is not configured (no ATNAS_E2E_BASE / ATNAS_E2E_PASSWORD). A null means 'not measured on this commit', never 0 - see provenance.",
+	"note": "Every number here was read out of a workflow run on this commit, not re-typed from prose. cargo_test/vitest/svelte_check/perf come from CI run 49083399022 (Engine and WebUI jobs); smoke_e2e/smoke_interactions/a11y/visual come from the Browser E2E hermetic run 49083399028. The WebUI suite grew by 7 with edge snapping (#111): four geometry tests for the new hit test and three structural ones for the wiring, plus the two documents that plan the shell consolidation. The engine total is unchanged. smoke_desktop is null on purpose: it needs a mounted filesystem, so it only runs in the appliance job, which is not configured (no ATNAS_E2E_BASE / ATNAS_E2E_PASSWORD). A null means 'not measured on this commit', never 0 - see provenance.",
 	"commands": {
 		"cargo_test": "cargo test --workspace --all-targets (engine/)",
 		"vitest": "npx vitest run (webui/)",
@@ -16,7 +16,7 @@
 	},
 	"gates": {
 		"cargo_test": { "passed": 2195, "failed": 0, "targets": 10 },
-		"vitest": { "files": 166, "passed": 2742, "failed": 0 },
+		"vitest": { "files": 167, "passed": 2749, "failed": 0 },
 		"svelte_check": { "errors": 0, "warnings": 0 },
 		"e2e": {
 			"smoke_e2e": 86,
@@ -25,48 +25,48 @@
 			"smoke_desktop_flows": null
 		},
 		"a11y": { "routes": 29, "critical": 0, "serious": 0, "moderate": 0 },
-		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1742.4, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
+		"perf": { "entry_js_gzip_kb": 4.1, "total_js_gzip_kb": 1742.5, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"provenance": {
 		"cargo_test": {
-			"run": "49091822794",
+			"run": "49098541776",
 			"job": "Engine (fmt, clippy, test)",
 			"conclusion": "success"
 		},
 		"vitest": {
-			"run": "49091822794",
+			"run": "49098541776",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"svelte_check": {
-			"run": "49091822794",
+			"run": "49098541776",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"e2e": {
-			"run": "49091822834",
+			"run": "49098541684",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1",
 			"note": "smoke_interactions ran 6 of 8 flows: files-menu and delete-undo skip when there is no mounted filesystem, and the gate says PARTIAL instead of PASS. smoke_desktop is not measured here at all."
 		},
 		"a11y": {
-			"run": "49091822834",
+			"run": "49098541684",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1"
 		},
 		"perf": {
-			"run": "49091822794",
+			"run": "49098541776",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		}
 	},
 	"runs": {
-		"ci": "49091822794",
-		"security": "49091822773",
-		"integration": "49091822777",
+		"ci": "49098541776",
+		"security": "49098541691",
+		"integration": "49098541698",
 		"nix_engine_build": "",
-		"browser_e2e": "49091822834"
+		"browser_e2e": "49098541684"
 	}
 }
