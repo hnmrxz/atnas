@@ -15,7 +15,7 @@
 	 * restore runs, and not at all once the list is terminal.
 	 */
 	import { onDestroy, onMount } from 'svelte';
-	import { Eye, FolderOpen, History, Pencil, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Undo2 } from '@lucide/svelte';
+	import { Eye, FolderOpen, History, Lock, Pencil, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Undo2 } from '@lucide/svelte';
 	import { getClient } from '$lib/client';
 	import { confirmDangerous } from '$lib/confirm-dangerous.svelte';
 	import { withToast, error as toastError, errorMessage, success as toastSuccess } from '$lib/toast.svelte';
@@ -167,15 +167,53 @@
 		listing = null;
 		selected = null;
 		snapshots = [];
-		await Promise.all([loadSnapshots(), loadPolicies()]);
+		await Promise.all([loadSnapshots(), loadPolicies(), loadLocks()]);
+	}
+
+	/**
+	 * Snapshot write-once locks.
+	 *
+	 * This page is where a retention policy is configured, so it is exactly the
+	 * page where "the policy will not touch this one" has to be visible. The
+	 * engine already keeps locked snapshots out of every plan and marks them
+	 * `locked`; showing the badge here is what turns that into an explanation
+	 * instead of a surprise.
+	 */
+	type SnapshotLock = {
+		filesystem: string;
+		subvolume: string;
+		snapshot: string;
+		locked_until: number;
+		reason?: string | null;
+		active: boolean;
+	};
+
+	let locks = $state<SnapshotLock[]>([]);
+	const lockKey = (filesystem: string, subvolume: string, snapshot: string) =>
+		`${filesystem}|${subvolume}|${snapshot}`;
+	const lockBySnapshot = $derived(
+		new Map(locks.map((lock) => [lockKey(lock.filesystem, lock.subvolume, lock.snapshot), lock]))
+	);
+
+	async function loadLocks() {
+		try {
+			locks = await client.call<SnapshotLock[]>('snapshot.lock.list', {});
+		} catch {
+			// A failed lock read must not hide the page; without it the badges are
+			// missing but every number below is still the engine's.
+			locks = [];
+		}
+	}
+
+	function lockFor(entry: { filesystem: string; subvolume: string; name: string }): SnapshotLock | undefined {
+		return lockBySnapshot.get(lockKey(entry.filesystem, entry.subvolume, entry.name));
 	}
 
 	async function loadSnapshots() {
 		if (!filesystem) return;
 		snapshotsLoading = true;
 		try {
-			const all = await client.call<Snapshot[]>('snapshot.list', { filesystem });
-			// Newest first: the snapshot people want back is almost always the most
+			const all = await client.call<Snapshot[]>('snapshot.list', { filesystem });			// Newest first: the snapshot people want back is almost always the most
 			// recent one that is still older than their mistake.
 			snapshots = all
 				.map((entry) => ({
@@ -515,6 +553,7 @@
 				{:else}
 					<div class="flex flex-col gap-1">
 						{#each snapshots as entry (`${entry.subvolume}@${entry.name}`)}
+							{@const lock = lockFor(entry)}
 							<Button
 								size="sm"
 								variant={snapshot?.name === entry.name && snapshot?.subvolume === entry.subvolume
@@ -531,6 +570,14 @@
 											})
 										: entry.path}
 								</span>
+								{#if lock?.active}
+									<Badge class="ml-2 bg-info/15 text-info-foreground">
+										<Lock class="mr-1 h-3 w-3" aria-hidden="true" />
+										{i18n.t('snapshots.lockedUntil', {
+											when: formatDateTime(lock.locked_until * 1000)
+										})}
+									</Badge>
+								{/if}
 							</Button>
 						{/each}
 					</div>

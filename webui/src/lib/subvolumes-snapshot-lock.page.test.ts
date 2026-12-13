@@ -18,6 +18,8 @@ const read = (path: string) => readFileSync(join(ROOT, 'src', ...path.split('/')
 
 const PAGE = read('routes/subvolumes/+page.svelte');
 const STORAGE = read('lib/i18n/catalogs/storage.ts');
+const SNAPSHOTS_PAGE = read('routes/snapshots/+page.svelte');
+const SNAPSHOTS_CATALOG = read('lib/i18n/catalogs/snapshots.ts');
 
 const LOCK_KEYS = [...PAGE.matchAll(/i18n\.t\('(subvolumes\.snapshotLock\.[a-zA-Z.]+)'/g)].map(
 	(match) => match[1]
@@ -66,5 +68,28 @@ describe('snapshot lock UI on /subvolumes', () => {
 		expect(PAGE).toContain('id="snapshot-lock-days"');
 		expect(PAGE).toContain('id="snapshot-lock-reason"');
 		expect(PAGE).toContain("role=\"alert\"");
+	});
+});
+
+describe('snapshot lock visibility on /snapshots (the retention page)', () => {
+	// The retention page is where a policy is configured, so it is where "this
+	// one will not be deleted" has to be visible — otherwise the preview quietly
+	// omitting a snapshot is the only clue.
+	it('reads the locks in the same refresh as the snapshots and the policies', () => {
+		expect(SNAPSHOTS_PAGE).toContain("'snapshot.lock.list'");
+		expect(SNAPSHOTS_PAGE).toMatch(
+			/Promise\.all\(\[\s*loadSnapshots\(\),\s*loadPolicies\(\),\s*loadLocks\(\)\s*\]\)/
+		);
+	});
+
+	it('marks a snapshot only while the lock is active', () => {
+		expect(SNAPSHOTS_PAGE).toContain('{@const lock = lockFor(entry)}');
+		expect(SNAPSHOTS_PAGE).toContain('{#if lock?.active}');
+		// The badge names the expiry; a bare "locked" would not say for how long.
+		expect(SNAPSHOTS_PAGE).toMatch(/formatDateTime\(lock\.locked_until \* 1000\)/);
+	});
+
+	it('translates the badge in both locales', () => {
+		expect(SNAPSHOTS_CATALOG.split("'snapshots.lockedUntil':").length - 1).toBe(2);
 	});
 });
