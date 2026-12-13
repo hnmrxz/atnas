@@ -106,7 +106,8 @@
 | 同步客户端（Drive 类） | Synology Drive / fnOS 同步 | 无客户端、无冲突解决 | ❌ |
 | 监控 / NVR | Surveillance Station | 无 | ❌ |
 | 企业备份（AB4B） | Active Backup for Business | 无 | ❌ |
-| 不可变备份目标 / 对象锁 | PBS、borg、S3 Object Lock | 只有 restic 兼容仓库；无不可变/对象锁目标 | ❌ |
+| 不可变备份目标 / 对象锁 | PBS、borg、S3 Object Lock | 只有 restic 兼容仓库；**目标侧**的不可变保护（对象锁、追加写目标）没有。ATNAS 只能保证自己的保留策略不删（见下一行）——持有目标凭据的人仍然能删仓库 | ❌ |
+| 备份仓库写保护（应用层） | 群晖的备份锁 / 保留锁定 | 每个 profile 可设 `immutable_until`：有效期内**引擎不执行 prune**（这是本仓库唯一会删快照的路径）、**不允许删除 profile**；只能延长、不能缩短，更新时省略该字段不会悄悄解除保护。备份本身照常进行（新增是加法）。**不是目标侧对象锁** | 🟡 引擎侧完成，界面未接入 |
 | 快照写保护（WORM） | Synology WriteOnce / 不可变快照 | 引擎与界面都已具备：`snapshot.lock.list/set/release` + `/var/lib/atnas/snapshot-locks.json`；`/subvolumes` 的快照表显示锁定徽标与到期时间，删除按钮在锁有效期内禁用，并可「锁定 / 延长 / 释放」；`/snapshots`（保留策略页）逐行显示「已锁定至 …」，保留预览对被锁快照给出 `locked` 原因而不是笼统的「保留」。锁定后引擎侧 `snapshot.delete` 拒绝删除（指名到期时间与原因），`snapshot_policy.preview/apply` 把锁定快照从删除候选中移出，锁定只能延长不能缩短，未到期不能释放 | ✅ |
 | 邮件 / 日历 / 笔记 / 联系人 | MailPlus / Calendar / Note Station | 无，且与 NAS 核心目标偏离 | ❌（不做） |
 | OCR | Universal Search 的图片内文字 | 内容搜索只读文本字节，不认图 | ❌ |
