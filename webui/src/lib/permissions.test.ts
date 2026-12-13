@@ -289,9 +289,12 @@ describe('permissions: canOpenPage is fail-closed', () => {
 		const layout = readFileSync(join(ROUTES, '+layout.svelte'), 'utf8');
 		expect(layout).toContain("from '$lib/desktop-entry'");
 		expect(layout).toContain('landingDecision(');
-		expect(layout).toContain('canEnterDesktop(');
 		expect(layout).not.toContain('ROLE_RANK');
 		expect(layout).not.toMatch(/minRole\s*:/);
+		// The mode switch that used `canEnterDesktop` was deleted with the classic
+		// shell (P1): the desk is the only destination, so the layout no longer
+		// needs to ask "may this role enter it" — `landingDecision` already did.
+		expect(layout).not.toContain('canEnterDesktop(');
 	});
 });
 

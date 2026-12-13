@@ -4,7 +4,6 @@
 	import Drawer from '$lib/components/ui/drawer/drawer.svelte';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
 	import type { DesktopWindow } from '$lib/desktop.svelte';
-	import { CLASSIC_HOME } from '$lib/desktop-entry';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	/**
@@ -29,17 +28,13 @@
 	 *
 	 *   title row   focuses that instance and closes the sheet
 	 *   X           closes that instance (a real `Button`, labelled with the app)
-	 *   footer      "Close all" (the taskbar's own action), the full application
-	 *               list, and the way back to the classic console — the three
-	 *               entry points the phone loses when the desktop top bar is not
-	 *               rendered at this width.
+	 *   footer      "Close all" (the taskbar's own action) and the full
+	 *               application list — the entry points the phone loses when the
+	 *               desktop top bar is not rendered at this width.
 	 *
-	 * The classic entry carries the SAME `data-desktop-classic-mode` marker the
-	 * desktop status bar carries (DESKTOP.md §3.5). The marker is the contract a
-	 * browser gate reads to find "the way out of the desktop", so it has to exist
-	 * at every width — the phone does not render the status strip, and before
-	 * A1.1 that made the mode switch invisible to a gate (and to anything else
-	 * reading the attribute) at 375px.
+	 * The "classic console" entry was removed in P1 of
+	 * docs/desktop-consolidation-plan.md: there is no classic shell to go back to
+	 * any more, so a link to it would have been a control that cannot do its job.
 	 */
 	let {
 		open = $bindable(false),
@@ -145,15 +140,6 @@
 						{i18n.t('desktop.closeAll')}
 					</Button>
 				{/if}
-				<Button
-					variant="ghost"
-					class="desk-touch flex-1 justify-start gap-2 text-muted-foreground"
-					href={CLASSIC_HOME}
-					data-desktop-classic-mode
-					data-phone-switcher-classic
-				>
-					{i18n.t('desktop.classicMode')}
-				</Button>
 			</div>
 		</div>
 	{/snippet}

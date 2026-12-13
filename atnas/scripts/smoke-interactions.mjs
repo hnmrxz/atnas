@@ -312,15 +312,19 @@ async function navigate(session, path) {
 	await session.send('Page.navigate', { url: `${BASE}${path}` });
 }
 
-/** The authenticated shell: not the login card, header mounted, sidebar links. */
+/**
+ * The authenticated shell: not the login card, the header mounted, and the one
+ * way back to the desk (P1 deleted the sidebar, so `aside a[href]` no longer
+ * exists — this waited on it and timed out for every flow).
+ */
 async function shellReady(session, timeoutMs = 20000) {
 	return waitFor(
 		session,
 		`(() => {
 			const login = !!document.querySelector('input[type="password"]');
 			const trigger = !!document.querySelector('header button[aria-keyshortcuts]');
-			const links = document.querySelectorAll('aside a[href]').length;
-			return !login && trigger && links > 0;
+			const home = !!document.querySelector('[data-desktop-home-link]');
+			return !login && trigger && home;
 		})()`,
 		{ timeoutMs }
 	);
@@ -975,9 +979,13 @@ try {
 			session.evalJs(
 				`document.querySelector('[data-settings-section="general.appearance"] h2')?.textContent.trim() ?? null`
 			);
-		const sidebarLabel = () =>
+		// The shell's own chrome, not the page body: this proves the locale switch
+		// re-renders the frame around the page too. It used to read the sidebar's
+		// Settings link; P1 deleted the sidebar, so it reads the top bar's title,
+		// which is the same shell chrome (and is outside `main`).
+		const shellLabel = () =>
 			session.evalJs(
-				`[...document.querySelectorAll('aside a[href="/settings"]')].map((link) => link.textContent.trim()).join('')`
+				`document.querySelector('header [data-shell-title]')?.textContent.trim() ?? ''`
 			);
 		const lang = () => session.evalJs('document.documentElement.lang');
 		const marker = () => session.evalJs('window.__atnasGateMarker ?? null');
@@ -1003,9 +1011,9 @@ try {
 			englishLabel
 		);
 		flow.check(
-			'the sidebar label is re-rendered in English',
-			(await sidebarLabel()) === 'Settings',
-			await sidebarLabel()
+			'the shell title is re-rendered in English',
+			(await shellLabel()) === 'Settings',
+			await shellLabel()
 		);
 		flow.check('the page did not reload while switching to English', (await marker()) === 'alive');
 		await session.shot('locale-en');

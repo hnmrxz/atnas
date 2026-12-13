@@ -10,8 +10,6 @@
 	assert on did not move, which is the whole reason this extraction is safe.
 -->
 <script lang="ts">
-	import { LayoutDashboard } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
@@ -21,14 +19,12 @@
 	import { acceptDrop, APP_DRAG_TYPE, setDragPayload } from '$lib/components/desktop/drag';
 	import type { AppInitial } from '$lib/components/desktop/context';
 	import {
-		CLASSIC_HOME,
 		type DesktopCatalogueItem,
 		type DesktopCatalogueSection
 	} from '$lib/desktop-entry';
-	import type { DockItem } from '$lib/appRegistry';
 	import type { SystemStatus } from '$lib/types';
 	import { desktop, zIndexOf, type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
-	import type { DesktopPageId } from '$lib/appRegistry';
+	import type { DesktopPageId, DockItem } from '$lib/appRegistry';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	let {
@@ -114,10 +110,6 @@
 				{/if}
 				<div class="ml-auto flex items-center gap-1.5">
 					<DesktopNoticeCenter />
-					<Button variant="ghost-border" size="xs" href={CLASSIC_HOME} data-desktop-classic-mode>
-						<LayoutDashboard size={14} aria-hidden="true" />
-						{i18n.t('desktop.classicMode')}
-					</Button>
 				</div>
 			</div>
 

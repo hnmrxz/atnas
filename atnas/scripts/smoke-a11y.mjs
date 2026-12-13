@@ -172,7 +172,16 @@ async function closeQuietly(edgeProcess, profileDir) {
 
 const current = {};
 for (const [id, entry] of [...violations].sort((a, b) => a[0].localeCompare(b[0]))) {
-	current[id] = { impact: entry.impact, nodes: entry.nodes, routes: [...entry.routes].sort() };
+	// The SELECTORS travel with the report. Without them a red gate says "1 node
+	// fires on /terminal" and the fix needs a second run with `--detail`; with
+	// them the uploaded artifact answers "which control" on its own.
+	current[id] = {
+		impact: entry.impact,
+		nodes: entry.nodes,
+		routes: [...entry.routes].sort(),
+		targets: entry.targets ?? [],
+		htmls: entry.htmls ?? []
+	};
 }
 
 const totals = { critical: 0, serious: 0, moderate: 0, minor: 0 };

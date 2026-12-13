@@ -103,7 +103,6 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		Moon,
 		PanelLeftClose,
 		PanelLeftOpen,
-		Menu,
 		Bug,
 		CircleHelp,
 		ExternalLink,
@@ -118,7 +117,6 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		ListChecks,
 		Download,
 		AppWindow,
-		LayoutDashboard,
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { refreshState } from '$lib/refresh.svelte';
@@ -131,10 +129,8 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	import { RELEASE_UPDATE_CHANGED_EVENT, publishReleaseUpdate, releaseUpdateDisplay, requestReleaseUpdateCheck, setReleaseUpdateSnapshot, shouldCheckReleaseUpdate, type ReleaseUpdateChangedDetail, type ReleaseUpdateRequestState } from '$lib/release-update';
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
 	import {
-		CLASSIC_HOME,
 		DESKTOP_HOME,
 		SHELL_STATUS_CONTEXT,
-		canEnterDesktop,
 		homeForRole,
 		isDesktopPath,
 		landingDecision,
@@ -221,14 +217,6 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	 * there is no sidebar to open (fixed in A1.1).
 	 */
 	const desktopMode = $derived(isDesktopPath(page.url.pathname));
-	// A drawer opened on a classic page must not survive the move to the
-	// desktop: there is no sidebar to draw, so an open drawer would be a scrim
-	// over the desk with nothing behind it. (The trigger is not rendered there
-	// either — see the `{#if !desktopMode}` on its header button.)
-	$effect(() => {
-		if (desktopMode) mobileSidebarOpen = false;
-	});
-
 	let bootBannerDismissed = $state(
 		typeof localStorage !== 'undefined'
 			&& localStorage.getItem(BOOT_BANNER_DISMISSED_KEY) === '1'
@@ -589,21 +577,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let confirmPassword = $state('');
 	let passwordError = $state('');
 
-	// Sidebar collapse — default collapsed on mobile (<768px), expanded on desktop.
-	// Persisted in localStorage so the user's choice sticks.
-	const SIDEBAR_KEY = 'nasty:sidebar_collapsed';
-	let sidebarCollapsed = $state(
-		typeof localStorage !== 'undefined'
-			? localStorage.getItem(SIDEBAR_KEY) === '1'
-				|| (localStorage.getItem(SIDEBAR_KEY) === null && typeof window !== 'undefined' && window.innerWidth < 768)
-			: false
-	);
-	function toggleSidebar() {
-		sidebarCollapsed = !sidebarCollapsed;
-		localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
-	}
-
-	// Version and release status shown in the sidebar footer.
+	// Host identity + release status. The sidebar footer that used to render it
 	let sysInfo: { hostname: string; version: string; kernel: string; bcachefs_version: string; bcachefs_commit: string | null; bcachefs_pinned_ref: string | null; bcachefs_recommended_ref: string | null; bcachefs_is_custom: boolean; bcachefs_debug_checks: boolean; kvm_available: boolean; is_virtual: boolean } | null = $state(null);
 	let releaseInfo: UpdateInfo | null = $state(null);
 	let releaseRequestState: ReleaseUpdateRequestState = $state('idle');
@@ -2099,244 +2073,52 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	</div>
 {:else}
 	<!--
-		`/desktop` is the same shell with two things changed: the classic sidebar
-		(and its mobile drawer — trigger, scrim and all) is not rendered (a desktop
-		has no navigation rail), and the content surface is unpadded and unclipped
-		(the desktop owns the viewport). Everything else — the top bar with search,
-		the task centre, help, the ACCOUNT menu and power — stays mounted, because
-		those are the only paths to sign-out and shutdown (DESKTOP.md R2-08 relies
-		on the account menu; a desktop without it strands the operator).
+		There is ONE management shell now: the sidebar, its mobile drawer (trigger
+		and scrim) and the two account-menu mode links were deleted in P1 of
+		docs/desktop-consolidation-plan.md. Navigation is the desktop: it can open
+		every page this role may see, as a window. A classic route reached by a
+		bookmark or a deep link still renders — with no rail — and every page has
+		one click back to the desk (the button in the top bar below).
 
-		`data-shell-mode` publishes WHICH mode this document is in. Before A1.1 the
-		attribute existed only on the two account-menu links (where it names the
-		mode a link SWITCHES TO), so no gate could tell "the desktop renders no
-		sidebar" from "the sidebar is merely hidden", and the drawer leak below was
-		invisible to the browser gate. The root marker is a `div`; the menu links
-		are `a[data-shell-mode]`, so the two meanings stay distinguishable.
+		Everything else in this shell stays mounted because those are the only
+		paths to sign-out and shutdown: the top bar with search, the task centre,
+		help, the ACCOUNT menu and power (DESKTOP.md R2-08 relies on the account
+		menu; a shell without it strands the operator).
+
+		`data-shell-mode` is kept during the transition (P3 removes it): it now
+		only ever publishes `desktop`, because `desktopMode` is true for every
+		management route. The root marker is a `div`; no `a[data-shell-mode]`
+		remains, so the old "two meanings" ambiguity is gone by deletion.
 	-->
-	<div class="relative flex h-screen overflow-hidden" data-shell-mode={desktopMode ? 'desktop' : 'classic'}>
-		<!-- Sidebar -->
-		<!-- Backdrop only exists while the drawer is open, and only below md.
-		     Escape is not handled here: the drawer registers with the dismiss stack
-		     and the shell's one document listener closes it. It is also not rendered
-		     in desktop mode: there is no sidebar for it to dim. -->
-		{#if !desktopMode && mobileSidebarOpen}
-			<div
-				class="fixed inset-0 z-30 bg-foreground/40 md:hidden"
-				onclick={closeMobileSidebar}
-				role="presentation"
-			></div>
-		{/if}
-		{#if !desktopMode}
-		<aside class="fixed inset-y-0 left-0 {Z.dock} flex {sidebarCollapsed ? (uiPrefs.menuStyle === 'icons' ? 'w-[72px]' : 'w-[52px]') : 'w-[200px]'} shrink-0 flex-col border-r border-border bg-card transition-[width,transform] duration-200 md:static md:z-auto md:translate-x-0 {mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}" id="app-sidebar">
-			<!-- Logo / collapse toggle -->
-			{#if sidebarCollapsed}
-				<div class="shrink-0 border-b border-border flex items-center justify-center py-3">
-					<button onclick={toggleSidebar} class="text-muted-foreground hover:text-foreground transition-colors" title="Expand sidebar">
-						<PanelLeftOpen size={18} />
-					</button>
-				</div>
-			{:else if uiPrefs.logoHidden}
-				<!-- Logo hidden (restore via Settings → Appearance). Slim bar keeps
-				     the collapse toggle reachable and reclaims the logo's height. -->
-				<div class="shrink-0 border-b border-border px-2 py-1.5 flex justify-end">
-					<button onclick={toggleSidebar} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
-						<PanelLeftClose size={15} />
-					</button>
-				</div>
-			{:else}
-				<!-- The two chrome buttons used to be absolutely positioned ON the logo
-				     link, so their hit areas overlapped a larger target and axe's
-				     target-size rule kept reporting them however big they got. They sit
-				     in their own row now: no overlap, 28x28 each, 8px apart. -->
-				<div class="shrink-0 border-b border-border px-4 pt-4 pb-2">
-					<a href="https://github.com/hnmrxz/atnas" target="_blank" rel="noopener noreferrer">
-					<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-32" />
-				</a>
-					<div class="mt-1 flex justify-end gap-2">
-						<button onclick={() => uiPrefs.setLogoHidden(true)} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Hide logo (restore in Settings → Appearance)">
-							<EyeOff size={15} />
-						</button>
-						<button onclick={toggleSidebar} class="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:text-foreground transition-colors" title="Collapse sidebar">
-							<PanelLeftClose size={15} />
-						</button>
-					</div>
-				</div>
-			{/if}
-
-			<!-- System status band (#528): always-visible health / activity / critical -->
-			{#if systemStatus}
-				{#if sidebarCollapsed}
-					<div class="shrink-0 border-b border-border flex items-center justify-center py-2.5" title={systemStatus.headline}>
-						<span class="h-2.5 w-2.5 rounded-full {statusDot}"></span>
-					</div>
-				{:else}
-					<div class="shrink-0 border-b border-border px-2 py-1.5">
-						<button
-							type="button"
-							class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors {statusHasDetail ? 'cursor-pointer hover:bg-accent/50' : 'cursor-default'}"
-							aria-expanded={statusHasDetail ? statusExpanded : undefined}
-							aria-controls={statusHasDetail ? 'shell-status-detail' : undefined}
-							onclick={() => { if (statusHasDetail) statusExpanded = !statusExpanded; }}
-						>
-							<span class="h-2 w-2 shrink-0 rounded-full {statusDot}"></span>
-							<span class="min-w-0 flex-1 truncate font-medium {statusText}">{systemStatus.headline}</span>
-							{#if statusHasDetail}
-								<span class="shrink-0 text-muted-foreground">{statusExpanded ? '−' : '+'}</span>
-							{/if}
-						</button>
-						{#if statusExpanded && statusHasDetail}
-							<div id="shell-status-detail" class="mt-1 space-y-1 px-2 pb-1 text-[0.7rem] text-muted-foreground">
-								{#each systemStatus.operations as op}
-									<a href="/operations" class="block truncate hover:text-foreground">• {op.detail}</a>
-								{/each}
-								{#if systemStatus.critical_count + systemStatus.warning_count > 0}
-									<a href="/alerts" class="block hover:text-foreground">
-										{i18n.t('status.counts', {
-											critical: systemStatus.critical_count,
-											warning: systemStatus.warning_count
-										})}
-									</a>
-								{/if}
-							</div>
-						{/if}
-					</div>
-				{/if}
-			{/if}
-
-			<!-- Search bar -->
-			{#if !sidebarCollapsed && uiPrefs.menuStyle !== 'launcher'}
-				<div class="shrink-0 px-2 pt-2 relative">
-					<div class="relative">
-						<Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-						<input
-							type="text"
-							bind:value={sidebarSearch}
-							placeholder={i18n.t('common.search')}
-							class="w-full rounded-md border border-border bg-transparent pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-						/>
-					</div>
-				</div>
-			{/if}
-
-			<!-- Nav mode toggle (#588): Common short-list vs Full grouped tree — hidden while searching -->
-			{#if !sidebarCollapsed && !isSearching && uiPrefs.menuStyle !== 'launcher'}
-				<div class="shrink-0 px-2 pt-2">
-					<div class="flex rounded-md border border-border p-0.5 text-[0.7rem]">
-						<button
-							onclick={() => setNavMode('common')}
-							class="flex-1 rounded px-2 py-1 transition-colors {navMode === 'common' ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}"
-							title={i18n.t('navMode.commonTitle')}
-						>{i18n.t('common.common')}</button>
-						<button
-							onclick={() => setNavMode('full')}
-							class="flex-1 rounded px-2 py-1 transition-colors {navMode === 'full' ? 'bg-accent text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}"
-							title={i18n.t('navMode.fullTitle')}
-						>{i18n.t('common.full')}</button>
-					</div>
-				</div>
-			{/if}
-
-			<!-- Nav — scrollable -->
-			{#if uiPrefs.menuStyle === 'launcher'}
-						<LauncherSidebarNav collapsed={sidebarCollapsed} active={page.url.pathname === '/menu'} group={launcherGroup} />
-			{:else if uiPrefs.menuStyle === 'icons'}
-				<IconSidebarNav
-					entries={renderNav}
-					fullEntries={nav}
-					mode={navMode}
-					currentHref={currentNav.href}
-					activeGroupId={activeGroup}
-					collapsed={sidebarCollapsed}
-					{isSearching}
-					{searchMatches}
-					onNavigate={() => { sidebarSearch = ''; closeMobileSidebar(); }}
-				/>
-			{:else}
-				<ClassicSidebarNav
-					entries={renderNav}
-					currentHref={currentNav.href}
-					activeGroupId={activeGroup}
-					{expandedGroups}
-					collapsed={sidebarCollapsed}
-					{isSearching}
-					{searchMatches}
-					onToggleGroup={toggleGroup}
-					onNavigate={() => { sidebarSearch = ''; closeMobileSidebar(); }}
-				/>
-			{/if}
-
-			{#if !sidebarCollapsed}
-				<!-- Clock — centered above the footer separator -->
-				<div data-visual-volatile class="shrink-0 px-4 pt-2 pb-1 text-center font-mono text-sm tabular-nums text-muted-foreground">{clockText}</div>
-
-				<!-- Footer — version info -->
-				<div data-visual-volatile class="shrink-0 border-t border-border px-4 py-3">
-					{#if sysInfo}
-						<div class="flex items-center justify-between">
-							<a href="/licenses" class="text-[0.68rem] text-muted-foreground hover:text-muted-foreground transition-colors">ATNAS</a>
-							{#if releaseUpdate.kind === 'available'}
-								<a href="/update#version" class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono text-warning-foreground transition-colors hover:text-warning-foreground" title={releaseUpdate.title}>
-									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span><ExternalLink size={10} class="shrink-0" />
-								</a>
-							{:else}
-								<span class="ml-2 flex min-w-0 items-center gap-1 text-[0.68rem] font-mono {releaseUpdateClass}" title={releaseUpdate.title}>
-									<span class="truncate">{sysInfo.version}</span><span class="shrink-0 font-sans">{releaseUpdate.label}</span>
-								</span>
-							{/if}
-						</div>
-						<div class="flex items-center justify-between mt-0.5">
-							<span class="text-[0.68rem] text-muted-foreground">kernel</span>
-							<span class="text-[0.68rem] font-mono text-muted-foreground truncate ml-2 text-right" title={sysInfo.kernel}>{sysInfo.kernel}</span>
-						</div>
-						{@const bcachefsCommit = sysInfo.bcachefs_is_custom && sysInfo.bcachefs_commit && !/^v\d/.test(sysInfo.bcachefs_pinned_ref ?? '') ? sysInfo.bcachefs_commit : null}
-						{#if bcachefsCommit}
-							<div class="mt-0.5">
-								<span class="text-[0.68rem] text-muted-foreground">bcachefs</span>
-								<div class="text-[0.68rem] font-mono text-muted-foreground">{sysInfo.bcachefs_version} @ {bcachefsCommit}</div>
-							</div>
-						{:else}
-							<div class="flex items-center justify-between mt-0.5">
-								<span class="text-[0.68rem] text-muted-foreground">bcachefs</span>
-								<span class="text-[0.68rem] font-mono text-muted-foreground">{sysInfo.bcachefs_version}</span>
-							</div>
-						{/if}
-					{:else}
-						<div class="text-[0.68rem] text-muted-foreground">Loading…</div>
-					{/if}
-				</div>
-			{/if}
-		</aside>
-		{/if}
+	<div class="relative flex h-screen overflow-hidden" data-shell-mode="desktop">
 
 		<!-- Right side: top bar + content -->
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
 			<header class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:px-5">
-			<!--
-				The classic drawer's trigger, and ONLY the classic drawer's. In
-				desktop mode it was a control that could not do its job: the sidebar
-				is not rendered there, so pressing it painted the drawer's scrim over
-				the desk and revealed nothing (the phone's desktop model has its own
-				app list in the bottom bar). Hidden, not disabled — a visible control
-				that cannot act is worse than no control.
-			-->
-			{#if !desktopMode}
-			<Button
-				variant="ghost"
-				size="icon"
-				class="mr-1 md:hidden"
-				aria-label={i18n.t('nav.openMenu')}
-				aria-expanded={mobileSidebarOpen}
-				aria-controls="app-sidebar"
-				onclick={() => (mobileSidebarOpen = !mobileSidebarOpen)}
-			>
-				<Menu size={18} />
-			</Button>
-			{/if}
 				<div class="flex min-w-0 items-center gap-2">
+					<!--
+						The one way back to the desk from a classic route reached by a
+						bookmark or a deep link. It replaces the deleted drawer trigger:
+						the desktop is the hub, so every page needs exactly one control
+						that returns to it, and it must exist at every width (the phone
+						has no sidebar and no hamburger). It is the first child of the
+						left group, not a sibling of it: as a header-level child it
+						pushed the title to the middle and squeezed the terminal's
+						toolbar (the a11y gate caught a target-size regression there).
+					-->
+					<Button
+						variant="ghost"
+						size="icon-lg"
+						class="shrink-0"
+						href={DESKTOP_HOME}
+						aria-label={i18n.t('desktop.desktopMode')}
+						data-desktop-home-link
+					>
+						<AppWindow size={18} />
+					</Button>
 					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
-					<span class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
+					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-success-foreground' :
@@ -2381,6 +2163,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					     build flags). Note the render condition includes the sync
 					     case directly — previously the offer was hidden unless a
 					     debug flag or pending reboot happened to be set too. -->
+					<div class="hidden items-center md:flex">
 					{#if sysInfo && (bcachefsUpdateAvail || sysInfo.bcachefs_is_custom || sysInfo.bcachefs_debug_checks)}
 						{#if bcachefsUpdateAvail}
 							<button
@@ -2414,6 +2197,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							</a>
 						{/if}
 					{/if}
+					</div>
 					{#if rollbackState.pending}
 						<!-- Pending network rollback. Sticky on every page so the
 						     user can confirm even after navigating away from
@@ -2636,43 +2420,6 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 										Dark mode
 									{/if}
 								</button>
-								<!--
-									The mode switch (DESKTOP.md R2-08). Since the desktop is the
-									login landing, the classic console is a deliberate place to go
-									— and the way back is here too. Both entries are real LINKS,
-									not transient state, so a refresh (or a bookmark, or a
-									back/forward step) lands in the mode that was chosen. The
-									gate is `canEnterDesktop`, i.e. `canOpenPage('dashboard')`: a
-									standard `user` never sees this, because the desktop can open
-									nothing for that role.
-								-->
-								{#if canEnterDesktop(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true })}
-									{#if isDesktopPath(page.url.pathname)}
-										<a
-											href={CLASSIC_HOME}
-											role="menuitem"
-											tabindex="-1"
-											data-shell-mode="classic"
-											onclick={() => closeTopbarMenu('profile')}
-											class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
-										>
-											<LayoutDashboard size={14} />
-											{i18n.t('desktop.classicMode')}
-										</a>
-									{:else}
-										<a
-											href={DESKTOP_HOME}
-											role="menuitem"
-											tabindex="-1"
-											data-shell-mode="desktop"
-											onclick={() => closeTopbarMenu('profile')}
-											class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
-										>
-											<AppWindow size={14} />
-											{i18n.t('desktop.desktopMode')}
-										</a>
-									{/if}
-								{/if}
 								<div class="border-t border-border" role="separator"></div>
 								<button
 									type="button"
