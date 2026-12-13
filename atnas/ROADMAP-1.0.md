@@ -58,7 +58,7 @@
 | B3a | **备份仓库的写保护（应用层）**：有效期内不 prune、不删 profile，只能延长 | 🟢 **引擎与界面均已具备**（`BackupProfile.immutable_until`；prune 与 `delete_profile` 都遵守；`/backups` 的编辑器有「写保护（天）」与到期显示；4 条引擎单测 + 6 条界面结构门禁） | 单测 + 一次"锁定期内 prune 被跳过、profile 删不掉"的记录 |
 | B3 | **备份目标侧的不可变保护**（对象锁 / 追加写目标） | ⬜ **未满足**：B3a 只约束 ATNAS 自己的保留策略；持有目标凭据的人仍可删仓库。[FEATURE-PARITY.md](FEATURE-PARITY.md) 记 ❌ | 一个"删除会被目标拒绝"的实测记录（S3 Object Lock / PBS / append-only 目标） |
 | B4 | 恢复演练：从备份恢复一个子卷并校验内容 | 🟡 **有工具，缺一次带日期的真机记录** | `acceptance-smoke.mjs` 的运行输出 + 恢复后校验 |
-| B5 | 磁盘故障路径：单盘丢失后池的行为与重建步骤 | ⬜ **未验证**（无故障注入记录） | 一次受控故障演练：拔盘/模拟掉线 → 池降级 → 重建 |
+| B5 | 磁盘故障路径：单盘丢失后池的行为与重建步骤 | ⬜ **未验证**，且本轮**试过三次都没打通客机控制台**（见 §B5-注）：宿主机 WSL 内核没有 bcachefs；装好的镜像是给 tty1 自动登录的，串口 getty 要求密码而 root 无密码；`/etc/systemd/system` 是指向 store 的符号链接，写不进 systemd drop-in；live ISO 的 cmdline 没有 `console=ttyS0` | 一次受控故障演练：拔盘/模拟掉线 → 池降级 → 重建 |
 
 ---
 
@@ -91,6 +91,50 @@
 
 **这条修法验证时打的是 v0.1.4 的 `installer.sh`**（安装器 pin 住那个 tag，新树装旧 tag 会先被
 预检拦住，见下一节），随下一个 tag 发布。
+
+---
+
+## B5-注：故障注入为什么还没做成（2026-12-13，三次尝试，全部记录）
+
+B5 要的是"单盘丢失 → 池降级 → 重建"的受控记录。演练需要一个**带 bcachefs 的 shell** 和一个
+**可以被拿掉的磁盘**。这个环境里两条都没打通，三次尝试的结论如下：
+
+| 尝试 | 做法 | 卡在哪 |
+|---|---|---|
+| 1 | 直接在宿主 WSL 里对 loop 设备建 bcachefs 池 | `modprobe bcachefs` → `Module not found`；`/proc/filesystems` 里没有 bcachefs。WSL2 内核（`6.18.54.1-microsoft-standard-WSL2`）不带它 |
+| 2 | 用 C1/C5 装好的镜像 + QEMU 三块盘（系统盘 + 两块 8 GiB 演练盘），串口拿 shell | 镜像只在 **tty1** 自动登录 root；串口 getty 要密码而 root 无密码（`--no-root-passwd`）→ `Login incorrect`。想加 systemd drop-in 让串口自动登录，但 `/etc/systemd/system` 是 `/etc/static/systemd/system` 的符号链接（指向 store），写不进去；改用 `init=/bin/sh` 后 guest 卡在 stage-1（"Starting initrd.target"），串口再无输出 |
+| 3 | 换成 live ISO（其闭包里有 bcachefs-tools） | ISO 的 kernel cmdline 没有 `console=ttyS0`，串口一个字都不出。要让它有，必须重打 ISO 或用 `-kernel/-initrd` 自己给 cmdline——后者试过一次（装好的系统的 kernel+initrd + `root=/dev/disk/by-label/NASTY_ROOT`），initrd 挂根失败进了 emergency mode |
+
+**下一次的正确做法**（写下来，避免重复上面三条路）：
+
+1. 最省事：给镜像加一个可写的串口自动登录单元——把 drop-in 放到 `/etc/systemd/system/` 的
+   **真实目录**（先 `rm` 掉那个 store 符号链接，或在镜像构建期用 `systemd.services` 注入），
+   而不是试图穿过符号链接；
+2. 或者：构建一个带 `boot.kernelParams = [ "console=ttyS0,115200" ]` 与串口自动登录的
+   **演练镜像**，这样串口进去就是 root shell，演练脚本可完全自动化；
+3. 或者：用 `-kernel/-initrd` 直启并显式给 `root=fstab`（GRUB 用的就是它），而不是
+   `root=/dev/disk/by-label/...`——后者在 stage-1 里没被接受。
+
+**本轮已经把方案 2 做成了代码**：`flake.nix` 里新增 `atnas-iso-drill`——同样的 ISO 模块，
+加上串口控制台与 `serial-getty@ttyS0` 的 root 自动登录。配置可求值（这就是证据）：
+
+```console
+$ nix eval --json /root/atnas-drill#nixosConfigurations.atnas-iso-drill.config.boot.kernelParams
+["console=ttyS0,115200","nohibernate","root=fstab","loglevel=4","lsm=landlock,yama,bpf"]
+$ nix eval --json /root/atnas-drill#nixosConfigurations.atnas-iso-drill.config.systemd.services."serial-getty@ttyS0".serviceConfig.ExecStart
+["/nix/store/…-util-linux-2.42.4-bin/bin/agetty --autologin root --noclear --keep-baud 115200,57600,38400 %I $TERM"]
+```
+
+（求值是在 `/root/atnas-drill` 这份 Linux 侧拷贝上做的：worktree 的 `.git` 指向 Windows 路径，
+WSL 里的 nix 读不了它。）
+
+**还没做**：构建这个 ISO 并用它跑完演练。ISO 构建要十几分钟，本轮时间不够；下一步就是
+`nix build .#nixosConfigurations.atnas-iso-drill.config.system.build.isoImage` → 用三块盘启动 →
+建池 → 拿掉一块 → 记录降级与重建。
+
+**已准备好的部分**（本轮写成脚本，等上面任一条件具备即可跑）：三盘 QEMU 启动（系统盘 + 两块
+演练盘，`-serial unix:`）、一个"连上串口 → 等提示符 → 逐条执行并回收输出"的 Python 驱动。
+它们现在放在工作区外的 `_scratch/`，**不进仓库**——没跑通的脚本进仓库就是负债。
 
 ---
 
