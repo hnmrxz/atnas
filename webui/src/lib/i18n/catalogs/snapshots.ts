@@ -33,6 +33,7 @@ export const en: Catalog = {
 	'snapshots.pickFilesystemHint': 'Choose a filesystem to see its snapshots.',
 	'snapshots.noSnapshots': 'This filesystem has no snapshots yet.',
 	'snapshots.createdAt': 'Created {date}',
+	'snapshots.lockedUntil': 'Locked until {when}',
 
 	// ── browser ──
 	'snapshots.browseTitle': 'Contents of {snapshot}',
@@ -152,6 +153,7 @@ export const en: Catalog = {
 	'snapshots.policy.reason.keep_monthly': 'monthly',
 	'snapshots.policy.reason.outside_retention': 'outside the window',
 	'snapshots.policy.reason.other': 'kept',
+	'snapshots.policy.reason.locked': 'locked',
 	'snapshots.policy.error.filesystem': 'Choose a filesystem.',
 	'snapshots.policy.error.subvolume': 'Enter the subvolume the policy applies to.',
 	'snapshots.policy.error.count': 'Keep counts must be whole numbers between 0 and 1000.',
@@ -178,6 +180,7 @@ export const zhCN: Catalog = {
 	'snapshots.pickFilesystemHint': '请先选择文件系统以查看其快照。',
 	'snapshots.noSnapshots': '该文件系统还没有快照。',
 	'snapshots.createdAt': '创建于 {date}',
+	'snapshots.lockedUntil': '已锁定至 {when}',
 
 	// ── 浏览 ──
 	'snapshots.browseTitle': '{snapshot} 的内容',
@@ -289,6 +292,7 @@ export const zhCN: Catalog = {
 	'snapshots.policy.reason.keep_monthly': '按月',
 	'snapshots.policy.reason.outside_retention': '超出保留窗口',
 	'snapshots.policy.reason.other': '保留',
+	'snapshots.policy.reason.locked': '已锁定',
 	'snapshots.policy.error.filesystem': '请选择文件系统。',
 	'snapshots.policy.error.subvolume': '请输入策略作用的子卷。',
 	'snapshots.policy.error.count': '保留数量必须为 0 到 1000 之间的整数。',

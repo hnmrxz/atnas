@@ -254,7 +254,12 @@ const KNOWN_REASONS = [
 	'keep_daily',
 	'keep_weekly',
 	'keep_monthly',
-	'outside_retention'
+	'outside_retention',
+	// A write-once lock (`snapshot.lock.*`): the plan keeps the snapshot because
+	// deleting it is refused, not because a bucket kept it. Without this entry it
+	// would render as the generic "kept", which hides the reason a preview does
+	// not list the snapshot among its deletions.
+	'locked'
 ] as const;
 
 /** Catalog key for a retention reason. An unknown reason (a newer engine) maps to

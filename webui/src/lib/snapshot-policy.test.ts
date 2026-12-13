@@ -255,6 +255,16 @@ describe('plan formatting', () => {
 		expect(zh(reasonLabelKey('keep_monthly'))).toBe('按月');
 	});
 
+	it('gives the write-once lock its own reason label', () => {
+		// `locked` comes from `snapshot_lock::REASON_LOCKED` in the engine: a plan
+		// keeps the snapshot because deletion is refused, not because a bucket
+		// kept it. Rendering it as the generic "kept" would hide exactly the
+		// explanation the preview exists to give.
+		expect(reasonLabelKey('locked')).toBe('snapshots.policy.reason.locked');
+		expect(t(reasonLabelKey('locked'))).toBe('locked');
+		expect(zh(reasonLabelKey('locked'))).toBe('已锁定');
+	});
+
 	it('joins the reasons a snapshot survived', () => {
 		expect(entryReasons({ reasons: ['newest', 'keep_last'] }, t)).toBe('newest · last N');
 		expect(entryReasons({ reasons: ['outside_retention'] }, t)).toBe('outside the window');
