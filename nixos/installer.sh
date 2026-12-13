@@ -259,6 +259,45 @@ if [ -n "${ATNAS_INSTALL_FLAKE_URL:-}" ]; then
   echo "==> nasty input overridden to ${ATNAS_INSTALL_FLAKE_URL} (test hook)"
 fi
 
+# ── Preflight: does the pinned release contain the files this tree imports? ──
+#
+# The rendered system flake imports module files *by path* from the pinned
+# release tag (`${nasty}/nixos/modules/...`). A rename in the tree that renders
+# the flake therefore makes the installer unable to install the release it
+# pins: the evaluation below dies with "path ... does not exist" buried in a
+# nix stack trace, after the longest network step of the whole run. The brand
+# migration is exactly that case (`nasty.nix` was renamed to `atnas.nix`, and
+# the v0.1.4 tag still ships the old name).
+#
+# Resolving the input first turns that into one sentence naming the tag and the
+# file. It is skipped when the input was overridden for a test run (CI points
+# it at `path:$GITHUB_WORKSPACE`, where the paths obviously exist).
+if [ -z "${ATNAS_INSTALL_FLAKE_URL:-}" ] && command -v nix >/dev/null 2>&1; then
+  pinned_url=$(sed -n 's/^[[:space:]]*nasty\.url = "\(.*\)";/\1/p' "$STAGE_DIR/flake.nix" | head -1)
+  case "$pinned_url" in
+    ""|path:*) ;;
+    *)
+      pinned_store=$(nix --extra-experimental-features 'nix-command flakes' \
+        flake prefetch --json "$pinned_url" 2>/dev/null | jq -r '.storePath // empty' || true)
+      if [ -z "$pinned_store" ]; then
+        echo "warning: could not resolve the pinned input $pinned_url; skipping the module preflight" >&2
+      else
+        # `${nasty}` here is the flake attribute name, not a shell variable.
+        # shellcheck disable=SC2016
+        pinned_paths=$(sed -n 's|.*${nasty}/\([^"]*\)".*|\1|p' "$STAGE_DIR/flake.nix")
+        while read -r rel; do
+          [ -n "$rel" ] || continue
+          [ -e "$pinned_store/$rel" ] || die "the pinned release $pinned_url does not contain $rel.
+  The system flake rendered from this tree imports it by path, so the installed
+  system would fail to evaluate. Build the ISO from the release tag instead
+  (\`git checkout $pinned_url\`), or bump the tree's version and tag it."
+        done <<< "$pinned_paths"
+        echo "==> pinned input $pinned_url contains every module this tree imports"
+      fi
+      ;;
+  esac
+fi
+
 atnas_write_boot_module "$STAGE_DIR/nasty-installer-boot.nix" "$BOOT_MODE" "$DISK" \
   || die "could not configure the bootloader"
 cat > "$STAGE_DIR/hardware-configuration.nix" <<'EOF'
