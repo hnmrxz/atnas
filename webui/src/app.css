@@ -73,7 +73,7 @@
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
   /* WCAG AA: 0.552 measured 4.39:1 on --muted (a failing pair axe reported on all 29 routes); 0.50 gives 5.47:1 on --muted and 6.02:1 on white. */
-  --muted-foreground: oklch(0.5 0.016 285.938);
+  --muted-foreground: oklch(0.47 0.016 285.938);
   --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
   /* 0.577 measured ~4.3:1 as text on a 15% destructive tint; 0.53 keeps white-on-red buttons above 5.5:1 and the tinted text above 5:1. */

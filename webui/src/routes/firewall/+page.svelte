@@ -207,7 +207,7 @@
 				{#each firewallStatus.rules as rule}
 					<div>
 						<button
-							class="w-full text-left flex items-center gap-3 rounded px-3 py-2 text-sm transition-colors hover:bg-muted/30 {rule.active ? '' : 'opacity-40'}"
+							class="w-full text-left flex items-center gap-3 rounded px-3 py-2 text-sm transition-colors hover:bg-muted/30 {rule.active ? '' : 'text-muted-foreground'}"
 							onclick={() => startEditRestriction(rule.service)}
 						>
 							<span class="h-2 w-2 rounded-full shrink-0 {rule.active ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
@@ -326,7 +326,7 @@
 			{#if firewallStatus.custom_rules?.length}
 				<div class="mt-3 space-y-1">
 					{#each firewallStatus.custom_rules as r}
-						<div class="flex items-center gap-3 rounded px-3 py-2 text-sm {r.enabled ? '' : 'opacity-40'}">
+						<div class="flex items-center gap-3 rounded px-3 py-2 text-sm {r.enabled ? '' : 'text-muted-foreground'}">
 							<span class="h-2 w-2 rounded-full shrink-0 {r.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
 							<span class="font-medium w-32 truncate">{r.label}</span>
 							<span class="font-mono text-xs text-muted-foreground">
