@@ -20,6 +20,7 @@
 | 设备生命周期 | 在线加盘、evacuate、offline/online（re-attach 保数据）、remove | `fs.device.add` / `.evacuate` / `.offline` / `.online` / `.remove`、`device.*`（8 方法）；`webui/src/routes/disks/+page.svelte` | ✅ | 群晖存储池的"热插拔/修复" |
 | 加密生命周期 | WebUI 内锁定/解锁加密文件系统，可选 TPM2 密封 | `fs.lock` / `fs.unlock` / `fs.key.*` / `fs.tpm.*` / `fs.locked_dependents`；`webui/src/routes/filesystems/+page.svelte` | ✅ | 群晖加密共享文件夹 |
 | 存储运维 | 定时 scrub、离线 fsck、reconcile、copy-GC，带实时进度 | `fs.scrub.*`、`fs.fsck.*`、`fs.reconcile.*`、`fs.copygc.*`；`webui/src/routes/operations/+page.svelte` | ✅ | 群晖的数据清理/巡检 |
+| SES 机框定位 | 上游 #374：磁盘页显示 enclosure bay，`system.disk.locate` 点亮定位灯 | **未移植**：需要 SES 背板硬件验收，且会新增 RPC；见 [UPSTREAM.md](UPSTREAM.md) §1 |
 | 存储分析 | 有界作业式扫描：深度 4/8、100 万条目、120 s、5000 节点、100 个大文件、2 并发；结果说明是精确值/下界/上界 | `storage_report.start` / `.status` / `.largest`；`engine/atnas-engine/src/router/storage_report.rs`；`webui/src/routes/storage/+page.svelte` | ✅ | 群晖 Storage Analyzer |
 
 ---
