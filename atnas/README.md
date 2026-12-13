@@ -44,6 +44,7 @@
 | [`RISK-REGISTER.md`](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）与禁止重造清单 |
 | [`../SECURITY.md`](../SECURITY.md) | 安全策略：漏洞私下报告流程、支持版本，以及 **A0.5 会话可见性口径**（整机清单可读 / 跨文件系统枚举被拒），每条都有测试指向 |
 | [`STATUS.md`](STATUS.md) | **§0 出口判据的逐条复核**：每条给 run id / 命令 / 文件，包含仍不满足的那一条与原因 |
+| [`ROADMAP-1.0.md`](ROADMAP-1.0.md) | **1.0 的出口判据**：A–H 八组、每条都要求 run id 或命令输出；含"什么时候算 Beta / RC / 1.0"与刻意不做的清单 |
 | [`UPSTREAM.md`](UPSTREAM.md) | **上游审计**：导入基线之后上游新增了什么、逐条决定（移植/已满足/待定）、依赖 pin 的落后程度与处置计划 |
 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md) | **生成物**：method × role × scope 授权矩阵，由本仓库二进制导出，禁止手改 |
 | [`FEATURE-PARITY.md`](FEATURE-PARITY.md) | 功能对标表：ATNAS vs 群晖 DSM vs 飞牛，含明确缺失与刻意的取舍 |
