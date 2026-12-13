@@ -141,6 +141,10 @@ async function scenario(name, role, run) {
         'backup.profile.list': [],
         'backup.schedule.list': [],
         'downloads.list': [],
+        // The task centre's fifth source (app deploys) landed after the four above.
+        // Omitting it made every shell flow report 'unexpected network/RPC access'
+        // the next time this workflow ran (issue #78).
+        'jobs.list': [],
         'system.tls.host_statuses': [],
         'system.sensors': { temperatures: [], fans: [], voltages: [] },
         'dashboard.layout.get': {},
