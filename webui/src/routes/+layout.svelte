@@ -2163,6 +2163,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					     build flags). Note the render condition includes the sync
 					     case directly — previously the offer was hidden unless a
 					     debug flag or pending reboot happened to be set too. -->
+					<div class="hidden items-center md:flex">
 					{#if sysInfo && (bcachefsUpdateAvail || sysInfo.bcachefs_is_custom || sysInfo.bcachefs_debug_checks)}
 						{#if bcachefsUpdateAvail}
 							<button
@@ -2196,6 +2197,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							</a>
 						{/if}
 					{/if}
+					</div>
 					{#if rollbackState.pending}
 						<!-- Pending network rollback. Sticky on every page so the
 						     user can confirm even after navigating away from
