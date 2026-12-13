@@ -64,8 +64,11 @@
 // Usage:
 //   node atnas/scripts/smoke-interactions.mjs --base https://<host> --password <pw> [--out dir] [--only flow1,flow2]
 //
-// Exit code 0 = every flow passed. Non-zero = at least one flow failed; the
-// summary names it and prints its failed assertions.
+// Exit codes: 0 = every flow passed (`PASS`), or every flow that could run
+// passed and the rest were skipped for a printed environment reason (`PARTIAL`,
+// which names them and withholds the total-flow count); 1 = at least one flow
+// failed; 2 = `--only` narrowed the run (`INCOMPLETE` — a debug run, not a
+// coverage claim).
 
 import { join } from 'node:path';
 
@@ -1388,7 +1391,8 @@ try {
 // which feature to look at. A skipped flow is visible as SKIP with its reason.
 const failed = flows.filter((flow) => flow.failures.length > 0);
 const skipped = flows.filter((flow) => flow.skipped);
-const asserts = flows.reduce((sum, flow) => sum + flow.passes + flow.failures.length, 0);
+const ran = flows.filter((flow) => !flow.skipped);
+const ranAsserts = ran.reduce((sum, flow) => sum + flow.passes + flow.failures.length, 0);
 
 console.log('\n=== flow results ===');
 for (const flow of flows) {
@@ -1403,8 +1407,37 @@ for (const flow of flows) {
 		console.log(`  PASS  ${flow.name.padEnd(14)} ${flow.passes} assertions`);
 	}
 }
-console.log(
-	`\n${failed.length === 0 ? 'PASS' : 'FAIL'} — ${asserts} assertions in ${flows.length} flows, ` +
-		`${failed.length} failed, ${skipped.length} skipped`
-);
-if (failed.length > 0) process.exit(1);
+// A skipped flow is not a passed flow, so the verdict is never plain PASS once
+// something was skipped. Two kinds of skip exist and they are not the same claim:
+//
+//   PARTIAL     the appliance lacks something the flow needs (a mounted
+//               filesystem, a writable probe file). Exit 0 — the gates that did
+//               run really ran — but the line must be quoted as "N assertions in
+//               M flows, K skipped", never as "8 flows / 75 assertions".
+//   INCOMPLETE  `--only` narrowed the run. Exit 2: a debug run cannot be cited
+//               as coverage. (On the hermetic stack this is what a run with
+//               skipped flows used to look like: `PASS — 55 assertions in
+//               8 flows, 0 failed, 2 skipped`, exit 0.)
+if (failed.length > 0) {
+	console.log(
+		`\nFAIL — ${ranAsserts} assertions in ${ran.length} flows, ` +
+			`${failed.length} failed, ${skipped.length} skipped`
+	);
+	process.exit(1);
+}
+
+if (skipped.length > 0) {
+	const debug = Boolean(ONLY);
+	console.log(
+		`\n${debug ? 'INCOMPLETE' : 'PARTIAL'} — ${ranAsserts} assertions in ${ran.length} flows, ` +
+			`0 failed, ${skipped.length} skipped (${skipped.map((flow) => flow.name).join(', ')})`
+	);
+	console.log(
+		debug
+			? '  --only was used: this run covers a subset and cannot be quoted as a gate pass'
+			: '  a skipped flow covers nothing: quote the assertion and ran-flow counts, never the total flow count'
+	);
+	if (debug) process.exit(2);
+} else {
+	console.log(`\nPASS — ${ranAsserts} assertions in ${ran.length} flows, 0 failed, 0 skipped`);
+}

@@ -339,7 +339,7 @@ jobs:
             echo '```'
             for gate in smoke-e2e smoke-interactions; do
               echo "--- $gate"
-              grep -E '^(PASS|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+              grep -E '^(PASS|PARTIAL|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
             done
             echo '```'
             echo
@@ -518,7 +518,7 @@ jobs:
             echo '```'
             for gate in smoke-e2e smoke-interactions smoke-desktop; do
               echo "--- $gate"
-              grep -E '^(PASS|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
+              grep -E '^(PASS|PARTIAL|FAIL|INCOMPLETE|  (PASS|FAIL|SKIP))' "artifacts/$gate/stdout.log" || true
             done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
