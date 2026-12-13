@@ -32,6 +32,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	import type { SnapshotRestoreJob } from '$lib/snapshot-files';
 	import {
 		buildTaskCenter,
+		type PhotoBackupDevice,
 		type SourceState,
 		type TaskCenterSources
 	} from '$lib/task-center';
@@ -1104,7 +1105,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		taskLoading = true;
 		const client = getClient();
 		try {
-			const [operations, backups, profiles, downloads, appDeploys, restores] = await Promise.all([
+			const [operations, backups, profiles, downloads, appDeploys, photoBackups, restores] = await Promise.all([
 				fetchTaskSource<Operation>(() =>
 					client.call<Operation[]>('system.operations.list')
 				),
@@ -1117,6 +1118,14 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				// Failing here is isolated to its own slot like every other source.
 				fetchTaskSource<DeployJob>(() =>
 					client.call<DeployJob[]>('jobs.list', { kind: 'apps.', limit: 50 })
+				),
+				// Phone backups: one account's devices, flattened to the ones with a
+				// run. The engine reports the run when the phone finishes it, so this
+				// source never claims a running row.
+				fetchTaskSource<PhotoBackupDevice>(() =>
+					client
+						.call<{ devices: PhotoBackupDevice[] }>('photos.backup.status')
+						.then((status) => status.devices ?? [])
 				),
 				fetchTaskRestores()
 			]);
@@ -1131,6 +1140,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				downloads,
 				snapshots: restores,
 				appDeploy: appDeploys,
+				photoBackup: photoBackups,
 				backupProfileNames
 			};
 		} finally {

@@ -51,7 +51,13 @@ import { restorePercent, type SnapshotRestoreJob } from './snapshot-files';
 import type { BackupJob, Operation } from './types';
 
 /** One engine source the panel aggregates. */
-export type TaskSource = 'operations' | 'backups' | 'snapshots' | 'downloads' | 'app-deploy';
+export type TaskSource =
+	| 'operations'
+	| 'backups'
+	| 'snapshots'
+	| 'downloads'
+	| 'app-deploy'
+	| 'photo-backup';
 
 /**
  * Display order for running rows. Sources whose rows carry the most context
@@ -63,7 +69,8 @@ export const TASK_SOURCE_ORDER: readonly TaskSource[] = [
 	'backups',
 	'snapshots',
 	'downloads',
-	'app-deploy'
+	'app-deploy',
+	'photo-backup'
 ];
 
 /** Page that owns each source. This is the row's deep link. */
@@ -72,7 +79,8 @@ export const TASK_SOURCE_HREF: Record<TaskSource, string> = {
 	backups: '/backups',
 	snapshots: '/snapshots',
 	downloads: '/downloads',
-	'app-deploy': '/apps'
+	'app-deploy': '/apps',
+	'photo-backup': '/photos'
 };
 
 /** Catalog key naming each source (used in the "did not answer" note). */
@@ -81,7 +89,8 @@ export const TASK_SOURCE_LABEL_KEY: Record<TaskSource, string> = {
 	backups: 'taskCenter.source.backups',
 	snapshots: 'taskCenter.source.snapshots',
 	downloads: 'taskCenter.source.downloads',
-	'app-deploy': 'taskCenter.source.appDeploy'
+	'app-deploy': 'taskCenter.source.appDeploy',
+	'photo-backup': 'taskCenter.source.photoBackup'
 };
 
 export type TaskPhase = 'running' | 'recent';
@@ -101,6 +110,27 @@ export interface SourceState<T> {
 	error?: string | null;
 }
 
+/** One finished phone-backup run, as `photos.backup.status` reports it. */
+export interface PhotoBackupRun {
+	status: 'completed' | 'partial' | 'failed' | 'cancelled' | string;
+	started_at: number;
+	finished_at: number;
+	uploaded: number;
+	skipped: number;
+	duplicates: number;
+	failed: number;
+	bytes_uploaded: number;
+}
+
+/** One backup device, with the newest run when there is one. */
+export interface PhotoBackupDevice {
+	device_id: string;
+	name: string;
+	created_at: number;
+	last_seen_at: number;
+	last_success_at: number | null;
+	last_run: PhotoBackupRun | null;
+}
 export interface TaskCenterSources {
 	operations?: SourceState<Operation>;
 	backups?: SourceState<BackupJob>;
@@ -108,6 +138,8 @@ export interface TaskCenterSources {
 	downloads?: SourceState<DownloadJob>;
 	/** jobs.list filtered to kind prefix pps. (deploys the engine recorded). */
 	appDeploy?: SourceState<DeployJob>;
+	/** photos.backup.status flattened to devices with a run (see the source note). */
+	photoBackup?: SourceState<PhotoBackupDevice>;
 	/** profile id → display name from `backup.profile.list`. */
 	backupProfileNames?: Record<string, string> | null;
 }
@@ -524,15 +556,56 @@ export function appDeployRows(jobs: readonly DeployJob[]): TaskRow[] {
  * cannot be indexed, and the mismatch is a compile error rather than a silently
  * empty source.
  */
+const PHOTO_BACKUP_LABEL_KEY = 'taskCenter.kind.photoBackup';
+
+const PHOTO_BACKUP_OUTCOMES: Record<string, TaskOutcome> = {
+	completed: 'ok',
+	partial: 'failed',
+	failed: 'failed',
+	cancelled: 'cancelled'
+};
+
+/**
+ * Phone-backup runs (`photos.backup.status`).
+ *
+ * A run is reported by the phone when it ends; there is no server-side job to
+ * watch, so every row is "recent" and no row claims progress. `partial` reads as
+ * failed because the operator has to look at it: some files were skipped or
+ * failed, and the engine deliberately does not advance last_success_at.
+ */
+export function photoBackupRows(devices: readonly PhotoBackupDevice[]): TaskRow[] {
+	const rows: TaskRow[] = [];
+	for (const device of devices) {
+		const run = device.last_run;
+		if (!run) continue;
+		rows.push({
+			id: `photo-backup:${device.device_id}:${run.finished_at}`,
+			source: 'photo-backup',
+			phase: 'recent',
+			labelKey: PHOTO_BACKUP_LABEL_KEY,
+			engineKind: run.status,
+			filesystem: null,
+			target: clean(device.name) ?? clean(device.device_id),
+			detail: null,
+			href: TASK_SOURCE_HREF['photo-backup'],
+			percent: null,
+			outcome: PHOTO_BACKUP_OUTCOMES[run.status] ?? 'failed',
+			timestamp: unixOrNull(run.finished_at)
+		});
+	}
+	return rows;
+}
+
 const SOURCE_SLOT: Record<
 	TaskSource,
-	'operations' | 'backups' | 'snapshots' | 'downloads' | 'appDeploy'
+	'operations' | 'backups' | 'snapshots' | 'downloads' | 'appDeploy' | 'photoBackup'
 > = {
 	operations: 'operations',
 	backups: 'backups',
 	snapshots: 'snapshots',
 	downloads: 'downloads',
-	'app-deploy': 'appDeploy'
+	'app-deploy': 'appDeploy',
+	'photo-backup': 'photoBackup'
 };
 /**
  * Fold every source into the panel's model.
@@ -563,7 +636,8 @@ export function buildTaskCenter(
 		...backupRows(sources.backups?.data ?? [], profileNames),
 		...restoreRows(sources.snapshots?.data ?? []),
 		...downloadRows(sources.downloads?.data ?? []),
-		...appDeployRows(sources.appDeploy?.data ?? [])
+		...appDeployRows(sources.appDeploy?.data ?? []),
+		...photoBackupRows(sources.photoBackup?.data ?? [])
 	];
 
 	const running = sortRunning(collected.filter((row) => row.phase === 'running'));
