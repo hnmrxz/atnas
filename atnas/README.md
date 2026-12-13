@@ -43,6 +43,7 @@
 |---|---|
 | [`RISK-REGISTER.md`](RISK-REGISTER.md) | 风险登记册（已复核 / 未验证分开标注）与禁止重造清单 |
 | [`../SECURITY.md`](../SECURITY.md) | 安全策略：漏洞私下报告流程、支持版本，以及 **A0.5 会话可见性口径**（整机清单可读 / 跨文件系统枚举被拒），每条都有测试指向 |
+| [`UPSTREAM.md`](UPSTREAM.md) | **上游审计**：导入基线之后上游新增了什么、逐条决定（移植/已满足/待定）、依赖 pin 的落后程度与处置计划 |
 | [`AUTHZ-MATRIX.md`](AUTHZ-MATRIX.md) | **生成物**：method × role × scope 授权矩阵，由本仓库二进制导出，禁止手改 |
 | [`FEATURE-PARITY.md`](FEATURE-PARITY.md) | 功能对标表：ATNAS vs 群晖 DSM vs 飞牛，含明确缺失与刻意的取舍 |
 | [`PHOTO-BACKUP.md`](PHOTO-BACKUP.md) | 手机照片备份的**冻结契约**：设备身份、备份状态与最后成功时间、5 个分块会话端点、错误码、去重语义，以及明确不做的事（后台备份 / 原生 App） |

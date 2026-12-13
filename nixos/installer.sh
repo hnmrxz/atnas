@@ -395,6 +395,19 @@ case "$ATNAS_REF" in
 esac
 
 echo "==> Installing ATNAS..."
+# nixos-install's boot loader step (and the passwd prompt below) run commands such
+# as `mount` inside the new system through `nixos-enter -c`, which keeps this
+# script's PATH. That PATH names the installer's own /nix/store paths, and they
+# exist in the target only when installer and release share a nixpkgs. Installing
+# a release with an installer built from a newer nixpkgs originally failed after
+# the whole system was built ("mount: command not found"), leaving the disk
+# without a boot loader. The target's own tools are always at
+# /run/current-system/sw/bin inside the chroot; on a non-NixOS host that directory
+# does not exist, so appending it is safe either way.
+#
+# Ported from upstream nasty-project/nasty 1d2bd536 ("installer: let nixos-enter
+# find the target's tools"); see atnas/UPSTREAM.md.
+export PATH="$PATH:/run/current-system/sw/bin"
 nixos-install --root "$TARGET_ROOT" \
   --flake "$TARGET_ROOT/etc/nixos#atnas" \
   --no-root-passwd
