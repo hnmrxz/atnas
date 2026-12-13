@@ -23,9 +23,24 @@
 // Staleness (evidence measured on an older commit than the one CI-STATUS
 // cites) is reported as a warning by default, because it is a property of the
 // normal merge cadence, not an error; `--strict-sha` turns it into a failure for
-// a maintainer who is about to quote the numbers. A cited sha that is *not* an
-// ancestor of HEAD is always a failure: it means the numbers are attributed to a
-// commit that this history does not contain.
+// a maintainer who is about to quote the numbers.
+//
+// What "stale" means changed on 2026-12-13: a number is a property of the
+// **tree**, not of a commit id, so the check now asks whether the code the
+// numbers measure has changed since they were taken — not whether the commit
+// id is an ancestor. That distinction matters twice:
+//
+//   * a docs-only merge between the measurement and HEAD cannot invalidate a
+//     number, and used to produce a warning on every such merge;
+//   * a squash merge gives the merged tree a *new commit id* with the same
+//     content, which is why the ledger used to need a second PR (measure on the
+//     PR head, merge, then re-record the merged sha without re-measuring). With
+//     this rule the numbers can be recorded on the PR head, where they were
+//     actually measured, and survive the squash.
+//
+// `CODE_PATHS` is the conservative half: anything that can move a gate number
+// counts as code, including the gate scripts themselves. A changed file outside
+// that list is documentation, and documentation cannot change a test count.
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve, dirname, join, relative } from 'node:path';
@@ -38,13 +53,32 @@ const args = new Set(process.argv.slice(2));
 const quiet = args.has('--quiet');
 const strictSha = args.has('--strict-sha');
 
-const isAncestor = (sha) => {
+/// Paths whose content can move a number in `evidence.json`.
+const CODE_PATHS = [
+	/^engine\//,
+	/^webui\//,
+	/^nixos\//,
+	/^templates\//,
+	/^flake\.(nix|lock)$/,
+	/^atnas\/scripts\//
+];
+
+/**
+ * Files that differ between `from` and `to` and can move a number.
+ * `null` means the diff itself failed, which is a different failure.
+ */
+const codeChangedSince = (from, to) => {
+	let names;
 	try {
-		execFileSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], { cwd: ROOT, stdio: 'ignore' });
-		return true;
+		names = execFileSync('git', ['diff', '--name-only', `${from}..${to}`], { cwd: ROOT })
+			.toString()
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean);
 	} catch {
-		return false;
+		return null;
 	}
+	return names.filter((name) => CODE_PATHS.some((pattern) => pattern.test(name)));
 };
 
 const rel = (path) => relative(ROOT, path).split('\\').join('/');
@@ -233,14 +267,26 @@ function checkSha() {
 	if (!evidence.sha.startsWith(cited)) {
 		issue('sha', 'atnas/CI-STATUS.md', 0, `CI-STATUS cites ${cited} but evidence.json was measured on ${evidence.sha}`);
 	}
-	if (!isAncestor(evidence.sha)) {
-		issue('sha', 'atnas/evidence.json', 0, `evidence.sha ${evidence.sha} is not an ancestor of HEAD; the numbers belong to another history`);
-	} else if (!head.startsWith(evidence.sha)) {
-		// Normal merge cadence: the evidence is older than HEAD. Visible, not fatal
-		// unless a maintainer asks for strictness.
-		const message = `evidence was measured on ${evidence.sha}; HEAD is ${head.slice(0, 8)}`;
+	// A number is a property of the tree, not of a commit id. What invalidates it
+	// is a change to the code the gates measure — not a docs merge, and not the
+	// new commit id a squash merge creates. That is why ancestry is no longer the
+	// criterion: the numbers can live on the PR head where they were measured and
+	// survive the squash onto main.
+	const moved = codeChangedSince(evidence.sha, head);
+	if (moved === null) {
+		issue(
+			'sha',
+			'atnas/evidence.json',
+			0,
+			`cannot diff ${evidence.sha}..${head.slice(0, 8)}; the measurement cannot be attributed`
+		);
+	} else if (moved.length > 0) {
+		const sample = moved.slice(0, 3).join(', ');
+		const message =
+			`evidence was measured on ${evidence.sha}, and ${moved.length} code file(s) changed since` +
+			` (${sample}${moved.length > 3 ? ', …' : ''}); re-run the gates and refresh evidence.json`;
 		if (strictSha) issue('sha', 'atnas/evidence.json', 0, message);
-		else console.warn(`docs: WARN sha: ${message} (re-run the gates and refresh evidence.json; --strict-sha fails instead)`);
+		else console.warn(`docs: WARN sha: ${message} (--strict-sha fails instead)`);
 	}
 	return { cited, evidence: evidence.sha, head: head.slice(0, 8) };
 }

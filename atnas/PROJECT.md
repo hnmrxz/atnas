@@ -73,6 +73,12 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 ## 5. 门禁（Definition of Done）
 
 > **本仓库"当前门禁数字"的唯一来源是 [`evidence.json`](evidence.json)**：一个提交、一个时间、每个门禁一个整数。本节与 [CI-STATUS.md](CI-STATUS.md) 只是它的引用；没测过的指标在它是 `null`，不许被写成 0。
+>
+> **"陈旧"的判据是代码变过，不是提交号变了**（2026-12-13 起）。数字属于**树**而不属于提交号：
+> `check-docs` 看的是「`evidence.sha` 之后有没有 `engine/`、`webui/`、`nixos/`、`templates/`、
+> `flake.*`、`atnas/scripts/` 的改动」，而不是 ancestry。三个后果：① 一次纯文档合并不会让
+> 数字变陈旧；② squash 产生的新提交号不会；③ **数字可以在 PR 上记录**（用 PR 的 run id），
+> 因为 PR 的树与 squash 后的树代码相同 —— 不必再为一个数字单开一个 PR。
 > 下表是当前提交上的快照，不是随仓库自动生长的常量：**下一个改动 `engine/`、`webui/`、`nixos/` 或 `atnas/scripts/` 的人必须重跑对应行，更新 `evidence.json`，并在同一 PR 内更新本节数字。** 这三件事由 `atnas/scripts/check-docs.mjs` 在 CI 的 `docs-consistency` job 里强制：引用的数字与 `evidence.json` 不一致就红。
 
 | 层级 | 命令 | 环境 | 现状 |
