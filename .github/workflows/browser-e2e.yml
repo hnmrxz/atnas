@@ -336,13 +336,13 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p artifacts/a11y
-          # The one remaining rule is color-contrast. --detail prints the axe targets
-          # (selectors + node HTML) for it in the run log, so the fix is written
-          # against real nodes instead of a count. Remove the flag once it is gone.
+          # The gate reports zero nodes at every impact level (run 49054543471).
+          # --detail <rule> stays available for the next regression: it prints that
+          # rule's axe targets and node HTML, so a new violation is fixed against
+          # real nodes instead of a count.
           node atnas/scripts/smoke-a11y.mjs \
             --base "$ATNAS_E2E_BASE" \
             --password "$ATNAS_E2E_PASSWORD" \
-            --detail color-contrast \
             --out artifacts/a11y 2>&1 | tee artifacts/a11y/stdout.log
           rc=${PIPESTATUS[0]}
           echo "a11y exit code: $rc"
