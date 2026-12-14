@@ -701,3 +701,9 @@
 - 全量重跑（构建 `5fdae5b8…`）：**311 assertions / 36 flows / 9 failed / 0 skipped**——与 R12 首跑完全一致。R13–R35 的改动没有新增失败。9 个失败：**2 个环境**（`apps.list` 为空 → A11 apps-drawer、A31 uninstall-two-answers）+ **7 个 main 既有**（A23 mode-switch-menu、A24 status-bar、A25 persistence、A26 history、A27 deep-links、A28 role-policy、A30 phone-no-sidebar —— 经典控制台入口被 D 系列移除而门禁仍断言它）。
 - **更正**：之前 PR 正文与 08 状态文档写成「1 个环境 + 8 个既有」，实际是 **2 个环境 + 7 个既有**（A31 也是环境）。已改 `pr-body.md` 并用 `gh pr edit 133` 更新 PR 正文，08 文档同步修正；07 日志 R12/R22/R33 里的旧说法以此条为准。
 - PR CI 仍 pending（cargo-deny、npm audit 等）。
+
+### R37 — 暗色主题复核（当前构建，44 张）+ 硬编码调色板债务盘点
+
+- `capture-current.mjs … dark` 重拍 44 张（`shots-dark-audit/`，R7 之后没再拍过暗色）。抽检：`cur-settings-dark-1440`（输入/按钮/标签页均为石墨阶，青金聚焦）、`cur-apps-dark-1440`（模板卡/徽章/筛选条）、`cur-filesystems-dark-1440`（4 张统计卡、设备表、池卡，danger 按钮红底可读）**未发现暗色破版或浅色残留**。
+- 硬编码调色板 class（`(bg|text|border|ring|from|to|via)-(red|…|stone)-\d{2,3}`，排除 tests 与 components/ui）当前 **297 处**，集中在 `AppsView` 31、`routes/update` 25、`subvolumes` 21、`ingress` 17、`tls` 16、`menu` 14、`settings` 14、`portal` 12。ratchet 上限是 983，远未触顶；本轮**未改**，只登记为后续债。
+- 本轮无产品代码改动。PR CI：`cargo-deny`、`npm audit` 仍 pending。
