@@ -1390,12 +1390,11 @@
 							{/if}
 						</td>
 						<td class="p-3">
-							<Badge variant={sv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}
-								class={sv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-purple-950 text-purple-400'}>
+							<Badge variant={sv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}>
 								{sv.subvolume_type === 'filesystem' ? i18n.t('subvolumes.fileShare') : i18n.t('subvolumes.block')}
 							</Badge>
 						</td>
-						<td class="p-3 text-sm w-48">
+						<td class="p-3 text-sm w-60">
 							{#if size.used == null}
 								<span class="text-muted-foreground">—</span>
 							{:else if size.ceiling == null}
@@ -1403,14 +1402,14 @@
 							{:else}
 								<div class="space-y-0.5">
 									<div class="flex items-baseline justify-between gap-2 text-xs">
-										<span class="font-mono">{formatBytes(size.used)}</span>
-										<span class="text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: formatFixed(sizePct, 1) }) : i18n.t('subvolumes.pctOfVolume', { pct: formatFixed(sizePct, 1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
+										<span class="whitespace-nowrap font-mono">{formatBytes(size.used)}</span>
+										<span class="whitespace-nowrap text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: formatFixed(sizePct, 1) }) : i18n.t('subvolumes.pctOfVolume', { pct: formatFixed(sizePct, 1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
 											{sizePct < 1 && size.used > 0 ? '<1' : formatFixed(sizePct, 0)}% {size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFsShort') : i18n.t('subvolumes.pctOfSizeShort', { size: formatBytes(size.ceiling) })}
 										</span>
 									</div>
 									<div class="h-1 w-full overflow-hidden rounded bg-muted">
 										<div
-											class="h-full transition-all {sizePct >= 90 ? 'bg-red-500' : sizePct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'}"
+											class="h-full transition-all {sizePct >= 90 ? 'bg-destructive' : sizePct >= 75 ? 'bg-warning' : 'bg-success'}"
 											style="width: {sizePct}%"
 										></div>
 									</div>
@@ -1420,28 +1419,28 @@
 						<td class="p-3">
 							<div class="flex flex-wrap gap-1">
 								{#if usage.apps > 0}
-									<Badge class="bg-indigo-950 text-indigo-400 text-xs" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
 								{/if}
 								{#if usage.vms > 0}
-									<Badge class="bg-destructive/15 text-destructive-foreground text-xs" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
 								{/if}
 								{#if usage.nfs > 0}
-									<Badge class="bg-success/15 text-success-foreground text-xs" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
 								{/if}
 								{#if usage.smb > 0}
-									<Badge class="bg-warning/15 text-warning-foreground text-xs" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
 								{/if}
 								{#if usage.iscsi > 0}
-									<Badge class="bg-purple-950 text-purple-400 text-xs" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
 								{/if}
 								{#if usage.nvmeof > 0}
-									<Badge class="bg-info/15 text-info-foreground text-xs" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
 								{/if}
 								{#if usage.backups > 0}
-									<Badge class="bg-teal-950 text-teal-400 text-xs" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
+									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
 								{/if}
 								{#if usage.system && usage.apps === 0 && usage.vms === 0 && usage.nfs === 0 && usage.smb === 0 && usage.iscsi === 0 && usage.nvmeof === 0 && usage.backups === 0}
-									<Badge class="bg-slate-800 text-slate-300 text-xs" title={usage.system}>{i18n.t('subvolumes.usageSystem')}</Badge>
+									<Badge variant="secondary" class="text-xs" title={usage.system}>{i18n.t('subvolumes.usageSystem')}</Badge>
 								{/if}
 								{#if !usage.system && usage.apps === 0 && usage.vms === 0 && usage.nfs === 0 && usage.smb === 0 && usage.iscsi === 0 && usage.nvmeof === 0 && usage.backups === 0}
 									<span class="text-xs text-muted-foreground">—</span>
@@ -1657,41 +1656,41 @@
 										<div class="space-y-1.5">
 											{#each detailShares.apps as app}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-indigo-950 text-indigo-400 text-xs">{i18n.t('subvolumes.appBadge')}</Badge>
+													<Badge variant="secondary" class="text-xs">{i18n.t('subvolumes.appBadge')}</Badge>
 													<span class="text-sm">{app.name}</span>
 													<span class="text-xs text-muted-foreground">{app.status}</span>
 												</div>
 											{/each}
 											{#each detailShares.vms as vm}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-destructive/15 text-destructive-foreground text-xs">{i18n.t('subvolumes.vmBadge')}</Badge>
+													<Badge variant="secondary" class="text-xs">{i18n.t('subvolumes.vmBadge')}</Badge>
 													<span class="text-sm">{vm.name}</span>
 													<span class="text-xs text-muted-foreground">{vm.running ? i18n.t('subvolumes.running') : i18n.t('subvolumes.stopped')}</span>
 												</div>
 											{/each}
 											{#each detailShares.nfs as share}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-success/15 text-success-foreground text-xs">NFS</Badge>
+													<Badge variant="secondary" class="text-xs">NFS</Badge>
 													<span class="font-mono text-xs">{share.path}</span>
 													<span class="text-xs text-muted-foreground">{i18n.t('subvolumes.clientCount', { count: share.clients.length })}</span>
 												</div>
 											{/each}
 											{#each detailShares.smb as share}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-warning/15 text-warning-foreground text-xs">SMB</Badge>
+													<Badge variant="secondary" class="text-xs">SMB</Badge>
 													<span class="text-sm">{share.name}</span>
 													<span class="text-xs text-muted-foreground">{share.guest_ok ? i18n.t('subvolumes.guest') : share.valid_users.join(', ') || i18n.t('subvolumes.auth')}</span>
 												</div>
 											{/each}
 											{#each detailShares.iscsi as target}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-purple-950 text-purple-400 text-xs">iSCSI</Badge>
+													<Badge variant="secondary" class="text-xs">iSCSI</Badge>
 													<span class="font-mono text-xs truncate">{target.iqn}</span>
 												</div>
 											{/each}
 											{#each detailShares.nvmeof as sub}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-info/15 text-info-foreground text-xs">NVMe-oF</Badge>
+													<Badge variant="secondary" class="text-xs">NVMe-oF</Badge>
 													<span class="font-mono text-xs truncate">{sub.nqn}</span>
 												</div>
 											{/each}

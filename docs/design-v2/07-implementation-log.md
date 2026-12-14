@@ -721,3 +721,10 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **未做**：该页「大小」列仍在换行（`252.0 KiB` 折成两行、「占文件系统」折行）、类型徽章仍是浅蓝 `bg-info/15`、使用方「系统」仍是深蓝 pill——登记为下一步。
+
+### R39 — 子卷页：徽章去色 + 「大小」列不再折行
+
+- 接 R38 的三个未做项。**大小列**：`td` `w-48 → w-60`，`formatBytes` 数字与右侧百分比各加 `whitespace-nowrap` → `252.0 KiB  <1% （占文件系统）` 一行显示，不再把 `KiB` 折到第二行。使用率条颜色改用 v2 状态 token（`bg-destructive / bg-warning / bg-success`，原为 red-500/amber-500/emerald-500）。
+- **类型徽章**（文件共享 / 块设备）：去掉 `bg-info/15 text-info-foreground` 与 `bg-purple-950 text-purple-400`，只留 `variant={filesystem ? 'secondary' : 'outline'}`。
+- **使用方徽章** 8 种（应用/虚拟机/NFS/SMB/iSCSI/NVMe-oF/备份/系统）：`bg-indigo-950`、`bg-purple-950`、`bg-teal-950`、`bg-slate-800`、`bg-info/15`、`bg-success/15`、`bg-warning/15`、`bg-destructive/15` → 统一 `variant="secondary" class="text-xs"`（类别不是状态，不用颜色）。文字标签、`title` 提示、`×N` 计数未动。共 13 处替换。
+- 验证：check 0 / vitest 2767；build+部署 `062949ba…`；`capture-routes` 重拍 /subvolumes 确认；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
