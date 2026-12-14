@@ -860,3 +860,21 @@
 全仓硬编码调色板 class：**201 → 192**（本页 14 → 0）。
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `f55c53f9…`；`capture-routes` 重拍 /settings 默认页（NTP 同步点=绿）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：选中选项卡的青铜边框（「系统调优」tab）、时钟偏移警告在本机当前状态未出现，未截到。
+
+### R50 — 标准用户门户 /portal 的旧蓝色 → 青铜 ring + 分类 tone（本页调色板计数归零）
+
+`routes/portal/+page.svelte` 12 个原生调色板 class → token：
+
+| 元素 | 原 | 现 |
+|---|---|---|
+| 选中的 tab（文件/动态/账户） | `bg-blue-500/15 text-info-foreground dark:text-info-foreground` | `bg-ring/15 text-ring`（青铜选中态） |
+| 根目录卡的悬停边框 | `hover:border-blue-500/50` | `hover:border-ring/60` |
+| 账户头像方块 | `bg-blue-500/10 text-info-foreground` | indigo tone（`--tone-indigo-soft/-ink`） |
+| 文件夹图标方块 | 同上 | ochre tone |
+| 密码输入 focus ring | `focus:ring-blue-500/30` | `focus:ring-ring/30` |
+| 改密码成功提示 | `emerald-500/30` / `emerald-500/10` / `text-emerald-600` | `border-success/40 bg-success/10 text-success-foreground` |
+
+全仓硬编码调色板 class：**192 → 180**（portal 12 → 0）。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `df9e837e…`；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+**未验证（重要）**：当前只有 admin 账号，访问 `/portal` 会被重定向到 `/`（截图实际是总览）；**portal 页的改动没有实际渲染看**。标准用户账号下的门户/文件/动态/账户四屏配色待有非管理员账号时复核。
