@@ -756,3 +756,23 @@
 全仓硬编码调色板 class（同 R37 口径）：**297 → 222**（R30/R35/R38–R42 累计：角色徽章、子卷页 21、反向代理 17、更新页 25、TLS 16…）。
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `e430fabd…`；`capture-routes` 重拍 /tls：「即将到期」徽章、证书表正常；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：active/issuing/failed 等其它证书状态本机无数据。
+
+### R43 — /menu 启动器页：蓝色旧品牌 → 纸/墨；蓝渐变 → 极淡青铜
+
+**发现**（`shots-sweep/sweep-menu-light-1440.png`）：整个启动器页仍披着旧品牌蓝——hero 右上有蓝色径向渐变（`rgba(59,130,246,0.14)`）、8 张分类卡的图标底是蓝 (`bg-blue-500/10 text-info-foreground`)、hover 边框蓝 (`blue-400/60`)、搜索框 focus 蓝、卡片 hover 的蓝色左边条与藏青阴影。一个页面 14 处蓝色，与青铜/纸的档案台完全两套皮。
+
+**改写**（`routes/menu/+page.svelte`，23 处）：
+
+| 原 | 现 |
+|---|---|
+| hero 径向渐变 `rgba(59,130,246,0.14)` | `rgba(29,95,99,0.10)`（青铜极淡） |
+| 图标底 `bg-blue-500/10 text-info-foreground` | `bg-muted text-foreground`（中性底 + 墨色图标） |
+| hover 边框 `hover:border-blue-400/60` | `hover:border-ring/60`（青铜） |
+| 搜索框 focus `border-blue-500/60 ring-blue-500/20` | `border-ring ring-ring/30` |
+| 蓝左边条 `bg-blue-500/50` | `bg-primary/40` |
+| 其余 `text-info-foreground`（kicker、hover 箭头） | `text-primary` |
+| 藏青阴影 `rgba(15,23,42,0.22)` | 中性 `rgba(0,0,0,0.12)` |
+
+全仓硬编码调色板 class：**222 → 208**。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `6500ee24…`；`capture-routes` 重拍 /menu：hero 右上为极淡青铜、8 张卡图标底为中性灰、无任何蓝色；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：hover 态（边框/左边条/阴影）未截图；搜索态的 grid 与分组子页用的是同一套 class，未单独截图。

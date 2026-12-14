@@ -48,10 +48,10 @@
 
 <div bind:this={launcherElement} class="mx-auto max-w-7xl">
 	<section class="relative mb-6 overflow-hidden rounded-2xl border border-border bg-card px-5 py-6 sm:px-7 sm:py-8">
-		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_45%)]"></div>
+		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(29,95,99,0.10),transparent_45%)]"></div>
 		<div class="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
 			<div>
-				<p class="mb-2 font-mono text-xs uppercase tracking-[0.28em] text-info-foreground">{i18n.t('menu.kicker')}</p>
+				<p class="mb-2 font-mono text-xs uppercase tracking-[0.28em] text-primary">{i18n.t('menu.kicker')}</p>
 				<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('menu.title')}</h1>
 				<p class="mt-2 max-w-2xl text-sm text-muted-foreground">{i18n.t('menu.subtitle')}</p>
 			</div>
@@ -62,7 +62,7 @@
 					type="search"
 					bind:value={query}
 					placeholder={i18n.t('menu.searchPlaceholder')}
-					class="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20"
+					class="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
 				/>
 			</label>
 		</div>
@@ -80,11 +80,11 @@
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				{#each searchItems as entry (entry.id)}
 					{@const Icon = entry.icon}
-					<a href={entry.href} class="group flex min-h-32 flex-col justify-between rounded-xl border border-border bg-card p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-blue-400/60 hover:shadow-[0_12px_28px_rgba(15,23,42,0.22)]">
-						<span class="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground transition-transform group-hover:scale-105"><Icon size={23} /></span>
+					<a href={entry.href} class="group flex min-h-32 flex-col justify-between rounded-xl border border-border bg-card p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
+						<span class="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-foreground transition-transform group-hover:scale-105"><Icon size={23} /></span>
 						<span class="mt-5 flex items-center justify-between gap-3">
 							<span class="font-medium text-foreground">{navLabel(entry)}</span>
-							<ChevronRight size={15} class="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-info-foreground" />
+							<ChevronRight size={15} class="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
 						</span>
 					</a>
 				{/each}
@@ -98,12 +98,12 @@
 			<button
 				bind:this={backButton}
 				onclick={closeGroup}
-				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:border-blue-400/60 hover:text-foreground"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground"
 				aria-label={i18n.t('menu.backAria')}
 			>
 				<ChevronLeft size={19} />
 			</button>
-			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground"><GroupIcon size={21} /></span>
+			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"><GroupIcon size={21} /></span>
 			<div>
 				<h2 class="text-xl font-semibold">{navGroupLabel(selectedGroup)}</h2>
 				<p class="text-xs text-muted-foreground">{selectedGroup.children.length === 1 ? i18n.t('menu.availablePagesOne') : i18n.t('menu.availablePagesMany', { count: selectedGroup.children.length })}</p>
@@ -112,14 +112,14 @@
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each selectedGroup.children as child (child.id)}
 				{@const Icon = child.icon}
-				<a href={child.href} class="group flex min-h-40 flex-col justify-between rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-blue-400/60 hover:shadow-[0_12px_28px_rgba(15,23,42,0.22)]">
-					<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
+				<a href={child.href} class="group flex min-h-40 flex-col justify-between rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
+					<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
 					<span class="mt-7 flex items-end justify-between gap-3">
 						<span>
 							<span class="block text-base font-semibold text-foreground">{navLabel(child)}</span>
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('menu.open', { label: navLabel(child) })}</span>
 						</span>
-						<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-info-foreground" />
+						<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
 					</span>
 				</a>
 			{/each}
@@ -136,28 +136,28 @@
 					<button
 						onclick={() => openGroup(entry.id)}
 						data-launcher-group={entry.id}
-						class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-blue-400/60 hover:shadow-[0_12px_28px_rgba(15,23,42,0.22)]"
+						class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]"
 					>
-						<span class="absolute inset-y-0 left-0 w-0.5 bg-blue-500/50 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
+						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
 						<span class="mt-7 flex w-full items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navGroupLabel(entry)}</span>
 								<span class="mt-1 block text-xs text-muted-foreground">{entry.children.length === 1 ? i18n.t('menu.pagesOne') : i18n.t('menu.pagesMany', { count: entry.children.length })}</span>
 							</span>
-							<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-info-foreground" />
+							<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
 						</span>
 					</button>
 				{:else}
-					<a href={entry.href} class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-blue-400/60 hover:shadow-[0_12px_28px_rgba(15,23,42,0.22)]">
-						<span class="absolute inset-y-0 left-0 w-0.5 bg-blue-500/50 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-info-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
+					<a href={entry.href} class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
+						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-foreground transition-transform group-hover:scale-105"><Icon size={25} /></span>
 						<span class="mt-7 flex items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navLabel(entry)}</span>
 								<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('menu.openPage')}</span>
 							</span>
-							<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-info-foreground" />
+							<ChevronRight size={17} class="mb-0.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
 						</span>
 					</a>
 				{/if}
