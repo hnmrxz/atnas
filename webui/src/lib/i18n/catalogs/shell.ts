@@ -192,6 +192,10 @@ export const en: Catalog = {
 	'desktop.minimized': 'minimized',
 	'desktop.windowDenied': '{title} cannot be opened in a window by this account.',
 	'desktop.noApps': 'No page is available to this account on the desktop yet.',
+	'desktop.pinEmpty.title': 'Your desktop is empty',
+	'desktop.pinEmpty.body':
+		'Pin the apps you use from the app list: they land here and in the dock, while everything else stays one click away in the list.',
+	'desktop.pinEmpty.action': 'Open the app list',
 	'desktop.emptyDesk': 'Open an application from the dock to start.',
 	'desktop.allPages': 'All pages',
 	'desktop.classicMode': 'Classic console',
@@ -483,6 +487,10 @@ export const zhCN: Catalog = {
 	'desktop.minimized': '已最小化',
 	'desktop.windowDenied': '当前账号无法在窗口中打开{title}。',
 	'desktop.noApps': '当前账号在桌面上暂无可用页面。',
+	'desktop.pinEmpty.title': '桌面还是空的',
+	'desktop.pinEmpty.body':
+		'在应用列表里把常用的应用固定上来：它们会出现在桌面和程序坞，其余应用仍然一键可达。',
+	'desktop.pinEmpty.action': '打开应用列表',
 	'desktop.emptyDesk': '从程序坞打开一个应用开始。',
 	'desktop.allPages': '全部页面',
 	'desktop.classicMode': '经典管理模式',
