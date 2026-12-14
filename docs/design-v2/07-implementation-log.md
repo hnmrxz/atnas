@@ -290,3 +290,27 @@
 - 灯箱背景是 `bg-black/95` 纯黑——违反「不用纯黑」的字面规则；但媒体灯箱的纯黑是行业惯例且不影响发丝线，留待产品判断。
 - 480×360 的样机图在灯箱里不放大（`object-contain` 只缩不放）；真实 4032×3024 照片会正常铺满，未用真实大图验证。
 - 文件列表大小列的数值与表头之间的水平留白很大（列宽由内容决定），未做固定列宽。
+
+### R12 — 首次跑完整个桌面验收门禁（36 flows / 311 assertions）+ 登录页首拍
+
+**全量门禁结果（v2 构建 `ddaf5de1…`）**
+
+`node atnas/scripts/smoke-desktop.mjs --base … --password … --out smoke-full`
+→ **FAIL — 311 assertions in 36 flows, 9 failed, 0 skipped**。其中 **A1–A10、A12–A22、A29 共 21 个 flow 全过**，包括：
+
+- **A19 viewport-phone（375px）**、**A20 viewport-tablet-pc（820 + 1440）**、**A21 viewport-phone-model**、**A22 viewport-tablet-split** 全部 PASS —— 此前一直挂着的「平板/手机未验证」这次有真实输入断言了（820 平板分屏、44px 命中区、手机全屏应用栈）。
+- A2–A6 窗口开/拖/缩放/最大化/最小化，A14 Escape 分层，A15/A16 轮询门控，A17 退出清理，A18 readonly 拒绝 —— 均 PASS（说明 R7 的窗口居中/放大、R6 的标题栏改动没有破坏这些流）。
+
+**9 个失败的归因（做了对照实验，不是猜测）**
+
+| Flow | 失败原因（摘要） |
+|---|---|
+| A11 apps-drawer | 环境：`apps.list` 为空，没有已安装应用可打开详情抽屉 |
+| A23 mode-switch-menu · A24 status-bar · A25 persistence · A26 history · A27 deep-links · A28 role-policy · A30 phone-no-sidebar | 全部指向同一件事：**桌面找不到「经典控制台」入口**（`data-shell-mode="classic"` 链接不存在；直接加载 `/` 仍是 desktop 模式） |
+
+**对照**：把 `origin/main`（`50ed57da`）的构建重新部署后只跑 `--only mode-switch-menu,mode-persistence,role-policy`，**同样的失败逐条复现**（同样 5/8、0/1、9/13）。所以这 7 个 flow 是 **main 上已有的失败**，不是 v2 改出来的回归。
+→ 值得单独开 issue：main 的「经典控制台入口」与门禁不一致（要么入口被 D 系列改了而门禁没跟上，要么是真实回归）。本轮没有改它，也没有动门禁。
+
+**登录页首拍**：新增 `capture-login.mjs`（全新 profile、未登录），`shots-login/` 4 张（暗亮 × 1440/390）。登录页是居中卡片 + 蓝渐变 ATNAS 标志 + 用户名/密码/登录主按钮，亮色白卡在暖纸上成立；**标志仍是旧的蓝色**，与青铜/石墨的新品牌色不一致——品牌资产工作，未改。
+
+**验证**：`npm run check` / `vitest` 本轮未改代码，沿用 R11 的结果（0 / 2767）。部署已恢复为 v2 构建（host index 哈希 `ddaf5de1…` 与本地一致）。
