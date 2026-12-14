@@ -111,6 +111,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		Globe,
 		Search,
 		AlertTriangle,
+		TriangleAlert,
 		ShieldAlert,
 		ArchiveRestore,
 		EyeOff,
@@ -1879,7 +1880,26 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	renderings can be held together by a test instead of by memory.
 -->
 {#snippet shellNotices()}
-	<div class="mb-3 space-y-2">
+	<!--
+		v2 «档案台»: the rows below used to be the first thing on every page — two
+		full-width amber bars. They are still the same inventory, but folded into a
+		one-line summary the page can open. `<details>` gives keyboard operation,
+		the open/closed state and the summary's accessible name for free, so this
+		is markup, not a new disclosure primitive (and nothing here needs the
+		dismiss stack: the panel does not trap focus, it just expands).
+
+		The rows keep every `data-shell-notice="<id>"` they had; only their default
+		visibility changed. A page that needs the notice to be seen can still open
+		the summary — and the security notices also stay reachable from the
+		desktop's notice chip.
+	-->
+	{#if noticeViews.length > 0}
+	<details class="notice-stack mb-3" data-shell-notices>
+		<summary class="notice-summary">
+			<TriangleAlert size={13} aria-hidden="true" />
+			<span>{i18n.t('desktop.noticesCount', { count: noticeViews.length })}</span>
+		</summary>
+		<div class="mt-2 space-y-2">
 		{#if showInstall}
 			<div class="notice" role="status" data-shell-notice="install">
 				<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
@@ -1932,7 +1952,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				</ul>
 			</div>
 		{/if}
-	</div>
+		</div>
+	</details>
+	{/if}
 {/snippet}
 
 {#if isPublicShare}

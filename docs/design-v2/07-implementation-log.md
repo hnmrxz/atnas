@@ -104,3 +104,28 @@
 - 工作面只有「存储 / 任务 / 机器」三块：活动流、最近照片、最近文件没有数据源，未画（不造假数据）。
 - 面板只占顶部约 280px，下半屏仍是空白画布（v2 样机有 7 天写入柱状图与活动流）。
 - 未做：字号阶梯（正文仍 14px）、页面级琥珀横幅、双标题栏、图标集。
+
+### R4 — 全宽琥珀横幅退场：提醒折成一行
+
+**问题**：每个经典页面顶部两条 48px 全宽琥珀横幅（SSH 密码认证 / 无恢复备份）+ 两个实心黑按钮，是整页最重的东西，把标题挤到折叠线以下；v2 方向 §5.1 明确禁止「用状态色铺整块」。
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `routes/+layout.svelte` | 把 `shellNotices` 的五行提醒包进 `<details class="notice-stack">`，默认只有一行 `<summary>`：警示图标 + `{count} 条提醒`（复用 `desktop.noticesCount`）。展开后仍是原来的逐条提醒，每条保留 `data-shell-notice="<id>"` 与自己的动作/忽略按钮。用原生 `<details>` 拿键盘操作、展开状态与可访问名，不引入新的 disclosure 原语，也不占 dismiss stack（不抢焦点、不是 modal）。 |
+| `app.css` `.notice` | 从「状态色铺底 + 3px 左边框 + 13px 字」改为「2px 左边框 + 卡片底 + 12px 字 + `--foreground` 文字」：状态只由那 2px 与图标承担，提醒不再比它下面的数据更响。新增 `.notice-stack > summary` 样式（去 marker、12px、hover 变深）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 errors / 0 warnings；`npx vitest run` → **2767 passed**（`shell-notices.test.ts` 的「每个 inventory id 都有一行 `data-shell-notice`」与 `{#if !desktopMode}{@render shellNotices()}` 守卫原样通过——**没有改断言**）
+- build + 部署后 host `index.html` 与本地一致（`0622a64d…`）
+- 真机重抓 44 张：照片/备份/设置等页面顶部两条琥珀块消失，只剩一行「⚠ 2 条提醒」
+- `smoke-desktop --only shell` → 24 assertions / 0 failed
+- `smoke-visual` → 11/13 diff（每页顶部结构变了）→ 更新 13 张基线 → 复跑 **OK 13/13**
+- `smoke-a11y` → **29/29 路由，0 违规**（折叠用 `<details>` 后仍可键盘展开，axe 无新问题）
+
+**未做**
+
+- 照片页空态下面四段实现说明、虚线大空态、分段控件「显示 全部照片和视频/收藏」仍是控制台语汇。
+- 字号阶梯、图标集、页面双标题栏。
