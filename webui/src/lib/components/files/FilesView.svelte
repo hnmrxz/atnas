@@ -43,6 +43,7 @@
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import FilesMobileActionBar from '$lib/components/FilesMobileActionBar.svelte';
@@ -3678,18 +3679,20 @@
 		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
 	{:else if visibleEntries.length === 0 && searching}
 		<div class="empty">
-			<span class="empty-icon"><SearchX size={20} aria-hidden="true" /></span>
-			<p class="empty-text">{i18n.t('files.search.none', { query: view.searchQuery.trim() })}</p>
-			<Button size="sm" variant="outline" class="mt-2" onclick={clearSearch}>{i18n.t('files.search.clear')}</Button>
+			<EmptyState
+				icon={SearchX}
+				title={i18n.t('files.search.none', { query: view.searchQuery.trim() })}
+				actionLabel={i18n.t('files.search.clear')}
+				onaction={clearSearch}
+			/>
 		</div>
 	{:else if visibleEntries.length === 0}
-		<div class="empty">
-			<span class="empty-icon"><FolderOpen size={20} aria-hidden="true" /></span>
-			<p class="empty-text">{view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}</p>
-			{#if !view.path}
-				<Button size="sm" class="mt-2" onclick={() => goto('/filesystems')}>{i18n.t('nav.filesystems')}</Button>
-			{/if}
-		</div>
+		<EmptyState
+			icon={FolderOpen}
+			title={view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}
+			actionLabel={view.path ? undefined : i18n.t('nav.filesystems')}
+			onaction={view.path ? undefined : () => goto('/filesystems')}
+		/>
 	{:else if view.viewMode === 'list'}
 	<table
 		class="w-full text-sm"

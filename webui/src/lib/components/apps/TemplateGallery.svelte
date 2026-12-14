@@ -48,6 +48,7 @@
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import {
 		categoriesOf,
 		countTemplatesByCategory,
@@ -300,9 +301,12 @@
 				</p>
 			</div>
 		{:else if templates.length === 0}
-			<div class="rounded-md border border-border p-4">
-				<p class="font-medium">{i18n.t('apps.templates.emptyTitle')}</p>
-				<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.emptyBody')}</p>
+			<div class="rounded-md border border-border">
+				<EmptyState
+					compact
+					title={i18n.t('apps.templates.emptyTitle')}
+					body={i18n.t('apps.templates.emptyBody')}
+				/>
 			</div>
 		{:else}
 			{#if showSearch}
