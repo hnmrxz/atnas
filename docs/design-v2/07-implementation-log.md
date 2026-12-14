@@ -788,3 +788,21 @@
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `35a43d6b…`；`capture-routes` 重拍 /menu：8 张图标底为青/赭/陶/绿/靛/梅的淡色板 + 深色同系图标，白卡仍白、不刺眼；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
 
 **未验证 / 下一步**：暗色下这 6 组 tone 的对比度没有截图核过（值是按同系亮字配的）；其它页面（子卷使用方徽章、反向代理类别、角色徽章… R35–R43 中性化的地方）尚未换回色，下一步按同一套 tone 铺。
+
+### R45 — 把 v2.1 分类色铺到子卷、反向代理、角色徽章；暗色 tone 复核
+
+**暗色复核**（上轮未核）：`capture-routes.mjs` 加 `CAPTURE_THEME` 环境变量后重拍 `/menu` 暗色 → `shots-sweep/sweep-menu-dark-1440.png`：6 色在暗色下是**深色底板 + 同系亮字**（深青铜/深赭/深陶/深绿/深靛/深梅），与暖石墨卡面对比清楚、不刺眼。第一次改脚本时把 `process.env` 写进了页面内求值的表达式（浏览器没有 process），截图落在登录页；改成 Node 侧 `JSON.stringify` 插值后正常。
+
+**分类色落地**（全部用 `--tone-*-soft/-ink` token，不再有原生调色板 class）：
+
+| 页面 | 映射 |
+|---|---|
+| `/subvolumes` 使用方徽章 | 应用 indigo、虚拟机 clay、NFS sage、SMB ochre、iSCSI plum、NVMe-oF indigo、备份 patina、系统 保持中性 |
+| `/subvolumes` 类型徽章 | 文件共享 patina、块设备 plum（原 `variant` 三元 → 带 tone class 的 `variant="secondary"`；twMerge 后写覆盖） |
+| `/ingress` 匹配种类 | 主机 patina、路径 ochre、兜底 plum、其它 中性 |
+| `/ingress` 来源 | engine-app indigo、静态 中性 |
+| `/users` 角色徽章 | admin indigo、operator ochre、user sage、readonly 中性；令牌表同理（其 role 联合类型没有 'user'，第一跑 svelte-check 报不重叠比较 → 去掉这一支） |
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `c0da9890…`；`capture-routes` 重拍 `/subvolumes`（文件共享=青底）、`/ingress`（路径=赭、兜底=梅）、`/users`（管理员=靛）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+
+**未验证**：只有 admin 一个账号、只有系统占用两行子卷——clay/ochre/sage/indigo/plum 这些使用方徽章和 operator/user 角色徽章**没有真实数据渲染过**；暗色只核了 /menu，未核这三页。

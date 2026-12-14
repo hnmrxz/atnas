@@ -1390,7 +1390,7 @@
 							{/if}
 						</td>
 						<td class="p-3">
-							<Badge variant={sv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}>
+							<Badge variant="secondary" class={sv.subvolume_type === 'filesystem' ? 'bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)]' : 'bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)]'}>
 								{sv.subvolume_type === 'filesystem' ? i18n.t('subvolumes.fileShare') : i18n.t('subvolumes.block')}
 							</Badge>
 						</td>
@@ -1419,25 +1419,25 @@
 						<td class="p-3">
 							<div class="flex flex-wrap gap-1">
 								{#if usage.apps > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] text-xs" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
 								{/if}
 								{#if usage.vms > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-clay-soft)] text-[var(--tone-clay-ink)] text-xs" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
 								{/if}
 								{#if usage.nfs > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)] text-xs" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
 								{/if}
 								{#if usage.smb > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)] text-xs" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
 								{/if}
 								{#if usage.iscsi > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)] text-xs" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
 								{/if}
 								{#if usage.nvmeof > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] text-xs" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
 								{/if}
 								{#if usage.backups > 0}
-									<Badge variant="secondary" class="text-xs" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)] text-xs" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
 								{/if}
 								{#if usage.system && usage.apps === 0 && usage.vms === 0 && usage.nfs === 0 && usage.smb === 0 && usage.iscsi === 0 && usage.nvmeof === 0 && usage.backups === 0}
 									<Badge variant="secondary" class="text-xs" title={usage.system}>{i18n.t('subvolumes.usageSystem')}</Badge>

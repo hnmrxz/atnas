@@ -798,7 +798,7 @@
 				<tr class="border-b border-border">
 					<td class="p-3"><strong>{user.username}</strong></td>
 					<td class="p-3">
-						<Badge variant="secondary">
+						<Badge variant="secondary" class={user.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : user.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : user.role === 'user' ? 'bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)]' : ''}>
 							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
 					</td>
@@ -1208,7 +1208,7 @@
 					<tr class="border-b border-border">
 						<td class="p-3 font-mono text-xs">{token.name}</td>
 						<td class="p-3">
-							<Badge variant="secondary">
+							<Badge variant="secondary" class={token.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : token.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : ''}>
 								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
 						</td>

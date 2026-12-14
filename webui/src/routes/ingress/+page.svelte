@@ -62,15 +62,15 @@
 	});
 
 	function sourceBadge(source: string): { class: string; label: string } {
-		if (source === 'engine-app') return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceEngine') };
+		if (source === 'engine-app') return { class: 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] border-transparent', label: i18n.t('ingress.sourceEngine') };
 		return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceStatic') };
 	}
 
 	function matchKindBadge(kind: string): { class: string; label: string } {
 		switch (kind) {
-			case 'host':      return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchHost') };
-			case 'path':      return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchPath') };
-			case 'catch_all': return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchCatchAll') };
+			case 'host':      return { class: 'bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)] border-transparent', label: i18n.t('ingress.matchHost') };
+			case 'path':      return { class: 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)] border-transparent', label: i18n.t('ingress.matchPath') };
+			case 'catch_all': return { class: 'bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)] border-transparent', label: i18n.t('ingress.matchCatchAll') };
 			default:          return { class: 'bg-muted text-muted-foreground border-border', label: kind };
 		}
 	}
