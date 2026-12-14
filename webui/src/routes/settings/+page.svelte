@@ -1044,7 +1044,7 @@
 					<div class="mb-3 flex items-center justify-between">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.ntpSync')}</span>
 						<div class="flex items-center gap-1.5">
-							<span class="inline-block h-2 w-2 rounded-full {info?.ntp_synced ? 'bg-green-400' : 'bg-yellow-400'}"></span>
+							<span class="inline-block h-2 w-2 rounded-full {info?.ntp_synced ? 'bg-success' : 'bg-warning'}"></span>
 							<span class="text-sm">{info?.ntp_synced ? i18n.t('settings.synchronized') : i18n.t('settings.notSynchronized')}</span>
 						</div>
 					</div>
@@ -1276,7 +1276,7 @@
 					<legend class="text-sm font-medium">{i18n.t('settings.navStyle.title')}</legend>
 					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.navStyle.help')}</p>
 					<div class="mt-3 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'classic' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'classic' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1288,7 +1288,7 @@
 							<span class="block text-sm font-medium">{i18n.t('settings.navStyle.classic')}</span>
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('settings.navStyle.classicHelp')}</span>
 						</label>
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'icons' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'icons' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1300,7 +1300,7 @@
 							<span class="block text-sm font-medium">{i18n.t('settings.navStyle.icons')}</span>
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('settings.navStyle.iconsHelp')}</span>
 						</label>
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'launcher' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'launcher' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1354,7 +1354,7 @@
 					>{i18n.t('settings.directory.dc', { state: domain.status.dc_reachable ? i18n.t('settings.directory.reachable') : domain.status.dc_reachable === false ? i18n.t('settings.directory.unreachable') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant="outline"
-						class="text-xs {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-warning-foreground' : ''}"
+						class="text-xs {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-warning/40 bg-warning/10 text-warning-foreground' : ''}"
 					>{i18n.t('settings.directory.clockSkew', { seconds: domain.status.clock_skew_seconds ?? 0 })}</Badge>
 				</div>
 
@@ -1466,7 +1466,7 @@
 				<p class="mb-3 text-sm text-muted-foreground">
 					{i18n.t('settings.directory.hostHelp')}
 				</p>
-				<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+				<div class="mb-4 rounded border border-warning/50 bg-warning/15 px-3 py-2 text-xs text-warning-foreground">
 					{i18n.t('settings.directory.provisionWarning')}
 				</div>
 				<div class="mb-3">
@@ -1820,7 +1820,7 @@
 						</label>
 					</div>
 					{#if networkState?.mgmt_iface && bondMembers.includes(networkState.mgmt_iface)}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground space-y-1">
+						<div class="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground space-y-1">
 							<div class="font-medium">{i18n.t('settings.bond.mgmtWarningTitle')}</div>
 							<p>{i18n.t('settings.bond.mgmtWarningBody', { iface: networkState.mgmt_iface })}</p>
 							{#if bondMembers.length > 1}
@@ -1927,7 +1927,7 @@
 						<div class="rounded-lg border border-border px-4 py-3">
 							<div class="flex items-center gap-3">
 								<button onclick={() => toggleChannel(ch.id)} class="shrink-0" title="{(ch.enabled ? i18n.t('settings.notif.disable') : i18n.t('settings.notif.enable'))} {ch.name}">
-									<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+									<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-success' : 'bg-muted-foreground'}"></span>
 								</button>
 								<div class="flex-1 min-w-0">
 									<div class="text-sm font-medium">{ch.name}</div>

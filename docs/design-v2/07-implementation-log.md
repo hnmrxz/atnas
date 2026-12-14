@@ -845,3 +845,18 @@
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `a3d64f3a…`；`capture-routes` 重拍 `/files`（first 文件夹图标为赭黄）与 `/files?path=first/photos/2026-12`（16 行 p01–p16 的图片图标为灰绿）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
 
 **未验证**：视频/音频/PDF 图标本机无此类文件，未实际渲染；网格视图若用缩略图则不受影响。
+
+### R49 — 设置页原生调色板 → token（9 处，本页计数归零）
+
+`routes/settings/+page.svelte`：
+
+| 元素 | 原 | 现 |
+|---|---|---|
+| NTP 同步状态点（同步/未同步）| `bg-green-400` / `bg-yellow-400` | `bg-success` / `bg-warning` |
+| 通道/证书等「已启用」小点 | `bg-green-400` | `bg-success` |
+| 经典菜单样式等**选中**选项卡（3 处）| `border-blue-500/60 bg-blue-500/10` | `border-ring/60 bg-ring/10`（品牌青铜，选中态） |
+| 时钟偏移提示、域名状态徽章、告警块 | `border-amber-500/40 bg-amber-500/10` / `border-amber-700/40 bg-warning/40` | `border-warning/40 bg-warning/10` / `border-warning/50 bg-warning/15` |
+
+全仓硬编码调色板 class：**201 → 192**（本页 14 → 0）。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `f55c53f9…`；`capture-routes` 重拍 /settings 默认页（NTP 同步点=绿）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：选中选项卡的青铜边框（「系统调优」tab）、时钟偏移警告在本机当前状态未出现，未截到。
