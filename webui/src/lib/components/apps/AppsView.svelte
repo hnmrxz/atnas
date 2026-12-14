@@ -306,7 +306,7 @@
 			.replace(/>/g, '&gt;')
 			.replace(/"/g, '&quot;');
 		return escaped
-			.replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)\s*:/g, '<span class="text-purple-400">$1</span>:')
+			.replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)\s*:/g, '<span class="text-[var(--tone-plum-ink)]">$1</span>:')
 			.replace(/:\s*(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)/g, ': <span class="text-success-foreground">$1</span>')
 			.replace(/:\s*(true|false)/g, ': <span class="text-warning-foreground">$1</span>')
 			.replace(/:\s*(\d+\.?\d*)/g, ': <span class="text-info-foreground">$1</span>')
@@ -2858,9 +2858,9 @@
 		{#if deploying}
 			<span class="h-3 w-3 animate-spin rounded-full border-2 border-muted border-t-green-400"></span>
 		{:else if deployError}
-			<span class="h-3 w-3 rounded-full bg-red-500"></span>
+			<span class="h-3 w-3 rounded-full bg-destructive"></span>
 		{:else}
-			<span class="h-3 w-3 rounded-full bg-green-500"></span>
+			<span class="h-3 w-3 rounded-full bg-success"></span>
 		{/if}
 		<span class="text-sm font-semibold">
 			{deploying ? i18n.t('apps.deploying') : deployError ? i18n.t('apps.deployFailed') : i18n.t('apps.deployComplete')}
@@ -3098,12 +3098,12 @@
 								<span class="flex flex-wrap items-center gap-1">
 									<Badge variant="outline">{app.kind}</Badge>
 									{#if app.unsafe_mode}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
+										<Badge class="border-warning/40 bg-warning/15 text-warning-foreground" variant="outline">
 											{i18n.t('apps.unsafeBadge')}
 										</Badge>
 									{/if}
 									{#if lockedFs}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
+										<Badge class="border-warning/40 bg-warning/15 text-warning-foreground" variant="outline">
 											<Lock size={10} aria-hidden="true" />
 											{i18n.t('apps.onFs', { fs: lockedFs })}
 										</Badge>
@@ -3223,7 +3223,7 @@
 				</h4>
 				{#if appdataRelocate?.running}
 					<div class="rounded-md bg-secondary/50 px-2 py-1.5 text-xs">
-						<span class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-yellow-500"></span>
+						<span class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-warning"></span>
 						{i18n.t('apps.relocatingTo', {
 							fs: appdataRelocate.target_fs,
 							phase: appdataRelocate.phase.replace('_', ' ')
@@ -3240,7 +3240,7 @@
 							{i18n.t('apps.relocationFailed', { error: appdataRelocate.error ?? '' })}
 						</p>
 					{:else if appdataRelocate?.phase === 'done'}
-						<p class="text-xs text-green-600">
+						<p class="text-xs text-success-foreground">
 							{i18n.t('apps.movedOldCopyLeft', { path: appdataRelocate.old_path ?? '' })}{#if appdataRelocate.error} {appdataRelocate.error}{/if}
 						</p>
 					{/if}
@@ -3888,10 +3888,10 @@
 							lang="yaml"
 							errorLines={composeErrorLines}
 							oninput={checkComposeConflicts}
-							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-amber-500/50 rounded-md' : ''}"
+							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-warning/50 rounded-md' : ''}"
 						/>
 						{#if composeLint && !composeLint.valid}
-							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+							<div class="mt-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-1 font-medium">{i18n.t('apps.composeInvalid')}</p>
 								{#each composeLint.diagnostics as d}
 									<div class="font-mono">
@@ -3903,7 +3903,7 @@
 								{/each}
 							</div>
 						{:else if composeLint?.valid && composeLint.schema_checked && composeContent.trim()}
-							<p class="mt-1 text-xs text-green-600">{i18n.t('apps.composeValid')}</p>
+							<p class="mt-1 text-xs text-success-foreground">{i18n.t('apps.composeValid')}</p>
 						{/if}
 					</div>
 					<div>
@@ -4160,7 +4160,7 @@
 									<Input
 										bind:value={port.host_port}
 										placeholder={String(port.container_port)}
-										class="h-8 text-xs {hasConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+										class="h-8 text-xs {hasConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 										oninput={() => checkPortConflicts(editingApp ?? undefined)}
 									/>
 									<div class="flex items-center gap-1">
@@ -4187,7 +4187,7 @@
 								</div>
 							{/each}
 							{#if portConflicts.length > 0}
-								<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+								<div class="mt-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 									{#each portConflicts as c (c.port)}
 										{@const isAuto = newPorts.some((p) => !p.host_port && p.container_port === c.port)}
 										<div>
@@ -4208,7 +4208,7 @@
 							<Button size="xs" variant="outline" onclick={addEnv}>{i18n.t('apps.add')}</Button>
 						</div>
 						{#if subpathRecipe}
-							<div class="mt-1 flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1.5 text-xs">
+							<div class="mt-1 flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-2 py-1.5 text-xs">
 								<span class="text-info-foreground">
 									{i18n.t('apps.subpathSupported', { path: newName || '<name>' })}
 								</span>
@@ -4304,7 +4304,7 @@
 								bind:value={newSubdomain}
 								oninput={scheduleNewSubdomainConflictCheck}
 								placeholder={i18n.t('apps.example.subdomain')}
-								class="mt-1 h-8 text-xs {newSubdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+								class="mt-1 h-8 text-xs {newSubdomainConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 							/>
 							{#if newSubdomainConflict}
 								<p class="mt-1 text-xs text-warning-foreground">⚠ {newSubdomainConflict}</p>
@@ -4443,7 +4443,7 @@
 						</dd>
 					</dl>
 					{#if portConflicts.length > 0}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+						<div class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.portConflicts')}</p>
 							{#each portConflicts as c (c.port)}
 								{@const alt = c.port < 1000 ? c.port + 8000 : c.port + 1}
@@ -4455,7 +4455,7 @@
 						</div>
 					{/if}
 					{#if deviceMissing.length > 0}
-						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+						<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.missingDevices')}</p>
 							{#each deviceMissing as d (d.path)}
 								{@const lineNo = composeDeviceLineMap.get(d.path)}
@@ -4474,7 +4474,7 @@
 						{@const fsMissing = volumeMismatches.filter((m) => m.filesystem_missing)}
 						{@const ownerMismatches = volumeMismatches.filter((m) => !m.filesystem_missing)}
 						{#if fsMissing.length > 0}
-							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindFsMissing')}</p>
 								{#each fsMissing as m (m.host_path)}
 									{@const fsName = m.host_path.replace(/^\/fs\//, '').split('/')[0]}
@@ -4485,7 +4485,7 @@
 							</div>
 						{/if}
 						{#if ownerMismatches.length > 0}
-							<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+							<div class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindPermMismatch')}</p>
 								{#each aggregateOwnerMismatches(ownerMismatches) as group (group.parent.host_path)}
 									{@const m = group.parent}
@@ -4747,7 +4747,7 @@
 					bind:value={subdomainDialog.value}
 					oninput={scheduleSubdomainConflictCheck}
 					placeholder={i18n.t('apps.example.subdomain')}
-					class="mt-1 {subdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+					class="mt-1 {subdomainConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 				/>
 				{#if subdomainConflict}
 					<p class="mt-1 text-xs text-warning-foreground">⚠ {subdomainConflict}</p>

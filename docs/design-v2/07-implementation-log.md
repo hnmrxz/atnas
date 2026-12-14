@@ -878,3 +878,21 @@
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `df9e837e…`；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
 **未验证（重要）**：当前只有 admin 账号，访问 `/portal` 会被重定向到 `/`（截图实际是总览）；**portal 页的改动没有实际渲染看**。标准用户账号下的门户/文件/动态/账户四屏配色待有非管理员账号时复核。
+
+### R51 — 应用页（AppsView）原生调色板 → token（22 处，本文件计数归零）
+
+`lib/components/apps/AppsView.svelte`：告警/错误/成功/信息等状态色全部改走 v2 token：
+
+| 原 | 现 |
+|---|---|
+| `border-amber-500/40 bg-amber-500/15`、`…/40 …/10`、`…/30 …/10` | `border-warning/40 bg-warning/15`、`…/40 …/10`、`…/30 …/10` |
+| `border-amber-500`（单独边框）、`ring-amber-500/50` | `border-warning`、`ring-warning/50` |
+| `border-red-500/40 bg-red-500/10` | `border-destructive/40 bg-destructive/10` |
+| `border-blue-500/30 bg-blue-500/10` | `border-info/30 bg-info/10` |
+| `bg-red-500` / `bg-green-500` / `bg-yellow-500` 状态点 | `bg-destructive` / `bg-success` / `bg-warning` |
+| `text-green-600` | `text-success-foreground` |
+| JSON 语法高亮 `text-purple-400` | plum tone |
+
+全仓硬编码调色板 class：**180 → 158**（AppsView 31 → 0）。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `49831a50…`；`capture-routes` 重拍 /apps 默认态与之前一致（告警/错误状态在本机无数据）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：AppsView 的告警/失败/语法高亮等状态本机没有出现，相关颜色只做了 token 等价替换，没有截图对照。
