@@ -536,3 +536,27 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（基线页面不含 logo）；`smoke-a11y` → **29/29，0 违规**
 
 **未做**：PWA 的 PNG 图标（`static/icons/*.png`，由旧 logo 生成）未重绘；品牌字标字体仍是系统 Inter/Segoe 回退（SVG 内文字），未嵌入字体。
+
+### R25 — PWA 图标用青铜 A 重绘（192 / 512 / maskable 512 / apple-touch 180）
+
+**问题**：上一轮只换了 SVG 标志与 favicon；`static/icons/*.png` 四张仍是旧蓝色 A + 深蓝底（`#2f6feb` on `#111a26`）。安装成 PWA / 添加到主屏时仍是旧品牌。
+
+**做法**
+
+| 文件 | 内容 |
+|---|---|
+| `static/icons/icon-192.png` `icon-512.png` | 圆角石墨底板（rx = 20/96 边长，透明外角）+ 青铜 A（`#4fa3a5`，圆头圆角描边） |
+| `static/icons/icon-maskable-512.png` | 满幅 `#171a1d` 不透明底，A 缩到 0.9 倍居中（落在中央 80% 安全区） |
+| `static/icons/apple-touch-icon-180.png` | 不透明圆角石墨板 + 青铜 A |
+| `src/lib/pwa/manifest.test.ts` | 把 maskable 的「底板颜色」字面量从 `[17,26,38]`（#111a26）更新为 `[23,26,29]`（#171a1d）——图标重绘后这是新的产品值；**其余 10 条断言（RGBA、角透明、中心不透明、安全区、尺寸）未动** |
+
+生成：`E:\atnas\ui-v2\render-pwa-icons.mjs`（Edge headless 截图 SVG → PNG），再 `reecode-icons-rgba.mjs` 用 pngjs 把不透明图从 RGB 重编码为 RGBA（Edge 对全不透明图输出 colorType 2，manifest 测试要求 6——第一跑就挂在这里）。脚本未入库。
+
+**验证（2026-12-14 实跑）**
+
+- 首跑 `manifest.test.ts`：2 失败（非 RGBA）→ 修 → 1 失败（底板色变了）→ 改字面量 → **11 passed**
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`406a8807…`）；目视 `icon-maskable-512.png`（石墨底 + 青铜 A）、`icon-512.png`（圆角透明外角）
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**未验证**：没有真机「安装到主屏」的揭屏过程；iOS 对 apple-touch-icon 的圆角裁切只按规格推断，未在 Safari 上看。

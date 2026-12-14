@@ -256,7 +256,9 @@ describe('manifest icons', () => {
 		// Maskable art must live in the central 80% (the safe zone); the outer
 		// 10% band on every side may only be background. This is what stops a
 		// cropped logo from being shipped as "maskable".
-		const bg = [17, 26, 38]; // #111a26, the plate colour
+		// v2 graphite plate (app.css .dark --background #171a1d); the icons were
+		// re-rendered from the patina mark, so the pinned plate colour moves with it.
+		const bg = [23, 26, 29]; // #171a1d, the plate colour
 		const bandX = Math.floor(png.width * 0.1);
 		const bandY = Math.floor(png.height * 0.1);
 		const violations: string[] = [];
