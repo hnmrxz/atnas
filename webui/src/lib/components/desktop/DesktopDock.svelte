@@ -183,7 +183,7 @@
 	data-desktop-dock
 	aria-label={i18n.t('desktop.dockLabel')}
 	oncontextmenu={stopContextMenu}
-	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-2xl border border-border/70 bg-card/85 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-md"
+	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-[14px] border border-border bg-card px-2 py-1.5 shadow-[var(--raised-shadow)]"
 >
 	{#if favouriteCount > 0}
 		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">
@@ -206,7 +206,7 @@
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="desk-touch size-10 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch size-10 rounded-[8px] text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
 							<Icon size={19} aria-hidden="true" />
@@ -246,7 +246,7 @@
 							data-desktop-app={item.pageId}
 							data-dock-more-item={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="desk-touch size-10 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch size-10 rounded-[8px] text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
 							<Icon size={19} aria-hidden="true" />

@@ -64,7 +64,7 @@
 	class="h-auto w-full flex-col gap-2 rounded-lg border border-transparent px-1 py-2 text-muted-foreground hover:border-border/60 hover:bg-accent/70 hover:text-foreground active:bg-accent focus-visible:border-ring"
 >
 	<span
-		class="relative flex size-11 items-center justify-center rounded-[0.875rem] bg-gradient-to-br from-primary/15 to-primary/5 text-foreground ring-1 ring-inset ring-border/60 transition-transform group-hover:scale-[1.03]"
+		class="relative flex size-10 items-center justify-center"
 		aria-hidden="true"
 	>
 		<Icon size={22} />

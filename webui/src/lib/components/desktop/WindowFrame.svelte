@@ -267,9 +267,9 @@
 			? 'rounded-none border-0 bg-[var(--layer-window)]'
 			: freeGeometry
 				? active
-					? 'rounded-xl border border-[var(--window-border-active)] bg-[var(--layer-window)] shadow-[var(--elevation-window-active)]'
-					: 'rounded-xl border border-[var(--window-border)] bg-[var(--layer-window)] shadow-[var(--elevation-window)]'
-				: 'rounded-xl border border-[var(--window-border)] bg-[var(--layer-window)]'
+					? 'rounded-[10px] border border-[var(--window-border-active)] bg-[var(--layer-window)] shadow-[var(--elevation-window-active)]'
+					: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)] shadow-[var(--elevation-window)]'
+				: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)]'
 	);
 
 	/**

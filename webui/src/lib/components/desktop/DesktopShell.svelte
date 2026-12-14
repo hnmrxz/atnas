@@ -521,7 +521,7 @@
 				{#each ghosts as ghost (ghost.key)}
 					<div
 						data-desktop-ghost
-						class="desktop-ghost-exit absolute rounded-xl border border-border bg-card shadow-lg"
+			class="desktop-ghost-exit absolute rounded-[10px] border border-border bg-card shadow-lg"
 						style="left:{ghost.x}px;top:{ghost.y}px;width:{ghost.w}px;height:{ghost.h}px"
 					></div>
 				{/each}

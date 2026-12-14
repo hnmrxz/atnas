@@ -98,7 +98,7 @@
 					href="/operations"
 					data-desktop-status
 					data-visual-volatile
-					class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+					class="flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-xs leading-none text-muted-foreground no-underline transition-colors hover:text-foreground"
 				>
 					<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
 					<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
@@ -108,7 +108,7 @@
 						href="/alerts"
 						data-desktop-problems
 						data-visual-volatile
-						class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+						class="px-1 py-0.5 text-xs leading-none text-muted-foreground no-underline transition-colors hover:text-foreground"
 					>
 						{i18n.t('status.counts', {
 							critical: shellStatus.critical_count,

@@ -47,3 +47,31 @@
 **交互回归（本轮实跑）**
 - `node atnas/scripts/smoke-desktop.mjs --base https://192.168.118.128 --password *** --only shell` → **24 assertions in 2 flows, 0 failed**（34 flows skipped because `--only`；exit 1 = INCOMPLETE by design，不是门禁通过）。只证明「壳层布局 + dock + taskbar」在这些改动后仍通过真实输入断言。
 
+
+### R2 — 铬件收口：去渐变图标 / 去毛玻璃 / 收紧圆角 / 中文字体栈
+
+| 文件 | 改动 |
+|---|---|
+| DesktopIcon.svelte / DesktopItems.svelte | 桌面图标去掉 `rounded-[0.875rem] + bg-gradient-to-br from-primary/15 to-primary/5 + ring` 的"渐变圆角方块"，改为 40px 透明命中区 + 单色字形（跟随 hover 变色）。运行指示点保留。 |
+| DesktopDock.svelte | Dock 容器 `rounded-2xl border-border/70 bg-card/85 backdrop-blur-md` → `rounded-[14px] border-border bg-card`（不透明、无毛玻璃）；图标按钮 `rounded-xl` → `rounded-[8px]`。 |
+| DesktopTaskbar.svelte | 任务栏去掉 `bg-background/85 backdrop-blur`，改不透明。 |
+| DesktopWorkspace.svelte | 顶栏状态读数由"药丸边框 + 半透明底 + 毛玻璃"改为纯文字读数 + 状态点（v2 菜单栏读数），去掉两处 `rounded-full border bg-card/70 backdrop-blur`。 |
+| WindowFrame.svelte / DesktopShell.svelte | 窗口 / 退出残影 `rounded-xl` → `rounded-[10px]`（v2 r-window）。 |
+| app.css | `--radius` 10→8px、`--radius-control` 8→6px、`--radius-surface` 12→8px、`--radius-overlay` 10→8px；`@theme inline` 加 `--font-sans` 中文优先字体栈（PingFang SC → HarmonyOS Sans SC → Noto Sans SC → Source Han Sans SC → Segoe UI Variable Text → …）。 |
+
+**验证（本轮实跑，2026-12-14）**
+
+- `npm run check` → 0 errors / 0 warnings
+- `npx vitest run` → 173 files / 2767 tests passed
+- `npm run build` → 成功；部署后 Host 上的 index.html SHA-256 与本地 build 一致（2ebdd97a…）
+- 真机 headless 重抓 44 张 → `shots-v2/`：暗色桌面图标已是纯字形，Dock/任务栏不透明，圆角收紧
+- `smoke-visual.mjs`：首跑 **13/13 张全部 diff**（都是本次调色板 + 圆角 + 图标引起的），逐张看过 blob（apps 桌面/手机、desktop、photos、settings）布局没塌 → `--update-baseline` 重写 13 张基线 → 再跑 **OK (13 shots match their baselines)**
+- `smoke-a11y.mjs` → **29/29 路由，critical 0 / serious 0 / moderate 0 / minor 0，OK**
+- `smoke-desktop.mjs --only shell` R1 结果仍有效（本轮未重跑）
+
+**仍未做（下一轮）**
+
+- 桌面信息架构：现在还是"空墙 + 左列应用图标 + 底部 Dock"，v2 的三个工作面（今日读数 / 进行中任务 / 活动流）没有落地——需要 `system.status` 之外的 RPC 数据（filesystems / operations / photos / files）。
+- 经典页面的两行琥珀横幅、双标题栏（页面 h1 + 窗口标题）、巨型空态卡片。
+- 图标仍是 Lucide 单色线性（渐变底已去掉），v2 的"1.5 基线 / 1.9 当前 + 实心"图标集未做。
+- 字号阶梯：正文仍是 Tailwind 的 14px，v2 的 13px 正文 / 12px meta 未落。
