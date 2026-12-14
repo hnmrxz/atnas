@@ -52,9 +52,9 @@
 
 ---
 
-## 4. 最近一次结果（`main` @ `da2cc19c`，2026-12-13T13:00Z 记录）
+## 4. 最近一次结果（`main` @ `369d85a9`，2026-12-13T13:00Z 记录）
 
-> 记录的是 **PR 的 head 提交**（`da2cc19c`，PR #111 的树）：`check-docs` 的陈旧判据是"代码变过
+> 记录的是 **PR 的 head 提交**（`369d85a9`，PR #111 的树）：`check-docs` 的陈旧判据是"代码变过
 > 没有"（`#108`），而 squash 的树与 PR 的树代码相同，所以数字在 PR 上记录、合并后依然成立。
 > 上一版基准是 `5530f59f`。
 >
@@ -63,23 +63,23 @@
 
 | workflow | run id | 结论 | 说明 |
 |---|---|---|---|
-| CI | `49112701762` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
-| Security | `49112701665` | ✅ success | `cargo-deny` + `npm audit` |
-| Integration | `49112701647` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
+| CI | `49191126911` | ✅ success | 含 `docs-consistency` 与 `WebUI` 里的包体积预算 |
+| Security | `49191126897` | ✅ success | `cargo-deny` + `npm audit` |
+| Integration | `49191126931` | ⏳ 本表写入时仍在运行 | 含 `bcachefs smoke (NixOS test)` |
 | Nix engine build | — | **未触发** | 本 PR 没碰 `nixos/`，这一格是"没跑"而不是"通过" |
-| Browser E2E | `49112701741` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
+| Browser E2E | `49191126881` | ✅ success | `harness` + **`hermetic` success（artifact `browser-e2e-hermetic-1`）**；`appliance` 因 `ATNAS_E2E_BASE` / `ATNAS_E2E_PASSWORD` 未配置而 skipped —— 那是缺口，不是通过 |
 
 ### 4.1 同一棵树上测出的 T1（读自 CI 的 Engine 与 WebUI job）
 
-`da2cc19c` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
-`49112701762` 的日志里读出来的**，不是从散文里抄的：
+`369d85a9` 上实际执行，用于核对 [PROJECT.md](PROJECT.md) §5 的数字。**以下每个数字都是从 run
+`49191126911` 的日志里读出来的**，不是从散文里抄的：
 
 | 命令 | 结果 | 出处 job |
 |---|---|---|
 | `cargo test --workspace --all-targets`（`engine/`，cargo 1.99.1） | **2195 passed / 0 failed，10 个 target** | `Engine (fmt, clippy, test)` |
 | `npx vitest run`（`webui/`） | **168 files / 2752 tests passed** | `WebUI (svelte-check, build)` |
 | `npm run check` | `svelte-check found 0 errors and 0 warnings` | 同上 |
-| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.2 / 全部 JS **1737.5** / 全部 CSS **27.7** / 最大 chunk 292.9 KB，全部在预算内 | 同上 |
+| `node atnas/scripts/check-bundle-budget.mjs --dir webui/build` | entry 4.2 / 全部 JS **1737.6** / 全部 CSS **27.7** / 最大 chunk 292.9 KB，全部在预算内 | 同上 |
 
 结论：PROJECT.md §5 的 T1 与 Perf 数字、[evidence.json](evidence.json) 现在指向同一批 run。
 更早的 1739.3 / 1735.8 / 28.4 属于别的提交，不再当现状引用；2174 / 164 / 2726 属于 `14a6753b`，

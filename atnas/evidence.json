@@ -1,7 +1,7 @@
 {
 	"schema": 1,
-	"sha": "da2cc19c",
-	"generated_at": "2026-12-13T13:11:16Z",
+	"sha": "369d85a9",
+	"generated_at": "2026-12-14T01:20:00Z",
 	"environment": {
 		"os": "GitHub Actions ubuntu-latest (engine + webui), hermetic browser stack for a11y/e2e",
 		"cargo": "1.99.1",
@@ -25,48 +25,48 @@
 			"smoke_desktop_flows": null
 		},
 		"a11y": { "routes": 29, "critical": 0, "serious": 0, "moderate": 0 },
-		"perf": { "entry_js_gzip_kb": 4.2, "total_js_gzip_kb": 1737.5, "total_css_gzip_kb": 27.7, "largest_chunk_gzip_kb": 292.9 }
+		"perf": { "entry_js_gzip_kb": 4.2, "total_js_gzip_kb": 1737.6, "total_css_gzip_kb": 27.7, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"provenance": {
 		"cargo_test": {
-			"run": "49112701762",
+			"run": "49191126911",
 			"job": "Engine (fmt, clippy, test)",
 			"conclusion": "success"
 		},
 		"vitest": {
-			"run": "49112701762",
+			"run": "49191126911",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"svelte_check": {
-			"run": "49112701762",
+			"run": "49191126911",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"e2e": {
-			"run": "49112701741",
+			"run": "49191126881",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1",
 			"note": "smoke_interactions ran 6 of 8 flows: files-menu and delete-undo skip when there is no mounted filesystem, and the gate says PARTIAL instead of PASS. smoke_desktop is not measured here at all."
 		},
 		"a11y": {
-			"run": "49112701741",
+			"run": "49191126881",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1"
 		},
 		"perf": {
-			"run": "49112701762",
+			"run": "49191126911",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		}
 	},
 	"runs": {
-		"ci": "49112701762",
-		"security": "49112701665",
-		"integration": "49112701647",
+		"ci": "49191126911",
+		"security": "49191126897",
+		"integration": "49191126931",
 		"nix_engine_build": "",
-		"browser_e2e": "49112701741"
+		"browser_e2e": "49191126881"
 	}
 }

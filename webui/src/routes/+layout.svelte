@@ -2245,6 +2245,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					<Button
 						variant="ghost-border"
 						size="sm"
+						class="hidden sm:inline-flex"
 						aria-haspopup="dialog"
 						aria-expanded={paletteOpen}
 						aria-keyshortcuts="Control+K Meta+K"
@@ -2272,8 +2273,11 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 						/>
 					{/if}
 
-					<!-- Help menu -->
-					<div class="relative" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'help')}>
+					<!-- Help menu. Hidden below sm: at 375px the top bar has room for the
+					     page title OR this trigger, and the title is what tells you where
+					     you are. `/help` is still reachable from the account menu and the
+					     palette's `?` shortcut. -->
+					<div class="relative hidden sm:block" onfocusout={(e) => onTopbarWrapperFocusOut(e, 'help')}>
 						<button
 							type="button"
 							bind:this={helpTrigger}
@@ -2420,6 +2424,16 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 										Dark mode
 									{/if}
 								</button>
+								<a
+									href="/help"
+									role="menuitem"
+									tabindex="-1"
+									onclick={() => closeTopbarMenu('profile')}
+									class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
+								>
+									<CircleHelp size={14} />
+									{i18n.t('menu.help')}
+								</a>
 								<div class="border-t border-border" role="separator"></div>
 								<button
 									type="button"
