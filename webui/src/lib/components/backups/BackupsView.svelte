@@ -1477,17 +1477,17 @@
 		{/if}
 		{#if secretsStatus}
 			{#if secretsStatus.status === 'available' && secretsStatus.backend === 'tpm-and-host'}
-				<Badge variant="default" class="text-[0.65rem]"
+				<Badge variant="default" class="text-xs"
 					title={i18n.t('backups.secretsTpmTitle')}>
 					{i18n.t('backups.secretsTpm')}
 				</Badge>
 			{:else if secretsStatus.status === 'available' && secretsStatus.backend === 'host-only'}
-				<Badge variant="secondary" class="text-[0.65rem]"
+				<Badge variant="secondary" class="text-xs"
 					title={i18n.t('backups.secretsEncryptedTitle')}>
 					{i18n.t('backups.secretsEncrypted')}
 				</Badge>
 			{:else if secretsStatus.status === 'unavailable'}
-				<Badge variant="destructive" class="text-[0.65rem]"
+				<Badge variant="destructive" class="text-xs"
 					title={i18n.t('backups.secretsPlaintextTitle', { reason: secretsStatus.reason })}>
 					{i18n.t('backups.secretsPlaintext')}
 				</Badge>
@@ -1806,12 +1806,12 @@
 							<div>
 								<div class="flex items-center gap-2">
 									<span class="font-semibold">{profile.name}</span>
-									<Badge variant={profile.repo_initialized ? 'default' : 'secondary'} class="text-[0.6rem]">
+									<Badge variant={profile.repo_initialized ? 'default' : 'secondary'} class="text-xs">
 										{profile.repo_initialized ? i18n.t('backups.ready') : i18n.t('backups.notInitialized')}
 									</Badge>
 									{#if activeJobs[profile.id]}
 										{@const job = activeJobs[profile.id]}
-										<Badge variant="outline" class="text-[0.6rem] animate-pulse">
+										<Badge variant="outline" class="text-xs animate-pulse">
 											{job.kind === 'init_repo' ? i18n.t('backups.jobInitializing') : job.kind === 'run_backup' ? i18n.t('backups.jobBackingUp') : job.kind === 'restore' ? i18n.t('backups.jobRestoring') : job.kind === 'verify' ? i18n.t('backups.verifying') : i18n.t('backups.jobChecking')}
 										</Badge>
 										{#if (job.kind === 'restore' || job.kind === 'verify') && job.progress_fraction != null}
@@ -1822,14 +1822,14 @@
 									{/if}
 									{#if profileSchedule}
 										{@const scheduleEntry = scheduleEntries[profile.id]}
-										<Badge variant="outline" class="text-[0.6rem]">{describeSchedule(profileSchedule)}</Badge>
+										<Badge variant="outline" class="text-xs">{describeSchedule(profileSchedule)}</Badge>
 										{#if scheduleEntry?.next_run_at}
-											<span class="text-[0.6rem] text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
 										{:else if scheduleEntry?.schedule_error}
-											<span class="text-[0.6rem] text-destructive-foreground">{i18n.t('backups.invalidSchedule')}</span>
+											<span class="text-xs text-destructive-foreground">{i18n.t('backups.invalidSchedule')}</span>
 										{/if}
 									{:else}
-										<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.manual')}</Badge>
+										<Badge variant="secondary" class="text-xs">{i18n.t('backups.manual')}</Badge>
 									{/if}
 								</div>
 								<div class="mt-1 text-xs text-muted-foreground font-mono">{targetSummary(profile.target)}</div>
@@ -1867,7 +1867,7 @@
 									{@const verifyBadge = verificationBadge(verification.state)}
 									{#if verifyBadge}
 										<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-											<Badge variant={verifyBadge.variant} class="text-[0.6rem] {verifyBadge.className}" title={verification.summary}>
+											<Badge variant={verifyBadge.variant} class="text-xs {verifyBadge.className}" title={verification.summary}>
 												{i18n.t(verifyBadge.labelKey)}
 											</Badge>
 											<span class="text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verification.verified_at) })}</span>
@@ -1916,7 +1916,7 @@
 				<Button size="xs" variant="secondary" onclick={() => startEdit(profile)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('backups.edit')}</Button>
 				<Button size="xs" variant="destructive" onclick={() => deleteProfile(profile.id)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.delete')}</Button>
 								{:else if profileHasSystemSources(profile)}
-									<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.adminRequired')}</Badge>
+									<Badge variant="secondary" class="text-xs">{i18n.t('backups.adminRequired')}</Badge>
 								{/if}
 							</div>
 						</div>
@@ -2320,7 +2320,7 @@
 					{@const reportBadge = verificationBadge(verifyRecord.state)}
 					{#if reportBadge}
 						<div class="flex flex-wrap items-center gap-2">
-							<Badge variant={reportBadge.variant} class="text-[0.65rem] {reportBadge.className}">
+							<Badge variant={reportBadge.variant} class="text-xs {reportBadge.className}">
 								{i18n.t(reportBadge.labelKey)}
 							</Badge>
 							<span class="text-xs text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verifyRecord.verified_at) })}</span>

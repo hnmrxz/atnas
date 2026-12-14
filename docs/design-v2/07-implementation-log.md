@@ -457,3 +457,11 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（备份页不在视觉基线集内）；`smoke-a11y` → **29/29，0 违规**
 
 **没做**：其它用裸 `.empty`/大 Card 的页面（存储、应用）没有逐个收窄；`max-w-2xl` 是 672px，不是 v2 写的 480px——按该页两栏布局取的折中，未与设计稿对过。
+
+### R20 — 备份页徽章字号提到 12px 下限 + 阶段二状态快照（08-phase2-status.md）
+
+- `BackupsView.svelte`：`text-[0.6rem]` ×8、`text-[0.65rem]` ×4 → `text-xs`（12px）。`design-system.ratchet.test.ts` 24 条通过，任意小字号计数由 262 降到 250（未改任何上限）。
+- 新增 `docs/design-v2/08-phase2-status.md`：把 v2 方向逐条对照「现状 / 证据 / 缺口」列成表，并汇总门禁覆盖与未验证项。**它是状态快照，不是完成声明。**
+
+**验证**：`npm run check` 0 / 0；`vitest src/lib/design-system.ratchet.test.ts` → 24 passed（全量见 R19，本轮只改 class 字符串）。本轮未重建部署（纯 class 字号）。
+**未验证**：测试机没有 backup profile，12px 徽章的实际排版没有截图。
