@@ -29,6 +29,7 @@
 	import { withToast } from '$lib/toast.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { formatBytes } from '$lib/format';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import {
 		ACTIVE_POLL_MS,
@@ -353,8 +354,8 @@
 
 	{#if !loading && ordered.length === 0}
 		<Card>
-			<CardContent class="py-10 text-center text-sm text-muted-foreground">
-				{i18n.t('downloads.empty')}
+			<CardContent class="py-4">
+				<EmptyState compact title={i18n.t('downloads.empty')} />
 			</CardContent>
 		</Card>
 	{:else}

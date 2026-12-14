@@ -548,6 +548,13 @@
     max-width: 46ch;
   }
 
+  /* Compact variant: inside a card or a small panel, 40px of padding each way
+     is a hole. Same structure, half the air. */
+  .empty.empty-compact {
+    padding: 1.25rem 1rem;
+    gap: 0.375rem;
+  }
+
   /* Inline notice (shell banners, page warnings). One tone vocabulary. */
   .notice {
     display: flex;
