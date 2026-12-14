@@ -695,3 +695,9 @@
 - build + 部署（`5fdae5b8…`）；`capture-routes` 重拍 /users：「管理员」徽章为中性灰底
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零 diff）；`smoke-a11y` → **29/29，0 违规**
 - PR #133 上 CI 仍为 IN_PROGRESS（截至本轮开始时 10 项进行中，0 失败）；本轮改动已推送到分支
+
+### R36 — R35 构建上重跑全量 `smoke-desktop`（逐条一致）+ 更正失败归因数字
+
+- 全量重跑（构建 `5fdae5b8…`）：**311 assertions / 36 flows / 9 failed / 0 skipped**——与 R12 首跑完全一致。R13–R35 的改动没有新增失败。9 个失败：**2 个环境**（`apps.list` 为空 → A11 apps-drawer、A31 uninstall-two-answers）+ **7 个 main 既有**（A23 mode-switch-menu、A24 status-bar、A25 persistence、A26 history、A27 deep-links、A28 role-policy、A30 phone-no-sidebar —— 经典控制台入口被 D 系列移除而门禁仍断言它）。
+- **更正**：之前 PR 正文与 08 状态文档写成「1 个环境 + 8 个既有」，实际是 **2 个环境 + 7 个既有**（A31 也是环境）。已改 `pr-body.md` 并用 `gh pr edit 133` 更新 PR 正文，08 文档同步修正；07 日志 R12/R22/R33 里的旧说法以此条为准。
+- PR CI 仍 pending（cargo-deny、npm audit 等）。

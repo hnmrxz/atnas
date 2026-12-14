@@ -32,7 +32,7 @@
 | `smoke-visual` | OK 13/13（基线随每次有意改动更新，已剔除数据波动） | **基线依赖测试机数据**（16 张照片、运行时长等） |
 | `smoke-a11y` | 29/29 路由，0 违规 | 每轮 |
 | `smoke-desktop --only shell` | 24 / 0 | 每轮 |
-| `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 失败** | 1 个环境（无已装应用）；8 个是 main 既有：经典控制台入口被 D 系列移除而门禁仍断言它（已在 origin/main 构建上复现） |
+| `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 失败** | **2 个环境**（apps.list 为空 → A11 apps-drawer、A31 uninstall-two-answers）+ **7 个 main 既有**（A23–A28、A30：经典控制台入口被 D 系列移除而门禁仍断言它，已在 origin/main 构建上复现）。R35 构建上重跑逐条一致 |
 | `smoke-desktop --only viewport-phone,viewport-phone-model` | 54 / 0（R18） | 手机宽度回归 |
 | `smoke-interactions` | **PASS — 75 assertions / 8 flows / 0 failed**（R22） | 命令面板键盘合同、文件右键菜单、删除→撤销、语言/主题切换、欢迎向导、404、以及它自己的清理断言 |
 | `smoke-e2e` | **PASS — 85 assertions / 0 failed**（R22） | 每页渲染、中英切换、375px 无横向滚动、菜单键盘可达、文件移动端操作条等 |
@@ -63,5 +63,5 @@
 1. 手机不是 v2 样机的四 Tab（首页/照片/文件/更多）；没有「更多」二级页；顶部仍是桌面壳菜单栏。
 2. 没有自有图标集（Lucide 描边 1.6）。
 3. 窗口最大化时 Dock 自动隐藏未做；活动流（按时间的事件流）没有，只有最近运行/最近文件/最近照片三块。
-4. `smoke-desktop` 全量 9 失败：1 个环境（无已装应用）+ 8 个 main 既有（门禁仍断言已被 D 系列移除的经典控制台入口）。
+4. `smoke-desktop` 全量 9 失败：2 个环境（无已装应用：A11、A31）+ 7 个 main 既有（A23–A28、A30；门禁仍断言已被 D 系列移除的经典控制台入口）。
 5. 备份徽章 12px、最近运行 ≤3 条的排版等未在有数据的环境验证。
