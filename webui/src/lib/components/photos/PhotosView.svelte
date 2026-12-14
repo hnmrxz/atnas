@@ -781,18 +781,27 @@
 </script>
 
 <div class="mx-auto max-w-7xl space-y-3">
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div class="min-w-0">
-			<h1 class="text-xl font-semibold">{i18n.t('photos.title')}</h1>
-			<p class="text-sm text-muted-foreground">{i18n.t('photos.subtitle')}</p>
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
+	<!--
+		The app toolbar (docs/ui-design-system.md §4): ONE row that answers "where am
+		I" and "what is the main action". Left: the title and the scanned folder — the
+		only place the scope is stated. Right: the primary action (choose the photo
+		folder) first, then the secondary actions in a single group. Before this, the
+		folder chip, the picker button, backup, scan-all and reload were five siblings
+		of equal weight, so nothing read as the main action.
+	-->
+	<div data-app-toolbar class="flex flex-wrap items-center justify-between gap-3">
+		<div class="flex min-w-0 items-center gap-2">
+			<h1 class="shrink-0 text-xl font-semibold">{i18n.t('photos.title')}</h1>
 			<span
-				class="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-muted-foreground">
+				data-app-scope
+				class="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-muted-foreground"
+				title={scopePath}>
 				<FolderOpen class="size-3.5 shrink-0" />
 				<span class="truncate">{scopePath}</span>
 			</span>
-			<Button variant="outline" size="sm" onclick={() => (view.pickerOpen = true)}>
+		</div>
+		<div class="flex flex-wrap items-center gap-2">
+			<Button size="sm" onclick={() => (view.pickerOpen = true)}>
 				<FolderOpen class="size-3.5" />
 				{i18n.t('photos.chooseFolder')}
 			</Button>
@@ -802,20 +811,28 @@
 					{i18n.t('photoBackup.title')}
 				</Button>
 			{/if}
-			{#if view.root}
-				<Button variant="ghost" size="sm" onclick={scanAll}>{i18n.t('photos.scanAll')}</Button>
-			{/if}
-			<Button variant="ghost" size="sm" onclick={() => void runScan()} disabled={loading}>
-				<RefreshCw class="size-3.5" />
-				{i18n.t('common.reload')}
-			</Button>
+			<div class="flex items-center gap-1 rounded-md border border-border/70 p-0.5">
+				{#if view.root}
+					<Button variant="ghost" size="sm" onclick={scanAll}>{i18n.t('photos.scanAll')}</Button>
+				{/if}
+				<Button variant="ghost" size="sm" onclick={() => void runScan()} disabled={loading}>
+					<RefreshCw class="size-3.5" />
+					{i18n.t('common.reload')}
+				</Button>
+			</div>
 		</div>
 	</div>
+
+	<!-- One line of purpose under the toolbar rather than beside the title: at
+	     375px it would otherwise wrap under everything. -->
+	<p data-app-subtitle class="text-xs text-muted-foreground">{i18n.t('photos.subtitle')}</p>
 
 	<!-- Curation controls. Two filters (everything / starred) and two modes
 	     (select for an album / manage albums). Each is a real button with
 	     `aria-pressed`, so the state is announced and the keyboard reaches it. -->
-	<div class="flex flex-wrap items-center gap-2">
+	<div
+		data-app-filters
+		class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/20 px-2 py-1.5">
 		<span class="text-xs text-muted-foreground">{i18n.t('photos.filter.label')}</span>
 		<Button
 			variant={view.favoritesOnly ? 'ghost' : 'secondary'}
@@ -1095,6 +1112,7 @@
 		</div>
 	{/if}
 
+	<div data-app-content class="space-y-3">
 	{#if fatalError}
 		<div class="rounded-lg border border-border bg-muted/30 p-4" role="alert">
 			<div class="flex items-center gap-2">
@@ -1111,7 +1129,9 @@
 			{i18n.t('photos.loading')}
 		</p>
 	{:else if images.length === 0}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
+		<div
+			data-app-empty
+			class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 py-16 text-center">
 			<Images class="size-10 text-muted-foreground" />
 			<p class="text-sm font-medium">{i18n.t('photos.empty.title')}</p>
 			<p class="max-w-md text-sm text-muted-foreground">
@@ -1137,6 +1157,8 @@
 			selected={selectedLookup}
 			onToggleSelect={toggleSelect} />
 	{/if}
+
+	</div>
 
 	<!-- The grouping rule, in the operator's words: which clock decides a month,
 	     and what happens to a photo — or a video — whose camera recorded nothing. -->
