@@ -132,17 +132,30 @@
 	/** The derived dock set: the dock splits it into favourites / more / running. */
 	const derivedItems = $derived(deriveDockItems(navigationContext));
 	/**
-	 * The icon area's order: the operator's own (`dockOrder`), then the derived
-	 * order. One list, so arranging the grid and reordering the dock cannot
-	 * disagree about what order the apps are in.
+	 * The icon area shows the operator's PINNED apps — the same membership the
+	 * dock's favourite group uses (`dockFavourites`) — not every windowable app.
+	 *
+	 * Why: the icon area, the dock and the launcher each offered the full list, so
+	 * "where do I start this app" had three answers and the desktop read as a web
+	 * page with shortcuts rather than an OS (docs/ui-design-system.md §2, D2).
+	 * The launcher stays the ONE complete catalogue; the icon area is the smaller,
+	 * personal set the operator pinned. An empty membership is legal: a fresh
+	 * install still opens everything from the launcher.
+	 *
+	 * Order is still the operator's (`dockOrder`), so arranging the icon area and
+	 * reordering the dock favourite group cannot disagree.
 	 */
 	const gridItems = $derived(
 		orderByPreference(
-			derivedItems,
+			derivedItems.filter((item) =>
+				desktopPreferences.dockFavourites.includes(item.pageId as string)
+			),
 			desktopPreferences.dockOrder,
 			(item) => item.pageId as string
 		)
 	);
+	/** True when the operator has pinned nothing yet: the icon area explains how. */
+	const noPinned = $derived(gridItems.length === 0 && derivedItems.length > 0);
 	/** The whole application catalogue, by category, for the launcher (R2-08). */
 	const catalogue = $derived(
 		desktopCatalogue(navigationContext, {
@@ -515,6 +528,7 @@
 			{catalogue}
 			{openCatalogueItem}
 			{derivedItems}
+			{noPinned}
 			bind:launcherOpen
 			bind:windowsLayer
 		/>

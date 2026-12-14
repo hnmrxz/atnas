@@ -10,6 +10,7 @@
 	assert on did not move, which is the whole reason this extraction is safe.
 -->
 <script lang="ts">
+	import { Button } from '$lib/components/ui/button';
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
@@ -44,6 +45,7 @@
 		catalogue,
 		openCatalogueItem,
 		derivedItems,
+		noPinned = false,
 		launcherOpen = $bindable(false),
 		windowsLayer = $bindable(undefined)
 	}: {
@@ -63,6 +65,8 @@
 		catalogue: DesktopCatalogueSection[];
 		openCatalogueItem: (item: DesktopCatalogueItem) => void;
 		derivedItems: DockItem[];
+		/** True when nothing is pinned yet: the icon area then invites instead of apologising. */
+		noPinned?: boolean;
 		launcherOpen?: boolean;
 		windowsLayer?: HTMLDivElement | undefined;
 	} = $props();
@@ -137,9 +141,24 @@
 					</p>
 				</div>
 				{#if gridItems.length === 0}
-					<p data-desktop-empty class="m-4 text-sm text-muted-foreground">
-						{i18n.t('desktop.noApps')}
-					</p>
+					<!--
+						Two different empty states, because they mean different things:
+						"this role may open nothing" is a permissions fact, while "you
+						have pinned nothing" is an invitation. The second one is what a
+						fresh install shows now that the icon area lists PINNED apps
+						instead of every app (docs/ui-design-system.md §2, D2).
+					-->
+					<div data-desktop-empty class="m-4 space-y-2">
+						{#if noPinned}
+							<p data-desktop-pin-empty class="text-sm font-medium text-foreground">{i18n.t('desktop.pinEmpty.title')}</p>
+							<p class="text-sm text-muted-foreground">{i18n.t('desktop.pinEmpty.body')}</p>
+							<Button variant="outline" size="sm" onclick={() => (launcherOpen = true)}>
+								{i18n.t('desktop.pinEmpty.action')}
+							</Button>
+						{:else}
+							<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
+						{/if}
+					</div>
 				{:else}
 					<ul
 						class="grid w-fit grid-flow-col grid-rows-5 auto-cols-[5.5rem] content-start justify-start gap-x-2 gap-y-1.5"
