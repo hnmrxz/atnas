@@ -62,15 +62,15 @@
 	});
 
 	function sourceBadge(source: string): { class: string; label: string } {
-		if (source === 'engine-app') return { class: 'bg-blue-500/15 text-info-foreground border-blue-500/30', label: i18n.t('ingress.sourceEngine') };
+		if (source === 'engine-app') return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceEngine') };
 		return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceStatic') };
 	}
 
 	function matchKindBadge(kind: string): { class: string; label: string } {
 		switch (kind) {
-			case 'host':      return { class: 'bg-emerald-500/15 text-success-foreground border-emerald-500/30', label: i18n.t('ingress.matchHost') };
-			case 'path':      return { class: 'bg-amber-500/15 text-warning-foreground border-amber-500/30', label: i18n.t('ingress.matchPath') };
-			case 'catch_all': return { class: 'bg-slate-800 text-slate-300 border-slate-600', label: i18n.t('ingress.matchCatchAll') };
+			case 'host':      return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchHost') };
+			case 'path':      return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchPath') };
+			case 'catch_all': return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.matchCatchAll') };
 			default:          return { class: 'bg-muted text-muted-foreground border-border', label: kind };
 		}
 	}
@@ -82,19 +82,19 @@
 	 * colour alone. */
 	function certBadge(c: import('$lib/types').HostCert): { class: string; label: string; title: string } {
 		const d = c.expires_in_days;
-		let cls = 'bg-emerald-500/15 text-success-foreground border-emerald-500/30';
+		let cls = 'bg-success/15 text-success-foreground border-success/30';
 		let label = i18n.t('ingress.certValid');
 		if (d === null || d === undefined) {
 			cls = 'bg-muted text-muted-foreground border-border';
 			label = i18n.t('ingress.certLabel');
 		} else if (d < 0) {
-			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
+			cls = 'bg-destructive/15 text-destructive-foreground border-destructive/30';
 			label = i18n.t('ingress.certExpired');
 		} else if (d <= 7) {
-			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
+			cls = 'bg-destructive/15 text-destructive-foreground border-destructive/30';
 			label = i18n.t('ingress.certDays', { days: d });
 		} else if (d <= 30) {
-			cls = 'bg-amber-500/15 text-warning-foreground border-amber-500/30';
+			cls = 'bg-warning/15 text-warning-foreground border-warning/30';
 			label = i18n.t('ingress.certDays', { days: d });
 		} else {
 			label = i18n.t('ingress.certDays', { days: d });

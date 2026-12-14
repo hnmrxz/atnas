@@ -728,3 +728,9 @@
 - **类型徽章**（文件共享 / 块设备）：去掉 `bg-info/15 text-info-foreground` 与 `bg-purple-950 text-purple-400`，只留 `variant={filesystem ? 'secondary' : 'outline'}`。
 - **使用方徽章** 8 种（应用/虚拟机/NFS/SMB/iSCSI/NVMe-oF/备份/系统）：`bg-indigo-950`、`bg-purple-950`、`bg-teal-950`、`bg-slate-800`、`bg-info/15`、`bg-success/15`、`bg-warning/15`、`bg-destructive/15` → 统一 `variant="secondary" class="text-xs"`（类别不是状态，不用颜色）。文字标签、`title` 提示、`×N` 计数未动。共 13 处替换。
 - 验证：check 0 / vitest 2767；build+部署 `062949ba…`；`capture-routes` 重拍 /subvolumes 确认；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+
+### R40 — 反向代理页：类别徽章中性化，证书徽章改用状态 token
+
+- `routes/ingress/+page.svelte` 8 处：`sourceBadge`（engine-app 蓝 → 中性）、`matchKindBadge`（host 绿 / path 琥珀 / catch_all 深蓝 → 中性 `bg-muted text-muted-foreground border-border`）——匹配种类与来源是分类不是状态。`certBadge` 保留语义但改 v2 状态 token：valid `bg-success/15 text-success-foreground border-success/30`、≤7 天或过期 `bg-destructive/15 … border-destructive/30`、≤30 天 `bg-warning/15 … border-warning/30`，未知仍中性。
+- 验证：check 0 / vitest 2767；build+部署 `fb293165…`；`capture-routes` 重拍 /ingress：13 条路由行内的琥珀「路径」与深蓝「兜底」全部变中性灰 chip，表格明显安静；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+- 未验证：证书有效期三档色（本机该页证书列显示「—」，没有有效证书数据可看）。
