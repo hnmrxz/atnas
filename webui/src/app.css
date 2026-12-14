@@ -170,6 +170,21 @@
    * foreground-coloured veil in dark mode would do the opposite. Replaces the
    * hard-coded `bg-black/60 backdrop-blur-sm` on the files/vms dialogs. */
   --scrim: oklch(0.12 0.008 250 / 0.55);
+  /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for
+   * classification only — icon tiles, category chips. NOT for state.
+   * Each tone = a soft plate + an ink that clears 4.5:1 on that plate. */
+  --tone-patina-soft: oklch(0.94 0.035 197);
+  --tone-patina-ink: oklch(0.42 0.065 197);
+  --tone-ochre-soft: oklch(0.94 0.05 85);
+  --tone-ochre-ink: oklch(0.47 0.085 75);
+  --tone-clay-soft: oklch(0.94 0.032 40);
+  --tone-clay-ink: oklch(0.47 0.10 35);
+  --tone-sage-soft: oklch(0.94 0.04 140);
+  --tone-sage-ink: oklch(0.43 0.06 145);
+  --tone-indigo-soft: oklch(0.93 0.035 265);
+  --tone-indigo-ink: oklch(0.45 0.085 265);
+  --tone-plum-soft: oklch(0.94 0.03 320);
+  --tone-plum-ink: oklch(0.46 0.085 320);
   --z-window: 10;
   --z-dock: 30;
   --z-popover: 45;
@@ -258,6 +273,21 @@
   --sidebar-accent-foreground: oklch(0.9286 0.0087 84.57);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.552 0.016 285.938);
+  /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for
+   * classification only — icon tiles, category chips. NOT for state.
+   * Each tone = a soft plate + an ink that clears 4.5:1 on that plate. */
+  --tone-patina-soft: oklch(0.32 0.04 197);
+  --tone-patina-ink: oklch(0.82 0.075 197);
+  --tone-ochre-soft: oklch(0.32 0.04 85);
+  --tone-ochre-ink: oklch(0.84 0.09 85);
+  --tone-clay-soft: oklch(0.32 0.035 40);
+  --tone-clay-ink: oklch(0.82 0.085 45);
+  --tone-sage-soft: oklch(0.32 0.035 140);
+  --tone-sage-ink: oklch(0.82 0.07 145);
+  --tone-indigo-soft: oklch(0.32 0.04 265);
+  --tone-indigo-ink: oklch(0.82 0.07 265);
+  --tone-plum-soft: oklch(0.32 0.035 320);
+  --tone-plum-ink: oklch(0.82 0.07 320);
 }
 
 @theme inline {

@@ -776,3 +776,15 @@
 全仓硬编码调色板 class：**222 → 208**。
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `6500ee24…`；`capture-routes` 重拍 /menu：hero 右上为极淡青铜、8 张卡图标底为中性灰、无任何蓝色；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：hover 态（边框/左边条/阴影）未截图；搜索态的 grid 与分组子页用的是同一套 class，未单独截图。
+
+### R44 — 方向调整：目标加入「丰富色彩」→ 建立 v2.1 分类色 token，并先落到启动器页
+
+**目标变了**：本轮的持久目标文字是「全面优化UI，**丰富色彩**，推进风格与交互完全达到商业化水平」。R35–R43 我把颜色一路收成中性（色彩只表状态），这一条实际上把方向掰回来了：不能只有纸/墨/青铜，要有**有节制的、系统化的多色**。
+
+**做法（新增 v2.1 category tones）**：`app.css` 的 `:root` 与 `.dark` 各加 6 组 `--tone-<name>-soft` / `--tone-<name>-ink`（亮/暗两套，oklch）：**patina 青铜、ochre 赭黄、clay 陶土、sage 灰绿、indigo 靛青、plum 梅紫**。soft 是淡色底板、ink 是同色系深字（暗色下反过来：深底 + 亮字）。只用于**分类**（图标底、类别 chip），不用于状态；状态仍用 success/warning/destructive。颜色数量与命名写进注释。
+
+**先落到 /menu 启动器**（`routes/menu/+page.svelte`）：上一轮刚把图标底改成中性灰；现在换成按**index 轮转**的 6 色（`toneAt(i)`，`TONES` 数组里是字面量 class 供 Tailwind 扫描）：总览青、桌面赭、存储陶、共享绿、数据保护靛、计算梅、终端青、系统赭——8 张卡 6 色均衡铺开。搜索结果的图标也用同一 `toneAt(i)`；分组头图标的色取该组在 `entries` 里的序号。先试了 id 哈希取色，结果三张卡撞进靛蓝，改成 index 轮转。tailwind 构建产物已确认含 `tone-patina-soft` 类。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `35a43d6b…`；`capture-routes` 重拍 /menu：8 张图标底为青/赭/陶/绿/靛/梅的淡色板 + 深色同系图标，白卡仍白、不刺眼；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+
+**未验证 / 下一步**：暗色下这 6 组 tone 的对比度没有截图核过（值是按同系亮字配的）；其它页面（子卷使用方徽章、反向代理类别、角色徽章… R35–R43 中性化的地方）尚未换回色，下一步按同一套 tone 铺。
