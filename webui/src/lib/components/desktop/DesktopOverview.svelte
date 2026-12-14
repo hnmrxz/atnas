@@ -26,9 +26,81 @@
 	import { getClient } from '$lib/client';
 	import { formatBytes, formatPercent, formatUptime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { isMediaEntry } from '$lib/photo-media';
+	import { thumbnailUrl } from '$lib/thumbnails';
+	import type { FileEntry } from '$lib/files-view';
 	import type { Filesystem, Operation, SystemInfo, SystemStats } from '$lib/types';
 
 	const REFRESH_MS = 15_000;
+
+	/**
+	 * A bounded walk for the "recent photos" strip: the desktop must not run the
+	 * full Photos scan (40 listings, 200 images) on every 15s tick. Same rules as
+	 * the wall — media entries only, skip dot-directories, ≤ 3 levels, ≤ 24
+	 * listings — but it keeps only the newest six by mtime.
+	 */
+	const RECENT_LIMIT = 6;
+	const RECENT_MAX_DIRS = 24;
+	const RECENT_MAX_DEPTH = 3;
+
+	interface RecentPhoto {
+		path: string;
+		name: string;
+		modified: number;
+	}
+
+	let recentPhotos = $state<RecentPhoto[] | null>(null);
+
+	function browseEntries(payload: unknown): FileEntry[] {
+		if (typeof payload !== 'object' || payload === null) return [];
+		const entries = (payload as { entries?: unknown }).entries;
+		if (!Array.isArray(entries)) return [];
+		return entries.filter(
+			(entry): entry is FileEntry =>
+				typeof entry === 'object' &&
+				entry !== null &&
+				typeof (entry as FileEntry).name === 'string' &&
+				typeof (entry as FileEntry).is_dir === 'boolean'
+		);
+	}
+
+	async function loadRecentPhotos(roots: string[]): Promise<void> {
+		const queue: { path: string; depth: number }[] = roots.map((path) => ({ path, depth: 0 }));
+		const found: RecentPhoto[] = [];
+		let listings = 0;
+		while (queue.length > 0 && listings < RECENT_MAX_DIRS) {
+			const batch = queue.splice(0, 4);
+			listings += batch.length;
+			const results = await Promise.all(
+				batch.map(async (item) => {
+					try {
+						const res = await fetch('/api/files/browse?path=' + encodeURIComponent(item.path));
+						if (!res.ok) return { item, entries: [] as FileEntry[] };
+						return { item, entries: browseEntries(await res.json().catch(() => null)) };
+					} catch {
+						return { item, entries: [] as FileEntry[] };
+					}
+				})
+			);
+			for (const { item, entries } of results) {
+				for (const entry of entries) {
+					if (entry.is_dir) {
+						if (item.depth < RECENT_MAX_DEPTH && !entry.name.startsWith('.')) {
+							queue.push({ path: item.path + '/' + entry.name, depth: item.depth + 1 });
+						}
+					} else if (isMediaEntry(entry)) {
+						found.push({
+							path: item.path + '/' + entry.name,
+							name: entry.name,
+							modified: entry.modified ?? 0
+						});
+					}
+				}
+			}
+		}
+		found.sort((a, b) => b.modified - a.modified);
+		recentPhotos = found.slice(0, RECENT_LIMIT);
+	}
 
 	let filesystems = $state<Filesystem[] | null>(null);
 	let info = $state<SystemInfo | null>(null);
@@ -85,6 +157,7 @@
 			operations = ops;
 			failed = false;
 			recordWriteRate(systemStats);
+			void loadRecentPhotos(fs.map((f) => f.name));
 		} catch {
 			// Keep the last good numbers on screen; only the freshness mark flips.
 			failed = true;
@@ -290,4 +363,35 @@
 			</article>
 		</div>
 	</div>
+
+	{#if recentPhotos && recentPhotos.length > 0}
+		<article
+			data-desktop-overview-recent
+			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-5"
+		>
+			<div class="flex items-baseline justify-between gap-3">
+				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.recentPhotos')}</h2>
+				<a
+					href="/photos"
+					class="text-xs text-muted-foreground no-underline transition-colors hover:text-foreground"
+				>
+					{i18n.t('desktop.overview.allPhotos')}
+				</a>
+			</div>
+			<ul class="mt-3 grid grid-cols-6 gap-2">
+				{#each recentPhotos as photo (photo.path)}
+					<li class="min-w-0">
+						<a href="/photos" class="block overflow-hidden rounded-[6px]" title={photo.name}>
+							<img
+								src={thumbnailUrl(photo.path, 256, photo.modified)}
+								alt={photo.name}
+								loading="lazy"
+								class="aspect-[4/3] w-full object-cover"
+							/>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</article>
+	{/if}
 </section>

@@ -314,3 +314,25 @@
 **登录页首拍**：新增 `capture-login.mjs`（全新 profile、未登录），`shots-login/` 4 张（暗亮 × 1440/390）。登录页是居中卡片 + 蓝渐变 ATNAS 标志 + 用户名/密码/登录主按钮，亮色白卡在暖纸上成立；**标志仍是旧的蓝色**，与青铜/石墨的新品牌色不一致——品牌资产工作，未改。
 
 **验证**：`npm run check` / `vitest` 本轮未改代码，沿用 R11 的结果（0 / 2767）。部署已恢复为 v2 构建（host index 哈希 `ddaf5de1…` 与本地一致）。
+
+### R13 — 桌面「最近照片」条（真实缩略图）+ 记下「经典控制台入口」是 main 既有缺口
+
+**先说上一轮门禁失败的定性**：读源码后确认 `webui/src/routes/+layout.svelte` 现在只渲染 `data-shell-mode="desktop"`，`desktop-entry.test.ts:425` 明确断言 `not.toContain('data-shell-mode="classic"')` —— **经典模式是产品在 D 系列里主动移除的**，而 `smoke-desktop.mjs` 的 A23–A30 还在断言它存在。这是"门禁落后于产品决定"，不是 v2 的回归，也不是本轮该删的门禁。已记入 §遗留。
+
+**新增：桌面「最近照片」**
+
+| 位置 | 内容 |
+|---|---|
+| `DesktopOverview.svelte` | 新增 `loadRecentPhotos()`：对每个池根做一次**有界遍历**（≤ 24 次 `/api/files/browse`、≤ 3 层、跳过 `.` 目录、只收 `isMediaEntry`），按 mtime 取最新 6 张，`thumbnailUrl(path, 256, modified)` 取缩略图。与照片墙同一套规则（同函数 `isMediaEntry` / `thumbnailUrl`），但预算小得多，不会每 15s 触发整墙扫描。 |
+| 同上（模板） | 面板下新增一条全宽 `最近照片` 卡：6 张 4:3 缩略图（`object-cover`、圆角 6px），右上「全部照片」链接到 `/photos`；没有照片时不渲染该卡。 |
+| `catalogs/shell.ts` | `desktop.overview.recentPhotos` / `allPhotos`（en/zh）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`6b3a90d8…`）；`capture-windows` 重拍：桌面下半部第一次有真实内容（6 张来自 first 池的缩略图）
+- `smoke-desktop --only shell` → 24 / 0
+- `smoke-visual` → 2/13 diff（两张桌面）→ 只更新这两张 → **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**未验证**：池里没有照片时该卡不渲染（测试机有 16 张，只在代码分支上确认）；`/api/files/browse` 不可用时的降级只是"卡不出现"，没有专门制造失败。
