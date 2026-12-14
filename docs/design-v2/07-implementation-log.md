@@ -748,3 +748,11 @@
 | `border-amber-700/40 bg-warning/40` | `border-warning/50 bg-warning/15` |
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `e596653f…`；`capture-routes` 重拍 /update：开发构建块从浅蓝变为纸色墨 5%，与整体一致；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：步骤条进行中/失败/完成三态与代次表行色在本机没有数据可看（页面是空闲态）。
+
+### R42 — TLS 证书页：状态色改用 v2 token（11 组 class，页面计数归零）
+
+`routes/tls/+page.svelte`：状态徽章与状态点 `green-500/15` / `yellow-500/15` / `red-500/15` 与边框 `-500/40` → `bg-success/15 … border-success/40`、`bg-warning/15 …`、`bg-destructive/15 …`；`text-green-600` → `text-success-foreground`；`bg-yellow-500` → `bg-warning`；`text-yellow-500` → `text-warning-foreground`；`bg-green-500` → `bg-success`；`bg-red-500` → `bg-destructive`。页面内调色板 class 计数 16 → **0**。
+
+全仓硬编码调色板 class（同 R37 口径）：**297 → 222**（R30/R35/R38–R42 累计：角色徽章、子卷页 21、反向代理 17、更新页 25、TLS 16…）。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `e430fabd…`；`capture-routes` 重拍 /tls：「即将到期」徽章、证书表正常；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：active/issuing/failed 等其它证书状态本机无数据。
