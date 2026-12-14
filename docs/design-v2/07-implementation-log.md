@@ -360,3 +360,21 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零变化，浮层不在基线内）；`smoke-a11y` → **29/29，0 违规**
 
 **未做/注意**：`VmsView.svelte:2124,2367` 仍有两处 `backdrop-blur` 未动；文件列表里多处 sticky 表头的 `backdrop-blur` 未动（需逐个看是否依赖半透明）。启动器只是改了容器，三列 ~30 项的**信息架构没重排**。
+
+### R15 — 页标题 22px（v2 h1 档）+ 全站空态收腰
+
+**改了什么**
+
+| 位置 | 内容 |
+|---|---|
+| `app.css` `.page-title` | 20 → **22px / 28px 行高**，字距 -0.015em 保持。这是 v2 字阶里最后一档没对上的：原型 h1 22/28，代码 20/24。 |
+| `app.css` `.empty` / `.empty-icon` | 空态内边距 40/24px → **28/20px**，gap 8 → 6px，图标圆盘 40 → 32px。v2 §5.3「空态是一句话 + 一个动作，不是 900×370 的纪念碑」。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`72597c82…`）；`capture-current` 重拍亮色 44 张：备份页空态卡片高度 ~400 → ~345px，h1 明显大一档
+- `smoke-visual` → 3/13 diff（三张 apps 图，它们是唯一用 `.page-title` + 裸 `.empty` 的基线页面）→ 只更新这三张 → **OK 13/13**
+- `smoke-desktop --only shell` → 24 / 0；`smoke-a11y` → **29/29，0 违规**
+
+**观察**：备份页空态仍是 ~1030px 宽的卡片里居中放内容（`.empty` 之外还有 `Card` 的宽度），本轮只收腰没改容器宽度——「480px 一列」的规则还差一步。
