@@ -141,7 +141,7 @@
 	{@const src = plan.usesThumbnail
 		? tileImageSource(stage, thumbnail, photoContentUrl(image))
 		: null}
-	<div class="relative">
+	<div class="group relative">
 		<Button
 			variant="ghost"
 			class="h-auto w-full flex-col items-stretch justify-start gap-0 rounded-lg border p-0 text-left font-normal whitespace-normal {chosen
@@ -202,9 +202,9 @@
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				class="absolute right-1 top-1 z-10 rounded-full border border-border bg-background/85 {favorite
-					? 'text-primary'
-					: 'text-muted-foreground'}"
+				class="absolute right-1 top-1 z-10 rounded-full border border-border bg-background/85 transition-opacity {favorite
+					? 'text-primary opacity-100'
+					: 'text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}"
 				aria-pressed={favorite}
 				aria-label={i18n.t(favorite ? 'photos.favorite.remove' : 'photos.favorite.add', {
 					name
