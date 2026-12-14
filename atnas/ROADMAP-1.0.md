@@ -20,7 +20,7 @@
 | 组 | 判据数 | 现状 | 一句话 |
 |---|---|---|---|
 | A 自动验收可信 | 6 | 🟢 5 / 🟡 1 | 假绿灯时代结束（#96/#97），但真机门禁仍未执行 |
-| B 数据安全 | 5 | 🟢 3 / ⬜ 2 | 快照与写保护齐了；**备份目标侧不可变**与**磁盘故障演练**仍缺 |
+| B 数据安全 | 5 | 🟢 3 / 🟡 1 / ⬜ 1 | 快照与写保护齐了；**磁盘故障演练已实测到"降级+数据存活+容量恢复"**（B5，重建最后一步缺一条命令）；**备份目标侧不可变**仍缺 |
 | C 安装与升级 | 6 | 🟢 3 / 🟡 1 / ⬜ 2 | **完整装到磁盘（C1a）、aarch64 启动（C2）、中断可恢复（C5）都已做到**；物理机安装、15 分钟冷装、升级演练仍缺 |
 | D 存储与共享（真机） | 4 | 🟡 2 / ⬜ 2 | VM 上成立，物理机上零证据 |
 | E 管理与安全 | 4 | 🟢 4 | RBAC/OIDC/审计在；#18 的口径已写进 SECURITY.md 并由测试钉住 |
@@ -58,7 +58,7 @@
 | B3a | **备份仓库的写保护（应用层）**：有效期内不 prune、不删 profile，只能延长 | 🟢 **引擎与界面均已具备**（`BackupProfile.immutable_until`；prune 与 `delete_profile` 都遵守；`/backups` 的编辑器有「写保护（天）」与到期显示；4 条引擎单测 + 6 条界面结构门禁） | 单测 + 一次"锁定期内 prune 被跳过、profile 删不掉"的记录 |
 | B3 | **备份目标侧的不可变保护**（对象锁 / 追加写目标） | ⬜ **未满足**：B3a 只约束 ATNAS 自己的保留策略；持有目标凭据的人仍可删仓库。[FEATURE-PARITY.md](FEATURE-PARITY.md) 记 ❌ | 一个"删除会被目标拒绝"的实测记录（S3 Object Lock / PBS / append-only 目标） |
 | B4 | 恢复演练：从备份恢复一个子卷并校验内容 | 🟡 **有工具，缺一次带日期的真机记录** | `acceptance-smoke.mjs` 的运行输出 + 恢复后校验 |
-| B5 | 磁盘故障路径：单盘丢失后池的行为与重建步骤 | ⬜ **未验证**，且本轮**试过三次都没打通客机控制台**（见 §B5-注）：宿主机 WSL 内核没有 bcachefs；装好的镜像是给 tty1 自动登录的，串口 getty 要求密码而 root 无密码；`/etc/systemd/system` 是指向 store 的符号链接，写不进 systemd drop-in；live ISO 的 cmdline 没有 `console=ttyS0` | 一次受控故障演练：拔盘/模拟掉线 → 池降级 → 重建 |
+| B5 | 磁盘故障路径：单盘丢失后池的行为与重建步骤 | 🟡 **行为已实测、重建只完成一半**（2026-12-14，演练 ISO + 串口，见 §B5-注）：双盘 `--replicas=2` 池写入 8 MiB（sha256 `bf5fa331…`）→ 拿掉一块盘 → **默认挂载被拒**（`insufficient_devices_data_intact`）→ `-o degraded` 挂载成功、**数据哈希完全一致**、usage 显示单盘 7.76 GB 且 device 1 `offline` → `bcachefs device add` 把容量恢复到 2 块盘、usage 回到「at 2 replicas」，**但** bcachefs 1.39 没有 `data rereplicate` 子命令，旧数据的显式再复制还没验证 | 一次受控故障演练：拔盘/模拟掉线 → 池降级 → 重建 |
 
 ---
 
@@ -94,7 +94,53 @@
 
 ---
 
-## B5-注：故障注入为什么还没做成（2026-12-13，三次尝试，全部记录）
+## B5-注：故障注入演练（2026-12-14 实跑；2026-12-13 的三次失败留在下面）
+
+### 2026-12-14：演练跑到了"降级 + 数据存活 + 容量恢复"，重建的最后一步还差一条命令
+
+环境：`nix build .#nixosConfigurations.atnas-iso-drill…isoImage` 建出的演练 ISO（串口 + root 自动
+登录），QEMU 加两块 8 GiB 磁盘，命令通过串口逐条驱动。
+
+```
+# 阶段 1：双盘镜像池
+$ bcachefs format --replicas=2 --label b5 /dev/vda /dev/vdb
+$ mount -t bcachefs /dev/vda /mnt/pool
+  mounting with 2/2 devices, current redundancy 1
+$ dd if=/dev/urandom of=/mnt/pool/keepme.bin bs=1M count=8
+$ sha256sum /mnt/pool/keepme.bin
+bf5fa33194c93a4cf28c190ec9dad5f3099d52c3549813b089c9f535a882123c  /mnt/pool/keepme.bin
+$ bcachefs fs usage /mnt/pool
+Size: 15662873600 … at 2 replicas: 15390158336 … undegraded … 2x: 15204352
+
+# 阶段 2：重启时只挂一块盘（另一块模拟丢失）
+$ mount -t bcachefs /dev/vda /mnt/pool
+error starting filesystem: insufficient_devices_data_intact     ← 默认拒绝
+$ mount -t bcachefs -o degraded /dev/vda /mnt/pool
+/dev/vda on /mnt/pool type bcachefs (rw,relatime,degraded=yes)  ← 显式降级挂载成功
+$ sha256sum /mnt/pool/keepme.bin
+bf5fa33194c93a4cf28c190ec9dad5f3099d52c3549813b089c9f535a882123c  ← 与阶段 1 完全一致
+$ bcachefs fs usage /mnt/pool
+Size: 7760133632 … at 2 replicas: 0 … Device label b5 (device 1): dev-1 offline
+
+# 阶段 3：加一块空盘做替换
+$ bcachefs device add /mnt/pool /dev/vdb
+$ bcachefs fs usage /mnt/pool
+Size: 15591570432 … at 2 replicas: 15389900288 …
+$ bcachefs show-super /dev/vda | grep Devices   →  Devices: 3（两块 b5 + 一块未标）
+```
+
+**这条证据证明了什么**：单盘丢失后，池**默认拒绝挂载**（不会悄悄带着缺盘跑）、显式 `degraded`
+才上线、**已写入的数据一个字节没丢**、`device add` 能把容量重新加到两块盘。
+
+**这条证据没证明**：
+- **旧数据的再复制**没有验证成功：bcachefs 1.39 里没有 `bcachefs data rereplicate` 子命令
+  （执行它只是打印帮助），所以"盘拔掉再插回来/换新盘之后，旧的单副本数据被重新做成双副本"
+  这一步只到"容量恢复"，没到"冗余恢复"。这是 B5 剩下的最后一步；
+- 没有测 `device remove` / `device offline` 的产品内路径（演练用的是"物理上少一块盘"）；
+- 没有在**装好的 ATNAS** 上演练（用的是演练 ISO 的 live 环境），所以 ATNAS 自己的池管理界面
+  与告警没有参与。
+
+### 2026-12-13：三次尝试为什么没打通（保留，避免重复）
 
 B5 要的是"单盘丢失 → 池降级 → 重建"的受控记录。演练需要一个**带 bcachefs 的 shell** 和一个
 **可以被拿掉的磁盘**。这个环境里两条都没打通，三次尝试的结论如下：
