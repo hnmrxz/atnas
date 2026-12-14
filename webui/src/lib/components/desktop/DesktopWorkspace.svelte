@@ -95,6 +95,7 @@
 				<a
 					href="/operations"
 					data-desktop-status
+					data-visual-volatile
 					class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 				>
 					<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
@@ -104,6 +105,7 @@
 					<a
 						href="/alerts"
 						data-desktop-problems
+						data-visual-volatile
 						class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
 					>
 						{i18n.t('status.counts', {

@@ -83,6 +83,11 @@ const SHOTS = [
 	{ path: '/apps', name: 'apps', theme: 'light' },
 	{ path: '/settings', name: 'settings', theme: 'light' },
 	{ path: '/photos', name: 'photos', theme: 'light' },
+	// The desktop itself: the screen the product is judged on, and the only one
+	// the other shots do not cover. Its host-state parts (status headline,
+	// problem count) carry data-visual-volatile, so the frame is deterministic.
+	{ path: '/desktop', name: 'desktop', theme: 'dark' },
+	{ path: '/desktop', name: 'desktop', theme: 'light' },
 	{ path: '/apps', name: 'apps', theme: 'dark', width: 375, height: 812 },
 	{ path: '/files', name: 'files', theme: 'dark', width: 375, height: 812 },
 	{ path: '/photos', name: 'photos', theme: 'dark', width: 375, height: 812 },
