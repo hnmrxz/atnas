@@ -676,3 +676,9 @@
 - 首次 `git push` 失败：`RPC failed; curl 56 Recv failure: Connection was reset`；用 `git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 push` 重试成功（分支已建）。
 - `08-phase2-status.md` 增补「R21–R33 增量」一节（字号/blur 归零、品牌、工作面、手机底栏、门禁结果、开放缺口）。
 - **PR 尚未合并、未宣布完成**；08 状态快照仍是「不是完成声明」。
+
+### R34 — 最近运行显示结果详情 + 桌面工作面在 1440×900 一屏放下
+
+- **最近运行**（R32）每行下加一行 `operationDetail(op)`：`上次运行 9 小时前 · 无错误 · 耗时 1 秒`（本地化；idle scrub 才有这句，其余 kind 回落 `op.detail`）。
+- 加了这行后卡片变高 → 1440×900 下「最近文件」只剩 2 行可见。**同步压缩**：最近照片 4:3 → **16:9**；最近文件 4 → **3** 条；工作面卡片 `p-5 → p-4`（5 处）。重拍后：存储 + 进行中/本机 + 最近照片 6 张 + 最近文件 3 行**全部在 900px 高度内可见**，无需滚动。
+- 验证：check 0 / vitest 2767；smoke-visual 2/13 diff（两张桌面）→ 只更新这两张 → 13/13；smoke-a11y 29/29；smoke-desktop --only shell 24/0；部署 `cbe5059b…`。

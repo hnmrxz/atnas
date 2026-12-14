@@ -26,7 +26,7 @@
 	import { getClient } from '$lib/client';
 	import { formatBytes, formatDate, formatDateTime, formatPercent, formatUptime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import { operationKindLabel } from '$lib/operations';
+	import { operationDetail, operationKindLabel } from '$lib/operations';
 	import { isMediaEntry } from '$lib/photo-media';
 	import { thumbnailUrl } from '$lib/thumbnails';
 	import type { FileEntry } from '$lib/files-view';
@@ -117,7 +117,7 @@
 		// App/container internals are not "your files": skip apps/** and lost+found.
 		recentFiles = files
 			.filter((f) => !f.dir.startsWith('apps') && !f.dir.startsWith('lost+found'))
-			.slice(0, 4);
+			.slice(0, 3);
 	}
 
 	let filesystems = $state<Filesystem[] | null>(null);
@@ -244,7 +244,7 @@
 	     xl and up: the two-column 1.15 / 0.85 split the prototype draws. -->
 	<div class="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
 		<!-- ── Storage: the one hero figure on the desktop ─────────────────── -->
-		<article data-desktop-overview-storage class="min-w-0 rounded-[10px] border border-border bg-card p-5">
+		<article data-desktop-overview-storage class="min-w-0 rounded-[10px] border border-border bg-card p-4">
 			<div class="flex items-baseline justify-between gap-3">
 				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.storage')}</h2>
 				<span class="text-xs text-muted-foreground">
@@ -331,7 +331,7 @@
 
 		<div class="flex min-w-0 flex-col gap-3">
 			<!-- ── Running work: the only place progress is allowed to shout ── -->
-			<article data-desktop-overview-tasks class="min-w-0 rounded-[10px] border border-border bg-card p-5">
+			<article data-desktop-overview-tasks class="min-w-0 rounded-[10px] border border-border bg-card p-4">
 				<div class="flex items-baseline justify-between gap-3">
 					<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.tasks')}</h2>
 					<span class="text-xs tabular-nums text-muted-foreground">{running.length}</span>
@@ -368,10 +368,13 @@
 					<p class="text-xs text-muted-foreground">{i18n.t('desktop.overview.recentRuns')}</p>
 					<ul class="mt-1 space-y-1">
 						{#each recentRuns as op (op.kind + op.fs + (op.target ?? ''))}
-							<li class="flex min-w-0 items-baseline gap-3 text-xs">
-								<span class="min-w-0 flex-1 truncate text-foreground">{operationKindLabel(op.kind)} · {op.fs}</span>
-								<span class="shrink-0 tabular-nums text-muted-foreground">{formatDateTime((op.last_run_at ?? 0) * 1000, { dateStyle: 'short', timeStyle: 'short' }, i18n.locale)}</span>
-							</li>
+							<li class="min-w-0">
+	<div class="flex min-w-0 items-baseline gap-3 text-xs">
+		<span class="min-w-0 flex-1 truncate text-foreground">{operationKindLabel(op.kind)} · {op.fs}</span>
+		<span class="shrink-0 tabular-nums text-muted-foreground">{formatDateTime((op.last_run_at ?? 0) * 1000, { dateStyle: 'short', timeStyle: 'short' }, i18n.locale)}</span>
+	</div>
+	<p class="mt-0.5 truncate text-xs text-muted-foreground">{operationDetail(op)}</p>
+</li>
 						{/each}
 					</ul>
 				</div>
@@ -379,7 +382,7 @@
 			</article>
 
 			<!-- ── This machine: three readouts, one line each ──────────────── -->
-			<article data-desktop-overview-system class="min-w-0 rounded-[10px] border border-border bg-card p-5">
+			<article data-desktop-overview-system class="min-w-0 rounded-[10px] border border-border bg-card p-4">
 				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.system')}</h2>
 				{#if info}
 					<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -408,7 +411,7 @@
 	{#if recentPhotos && recentPhotos.length > 0}
 		<article
 			data-desktop-overview-recent
-			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-5"
+			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-4"
 		>
 			<div class="flex items-baseline justify-between gap-3">
 				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.recentPhotos')}</h2>
@@ -427,7 +430,7 @@
 								src={thumbnailUrl(photo.path, 256, photo.modified)}
 								alt={photo.name}
 								loading="lazy"
-								class="aspect-[4/3] w-full object-cover"
+								class="aspect-[16/9] w-full object-cover"
 							/>
 						</a>
 					</li>
@@ -439,7 +442,7 @@
 	{#if recentFiles && recentFiles.length > 0}
 		<article
 			data-desktop-overview-recent-files
-			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-5"
+			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-4"
 		>
 			<div class="flex items-baseline justify-between gap-3">
 				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.recentFiles')}</h2>
