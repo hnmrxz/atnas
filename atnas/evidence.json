@@ -1,7 +1,7 @@
 {
 	"schema": 1,
-	"sha": "53d90f11",
-	"generated_at": "2026-12-14T04:05:00Z",
+	"sha": "6213d3a7",
+	"generated_at": "2026-12-14T04:39:00Z",
 	"environment": {
 		"os": "GitHub Actions ubuntu-latest (engine + webui), hermetic browser stack for a11y/e2e",
 		"cargo": "1.99.1",
@@ -16,7 +16,7 @@
 	},
 	"gates": {
 		"cargo_test": { "passed": 2195, "failed": 0, "targets": 10 },
-		"vitest": { "files": 169, "passed": 2756, "failed": 0 },
+		"vitest": { "files": 170, "passed": 2760, "failed": 0 },
 		"svelte_check": { "errors": 0, "warnings": 0 },
 		"e2e": {
 			"smoke_e2e": 86,
@@ -25,48 +25,48 @@
 			"smoke_desktop_flows": null
 		},
 		"a11y": { "routes": 29, "critical": 0, "serious": 0, "moderate": 0 },
-		"perf": { "entry_js_gzip_kb": 4.2, "total_js_gzip_kb": 1737.9, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
+		"perf": { "entry_js_gzip_kb": 4.2, "total_js_gzip_kb": 1738, "total_css_gzip_kb": 27.8, "largest_chunk_gzip_kb": 292.9 }
 	},
 	"provenance": {
 		"cargo_test": {
-			"run": "49208779299",
+			"run": "49212621850",
 			"job": "Engine (fmt, clippy, test)",
 			"conclusion": "success"
 		},
 		"vitest": {
-			"run": "49208779299",
+			"run": "49212621850",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"svelte_check": {
-			"run": "49208779299",
+			"run": "49212621850",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		},
 		"e2e": {
-			"run": "49208779298",
+			"run": "49212621824",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1",
 			"note": "smoke_interactions ran 6 of 8 flows: files-menu and delete-undo skip when there is no mounted filesystem, and the gate says PARTIAL instead of PASS. smoke_desktop is not measured here at all."
 		},
 		"a11y": {
-			"run": "49208779298",
+			"run": "49212621824",
 			"job": "Browser E2E (hermetic stack)",
 			"conclusion": "success",
 			"artifact": "browser-e2e-hermetic-1"
 		},
 		"perf": {
-			"run": "49208779299",
+			"run": "49212621850",
 			"job": "WebUI (svelte-check, build)",
 			"conclusion": "success"
 		}
 	},
 	"runs": {
-		"ci": "49208779299",
-		"security": "49208779303",
-		"integration": "49208779343",
+		"ci": "49212621850",
+		"security": "49212621833",
+		"integration": "49212622022",
 		"nix_engine_build": "",
-		"browser_e2e": "49208779298"
+		"browser_e2e": "49212621824"
 	}
 }
