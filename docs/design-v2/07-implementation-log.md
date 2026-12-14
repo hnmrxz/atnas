@@ -816,3 +816,12 @@
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `3142fd84…`；`capture-windows` 亮色重拍：五个字形各有其色，标签与卡片仍中性；`smoke-visual` 仅 `dark-1440-desktop.png` 变化（0.118%）→ 有意改色，只更新这一张 → **OK 13/13**；smoke-desktop shell 24/0；smoke-a11y 29/29 0 违规。
 
 **未验证**：暗色桌面只由门禁图覆盖（未人眼细看）；手机底栏着色的 390 截图未重拍。clay 在亮色下偏橙红，与告警的琥珀状态色是否够远未经对比度/辨识度测试。
+
+### R47 — 数据可视化与新手清单的青铜着色
+
+1. **桌面工作面数据色**（`DesktopOverview.svelte` 4 处 `bg-primary` → `bg-ring`，即主题里的青铜：亮 `#1d5f63` / 暗 `#4fa3a5`）：存储容量条填充、池的「已挂载」状态点、写入速率 sparkline 的活动柱（`bg-ring/60`）、池卡容量条。原来它们跟主文字一样是墨色，数据图形没有自己的颜色。
+2. **首页新手清单**（`dashboard/first-run-checklist.svelte` 4 处）：卡片 `border-primary/30 bg-primary/5` → `border-ring/40 bg-ring/5`（淡青铜底），已完成步骤的圆形勾 `border-primary bg-primary` → `border-ring bg-ring`，当前步骤行边框 `border-primary/40` → `border-ring/60`，行动链接 `text-primary` → `text-ring`。原来整块是灰底墨勾，现在是浅青铜底 + 青铜勾 + 青铜链接。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `56c458ab…`；`capture-windows` 重拍桌面（容量条与池点变青铜）、`capture-routes` 重拍 `/`（清单卡片淡青铜底、勾选圆为青铜、链接「前往共享页面/前往备份页面」青铜色）；`smoke-visual` light-1440-desktop 差 0.103% → 有意改色，只更新这一张 → **OK 13/13**；smoke-desktop shell 24/0；smoke-a11y 29/29 0 违规。
+
+**注意**：本机用量仅 0.5%，容量条几乎只有一小截，主要看到的是池点和清单；sparkline 的活动柱需要有写入才会出现（上轮 capture-io 已验证过活动柱存在，但换色后的活动柱没重拍）。

@@ -274,14 +274,14 @@
 						percent: formatPercent(usedBytes, totalBytes, i18n.locale)
 					})}
 				>
-					<div class="h-full rounded-full bg-primary" style="width:{usedPercent}%"></div>
+					<div class="h-full rounded-full bg-ring" style="width:{usedPercent}%"></div>
 				</div>
 
 				<ul class="mt-4 divide-y divide-border border-t border-border" data-desktop-overview-pools>
 					{#each filesystems ?? [] as fs (fs.uuid)}
 						<li class="flex min-w-0 items-center gap-3 py-2 text-sm">
 							<span
-								class="size-1.5 shrink-0 rounded-full {fs.mounted ? 'bg-primary' : 'bg-muted-foreground'}"
+								class="size-1.5 shrink-0 rounded-full {fs.mounted ? 'bg-ring' : 'bg-muted-foreground'}"
 								aria-hidden="true"
 							></span>
 							<span class="min-w-0 flex-1 truncate font-medium text-foreground">{fs.name}</span>
@@ -321,7 +321,7 @@
 				>
 					{#each chartBars as rate, index (index)}
 						<span
-							class="min-w-0 flex-1 rounded-[1px] {rate > 0 ? 'bg-primary/60' : 'bg-border'}"
+							class="min-w-0 flex-1 rounded-[1px] {rate > 0 ? 'bg-ring/60' : 'bg-border'}"
 							style="height:{rate > 0 ? Math.max(8, Math.round((rate / peakRate) * 100)) : 4}%"
 						></span>
 					{/each}
@@ -348,7 +348,7 @@
 								</div>
 								<div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted">
 									<div
-										class="h-full rounded-full bg-primary"
+										class="h-full rounded-full bg-ring"
 										style="width:{Math.min(100, Math.max(0, op.progress_percent ?? 0))}%"
 									></div>
 								</div>
