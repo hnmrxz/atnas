@@ -29,6 +29,7 @@
 	import { withToast } from '$lib/toast.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { formatBytes } from '$lib/format';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import {
@@ -257,16 +258,14 @@
 </script>
 
 <div class="mx-auto max-w-5xl space-y-6 p-4 sm:p-6" aria-busy={loading}>
-	<div>
-		<h1 class="text-2xl font-semibold">{i18n.t('nav.downloads')}</h1>
-		<p class="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-			<span>{i18n.t('downloads.subtitle')}</span>
+	<PageHeader title={i18n.t('nav.downloads')} subtitle={i18n.t('downloads.subtitle')}>
+		{#snippet actions()}
 			{#if loading}
-				<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
+				<RefreshCw class="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
 				<span class="sr-only">{i18n.t('downloads.loading')}</span>
 			{/if}
-		</p>
-	</div>
+		{/snippet}
+	</PageHeader>
 
 	<Card>
 		<CardContent class="space-y-4 pt-6">

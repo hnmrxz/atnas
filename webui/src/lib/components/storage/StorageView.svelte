@@ -35,6 +35,7 @@
 	import { onMount, onDestroy, getContext, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import {
 		BCACHEFS_FS_OVERHEAD,
 		estimateUsableBytes,
@@ -1925,19 +1926,15 @@
 <!-- The window title bar is the heading in window mode, but the route needs a
      real page heading too, and the desktop app reads better with its title in the
      body. This is the ONE heading; the tabs below are navigation, not headings. -->
-<div class="page-head">
-	<div class="min-w-0">
-		<h1 class="page-title">{i18n.t('nav.filesystems')}</h1>
-		<p class="page-sub">{i18n.t('filesystems.pageHint')}</p>
-	</div>
-	<div class="page-actions">
+<PageHeader title={i18n.t('nav.filesystems')} subtitle={i18n.t('filesystems.pageHint')}>
+	{#snippet actions()}
 		{#if wizardStep !== 0 || !(loading || (fsListError && filesystems.length === 0 && unavailableFilesystems.length === 0))}
 			<Button size="sm" onclick={() => wizardStep === 0 ? openWizard() : (wizardStep = 0)}>
 				{wizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('filesystems.create')}
 			</Button>
 		{/if}
-	</div>
-</div>
+	{/snippet}
+</PageHeader>
 
 <!-- Page-level tabs.
      Deliberately NO `history.replaceState` here: that writes the browser TAB's
