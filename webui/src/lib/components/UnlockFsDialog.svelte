@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { unlockFsState, unlockFsRespond } from '$lib/unlock-fs.svelte';
+	import { Z } from '$lib/z';
 	import { getClient } from '$lib/client';
 	import { withToast } from '$lib/toast.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -52,7 +53,7 @@
 		if (!v) cancel();
 	}}
 >
-	<DialogContent class="max-w-sm">
+	<DialogContent class={`max-w-sm ${Z.palette}`}>
 		<DialogHeader>
 			<DialogTitle>{i18n.t('components.unlockFs.title', { name: unlockFsState.fsName })}</DialogTitle>
 			<DialogDescription>

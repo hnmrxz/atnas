@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { confirmDangerousState, confirmDangerousRespond } from '$lib/confirm-dangerous.svelte';
+	import { Z } from '$lib/z';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
 		Dialog,
@@ -27,7 +28,7 @@
 		if (!open && confirmDangerousState.open) confirmDangerousRespond(false);
 	}}
 >
-	<DialogContent class="max-w-lg">
+	<DialogContent class={`max-w-lg ${Z.palette}`}>
 		<DialogHeader>
 			<DialogTitle>{confirmDangerousState.title}</DialogTitle>
 			{#if confirmDangerousState.message}
