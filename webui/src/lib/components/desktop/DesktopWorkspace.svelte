@@ -200,7 +200,7 @@
 			{#if windows.length === 0 && gridItems.length > 0}
 				<div
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6 xl:hidden"
+					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6 md:hidden"
 				>
 					<EmptyState
 						icon={LayoutGrid}

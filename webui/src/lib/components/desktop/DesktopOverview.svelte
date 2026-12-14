@@ -212,9 +212,11 @@
 <section
 	data-desktop-overview
 	aria-label={i18n.t('desktop.overview.label')}
-	class="hidden min-w-0 flex-1 xl:block"
+	class="hidden min-w-0 flex-1 md:block"
 >
-	<div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-3">
+	<!-- lg (1024–1279): one column, stacked — still a workspace, not an empty wall.
+	     xl and up: the two-column 1.15 / 0.85 split the prototype draws. -->
+	<div class="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
 		<!-- ── Storage: the one hero figure on the desktop ─────────────────── -->
 		<article data-desktop-overview-storage class="min-w-0 rounded-[10px] border border-border bg-card p-5">
 			<div class="flex items-baseline justify-between gap-3">

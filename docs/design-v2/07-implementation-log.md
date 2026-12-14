@@ -398,3 +398,28 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **过程事故（已修复）**：给 zh 目录加 key 时用 PowerShell `Get-Content`/`Set-Content` 回写 `catalogs/shell.ts`，被按 ANSI 解码导致**整个文件乱码**。`git checkout` 还原后用 Node 以 UTF-8 重新插入，最终 diff 只有 +4 行。教训：带非 ASCII 的 TS 文件不要用 PowerShell 文本 cmdlet 回写。
+
+### R17 — 桌面工作面在 768–1279 宽度不再消失（找到并修掉的口径漏洞）
+
+**发现**：`DesktopOverview` 的 section 是 `hidden ... xl:block`（≥1280 才显示）。这意味着 **1024、1280 的笔记本、820 的平板竖屏**上，桌面在无窗口时会退回「空墙 + 左列图标 + 居中"还没有打开任何应用"」——R3 以来做的工作面只在宽屏存在。上一轮 `capture-sizes` 首拍 820×1180 证实了这一点。
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `DesktopOverview.svelte` | section `xl:block` → `lg:block` → 最终 **`md:block`（768）**；两列栅格 `grid-cols-[1.15fr_0.85fr]` 只在 `xl` 生效，以下用单列 `grid-cols-1` 竖排（存储 → 进行中 → 本机 → 最近照片）。 |
+| `DesktopWorkspace.svelte` | 居中空桌面提示 `xl:hidden` → `lg:hidden` → **`md:hidden`**（≥768 由工作面取代）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **173 files / 2767 passed**
+- 新增 `capture-sizes.mjs`（1280×800 / 1024×768 / 820×1180，`shots-sizes/`）：
+  - **1280×800**：两列 1.15/0.85 正常（原 xl 口径下已显示，这轮确认无回归）
+  - **1024×768**：单列竖排，存储/进行中/本机在首屏，最近照片在下方可滚动
+  - **820×1180**：桌面出现 4 块工作面（存储含写入速率轨、进行中、本机、最近照片 6 张）——不再是空墙
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13 零变化**（1440 桌面像素没变）；`smoke-a11y` → **29/29，0 违规**
+- build + 部署（`c5b38b99…`）
+
+**过程事故**：第一次用 `node -e` 内联改类名，PowerShell 引号把脚本弄坏（`replace('class="...` 被截断），脚本报错但后续 build/deploy 仍按旧代码跑了——发现后改成写脚本文件 `patch-overview-md.mjs` 重来。**教训：含引号的 JS 一行命令一律落到文件里。**
+
+**仍存在的口径问题**：<768（手机宽度）的 `/desktop` 仍是桌面壳的缩窄版而不是 v2 的手机首页（手机首页在另一个分支 `Phone*` 组件里）；A19/A21 的通过说的是路由与开关可达，不等于视觉上已完成手机重排。
