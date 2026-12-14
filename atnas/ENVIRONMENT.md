@@ -82,6 +82,26 @@ WSL 的 Ubuntu 基础镜像**不含 jq**。`jq` 不存在时该函数静默返�
 > appliance 上不受影响：`jq` 在 `environment.systemPackages` 里，升级事务脚本通过
 > `/run/current-system/sw/bin` 拿到它。
 
+## 4.1 从外部重建 appliance 配置会失败（2026-12-13 实测）
+
+`nixos-rebuild switch --flake github:hnmrxz/atnas#atnas` 在登录机器上**必然失败**：
+
+```
+error: Failed assertions:
+- The 'fileSystems' option does not specify your root file system.
+```
+
+`nixosConfigurations.atnas` 是**安装器**用的配置，磁盘布局（`fileSystems`、`boot.loader`）
+由安装器写进目标机 `/etc/nixos` 的硬件配置提供。要在活体机器上升级，正确做法是：
+
+```bash
+cd /etc/nixos        # 这里才有 hardware-configuration.nix
+nixos-rebuild switch --flake .#atnas
+```
+
+同理，想"从外部"量一次安装耗时，不能拿这个配置直接构建；要么真做一次安装，要么在
+`/etc/nixos` 的 wrapper 里改 ref 后再切换（那是升级路径，不是安装路径）。
+
 ## 5. 一键重建
 
 ```bash
