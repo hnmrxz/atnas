@@ -34,7 +34,8 @@
 | `smoke-desktop --only shell` | 24 / 0 | 每轮 |
 | `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 失败** | 1 个环境（无已装应用）；8 个是 main 既有：经典控制台入口被 D 系列移除而门禁仍断言它（已在 origin/main 构建上复现） |
 | `smoke-desktop --only viewport-phone,viewport-phone-model` | 54 / 0（R18） | 手机宽度回归 |
-| `smoke-interactions` / `smoke-e2e` | **未跑** | 待办 |
+| `smoke-interactions` | **PASS — 75 assertions / 8 flows / 0 failed**（R22） | 命令面板键盘合同、文件右键菜单、删除→撤销、语言/主题切换、欢迎向导、404、以及它自己的清理断言 |
+| `smoke-e2e` | **PASS — 85 assertions / 0 failed**（R22） | 每页渲染、中英切换、375px 无横向滚动、菜单键盘可达、文件移动端操作条等 |
 
 ## 3. 尚未验证 / 已知风险
 

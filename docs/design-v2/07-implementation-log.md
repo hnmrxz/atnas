@@ -487,3 +487,14 @@
 **注意**：`--scrim` 的透明度（0.55）是拍的，未按对比度公式核过；暗色主题的对话框遮罩没有截图（只拍了亮色）。
 
 **补记**：首轮扫描的「0」只统计了 lib/components；routes 里还有 3 处——portal 顶部 sticky 头 g-card/95 backdrop-blur → g-card，+layout.svelte 两处全页遮罩 g-background/60 backdrop-blur-[2px] → g-[var(--scrim)]。改完后全 src/**/*.svelte 的 backdrop-blur 计数为 0，重新 check/vitest 与三项门禁均通过，部署哈希 9636ca38…。
+
+### R22 — 补齐交互门禁与页面门禁（都是 PASS，首次跑）
+
+| 门禁 | 结果 |
+|---|---|
+| `smoke-interactions.mjs` | **PASS — 75 assertions / 8 flows / 0 failed**：命令面板键盘合同（Ctrl+K、过滤、Enter、Escape、焦点归还）、Files 右键菜单（指针 + 键盘）、**删除 → toast → 撤销 → 文件真的回来**、语言切换不刷新页面、主题切换与持久化、欢迎向导前进/跳过、未知路由 404，外加该 gate 自己的 8 条清理断言 |
+| `smoke-e2e.mjs` | **PASS — 85 assertions / 0 failed**：每个页面渲染、中英切换、375px 无横向滚动且无导航栏、顶栏菜单键盘可达（Escape 归还焦点）、文件页移动端操作条在 375 显示 / 1440 隐藏、每个 progressbar 有可访问名 |
+
+两轮都在 v2 构建 `9636ca38…` 上跑，未改任何产品代码。`08-phase2-status.md` 的两行「未跑」已更新为上述数字。
+
+**至此门禁全景**：check 0、vitest 2767、a11y 29/29、visual 13/13、e2e 85/0、interactions 75/0、desktop shell 24/0、desktop 全量 311 断言 9 失败（1 环境 + 8 main 既有、与 v2 无关）。
