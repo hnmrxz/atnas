@@ -707,3 +707,17 @@
 - `capture-current.mjs … dark` 重拍 44 张（`shots-dark-audit/`，R7 之后没再拍过暗色）。抽检：`cur-settings-dark-1440`（输入/按钮/标签页均为石墨阶，青金聚焦）、`cur-apps-dark-1440`（模板卡/徽章/筛选条）、`cur-filesystems-dark-1440`（4 张统计卡、设备表、池卡，danger 按钮红底可读）**未发现暗色破版或浅色残留**。
 - 硬编码调色板 class（`(bg|text|border|ring|from|to|via)-(red|…|stone)-\d{2,3}`，排除 tests 与 components/ui）当前 **297 处**，集中在 `AppsView` 31、`routes/update` 25、`subvolumes` 21、`ingress` 17、`tls` 16、`menu` 14、`settings` 14、`portal` 12。ratchet 上限是 983，远未触顶；本轮**未改**，只登记为后续债。
 - 本轮无产品代码改动。PR CI：`cargo-deny`、`npm audit` 仍 pending。
+
+### R38 — 子卷页：行内危险操作从实心红改为安静的危险墨色 ghost 按钮
+
+**发现**（`shots-sweep/sweep-subvolumes-light-1440.png`）：子卷表每一行都有一个实心亮红的「删除」，块设备行还有实心红的「卸载」，快照列有实心红的「删除」；详情里的快照行还有实心的「回滚」「删除」。v2 规则：**实心危险色只留给不可逆确认框**，列表里的破坏性动作应是安静的 ghost + 危险墨色。
+
+**改了什么**（`routes/subvolumes/+page.svelte`，5 处，全在列表/详情行内）：`variant="destructive" size="xs"` → `variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground"`。范围：卸载（detachSubvolume）、删除快照（行内 `deleteSnapshot(sv, snap)`）、删除子卷（`deleteSubvolume(sv)`）、详情里回滚 / 删除快照。**确认对话框里的 `variant="destructive"`（runDelete 等）保持实心红不动**；`onclick`、`title`、`data-*` 一个没动。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`c6f03927…`）；`capture-routes` 重拍 /subvolumes：行末「删除」为红字 ghost，无实心红块
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**未做**：该页「大小」列仍在换行（`252.0 KiB` 折成两行、「占文件系统」折行）、类型徽章仍是浅蓝 `bg-info/15`、使用方「系统」仍是深蓝 pill——登记为下一步。

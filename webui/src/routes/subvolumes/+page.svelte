@@ -1452,7 +1452,7 @@
 							{#if sv.subvolume_type === 'block'}
 								{#if sv.block_device}
 									<span class="font-mono text-xs">{sv.block_device}</span>
-									<Button variant="destructive" size="xs" class="ml-2" onclick={() => detachSubvolume(sv)}>{i18n.t('subvolumes.detach')}</Button>
+									<Button variant="ghost" size="xs" class="ml-2 text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => detachSubvolume(sv)}>{i18n.t('subvolumes.detach')}</Button>
 								{:else}
 									<span class="text-muted-foreground">{i18n.t('subvolumes.detached')}</span>
 									<Button variant="secondary" size="xs" class="ml-2" onclick={() => attachSubvolume(sv)}>{i18n.t('subvolumes.attach')}</Button>
@@ -1468,7 +1468,7 @@
 								{#each sv.snapshots as snap}
 									<div class="my-0.5 flex items-center gap-2">
 										<span class="font-mono text-xs">{snap}</span>
-										<Button variant="destructive" size="xs" onclick={() => deleteSnapshot(sv, snap)}>{i18n.t('common.delete')}</Button>
+										<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSnapshot(sv, snap)}>{i18n.t('common.delete')}</Button>
 									</div>
 								{/each}
 							{:else}
@@ -1482,7 +1482,7 @@
 								<Button variant="secondary" size="xs" onclick={() => openDetail(sv)}>
 									{expandedName === svKey(sv) ? i18n.t('subvolumes.hide') : i18n.t('common.details')}
 								</Button>
-								<Button variant="destructive" size="xs" onclick={() => deleteSubvolume(sv)}>{i18n.t('common.delete')}</Button>
+								<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSubvolume(sv)}>{i18n.t('common.delete')}</Button>
 							</div>
 						</td>
 					</tr>
@@ -1640,8 +1640,8 @@
 															<Button variant="secondary" size="xs" onclick={() => { showClone = { filesystem: detailSv!.filesystem, name: detailSv!.name, snapshot: snap.name }; cloneName = ''; }}>
 															<Copy class="mr-1 h-3 w-3" />{i18n.t('subvolumes.clone')}
 										</Button>
-														<Button variant="destructive" size="xs" onclick={() => rollbackSnapshot(detailSv!, snap.name)} title={i18n.t('subvolumes.rollbackTitle')}><History class="mr-1 h-3 w-3" />{i18n.t('subvolumes.rollback')}</Button>
-															<Button variant="destructive" size="xs" onclick={() => deleteSnapshot(detailSv!, snap.name)}>
+														<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => rollbackSnapshot(detailSv!, snap.name)} title={i18n.t('subvolumes.rollbackTitle')}><History class="mr-1 h-3 w-3" />{i18n.t('subvolumes.rollback')}</Button>
+															<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSnapshot(detailSv!, snap.name)}>
 															<Trash2 class="h-3 w-3" />
 														</Button>
 													</div>
