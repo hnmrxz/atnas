@@ -1779,7 +1779,7 @@
 	{:else if profiles.length === 0 && !showCreate}
 		<!-- First-run empty state: what a backup profile is, why it matters, and
 		     the primary action. The toolbar button above stays for repeat use. -->
-		<Card>
+		<Card class="max-w-2xl">
 			<CardContent class="py-6">
 				<div class="empty">
 					<span class="empty-icon"><Archive size={20} aria-hidden="true" /></span>
