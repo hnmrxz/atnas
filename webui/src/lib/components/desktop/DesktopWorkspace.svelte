@@ -10,6 +10,8 @@
 	assert on did not move, which is the whole reason this extraction is safe.
 -->
 <script lang="ts">
+	import { LayoutGrid } from '@lucide/svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
@@ -136,9 +138,9 @@
 				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
 				data-desktop-icon-area
 			>
-				<div class="mb-1.5 flex w-fit max-w-full items-baseline gap-3 px-1">
-					<h2 class="shrink-0 text-xs font-medium text-muted-foreground">{i18n.t('desktop.gridLabel')}</h2>
-					<p data-desktop-arrange-hint class="truncate text-xs text-muted-foreground">
+				<div class="mb-2 w-fit max-w-full space-y-0.5 px-1">
+					<h2 class="text-xs font-medium text-foreground/80">{i18n.t('desktop.gridLabel')}</h2>
+					<p data-desktop-arrange-hint class="text-xs text-muted-foreground">
 						{i18n.t('desktop.arrangeHint')}
 					</p>
 				</div>
@@ -188,12 +190,16 @@
 				start).
 			-->
 			{#if windows.length === 0 && gridItems.length > 0}
-				<p
+				<div
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground"
+					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6"
 				>
-					{i18n.t('desktop.emptyDesk')}
-				</p>
+					<EmptyState
+						icon={LayoutGrid}
+						title={i18n.t('desktop.emptyDeskTitle')}
+						body={i18n.t('desktop.emptyDesk')}
+					/>
+				</div>
 			{/if}
 
 			<!--

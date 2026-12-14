@@ -196,6 +196,7 @@ export const en: Catalog = {
 	'desktop.pinEmpty.body':
 		'Pin the apps you use from the app list: they land here and in the dock, while everything else stays one click away in the list.',
 	'desktop.pinEmpty.action': 'Open the app list',
+	'desktop.emptyDeskTitle': 'Nothing open yet',
 	'desktop.emptyDesk': 'Open an application from the dock to start.',
 	'desktop.allPages': 'All pages',
 	'desktop.classicMode': 'Classic console',
@@ -491,6 +492,7 @@ export const zhCN: Catalog = {
 	'desktop.pinEmpty.body':
 		'在应用列表里把常用的应用固定上来：它们会出现在桌面和程序坞，其余应用仍然一键可达。',
 	'desktop.pinEmpty.action': '打开应用列表',
+	'desktop.emptyDeskTitle': '还没有打开任何应用',
 	'desktop.emptyDesk': '从程序坞打开一个应用开始。',
 	'desktop.allPages': '全部页面',
 	'desktop.classicMode': '经典管理模式',
