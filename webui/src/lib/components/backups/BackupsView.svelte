@@ -31,6 +31,7 @@
 	 */
 	import { getContext, onMount, onDestroy, untrack } from 'svelte';
 	import { getClient } from '$lib/client';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { withToast } from '$lib/toast.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
@@ -1466,12 +1467,7 @@
 </script>
 
 <div class="space-y-4">
-	<div class="page-head">
-		<div class="min-w-0">
-			<h1 class="page-title">{i18n.t('nav.backups')}</h1>
-			<p class="page-sub">{i18n.t('backups.subtitle')}</p>
-		</div>
-	</div>
+	<PageHeader title={i18n.t('nav.backups')} subtitle={i18n.t('backups.subtitle')} />
 
 	<div class="mb-4 flex items-center gap-3">
 		{#if canOperateBackups}

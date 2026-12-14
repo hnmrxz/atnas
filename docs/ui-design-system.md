@@ -94,7 +94,7 @@
 | **D2（已合并 #124）** | 导航职责划分：**桌面图标只放已固定的应用**（与 Dock 收藏同一份 `dockFavourites`），应用列表是唯一的完整目录 | `desktop-nav-ownership.test.ts` 四条结构判据 |
 | **D3（本批）** | 应用三段模板 + 照片应用重排：`data-app-toolbar` / `data-app-filters` / `data-app-content` / `data-app-empty` | `app-page-template.test.ts` 四条结构判据 |
 | **D4（本批）** | 统一空态组件 `ui/empty-state.svelte`：图标 + 标题 + 说明 + **一个**动作；下载 / 文件（空目录、搜索无结果）/ 应用模板三个视图已迁移 | `empty-state.test.ts` 两条结构判据 |
-| D5 | 卡片/表格/表单的密度与圆角统一 | 组件结构测试 + 视觉基线重拍 |
+| **D5（本批）** | 统一页头 `ui/page-header.svelte`（标题/副标题/动作槽），复用既有 `.page-*` CSS；下载、备份、存储三个视图已迁移 | `page-header.test.ts` 两条结构判据 |
 | D6 | 动效 token 化（窗口 160ms、悬停 120ms） | `prefers-reduced-motion` 下为 0 |
 
 **不做什么**：不重写 Rust engine、不动 RPC、不重做 Compose 部署。界面层独立。
