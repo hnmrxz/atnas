@@ -498,3 +498,19 @@
 两轮都在 v2 构建 `9636ca38…` 上跑，未改任何产品代码。`08-phase2-status.md` 的两行「未跑」已更新为上述数字。
 
 **至此门禁全景**：check 0、vitest 2767、a11y 29/29、visual 13/13、e2e 85/0、interactions 75/0、desktop shell 24/0、desktop 全量 311 断言 9 失败（1 环境 + 8 main 既有、与 v2 无关）。
+
+### R23 — 桌面去掉「桌面上的应用 / 拖动图标可调整顺序」说明文字
+
+**问题**：桌面图标列上方一直挂着两行控制台语气的说明（小标题 +「拖动图标可调整顺序 · 右键查看更多」），是操作手册式的文案，日常使用时只是噪声；而且它把右侧工作面整体往下压了约 2 行。
+
+**改了什么**：`DesktopWorkspace.svelte` 里把那个 `<div>`（可见 `<h2>` + `data-desktop-arrange-hint` 段落）删掉，保留一行 `<h2 class="sr-only">{gridLabel}</h2>` 供辅助技术识别该列。没有测试引用 `data-desktop-arrange-hint`（全仓搜索确认）。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`67cfd3d1…`）；`capture-windows` 重拍：桌面左列只有 5 个图标 + 名字，工作面（存储/进行中/本机/最近照片）整体上移
+- `smoke-desktop --only shell` → 24 / 0
+- `smoke-visual` → 2/13 diff（两张桌面，因布局上移 11–17% 像素变化）→ 只更新这两张 → **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**未做**：拖拽排序的"可发现性"现在只靠图标 `cursor-grab` 与右键菜单；没有首启引导替代原提示。

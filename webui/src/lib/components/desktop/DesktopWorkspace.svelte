@@ -141,12 +141,7 @@
 			>
 				<div class="flex min-h-full min-w-0 flex-col items-start gap-4 md:flex-row md:gap-5">
 				<div class="w-fit max-w-full shrink-0">
-				<div class="mb-2 w-fit max-w-full space-y-0.5 px-1">
-					<h2 class="text-xs font-medium text-foreground/80">{i18n.t('desktop.gridLabel')}</h2>
-					<p data-desktop-arrange-hint class="text-xs text-muted-foreground">
-						{i18n.t('desktop.arrangeHint')}
-					</p>
-				</div>
+				<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
 				{#if gridItems.length === 0}
 					<!--
 						Two different empty states, because they mean different things:
