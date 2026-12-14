@@ -947,6 +947,7 @@ export const en: Catalog = {
 	'photos.scanning': 'Scanning… {dirs} folders read, {images} photos and videos so far',
 	'photos.summary':
 		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} photos and videos (limit {maxImages}).',
+	'photos.notes.summary': 'About this view',
 	'photos.empty.title': 'No photos or videos here',
 	'photos.empty.body':
 		'No photos or videos were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
@@ -1956,6 +1957,7 @@ export const zhCN: Catalog = {
 	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 个照片和视频',
 	'photos.summary':
 		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 个照片和视频（上限 {maxImages} 个）。',
+	'photos.notes.summary': '关于这个视图',
 	'photos.empty.title': '这里还没有照片或视频',
 	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到照片或视频。可以换一个文件夹，或到“文件”页面上传照片。',
 	'photos.error.title': '扫描未能开始',

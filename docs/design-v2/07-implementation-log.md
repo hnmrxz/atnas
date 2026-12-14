@@ -129,3 +129,25 @@
 
 - 照片页空态下面四段实现说明、虚线大空态、分段控件「显示 全部照片和视频/收藏」仍是控制台语汇。
 - 字号阶梯、图标集、页面双标题栏。
+
+### R5 — 字号阶梯（正文 13px）+ 照片页把"说明书"折起来
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `app.css` `@theme inline` | `--text-sm: 0.8125rem`（14 → **13px**）+ `--text-sm--line-height: 1.25rem`（仍是 20px 行高）。`text-sm` 是全站正文的唯一尺寸档，所以密度决定只在这一行；行盒高度没变，纵向节奏没动。 |
+| `app.css` | 新增通用 `.disclosure` / `.disclosure > summary`：一行小字摘要 + `›` 旋转指示，用于"能回答问题但不是页面内容"的说明文字。 |
+| `PhotosView.svelte` | ① 页面底部四段实现说明（月份归组规则 / HEIC 缩略图 / ffmpeg 封面 / 相册语义）收进 `<details class="disclosure" data-photos-notes>`，摘要「关于这个视图」；② `photos.summary` 那句「共读取 N 个文件夹（上限 40）…」也移进折页；③ 空态去掉 900×370 的虚线纪念碑，改为 480px 宽一列、6 段图标 + 一句原因 + 一个动作。 |
+| `catalogs/pages.ts` | `photos.notes.summary`：`About this view` / `关于这个视图`。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署，host `index.html` 与本地一致（`87b06ae4…`）
+- 真机重抓 44 张：照片页正文从"四段灰字"变成一行「› 关于这个视图」；空态不再是虚线大框
+- `smoke-desktop --only shell` → 24 assertions / 0 failed
+- `smoke-visual` → 13/13 diff（字号变了，每页都动）→ 更新基线 → **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**注意**：字号下降会让每页信息密度上升，本轮只拍了 1440/390 两档；768 平板宽度下正文重排未单独验证。

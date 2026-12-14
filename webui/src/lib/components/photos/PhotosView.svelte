@@ -1048,16 +1048,6 @@
 		<p class="text-xs text-muted-foreground" role="status">
 			{i18n.t('photos.scanning', { dirs: dirsListed, images: images.length })}
 		</p>
-	{:else}
-		<p class="text-xs text-muted-foreground">
-			{i18n.t('photos.summary', {
-				dirs: dirsListed,
-				maxDirs: PHOTO_SCAN_BUDGET.maxDirs,
-				maxDepth: PHOTO_SCAN_BUDGET.maxDepth,
-				images: images.length,
-				maxImages: PHOTO_SCAN_BUDGET.maxImages
-			})}
-		</p>
 	{/if}
 
 	{#if captureLoading}
@@ -1131,13 +1121,13 @@
 	{:else if images.length === 0}
 		<div
 			data-app-empty
-			class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 py-16 text-center">
-			<Images class="size-10 text-muted-foreground" />
+			class="flex flex-col items-center justify-center gap-2 py-12 text-center">
+			<Images class="size-6 text-muted-foreground" aria-hidden="true" />
 			<p class="text-sm font-medium">{i18n.t('photos.empty.title')}</p>
-			<p class="max-w-md text-sm text-muted-foreground">
+			<p class="max-w-[30rem] text-sm text-muted-foreground">
 				{i18n.t('photos.empty.body', { path: scopePath })}
 			</p>
-			<Button class="mt-2" size="sm" onclick={() => (view.pickerOpen = true)}>
+			<Button class="mt-1" size="sm" onclick={() => (view.pickerOpen = true)}>
 				{i18n.t('photos.chooseFolder')}
 			</Button>
 		</div>
@@ -1160,17 +1150,33 @@
 
 	</div>
 
-	<!-- The grouping rule, in the operator's words: which clock decides a month,
-	     and what happens to a photo — or a video — whose camera recorded nothing. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
-	<!-- Why a video tile has no picture, and which containers are offered: the
-	     limit is the browser's decoder, not the engine. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
-	<!-- The curation contract, stated where the operator can read it: albums are
-	     a list of paths for this account only, and a rename takes a photo out of
-	     its album rather than silently rewriting the album. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.pathNote')}</p>
+	<!--
+		The implementation notes, folded away.
+
+		These four paragraphs (which clock decides a month, why HEIC thumbnails are
+		not decoded, which containers the browser can play, what an album really
+		is) used to sit under the wall as body text — a README rendered into the
+		page (00-direction.md §1, row 5). They stay one click away because they
+		answer real questions; they are no longer the page's content.
+	-->
+	<details class="disclosure mt-2" data-photos-notes>
+		<summary>{i18n.t('photos.notes.summary')}</summary>
+		<div class="mt-2 space-y-1.5">
+			<p class="text-xs text-muted-foreground">
+				{i18n.t('photos.summary', {
+					dirs: dirsListed,
+					maxDirs: PHOTO_SCAN_BUDGET.maxDirs,
+					maxDepth: PHOTO_SCAN_BUDGET.maxDepth,
+					images: images.length,
+					maxImages: PHOTO_SCAN_BUDGET.maxImages
+				})}
+			</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.pathNote')}</p>
+		</div>
+	</details>
 </div>
 
 <PathPicker

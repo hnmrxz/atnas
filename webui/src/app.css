@@ -262,6 +262,15 @@
    * where the old console's ragged 12–13px text came from (01-tokens.md §2). */
   --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Source Han Sans SC",
     "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  /* Body text 14 → 13px, line-height held at 20px.
+   *
+   * `text-sm` is the body size of every page in this app, so this is the whole
+   * density decision in one line: 13/20 reads as an instrument, 14/20 as a
+   * marketing page. The pair is deliberately the same line box height, so no
+   * vertical rhythm moved when the glyphs shrank (01-tokens.md §2: density is
+   * row height, never a smaller body). */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -626,6 +635,36 @@
   }
   .notice-stack > summary:hover,
   .notice-stack[open] > summary {
+    color: var(--foreground);
+  }
+
+  /* A generic folded note (v2). Same one-line-summary shape as the notice
+   * stack, for prose that answers a question but is not the page's content —
+   * e.g. the Photos implementation notes. */
+  .disclosure > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure > summary::before {
+    content: '›';
+    display: inline-block;
+    transition: transform 120ms ease-out;
+  }
+  .disclosure[open] > summary::before {
+    transform: rotate(90deg);
+  }
+  .disclosure > summary:hover,
+  .disclosure[open] > summary {
     color: var(--foreground);
   }
 
