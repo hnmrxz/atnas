@@ -75,3 +75,32 @@
 - 经典页面的两行琥珀横幅、双标题栏（页面 h1 + 窗口标题）、巨型空态卡片。
 - 图标仍是 Lucide 单色线性（渐变底已去掉），v2 的"1.5 基线 / 1.9 当前 + 实心"图标集未做。
 - 字号阶梯：正文仍是 Tailwind 的 14px，v2 的 13px 正文 / 12px meta 未落。
+
+### R3 — 桌面工作面落地：DesktopOverview（真实 RPC 数据）
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| 新增 `DesktopOverview.svelte` | 在桌面图标列右侧、无窗口时显示的三块工作面：**存储**（唯一 hero 数字：可用容量 44px/tnum + 容量条 + 每池一行：名称 / 挂载状态 / 可用）、**正在进行**（`system.operations.list` 中 running/active/paused 项，带进度条；空则一句话）、**这台机器**（主机名 / 已运行 / 负载 / 内存%）。 |
+| 数据 | `fs.list`、`system.info`、`system.stats`、`system.operations.list` 四个只读 RPC，并行取；15s 刷新且仅在 `document.visibilityState === 'visible'` 时；`onDestroy` 清定时器。**不新增全局 context**。 |
+| `DesktopWorkspace.svelte` | 图标区改为 flex：左 = 原图标列（`data-desktop-icon-area` 契约不动），右 = `<DesktopOverview/>`（仅 `windows.length === 0`）；原居中的空桌面提示加 `xl:hidden`（1280px 以下仍显示，1440 由工作面取代）。 |
+| i18n | `desktop.overview.*` 17 个 key，en + zh 各一份。 |
+
+**修掉的一个真实 bug**：hero 一开始用 `total − used` 得 90.8 GiB，而池行用 `fs.available_bytes` 得 89.4 GiB —— 两个「可用」不一致（bcachefs 预留开销）。改为 hero 也对 `available_bytes` 求和，现在 89.4 GiB 两处一致。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 errors / 0 warnings
+- `npx vitest run` → 173 files / **2767 passed**（含 i18n 审计：新 key 英文/中文齐全，无 prose literal 违规）
+- `npm run build` + 部署后 host `index.html` 与本地一致（`c2fad0b8…`）
+- 真机 headless 重抓 44 张 → `shots-v2/`：暗/亮桌面出现「存储 / 正在进行 / 这台机器」，数据来自测试机真实 engine（89.4 GiB 可用、池 first 已挂载、0 个进行中任务、主机 atnas、6h15m、负载 0.00、内存 40%）
+- `smoke-desktop.mjs --only shell` → **24 assertions / 2 flows / 0 failed**（34 flows skipped，INCOMPLETE by design）
+- `smoke-visual.mjs` → 首跑 2/13 diff（只有 dark/light-1440-desktop）→ `--update-baseline` → 回滚其它 6 张数据波动导致的无辜基线 → 复跑 **OK (13 shots match their baselines)**
+- `smoke-a11y.mjs` → **29/29 路由，critical/serious/moderate/minor 全 0，OK**
+
+**未做 / 下一轮**
+
+- 工作面只有「存储 / 任务 / 机器」三块：活动流、最近照片、最近文件没有数据源，未画（不造假数据）。
+- 面板只占顶部约 280px，下半屏仍是空白画布（v2 样机有 7 天写入柱状图与活动流）。
+- 未做：字号阶梯（正文仍 14px）、页面级琥珀横幅、双标题栏、图标集。

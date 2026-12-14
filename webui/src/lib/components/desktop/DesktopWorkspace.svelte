@@ -17,6 +17,7 @@
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
 	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+	import DesktopOverview from '$lib/components/desktop/DesktopOverview.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
 	import { acceptDrop, APP_DRAG_TYPE, setDragPayload } from '$lib/components/desktop/drag';
@@ -138,6 +139,8 @@
 				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
 				data-desktop-icon-area
 			>
+				<div class="flex min-h-full min-w-0 items-start gap-5">
+				<div class="w-fit max-w-full shrink-0">
 				<div class="mb-2 w-fit max-w-full space-y-0.5 px-1">
 					<h2 class="text-xs font-medium text-foreground/80">{i18n.t('desktop.gridLabel')}</h2>
 					<p data-desktop-arrange-hint class="text-xs text-muted-foreground">
@@ -181,6 +184,11 @@
 						{/each}
 					</ul>
 				{/if}
+				</div>
+				{#if windows.length === 0}
+					<DesktopOverview />
+				{/if}
+				</div>
 			</div>
 
 			<!--
@@ -192,7 +200,7 @@
 			{#if windows.length === 0 && gridItems.length > 0}
 				<div
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6"
+					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6 xl:hidden"
 				>
 					<EmptyState
 						icon={LayoutGrid}
