@@ -68,7 +68,7 @@
 		{/each}
 	</select>
 	{#if loaded && options.length === 0 && !allowWildcards}
-		<p class="mt-1 text-[0.7rem] text-muted-foreground">
+		<p class="mt-1 text-xs text-muted-foreground">
 			{i18n.t('components.listenAddress.noInterfaces')}
 		</p>
 	{/if}
@@ -76,7 +76,7 @@
 	{#if selection === 'custom'}
 		<div class="mt-2 flex items-end gap-2">
 			<div>
-				<Label class="text-[0.7rem] text-muted-foreground">{i18n.t('components.listenAddress.family')}</Label>
+				<Label class="text-xs text-muted-foreground">{i18n.t('components.listenAddress.family')}</Label>
 				<select
 					bind:value={family}
 					class="mt-1 h-8 rounded-md border border-input bg-transparent px-2 text-xs"
@@ -86,7 +86,7 @@
 				</select>
 			</div>
 			<div class="flex-1">
-				<Label class="text-[0.7rem] text-muted-foreground">{i18n.t('components.listenAddress.address')}</Label>
+				<Label class="text-xs text-muted-foreground">{i18n.t('components.listenAddress.address')}</Label>
 				<Input
 					bind:value={address}
 					placeholder={family === 'ipv6' ? placeholderV6 : placeholderV4}
@@ -95,10 +95,10 @@
 			</div>
 		</div>
 		{#if error}
-			<p class="mt-1 text-[0.7rem] text-destructive-foreground">{error}</p>
+			<p class="mt-1 text-xs text-destructive-foreground">{error}</p>
 		{/if}
 	{:else}
-		<p class="mt-1 text-[0.7rem] text-muted-foreground">
+		<p class="mt-1 text-xs text-muted-foreground">
 			{i18n.t('components.listenAddress.listeningOn')} <code>{address}</code>{i18n.t('components.listenAddress.listeningOnFamily', { family: family.toUpperCase() })}
 		</p>
 	{/if}

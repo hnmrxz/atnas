@@ -87,7 +87,7 @@
 				<CalendarClock class="h-4 w-4 text-primary" />
 				<span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.schedule.title')}</span>
 			</div>
-			<div class="flex items-center gap-2 text-[0.68rem] font-medium text-muted-foreground">
+			<div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
 				{#if freshness === 'refreshing'}<span>{i18n.t('dashboard.schedule.refreshing')}</span>{/if}
 				{#if freshness === 'stale'}<span class="text-warning-foreground" role="status">{i18n.t('dashboard.schedule.stale')}</span>{/if}
 				<span>{i18n.t('dashboard.schedule.nextCron')}</span>
@@ -110,7 +110,7 @@
 					<a href="/backups" class="flex items-center gap-3 py-2 first:pt-0 last:pb-0 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring" title={entry.schedule_error ?? entry.schedule}>
 						{#if entry.next_run_at}
 							<div class="w-11 shrink-0 rounded-md border border-border bg-secondary/30 py-1 text-center leading-none">
-								<div class="text-[0.6rem] font-semibold uppercase text-muted-foreground">{datePart(entry.next_run_at, 'month')}</div>
+								<div class="text-xs font-semibold uppercase text-muted-foreground">{datePart(entry.next_run_at, 'month')}</div>
 								<div class="mt-1 text-lg font-bold tabular-nums">{datePart(entry.next_run_at, 'day')}</div>
 							</div>
 						{:else}

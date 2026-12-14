@@ -95,7 +95,7 @@
 		<Ellipsis class="h-3.5 w-3.5" />
 	</button>
 	<div bind:this={panel} hidden={!open} role="dialog" aria-label={i18n.t('dashboard.options.aria')} tabindex="-1" onkeydown={handleKeydown} style={`left: ${panelPosition.left}px; top: ${panelPosition.top}px; width: ${panelPosition.width}px;`} class="fixed z-40 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg">
-		<div class="px-2 pb-1 pt-1.5 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.options.width')}</div>
+		<div class="px-2 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.options.width')}</div>
 		{#each availableWidths as option}
 			<button type="button" aria-pressed={widget.width === option.value} onclick={() => select({ width: option.value })} class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent">
 				<span class="w-3.5">{#if widget.width === option.value}<Check class="h-3.5 w-3.5" />{/if}</span>{option.label}
@@ -103,7 +103,7 @@
 		{/each}
 		{#if dashboardWidgetSupportsTiny(widget.id)}
 			<div class="my-1 border-t border-border"></div>
-			<div class="px-2 pb-1 pt-1.5 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.options.presentation')}</div>
+			<div class="px-2 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.options.presentation')}</div>
 			{#each ([{ value: 'standard', label: i18n.t('dashboard.options.standard') }, { value: 'tiny', label: i18n.t('dashboard.options.tiny') }] as const) as option}
 				<button type="button" aria-pressed={widget.presentation === option.value} onclick={() => selectPresentation(option.value)} class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent">
 					<span class="w-3.5">{#if widget.presentation === option.value}<Check class="h-3.5 w-3.5" />{/if}</span>{option.label}

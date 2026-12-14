@@ -924,7 +924,7 @@
 						<td class="p-3">
 							<Badge variant="secondary" class="bg-info/15 text-info-foreground">SMB</Badge>
 							{#each userGroups as g}
-								<Badge variant="secondary" class="ml-1 text-[0.6rem]">@{g.name}</Badge>
+								<Badge variant="secondary" class="ml-1 text-xs">@{g.name}</Badge>
 							{/each}
 						</td>
 						<td class="p-3" onclick={(e) => e.stopPropagation()}>
@@ -1054,7 +1054,7 @@
 					<td class="p-3">
 						{#if group.members.length > 0}
 							{#each group.members as member}
-								<Badge variant="secondary" class="mr-1 text-[0.6rem]">{member}</Badge>
+								<Badge variant="secondary" class="mr-1 text-xs">{member}</Badge>
 							{/each}
 						{:else}
 							<span class="text-xs text-muted-foreground">{i18n.t('users.groups.noMembers')}</span>

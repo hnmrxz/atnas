@@ -1637,23 +1637,31 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	// the page anyway, and every write then failed with a toast. This renders a
 	// refusal instead, so the shell and lib/permissions agree by construction.
 	// Per-page mutation controls are gated separately by each page.
-	const pageDenial = $derived.by((): { title: string; detail: string } | null => {
-		const id = pageIdForPath(page.url.pathname);
-		if (!id) return null;
-		const role = authInfo?.role;
-		if (!role) return null;
-		if (canSeePageWithCapabilities(role, id, { kvmAvailable: sysInfo?.kvm_available === true })) {
-			return null;
-		}
-		const policy = PAGE_POLICY[id];
-		return {
-			title:
-				policy.minRole === 'admin'
-					? 'This page requires an administrator.'
-					: 'This page requires an operator or administrator.',
-			detail: `${currentNavLabel || id} needs ${policy.minRole} access; your account is signed in as ${role}.`
-		};
-	});
+const pageDenial = $derived.by((): { title: string; detail: string } | null => {
+	const id = pageIdForPath(page.url.pathname);
+	if (!id) return null;
+	const role = authInfo?.role;
+	if (!role) return null;
+	const kvmAvailable = sysInfo?.kvm_available === true;
+	if (canSeePageWithCapabilities(role, id, { kvmAvailable })) {
+		return null;
+	}
+	const policy = PAGE_POLICY[id];
+	// A missing hardware capability is not a permission problem: /vms has
+	// minRole "readonly" + requiresKvm, so on a host without /dev/kvm the old
+	// text told an admin that the page "needs readonly access".
+	if (policy.requiresKvm && !kvmAvailable) {
+		return { title: i18n.t('denied.needsKvm'), detail: i18n.t('denied.needsKvmDetail') };
+	}
+	return {
+		title: policy.minRole === 'admin' ? i18n.t('denied.needsAdmin') : i18n.t('denied.needsOperator'),
+		detail: i18n.t('denied.detail', {
+			page: currentNavLabel || id,
+			role: policy.minRole,
+			current: role
+		})
+	};
+});
 
 	// Track which groups are expanded — auto-expand based on active route
 	const SIDEBAR_GROUPS_KEY = 'nasty:sidebar_groups';
@@ -2142,7 +2150,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{#if currentNav.icon && currentNav.href !== DESKTOP_HOME}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
 					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
-						<span class="text-[0.65rem] uppercase tracking-wide {
+						<span class="text-xs uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-success-foreground' :
 							terminalStatus.value === 'connecting' ? 'text-warning-foreground' : 'text-muted-foreground'
 						}">{terminalStatus.value}</span>

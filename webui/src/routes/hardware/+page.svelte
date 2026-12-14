@@ -609,7 +609,7 @@
 					</div>
 
 					{#if (building || failed) && guestTools.log_tail}
-						<pre class="mt-3 max-h-48 overflow-auto rounded border border-border bg-muted/30 p-2 text-[11px] leading-snug text-muted-foreground whitespace-pre-wrap">{guestTools.log_tail}</pre>
+						<pre class="mt-3 max-h-48 overflow-auto rounded border border-border bg-muted/30 p-2 text-xs leading-snug text-muted-foreground whitespace-pre-wrap">{guestTools.log_tail}</pre>
 					{/if}
 				{/if}
 			</CardContent>
@@ -779,7 +779,7 @@
 						<table class="w-full text-sm">
 							<thead>
 								<tr
-									class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground"
+									class="text-left text-xs uppercase tracking-wide text-muted-foreground"
 								>
 									<th class="pb-2 font-medium">{i18n.t('hardware.colSlot')}</th>
 									<th class="pb-2 font-medium">{i18n.t('hardware.colSize')}</th>
@@ -892,7 +892,7 @@
 							)}</span
 						>
 						{#if passthrough}
-							<Badge variant="default" class="ml-1 text-[0.6rem]"
+							<Badge variant="default" class="ml-1 text-xs"
 								>{i18n.t('hardware.passthrough')}</Badge
 							>
 						{/if}
@@ -908,7 +908,7 @@
 						<div class="border-t border-border bg-muted/20 px-4 py-3">
 							<table class="w-full text-sm">
 								<thead>
-									<tr class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+									<tr class="text-left text-xs uppercase tracking-wide text-muted-foreground">
 										<th class="pb-2 font-medium">BDF</th>
 										<th class="pb-2 font-medium">{i18n.t('hardware.colClass')}</th>
 										<th class="pb-2 font-medium">{i18n.t('hardware.colDevice')}</th>
@@ -931,7 +931,7 @@
 												>{device.vendor_id}:{device.device_id}</td
 											>
 											<td class="py-2 pr-3">
-												<Badge variant={driverBadgeVariant(device.driver)} class="text-[0.65rem]">
+												<Badge variant={driverBadgeVariant(device.driver)} class="text-xs">
 													{device.driver ?? i18n.t('hardware.unbound')}
 												</Badge>
 											</td>

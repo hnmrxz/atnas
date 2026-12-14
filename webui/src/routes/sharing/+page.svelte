@@ -606,7 +606,7 @@
 				<span class="inline-block h-1.5 w-1.5 rounded-full {proto.running ? 'bg-green-500' : 'bg-muted-foreground/40'}"></span>
 			{/if}
 			{#if count > 0}
-				<span class="text-[0.65rem] text-muted-foreground">{count}</span>
+				<span class="text-xs text-muted-foreground">{count}</span>
 			{/if}
 		</button>
 	{/each}
@@ -684,10 +684,10 @@
 				<div class="flex items-center gap-2">
 					<span class="text-sm font-semibold">{i18n.t('sharing.rdmaTransports')}</span>
 					{#each rdma.status.devices as d (d.name)}
-						<Badge variant="outline" class="text-[0.65rem]">{d.name} · {d.link_layer}{d.netdevs.length ? ` · ${d.netdevs.join(', ')}` : ''}</Badge>
+						<Badge variant="outline" class="text-xs">{d.name} · {d.link_layer}{d.netdevs.length ? ` · ${d.netdevs.join(', ')}` : ''}</Badge>
 					{/each}
 					{#if rdma.status.enabled && rdma.status.nfs_rdma_active}
-						<Badge variant="secondary" class="text-[0.65rem]">{i18n.t('sharing.nfsListenerActive')}</Badge>
+						<Badge variant="secondary" class="text-xs">{i18n.t('sharing.nfsListenerActive')}</Badge>
 					{/if}
 				</div>
 				<p class="mt-1 text-xs text-muted-foreground">

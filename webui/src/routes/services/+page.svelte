@@ -562,7 +562,7 @@
 									<div>
 										<label for="s-nfs-threads" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsThreads')}</label>
 										<input id="s-nfs-threads" type="number" min="1" bind:value={tNfsThreads} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nfsThreadsHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nfsThreadsHelp')}</p>
 									</div>
 									<div>
 										<label for="s-nfs-lease" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsLeaseTime')}</label>
@@ -579,7 +579,7 @@
 									<div>
 										<label for="s-smb-max" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbMaxConnections')}</label>
 										<input id="s-smb-max" type="number" min="0" bind:value={tSmbMaxConnections} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.smbUnlimited')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.smbUnlimited')}</p>
 									</div>
 									<div>
 										<label for="s-smb-dead" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbDeadTime')}</label>
@@ -604,7 +604,7 @@
 									<div class="sm:col-span-3">
 										<label for="s-base-iqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseIqn')}</label>
 										<input id="s-base-iqn" type="text" bind:value={baseIqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseIqnHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.baseIqnHelp')}</p>
 									</div>
 								</div>
 								<div class="mt-3 flex gap-2">
@@ -615,7 +615,7 @@
 								<div class="max-w-xl">
 									<label for="s-base-nqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseNqn')}</label>
 									<input id="s-base-nqn" type="text" bind:value={baseNqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseNqnHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.baseNqnHelp')}</p>
 								</div>
 								<Button size="sm" class="mt-3" onclick={saveBaseNqn}>{i18n.t('common.save')}</Button>
 							{:else if proto.name === 'nut'}
@@ -641,7 +641,7 @@
 									<div>
 										<label for="s-nut-port" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 										<input id="s-nut-port" type="text" bind:value={nutPort} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutPortHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nutPortHelp')}</p>
 									</div>
 									<div>
 										<label for="s-nut-name" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
@@ -654,7 +654,7 @@
 									<div>
 										<label for="s-nut-secs" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeout')}</label>
 										<input id="s-nut-secs" type="number" min="0" bind:value={nutShutdownSeconds} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutDisabledNote')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nutDisabledNote')}</p>
 									</div>
 								</div>
 								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? i18n.t('services.applying') : i18n.t('common.save')}</Button>
@@ -679,18 +679,18 @@
 												<input id="s-watchdog-load15" type="text" inputmode="numeric" bind:value={watchdogLoad15} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 											</div>
 										</div>
-										<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogLoadHelp')}</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogLoadHelp')}</p>
 									</div>
 									<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 										<div>
 											<label for="s-watchdog-memory" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogMinMemory')}</label>
 											<input id="s-watchdog-memory" type="text" inputmode="numeric" bind:value={watchdogMinMemory} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogMinMemoryHelp')}</p>
+											<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogMinMemoryHelp')}</p>
 										</div>
 										<div>
 											<label for="s-watchdog-ping" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogPingTargets')}</label>
 											<textarea id="s-watchdog-ping" rows="3" bind:value={watchdogPingHosts} placeholder="192.168.1.1" class="w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-sm"></textarea>
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
+											<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
 										</div>
 									</div>
 									{#if watchdogValidationError}<p class="text-xs text-destructive-foreground">{watchdogValidationError}</p>{/if}
@@ -712,7 +712,7 @@
 											<div class="space-y-1 mb-3">
 												{#each sshKeys as key}
 													<div class="flex items-center gap-2 rounded bg-muted/30 px-2 py-1">
-														<code class="flex-1 text-[0.65rem] truncate">{key}</code>
+														<code class="flex-1 text-xs truncate">{key}</code>
 														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive-foreground hover:text-destructive-foreground/80 shrink-0">{i18n.t('common.remove')}</button>
 													</div>
 												{/each}
@@ -839,13 +839,13 @@
 		</thead>
 		<tbody>
 			<!-- Sharing Protocols -->
-			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSharing')}</td></tr>
+			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSharing')}</td></tr>
 			{#each sharingProtocols as proto}
 				{@render serviceRow(proto)}
 			{/each}
 
 			<!-- App Runtime -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupAppRuntime')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupAppRuntime')}</td></tr>
 			<tr class="border-b border-border">
 				<td class="p-3"><strong>Docker</strong></td>
 				<td class="p-3">
@@ -907,7 +907,7 @@
 				</tr>
 			{/if}
 			<!-- System Services -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSystem')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSystem')}</td></tr>
 			{#each systemServices as proto}
 				{@render serviceRow(proto)}
 			{/each}
@@ -936,7 +936,7 @@
 							<div class="min-w-0 flex-1">
 								<div class="flex items-baseline justify-between gap-2">
 									<p class="text-xs font-medium">{activityAction(entry)} {entry.service}</p>
-									<span class="shrink-0 text-[0.65rem] text-muted-foreground">{formatTime(entry.time, { timeStyle: 'medium' })}</span>
+									<span class="shrink-0 text-xs text-muted-foreground">{formatTime(entry.time, { timeStyle: 'medium' })}</span>
 								</div>
 								<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{activityDetail(entry)}</p>
 							</div>

@@ -51,7 +51,7 @@
 		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_45%)]"></div>
 		<div class="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
 			<div>
-				<p class="mb-2 font-mono text-[0.65rem] uppercase tracking-[0.28em] text-info-foreground">{i18n.t('menu.kicker')}</p>
+				<p class="mb-2 font-mono text-xs uppercase tracking-[0.28em] text-info-foreground">{i18n.t('menu.kicker')}</p>
 				<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('menu.title')}</h1>
 				<p class="mt-2 max-w-2xl text-sm text-muted-foreground">{i18n.t('menu.subtitle')}</p>
 			</div>

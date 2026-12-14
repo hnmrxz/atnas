@@ -188,7 +188,7 @@
 	<div>
 		<div class="flex items-center gap-2">
 			<span class="text-sm font-medium font-mono">{dc.status?.realm ?? '—'}</span>
-			<Badge variant="outline" class="text-[0.65rem]">{dc.status?.workgroup ?? '—'}</Badge>
+			<Badge variant="outline" class="text-xs">{dc.status?.workgroup ?? '—'}</Badge>
 		</div>
 		<div class="mt-1.5 flex items-center gap-1.5">
 			<span class="h-2 w-2 rounded-full shrink-0 {dc.status?.service_healthy ? 'bg-green-400' : 'bg-amber-400'}"></span>

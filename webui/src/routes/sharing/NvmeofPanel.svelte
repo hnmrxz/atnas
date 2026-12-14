@@ -137,7 +137,7 @@
 													<div class="text-sm">
 														<span class="font-mono text-xs font-semibold">NSID {ns.nsid}</span>
 														<span class="ml-2 text-muted-foreground">{ns.device_path}</span>
-														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-[0.6rem]">{ns.enabled ? i18n.t('sharing.nvmeof.active') : i18n.t('sharing.nvmeof.off')}</Badge>
+														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-xs">{ns.enabled ? i18n.t('sharing.nvmeof.active') : i18n.t('sharing.nvmeof.off')}</Badge>
 													</div>
 													{#if ns.backing_volume_unresolved}
 														<Badge variant="secondary" class="border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
@@ -222,7 +222,7 @@
 												<Button size="xs" variant="ghost" onclick={() => { nvme.addPortSubsys = ''; addPortTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !nvme.addPortAddr && addPortTried}
-												<p class="mt-1 text-[0.7rem] text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
+												<p class="mt-1 text-xs text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}

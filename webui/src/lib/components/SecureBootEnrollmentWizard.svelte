@@ -213,11 +213,11 @@
 				<li><strong>{i18n.t('secureBoot.manualDisableLead')}</strong>{i18n.t('secureBoot.manualDisableBody')}</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualDropLead')}</strong>{i18n.t('secureBoot.manualDropTail')}
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/atnas/secure-boot-enrollment.json</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-xs leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/atnas/secure-boot-enrollment.json</pre>
 				</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualRebuildLead')}</strong>
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">atnas-rebuild</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-xs leading-tight">atnas-rebuild</pre>
 					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.atnas.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
 				</li>
 				<li><strong>{i18n.t('secureBoot.manualRebindLead')}</strong>{i18n.t('secureBoot.manualRebindBodyLead')}<code class="rounded bg-muted px-1">.tpm</code>{i18n.t('secureBoot.manualRebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.manualRebindBodyTail')}</li>
@@ -233,7 +233,7 @@
 				<div class="flex items-center gap-2">
 					<ShieldCheck size={18} class="text-muted-foreground" />
 					<h2 class="text-base font-semibold">{i18n.t('secureBoot.title')}</h2>
-					<span class="rounded bg-warning/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning-foreground">
+					<span class="rounded bg-warning/60 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-warning-foreground">
 						{i18n.t('secureBoot.badge')}
 					</span>
 				</div>
@@ -311,7 +311,7 @@
 							{/if}
 						</div>
 						{#if showJournal && enrollment.rebuild.journal_tail.length > 0}
-							<pre class="mt-2 max-h-64 overflow-auto rounded border border-border bg-black/50 p-2 text-[10px] leading-tight text-muted-foreground">{enrollment.rebuild.journal_tail.join('\n')}</pre>
+							<pre class="mt-2 max-h-64 overflow-auto rounded border border-border bg-black/50 p-2 text-xs leading-tight text-muted-foreground">{enrollment.rebuild.journal_tail.join('\n')}</pre>
 						{/if}
 					</li>
 					<li class:opacity-50={!rebuildSucceeded}>

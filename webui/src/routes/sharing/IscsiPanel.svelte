@@ -151,7 +151,7 @@
 											{#each target.portals as p}
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
 													<span class="font-mono text-xs">{p.ip.includes(':') && p.ip !== '0.0.0.0' ? `[${p.ip}]` : p.ip}:{p.port}</span>
-													{#if p.iser}<Badge variant="secondary" class="text-[0.6rem]">iSER</Badge>{/if}
+													{#if p.iser}<Badge variant="secondary" class="text-xs">iSER</Badge>{/if}
 													<Button variant="outline" size="xs" onclick={() => startEditPortal(target.id, p)}>{i18n.t('sharing.panel.edit')}</Button>
 													{#if target.portals.length > 1}
 														<Button variant="destructive" size="xs" onclick={() => iscsiRemovePortal(target.id, p.ip, p.port)}>{i18n.t('common.remove')}</Button>
@@ -190,7 +190,7 @@
 												<Button size="xs" variant="ghost" onclick={cancelPortalForm}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !iscsi.addPortalIp && addPortalTried}
-												<p class="mt-1 text-[0.7rem] text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
+												<p class="mt-1 text-xs text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}

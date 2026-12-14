@@ -615,3 +615,22 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **未做**：这两页最密的“拓扑”视图（默认 tab 之外的拓扑图）没有截图核对；其余 ~140 处未扫。
+
+### R30 — 12px 字号下限收尾（全站源码计数归零）+ 修「无 KVM 被当成权限不足」的拒绝访问文案
+
+**字号**：继续用 `patch-fontfloor.mjs` 处理其余 33 个文件（settings 20、subvolumes 19、services 14、VmsView 11、ups 9、portal/hardware 等），再把 0.68rem / 0.55rem 也扫掉（`patch-fontfloor2.mjs`，7 处）。**统计口径下 `text-[<12px]` 出现次数 137 → 0**（不含 tests 与 `components/ui/**` 原语）。
+
+**产品 bug（一并修）**：`routes/+layout.svelte` 的 `pageDenial` 在 `/vms` 上给出自相矛盾的提示——「This page requires an operator or administrator」+「总览 needs readonly access；your account is signed in as admin」。原因：`vms` 的 `PAGE_POLICY` 是 `minRole: 'readonly', requiresKvm: true`，本机无 `/dev/kvm` → `canSeePageWithCapabilities` 返回 false → 走的是角色文案分支；且那两句是**硬编码英文**，没用目录里已有的 `denied.*` key。改为：
+
+- 当 `policy.requiresKvm && !kvm` 时返回 `denied.needsKvm` + `denied.needsKvmDetail` 两条新 key（en/zh）；
+- 其余拒绝用现有 `denied.needsAdmin` / `denied.needsOperator` / `denied.detail` 三个 key，带 `{page, role, current}` 参数。
+- 新增 `capture-routes.mjs` 抓 /services /subvolumes /vms /ups /hardware /ingress /sharing /users /alerts /update → `shots-sweep/`。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **173 files / 2767 passed**
+- build + 部署（`512b39c6…`）；`shots-sweep/` 复核：services 的「已启用」徽章、设置页 tabs、VMs 的拒绝访问卡在 12px 下均未破版
+- `/vms` 拒绝访问卡（zh）：**「此页面需要硬件虚拟化（KVM），当前主机未提供。主机未提供 /dev/kvm，因此虚拟机功能不可用。」** —— 不再是权限文案
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零 diff）；`smoke-a11y` → **29/29，0 违规**
+
+**未验证**：KVM 可用的主机上 /vms 真正页面未跑；`smoke-desktop` 全量的 readonly 流程未重跑（本轮只改拒绝文案）。

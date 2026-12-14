@@ -668,7 +668,7 @@
 								{/if}
 							</td>
 							<td class="py-2 pr-3">
-								<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] {badge.cls}">{badge.label}</span>
+								<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs {badge.cls}">{badge.label}</span>
 							</td>
 							<td class="py-2 pr-3 text-xs">
 								{#if h.expires}

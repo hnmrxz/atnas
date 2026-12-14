@@ -255,7 +255,7 @@
 			<div class="mb-2 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm {
 				alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/15 text-destructive-foreground' : 'border-warning/15 bg-warning/15 text-warning-foreground'
 			}">
-				<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
+				<span class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase {
 					alert.severity === 'critical' ? 'bg-destructive/15 text-destructive-foreground' : 'bg-warning/15 text-warning-foreground'
 				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
@@ -380,7 +380,7 @@
 							: rule.threshold}
 					</td>
 					<td class="p-3">
-						<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
+						<span class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase {
 							rule.severity === 'critical' ? 'bg-destructive/15 text-destructive-foreground' : 'bg-warning/15 text-warning-foreground'
 						}">{severityLabels[rule.severity]}</span>
 					</td>

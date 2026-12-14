@@ -815,7 +815,7 @@
 							<div class="px-4 py-3">
 								<table class="w-full text-sm">
 									<thead>
-										<tr class="text-left text-[0.65rem] uppercase tracking-wide text-muted-foreground">
+										<tr class="text-left text-xs uppercase tracking-wide text-muted-foreground">
 											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colInput')}</th>
 											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colLocked')}</th>
 											<th class="pb-1 font-medium">{i18n.t('update.colTracking')}</th>
@@ -1072,7 +1072,7 @@
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
@@ -1274,7 +1274,7 @@
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phase.label}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>

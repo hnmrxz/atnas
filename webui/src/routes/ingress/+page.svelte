@@ -155,7 +155,7 @@
 							{@const mb = matchKindBadge(r.match_kind)}
 							<tr class="border-t border-border">
 								<td class="p-2">
-									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.65rem] {mb.class}">{mb.label}</span>
+									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs {mb.class}">{mb.label}</span>
 								</td>
 								<td class="p-2 font-mono text-xs break-all">
 									<!-- Make the value clickable when it resolves to a real URL.
@@ -181,7 +181,7 @@
 								<td class="p-2 whitespace-nowrap">
 									{#if r.cert}
 										{@const cb = certBadge(r.cert)}
-										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] cursor-help {cb.class}" title={cb.title}>{cb.label}</span>
+										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs cursor-help {cb.class}" title={cb.title}>{cb.label}</span>
 									{:else if r.match_kind === "host"}
 										<!-- Host route with no cert on disk yet — issuance is
 										     eager (engine pushes automation on ingress set) but
@@ -190,13 +190,13 @@
 										     live state per host (issuing / failed / active) with
 										     the last log message; we just point there from the
 										     tooltip rather than duplicating the polling logic. -->
-										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] bg-muted text-muted-foreground border-border" title={i18n.t('ingress.pendingCertTitle')}>{i18n.t('ingress.pending')}</span>
+										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs bg-muted text-muted-foreground border-border" title={i18n.t('ingress.pendingCertTitle')}>{i18n.t('ingress.pending')}</span>
 									{:else}
 										<span class="text-muted-foreground">—</span>
 									{/if}
 								</td>
 								<td class="p-2">
-									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.65rem] {sb.class}">{sb.label}</span>
+									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs {sb.class}">{sb.label}</span>
 								</td>
 								<td class="p-2 text-xs">
 									{#if r.app_name}

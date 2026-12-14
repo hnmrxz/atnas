@@ -30,7 +30,7 @@
 		{#if !collapsed}
 			<span class="min-w-0">
 				<span class="block text-sm font-semibold">{i18n.t('components.launcher.start')}</span>
-				<span class="mt-0.5 block text-[0.65rem] leading-tight text-muted-foreground">{i18n.t('components.launcher.browse')}</span>
+				<span class="mt-0.5 block text-xs leading-tight text-muted-foreground">{i18n.t('components.launcher.browse')}</span>
 			</span>
 		{/if}
 	</a>
@@ -50,7 +50,7 @@
 			{#if !collapsed}
 				<span class="min-w-0">
 					<span class="block truncate text-sm font-semibold">{group.label}</span>
-					<span class="mt-0.5 block text-[0.65rem] leading-tight text-muted-foreground">{i18n.t('components.launcher.returnToCategory')}</span>
+					<span class="mt-0.5 block text-xs leading-tight text-muted-foreground">{i18n.t('components.launcher.returnToCategory')}</span>
 				</span>
 			{/if}
 		</a>

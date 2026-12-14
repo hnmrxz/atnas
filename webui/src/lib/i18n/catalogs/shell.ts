@@ -172,6 +172,8 @@ export const en: Catalog = {
 	'denied.needsAdmin': 'This page requires an administrator.',
 	'denied.needsOperator': 'This page requires an operator or administrator.',
 	'denied.detail': '{page} needs {role} access; your account is signed in as {current}.',
+	'denied.needsKvm': 'This page needs hardware virtualisation (KVM), which this host does not offer.',
+	'denied.needsKvmDetail': 'The host does not expose /dev/kvm, so virtual machines are unavailable.',
 
 	// ── desktop shell (DESKTOP.md R1: wallpaper, icon grid, dock, taskbar, window chrome) ──
 	// Window titles are deliberately NOT here: they reuse `nav.<pageId>`, so a
@@ -497,6 +499,8 @@ export const zhCN: Catalog = {
 	'denied.needsAdmin': '此页面需要管理员权限。',
 	'denied.needsOperator': '此页面需要操作员或管理员权限。',
 	'denied.detail': '{page} 需要 {role} 权限；当前账号为 {current}。',
+	'denied.needsKvm': '此页面需要硬件虚拟化（KVM），当前主机未提供。',
+	'denied.needsKvmDetail': '主机未提供 /dev/kvm，因此虚拟机功能不可用。',
 
 	// ── 桌面外壳（DESKTOP.md R1：壁纸、图标网格、程序坞、任务栏、窗口外框）──
 	'desktop.title': '桌面',

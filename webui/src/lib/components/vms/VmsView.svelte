@@ -1481,7 +1481,7 @@
 								/>
 								<div>
 									<span class="font-mono">{dev.address}</span>
-									{#if dev.virtual_function}<Badge variant="secondary" class="ml-1 text-[0.6rem]">VF</Badge>{/if}
+									{#if dev.virtual_function}<Badge variant="secondary" class="ml-1 text-xs">VF</Badge>{/if}
 									<span class="text-muted-foreground ml-1">{dev.description}</span>
 									<span class="text-muted-foreground ml-1">{i18n.t('vms.iommuGroup', { group: dev.iommu_group })}</span>
 								</div>
@@ -1597,14 +1597,14 @@
 					<td class="p-3">
 						<span class="font-semibold">{vm.name}</span>
 						{#if vm.autostart}
-							<Badge variant="secondary" class="ml-2 text-[0.6rem]">{i18n.t('vms.autostartBadge')}</Badge>
+							<Badge variant="secondary" class="ml-2 text-xs">{i18n.t('vms.autostartBadge')}</Badge>
 						{/if}
 						{#if lockedFsByVm.get(vm.name)}
 							{@const blockingFs = lockedFsByVm.get(vm.name)!}
 							<button
 								type="button"
 								onclick={(e) => { e.stopPropagation(); unlockBlockingFs(blockingFs); }}
-								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-warning-foreground hover:bg-amber-500/25"
+								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-warning-foreground hover:bg-amber-500/25"
 								title={i18n.t('vms.lockedFsTitle')}
 							>
 								<Lock size={10} />
@@ -1862,15 +1862,15 @@
 													{:else}
 														<span class="text-xs text-muted-foreground">{disk.path}</span>
 													{/if}
-													<Badge variant="secondary" class="text-[0.6rem]">{disk.interface}</Badge>
+													<Badge variant="secondary" class="text-xs">{disk.interface}</Badge>
 													{#if disk.readonly}
-														<Badge variant="secondary" class="text-[0.6rem]">readonly</Badge>
+														<Badge variant="secondary" class="text-xs">readonly</Badge>
 													{/if}
 													{#if disk.cache}
-														<Badge variant="secondary" class="text-[0.6rem]">cache={disk.cache}</Badge>
+														<Badge variant="secondary" class="text-xs">cache={disk.cache}</Badge>
 													{/if}
 													{#if disk.discard}
-														<Badge variant="secondary" class="text-[0.6rem]">discard={disk.discard}</Badge>
+														<Badge variant="secondary" class="text-xs">discard={disk.discard}</Badge>
 													{/if}
 													{#if !vm.running}
 														<div class="ml-auto flex items-center gap-1">
@@ -1953,7 +1953,7 @@
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
 													<span class="font-mono text-xs font-semibold">{i18n.t('vms.nicIndex', { index: i })}</span>
 													{#if vm.running}
-														<Badge variant="secondary" class="text-[0.6rem]">{net.mode}</Badge>
+														<Badge variant="secondary" class="text-xs">{net.mode}</Badge>
 														{#if net.bridge}
 															<span class="text-xs text-muted-foreground">{i18n.t('vms.bridgeLabel', { name: net.bridge })}</span>
 														{/if}
@@ -2263,7 +2263,7 @@
 					{:else}
 						<div class="grid grid-cols-3 gap-2 mt-1">
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.filesystem')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.filesystem')}</Label>
 								<select
 									bind:value={importNewSvFs}
 									disabled={importBusy || importCreating}
@@ -2275,7 +2275,7 @@
 								</select>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.name')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.name')}</Label>
 								<Input
 									bind:value={importNewSvName}
 									disabled={importBusy || importCreating}
@@ -2284,7 +2284,7 @@
 								/>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.sizeGib')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.sizeGib')}</Label>
 								<Input
 									type="number"
 									min={1}

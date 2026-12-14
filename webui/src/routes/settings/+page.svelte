@@ -1346,15 +1346,15 @@
 				<div class="mb-4 flex flex-wrap gap-1.5">
 					<Badge
 						variant={domain.status.trust_ok ? 'default' : domain.status.trust_ok === false ? 'destructive' : 'secondary'}
-						class="text-[0.65rem]"
+						class="text-xs"
 					>{i18n.t('settings.directory.trust', { state: domain.status.trust_ok ? i18n.t('settings.directory.ok') : domain.status.trust_ok === false ? i18n.t('settings.directory.broken') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant={domain.status.dc_reachable ? 'default' : domain.status.dc_reachable === false ? 'destructive' : 'secondary'}
-						class="text-[0.65rem]"
+						class="text-xs"
 					>{i18n.t('settings.directory.dc', { state: domain.status.dc_reachable ? i18n.t('settings.directory.reachable') : domain.status.dc_reachable === false ? i18n.t('settings.directory.unreachable') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant="outline"
-						class="text-[0.65rem] {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-warning-foreground' : ''}"
+						class="text-xs {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-warning-foreground' : ''}"
 					>{i18n.t('settings.directory.clockSkew', { seconds: domain.status.clock_skew_seconds ?? 0 })}</Badge>
 				</div>
 
@@ -1533,11 +1533,11 @@
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2">
 										<span class="font-mono text-sm font-medium">{iface.name}</span>
-										<Badge variant={iface.up ? 'default' : 'secondary'} class="text-[0.6rem]">{iface.up ? i18n.t('settings.network.up') : i18n.t('settings.network.down')}</Badge>
-										<Badge variant="outline" class="text-[0.6rem]">{iface.kind}</Badge>
-										{#if iface.vf_of != null}<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.vfOf', { index: iface.vf_index ?? 0, total: iface.vf_of ?? 0 })}</Badge>{/if}
-										{#if (iface.sriov_num_vfs ?? 0) > 0}<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.vfCount', { count: iface.sriov_num_vfs ?? 0 })}</Badge>{/if}
-										{#if isConfigured}<Badge variant="outline" class="text-[0.6rem]">{i18n.t('settings.network.configured')}</Badge>{/if}
+										<Badge variant={iface.up ? 'default' : 'secondary'} class="text-xs">{iface.up ? i18n.t('settings.network.up') : i18n.t('settings.network.down')}</Badge>
+										<Badge variant="outline" class="text-xs">{iface.kind}</Badge>
+										{#if iface.vf_of != null}<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.vfOf', { index: iface.vf_index ?? 0, total: iface.vf_of ?? 0 })}</Badge>{/if}
+										{#if (iface.sriov_num_vfs ?? 0) > 0}<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.vfCount', { count: iface.sriov_num_vfs ?? 0 })}</Badge>{/if}
+										{#if isConfigured}<Badge variant="outline" class="text-xs">{i18n.t('settings.network.configured')}</Badge>{/if}
 									</div>
 									{#if iface.ipv4_addresses.length > 0 || iface.ipv6_addresses.length > 0}
 										<div class="mt-0.5 font-mono text-xs text-muted-foreground">{[...iface.ipv4_addresses, ...iface.ipv6_addresses].join(', ')}</div>
@@ -1658,7 +1658,7 @@
 									<div>
 										<label for="net-mtu" class="text-xs text-muted-foreground">MTU</label>
 										<input id="net-mtu" type="number" min="68" max="65535" bind:value={netMtu} placeholder={i18n.t('settings.network.mtuPlaceholder')} oninput={() => netChanged = true} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm" />
-										<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('settings.network.mtuHelp')}</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.network.mtuHelp')}</p>
 									</div>
 
 									<!-- SR-IOV (shown only on capable PFs) -->
@@ -1667,7 +1667,7 @@
 										<div>
 											<label for="net-sriov" class="text-xs text-muted-foreground">{i18n.t('settings.network.sriov', { max: sriovMax ?? 0 })}</label>
 											<input id="net-sriov" type="number" min="0" max={sriovMax} bind:value={netSriovVfs} placeholder={i18n.t('settings.network.sriovPlaceholder')} oninput={() => netChanged = true} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm" />
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">
+											<p class="mt-1 text-xs text-muted-foreground">
 												{i18n.t('settings.network.sriovHelp')}
 											</p>
 
@@ -1706,7 +1706,7 @@
 														netVfRows.push({ index: next, vlan: '', mac: '', trust: '', spoofCheck: '' });
 														netChanged = true;
 													}} disabled={netVfRows.length >= vfCount}>{i18n.t('settings.network.addVf')}</Button>
-													<p class="mt-1 text-[0.65rem] text-muted-foreground">
+													<p class="mt-1 text-xs text-muted-foreground">
 														{i18n.t('settings.network.vfHelpBefore')} <code>ip link set {selectedIface} vf N vlan/mac/trust/spoofchk</code>{i18n.t('settings.network.vfHelpAfter')}
 													</p>
 												</div>
@@ -1750,8 +1750,8 @@
 							<div class="flex-1 min-w-0">
 								<div class="flex items-center gap-2">
 									<span class="font-mono text-sm font-medium">{entry.name}</span>
-									<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.deviceAbsent')}</Badge>
-									<Badge variant="outline" class="text-[0.6rem]">{i18n.t('settings.network.configured')}</Badge>
+									<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.deviceAbsent')}</Badge>
+									<Badge variant="outline" class="text-xs">{i18n.t('settings.network.configured')}</Badge>
 								</div>
 								<div class="mt-0.5 text-xs text-muted-foreground">
 									{i18n.t('settings.network.absentHelp')}
@@ -1877,7 +1877,7 @@
 					<div class="space-y-1 text-sm">
 						{#each network.bonds as bond}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">bond</Badge>
+								<Badge variant="outline" class="text-xs">bond</Badge>
 								<span class="font-mono">{bond.name}</span>
 								<span class="text-xs text-muted-foreground">{bond.mode} · {bond.members.join(', ')}{bond.mtu ? ` · MTU ${bond.mtu}` : ''}</span>
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBond(bond.name)}>{i18n.t('common.remove')}</Button>
@@ -1885,7 +1885,7 @@
 						{/each}
 						{#each network.bridges ?? [] as bridge}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">bridge</Badge>
+								<Badge variant="outline" class="text-xs">bridge</Badge>
 								<span class="font-mono">{bridge.name}</span>
 								<span class="text-xs text-muted-foreground">{bridge.members.length === 0 ? i18n.t('settings.bridge.noMembers') : bridge.members.join(', ')}{bridge.mtu ? ` · MTU ${bridge.mtu}` : ''}</span>
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBridge(bridge.name)}>{i18n.t('common.remove')}</Button>
@@ -1893,7 +1893,7 @@
 						{/each}
 						{#each network.vlans as vlan}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">vlan</Badge>
+								<Badge variant="outline" class="text-xs">vlan</Badge>
 								<span class="font-mono">{vlan.parent}.{vlan.vlan_id}</span>
 								{#if vlan.mtu}<span class="text-xs text-muted-foreground">MTU {vlan.mtu}</span>{/if}
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteVlan(vlan.parent, vlan.vlan_id)}>{i18n.t('common.remove')}</Button>
@@ -2189,25 +2189,25 @@
 						<label for="vm-dirty" class="mb-1 block text-xs text-muted-foreground">dirty_ratio (%)</label>
 						<input id="vm-dirty" type="number" min="0" max="100" bind:value={tVmDirtyRatio}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyRatioHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyRatioHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-dirty-bg" class="mb-1 block text-xs text-muted-foreground">dirty_background_ratio (%)</label>
 						<input id="vm-dirty-bg" type="number" min="0" max="100" bind:value={tVmDirtyBgRatio}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyBgRatioHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyBgRatioHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-expire" class="mb-1 block text-xs text-muted-foreground">dirty_expire (cs)</label>
 						<input id="vm-expire" type="number" min="0" bind:value={tVmDirtyExpire}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyExpireHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyExpireHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-writeback" class="mb-1 block text-xs text-muted-foreground">dirty_writeback (cs)</label>
 						<input id="vm-writeback" type="number" min="0" bind:value={tVmDirtyWriteback}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyWritebackHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyWritebackHelp')}</p>
 					</div>
 				</div>
 			</section>

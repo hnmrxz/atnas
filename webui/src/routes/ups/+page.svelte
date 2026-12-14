@@ -255,19 +255,19 @@
 								<option value="snmp-ups">{i18n.t('ups.driverSnmp')}</option>
 								<option value="apcsmart">{i18n.t('ups.driverApcsmart')}</option>
 							</select>
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.driverHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.driverHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-port" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 							<input id="nut-port" type="text" bind:value={nutPort}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.portHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.portHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-name" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
 							<input id="nut-name" type="text" bind:value={nutUpsName}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.upsNameHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.upsNameHelp')}</p>
 						</div>
 						<div class="sm:col-span-2 lg:col-span-3">
 							<label for="nut-desc" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.description')}</label>
@@ -281,25 +281,25 @@
 							<label for="nut-rhost" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.serverHost')}</label>
 							<input id="nut-rhost" type="text" bind:value={nutRemoteHost} placeholder={i18n.t('ups.serverHostPlaceholder')}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.serverHostHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.serverHostHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-rport" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 							<input id="nut-rport" type="number" min="1" max="65535" bind:value={nutRemotePort}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.remotePortHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.remotePortHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-rname" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
 							<input id="nut-rname" type="text" bind:value={nutUpsName}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.remoteUpsNameHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.remoteUpsNameHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-ruser" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.username')}</label>
 							<input id="nut-ruser" type="text" bind:value={nutRemoteUsername}
 								class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-							<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.usernameHelp')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.usernameHelp')}</p>
 						</div>
 						<div>
 							<label for="nut-rpass" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.password')}</label>
@@ -317,13 +317,13 @@
 						<label for="nut-pct" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.batteryThreshold')}</label>
 						<input id="nut-pct" type="number" min="0" max="100" bind:value={nutShutdownPercent}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.batteryThresholdHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.batteryThresholdHelp')}</p>
 					</div>
 					<div>
 						<label for="nut-secs" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeout')}</label>
 						<input id="nut-secs" type="number" min="0" bind:value={nutShutdownSeconds}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('ups.onBatteryTimeoutHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeoutHelp')}</p>
 					</div>
 					<div>
 						<label for="nut-cmd" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.shutdownCommand')}</label>

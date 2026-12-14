@@ -272,7 +272,7 @@
 		{#if activeTab === 'files'}
 			<section aria-labelledby="files-title">
 				<div class="mb-5">
-					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.files.kicker')}</p>
+					<p class="mb-1 font-mono text-xs uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.files.kicker')}</p>
 					<h1 id="files-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{activeShare?.name ?? i18n.t('portal.files.title')}</h1>
 					<p class="mt-1 text-sm text-muted-foreground">{activeShare ? i18n.t('portal.files.subtitleBrowse') : i18n.t('portal.files.subtitleChoose')}</p>
 				</div>
@@ -340,7 +340,7 @@
 								<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.files.emptyBody')}</p>
 							</div>
 						{:else}
-							<div class="grid grid-cols-[minmax(0,1fr)_auto] border-b border-border bg-muted/30 px-4 py-2 text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[minmax(0,1fr)_7rem_12rem_3rem]">
+							<div class="grid grid-cols-[minmax(0,1fr)_auto] border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[minmax(0,1fr)_7rem_12rem_3rem]">
 								<span>{i18n.t('portal.files.colName')}</span><span class="hidden sm:block">{i18n.t('portal.files.colSize')}</span><span class="hidden sm:block">{i18n.t('portal.files.colModified')}</span><span class="sr-only">{i18n.t('portal.files.colAction')}</span>
 							</div>
 							<div class="divide-y divide-border/70">
@@ -381,7 +381,7 @@
 			<section aria-labelledby="activity-title">
 				<div class="mb-5 flex items-end justify-between gap-4">
 					<div>
-						<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.activity.kicker')}</p>
+						<p class="mb-1 font-mono text-xs uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.activity.kicker')}</p>
 						<h1 id="activity-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('portal.activity.title')}</h1>
 						<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.activity.subtitle')}</p>
 					</div>
@@ -399,7 +399,7 @@
 							{#each activityEntries as entry, index (`${entry.ts}-${entry.event}-${index}`)}
 								<li class="grid gap-2 px-4 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-5">
 									<time class="text-xs tabular-nums text-muted-foreground" datetime={new Date(entry.ts * 1000).toISOString()}>{formatDate(entry.ts)}</time>
-									<div class="min-w-0"><p class="text-sm font-medium">{readableEvent(entry.event)}</p>{#if entry.detail}<p class="mt-1 break-words font-mono text-xs leading-relaxed text-muted-foreground">{entry.detail}</p>{/if}{#if entry.ip}<p class="mt-1 text-[0.68rem] text-muted-foreground">{i18n.t('portal.activity.from', { ip: entry.ip })}</p>{/if}</div>
+									<div class="min-w-0"><p class="text-sm font-medium">{readableEvent(entry.event)}</p>{#if entry.detail}<p class="mt-1 break-words font-mono text-xs leading-relaxed text-muted-foreground">{entry.detail}</p>{/if}{#if entry.ip}<p class="mt-1 text-xs text-muted-foreground">{i18n.t('portal.activity.from', { ip: entry.ip })}</p>{/if}</div>
 								</li>
 							{/each}
 						</ul>
@@ -409,7 +409,7 @@
 		{:else}
 			<section aria-labelledby="account-title">
 				<div class="mb-5">
-					<p class="mb-1 font-mono text-[0.65rem] uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.account.kicker')}</p>
+					<p class="mb-1 font-mono text-xs uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.account.kicker')}</p>
 					<h1 id="account-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{i18n.t('portal.account.title')}</h1>
 					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('portal.account.subtitle')}</p>
 				</div>
