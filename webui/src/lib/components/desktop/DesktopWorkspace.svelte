@@ -139,7 +139,7 @@
 				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
 				data-desktop-icon-area
 			>
-				<div class="flex min-h-full min-w-0 items-start gap-5">
+				<div class="flex min-h-full min-w-0 flex-col items-start gap-4 md:flex-row md:gap-5">
 				<div class="w-fit max-w-full shrink-0">
 				<div class="mb-2 w-fit max-w-full space-y-0.5 px-1">
 					<h2 class="text-xs font-medium text-foreground/80">{i18n.t('desktop.gridLabel')}</h2>
@@ -200,7 +200,7 @@
 			{#if windows.length === 0 && gridItems.length > 0}
 				<div
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6 md:hidden"
+					class="hidden"
 				>
 					<EmptyState
 						icon={LayoutGrid}

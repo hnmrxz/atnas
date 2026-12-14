@@ -212,7 +212,7 @@
 <section
 	data-desktop-overview
 	aria-label={i18n.t('desktop.overview.label')}
-	class="hidden min-w-0 flex-1 md:block"
+	class="min-w-0 w-full flex-1"
 >
 	<!-- lg (1024–1279): one column, stacked — still a workspace, not an empty wall.
 	     xl and up: the two-column 1.15 / 0.85 split the prototype draws. -->
@@ -380,7 +380,7 @@
 					{i18n.t('desktop.overview.allPhotos')}
 				</a>
 			</div>
-			<ul class="mt-3 grid grid-cols-6 gap-2">
+			<ul class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
 				{#each recentPhotos as photo (photo.path)}
 					<li class="min-w-0">
 						<a href="/photos" class="block overflow-hidden rounded-[6px]" title={photo.name}>

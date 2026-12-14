@@ -10,6 +10,7 @@
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
 	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+	import DesktopOverview from '$lib/components/desktop/DesktopOverview.svelte';
 	import DesktopShell from '$lib/components/desktop/DesktopShell.svelte';
 	import DesktopWorkspace from '$lib/components/desktop/DesktopWorkspace.svelte';
 	import PhoneDockBar from '$lib/components/desktop/PhoneDockBar.svelte';
@@ -435,9 +436,7 @@
 									</li>
 								{/each}
 							</ul>
-							<p class="mt-3 px-1 text-xs leading-relaxed text-muted-foreground">
-								{i18n.t('desktop.phone.homeHint')}
-							</p>
+							<div class="mt-4" data-phone-overview><DesktopOverview /></div>
 						{/if}
 					</div>
 				{/if}

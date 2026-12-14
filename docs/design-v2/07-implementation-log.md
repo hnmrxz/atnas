@@ -423,3 +423,25 @@
 **过程事故**：第一次用 `node -e` 内联改类名，PowerShell 引号把脚本弄坏（`replace('class="...` 被截断），脚本报错但后续 build/deploy 仍按旧代码跑了——发现后改成写脚本文件 `patch-overview-md.mjs` 重来。**教训：含引号的 JS 一行命令一律落到文件里。**
 
 **仍存在的口径问题**：<768（手机宽度）的 `/desktop` 仍是桌面壳的缩窄版而不是 v2 的手机首页（手机首页在另一个分支 `Phone*` 组件里）；A19/A21 的通过说的是路由与开关可达，不等于视觉上已完成手机重排。
+
+### R18 — 手机首页接入工作面（390px）
+
+**上一轮遗留**：<768 的 `/desktop` 走的是另一条分支（`routes/desktop/+page.svelte` 的 `{#if phone}`，`data-phone-home`），只渲染 5 个固定图标 + 一段说明「打开应用即可全屏使用…」+ 大片空白。R17 改的 `DesktopWorkspace` 在手机分支上根本不渲染——第一次部署后 390 截图 SHA 与改前**一字不差**，证据说明改错了地方。
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `routes/desktop/+page.svelte` | 手机 `data-phone-home` 里，图标网格之后挂 `<DesktopOverview />`（`data-phone-overview` 包裹）；**删掉那段说明文字**（`desktop.phone.homeHint`）。 |
+| `DesktopOverview.svelte` | section 去掉 `hidden md:block`，任何宽度都渲染；最近照片条 `grid-cols-6` → **`grid-cols-3 sm:grid-cols-6`**（手机 3 列）；移动端单列栅格沿用 R17 的 `grid-cols-1 xl:grid-cols-[…]`。 |
+| `DesktopWorkspace.svelte` | 图标列 + 工作面的容器 `flex … items-start gap-5` → **`flex-col gap-4 md:flex-row md:gap-5`**（<768 若命中桌面分支则上下叠放）；原居中「还没有打开任何应用」提示改为 `hidden`。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`77af496f…`）
+- `capture-current` 390×844（2x）：手机首页 = 顶栏 → 「2 条提醒」→ 5 个图标 → **存储 89.4 GiB 大数字 + 容量条 + 池行 + 写入速率轨** → 正在进行 → 这台机器（可滚动）→ 底部 Dock；说明段落已消失
+- `smoke-desktop --only viewport-phone,viewport-phone-model` → **54 assertions / 3 flows / 0 failed**（手机模型的关键断言没有被这次改动打破）
+- `smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**仍未达到 v2 手机样机**：没有 v2 的「读数带 + 三 Tab + 更多页」，顶部仍是桌面壳的菜单栏（桌面/桌面两个图标 + admin + 电源）；也没有把 9 个入口做成九宫格——当前是已固定的 5 个。离「手机重新组织」还有一轮以上的距离。
