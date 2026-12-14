@@ -649,3 +649,22 @@
 - `smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **未做**：仍不是 v2 样机的四 Tab（首页 / 照片 / 文件 / 更多）——当前是 three favourites + 应用 + 窗口，没有"更多"二级页。
+
+### R32 — 桌面「正在进行」面板在空闲时显示「最近运行」（真实 operations 数据）
+
+**观察**：`/operations` 页在测试机上有真实数据（校验 first：上次运行 9 小时前、无错误、1 秒；配额核对 / 副本回收 / 数据疏散均为空闲），而桌面的「正在进行」卡在无运行中任务时只写一句「现在没有正在运行的任务」——同一份 `system.operations.list` 里的 `last_run_at` / `last_outcome` 没有用上。
+
+**改了什么**（`DesktopOverview.svelte`）
+
+- 新派生 `recentRuns`：过滤 `last_run_at > 0` 且非 running/active 的操作，按 `last_run_at` 降序取 3 条。
+- 「正在进行」卡空闲时，在提示句下新增「最近运行」小列表：`operationKindLabel(op.kind)` · `op.fs` + 右对齐日期时间（`formatDateTime(last_run_at * 1000, {dateStyle:'short', timeStyle:'short'}, locale)`）。
+- 顺手把运行中与最近运行的 `kind` 都改用 `$lib/operations` 的 `operationKindLabel()`——第一次截图里显示的是裸引擎枚举 `scrub`，改后是「校验」。
+- i18n：`desktop.overview.recentRuns`（Recent runs / 最近运行）。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`c882e069…`）；`capture-windows` 重拍：「正在进行 0 / 现在没有正在运行的任务 / 最近运行：校验 · first — 2026/12/14 11:14 / 这台机器 …」；中文 kind 正确
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → 2/13 diff（两张桌面，卡片变高）→ 只更新这两张 → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**注意**：卡片变高后 1440×900 下「最近文件」的可见行数从 4 变 3（需滚动）；「最近运行」只有一条数据（测试机），最多 3 条的排版未实测。`last_outcome`（无错误/出错）没有显示。

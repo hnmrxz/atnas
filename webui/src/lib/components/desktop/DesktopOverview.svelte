@@ -24,8 +24,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { formatBytes, formatDate, formatPercent, formatUptime } from '$lib/format';
+	import { formatBytes, formatDate, formatDateTime, formatPercent, formatUptime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { operationKindLabel } from '$lib/operations';
 	import { isMediaEntry } from '$lib/photo-media';
 	import { thumbnailUrl } from '$lib/thumbnails';
 	import type { FileEntry } from '$lib/files-view';
@@ -198,6 +199,14 @@
 		(filesystems ?? []).reduce((sum, fs) => sum + fs.available_bytes, 0)
 	);
 	const usedPercent = $derived(totalBytes > 0 ? Math.min(100, Math.max(0, (usedBytes / totalBytes) * 100)) : 0);
+
+	/** Finished/idle operations with a last run, newest first. */
+	const recentRuns = $derived(
+		(operations ?? [])
+			.filter((op) => op.last_run_at != null && op.last_run_at > 0 && op.state !== 'running' && op.state !== 'active')
+			.sort((a, b) => (b.last_run_at ?? 0) - (a.last_run_at ?? 0))
+			.slice(0, 3)
+	);
 	const running = $derived(
 		(operations ?? []).filter((op) => op.state === 'running' || op.state === 'active' || op.state === 'paused')
 	);
@@ -332,7 +341,7 @@
 						{#each running as op (op.kind + op.fs + (op.target ?? ''))}
 							<li class="py-2">
 								<div class="flex items-baseline justify-between gap-3 text-sm">
-									<span class="min-w-0 truncate text-foreground">{op.kind} · {op.fs}</span>
+									<span class="min-w-0 truncate text-foreground">{operationKindLabel(op.kind)} · {op.fs}</span>
 									<span class="shrink-0 tabular-nums text-xs text-muted-foreground">
 										{op.progress_percent != null ? formatPercent(op.progress_percent, 100, i18n.locale) : ''}
 									</span>
@@ -354,6 +363,19 @@
 						{i18n.t('desktop.overview.noTasks')}
 					</p>
 				{/if}
+			{#if recentRuns.length > 0}
+				<div class="mt-2 border-t border-border pt-2">
+					<p class="text-xs text-muted-foreground">{i18n.t('desktop.overview.recentRuns')}</p>
+					<ul class="mt-1 space-y-1">
+						{#each recentRuns as op (op.kind + op.fs + (op.target ?? ''))}
+							<li class="flex min-w-0 items-baseline gap-3 text-xs">
+								<span class="min-w-0 flex-1 truncate text-foreground">{operationKindLabel(op.kind)} · {op.fs}</span>
+								<span class="shrink-0 tabular-nums text-muted-foreground">{formatDateTime((op.last_run_at ?? 0) * 1000, { dateStyle: 'short', timeStyle: 'short' }, i18n.locale)}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			</article>
 
 			<!-- ── This machine: three readouts, one line each ──────────────── -->
