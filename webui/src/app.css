@@ -50,6 +50,24 @@
    * border alone does not separate a surface from a near-black page. */
   --surface-shadow: 0 1px 2px 0 oklch(0 0 0 / 5%);
   --raised-shadow: 0 4px 12px -2px oklch(0 0 0 / 8%), 0 1px 2px 0 oklch(0 0 0 / 4%);
+
+  /* ── Desktop surface layers ───────────────────────────────────────────────
+   * The desktop used to paint every surface with the same three shadcn tokens
+   * (background / card / popover), so a window, a card inside it and a popover
+   * above it sat within a few L* of each other: the screenshot that prompted the
+   * redesign reads as one flat slab with floating text. Four explicit layers,
+   * one per depth, so "what is in front" is a colour decision instead of a
+   * border guess (docs/ui-design-system.md §2).
+   */
+  --layer-desktop: oklch(0.975 0.005 255);
+  --layer-window: oklch(1 0 0);
+  --layer-window-titlebar: oklch(0.972 0.004 255);
+  --layer-card: oklch(0.995 0.002 255);
+  --layer-popover: oklch(1 0 0);
+  --window-border: oklch(0.9 0.006 255);
+  --window-border-active: oklch(0.62 0.19 259);
+  --elevation-window: 0 8px 24px -12px oklch(0 0 0 / 0.35);
+  --elevation-window-active: 0 24px 60px -18px oklch(0 0 0 / 0.5);
   /* Desktop wallpaper palette. Dedicated tokens rather than chart colours: the
    * chart palette is chosen for legibility of thin lines, not for a 1500px wash,
    * and it swaps to warm hues in dark mode where a desktop wants to stay cool. */
@@ -175,6 +193,20 @@
   --border: oklch(1 0 0 / 14%);
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.62 0.014 286.067);
+
+  /* Same four layers, dark. The page is near-black, the window lifts off it, the
+   * title bar lifts off the window and popovers lift off everything — the gaps
+   * are deliberate: a dark theme that paints everything #151515 is the "black on
+   * black" the review called out. */
+  --layer-desktop: oklch(0.175 0.008 265);
+  --layer-window: oklch(0.243 0.008 265);
+  --layer-window-titlebar: oklch(0.275 0.009 265);
+  --layer-card: oklch(0.263 0.008 265);
+  --layer-popover: oklch(0.288 0.009 265);
+  --window-border: oklch(0.34 0.012 265);
+  --window-border-active: oklch(0.66 0.17 259);
+  --elevation-window: 0 10px 28px -14px oklch(0 0 0 / 0.6);
+  --elevation-window-active: 0 28px 70px -20px oklch(0 0 0 / 0.75);
   --surface-shadow: 0 1px 2px 0 oklch(0 0 0 / 40%);
   --raised-shadow: 0 8px 24px -6px oklch(0 0 0 / 55%), 0 1px 2px 0 oklch(0 0 0 / 35%);
   --warning: oklch(0.828 0.152 78.5);

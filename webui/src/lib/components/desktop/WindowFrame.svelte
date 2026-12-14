@@ -264,12 +264,12 @@
 	 */
 	const frameClass = $derived(
 		appMode
-			? 'rounded-none border-0 bg-card'
+			? 'rounded-none border-0 bg-[var(--layer-window)]'
 			: freeGeometry
 				? active
-					? 'rounded-xl border border-ring/60 bg-card shadow-[0_24px_60px_-18px_oklch(0_0_0_/_0.5)]'
-					: 'rounded-xl border border-border/80 bg-card shadow-[0_8px_24px_-12px_oklch(0_0_0_/_0.35)]'
-				: 'rounded-xl border border-border/80 bg-card'
+					? 'rounded-xl border border-[var(--window-border-active)] bg-[var(--layer-window)] shadow-[var(--elevation-window-active)]'
+					: 'rounded-xl border border-[var(--window-border)] bg-[var(--layer-window)] shadow-[var(--elevation-window)]'
+				: 'rounded-xl border border-[var(--window-border)] bg-[var(--layer-window)]'
 	);
 
 	/**
@@ -595,9 +595,9 @@
 		<div
 			data-window-titlebar
 			role="presentation"
-			class="flex {freeGeometry ? 'h-9' : 'h-12'} shrink-0 touch-none select-none items-center gap-0.5 border-b border-border px-1.5 {active
-				? 'bg-accent/45'
-				: 'bg-muted/25'}"
+			class="flex {freeGeometry ? 'h-9' : 'h-12'} shrink-0 touch-none select-none items-center gap-0.5 border-b border-[var(--window-border)] px-1.5 {active
+				? 'bg-[var(--layer-window-titlebar)]'
+				: 'bg-[var(--layer-window-titlebar)]/60'}"
 			onmousedown={handleTitlebarMouseDown}
 			onpointerdown={handleTitlebarPointerDown}
 			onpointermove={handleMove}
