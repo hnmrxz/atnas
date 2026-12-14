@@ -174,6 +174,14 @@
 	);
 
 	/**
+	 * Window mode (`host.windowId !== null`) already wears the app's name on the
+	 * frame's title bar. Repeating it as a 20px page title inside the frame is
+	 * the "two title bars, two names" problem the v2 review named; the window
+	 * keeps one title, and the view demotes its own to a section label.
+	 */
+	const inWindow = $derived(host.windowId !== null);
+
+	/**
 	 * A per-instance id prefix for the two `<label for>` / `id` pairs below.
 	 * Fixed ids were fine for one mount and wrong for two: duplicate ids make
 	 * every `for=` point at the first instance's field. `$props.id()` is unique
@@ -791,7 +799,9 @@
 	-->
 	<div data-app-toolbar class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex min-w-0 items-center gap-2">
-			<h1 class="shrink-0 text-xl font-semibold">{i18n.t('photos.title')}</h1>
+			{#if !inWindow}
+				<h1 class="shrink-0 text-xl font-semibold">{i18n.t('photos.title')}</h1>
+			{/if}
 			<span
 				data-app-scope
 				class="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-muted-foreground"
@@ -824,8 +834,11 @@
 	</div>
 
 	<!-- One line of purpose under the toolbar rather than beside the title: at
-	     375px it would otherwise wrap under everything. -->
-	<p data-app-subtitle class="text-xs text-muted-foreground">{i18n.t('photos.subtitle')}</p>
+	     375px it would otherwise wrap under everything. In a window it is dropped:
+	     the frame's title bar is the "where am I" line there. -->
+	{#if !inWindow}
+		<p data-app-subtitle class="text-xs text-muted-foreground">{i18n.t('photos.subtitle')}</p>
+	{/if}
 
 	<!-- Curation controls. Two filters (everything / starred) and two modes
 	     (select for an album / manage albums). Each is a real button with
