@@ -108,22 +108,22 @@
 		<Button
 			data-phone-launcher
 			variant="ghost"
-			size="icon-sm"
-			class="desk-touch text-muted-foreground"
+			class="desk-touch h-auto flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 			aria-label={i18n.t('desktop.launcherOpen')}
 			onclick={onlauncher}
 		>
 			<LayoutGrid size={20} aria-hidden="true" />
+			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.launcherTitle')}</span>
 		</Button>
 		<Button
 			data-phone-switcher-trigger
 			variant="ghost"
-			size="icon-sm"
-			class="desk-touch relative text-muted-foreground"
+			class="desk-touch relative h-auto flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 			aria-label={i18n.t('desktop.phone.openApps', { count: runningCount })}
 			onclick={onswitcher}
 		>
 			<Layers size={20} aria-hidden="true" />
+			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.phone.windows')}</span>
 			{#if runningCount > 0}
 				<span
 					data-phone-switcher-count={runningCount}

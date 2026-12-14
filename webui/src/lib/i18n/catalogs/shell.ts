@@ -291,6 +291,7 @@ export const en: Catalog = {
 	'desktop.phone.switcherDescription': 'Choose an application to bring back to the screen.',
 	'desktop.phone.switcherEmpty': 'No application is open.',
 	'desktop.phone.allApps': 'All applications',
+	'desktop.phone.windows': 'Windows',
 	'desktop.phone.homeHint':
 		'Open an application to use it full screen. The app switcher moves between the applications that are open.',
 
@@ -614,6 +615,7 @@ export const zhCN: Catalog = {
 	'desktop.phone.switcherDescription': '选择一个应用切换回屏幕。',
 	'desktop.phone.switcherEmpty': '当前没有打开的应用。',
 	'desktop.phone.allApps': '全部应用',
+	'desktop.phone.windows': '窗口',
 	'desktop.phone.homeHint': '打开应用即可全屏使用；应用切换器用于在已打开的应用之间切换。',
 
 	// ── command palette (Ctrl+K) ──

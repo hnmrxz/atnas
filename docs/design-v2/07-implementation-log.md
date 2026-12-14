@@ -634,3 +634,18 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零 diff）；`smoke-a11y` → **29/29，0 违规**
 
 **未验证**：KVM 可用的主机上 /vms 真正页面未跑；`smoke-desktop` 全量的 readonly 流程未重跑（本轮只改拒绝文案）。
+
+### R31 — 手机底栏的两个纯图标按钮补上标签（应用 / 窗口）
+
+**问题**：`PhoneDockBar` 的前三个目的地（总览 / 文件系统 / 文件）是「图标 + 文字」的标签页，而右端两个按钮（启动器、切换器）只有图标——同一条栏里两种语汇，且无文字的两个最难被家庭用户认出。
+
+**改了什么**（`PhoneDockBar.svelte`）：启动器按钮 `size="icon-sm"` → 与其它 tab 相同的 `h-auto flex-col gap-0.5 rounded-lg px-1 py-1.5`，图标下加 `desktop.launcherTitle`（「应用」）；切换器按钮同样加图标下标签，新增 key `desktop.phone.windows`（`Windows` / 「窗口」）。`data-phone-launcher`、`data-phone-switcher-trigger`、`aria-label`、计数徽章全部保留。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`64db6191…`）；`capture-current` 390 重拍：底栏五项均为「图标 + 12px 标签」：总览 / 文件系统 / 文件 ‖ 应用 / 窗口
+- `smoke-desktop --only viewport-phone,viewport-phone-model` → **54 assertions / 3 flows / 0 failed**（手机模型与切换器交互未被改坏）
+- `smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**未做**：仍不是 v2 样机的四 Tab（首页 / 照片 / 文件 / 更多）——当前是 three favourites + 应用 + 窗口，没有"更多"二级页。
