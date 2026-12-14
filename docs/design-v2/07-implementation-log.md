@@ -668,3 +668,11 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → 2/13 diff（两张桌面，卡片变高）→ 只更新这两张 → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **注意**：卡片变高后 1440×900 下「最近文件」的可见行数从 4 变 3（需滚动）；「最近运行」只有一条数据（测试机），最多 3 条的排版未实测。`last_outcome`（无错误/出错）没有显示。
+
+### R33 — 分支推送 + 开 PR（阶段一 + 阶段二提交评审）
+
+- `atnas/ui-v2-shell` 已推送到 origin（`85fe4c63…`），**PR #133**：https://github.com/hnmrxz/atnas/pull/133 （base main，34 commits，gh 报 `MERGEABLE`，state OPEN）。
+- PR 正文写在 `E:\atnas\ui-v2\pr-body.md`：概要 / 改了什么 / 验证数字 / 9 个全量门禁失败的归因（1 环境 + 8 个 origin/main 既有）/ 测试改动说明 / 已知缺口 / 未验证项。
+- 首次 `git push` 失败：`RPC failed; curl 56 Recv failure: Connection was reset`；用 `git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 push` 重试成功（分支已建）。
+- `08-phase2-status.md` 增补「R21–R33 增量」一节（字号/blur 归零、品牌、工作面、手机底栏、门禁结果、开放缺口）。
+- **PR 尚未合并、未宣布完成**；08 状态快照仍是「不是完成声明」。
