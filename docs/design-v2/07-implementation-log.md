@@ -514,3 +514,25 @@
 - `smoke-a11y` → **29/29，0 违规**
 
 **未做**：拖拽排序的"可发现性"现在只靠图标 `cursor-grab` 与右键菜单；没有首启引导替代原提示。
+
+### R24 — 品牌标志对齐青铜色（旧蓝色 A → patina）
+
+**发现**：登录/欢迎页的 `atnas.svg`（亮）与 `atnas-white.svg`（暗）标志里，字母 A 的描边还是 `#2f6feb` / `#6ea8fe`（旧品牌蓝），文字是 `#1f2328` / `#e6edf3` 的冷灰；favicon 也是蓝 A。与 00-direction §6 的「青铜（patina）只做当前/选中/焦点 + 纸/石墨墨色」不一致。
+
+**改了什么**（三个 SVG，仅换颜色值）
+
+| 文件 | 亮色 / 暗色 |
+|---|---|
+| `lib/assets/atnas.svg` | 描边 `#2f6feb → #1d5f63`（品牌亮色）；主字 `#1f2328 → #1b1815`（fg-1）；标语 `#57606a → #6c6253`（fg-3） |
+| `lib/assets/atnas-white.svg` | 描边 `#6ea8fe → #4fa3a5`（品牌暗色）；主字 `#e6edf3 → #eae7e1`；标语 `#8b949e → #a9a59d` |
+| `lib/assets/favicon.svg` | 底 `#0d1117 → #171a1d`（石墨）；描边 `#2f6feb → #4fa3a5` |
+
+全仓测试里没有任何断言引用这三个颜色值；形状、文字、字号一律未动（不是重新设计标志，只是把颜色对齐现有品牌 token）。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`fbdf707e…`）；`capture-login` 重拍 4 张（`shots-login/`）：亮色 A 为深青、暗色 A 为亮青，与界面选中色系一致
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（基线页面不含 logo）；`smoke-a11y` → **29/29，0 违规**
+
+**未做**：PWA 的 PNG 图标（`static/icons/*.png`，由旧 logo 生成）未重绘；品牌字标字体仍是系统 Inter/Segoe 回退（SVG 内文字），未嵌入字体。

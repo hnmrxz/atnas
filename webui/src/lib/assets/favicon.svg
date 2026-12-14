@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="ATNAS">
-  <rect width="96" height="96" rx="20" fill="#0d1117" />
-  <g fill="none" stroke="#2f6feb" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="96" height="96" rx="20" fill="#171a1d" />
+  <g fill="none" stroke="#4fa3a5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
     <path d="M28 72 L48 26 L68 72" />
     <path d="M36 58 L60 58" />
   </g>
