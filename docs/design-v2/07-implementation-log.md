@@ -596,3 +596,22 @@
 - `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
 - build + 部署（`c3021df4…`）；`capture-windows`（1440）与 `capture-current`（390）重拍：顶栏左端只剩一个图标 + 「桌面」
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+### R29 — 12px 字号下限：StorageView（57 处）+ 磁盘页（56 处）
+
+用一次性脚本把两处文件里的 `text-[10px]` / `text-[11px]` / `text-[0.6rem]` / `text-[0.65rem]` / `text-[0.7rem]` 全部换成 `text-xs`（12px）：
+
+| 文件 | 替换 |
+|---|---|
+| `lib/components/storage/StorageView.svelte` | 10px×35、11px×3、0.6rem×5、0.65rem×11、0.7rem×3 共 57 |
+| `routes/disks/+page.svelte` | 0.65rem×7、0.7rem×49 共 56 |
+
+统计口径下 sub-12px 出现次数从 250 降到约 **140**（剩余主要在 `routes/settings`、`subvolumes`、`services`、`VmsView` 等）。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`5f129c73…`）；`capture-current` 亮色 44 张重拍：文件系统页（4 张统计卡、磁盘与拓扑表、池卡）与磁盘页（设备表、HDD 徽章、调度器说明）的徽章/说明文字变大后**没有换行破版或溢出**
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**未做**：这两页最密的“拓扑”视图（默认 tab 之外的拓扑图）没有截图核对；其余 ~140 处未扫。
