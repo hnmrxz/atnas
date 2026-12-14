@@ -2,6 +2,7 @@
 	import { LayoutGrid, Layers } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import type { DockItem } from '$lib/appRegistry';
+import { pageGlyphTone } from '$lib/desktop-tones';
 	import { orderByPreference } from '$lib/desktop-preferences';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
@@ -97,7 +98,7 @@
 					onclick={() => onopen(item.pageId)}
 					class="desk-touch h-auto w-full flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 				>
-					<Icon size={20} aria-hidden="true" />
+					<Icon size={20} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
 					<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
 				</Button>
 			</li>

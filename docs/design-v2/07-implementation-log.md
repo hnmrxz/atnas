@@ -806,3 +806,13 @@
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `c0da9890…`；`capture-routes` 重拍 `/subvolumes`（文件共享=青底）、`/ingress`（路径=赭、兜底=梅）、`/users`（管理员=靛）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
 
 **未验证**：只有 admin 一个账号、只有系统占用两行子卷——clay/ochre/sage/indigo/plum 这些使用方徽章和 operator/user 角色徽章**没有真实数据渲染过**；暗色只核了 /menu，未核这三页。
+
+### R46 — 桌面与 Dock 的应用字形按语义上色（v2.1 tone）
+
+**新增** `webui/src/lib/desktop-tones.ts`：`pageGlyphTone(pageId)` 把 DesktopPageId 映射到 `--tone-*-ink` 的墨色 class —— dashboard→patina、filesystems→ochre、files→clay、alerts→plum、apps→indigo、photos→sage、backups→sage、downloads→ochre、logs→plum、vms→indigo；未知回落 patina。只染**字形**，标签、命中区仍是 muted/ink。
+
+**落到三处**：`DesktopDock.svelte`（收藏项 19px 字形 + 「更多」折叠区字形）、`DesktopIcon.svelte`（桌面图标列 22px 字形）、`PhoneDockBar.svelte`（手机底栏 20px 字形）。现在桌面左侧的 总览/文件系统/文件/告警/应用 依次是 青/赭/陶/梅/靛，底栏同色系；launcher 的分类色与桌面一一呼应。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `3142fd84…`；`capture-windows` 亮色重拍：五个字形各有其色，标签与卡片仍中性；`smoke-visual` 仅 `dark-1440-desktop.png` 变化（0.118%）→ 有意改色，只更新这一张 → **OK 13/13**；smoke-desktop shell 24/0；smoke-a11y 29/29 0 违规。
+
+**未验证**：暗色桌面只由门禁图覆盖（未人眼细看）；手机底栏着色的 390 截图未重拍。clay 在亮色下偏橙红，与告警的琥珀状态色是否够远未经对比度/辨识度测试。
