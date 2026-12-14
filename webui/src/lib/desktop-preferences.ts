@@ -53,7 +53,7 @@ export const DESKTOP_PREFERENCES_VERSION = 1;
 export const DESKTOP_PREFERENCES_PREFIX = 'nasty:desktop_prefs:v1';
 
 /** Built-in wallpapers. CSS only: no binary asset, no external URL. */
-export type WallpaperId = 'aurora' | 'mesh' | 'grid' | 'dusk';
+export type WallpaperId = 'desk' | 'aurora' | 'mesh' | 'grid' | 'dusk';
 
 export interface WallpaperOption {
 	/** Persisted value and the `data-desktop-wallpaper` attribute value. */
@@ -71,14 +71,22 @@ export interface WallpaperOption {
  * inherits the light/dark tokens by construction instead of by maintenance.
  */
 export const WALLPAPERS: readonly WallpaperOption[] = [
+	{ id: 'desk', labelKey: 'desktop.wallpaper.desk' },
 	{ id: 'aurora', labelKey: 'desktop.wallpaper.aurora' },
 	{ id: 'mesh', labelKey: 'desktop.wallpaper.mesh' },
 	{ id: 'grid', labelKey: 'desktop.wallpaper.grid' },
 	{ id: 'dusk', labelKey: 'desktop.wallpaper.dusk' }
 ];
 
-/** A fresh desktop looks like the R2 desktop did: the subtle aurora wash. */
-export const DEFAULT_WALLPAPER: WallpaperId = 'aurora';
+/**
+ * A fresh desktop is the v2 «档案台» surface: flat paper/graphite + grain.
+ *
+ * It used to be `aurora`, the R2 wash. That wash is a decorative gradient, and
+ * `00-direction.md` §5.1 bans exactly that ("no gradient may stand in for
+ * hierarchy"). A stored preference of `aurora` is still honoured — this constant
+ * only decides what a desktop with no stored choice looks like.
+ */
+export const DEFAULT_WALLPAPER: WallpaperId = 'desk';
 
 /**
  * The dock's starter favourites: the five surfaces an operator opens daily.
@@ -174,7 +182,7 @@ export const FOLDER_ID_PATTERN = /^df:[1-9][0-9]{0,5}$/;
 const APP_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
 export function isWallpaperId(value: unknown): value is WallpaperId {
-	return value === 'aurora' || value === 'mesh' || value === 'grid' || value === 'dusk';
+	return WALLPAPERS.some((option) => option.id === value);
 }
 
 export function isAppIdShaped(value: unknown): value is string {

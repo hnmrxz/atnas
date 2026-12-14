@@ -62,8 +62,16 @@ function withShortcut(
 }
 
 describe('the wallpaper catalogue', () => {
-	it('offers four CSS-only wallpapers and a token default', () => {
-		expect(WALLPAPERS.map((option) => option.id)).toEqual(['aurora', 'mesh', 'grid', 'dusk']);
+	it('offers five CSS-only wallpapers and a token default', () => {
+		// `desk` (v2 «档案台») is first because it is what the picker opens on and
+		// what a fresh desktop wears: a flat paper/graphite field, no gradient.
+		expect(WALLPAPERS.map((option) => option.id)).toEqual([
+			'desk',
+			'aurora',
+			'mesh',
+			'grid',
+			'dusk'
+		]);
 		expect(isWallpaperId(DEFAULT_WALLPAPER)).toBe(true);
 		// Every option carries a catalog key, so the picker cannot render an
 		// English literal — the i18n ratchet would catch it one file away.

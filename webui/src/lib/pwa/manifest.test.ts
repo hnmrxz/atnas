@@ -187,8 +187,11 @@ describe('manifest.webmanifest', () => {
 		// shell boots dark unless the OS asks for light.
 		expect(manifest.theme_color).toBe(tokenHex(darkBlock, 'card'));
 		expect(manifest.background_color).toBe(tokenHex(darkBlock, 'background'));
-		expect(manifest.theme_color).toBe('#18181b');
-		expect(manifest.background_color).toBe('#09090b');
+		// v2 «档案台» graphite: --card / --background in the dark block above.
+		// Pinned as literals on purpose — a token drift that does not reach the
+		// manifest is what this pair catches.
+		expect(manifest.theme_color).toBe('#1e2226');
+		expect(manifest.background_color).toBe('#171a1d');
 	});
 
 	it('is linked from the shell template, together with the theme colour', () => {

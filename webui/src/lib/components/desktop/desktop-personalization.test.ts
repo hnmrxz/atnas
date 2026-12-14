@@ -22,6 +22,7 @@ vi.mock('$app/state', () => ({
 import DesktopPage from '../../../routes/desktop/+page.svelte';
 import { desktop } from '$lib/desktop.svelte';
 import { catalogs } from '$lib/i18n/catalogs';
+import { DEFAULT_WALLPAPER } from '$lib/desktop-preferences';
 import { i18n } from '$lib/i18n/i18n.svelte';
 import { NAVIGATION_CONTEXT, type NavigationContext } from '$lib/navigation';
 import { SETUP_SESSION_CONTEXT, type SetupSessionContext } from '$lib/first-run';
@@ -104,7 +105,10 @@ describe('the wallpaper', () => {
 	it('is published on the desktop root, because that is what the CSS keys on', () => {
 		const body = renderDesktop(ADMIN);
 		expect(body).toContain('data-desktop-root');
-		expect(body).toMatch(/data-desktop-wallpaper="aurora"/);
+		// Asserting the CONSTANT, not a literal: the claim is "a fresh desktop
+		// wears whatever `DEFAULT_WALLPAPER` says", and a literal here would make
+		// changing the default a silent test edit instead of a visible one.
+		expect(body).toContain(`data-desktop-wallpaper="${DEFAULT_WALLPAPER}"`);
 	});
 
 	it('follows the persisted choice, in both directions', () => {
@@ -116,7 +120,7 @@ describe('the wallpaper', () => {
 
 	it('ignores a value that is not one of the built-in wallpapers', () => {
 		desktopPreferences.setWallpaper('some-photo.png');
-		expect(renderDesktop(ADMIN)).toMatch(/data-desktop-wallpaper="aurora"/);
+		expect(renderDesktop(ADMIN)).toContain(`data-desktop-wallpaper="${DEFAULT_WALLPAPER}"`);
 	});
 
 	it('is written to the shared key while the owner is unknown, and to the owner key after', () => {
