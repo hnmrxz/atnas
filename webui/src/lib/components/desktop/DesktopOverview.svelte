@@ -24,7 +24,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClient } from '$lib/client';
-	import { formatBytes, formatPercent, formatUptime } from '$lib/format';
+	import { formatBytes, formatDate, formatPercent, formatUptime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { isMediaEntry } from '$lib/photo-media';
 	import { thumbnailUrl } from '$lib/thumbnails';
@@ -50,6 +50,7 @@
 	}
 
 	let recentPhotos = $state<RecentPhoto[] | null>(null);
+	let recentFiles = $state<{ path: string; name: string; modified: number; dir: string }[] | null>(null);
 
 	function browseEntries(payload: unknown): FileEntry[] {
 		if (typeof payload !== 'object' || payload === null) return [];
@@ -67,6 +68,7 @@
 	async function loadRecentPhotos(roots: string[]): Promise<void> {
 		const queue: { path: string; depth: number }[] = roots.map((path) => ({ path, depth: 0 }));
 		const found: RecentPhoto[] = [];
+		const files: { path: string; name: string; modified: number; dir: string }[] = [];
 		let listings = 0;
 		while (queue.length > 0 && listings < RECENT_MAX_DIRS) {
 			const batch = queue.splice(0, 4);
@@ -88,18 +90,33 @@
 						if (item.depth < RECENT_MAX_DEPTH && !entry.name.startsWith('.')) {
 							queue.push({ path: item.path + '/' + entry.name, depth: item.depth + 1 });
 						}
-					} else if (isMediaEntry(entry)) {
-						found.push({
-							path: item.path + '/' + entry.name,
-							name: entry.name,
-							modified: entry.modified ?? 0
-						});
+					} else {
+						if (!entry.name.startsWith('.')) {
+							files.push({
+								path: item.path + '/' + entry.name,
+								name: entry.name,
+								modified: entry.modified ?? 0,
+								dir: item.path.replace(/^[^/]+\/?/, '') || '/'
+							});
+						}
+						if (isMediaEntry(entry)) {
+							found.push({
+								path: item.path + '/' + entry.name,
+								name: entry.name,
+								modified: entry.modified ?? 0
+							});
+						}
 					}
 				}
 			}
 		}
 		found.sort((a, b) => b.modified - a.modified);
 		recentPhotos = found.slice(0, RECENT_LIMIT);
+		files.sort((a, b) => b.modified - a.modified);
+		// App/container internals are not "your files": skip apps/** and lost+found.
+		recentFiles = files
+			.filter((f) => !f.dir.startsWith('apps') && !f.dir.startsWith('lost+found'))
+			.slice(0, 4);
 	}
 
 	let filesystems = $state<Filesystem[] | null>(null);
@@ -391,6 +408,34 @@
 								class="aspect-[4/3] w-full object-cover"
 							/>
 						</a>
+					</li>
+				{/each}
+			</ul>
+		</article>
+	{/if}
+
+	{#if recentFiles && recentFiles.length > 0}
+		<article
+			data-desktop-overview-recent-files
+			class="mt-3 min-w-0 rounded-[10px] border border-border bg-card p-5"
+		>
+			<div class="flex items-baseline justify-between gap-3">
+				<h2 class="text-sm font-medium text-foreground">{i18n.t('desktop.overview.recentFiles')}</h2>
+				<a
+					href="/files"
+					class="text-xs text-muted-foreground no-underline transition-colors hover:text-foreground"
+				>
+					{i18n.t('desktop.overview.allFiles')}
+				</a>
+			</div>
+			<ul class="mt-2 divide-y divide-border border-t border-border">
+				{#each recentFiles as file (file.path)}
+					<li class="flex min-w-0 items-baseline gap-3 py-2 text-sm">
+						<span class="min-w-0 flex-1 truncate text-foreground" title={file.path}>{file.name}</span>
+						<span class="hidden max-w-40 truncate text-xs text-muted-foreground sm:inline">{file.dir}</span>
+						<span class="shrink-0 text-xs tabular-nums text-muted-foreground">
+							{file.modified > 0 ? formatDate(file.modified * 1000, {}, i18n.locale) : ''}
+						</span>
 					</li>
 				{/each}
 			</ul>

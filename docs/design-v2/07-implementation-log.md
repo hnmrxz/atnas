@@ -560,3 +560,17 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
 
 **未验证**：没有真机「安装到主屏」的揭屏过程；iOS 对 apple-touch-icon 的圆角裁切只按规格推断，未在 Safari 上看。
+
+### R26 — 桌面「最近文件」面板（复用同一次有界遍历）
+
+**做法**：`DesktopOverview` 的 `loadRecentPhotos` 原本已用 `/api/files/browse` 做有界遍历（≤24 次、≤3 层）。这次在同一次遍历里顺便收集**所有非目录条目**（跳过 `.` 开头），按 mtime 排序取前 4 条，排除 `apps/**`（容器内部文件，如 `identity-cache.db`——第一次截图里它就是第一名，被手动踢掉）与 `lost+found`。模板新增 `data-desktop-overview-recent-files` 卡片：名称 + 所在目录 + 日期（`formatDate(modified*1000)`），右上「全部文件」→ `/files`；没有文件不渲染。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`1c081a73…`）；`capture-windows` 重拍：最近照片下方出现「最近文件」：p01–p04.jpg · photos/2026-12 · 2026年12月14日；容器内部文件已不在列表
+- `smoke-desktop --only shell` → 24 / 0
+- `smoke-visual` → 2/13 diff（两张桌面）→ 只更新这两张 → **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**注意**：1440×900 下「最近文件」第 4 行刚好贴到 Dock 上沿（图标区可滚动）；平板/手机宽度下该面板的布局没有重新截图核过（R17/R18 的断点仍适用）。`recentFiles` 与照片共用 15s 刷新，无独立预算。
