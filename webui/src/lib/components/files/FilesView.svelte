@@ -42,7 +42,7 @@
 	} from '$lib/files-view-state';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck, ChevronRight } from '@lucide/svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
@@ -3298,22 +3298,25 @@
      exactly as before. -->
 <div class="mb-4 flex items-center justify-between gap-2 sm:gap-4">
 	<nav
-		class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm font-mono"
+		class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm"
 		aria-label={i18n.t('files.breadcrumbs')}>
-		<button class="shrink-0 text-muted-foreground hover:text-foreground transition-colors" onclick={() => browse('')}>
+		<!-- v2: the root stays monospaced because it is a mount path (`/fs`), not a
+		     name; every segment after it is a directory NAME and is set in the UI
+		     face. The last segment is the current location and carries the weight. -->
+		<button class="shrink-0 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground" onclick={() => browse('')}>
 			/fs
 		</button>
 		{#if breadcrumbNav.collapsedCount > 0}
 			<!-- Truncation, not scrolling: the hidden ancestors are one Up press
 			     away, and the current directory always stays visible. -->
-			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
+			<ChevronRight class="size-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
 			<span class="shrink-0 text-muted-foreground" aria-hidden="true">…</span>
 			<span class="sr-only">{i18n.t('files.breadcrumbsHidden', { count: breadcrumbNav.collapsedCount })}</span>
 		{/if}
-		{#each breadcrumbNav.visible as crumb}
-			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
+		{#each breadcrumbNav.visible as crumb, index (crumb.path)}
+			<ChevronRight class="size-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
 			<button
-				class="min-w-0 truncate text-muted-foreground hover:text-foreground transition-colors"
+				class="min-w-0 truncate transition-colors {index === breadcrumbNav.visible.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}"
 				title={crumb.label}
 				onclick={() => browse(crumb.path)}>
 				{crumb.label}

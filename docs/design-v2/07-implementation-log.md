@@ -200,3 +200,22 @@
 **未做**
 
 - 文件页工具栏、图标集（仍 Lucide）、桌面活动流、平板 768 验证。
+
+### R8 — 文件应用：面包屑与表头收口
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `files/FilesView.svelte` | 面包屑 `/` 分隔符换成 `ChevronRight`（12px，60% 透明度）；`/fs` 根保持等宽小字（它是挂载路径不是名字），其余段用界面字体；**最后一段是当前位置**，用 `font-medium text-foreground` 加权重，其余 muted。顺带修掉 `{#each}` 没有 key 的问题（`(crumb.path)`）。 |
+| `SortTh.svelte` | 默认表头从 `border-b-2 border-border p-3` 改为 `border-b border-border bg-muted/40 px-3 py-2`：12px 大写标签配 2px 粗线比它下面的行还重；改成一条发丝线 + 凹陷底色，列带还在，重量下来了。所有用默认表头的表格一起生效（设备、用户、应用、文件）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`b933feaa…`）；`capture-windows` 重拍：文件窗口面包屑 + 表头带正常
+- `smoke-desktop --only shell` → 24 / 0
+- `smoke-visual` → 1/13 diff（只有 `dark-375-files-phone`，手机端面包屑）→ 只更新这一张，其余 12 张回滚 → 复跑 **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**过程记录**：`FilesView.svelte` 是 4866 行的制表符缩进文件，`apply_patch` 对含前导 tab 的上下文行反复匹配失败（同一段内容出现两次也会歧义），最后用一个一次性 Node 脚本按精确 `\t` 拼接替换完成——脚本留在 `E:\atnas\ui-v2\fix-breadcrumb.mjs`，没有入库。
