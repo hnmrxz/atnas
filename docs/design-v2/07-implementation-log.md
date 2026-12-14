@@ -825,3 +825,23 @@
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `56c458ab…`；`capture-windows` 重拍桌面（容量条与池点变青铜）、`capture-routes` 重拍 `/`（清单卡片淡青铜底、勾选圆为青铜、链接「前往共享页面/前往备份页面」青铜色）；`smoke-visual` light-1440-desktop 差 0.103% → 有意改色，只更新这一张 → **OK 13/13**；smoke-desktop shell 24/0；smoke-a11y 29/29 0 违规。
 
 **注意**：本机用量仅 0.5%，容量条几乎只有一小截，主要看到的是池点和清单；sparkline 的活动柱需要有写入才会出现（上轮 capture-io 已验证过活动柱存在，但换色后的活动柱没重拍）。
+
+### R48 — 文件列表的类型图标改用分类色；提示横幅改用 info token
+
+`lib/components/files/FilesView.svelte` 7 处：
+
+| 元素 | 原 | 现 |
+|---|---|---|
+| 文件夹图标 | `text-yellow-500` | ochre（`--tone-ochre-ink`） |
+| 图片 | `text-info-foreground`（蓝） | sage —— 与照片应用/桌面「照片」同一色 |
+| 视频 | `text-purple-400` | plum |
+| 音频 | `text-success-foreground`（绿，借用状态色） | indigo |
+| PDF / 文本 | `text-orange-400` | clay |
+| 其它文件 | muted（不变） | muted |
+| 两条提示横幅 | `border-sky-500/30 bg-sky-500/10` | `border-info/30 bg-info/10` |
+
+全仓硬编码调色板 class：**208 → 201**（FilesView 7 → 0）。文件列表/网格共用的类型图标现在与桌面、启动器的色彩语言一致。
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `a3d64f3a…`；`capture-routes` 重拍 `/files`（first 文件夹图标为赭黄）与 `/files?path=first/photos/2026-12`（16 行 p01–p16 的图片图标为灰绿）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
+
+**未验证**：视频/音频/PDF 图标本机无此类文件，未实际渲染；网格视图若用缩略图则不受影响。

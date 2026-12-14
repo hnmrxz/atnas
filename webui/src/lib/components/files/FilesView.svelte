@@ -3446,7 +3446,7 @@
 
 <!-- Bulk action bar (visible only when at least one row is selected) -->
 {#if inSnapshot}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info-foreground">
 		<RotateCcw size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.snapshot.lead')}<span class="font-medium">{i18n.t('files.snapshot.badge')}</span>{i18n.t('files.snapshot.mid')}
@@ -3456,7 +3456,7 @@
 {/if}
 
 {#if inExternal}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info-foreground">
 		<HardDrive size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.external.lead')}<span class="font-medium">{i18n.t('files.external.badge')}</span>{i18n.t('files.external.mid')}
@@ -3755,7 +3755,7 @@
 					<td class="px-3 py-2">
 						{#if entry.is_dir}
 							<button class="flex items-center gap-2 hover:text-primary transition-colors" tabindex="-1" onclick={() => navigateTo(entry)}>
-								<FolderOpen size={16} class="text-yellow-500 shrink-0" />
+								<FolderOpen size={16} class="text-[var(--tone-ochre-ink)] shrink-0" />
 								<span class="font-medium">{entry.name}</span>
 							</button>
 							{#if folderDropTarget === entry.name}
@@ -3767,13 +3767,13 @@
 							{@const cat = fileCategory(entry.name)}
 							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" tabindex="-1" onclick={() => openPreview(entry)}>
 								{#if cat === 'image'}
-									<Image size={16} class="text-info-foreground shrink-0" />
+									<Image size={16} class="text-[var(--tone-sage-ink)] shrink-0" />
 								{:else if cat === 'video'}
-									<Film size={16} class="text-purple-400 shrink-0" />
+									<Film size={16} class="text-[var(--tone-plum-ink)] shrink-0" />
 								{:else if cat === 'audio'}
-									<Music size={16} class="text-success-foreground shrink-0" />
+									<Music size={16} class="text-[var(--tone-indigo-ink)] shrink-0" />
 								{:else if cat === 'pdf' || cat === 'text'}
-									<FileText size={16} class="text-orange-400 shrink-0" />
+									<FileText size={16} class="text-[var(--tone-clay-ink)] shrink-0" />
 								{:else}
 									<File size={16} class="text-muted-foreground shrink-0" />
 								{/if}
