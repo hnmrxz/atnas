@@ -2121,7 +2121,7 @@
 
 <!-- Disk-Image Import Modal -->
 {#if view.importOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<div class="flex flex-col w-[90vw] max-w-3xl max-h-[85vh] rounded-lg border border-border bg-card shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
 				<span class="text-sm font-semibold">{i18n.t('vms.importTitle')}</span>
@@ -2364,7 +2364,7 @@
 
 <!-- Console Modal -->
 {#if view.consoleVm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<div class="flex flex-col w-[90vw] max-w-4xl h-[70vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
 				<div class="flex items-center gap-3">

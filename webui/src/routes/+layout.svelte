@@ -2088,7 +2088,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 			<div class="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Connecting...</div>
 		{/if}
 		{#if reconnecting}
-			<div class="fixed inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="fixed inset-0 {Z.overlay} flex items-center justify-center bg-[var(--scrim)]">
 				<ReconnectSpinner />
 			</div>
 		{/if}
@@ -2584,7 +2584,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		{#if maintenanceRequested}
 			<MaintenanceReboot />
 		{:else if reconnecting}
-			<div class="absolute inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="absolute inset-0 {Z.overlay} flex items-center justify-center bg-[var(--scrim)]">
 				<ReconnectSpinner />
 			</div>
 		{/if}

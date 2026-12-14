@@ -4045,7 +4045,7 @@
 
 <!-- Delete confirmation -->
 {#if deleteTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">{deleteTarget.is_dir ? i18n.t('files.deleteTitleFolder') : i18n.t('files.deleteTitleFile')}</h3>
@@ -4067,7 +4067,7 @@
 
 <!-- Guest share creation -->
 {#if shareTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				{#if shareUrl}
@@ -4152,7 +4152,7 @@
 
 <!-- Permissions dialog -->
 {#if permTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
 		<Card class="w-full max-w-lg" role="dialog" aria-modal="true" aria-labelledby="perm-dialog-title-{instanceId}">
 			<CardContent class="pt-6">
 				<h3 id="perm-dialog-title-{instanceId}" class="mb-1 text-lg font-semibold">{permTitle}</h3>
@@ -4321,7 +4321,7 @@
 <!-- File preview modal -->
 {#if previewFile}
 	{@const cat = fileCategory(previewFile.name)}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm" role="button" tabindex="-1" onclick={() => { if (!editing) previewFile = null; }} onkeydown={(e) => { if (e.key === 'Escape' && !editing) previewFile = null; }}>
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]" role="button" tabindex="-1" onclick={() => { if (!editing) previewFile = null; }} onkeydown={(e) => { if (e.key === 'Escape' && !editing) previewFile = null; }}>
 		<div class="relative flex flex-col max-w-[90vw] max-h-[90vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
 			<!-- Header -->
 			<div class="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border">
@@ -4408,7 +4408,7 @@
 
 <!-- Bulk delete confirm modal -->
 {#if restoreConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: view.selection.selected.size })}</h3>
@@ -4425,7 +4425,7 @@
 {/if}
 
 {#if bulkDeleteConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: view.selection.selected.size })}</h3>
@@ -4445,7 +4445,7 @@
      entries live inside `<mount>/.atnas-trash/`, which browsing and search both
      hide, and restoring needs the original path from the bin's metadata. -->
 {#if trashOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
 		<Card class="flex max-h-[85vh] w-full max-w-2xl flex-col">
 			<CardContent class="flex min-h-0 flex-col pt-6">
 				<div class="mb-1 flex items-center justify-between gap-2">
@@ -4582,7 +4582,7 @@
 {/if}
 
 {#if emptyTrashConfirm}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)]">
 		<Card class="w-full max-w-sm">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.trash.emptyTitle')}</h3>
@@ -4599,7 +4599,7 @@
 <!-- Named "delete forever" confirmation: one row is named in the title, a
      view.selection is counted and listed. The body states that this is permanent. -->
 {#if purgeConfirmation}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">
@@ -4647,7 +4647,7 @@
 <!-- Compress (ZIP) dialog. The destination is the folder being viewed, which
      the body states: the operator cannot see it from the name alone. -->
 {#if archiveTargets.length > 0}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">
@@ -4685,7 +4685,7 @@
 <!-- Extract dialog. Overwrite is a toggle rather than a checkbox so the state
      is one control with a visible pressed state on a phone too. -->
 {#if extractTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
 		<Card class="w-full max-w-md">
 			<CardContent class="pt-6">
 				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.extract.title')}</h3>

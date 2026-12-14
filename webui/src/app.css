@@ -166,6 +166,10 @@
    *    i.e. the migration is order-preserving rather than a re-ordering.
    * ------------------------------------------------------------------------ */
   --z-base: 0;
+  /* Modal scrim. Ink-dark in BOTH themes: a scrim dims what is behind it, and a
+   * foreground-coloured veil in dark mode would do the opposite. Replaces the
+   * hard-coded `bg-black/60 backdrop-blur-sm` on the files/vms dialogs. */
+  --scrim: oklch(0.12 0.008 250 / 0.55);
   --z-window: 10;
   --z-dock: 30;
   --z-popover: 45;

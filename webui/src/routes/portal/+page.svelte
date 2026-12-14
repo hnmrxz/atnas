@@ -235,7 +235,7 @@
 </svelte:head>
 
 <div class="min-h-screen bg-background">
-	<header class="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
+	<header class="sticky top-0 z-30 border-b border-border bg-card">
 		<div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
 			<img src={theme.isDark ? logoDark : logoLight} alt="ATNAS" class="h-10 w-auto shrink-0" />
 			<div class="hidden h-6 w-px bg-border sm:block"></div>

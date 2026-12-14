@@ -465,3 +465,25 @@
 
 **验证**：`npm run check` 0 / 0；`vitest src/lib/design-system.ratchet.test.ts` → 24 passed（全量见 R19，本轮只改 class 字符串）。本轮未重建部署（纯 class 字号）。
 **未验证**：测试机没有 backup profile，12px 徽章的实际排版没有截图。
+
+### R21 — 对话框遮罩：去纯黑 + 去毛玻璃，换成一个 `--scrim` token
+
+**发现**：全站剩余 `bg-black/60 backdrop-blur-sm` 的模态遮罩只剩两处文件：`FilesView.svelte` 11 个（新建文件夹/重命名/权限/删除/恢复/解压等对话框）与 `VmsView.svelte` 2 个。既违反「不用纯黑」也违反「不用毛玻璃」。
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `app.css` `:root` | 新增 `--scrim: oklch(0.12 0.008 250 / 0.55)`：两个主题都用墨色压暗（暗色下若用 foreground 做遮罩反而会把背景提亮）。 |
+| `FilesView.svelte` ×11、`VmsView.svelte` ×2 | `bg-black/60 backdrop-blur-sm` / `bg-black/80 backdrop-blur-sm` → `bg-[var(--scrim)]`，去掉 blur。改完后 `src/**/*.svelte` 里 `backdrop-blur` 计数为 **0**。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **173 files / 2767 passed**
+- build + 部署（`ced51714…`）
+- 新增 `capture-dialogs.mjs`：`/files?path=first/photos/2026-12` 点「新建文件夹」→ 模态截图（`shots-flows/dialog-new-folder-light.png`）：遮罩为中性墨色压暗，对话框白卡、聚焦输入框青金描边、取消/创建主次分明
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零变化）；`smoke-a11y` → **29/29，0 违规**
+
+**注意**：`--scrim` 的透明度（0.55）是拍的，未按对比度公式核过；暗色主题的对话框遮罩没有截图（只拍了亮色）。
+
+**补记**：首轮扫描的「0」只统计了 lib/components；routes 里还有 3 处——portal 顶部 sticky 头 g-card/95 backdrop-blur → g-card，+layout.svelte 两处全页遮罩 g-background/60 backdrop-blur-[2px] → g-[var(--scrim)]。改完后全 src/**/*.svelte 的 backdrop-blur 计数为 0，重新 check/vitest 与三项门禁均通过，部署哈希 9636ca38…。
