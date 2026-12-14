@@ -584,3 +584,15 @@
 - **390×844（手机 `data-phone-home`）**：图标网格下仍是存储 → 进行中 → 本机；最近照片与最近文件在首屏以下，靠滚动到达（组件是同一份，`grid-cols-3 sm:grid-cols-6` 生效路径未单独截图核对到底部）。
 
 本轮**未改产品代码**；结论：R26 的面板在四个宽度都没有破版，唯一遗留是 1280×800 与 1440×900 上最近文件列表的最后 1–2 行需要滚动才能看到。
+
+### R28 — 顶栏在 /desktop 上重复的「桌面」图标
+
+**问题**：`routes/+layout.svelte` 的顶栏左边先渲染一个「回到桌面」的 `AppWindow` 图标（`data-desktop-home-link`），紧接着又按 `currentNav.icon` 渲染当前页图标——而 `/desktop` 自己的导航图标也是 `AppWindow`。结果在桌面页（1440 与 390 都一样）顶栏左端是**两个一模一样的小显示器图标** + 「桌面」。
+
+**改了什么**：`{#if currentNav.icon}` 加条件 `&& currentNav.href !== DESKTOP_HOME` —— 当当前页就是桌面时，不再重复画导航图标（返回桌面的那个仍在）。其它页面图标不同（如照片的图片图标），不受影响。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`c3021df4…`）；`capture-windows`（1440）与 `capture-current`（390）重拍：顶栏左端只剩一个图标 + 「桌面」
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**

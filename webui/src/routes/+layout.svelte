@@ -2139,7 +2139,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					>
 						<AppWindow size={18} />
 					</Button>
-					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
+					{#if currentNav.icon && currentNav.href !== DESKTOP_HOME}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
 					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-[0.65rem] uppercase tracking-wide {
