@@ -41,6 +41,7 @@ ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不�
 | 怎么贡献、门禁与棘轮 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | 相位、基线、风险册、门禁明细、事故复盘 | [atnas/](../atnas/README.md) |
 | 桌面化之后要删掉经典侧栏的完整方案 | [desktop-consolidation-plan.md](desktop-consolidation-plan.md) |
+| 界面设计系统（四层表面、导航职责、窗口规范、分批计划） | [ui-design-system.md](ui-design-system.md) |
 | 上游当年怎么想的 | `docs/upstream/`（只读） |
 
 `atnas/` 里的重点几份：
