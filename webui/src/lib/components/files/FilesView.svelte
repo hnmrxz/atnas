@@ -3375,7 +3375,7 @@
 			</Button>
 		{/if}
 		{#if toolbar.upload}
-			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
+			<Button size="sm" onclick={triggerUpload} disabled={uploading}>
 				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
 			</Button>
 			<span class="hidden text-xs text-muted-foreground lg:inline">{i18n.t('files.drop.hint')}</span>
