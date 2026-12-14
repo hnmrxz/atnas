@@ -206,11 +206,17 @@
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="desk-touch size-10 rounded-[8px] text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-12 w-20 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
 							<Icon size={19} aria-hidden="true" />
-							<span class="sr-only">{item.label}</span>
+							<!--
+								v2 «档案台» §Dock: the system five carry their name, the app area
+								does not. Five monochrome glyphs at 19px are not distinguishable
+								enough to be the only label a household has for "Files" versus
+								"Filesystems"; the name costs 12px of a 68px bar.
+							-->
+							<span class="max-w-full truncate text-xs leading-none">{item.label}</span>
 						</Button>
 					</li>
 				{/each}

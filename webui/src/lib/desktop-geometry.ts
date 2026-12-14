@@ -139,7 +139,20 @@ export const CASCADE_STEPS = 8;
  * Chosen to leave room for the cascade on a 1024x640 workspace: a cap that fills
  * the surface would make every "new" window land exactly on the previous one.
  */
-export const DEFAULT_WINDOW_MAX: Size = { w: 840, h: 520 };
+/**
+ * The ceiling a new window's opening size is derived from.
+ *
+ * `defaultBounds` asks for ~72% of the work area inside the [DEFAULT_WINDOW_MIN,
+ * DEFAULT_WINDOW_MAX] band rather than a fixed pixel rectangle: 840×520 was
+ * sized for the R2 gate's 1190×432 work area, and on a 1440×900 desktop it left
+ * two thirds of the surface empty. The band keeps a window on a 1024-wide
+ * workspace small enough to still cascade (see `CASCADE_OFFSET`), and lets a
+ * 1440-wide one open at ~1040×580.
+ */
+export const DEFAULT_WINDOW_MAX: Size = { w: 1080, h: 680 };
+
+/** The floor the 72%-of-work-area rule is raised to. */
+export const DEFAULT_WINDOW_MIN: Size = { w: 840, h: 520 };
 
 /**
  * The workspace assumed before the page has measured the real one (server render,
@@ -213,29 +226,37 @@ export function defaultBounds(
 	const step = CASCADE_STEPS > 0 ? Math.abs(Math.floor(index)) % CASCADE_STEPS : 0;
 	const inset = CASCADE_OFFSET + 14;
 	const offset = step * CASCADE_OFFSET;
-	const w = Math.max(
-		minSize.w,
-		Math.min(workspace.width - inset, DEFAULT_WINDOW_MAX.w, workspace.width)
+	// 72% of the work area, held inside [DEFAULT_WINDOW_MIN, DEFAULT_WINDOW_MAX].
+	const targetW = Math.min(
+		DEFAULT_WINDOW_MAX.w,
+		Math.max(DEFAULT_WINDOW_MIN.w, Math.round(workspace.width * 0.72))
 	);
+	const targetH = Math.min(
+		DEFAULT_WINDOW_MAX.h,
+		Math.max(DEFAULT_WINDOW_MIN.h, Math.round(workspace.height * 0.72))
+	);
+	const w = Math.max(minSize.w, Math.min(workspace.width - inset, targetW, workspace.width));
 	// The height keeps `WINDOW_BOTTOM_ROOM` clear at the bottom as well as
 	// `inset` at the top, so the window does not open bottom-flush against the
 	// work area's last pixel (see `WINDOW_BOTTOM_ROOM`). On a workspace too short
 	// for that, `clampBounds` still caps the size and places what fits.
 	const h = Math.max(
 		minSize.h,
-		Math.min(
-			workspace.height - inset - WINDOW_BOTTOM_ROOM,
-			DEFAULT_WINDOW_MAX.h,
-			workspace.height
-		)
+		Math.min(workspace.height - inset - WINDOW_BOTTOM_ROOM, targetH, workspace.height)
 	);
 	// Prefer the cascade origin, but never open a window whose far edge is outside
 	// the workspace: an oversized window is as lost as an off-screen one.
 	const maxX = workspace.left + Math.max(0, workspace.width - Math.round(w));
 	const maxY = workspace.top + Math.max(0, workspace.height - Math.round(h));
+	// Horizontally centred (v2: the window rides the grid seam) plus the cascade
+	// step, so the first window is balanced and the third does not drift into the
+	// edge. Vertically it stays anchored to `inset` because `WINDOW_BOTTOM_ROOM`
+	// is what guarantees a resize/drag has somewhere to go.
 	return clampBounds(
 		{
-			x: Math.round(clamp(workspace.left + inset + offset, workspace.left, maxX)),
+			x: Math.round(
+				clamp(workspace.left + (workspace.width - w) / 2 + offset, workspace.left, maxX)
+			),
 			y: Math.round(clamp(workspace.top + inset + offset, workspace.top, maxY)),
 			w: Math.round(w),
 			h: Math.round(h)
