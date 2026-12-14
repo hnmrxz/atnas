@@ -92,7 +92,7 @@
 |---|---|---|
 | **D1（本 PR）** | 四层表面 token + 窗口骨架改用 token + 本文档 | svelte-check 0/0；窗口内无硬编码颜色 |
 | **D2（已合并 #124）** | 导航职责划分：**桌面图标只放已固定的应用**（与 Dock 收藏同一份 `dockFavourites`），应用列表是唯一的完整目录 | `desktop-nav-ownership.test.ts` 四条结构判据 |
-| D3 | 应用内部三段模板 + 照片应用重排 | 照片页有 toolbar / content / empty 三个 `data-*` 锚点 |
+| **D3（本批）** | 应用三段模板 + 照片应用重排：`data-app-toolbar` / `data-app-filters` / `data-app-content` / `data-app-empty` | `app-page-template.test.ts` 四条结构判据 |
 | D4 | 空态模板（图标 + 价值句 + 主操作） | 全部空态复用同一组件 |
 | D5 | 卡片/表格/表单的密度与圆角统一 | 组件结构测试 + 视觉基线重拍 |
 | D6 | 动效 token 化（窗口 160ms、悬停 120ms） | `prefers-reduced-motion` 下为 0 |
