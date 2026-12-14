@@ -219,3 +219,24 @@
 - `smoke-a11y` → **29/29，0 违规**
 
 **过程记录**：`FilesView.svelte` 是 4866 行的制表符缩进文件，`apply_patch` 对含前导 tab 的上下文行反复匹配失败（同一段内容出现两次也会歧义），最后用一个一次性 Node 脚本按精确 `\t` 拼接替换完成——脚本留在 `E:\atnas\ui-v2\fix-breadcrumb.mjs`，没有入库。
+
+### R9 — 桌面写入速率迷你图 + 图标权重
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `DesktopOverview.svelte` | 存储面板底部新增「写入速率」：每 15s 采一次 `system.stats.disk_io` 的累计写入字节，差分得到速率，保留 24 个样本，用纯 CSS 柱（无图表依赖）画出来；右侧是当前值（`2.7 KiB/秒`）。0 样本是 4% 高的轨道刻度，所以**加载第一秒也不是空白框**；间隔超过 4 倍周期（休眠/刷新）时重置序列，不画一根假的大柱子。 |
+| `DesktopIcon.svelte` / `DesktopDock.svelte` | 图标描边 `strokeWidth 1.6`（Lucide 默认 2 在 19/22px 上像线框图）。 |
+| `catalogs/shell.ts` | `desktop.overview.writeRate / perSecond / writeRateAria`（en/zh）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`bb5b4346…`）
+- **专门写了 `capture-io.mjs`（等 50 秒）证明图会填**：截图里出现真实读数 `2.7 KiB/秒` 与两根柱子——不是只有空轨道
+- `smoke-desktop --only shell` → 24 / 0
+- `smoke-visual` → 2/13 diff（两张桌面）→ 只更新这两张 → **OK 13/13**
+- `smoke-a11y` → **29/29，0 违规**
+
+**已知取舍**：写入速率只在桌面可见且页面可见时才采样；离开页面再回来会从 0 重新积累（不持久化）。

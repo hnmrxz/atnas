@@ -209,7 +209,7 @@
 							class="desk-touch h-12 w-20 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
-							<Icon size={19} aria-hidden="true" />
+							<Icon size={19} strokeWidth={1.6} aria-hidden="true" />
 							<!--
 								v2 «档案台» §Dock: the system five carry their name, the app area
 								does not. Five monochrome glyphs at 19px are not distinguishable

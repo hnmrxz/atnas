@@ -67,7 +67,10 @@
 		class="relative flex size-10 items-center justify-center"
 		aria-hidden="true"
 	>
-		<Icon size={22} />
+		<!-- v2 icon weight: 1.6 on a 22px glyph. Lucide's default 2 at this size
+		     reads as a wireframe; the thinner stroke is what makes a desktop glyph
+		     look drawn rather than drafted (02-controls.md §Icons). -->
+		<Icon size={22} strokeWidth={1.6} />
 		{#if running}
 			<span data-desktop-app-dot class="absolute -bottom-0.5 size-1.5 rounded-full bg-primary ring-2 ring-card"></span>
 		{/if}

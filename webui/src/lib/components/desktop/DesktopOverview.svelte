@@ -36,6 +36,40 @@
 	let operations = $state<Operation[] | null>(null);
 	let failed = $state(false);
 
+	/**
+	 * The write-rate history behind the storage sparkline.
+	 *
+	 * `system.stats.disk_io` reports CUMULATIVE bytes, so the only honest way to
+	 * show "what this machine is doing" is to difference two samples against the
+	 * wall clock. The first sample has no predecessor and therefore contributes
+	 * no bar; a gap longer than 4× the interval (a sleeping laptop, a reload)
+	 * restarts the series instead of drawing one giant bar.
+	 */
+	const RATE_SAMPLES = 24;
+	let writeRates = $state<number[]>([]);
+	let lastWriteBytes: number | null = null;
+	let lastWriteAt = 0;
+
+	function totalWriteBytes(next: SystemStats): number {
+		return next.disk_io.reduce((sum, disk) => sum + disk.write_bytes, 0);
+	}
+
+	function recordWriteRate(next: SystemStats): void {
+		const now = Date.now();
+		const total = totalWriteBytes(next);
+		if (lastWriteBytes !== null) {
+			const seconds = (now - lastWriteAt) / 1000;
+			if (seconds > 0 && seconds < (REFRESH_MS / 1000) * 4) {
+				const rate = Math.max(0, (total - lastWriteBytes) / seconds);
+				writeRates = [...writeRates, rate].slice(-RATE_SAMPLES);
+			} else {
+				writeRates = [];
+			}
+		}
+		lastWriteBytes = total;
+		lastWriteAt = now;
+	}
+
 	async function load(): Promise<void> {
 		const client = getClient();
 		try {
@@ -50,6 +84,7 @@
 			stats = systemStats;
 			operations = ops;
 			failed = false;
+			recordWriteRate(systemStats);
 		} catch {
 			// Keep the last good numbers on screen; only the freshness mark flips.
 			failed = true;
@@ -82,6 +117,17 @@
 			? Math.round((stats.memory.used_bytes / stats.memory.total_bytes) * 100)
 			: null
 	);
+	const peakRate = $derived(Math.max(1, ...writeRates));
+	const currentRate = $derived(writeRates.length > 0 ? writeRates[writeRates.length - 1] : null);
+	/**
+	 * Right-aligned series padded with zero slots, so the chart shows its full
+	 * time window from the first second instead of looking like an empty box
+	 * with a label. An empty slot is a 2px baseline tick, not nothing.
+	 */
+	const chartBars = $derived([
+		...Array.from({ length: Math.max(0, RATE_SAMPLES - writeRates.length) }, () => 0),
+		...writeRates
+	]);
 
 	function poolState(fs: Filesystem): string {
 		return fs.mounted
@@ -152,6 +198,34 @@
 					{i18n.t('desktop.overview.reading')}
 				</p>
 			{/if}
+
+			<!-- Write-rate sparkline: the "is anything happening" question that a
+			     capacity number cannot answer. Pure CSS bars, no chart dependency,
+			     one token colour. -->
+			<div class="mt-4 border-t border-border pt-3" data-desktop-overview-io>
+				<div class="flex items-baseline justify-between gap-3 text-xs">
+					<span class="text-muted-foreground">{i18n.t('desktop.overview.writeRate')}</span>
+					<span class="tabular-nums text-foreground">
+						{currentRate !== null
+							? i18n.t('desktop.overview.perSecond', {
+									value: formatBytes(currentRate, i18n.locale)
+								})
+							: '—'}
+					</span>
+				</div>
+				<div
+					class="mt-2 flex h-10 items-end gap-[3px]"
+					role="img"
+					aria-label={i18n.t('desktop.overview.writeRateAria', { count: writeRates.length })}
+				>
+					{#each chartBars as rate, index (index)}
+						<span
+							class="min-w-0 flex-1 rounded-[1px] {rate > 0 ? 'bg-primary/60' : 'bg-border'}"
+							style="height:{rate > 0 ? Math.max(8, Math.round((rate / peakRate) * 100)) : 4}%"
+						></span>
+					{/each}
+				</div>
+			</div>
 		</article>
 
 		<div class="flex min-w-0 flex-col gap-3">
