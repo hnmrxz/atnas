@@ -798,11 +798,7 @@
 				<tr class="border-b border-border">
 					<td class="p-3"><strong>{user.username}</strong></td>
 					<td class="p-3">
-						<Badge variant="secondary" class={
-							user.role === 'admin' ? 'bg-info/15 text-info-foreground' :
-							user.role === 'operator' ? 'bg-warning/15 text-warning-foreground' :
-							user.role === 'user' ? 'bg-success/15 text-success-foreground' : ''
-						}>
+						<Badge variant="secondary">
 							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
 					</td>
@@ -1212,10 +1208,7 @@
 					<tr class="border-b border-border">
 						<td class="p-3 font-mono text-xs">{token.name}</td>
 						<td class="p-3">
-							<Badge variant="secondary" class={
-								token.role === 'admin' ? 'bg-info/15 text-info-foreground' :
-								token.role === 'operator' ? 'bg-warning/15 text-warning-foreground' : ''
-							}>
+							<Badge variant="secondary">
 								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
 						</td>

@@ -682,3 +682,16 @@
 - **最近运行**（R32）每行下加一行 `operationDetail(op)`：`上次运行 9 小时前 · 无错误 · 耗时 1 秒`（本地化；idle scrub 才有这句，其余 kind 回落 `op.detail`）。
 - 加了这行后卡片变高 → 1440×900 下「最近文件」只剩 2 行可见。**同步压缩**：最近照片 4:3 → **16:9**；最近文件 4 → **3** 条；工作面卡片 `p-5 → p-4`（5 处）。重拍后：存储 + 进行中/本机 + 最近照片 6 张 + 最近文件 3 行**全部在 900px 高度内可见**，无需滚动。
 - 验证：check 0 / vitest 2767；smoke-visual 2/13 diff（两张桌面）→ 只更新这两张 → 13/13；smoke-a11y 29/29；smoke-desktop --only shell 24/0；部署 `cbe5059b…`。
+
+### R35 — 角色徽章去色（颜色只表状态）
+
+**发现**：`routes/users/+page.svelte` 里「WebUI 用户」表的角色列用 `bg-info/15 text-info-foreground`（蓝）表示 admin、`bg-warning/15` 表示 operator、`bg-success/15` 表示 user——把状态色拿来当角色分类色，与 v2「颜色只表示状态（ok/warn/bad/run）」冲突；在青铜/纸的新调色板里那一枚淡蓝也显得突兀。
+
+**改写**：两处角色 Badge（用户表 801 行、令牌表 1213 行）去掉三元 class 链，只留 `<Badge variant="secondary">`——角色是中性元数据，用次级徽章；保留文字标签（管理员/操作员/用户/只读）不变。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`5fdae5b8…`）；`capture-routes` 重拍 /users：「管理员」徽章为中性灰底
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零 diff）；`smoke-a11y` → **29/29，0 违规**
+- PR #133 上 CI 仍为 IN_PROGRESS（截至本轮开始时 10 项进行中，0 失败）；本轮改动已推送到分支
