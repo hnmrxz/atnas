@@ -49,7 +49,7 @@
 			data-desktop-launcher
 			role="region"
 			aria-label={i18n.t('desktop.launcherTitle')}
-			class="absolute inset-x-2 bottom-2 top-2 overflow-auto rounded-xl border border-border bg-popover/95 p-3 shadow-[var(--raised-shadow)] backdrop-blur-md sm:inset-x-6 sm:bottom-6 sm:top-14 sm:p-4"
+			class="absolute left-1/2 top-16 bottom-8 w-[min(1080px,calc(100%-3rem))] -translate-x-1/2 overflow-auto rounded-[10px] border border-border bg-popover p-4 shadow-[var(--raised-shadow)]"
 		>
 			<div class="mb-2 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold">{i18n.t('desktop.launcherTitle')}</h2>

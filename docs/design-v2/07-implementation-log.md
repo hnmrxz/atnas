@@ -336,3 +336,27 @@
 - `smoke-a11y` → **29/29，0 违规**
 
 **未验证**：池里没有照片时该卡不渲染（测试机有 16 张，只在代码分支上确认）；`/api/files/browse` 不可用时的降级只是"卡不出现"，没有专门制造失败。
+
+### R14 — 浮层去玻璃：命令面板 / 启动器 / 手机 Dock / 文件网格选择框
+
+**先补证据**：新增 `capture-overlays.mjs`（Ctrl+K 真实键盘事件 → 启动器按钮 → 桌面右键），`shots-overlays/`：
+- 命令面板（`Ctrl+K`）：居中卡片、搜索框、分组列表、底部键位提示——结构本身成立，但遮罩背后是 `backdrop-blur`。
+- 启动器：原先是一张从顶到底的整幅半透明白纸（`bg-popover/95 backdrop-blur-md`，inset 仅 6px），三列 ~30 项一路排到屏幕底被裁；看起来像文件列表，不像应用启动器。
+- 桌面右键菜单：正常。
+
+**改了什么**
+
+| 文件 | 内容 |
+|---|---|
+| `CommandPalette.svelte` | 遮罩 `bg-background/60 backdrop-blur-[2px]` → `bg-foreground/20`（墨色 20% 薄幕，亮暗两套都成立；去掉 blur）。 |
+| `desktop/DesktopAppList.svelte` | 启动器面板从整幅 `inset-x-2 bottom-2 top-2 bg-popover/95 backdrop-blur-md` 改为**居中 1080px 面板**：`left-1/2 top-16 bottom-8 w-[min(1080px,calc(100%-3rem))] -translate-x-1/2 rounded-[10px] bg-popover p-4`，不透明、去 blur。 |
+| `desktop/PhoneDockBar.svelte` | 手机 Dock 去 `bg-card/95 backdrop-blur` → `bg-card`。 |
+| `FilesGrid.svelte` | 网格选择框 `bg-background/80 shadow-sm backdrop-blur-sm` → `bg-background`（仍不透明可读）。 |
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`23e356ab…`）；`capture-overlays` 重拍：启动器成居中面板、命令面板遮罩不再模糊
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**（零变化，浮层不在基线内）；`smoke-a11y` → **29/29，0 违规**
+
+**未做/注意**：`VmsView.svelte:2124,2367` 仍有两处 `backdrop-blur` 未动；文件列表里多处 sticky 表头的 `backdrop-blur` 未动（需逐个看是否依赖半透明）。启动器只是改了容器，三列 ~30 项的**信息架构没重排**。

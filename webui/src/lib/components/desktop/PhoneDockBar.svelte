@@ -81,7 +81,7 @@
 	data-desktop-dock
 	data-phone-nav
 	aria-label={i18n.t('desktop.dockLabel')}
-	class="{Z.dock} flex shrink-0 items-stretch gap-1 border-t border-border/70 bg-card/95 px-1 pt-1 backdrop-blur"
+	class="{Z.dock} flex shrink-0 items-stretch gap-1 border-t border-border/70 bg-card px-1 pt-1"
 >
 	<ul class="flex min-w-0 flex-1 items-stretch justify-around gap-0.5">
 		{#each favourites as item (item.pageId)}

@@ -135,7 +135,7 @@
 					<Button
 						variant={isSelected ? 'default' : 'outline'}
 						size="icon-sm"
-						class="absolute left-1.5 top-1.5 z-10 bg-background/80 shadow-sm backdrop-blur-sm hover:bg-accent"
+						class="absolute left-1.5 top-1.5 z-10 bg-background hover:bg-accent"
 						aria-pressed={isSelected}
 						aria-label={i18n.t('files.selectEntry', { name: entry.name })}
 						onclick={() => onToggleSelected(entry.name)}>

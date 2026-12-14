@@ -465,7 +465,7 @@
 		from anywhere; Tab/arrows are handled by the surface.
 	-->
 	<div
-		class="fixed inset-0 {Z.palette} flex items-start justify-center bg-background/60 px-4 pt-[10vh] backdrop-blur-[2px]"
+		class="fixed inset-0 {Z.palette} flex items-start justify-center bg-foreground/20 px-4 pt-[10vh]"
 		role="presentation"
 		onclick={onSurfaceClick}
 		onkeydown={onDialogKeydown}
