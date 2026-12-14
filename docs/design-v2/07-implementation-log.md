@@ -734,3 +734,17 @@
 - `routes/ingress/+page.svelte` 8 处：`sourceBadge`（engine-app 蓝 → 中性）、`matchKindBadge`（host 绿 / path 琥珀 / catch_all 深蓝 → 中性 `bg-muted text-muted-foreground border-border`）——匹配种类与来源是分类不是状态。`certBadge` 保留语义但改 v2 状态 token：valid `bg-success/15 text-success-foreground border-success/30`、≤7 天或过期 `bg-destructive/15 … border-destructive/30`、≤30 天 `bg-warning/15 … border-warning/30`，未知仍中性。
 - 验证：check 0 / vitest 2767；build+部署 `fb293165…`；`capture-routes` 重拍 /ingress：13 条路由行内的琥珀「路径」与深蓝「兜底」全部变中性灰 chip，表格明显安静；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。
 - 未验证：证书有效期三档色（本机该页证书列显示「—」，没有有效证书数据可看）。
+
+### R41 — 更新页：原生调色板 → v2 token（19 处）
+
+`routes/update/+page.svelte` 25 个硬编码 class → 19 处替换，页面里已无 `(bg|text|border)-<palette>-NNN`：
+
+| 原 | 现 |
+|---|---|
+| 开发构建块 `bg-blue-500/5`、步骤条 `bg-blue-500 text-white` / `border-blue-400 … text-info-foreground` | `bg-primary/5`、`border-primary bg-primary text-primary-foreground`、`border-primary/60 … text-primary` |
+| 提示卡 `border-amber-500/50 bg-amber-500/5`、升级按钮 `border-amber-500/70 … hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]` | `border-warning/50 bg-warning/5`；`border-warning/70 hover:border-warning`（去掉库存的琥珀外发光） |
+| 失败步骤 `border-red-700 … text-destructive-foreground` | `border-destructive …` |
+| 代次表行底 `bg-blue-500/5` / `bg-amber-500/5`，徽章边框 green-700 / blue-700 / amber-700 | `bg-primary/5` / `bg-warning/5`；`border-success/50` / `border-info/50` / `border-warning/50` |
+| `border-amber-700/40 bg-warning/40` | `border-warning/50 bg-warning/15` |
+
+**验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `e596653f…`；`capture-routes` 重拍 /update：开发构建块从浅蓝变为纸色墨 5%，与整体一致；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：步骤条进行中/失败/完成三态与代次表行色在本机没有数据可看（页面是空闲态）。
