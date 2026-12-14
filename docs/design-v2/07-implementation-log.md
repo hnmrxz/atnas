@@ -378,3 +378,23 @@
 - `smoke-desktop --only shell` → 24 / 0；`smoke-a11y` → **29/29，0 违规**
 
 **观察**：备份页空态仍是 ~1030px 宽的卡片里居中放内容（`.empty` 之外还有 `Card` 的宽度），本轮只收腰没改容器宽度——「480px 一列」的规则还差一步。
+
+### R16 — 启动器加搜索（30 项里找得到）
+
+**问题**：R14 把启动器从整幅半透明纸改成了居中 1080px 面板，但里面仍是三列、约 30 个入口一路排下去，没有任何筛选——知道名字（"防火墙在哪"）也得用眼睛扫。
+
+**改了什么**（`desktop/DesktopAppList.svelte`）
+
+- 面板标题下加搜索框（search 类型、`aria-label`、`Search` 图标、聚焦时青金描边），`bind:value={query}`。
+- `filtered = $derived.by(...)`：按 `item.label` 大小写不敏感包含匹配，**只过滤 shell 已经派生好的 sections**（不新建目录、不发 RPC）；空分组自动隐藏；全部不匹配时显示一行「没有匹配的应用。」（`role="status"`）。
+- `$effect(() => { if (!open) query = ''; })`：关掉再开时清空搜索词。
+- i18n：`desktop.launcherSearch` / `desktop.launcherNoMatch`（en/zh）。
+
+**验证（2026-12-14 实跑）**
+
+- `npm run check` → 0 / 0；`npx vitest run` → **2767 passed**
+- build + 部署（`4e3484c7…`）；`capture-overlays` 重拍：启动器顶部出现「搜索应用」框
+- 新写 `capture-launcher-filter.mjs`：**真实输入「备份」** → 列表只剩「数据保护 › 备份」一项（`ovl-launcher-filtered-light.png`），说明过滤确实生效，不是摆设
+- `smoke-desktop --only shell` → 24 / 0；`smoke-visual` → **OK 13/13**；`smoke-a11y` → **29/29，0 违规**
+
+**过程事故（已修复）**：给 zh 目录加 key 时用 PowerShell `Get-Content`/`Set-Content` 回写 `catalogs/shell.ts`，被按 ANSI 解码导致**整个文件乱码**。`git checkout` 还原后用 Node 以 UTF-8 重新插入，最终 diff 只有 +4 行。教训：带非 ASCII 的 TS 文件不要用 PowerShell 文本 cmdlet 回写。

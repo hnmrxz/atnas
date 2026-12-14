@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronRight } from '@lucide/svelte';
+	import { ChevronRight, Search } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import type { DesktopCatalogueItem, DesktopCatalogueSection } from '$lib/desktop-entry';
 	import { isDesktopPageId } from '$lib/appRegistry';
@@ -35,6 +35,29 @@
 		onopen: (item: DesktopCatalogueItem) => void;
 		onclose: () => void;
 	} = $props();
+
+	/**
+	 * Filter for the catalogue. ~30 entries in three columns is more than a
+	 * household scans by eye when it knows the name ("where is Firewall?"), so
+	 * the launcher gets the same affordance as any app drawer: type to narrow.
+	 * Purely client-side over the sections the shell already derived — no second
+	 * catalogue, no RPC.
+	 */
+	let query = $state('');
+	const filtered = $derived.by(() => {
+		const needle = query.trim().toLowerCase();
+		if (!needle) return sections;
+		return sections
+			.map((section) => ({
+				...section,
+				items: section.items.filter((item) => item.label.toLowerCase().includes(needle))
+			}))
+			.filter((section) => section.items.length > 0);
+	});
+
+	$effect(() => {
+		if (!open) query = '';
+	});
 </script>
 
 {#if open}
@@ -57,10 +80,28 @@
 					{i18n.t('common.close')}
 				</Button>
 			</div>
+			<div class="relative mb-3">
+				<Search
+					size={14}
+					class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+					aria-hidden="true"
+				/>
+				<input
+					type="search"
+					bind:value={query}
+					autocomplete="off"
+					spellcheck="false"
+					placeholder={i18n.t('desktop.launcherSearch')}
+					aria-label={i18n.t('desktop.launcherSearch')}
+					class="h-8 w-full rounded-[6px] border border-input bg-background pl-8 pr-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+				/>
+			</div>
 			{#if sections.length === 0}
 				<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
+			{:else if filtered.length === 0}
+				<p class="text-sm text-muted-foreground" role="status">{i18n.t('desktop.launcherNoMatch')}</p>
 			{:else}
-				{#each sections as section (section.id)}
+				{#each filtered as section (section.id)}
 					<section class="mb-2" data-desktop-launcher-section={section.id}>
 						{#if section.label}
 							<h3 class="px-1 pb-1 text-xs font-medium text-muted-foreground">{section.label}</h3>
