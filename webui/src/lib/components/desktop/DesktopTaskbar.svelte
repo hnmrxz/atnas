@@ -73,7 +73,7 @@
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
 	data-desktop-taskbar-autohide={autohide ? 'true' : 'false'}
-	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border bg-background px-2 py-1 transition-transform {autohide ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
+	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border/70 bg-background/70 px-2 py-1 backdrop-blur-xl transition-transform {autohide ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
 >
 	<Button
 		data-desktop-launcher-trigger

@@ -184,7 +184,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 	data-desktop-dock
 	aria-label={i18n.t('desktop.dockLabel')}
 	oncontextmenu={stopContextMenu}
-	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-[14px] border border-border bg-card px-2 py-1.5 shadow-[var(--raised-shadow)]"
+	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-[14px] border border-border/70 bg-card/75 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-xl"
 >
 	{#if favouriteCount > 0}
 		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">

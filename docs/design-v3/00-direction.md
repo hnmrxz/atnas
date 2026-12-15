@@ -35,6 +35,7 @@
 ## 3. 材质与动效
 
 - 计划：菜单栏、Dock、Popover、上下文菜单、通知中心使用**有限度的半透明 + 背景模糊**（`backdrop-blur`，仅在 chrome 层）；窗口与内容面板保持清晰实底。内容区不做毛玻璃。
+- **R61 已做**：全站顶栏 `bg-card/75 backdrop-blur-md`、桌面任务栏 `bg-background/70 backdrop-blur-xl`、Dock `bg-card/75 backdrop-blur-xl`（仅 chrome）。
 - 动效：沿用现有过渡（窗口出现 / Dock chip 进入 / taskbar 让位）；需补 `prefers-reduced-motion` 审计。
 - R56 尚未引入玻璃材质（下一步）。
 
