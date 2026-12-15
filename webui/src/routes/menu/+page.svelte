@@ -45,24 +45,28 @@
 		if (id) launcherElement?.querySelector<HTMLButtonElement>(`[data-launcher-group="${id}"]`)?.focus();
 	}
 
-	// v2.1 category tones: one muted archive hue per launcher entry, stable by id.
-	const TONES = [
-		'bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)]',
-		'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]',
-		'bg-[var(--tone-clay-soft)] text-[var(--tone-clay-ink)]',
-		'bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)]',
-		'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]',
-		'bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)]'
-	];
-	function toneAt(i: number): string {
-		if (!Number.isFinite(i) || i < 0) i = 0;
-		return TONES[i % TONES.length];
-	}
-	function toneFor(id: string): string {
-		let h = 7;
-		for (const ch of id) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
-		return TONES[h % TONES.length];
-	}
+	// v3 (R74): the launcher cards carry the same macOS-style coloured app tiles
+// as the Dock / Control Panel instead of the v2 archive tone pastels.
+import { appTileStyle } from '$lib/desktop-tones';
+
+const GROUP_TILES: Record<string, string> = {
+	'files-media': 'linear-gradient(135deg, #FFD60A, #FF9F0A)',
+	storage: 'linear-gradient(135deg, #30D158, #0A8F5A)',
+	protection: 'linear-gradient(135deg, #5AC8FA, #32ADE6)',
+	apps: 'linear-gradient(135deg, #BF5AF2, #7B3FE4)',
+	network: 'linear-gradient(135deg, #64D2FF, #0A84FF)',
+	compute: 'linear-gradient(135deg, #5E5CE6, #3634D8)',
+	monitor: 'linear-gradient(135deg, #8E8E93, #48484A)',
+	system: 'linear-gradient(135deg, #FF6961, #FF3B30)'
+};
+
+function tileStyleFor(id: string): string {
+	const gradient = GROUP_TILES[id];
+	if (gradient) return `background-image: ${gradient}`;
+	if (id === 'control-panel') return 'background-image: linear-gradient(135deg, #FF9F0A, #FF3B30)';
+	return appTileStyle(id);
+}
+
 </script>
 
 <div bind:this={launcherElement} class="mx-auto max-w-7xl">
@@ -100,7 +104,7 @@
 				{#each searchItems as entry, i (entry.id)}
 					{@const Icon = entry.icon}
 					<a href={entry.href} class="group flex min-h-32 flex-col justify-between rounded-xl border border-border bg-card p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
-						<span class="flex h-11 w-11 items-center justify-center rounded-xl {toneAt(i)} transition-transform group-hover:scale-105"><Icon size={23} /></span>
+						<span class="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={23} /></span>
 						<span class="mt-5 flex items-center justify-between gap-3">
 							<span class="font-medium text-foreground">{navLabel(entry)}</span>
 							<ChevronRight size={15} class="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
@@ -122,7 +126,7 @@
 			>
 				<ChevronLeft size={19} />
 			</button>
-			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {toneAt(entries.findIndex((e) => e.id === selectedGroup.id))}"><GroupIcon size={21} /></span>
+			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={tileStyleFor(selectedGroup.id)}><GroupIcon size={21} /></span>
 			<div>
 				<h2 class="text-xl font-semibold">{navGroupLabel(selectedGroup)}</h2>
 				<p class="text-xs text-muted-foreground">{selectedGroup.children.length === 1 ? i18n.t('menu.availablePagesOne') : i18n.t('menu.availablePagesMany', { count: selectedGroup.children.length })}</p>
@@ -132,7 +136,7 @@
 			{#each selectedGroup.children as child, i (child.id)}
 				{@const Icon = child.icon}
 				<a href={child.href} class="group flex min-h-40 flex-col justify-between rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
-					<span class="flex h-12 w-12 items-center justify-center rounded-xl {toneAt(i)} transition-transform group-hover:scale-105"><Icon size={25} /></span>
+					<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(child.id)}><Icon size={25} /></span>
 					<span class="mt-7 flex items-end justify-between gap-3">
 						<span>
 							<span class="block text-base font-semibold text-foreground">{navLabel(child)}</span>
@@ -158,7 +162,7 @@
 						class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]"
 					>
 						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl {toneAt(i)} transition-transform group-hover:scale-105"><Icon size={25} /></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={25} /></span>
 						<span class="mt-7 flex w-full items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navGroupLabel(entry)}</span>
@@ -170,7 +174,7 @@
 				{:else}
 					<a href={entry.href} class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
 						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl {toneAt(i)} transition-transform group-hover:scale-105"><Icon size={25} /></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={25} /></span>
 						<span class="mt-7 flex items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navLabel(entry)}</span>

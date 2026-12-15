@@ -1117,3 +1117,8 @@ R59 只换了主语义色，还留着大量暖色（hue 84/243–253）的字面
 i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navGroup.storage` zh「存储管理」、`navGroup.compute` en「Compute & Virtualisation」/ zh「计算与虚拟化」、`navGroup.system` zh「系统工具」。
 **Dock 顺序与导航分组解耦**：`appRegistry.ts` 的 `deriveDockItems` 加 `DOCK_PREFERENCE`（dashboard, filesystems, files, photos, downloads, backups, alerts, vms, apps, logs）—— 成员仍来自 role/KVM 过滤后的导航，但顺序保持 R1 设计的 Dock 起手顺序（否则重组后 Dock  favourites 会变成 总览/文件/照片/下载/共享）。相关测试字面量按新语义更新：`navigation.test.ts`（层级/扁平 href 顺序/storage 子项/Photos-Downloads 所在组/activeNavigationGroup('/sharing') → 'files-media'/search 'storage' 集合）、`command-palette.test.ts`（Files 的 groupLabel → Files & Media / 文件与媒体）、`appRegistry.test.ts`（推导顺序断言改为「集合仍等于导航的注册 app，顺序为 Dock 起手顺序」）。未删除任何测试。
 真机部署 `6765ea63…`；`npm run check` 0/0；vitest **174 files / 2778 passed**；`smoke-a11y` **30/30，0 违规**；截图 `shots-sweep/sweep-menu-light-1440.png`（Launcher 现在 11 张卡：总览/桌面/控制面板 + 8 个 DSM 域，带「N 个页面」计数）、`sweep-settings-light-1440.png`。
+
+
+### R74（v3）— Launcher 卡片图标换成彩色渐变方块（与 Dock 一致）
+
+`routes/menu/+page.svelte` 去掉 v2 的 `TONES`/`toneAt`/`toneFor`（archive tone 淡彩），新增 `tileStyleFor(id)`：8 个 DSM 域各有渐变（文件与媒体 黄橙、存储 绿、数据保护 浅蓝、应用 紫、网络 蓝、计算 靛、监控 灰、系统 红），页面项走 `appTileStyle(pageId)`（总览/桌面蓝、控制面板 橙红），图标变白 + 内高光；搜索/组内/分组卡三处图标都换。真机部署 `f46d2d0e…`；check 0/0；vitest 174 files / 2778 passed（导航相关 17 passed）；`smoke-a11y` 30/30 0 违规；截图 `shots-sweep/sweep-menu-light-1440.png`。
