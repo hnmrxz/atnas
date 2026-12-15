@@ -22,6 +22,9 @@ import {
 	TITLEBAR_MIN_VISIBLE,
 	WINDOW_BOTTOM_ROOM,
 	clampBounds,
+	clampMoveBounds,
+	MOVE_MIN_VISIBLE_W,
+	MOVE_MIN_VISIBLE_BODY,
 	defaultBounds,
 	isWindowBounds,
 	isWindowState,
@@ -392,5 +395,48 @@ describe('snapEdgeAt (the edge-snap hit test)', () => {
 	it('honours a caller-supplied threshold', () => {
 		expect(snapEdgeAt(20, 500, WIDTH, 24)).toBe('left');
 		expect(snapEdgeAt(20, 500, WIDTH, 8)).toBeNull();
+	});
+});
+
+
+describe('R55 — a dragged window may hang over an edge, but keeps title bar + content visible', () => {
+	it('far right: at least MOVE_MIN_VISIBLE_W px of the window stays inside', () => {
+		const b = clampMoveBounds({ ...START, x: 5000 }, WS);
+		expect(b.x).toBe(WS.left + WS.width - MOVE_MIN_VISIBLE_W);
+		expect(b.x + b.w - WS.left).toBeGreaterThanOrEqual(MOVE_MIN_VISIBLE_W);
+	});
+	it('far left: the right edge stays inside by MOVE_MIN_VISIBLE_W', () => {
+		const b = clampMoveBounds({ ...START, x: -5000 }, WS);
+		expect(b.x + b.w - WS.left).toBe(MOVE_MIN_VISIBLE_W);
+	});
+	it('far down: title bar + MOVE_MIN_VISIBLE_BODY of content stay above the dock strip', () => {
+		const b = clampMoveBounds({ ...START, y: 5000 }, WS);
+		expect(b.y).toBe(WS.top + WS.height - TITLEBAR_HEIGHT - MOVE_MIN_VISIBLE_BODY);
+		expect(WS.top + WS.height - b.y).toBeGreaterThanOrEqual(TITLEBAR_HEIGHT + MOVE_MIN_VISIBLE_BODY);
+	});
+	it('far up: the title bar may not leave the top edge', () => {
+		expect(clampMoveBounds({ ...START, y: -5000 }, WS).y).toBe(WS.top);
+	});
+	it('a window wider than the keep rule still keeps the full width when it fits', () => {
+		const b = clampMoveBounds({ ...START, x: 300 }, WS);
+		expect(b.x).toBe(300);
+		expect(b.w).toBe(START.w);
+	});
+});
+
+describe('R55 — new-window cascade stays distinguishable even on a small workspace', () => {
+	it('five cascaded windows at 768x560 are fully inside and all different', () => {
+		const small: Workspace = { left: 0, top: 0, width: 768, height: 560 };
+		const rects = [0, 1, 2, 3, 4].map((i) => defaultBounds(small, i));
+		for (const r of rects) {
+			expect(r.x).toBeGreaterThanOrEqual(small.left);
+			expect(r.y).toBeGreaterThanOrEqual(small.top);
+			expect(r.x + r.w).toBeLessThanOrEqual(small.left + small.width);
+			expect(r.y + r.h).toBeLessThanOrEqual(small.top + small.height);
+		}
+		for (let i = 1; i < rects.length; i++) {
+			expect(JSON.stringify(rects[i]), 'step ' + i).not.toBe(JSON.stringify(rects[i - 1]));
+		}
+		expect(new Set(rects.map((r) => JSON.stringify(r))).size).toBe(rects.length);
 	});
 });

@@ -285,16 +285,18 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 		<section
 			data-desktop-dock-running
 			aria-label={i18n.t('desktop.dockRunning')}
-			class="min-w-0 flex-initial max-w-56 border-l border-border/70 pl-1.5"
+			class="min-w-0 flex-initial max-w-72 border-l border-border/70 pl-2"
 		>
 			<h2 class="sr-only">{i18n.t('desktop.dockRunning')}</h2>
-			<ul class="flex flex-nowrap items-center gap-1 overflow-x-auto">
+			<div class="flex min-w-0 items-center gap-1.5">
+				<span aria-hidden="true" class="shrink-0 select-none text-xs font-medium text-muted-foreground">{i18n.t('desktop.dockWindows')}</span>
+				<ul class="flex flex-nowrap items-center gap-1 overflow-x-auto">
 				{#each running as win (win.windowId)}
 					{@const active = desktop.isWindowFocused(win.windowId)}
 					{@const AppIcon = iconByPage.get(win.pageId as string)}
 					<li class="min-w-0">
 						<Button
-							variant={active ? 'secondary' : 'ghost'}
+							variant="ghost"
 							size="xs"
 							data-taskbar-window={win.windowId}
 							data-taskbar-app={win.appId}
@@ -306,7 +308,7 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 							data-dock-window-active={active ? 'true' : 'false'}
 							aria-pressed={active}
 							onclick={() => activate(win.windowId)}
-							class="desk-touch desktop-chip-enter max-w-40 justify-start"
+							class="desk-touch desktop-chip-enter max-w-40 justify-start rounded-full border {active ? 'border-ring bg-ring/15 text-ring' : 'border-border/80 bg-card text-muted-foreground hover:border-ring/50 hover:text-foreground'}"
 						>
 							{#if AppIcon}
 								<AppIcon size={13} aria-hidden="true" />
@@ -319,7 +321,8 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 						</Button>
 					</li>
 				{/each}
-			</ul>
+				</ul>
+			</div>
 		</section>
 	{/if}
 </nav>

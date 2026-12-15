@@ -130,6 +130,9 @@ export const WINDOW_BOTTOM_ROOM = TITLEBAR_HEIGHT * 2;
 /** How far each successive window is offset, so a new window is not exactly on top. */
 export const CASCADE_OFFSET = 26;
 
+/** v2.1 R55: extra shrink per cascade step so saturated positions stay distinguishable. */
+export const CASCADE_SHRINK = 12;
+
 /** How many cascade steps before the next window wraps back to the start. */
 export const CASCADE_STEPS = 8;
 
@@ -226,6 +229,12 @@ export function defaultBounds(
 	const step = CASCADE_STEPS > 0 ? Math.abs(Math.floor(index)) % CASCADE_STEPS : 0;
 	const inset = CASCADE_OFFSET + 14;
 	const offset = step * CASCADE_OFFSET;
+	// R55: each cascade step also gives up a little size. On a small workspace
+	// the position saturates against the right/bottom edge and two successive
+	// windows would otherwise land on the same rectangle; a shrinking silhouette
+	// keeps them distinguishable without ever letting a new window leave the
+	// workspace.
+	const shrink = step * CASCADE_SHRINK;
 	// 72% of the work area, held inside [DEFAULT_WINDOW_MIN, DEFAULT_WINDOW_MAX].
 	const targetW = Math.min(
 		DEFAULT_WINDOW_MAX.w,
@@ -235,14 +244,14 @@ export function defaultBounds(
 		DEFAULT_WINDOW_MAX.h,
 		Math.max(DEFAULT_WINDOW_MIN.h, Math.round(workspace.height * 0.72))
 	);
-	const w = Math.max(minSize.w, Math.min(workspace.width - inset, targetW, workspace.width));
+	const w = Math.max(minSize.w, Math.min(workspace.width - inset - shrink, targetW, workspace.width));
 	// The height keeps `WINDOW_BOTTOM_ROOM` clear at the bottom as well as
 	// `inset` at the top, so the window does not open bottom-flush against the
 	// work area's last pixel (see `WINDOW_BOTTOM_ROOM`). On a workspace too short
 	// for that, `clampBounds` still caps the size and places what fits.
 	const h = Math.max(
 		minSize.h,
-		Math.min(workspace.height - inset - WINDOW_BOTTOM_ROOM, targetH, workspace.height)
+		Math.min(workspace.height - inset - WINDOW_BOTTOM_ROOM - shrink, targetH, workspace.height)
 	);
 	// Prefer the cascade origin, but never open a window whose far edge is outside
 	// the workspace: an oversized window is as lost as an off-screen one.
@@ -322,6 +331,51 @@ export function clampBounds(
  * The parameter stays in the signature because a caller reading
  * `maximize(win.bounds, workspace)` should see the relationship.
  */
+/**
+ * v2.1 R55 — where a DRAGGED window may go.
+ *
+ * Dragging is allowed to hang a window over an edge (that is how you park it
+ * half out of the way), but not so far that what is on screen stops being
+ * usable: at least MOVE_MIN_VISIBLE_W px of the window width stays inside
+ * horizontally, the title bar never leaves the top edge, and the bottom edge
+ * may hang below the workspace only while TITLEBAR_HEIGHT +
+ * MOVE_MIN_VISIBLE_BODY px of the window is still visible. `clampBounds` is
+ * unchanged: NEW windows, resizes and a workspace change still keep the whole
+ * rectangle inside.
+ */
+export const MOVE_MIN_VISIBLE_W = 200;
+export const MOVE_MIN_VISIBLE_BODY = 120;
+
+export function clampMoveBounds(
+	bounds: WindowBounds,
+	workspace: Workspace,
+	minSize: Size = MIN_WINDOW_SIZE
+): WindowBounds {
+	const minW = Math.max(1, Math.round(minSize.w));
+	const minH = Math.max(1, Math.round(minSize.h));
+	const maxW = Math.max(minW, Math.round(workspace.width));
+	const maxH = Math.max(minH, Math.round(workspace.height));
+	const w = Math.round(clamp(bounds.w, minW, maxW));
+	const h = Math.round(clamp(bounds.h, minH, maxH));
+
+	// Horizontally: keep at least min(w, MOVE_MIN_VISIBLE_W) px of the window
+	// inside — the title bar spans the whole width, so this also keeps the
+	// grab region and a slice of the content on screen.
+	const keepX = Math.min(w, MOVE_MIN_VISIBLE_W);
+	const minX = workspace.left + keepX - w;
+	const maxX = workspace.left + workspace.width - keepX;
+	const x = Math.round(minX <= maxX ? clamp(bounds.x, minX, maxX) : workspace.left);
+
+	// Vertically: the title bar stays inside from above; from below the window
+	// may hang out only until the title bar plus the minimum content slice is
+	// left visible.
+	const minY = workspace.top;
+	const maxY = workspace.top + Math.max(0, workspace.height - TITLEBAR_HEIGHT - MOVE_MIN_VISIBLE_BODY);
+	const y = Math.round(clamp(bounds.y, minY, Math.max(minY, maxY)));
+
+	return { x, y, w, h };
+}
+
 export function maximize(bounds: WindowBounds, workspace: Workspace): WindowBounds {
 	void bounds;
 	return {

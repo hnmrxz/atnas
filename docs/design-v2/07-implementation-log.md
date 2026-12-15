@@ -955,3 +955,32 @@
 - 新脚本 `capture-maximized.mjs`（真实 CDP 双击标题栏）：最大化后量得 `winState=maximized, autohide=true, taskbarTop=890`（innerH 900 → 只剩 10px 条）；鼠标移到 y=896 后 `taskbarTop=829 / bottom=900`（整条回来）。截图 `shots-windows/win-desktop-maximized-autohide-light.png`（照片窗口铺满、底栏只剩细条）与 `win-desktop-maximized-revealed-light.png`（悬停后底栏出现）。
 - 真机 `smoke-a11y` 29/29 路由 0 违规；check 0/0；vitest 173/2767。
 - 备注：A5 的「最大化态 48px 标题栏」仍未改（设计细节，未做）。
+
+
+### R55 — 窗口空间管理 P0 第一批（几何、级联、通知中心、窗口切换器）
+
+**P0.2 拖动约束（desktop-geometry.ts 新增 clampMoveBounds；desktop.svelte.ts moveWindow 改用它）**
+- 拖动可越界，但横向至少 `MOVE_MIN_VISIBLE_W = 200` px 的窗口宽度留在工作区内（标题栏横跨全宽，所以标题栏与内容都还在可视区），纵向标题栏不得离开顶边、底边最多挂到 标题栏 + `MOVE_MIN_VISIBLE_BODY = 120` px 内容仍可见的位置（旧规则只保证 96px 标题条）。`clampBounds` 未动：新窗口、resize、工作区变化仍整窗在内。
+- 新增 6 条单元测试（`desktop-geometry.test.ts`）：右/左/下/上越界、正常位置不变、小工作区 5 阶级联全不同且全在内。
+
+**P0.4 小工作区级联可辨识（defaultBounds）**
+- 每级联步额外收缩 `CASCADE_SHRINK = 12` px（宽、高各随 step 收缩），位置在右/下边饱和后轮廓仍不同；`768×560` 下 5 步矩形两两不同（单测断言）。
+
+**P0.5 通知中心（DesktopNoticeCenter.svelte）**
+- 关闭行为：点面板外任意位置（窗口/桌面）、焦点移到组件外、按 Esc（svelte:window keyup，`onWindowPointerDown / onWindowFocusIn / onWindowKeyDown`）都会收起；Esc 后把焦点还给提醒 chip（`bind:ref` → `chip.focus()`）。
+- 面板加 `max-h-[min(70vh,calc(100dvh-5rem))] overflow-y-auto overscroll-contain`——矮屏/长列表不会越出底边。
+- 注意：`desktop-shell.test.ts` 的源码守卫禁止组件内出现 `onkeydown`/`addEventListener`，故 Esc 走 window keyup。
+- 真机验证（`r55-verify.mjs` 真实 CDP 点击/键盘）：panel opened=true → Esc → false；重开 → 点窗口区域 → false。
+
+**P0.6 Dock 固定入口 vs 运行窗口切换器（DesktopDock.svelte）**
+- 运行组加可见小标签「窗口 / Windows」（新 key `desktop.dockWindows`），每个运行实例是**描边胶囊 chip**（app 字形 + 窗口标题），激活 = 青铜 ring（`border-ring bg-ring/15 text-ring`），非激活 = 卡面 + muted 字；收藏项仍是 24 宽「图标在上、名字在下」的大格。实例切换（`data-taskbar-window` / `activate(win.windowId)`）不变。截图 `shots-windows/win-desktop-two-windows-light.png`、`shots-r55/r55-matrix-1440x900-n5-light.png`（5 个窗口 chip 排开）。
+
+**R55 验收矩阵（真机 `r55-verify.mjs` → `shots-r55/r55-geometry-light.json`）**：1440×900 / 1792×1024 / 1920×1080 / 1024×768 / 768×900 × N=1,2,3,5 → 每个单元「窗口数正确、全部整窗在工作区内、矩形两两不同」全 true（1024/768 走平板 tiled 布局，位置由 tiling 定）。截图 1440 的 N=1/3/5。
+
+**偶然暴露并修掉的两个真实状态 a11y 违规**（测试机当时在跑系统更新构建 → /update 有进度/日志、/alerts 有 CPU 告警）：
+- `scrollable-region-focusable`：/update 的日志 `<pre>` 加 `tabindex="0"` + `role="region"` + `aria-label={i18n.t('update.outputLabel')}`（新增 en/zh key）+`svelte-ignore a11y_no_noninteractive_tabindex`；
+- `color-contrast`：/alerts 告警来源 `opacity-70` 去掉；/update 阶段标签的 `text-info-foreground/70`、`text-destructive-foreground/70` 改回不透明 token。
+- 修后真机 `smoke-a11y` 29/29 0 违规。
+
+**验证**：check 0/0；vitest **173 files / 2773 passed**（2767 + 6 新几何测试）；真机 `smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → **65 assertions / 7 flows / 0 failed**；`smoke-a11y` OK；构建部署哈希 `a01ae29e…`。
+**未做（下一轮 R56）**：P0.1/P0.3 的浏览器缩放与分辨率矩阵已由测量覆盖但未做「缩放后的重排截图」；P0.7 窗口内部滚动未系统复核；P1 应用中心/存储/备份/Photos 深化、手机独立四 Tab 尚未开始（本轮无改动）。

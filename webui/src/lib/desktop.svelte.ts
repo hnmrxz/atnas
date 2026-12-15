@@ -70,6 +70,7 @@
 
 import {
 	clampBounds,
+	clampMoveBounds,
 	defaultBounds,
 	isWindowBounds,
 	isWindowState,
@@ -603,7 +604,9 @@ function createDesktopStore() {
 		): void {
 			const win = find(windowId);
 			if (!win) return;
-			win.bounds = clampBounds({ ...win.bounds, x, y }, workspace);
+			// R55: a dragged window may hang over an edge, but keeps a usable slice
+			// of title bar + content on screen (stricter than the old 96px title strip).
+			win.bounds = clampMoveBounds({ ...win.bounds, x, y }, workspace);
 			if (options.persist !== false) persist();
 		},
 

@@ -1072,7 +1072,7 @@
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground' : failed ? 'text-destructive-foreground' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-primary' : 'bg-border'}"></div>
@@ -1095,7 +1095,8 @@
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
-							<pre bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable log region: keyboard focusable, axe scrollable-region-focusable) -->
+							<pre role="region" aria-label={i18n.t('update.outputLabel')} tabindex="0" bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
 						{/if}
 					{/if}
 
@@ -1274,7 +1275,7 @@
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phase.label}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground' : failed ? 'text-destructive-foreground' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
 									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-primary' : 'bg-border'}"></div>
@@ -1297,7 +1298,8 @@
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
-							<pre bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable log region: keyboard focusable, axe scrollable-region-focusable) -->
+							<pre role="region" aria-label={i18n.t('update.outputLabel')} tabindex="0" bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
 						{/if}
 					{/if}
 				</CardContent>

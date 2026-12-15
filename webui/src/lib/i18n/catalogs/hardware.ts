@@ -875,6 +875,7 @@ const enUpdate: Catalog = {
 	'update.failed': 'Failed',
 	'update.showOutput': 'Show output',
 	'update.hideOutput': 'Hide output',
+	'update.outputLabel': 'Update log output',
 	'update.failedHintBefore':
 		'Resolve the cause, then start the same action again above. For disk-space failures, run',
 	'update.failedHintAfter': ' first.',
@@ -1047,6 +1048,7 @@ const zhUpdate: Catalog = {
 	'update.failed': '失败',
 	'update.showOutput': '显示输出',
 	'update.hideOutput': '隐藏输出',
+	'update.outputLabel': '更新日志输出',
 	'update.failedHintBefore':
 		'请先解决问题，然后在上方重新发起同一操作。如果是磁盘空间不足，请先运行',
 	'update.failedHintAfter': '。',

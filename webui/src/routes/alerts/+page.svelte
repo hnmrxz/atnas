@@ -259,7 +259,7 @@
 					alert.severity === 'critical' ? 'bg-destructive/15 text-destructive-foreground' : 'bg-warning/15 text-warning-foreground'
 				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
-				<span class="font-mono text-xs opacity-70">{alert.source}</span>
+				<span class="font-mono text-xs">{alert.source}</span>
 				{#if canAcknowledge}
 					<Button
 						variant="secondary"

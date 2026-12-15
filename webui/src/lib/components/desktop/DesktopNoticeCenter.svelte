@@ -60,6 +60,28 @@
 
 	let open = $state(false);
 
+	/** R55: the chip root and the chip button, for outside-click and focus return. */
+	let root: HTMLDivElement | null = $state(null);
+	let chip: HTMLElement | null = $state(null);
+
+	function onWindowPointerDown(event: PointerEvent): void {
+		if (!open) return;
+		const target = event.target as Node | null;
+		if (root && target && !root.contains(target)) open = false;
+	}
+
+	function onWindowKeyDown(event: KeyboardEvent): void {
+		if (!open || event.key !== 'Escape') return;
+		open = false;
+		chip?.focus();
+	}
+
+	function onWindowFocusIn(event: FocusEvent): void {
+		if (!open) return;
+		const target = event.target as Node | null;
+		if (root && target && !root.contains(target)) open = false;
+	}
+
 	/** One icon per notice id; the list itself decides which of them appear. */
 	const ICONS: Record<ShellNoticeId, Component> = {
 		install: Download,
@@ -82,9 +104,12 @@
 	}
 </script>
 
+<svelte:window onpointerdown={onWindowPointerDown} onkeyup={onWindowKeyDown} onfocusin={onWindowFocusIn} />
+
 {#if views.length > 0}
-	<div class="relative">
+	<div class="relative" bind:this={root}>
 		<Button
+			bind:ref={chip}
 			variant="ghost-border"
 			size="xs"
 			data-desktop-notices
@@ -109,7 +134,7 @@
 				id={panelId}
 				role="region"
 				aria-label={i18n.t('desktop.noticesTitle')}
-				class="{Z.popover} absolute right-0 top-8 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-popover p-2 shadow-[var(--raised-shadow)]"
+				class="{Z.popover} absolute right-0 top-8 max-h-[min(70vh,calc(100dvh-5rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-2 shadow-[var(--raised-shadow)]"
 			>
 				<div class="mb-1.5 flex items-center justify-between gap-2 px-1">
 					<h2 class="text-xs font-semibold">{i18n.t('desktop.noticesTitle')}</h2>

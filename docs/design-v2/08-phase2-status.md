@@ -65,6 +65,22 @@ artifact `a11y/a11y-report.json` 的唯一违规：rule `color-contrast`、impac
 - 真机数据是手工放入 `first/photos/2026-12` 的 16 张图片（仓库外），视觉基线依赖它。
 - Tones 的对比度：唯一 axe 实测是 `/ingress` 错误分支（R52 已修）；分类 chip 的对比度未逐一跑 axe（本地 a11y 未覆盖带数据 chip 的组合）。
 
+## 4b. R55 窗口空间管理（P0 第一批，已完成并有验证）
+
+| 项 | 结果 |
+|---|---|
+| 新窗口整窗在可视工作区内 | ✅ 几何矩阵 5 个视口 × 1/2/3/5 窗口全部 inside（`shots-r55/r55-geometry-light.json`） |
+| 拖动允许部分移出但保留标题栏+内容 | ✅ `clampMoveBounds`：横向 ≥200px 窗口宽可见；纵向标题栏不下顶边，底边最多挂到「标题栏 + 120px 内容」可见；6 条新单测 |
+| 工作区变化重新约束全部窗口 | ✅ 已有 `setWorkspace` + ResizeObserver 对全部窗口 `clampBounds`；R55 未改动其契约 |
+| 级联可辨识、不挤出屏幕 | ✅ `defaultBounds` 每步另收缩 12px；768×560 下 5 步矩形两两不同（单测） |
+| 通知中心不长期遮挡 | ✅ 外点/Esc/焦点外移即收起；Esc 归还焦点；面板限高可滚（真机 CDP 验证 opened→Esc false→outside false） |
+| Dock 固定项 vs 运行切换器 | ✅ 运行组有「窗口」标签 + 描边胶囊 chip + 激活青铜 ring；收藏项仍是图标上/名字下大格 |
+| 前台窗口内部滚动 | ⚠ 仅抽检；未系统逐应用核对 |
+
+**R55 偶然暴露并修复的真实状态 a11y**：/update 日志 pre 不可键盘聚焦（加 tabindex/role/aria-label + 忽略注释）、/update 阶段标签 /alerts 来源文字对比度（去 /70 与 opacity-70）。修后真机 a11y 29/29 0 违规。
+
+**R55 验证**：check 0/0 · vitest 173/2773 · smoke-desktop 65 assertions/7 flows/0 failed · a11y 29/29 · 矩阵 JSON 全 true · 构建 a01ae29e…。
+
 ## 5. v2.1 收尾任务对照（复核任务书）
 
 | 任务 | 状态 |
