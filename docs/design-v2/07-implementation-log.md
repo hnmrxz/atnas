@@ -896,3 +896,17 @@
 全仓硬编码调色板 class：**180 → 158**（AppsView 31 → 0）。
 
 **验证（2026-12-14 实跑）**：check 0 / vitest 2767；build+部署 `49831a50…`；`capture-routes` 重拍 /apps 默认态与之前一致（告警/错误状态在本机无数据）；smoke-desktop shell 24/0；smoke-visual 13/13；smoke-a11y 29/29 0 违规。**未验证**：AppsView 的告警/失败/语法高亮等状态本机没有出现，相关颜色只做了 token 等价替换，没有截图对照。
+
+### R52 / 复核响应 — 修复 PR #133 唯一的 CI 失败：/ingress 错误详情文字对比度
+
+**CI 事实**（run 49309752748，Browser E2E (hermetic stack)，job 151724041009）：harness ✓、hermetic stack 运行 ✓、**Accessibility axe ✗**、Visual regression skipped、Real appliance skipped。artifact `a11y/a11y-report.json` 给出唯一违规：
+
+- rule `color-contrast`，impact serious，1 node，route `/ingress`
+- target `.mt-1.font-mono.text-xs`
+- html：`<div class="mt-1 text-xs text-muted-foreground font-mono">command failed: GET http://127.0.0.1:2019/config/apps/http/servers/: …</div>`
+
+即：**hermetic stack 里 Caddy admin API 不可达 → /ingress 渲染「加载失败」错误卡 → 错误详情用 `text-muted-foreground` 写在 `bg-destructive/10` 上对比度不够**。不是新配色造成的（该行 class 没被改过），但它在本次 CI 里第一次被测到。其余 28 条路由 0 违规。
+
+**修复**：`routes/ingress/+page.svelte` 错误详情的 `text-muted-foreground` → `text-destructive-foreground`（与上方错误标题同色）。按 WCAG 相对亮度计算：亮色下旧 muted 在 sRGB 混合的粉色底上约 4.98:1、新 destructive-foreground 约 7.32:1；暗色 5.71 → 6.94:1（实际 axe 判定受 oklab 混合影响，最终以 CI 重跑为准）。
+
+**验证**：`npm run check` 0/0；`npx vitest run` 173 files / 2767 passed；build ✔。**本次会话恢复后 appliance 192.168.118.128:22 连接超时，无法本地部署/真机复测**——由 PR #133 的 CI 重跑（hermetic stack 会走到这条错误分支）作为验证。

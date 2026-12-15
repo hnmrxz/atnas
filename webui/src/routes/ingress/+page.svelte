@@ -124,7 +124,7 @@
 {:else if error}
 	<div class="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm">
 		<div class="font-medium text-destructive-foreground">{i18n.t('ingress.loadError')}</div>
-		<div class="mt-1 text-xs text-muted-foreground font-mono">{error}</div>
+		<div class="mt-1 text-xs text-destructive-foreground font-mono">{error}</div>
 		<Button class="mt-3" size="sm" onclick={refresh}>{i18n.t('common.retry')}</Button>
 	</div>
 {:else if routes.length === 0}
