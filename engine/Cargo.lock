@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-apps"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-common",
  "bollard",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-backup"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-common",
  "chrono",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-common"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64 0.23.1",
  "libc",
@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-engine"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "argon2",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-metrics"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "atnas-common",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-sharing"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-common",
  "schemars 1.2.3",
@@ -497,14 +497,14 @@ dependencies = [
 
 [[package]]
 name = "atnas-snapshot"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-storage",
 ]
 
 [[package]]
 name = "atnas-storage"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-common",
  "chrono",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-system"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-apps",
  "atnas-common",
@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "atnas-vm"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "atnas-common",
  "schemars 1.2.3",
