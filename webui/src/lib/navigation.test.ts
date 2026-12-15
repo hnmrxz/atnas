@@ -24,21 +24,23 @@ describe('navigation model', () => {
 	test('preserves the full hierarchy and order', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(entries.map((entry) => entry.label)).toEqual([
-			'Dashboard', 'Desktop', 'Control Panel', 'Storage', 'Sharing', 'Protection', 'Compute', 'Terminal', 'System'
+			'Dashboard', 'Desktop', 'Control Panel', 'Files & Media', 'Storage', 'Protection', 'Apps & Containers', 'Network & Connection', 'Compute & Virtualisation', 'Monitoring & Logs', 'System'
 		]);
 		const storage = entries.find((entry) => entry.id === 'storage');
 		expect(storage && isNavGroup(storage) ? storage.children.map((item) => item.label) : [])
-			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Storage Analyzer', 'Files', 'Photos', 'Downloads']);
+			.toEqual(['Filesystems', 'Subvolumes', 'Disks', 'Operations', 'Storage Analyzer']);
 		expect(flattenNavigation(entries).map((entry) => entry.href)).toEqual([
 			'/',
 			'/desktop',
 			'/control-panel',
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads',
-			'/sharing',
-			'/backups', '/snapshots', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',
-			'/vms', '/apps',
-			'/terminal',
-			'/services', '/scheduler', '/ups', '/hardware', '/logs', '/update', '/users', '/settings'
+			'/files', '/photos', '/downloads', '/sharing',
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage',
+			'/backups', '/snapshots',
+			'/apps', '/services',
+			'/firewall', '/tls', '/ingress', '/vpn',
+			'/vms', '/terminal',
+			'/logs', '/scheduler', '/alerts',
+			'/ups', '/hardware', '/update', '/users', '/settings'
 		]);
 	});
 
@@ -68,7 +70,7 @@ describe('navigation model', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(currentNavigationItem('/subvolumes/details', entries).href).toBe('/subvolumes');
 		expect(activeNavigationGroup('/subvolumes/details', entries)).toBe('storage');
-		expect(activeNavigationGroup('/sharing', entries)).toBeNull();
+		expect(activeNavigationGroup('/sharing', entries)).toBe('files-media');
 		expect(currentNavigationItem('/menu', entries)).toBe(LAUNCHER_NAV_ITEM);
 	});
 
@@ -76,7 +78,7 @@ describe('navigation model', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(searchNavigation(entries, 'copygc')).toEqual(new Set(['/operations']));
 		expect(searchNavigation(entries, 'storage')).toEqual(new Set([
-			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads'
+			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage'
 		]));
 	});
 
@@ -118,11 +120,11 @@ describe('navigation model', () => {
 
 	test('offers Photos directly after Files, with a translated label', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
-		const storage = entries.find((entry) => entry.id === 'storage');
+		const storage = entries.find((entry) => entry.id === 'files-media');
 		const children = storage && isNavGroup(storage) ? storage.children : [];
 		const photosAt = children.findIndex((item) => item.id === 'photos');
 
-		expect(photosAt, 'Photos is not in the Storage group').toBeGreaterThan(-1);
+		expect(photosAt, 'Photos is not in the Files & Media group').toBeGreaterThan(-1);
 		expect(children[photosAt].href).toBe('/photos');
 		// Directly after Files: it is a read-only view of the same content.
 		expect(children[photosAt - 1]?.id).toBe('files');
@@ -143,11 +145,11 @@ describe('navigation model', () => {
 
 	test('offers Downloads after Photos, with a translated label', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
-		const storage = entries.find((entry) => entry.id === 'storage');
+		const storage = entries.find((entry) => entry.id === 'files-media');
 		const children = storage && isNavGroup(storage) ? storage.children : [];
 		const downloadsAt = children.findIndex((item) => item.id === 'downloads');
 
-		expect(downloadsAt, 'Downloads is not in the Storage group').toBeGreaterThan(-1);
+		expect(downloadsAt, 'Downloads is not in the Files & Media group').toBeGreaterThan(-1);
 		expect(children[downloadsAt].href).toBe('/downloads');
 		// It writes into a mounted filesystem, so it lives where Files lives.
 		expect(children[downloadsAt - 1]?.id).toBe('photos');

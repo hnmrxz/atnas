@@ -10,8 +10,12 @@ import type { Catalog } from './types';
 export const en: Catalog = {
 	// ── navigation: groups ──
 	'navGroup.storage': 'Storage',
+	'navGroup.files-media': 'Files & Media',
+	'navGroup.apps': 'Apps & Containers',
+	'navGroup.network': 'Network & Connection',
+	'navGroup.monitor': 'Monitoring & Logs',
 	'navGroup.protection': 'Protection',
-	'navGroup.compute': 'Compute',
+	'navGroup.compute': 'Compute & Virtualisation',
 	'navGroup.system': 'System',
 
 	// ── navigation: pages ──
@@ -350,10 +354,14 @@ export const en: Catalog = {
 
 export const zhCN: Catalog = {
 	// ── navigation: groups ──
-	'navGroup.storage': '存储',
+	'navGroup.storage': '存储管理',
+	'navGroup.files-media': '文件与媒体',
+	'navGroup.apps': '应用与容器',
+	'navGroup.network': '网络与连接',
+	'navGroup.monitor': '监控与日志',
 	'navGroup.protection': '数据保护',
-	'navGroup.compute': '计算',
-	'navGroup.system': '系统',
+	'navGroup.compute': '计算与虚拟化',
+	'navGroup.system': '系统工具',
 
 	// ── navigation: pages ──
 	'nav.openMenu': '打开菜单',

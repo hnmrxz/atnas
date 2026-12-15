@@ -196,6 +196,38 @@ item('control-panel', '/control-panel', 'Control Panel', Wrench, ['control panel
 	}
 ];
 
+// v3 (R73) — DSM 8-domain regroup.
+//
+// The item objects are unchanged (same id, href, icon, keywords, commonRank);
+// only their grouping changes. Kept as a post-pass so the long hand-written
+// item definitions above stay the single source of every item's metadata.
+{
+	const all = flattenNavigation(NAVIGATION);
+	const byId = new Map(all.map((it) => [it.id, it]));
+	const pick = (...ids: string[]): NavItem[] =>
+		ids.map((id) => byId.get(id)).filter((it): it is NavItem => it !== undefined);
+	const domain = (id: string, label: string, icon: NavIcon, children: NavItem[]): NavGroup => ({
+		kind: 'group',
+		id,
+		label,
+		icon,
+		children
+	});
+	NAVIGATION.splice(
+		0,
+		NAVIGATION.length,
+		...pick('dashboard', 'desktop', 'control-panel'),
+		domain('files-media', 'Files & Media', FolderOpen, pick('files', 'photos', 'downloads', 'sharing')),
+		domain('storage', 'Storage', Database, pick('filesystems', 'subvolumes', 'disks', 'operations', 'storage')),
+		domain('protection', 'Protection', Shield, pick('backups', 'snapshots')),
+		domain('apps', 'Apps & Containers', Box, pick('apps', 'services')),
+		domain('network', 'Network & Connection', Network, pick('firewall', 'tls', 'ingress', 'vpn')),
+		domain('compute', 'Compute & Virtualisation', Cpu, pick('vms', 'terminal')),
+		domain('monitor', 'Monitoring & Logs', ScrollText, pick('logs', 'scheduler', 'alerts')),
+		domain('system', 'System', Wrench, pick('ups', 'hardware', 'update', 'users', 'settings'))
+	);
+}
+
 export const LAUNCHER_NAV_ITEM = item('launcher', '/menu', 'Launcher', Grid3X3, ['launcher', 'menu', 'navigation', 'pages']);
 export const PORTAL_NAV_ITEM = item('portal', '/portal', 'Files Portal', FolderOpen, ['files', 'folders', 'activity', 'account']);
 

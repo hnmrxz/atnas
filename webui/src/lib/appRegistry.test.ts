@@ -156,15 +156,33 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 	 * assertion is not the implementation restated.
 	 */
 	function expectedItems(context: NavigationContext): string[] {
-		return flattenNavigation(resolveNavigation(context))
+		// v3 (R73): the Main Menu is now grouped into the eight DSM domains, so the
+		// navigation's flat order no longer equals the dock's designed starter order.
+		// Membership still comes from the role/KVM-filtered navigation; the order is
+		// the dock's own stable preference list (dashboard → filesystems → files →
+		// photos → downloads → backups → alerts → vms → apps → logs).
+		const starterOrder = [
+			'/',
+			'/filesystems',
+			'/files',
+			'/photos',
+			'/downloads',
+			'/backups',
+			'/alerts',
+			'/vms',
+			'/apps',
+			'/logs'
+		];
+		const fromNavigation = flattenNavigation(resolveNavigation(context))
 			.filter((entry) => {
 				const pageId = entry.href === '/' ? 'dashboard' : entry.href.slice(1);
 				return (DESKTOP_PAGE_IDS as string[]).includes(pageId);
 			})
 			.map((entry) => entry.href);
+		return fromNavigation.sort((left, right) => starterOrder.indexOf(left) - starterOrder.indexOf(right));
 	}
 
-	it('equals resolveNavigation() for the same context, in the same order', () => {
+	it('covers exactly the registered pages resolveNavigation() offers, in the dock starter order', () => {
 		for (const role of ['admin', 'operator', 'readonly'] as const) {
 			for (const kvmAvailable of [true, false]) {
 				const context: NavigationContext = { kvmAvailable, role };

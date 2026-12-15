@@ -297,14 +297,41 @@ export interface DockItem {
  * login screen but not for a window host, so `canOpenDesktopPage()` closes that
  * hole here: with no role, the dock is empty.
  */
+/**
+ * v3 (R73): the DSM 8-domain navigation grouping is not the dock order.
+ * The dock's starter order stays the one designed in R1 — dashboard,
+ * filesystems, files, photos, downloads, backups, alerts, vms, apps, logs —
+ * independent of where the Main Menu files each page. Items not listed here
+ * fall back to the role-filtered navigation order after it.
+ */
+const DOCK_PREFERENCE: readonly string[] = [
+	'dashboard',
+	'filesystems',
+	'files',
+	'photos',
+	'downloads',
+	'backups',
+	'alerts',
+	'vms',
+	'apps',
+	'logs'
+];
+
 export function deriveDockItems(context: NavigationContext): DockItem[] {
 	const capabilities = { kvmAvailable: context.kvmAvailable };
-	return flattenNavigation(resolveNavigation(context)).flatMap((item): DockItem[] => {
+	const items = flattenNavigation(resolveNavigation(context)).flatMap((item, order): (DockItem & { order: number })[] => {
 		const pageId = pageIdForPath(item.href);
 		if (!isDesktopPageId(pageId)) return [];
 		if (!canOpenDesktopPage(context.role, pageId, capabilities)) return [];
-		return [{ pageId, href: item.href, label: item.label, icon: item.icon }];
+		return [{ pageId, href: item.href, label: item.label, icon: item.icon, order }];
 	});
+	const rank = (item: DockItem & { order: number }): number => {
+		const preferred = DOCK_PREFERENCE.indexOf(item.pageId);
+		return preferred >= 0 ? preferred : DOCK_PREFERENCE.length + item.order;
+	};
+	return items
+		.sort((left, right) => rank(left) - rank(right))
+		.map(({ order: _order, ...item }) => item);
 }
 
 /**

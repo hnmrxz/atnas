@@ -1100,3 +1100,20 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 R59 只换了主语义色，还留着大量暖色（hue 84/243–253）的字面量：`--card-foreground`、`--popover-foreground`、`--layer-window-titlebar`、`--layer-desktop`、`--layer-card`、`--layer-popover`、`--window-border`、`--sidebar*` 等。本轮统一改为 hue 264 的冷中性（保留各自亮度）：如 dark card `0.2496 0.0096 248.21` → `0.25 0.004 264`，light titlebar `0.9678 0.0086 84.57` → `0.968 0.003 264`，light card-foreground `0.2114 0.0075 67.4` → `0.24 0.004 264`。保留的「暖」只有语义色（ochre tone、warning、info 蓝、ring 蓝）与壁纸。
 - 随之 dark card 的 hex 变化：`manifest.webmanifest` theme_color、`app.html` `<meta name=theme-color>`、`manifest.test.ts` 字面量 从 `#1e2226` → `#212224`（background_color 之前已是 `#191a1c`）。
 - `npm run check` 0/0；vitest **174 files / 2778 passed**（含新增的 control-panel.test）；真机部署 `82bd8637…`；`smoke-a11y` **30/30，0 违规**；重拍 windows 截图（标题栏/侧栏/卡片偏冷）。
+
+
+### R73（v3）— 主导航重排为 DSM 8 域（Launcher / 侧栏 / 搜索共用）
+
+`navigation.ts` 末尾加一个 **regroup post-pass**（不改任何 item 的 id/href/icon/keywords/commonRank，只改分组）：把原来的 Storage/Sharing/Protection/Compute/System 五组 + 三个顶层项重排为 —— 顶层 Dashboard / Desktop / Control Panel + **8 个 DSM 域**：
+- 文件与媒体 `files-media`：Files / Photos / Downloads / Sharing
+- 存储管理 `storage`：Filesystems / Subvolumes / Disks / Operations / Storage Analyzer
+- 数据保护 `protection`：Backups / Snapshots
+- 应用与容器 `apps`：Apps / Services
+- 网络与连接 `network`：Firewall / TLS / Ingress / VPN
+- 计算与虚拟化 `compute`：VMs / Terminal
+- 监控与日志 `monitor`：Logs / Scheduler / Alerts
+- 系统工具 `system`：UPS & Power / Hardware / Update / Access Control / Settings
+
+i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navGroup.storage` zh「存储管理」、`navGroup.compute` en「Compute & Virtualisation」/ zh「计算与虚拟化」、`navGroup.system` zh「系统工具」。
+**Dock 顺序与导航分组解耦**：`appRegistry.ts` 的 `deriveDockItems` 加 `DOCK_PREFERENCE`（dashboard, filesystems, files, photos, downloads, backups, alerts, vms, apps, logs）—— 成员仍来自 role/KVM 过滤后的导航，但顺序保持 R1 设计的 Dock 起手顺序（否则重组后 Dock  favourites 会变成 总览/文件/照片/下载/共享）。相关测试字面量按新语义更新：`navigation.test.ts`（层级/扁平 href 顺序/storage 子项/Photos-Downloads 所在组/activeNavigationGroup('/sharing') → 'files-media'/search 'storage' 集合）、`command-palette.test.ts`（Files 的 groupLabel → Files & Media / 文件与媒体）、`appRegistry.test.ts`（推导顺序断言改为「集合仍等于导航的注册 app，顺序为 Dock 起手顺序」）。未删除任何测试。
+真机部署 `6765ea63…`；`npm run check` 0/0；vitest **174 files / 2778 passed**；`smoke-a11y` **30/30，0 违规**；截图 `shots-sweep/sweep-menu-light-1440.png`（Launcher 现在 11 张卡：总览/桌面/控制面板 + 8 个 DSM 域，带「N 个页面」计数）、`sweep-settings-light-1440.png`。

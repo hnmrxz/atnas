@@ -82,13 +82,13 @@ describe('paletteItems — what the palette can offer', () => {
 		expect(files!.label).toBe('Files'); // current locale
 		expect(files!.labels).toEqual(expect.arrayContaining(['Files', '文件']));
 		expect(files!.keywords).toContain('folder');
-		expect(files!.groupLabel).toBe('Storage');
+		expect(files!.groupLabel).toBe('Files & Media');
 
 		// The translated group name follows the locale instead of freezing English.
 		i18n.set('zh-CN');
 		const zhFiles = paletteItems(adminEntries()).find((item) => item.href === '/files');
 		expect(zhFiles!.label).toBe('文件');
-		expect(zhFiles!.groupLabel).toBe('存储');
+		expect(zhFiles!.groupLabel).toBe('文件与媒体');
 	});
 });
 
