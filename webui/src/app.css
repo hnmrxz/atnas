@@ -76,11 +76,11 @@
   /* Desktop wallpaper palette. Dedicated tokens rather than chart colours: the
    * chart palette is chosen for legibility of thin lines, not for a 1500px wash,
    * and it swaps to warm hues in dark mode where a desktop wants to stay cool. */
-  --wallpaper-a: oklch(0.8545 0.0309 194.04);
-  --wallpaper-b: oklch(0.8728 0.0156 145.44);
-  --wallpaper-c: oklch(0.8703 0.0255 81.12);
-  --wallpaper-base: oklch(0.9106 0.0157 86.43);
-  --wallpaper-base-2: oklch(0.9106 0.0157 86.43);
+  --wallpaper-a: oklch(0.80 0.10 250);
+  --wallpaper-b: oklch(0.80 0.10 300);
+  --wallpaper-c: oklch(0.84 0.09 350);
+  --wallpaper-base: oklch(0.93 0.03 250);
+  --wallpaper-base-2: oklch(0.90 0.04 300);
   /* A 6%-alpha grain. Two jobs: it is what a wallpaper looks like up close, and
    * it dithers the 8-bit banding that made the old gradient read as pale blobs. */
   --wallpaper-grain: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.06'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23g)'/%3E%3C/svg%3E");
@@ -254,11 +254,11 @@
   --info-surface: oklch(0.707 0.145 258 / 12%);
   --info-border: oklch(0.707 0.145 258 / 32%);
   --info-foreground: oklch(0.84 0.09 255);
-  --wallpaper-a: oklch(0.3952 0.0398 200.52);
-  --wallpaper-b: oklch(0.3578 0.0199 165.57);
-  --wallpaper-c: oklch(0.3403 0.0122 93.8);
-  --wallpaper-base: oklch(0.1944 0.0051 248.09);
-  --wallpaper-base-2: oklch(0.1944 0.0051 248.09);
+  --wallpaper-a: oklch(0.42 0.12 255);
+  --wallpaper-b: oklch(0.36 0.12 300);
+  --wallpaper-c: oklch(0.42 0.11 350);
+  --wallpaper-base: oklch(0.19 0.04 265);
+  --wallpaper-base-2: oklch(0.17 0.04 300);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -843,9 +843,15 @@
  * user choices until the wallpaper set is reworked.
  */
 [data-desktop-wallpaper='desk'] {
-  background-image: var(--wallpaper-grain);
-  background-size: 180px 180px;
-  background-repeat: repeat;
+  /* v3 (R65): macOS-like mesh of blue / purple / pink glows; light = pastel, dark = deep night. */
+  background-image:
+    var(--wallpaper-grain),
+    radial-gradient(110% 85% at 12% 6%, color-mix(in oklab, var(--wallpaper-a) 78%, transparent), transparent 60%),
+    radial-gradient(85% 75% at 92% 96%, color-mix(in oklab, var(--wallpaper-c) 62%, transparent), transparent 62%),
+    radial-gradient(95% 85% at 60% 30%, color-mix(in oklab, var(--wallpaper-b) 55%, transparent), transparent 60%),
+    linear-gradient(155deg, var(--wallpaper-base), var(--wallpaper-base-2));
+  background-size: 120px 120px, cover, cover, cover, cover;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
 /* The four wallpapers, rebuilt around two ideas:

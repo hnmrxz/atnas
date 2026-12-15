@@ -1056,3 +1056,10 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 - 切换后系统 `etc` 重新生成：`/etc/caddy/caddy_config` → `/etc/static/caddy/caddy_config`（系统自带 webui），**显示回了旧版 nasty 文案**——不是 R62 回退，而是升级把 Caddy root 重置了。重跑 `set-caddy-root.sh`（→ `/etc/caddy/Caddyfile.v2`，root `/var/www/atnas-webui`）并重新部署含 R63 forced-colors 的构建 `2f4a82af…`（本地 = 远端 hash）。重拍更新页：4 步全 ✓、空闲、输入标签显示 **ATNAS**；顶部同时出现「Kernel/driver update — click to restart」提示（新内核需要重启）。
 - 验证（升级后真机）：`smoke-a11y` 29/29 0 违规；`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → 65 assertions / 7 flows / 0 failed。
 - 注意：这次构建的是 `91aee4b`（分支外）；R58 的 `update.rs` LoadState 修复在 PR #133 分支上，**未进入这次系统构建**；要进入需要把 PR 合并后再次升级。当前系统版本 v0.1.4。
+
+
+### R65（v3）— 默认壁纸改为 macOS 风格的蓝/紫/粉渐变网（desk）
+
+- `--wallpaper-a/b/c/base/base-2` 令牌整体从 v2 的灰青/灰绿/赭 → 亮色粉彩（蓝 250 / 紫 300 / 粉 350，base 0.93 / 0.90）、暗色夜空（0.42/0.36/0.42，base 0.19/0.17）。
+- `[data-desktop-wallpaper='desk']`（默认壁纸，id 不变，`DEFAULT_WALLPAPER='desk'` 仍由既有测试固定）：单层 grain → 3 层 radial（左上蓝、中上紫、右下粉）+ 155° linear 基底 + grain。其它四种壁纸（aurora/mesh/grid/dusk）随新令牌一起变鲜艳。
+- 真机部署 `a43b787d…`（本地=远端 hash）；check 0/0；vitest 173 files / **2775 passed**；`smoke-a11y` **29/29，0 违规**；重拍 `shots-windows/win-desktop-idle-light.png`（蓝紫粉粉彩）与 `win-desktop-idle-dark.png`（深蓝紫夜空 + 粉光）。R61 的玻璃 chrome 现在能在渐变上看出一点通透感。
