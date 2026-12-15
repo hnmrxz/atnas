@@ -1,4 +1,6 @@
-﻿# 08 · 阶段二实施状态快照（R1–R52）
+﻿# 08 · 阶段二实施状态快照（R1–R56）
+
+> **2026-12-15：设计基准切换为 v3** —— `docs/design-v3/00-direction.md`：macOS 视觉/交互 × Synology DSM 功能架构。下文 v2 的纸墨/青铜/「颜色只表状态」等视觉条目转为历史记录；代码现状、验证与缺口仍以本文为准。R56 起在新文档记录 v3 进展。
 
 > 分支 `atnas/ui-v2-shell`（当前 HEAD `f073518d`），基线 `origin/main` @ `50ed57da`，PR **#133**（OPEN）。
 > 证据：`07-implementation-log.md` 逐轮记录；截图在仓库外 `E:\atnas\ui-v2\shots-*`。
