@@ -191,7 +191,7 @@ describe('manifest.webmanifest', () => {
 		// Pinned as literals on purpose — a token drift that does not reach the
 		// manifest is what this pair catches.
 		expect(manifest.theme_color).toBe('#1e2226');
-		expect(manifest.background_color).toBe('#171a1d');
+		expect(manifest.background_color).toBe('#191a1c');
 	});
 
 	it('is linked from the shell template, together with the theme colour', () => {

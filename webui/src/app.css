@@ -87,30 +87,30 @@
   /* v2 palette («paper»). Warm neutral instead of pure white: a document surface
    * that is oklch(1 0 0) on a oklch(0.9588 0.0086 84.57) recess, so a card edge is a brightness step
    * rather than a 1px outline nobody can see (01-tokens.md §1.1). */
-  --background: oklch(0.9588 0.0086 84.57);
-  --foreground: oklch(0.2114 0.0075 67.4);
+  --background: oklch(0.962 0.003 264.5);
+  --foreground: oklch(0.24 0.004 264);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2114 0.0075 67.4);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2114 0.0075 67.4);
-  --primary: oklch(0.2114 0.0075 67.4);
-  --primary-foreground: oklch(0.985 0.0041 91.45);
-  --secondary: oklch(0.9412 0.0103 81.79);
-  --secondary-foreground: oklch(0.2114 0.0075 67.4);
-  --muted: oklch(0.9412 0.0103 81.79);
+  --primary: oklch(0.24 0.004 264);
+  --primary-foreground: oklch(0.985 0.001 264);
+  --secondary: oklch(0.952 0.004 264);
+  --secondary-foreground: oklch(0.24 0.004 264);
+  --muted: oklch(0.952 0.004 264);
   /* 6c6253 keeps 5.98:1 on oklch(1 0 0) and 5.16:1 on --muted; the old 0.47 neutral
    * measured 6.02:1 but was the only cool grey left in a warm palette. */
-  --muted-foreground: oklch(0.5012 0.0263 78.02);
-  --accent: oklch(0.9233 0.0132 82.4);
-  --accent-foreground: oklch(0.2114 0.0075 67.4);
+  --muted-foreground: oklch(0.502 0.008 264);
+  --accent: oklch(0.93 0.005 264);
+  --accent-foreground: oklch(0.24 0.004 264);
   /* 0.577 measured ~4.3:1 as text on a 15% destructive tint; 0.53 keeps white-on-red buttons above 5.5:1 and the tinted text above 5:1. */
   --destructive: oklch(0.53 0.23 27.5);
   /* Ink for destructive text on tinted surfaces (badges inside alerts sit on two
    * translucent layers, so the darker -foreground variant still measured under
    * 4.5:1 there). */
   --destructive-foreground: oklch(0.42 0.19 27.5);
-  --border: oklch(0.8959 0.0174 84.59);
-  --input: oklch(0.8295 0.0241 82.11);
+  --border: oklch(0.90 0.006 264);
+  --input: oklch(0.86 0.006 264);
   /* v3: macOS system blue accent (focus ring / selected / data accent). */
   --ring: oklch(0.505 0.17 257);
   --chart-1: oklch(0.646 0.222 41.116);
@@ -206,25 +206,25 @@
   /* v2 graphite: four surfaces spaced by ~4.5 L* (4.5 / 10.5 / 15 / 19.6).
    * The old three greys sat within 13 L* and the only edge was a white 14%
    * border — the "black line-art" the review named (01-tokens.md §1.1). */
-  --background: oklch(0.2159 0.0075 248.17);
-  --foreground: oklch(0.9286 0.0087 84.57);
+  --background: oklch(0.216 0.004 264);
+  --foreground: oklch(0.94 0.003 264);
   --card: oklch(0.2496 0.0096 248.21);
   --card-foreground: oklch(0.9286 0.0087 84.57);
   --popover: oklch(0.2812 0.0126 243.3);
   --popover-foreground: oklch(0.9286 0.0087 84.57);
-  --primary: oklch(0.9226 0.0087 84.57);
-  --primary-foreground: oklch(0.2159 0.0075 248.17);
-  --secondary: oklch(0.2812 0.0126 243.3);
-  --secondary-foreground: oklch(0.9286 0.0087 84.57);
-  --muted: oklch(0.2812 0.0126 243.3);
+  --primary: oklch(0.94 0.003 264);
+  --primary-foreground: oklch(0.216 0.004 264);
+  --secondary: oklch(0.285 0.004 264);
+  --secondary-foreground: oklch(0.94 0.003 264);
+  --muted: oklch(0.285 0.004 264);
   /* 6.4:1 on --card, 6.0:1 on --background. */
-  --muted-foreground: oklch(0.7229 0.0123 84.59);
-  --accent: oklch(0.3068 0.0129 253.01);
-  --accent-foreground: oklch(0.9286 0.0087 84.57);
+  --muted-foreground: oklch(0.74 0.008 264);
+  --accent: oklch(0.31 0.004 264);
+  --accent-foreground: oklch(0.94 0.003 264);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.80 0.13 27);
-  --border: oklch(0.3187 0.0128 253);
-  --input: oklch(0.3762 0.0144 252.27);
+  --border: oklch(0.33 0.005 264);
+  --input: oklch(0.39 0.005 264);
   --ring: oklch(0.7 0.14 252);
 
   /* Same four layers, dark. The page is near-black, the window lifts off it, the
