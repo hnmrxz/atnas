@@ -1174,3 +1174,8 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 ### R80（v3）— 顶栏「应用」菜单（macOS 菜单栏起手）
 
 `routes/+layout.svelte` 的 header 左侧（标题之后，`md` 以上可见）加原生 `<details data-v3-app-menu>`：summary 文案「应用/App」，下拉四项 —— 控制面板（/control-panel）、启动器（/menu）、桌面（/desktop）、刷新页面（location.reload）。原生 details + 链接，**不新增 popup 状态/第二个 Esc 监听/RPC**。i18n 新 key `shell.appMenu`（应用/App）与 `shell.reload`（刷新页面/Reload page）。真机部署 `8777729d…`；check 0/0；i18n 85 passed；`smoke-a11y` 30/30 0 违规；`smoke-e2e` **87/0**；截图 `shots-sweep/sweep-settings-light-1440.png`（标题右侧出现「应用」菜单）。
+
+
+### R81 — R80 修正：应用菜单下拉的 z-50 改用 Z.popover token
+
+完整 vitest 发现 `design-system.ratchet.test.ts > z-index ratchet`：`routes/+layout.svelte reintroduced a raw z utility: ['z-50']`。`class="... z-50 ..."` → `class="... {Z.popover} ..."`（token map）；`npm run check` 0/0；vitest **174 files / 2778 passed**；重建并重新部署，hash 一致。

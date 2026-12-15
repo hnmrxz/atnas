@@ -2169,7 +2169,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 							{i18n.t('shell.appMenu')}
 						</summary>
 						<div
-							class="absolute left-0 top-full z-50 mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]"
+							class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]"
 						>
 							<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/control-panel">{i18n.t('nav.control-panel')}</a>
 							<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/menu">{i18n.t('nav.menu')}</a>
