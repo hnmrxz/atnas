@@ -71,7 +71,7 @@ function tileStyleFor(id: string): string {
 
 <div bind:this={launcherElement} class="mx-auto max-w-7xl">
 	<section class="relative mb-6 overflow-hidden rounded-2xl border border-border bg-card px-5 py-6 sm:px-7 sm:py-8">
-		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(29,95,99,0.10),transparent_45%)]"></div>
+		<div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(10,132,255,0.10),transparent_45%)]"></div>
 		<div class="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
 			<div>
 				<p class="mb-2 font-mono text-xs uppercase tracking-[0.28em] text-primary">{i18n.t('menu.kicker')}</p>

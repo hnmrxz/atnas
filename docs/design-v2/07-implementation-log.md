@@ -1122,3 +1122,10 @@ i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navG
 ### R74（v3）— Launcher 卡片图标换成彩色渐变方块（与 Dock 一致）
 
 `routes/menu/+page.svelte` 去掉 v2 的 `TONES`/`toneAt`/`toneFor`（archive tone 淡彩），新增 `tileStyleFor(id)`：8 个 DSM 域各有渐变（文件与媒体 黄橙、存储 绿、数据保护 浅蓝、应用 紫、网络 蓝、计算 靛、监控 灰、系统 红），页面项走 `appTileStyle(pageId)`（总览/桌面蓝、控制面板 橙红），图标变白 + 内高光；搜索/组内/分组卡三处图标都换。真机部署 `f46d2d0e…`；check 0/0；vitest 174 files / 2778 passed（导航相关 17 passed）；`smoke-a11y` 30/30 0 违规；截图 `shots-sweep/sweep-menu-light-1440.png`。
+
+
+### R75 — Launcher 页眉剩余 v2 青色光晕 → 系统蓝 + CI 复核
+
+- `routes/menu/+page.svelte` 页眉里的 `radial-gradient(... rgba(29,95,99,0.10) ...)`（v2 patina 青）改成 `rgba(10,132,255,0.10)`（macOS 系统蓝）——全仓库最后一处 teal rgba。
+- 复核：`f6ffefaa`（R73 8 域导航 + R74 Launcher 彩色图标）的 CI —— Engine pass 4m45s、WebUI pass 2m04s、**Browser E2E (hermetic) pass 9m31s**（run 49489289507），R73/R74 没有让 13 张 hermetic 基线超阈值（Launcher 不在那 13 张里）。
+- 真机部署 `0e0a8bd2…`；check 0/0；a11y 30/30 0 违规。
