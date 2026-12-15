@@ -207,7 +207,7 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="desk-touch h-12 w-20 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-12 w-24 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
 							<Icon size={19} strokeWidth={1.6} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
