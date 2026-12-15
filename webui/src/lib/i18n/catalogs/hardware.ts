@@ -902,7 +902,7 @@ const enUpdate: Catalog = {
 	'update.taggedStarted': 'Tagged release upgrade started',
 	'update.devConfirmTitle': 'Update to latest development build?',
 	'update.devConfirmBody':
-		'This will fetch the latest commit from the nasty input and rebuild the system if there are changes.',
+		'This will fetch the latest commit from the ATNAS input and rebuild the system if there are changes.',
 	'update.devStarted': 'Development build update started',
 
 	// ── generations ──
@@ -1075,7 +1075,7 @@ const zhUpdate: Catalog = {
 	'update.taggedStarted': '带标签发行版升级已开始',
 	'update.devConfirmTitle': '更新到最新的开发构建？',
 	'update.devConfirmBody':
-		'这会从 nasty 输入获取最新提交，如有变化则重建系统。',
+		'这会从 ATNAS 输入获取最新提交，如有变化则重建系统。',
 	'update.devStarted': '开发构建更新已开始',
 
 	// ── 系统代次 ──

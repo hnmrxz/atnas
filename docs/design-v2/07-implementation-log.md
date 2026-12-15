@@ -1038,3 +1038,8 @@ app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换�
 - 桌面任务栏（`DesktopTaskbar`）：`bg-background` → `bg-background/70 backdrop-blur-xl`，边框 /70。
 - Dock（`DesktopDock` nav）：`bg-card` → `bg-card/75 backdrop-blur-xl`，边框 /70。
 只用于 chrome（菜单栏/任务栏/Dock），内容卡片仍实底；与 v3 约束「有限度使用、不在内容区毛玻璃」一致。真机部署 `44349751…`、`npm run check` 0/0、vitest 2775 passed、`smoke-a11y` 29/29 0 违规；重拍 desktop。视觉差异较小（壁纸是不透明实色，模糊背景是纯色）——等默认壁纸换成有层次的渐变后玻璃效果才明显。
+
+
+### R62（v3）— 更新页去掉 nasty 文案残留
+
+用户指出更新页仍显示「nasty」：`routes/update/+page.svelte` 的 `versionLabel('nasty')` 直接返回 `'nasty'`（输入键名来自 wrapper flake 的 identifier，不能改），改为显示产品名 **ATNAS**；`hardware.ts` 两条 `update.devConfirm…` 文案「从 nasty 输入…」→「从 ATNAS 输入…」/「from the ATNAS input」。iSCSI/NVMe-oF 的示例前缀 `iqn…storage.nasty`（技术标识符）与无界面内部代码名（NastyClient、localStorage key 等）不动。真机部署 `14e5d95b…`；check 0/0、vitest 2775 passed；重拍 `shots-sweep/sweep-update-light-1440.png`（输入表显示 ATNAS）。

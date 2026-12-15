@@ -253,7 +253,8 @@
 		switch (name) {
 			case 'bcachefs-tools': return 'bcachefs-tools';
 			case 'tailscale-nixpkgs': return i18n.t('update.labelTailscale');
-			case 'nasty': return 'nasty';
+			// v3: the wrapper flake's input key is still `nasty` (engine/flake identifier); show the product name.
+		case 'nasty': return 'ATNAS';
 			// Input names are flake identifiers, not copy.
 			default: return name;
 		}
