@@ -1088,3 +1088,8 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 ### R70 — /control-panel 纳入 smoke-e2e / smoke-a11y 路由巡检
 
 在 `atnas/scripts/smoke-e2e.mjs` 的 `ROUTES` 里（`/menu` 之后）加 `['/control-panel', 'control-panel']` —— a11y 与 e2e 都读这份列表，新页面从此进入真机/CI 门禁巡检。真机：`smoke-a11y` **30/30，0 违规**（新增路由无新规则）；`smoke-e2e` **PASS — 87 assertions, 0 failed**（比之前 85 多 2：`/control-panel renders content` + `throws no page error`）。`npm run check` 0/0。
+
+
+### R71（v3）— 窗口标题栏用彩色应用图标（与 Dock 一致）
+
+`WindowFrame.svelte` 的标题按钮里原来只有单色 14px Lucide glyph → 换成和 Dock 相同的 18px 彩色渐变圆角方块 + 白色 11px glyph（`appTileStyle(win.pageId)` + 内高光），标题文字不变。`npm run check` 0/0；desktop 测试 49 passed；真机部署 `64a390f0…`；`smoke-a11y` 30/30 0 违规；重拍 `shots-windows/win-desktop-two-windows-light.png`（照片=粉紫图标、文件=黄橙图标，在各自窗口标题栏左侧）。

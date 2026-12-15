@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import ContextMenu from '$lib/components/ui/context-menu/context-menu.svelte';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
+import { appTileStyle } from '$lib/desktop-tones';
 	import { type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
 	import {
 		clampBounds,
@@ -695,7 +696,14 @@
 				aria-label={i18n.t('desktop.windowFocus', { title })}
 				class="min-w-0 flex-1 justify-start text-[0.8125rem]"
 			>
-				<Icon size={14} aria-hidden="true" />
+				<!-- v3 (R71): the title bar carries the same coloured app tile as the Dock. -->
+				<span
+					class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+					style={appTileStyle(win.pageId)}
+					aria-hidden="true"
+				>
+					<Icon size={11} strokeWidth={2} class="text-white" />
+				</span>
 				<span
 					data-window-title
 					class="truncate {active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}"
