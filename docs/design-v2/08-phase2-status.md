@@ -1,67 +1,86 @@
-# 08 · 阶段二实施状态快照（R1–R20）
+# 08 · 阶段二实施状态快照（R1–R52）
 
-> 分支 `atnas/ui-v2-shell`，基线 `origin/main` @ `50ed57da`。每轮独立 commit，证据在 `E:\atnas\ui-v2\`（shots-*）与 `07-implementation-log.md`。
-> **这不是完成声明**。表格中「已做」只表示有真实截图与门禁佐证；「缺口」列出尚未达到 v2 方向的地方。
+> 分支 `atnas/ui-v2-shell`（当前 HEAD `f073518d`），基线 `origin/main` @ `50ed57da`，PR **#133**（OPEN）。
+> 证据：`07-implementation-log.md` 逐轮记录；截图在仓库外 `E:\atnas\ui-v2\shots-*`。
+> **这不是完成声明，也不是验收报告。** 本文件在 R52 按复核意见重写：旧版本停在 R1–R20 的「逐条对照」，与 R51 的代码已不一致。
 
-## 1. 方向文档（00–06）逐条对照
+## 0. 复核结论（R52 状态）
 
-| v2 要求 | 现状 | 证据 | 缺口 |
-|---|---|---|---|
-| 纸 / 石墨两套中性色，无彩色主色 | ✅ token 落地，暗亮均真机截图 | `shots-v2/cur-*-{light,dark}-1440.png`；app.css `:root/.dark` | 登录页标志仍是旧蓝 |
-| 四级表面、靠亮度差分 | ✅ `--layer-*` + `--background/card/popover` 重定 | 桌面/窗口截图 | 部分组件仍用 `border-border` 作主要边界 |
-| 无装饰渐变 / 无毛玻璃 | ⚠ 主壳与浮层已去 | R2、R14 | 四款旧壁纸仍是渐变（用户可选）；`VmsView` 2 处、`FilesView` sticky 表头多处 `backdrop-blur` 未清 |
-| 圆角 4/6/8/10 | ✅ `--radius` 10→8、control 6、surface 8、window 10、dock 14 | R2、R7 | Dock 14、部分 `rounded-full` 徽章不在刻度内 |
-| 字号下限 12px、正文 13px | ⚠ 正文 13/20、h1 22、空态收腰 | R5、R15 | **仍有 ~250 处 `text-[0.6rem]` 类**（仪表盘 144、StorageView 57 等） |
-| 桌面 = 仪表 + 档案，不放导航图标 | ⚠ | R3/R9/R13：存储 hero、写入速率、进行中、本机、最近照片 | 桌面仍保留"桌面上的应用"图标列（`smoke-desktop` A1 断言 icon grid）；缺活动流 |
-| Dock = 启动器，系统五项带名字 | ✅ | R7 | 应用区仍只有图标 + "更多"箭头 |
-| 窗口：单标题栏、36px、面包屑 | ✅ 窗口内页面标题已退让 | R6、`shots-windows/` | 最大化态 48px；标题栏未做面包屑（文件窗口靠页面内面包屑） |
-| 窗口落位：居中 + 级联 | ✅ | R7，`desktop-geometry.test.ts` 未改断言 | 最大化时 Dock 自动隐藏未做 |
-| 提示收进壳层读数，无全宽琥珀横幅 | ✅ 折成一行「N 条提醒」 | R4，`shots-v2/cur-photos-light-1440.png` | 提醒展开后仍是整行 `.notice` |
-| 空态 = 一句原因 + 一个动作 | ⚠ | R5（照片）、R15、R19（备份 672px） | 其他页未逐个收窄；备份 672px 非 480px |
-| 手机重新组织（读数带 / 三 Tab / 更多） | ❌ | R18 只在手机首页挂了工作面 | 手机顶部仍是桌面壳菜单栏；无三 Tab / 更多页 |
-| 平板 768–1279 不空墙 | ✅ | R17 `shots-sizes/` 1280/1024/820 | 768 以下走手机分支 |
-| 自有图标集（1.5 基线 / 1.9 当前） | ❌ | 仅把 Lucide 描边调到 1.6 | 无自定义图标 |
-| 活动流 / 最近文件面板 | ❌ | 无数据源，未画 | — |
+| 维度 | 判断 |
+|---|---|
+| 设计方向 / 设计 token | 基本确立（方向文档 00–06 + v2.1 六分类色 token） |
+| 桌面工作台 | 初步完成；**仍保留与 Dock 重复的图标列（P0 未做）** |
+| Photos / Files | 部分完成；有真实数据截图，但距成熟照片/文件应用仍有大缺口 |
+| 存储 / 其他核心应用 | 视觉 token 迁移 + 局部重排，未做信息架构级重做 |
+| 手机独立体验 | 未完成（只补了底栏标签与首页工作面） |
+| 视觉/无障碍验收 | **PR CI 的 Accessibility axe 失败（1 节点 /ingress）已定位并提交修复 `f073518d`，等待重跑** |
+| 商业化品质 | 尚未达标 |
 
-## 2. 验证覆盖（截至 R20）
+## 1. 复核指出的 CI 失败（已定位）
 
-| 门禁 | 结果 | 说明 |
+运行 49309752748 · Browser E2E (hermetic stack) · job 151724041009：`Browser harness` ✓、`hermetic stack` 运行 ✓、**Accessibility axe ✗**、Visual regression skipped、Real appliance skipped。
+
+artifact `a11y/a11y-report.json` 的唯一违规：rule `color-contrast`、impact serious、1 node、route `/ingress`、target `.mt-1.font-mono.text-xs` —— `/ingress` 在 hermetic stack 里 Caddy admin API 不可达，渲染「加载失败」卡，错误详情用 `text-muted-foreground` 写在 `bg-destructive/10` 上对比度不够。其余 28 路由 0 违规。
+修复：错误详情改 `text-destructive-foreground`（`f073518d`）。重跑结果见 PR #133 的 checks。
+
+## 2. v2 方向逐条对照（R52 现状）
+
+| v2 要求 | 现状 | 缺口 |
 |---|---|---|
-| `npm run check` | 0 errors / 0 warnings | 每轮 |
-| `npx vitest run` | 173 files / 2767 passed | 未删断言；改过的断言都随产品值（壁纸清单/默认壁纸/manifest 颜色） |
-| `smoke-visual` | OK 13/13（基线随每次有意改动更新，已剔除数据波动） | **基线依赖测试机数据**（16 张照片、运行时长等） |
-| `smoke-a11y` | 29/29 路由，0 违规 | 每轮 |
-| `smoke-desktop --only shell` | 24 / 0 | 每轮 |
-| `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 失败** | **2 个环境**（apps.list 为空 → A11 apps-drawer、A31 uninstall-two-answers）+ **7 个 main 既有**（A23–A28、A30：经典控制台入口被 D 系列移除而门禁仍断言它，已在 origin/main 构建上复现）。R35 构建上重跑逐条一致 |
-| `smoke-desktop --only viewport-phone,viewport-phone-model` | 54 / 0（R18） | 手机宽度回归 |
-| `smoke-interactions` | **PASS — 75 assertions / 8 flows / 0 failed**（R22） | 命令面板键盘合同、文件右键菜单、删除→撤销、语言/主题切换、欢迎向导、404、以及它自己的清理断言 |
-| `smoke-e2e` | **PASS — 85 assertions / 0 failed**（R22） | 每页渲染、中英切换、375px 无横向滚动、菜单键盘可达、文件移动端操作条等 |
+| 纸 / 石墨中性色 + 青铜；**v2.1 起加 6 分类色**（patina/ochre/clay/sage/indigo/plum，`--tone-*-soft/-ink`，亮暗两套） | ✅ token 在 `app.css`；启动器 8 卡 6 色轮转、桌面/Dock/手机底栏字形按 app 语义上色、子卷/反向代理/角色/文件类型用分类色、进度条与新手清单用青铜；亮暗均截图（暗色：菜单/设置/应用/文件系统） | 类别色与状态色的辨识度未经对比度测试；clay 偏橙红 |
+| 无装饰渐变 / 无毛玻璃 | ✅ `backdrop-blur` 全仓 0；模态遮罩统一 `--scrim`；默认壁纸 `desk` 无渐变 | 四款旧渐变壁纸仍是用户可选项；媒体灯箱 `bg-black/95` |
+| 字号下限 12px、正文 13px、h1 22px | ✅ 统计口径下 `text-[<12px]` = **0** | — |
+| 圆角刻度 4/6/8/10 | ✅ `--radius` 8、control 6、surface 8、window 10、dock 14 | dock 14 为有意例外 |
+| 桌面 = NAS 工作台，不放导航图标 | ⚠ 工作面：存储 hero + 写入速率 sparkline、正在进行 + 最近运行、本机、最近照片（6）、最近文件（3）；768–1279 也显示 | **仍保留与 Dock 重复的图标列（总览/文件系统/文件/告警/应用）——P0 未做**；无真正活动时间线 |
+| Dock = 启动器，系统五项带名字 | ✅ | 应用区仍只有图标 + 「更多」折叠 |
+| 窗口：单标题栏、标题退让、居中 + 级联 | ✅ | 最大化时 Dock 自动隐藏未做；最大化态 48px 未改 |
+| 提示收进壳层读数 | ✅ 折成「N 条提醒」`<details>` | — |
+| 空态 = 一句原因 + 一个动作 | ⚠ 照片、备份已收窄 | 其他页未逐个审；备份 672px 非 480px |
+| 手机独立产品设计 | ❌ 只有：首页工作面（R18）、底栏 5 项都有图标+标签（R31）、顶栏去掉重复图标（R28） | **四 Tab（首页/照片/文件/更多）未做；无「更多」页；顶部仍是桌面壳菜单栏；仍沿用桌面窗口/Dock 隐喻** |
+| 平板 768–1279 | ✅ 单列/两列工作面在 820/1024/1280 截图 | 768 未截 |
+| 自有图标集 | ❌ 仍是 Lucide 描边 1.6 | 无自定义图标语言 |
+| 颜色只表状态 | v2 原规则；v2.1 调整为「状态色 + 分类 tone 并存」 | 需人工审美复核 |
 
-## 3. 尚未验证 / 已知风险
+## 3. 门禁（作者记录，真机 192.168.118.128，部署构建随轮次变化）
 
-- 768 宽的手机模型临界值未截图（R17 的 820 是平板）。
-- 备份徽章提到 12px 后未在有配置数据的环境里看过（测试机无 backup profile）。
-- `DesktopOverview` 的"正在进行"列表在有运行任务时的排版未验证（测试机恒为 0）。
-- 最近照片的 `/api/files/browse` 失败分支只是不显示卡片，未专门制造失败。
-- 灯箱 `bg-black/95` 为纯黑（媒体灯箱），与"不用纯黑"字面冲突，未裁。
+| 门禁 | 结果 |
+|---|---|
+| `npm run check` | 0 errors / 0 warnings |
+| `npx vitest run` | 173 files / 2767 passed（改过的断言随产品值：壁纸 4→5、默认壁纸 `DEFAULT_WALLPAPER`、manifest 颜色、maskable 底板色；未删/未弱化断言） |
+| 本地 `smoke-a11y` | 29/29 路由，0 违规（真机 /ingress 正常，走不到 CI 的错误分支） |
+| 本地 `smoke-visual` | 13/13（基线依赖测试机数据；随有意改动逐次更新） |
+| `smoke-e2e` / `smoke-interactions` | 85/0 PASS、75/0 PASS（R22 真机） |
+| `smoke-desktop --only shell` | 24/0 |
+| `smoke-desktop --only viewport-phone,viewport-phone-model` | 54/0（R18） |
+| `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 FAIL**：2 个环境（apps.list 为空 → A11、A31）+ 7 个 main 既有（A23–A28、A30 仍断言已被 D 系列移除的经典控制台入口；已在 origin/main 构建复现） |
+| PR CI（上次完整运行） | CI / Integration / Security 通过；Browser E2E ✗（见 §1）；修复 `f073518d` 已推，待重跑 |
+| **真机在 R52 不可达** | 本轮恢复会话后 `192.168.118.128:22` 连接超时，未能部署/重拍；修复验证依赖 CI 重跑 |
 
-## 4. R21–R33 增量（状态快照更新）
+## 4. 未验证 / 已知风险（诚实清单）
 
-| 项 | R20 时 | 现在（R32） | 证据 |
-|---|---|---|---|
-| 任意小于 12px 的字号 | ~250 处 | **0 处**（统计口径：src/**/*.{svelte,ts}，排除 tests 与 components/ui） | R20/R29/R30 |
-| `backdrop-blur` | 多处 | **0 处**；模态遮罩统一为 `--scrim` token | R14/R21 |
-| 品牌标志（SVG + favicon + PWA PNG） | 旧蓝 A | 青铜 A；PWA 图标重绘（maskable 安全区测试通过） | R24/R25 |
-| 桌面工作面 | 4 块（存储/进行中/本机/最近照片） | + 最近文件（R26）+ 空闲时「最近运行」（R32）；768–1279 宽度也显示（R17/R18） | `shots-windows/` `shots-sizes/` |
-| 顶栏在 /desktop 上重复的图标 | 2 个 | 1 个 | R28 |
-| 手机底栏 | 3 标签 + 2 纯图标 | 5 项都有图标+12px 标签 | R31 |
-| 无 KVM 时的 /vms 拒绝文案 | 说成权限不足（英文硬编码） | 说清是缺 KVM（i18n） | R30 |
-| 交互/页面门禁 | 未跑 | interactions 75/0 PASS、e2e 85/0 PASS | R22 |
+- Photos 只有墙 + 灯箱 + 星标 + 文件夹网格；**没有时间轴/年月日分组、相册、详情（EXIF/地理位置）、批量选择移动删除、渐进缩略图**。
+- 备份徽章 12px、运行中任务排版、最近运行多条、非 admin 角色/非系统使用方徽章：测试机无对应数据，未渲染过。
+- `/portal`（标准用户门户）R50 配色改动未渲染验证：admin 访问被重定向到 `/`。
+- 暗色：仅菜单、设置、应用、文件系统与门禁图覆盖；其余页暗色只做了逐轮 `capture-current dark` 的一次性抽查（R37）。
+- 真机数据是手工放入 `first/photos/2026-12` 的 16 张图片（仓库外），视觉基线依赖它。
+- Tones 的对比度：唯一 axe 实测是 `/ingress` 错误分支（R52 已修）；分类 chip 的对比度未逐一跑 axe（本地 a11y 未覆盖带数据 chip 的组合）。
 
-**仍开放的缺口（按影响）**
+## 5. v2.1 收尾任务对照（复核任务书）
 
-1. 手机不是 v2 样机的四 Tab（首页/照片/文件/更多）；没有「更多」二级页；顶部仍是桌面壳菜单栏。
-2. 没有自有图标集（Lucide 描边 1.6）。
-3. 窗口最大化时 Dock 自动隐藏未做；活动流（按时间的事件流）没有，只有最近运行/最近文件/最近照片三块。
-4. `smoke-desktop` 全量 9 失败：2 个环境（无已装应用：A11、A31）+ 7 个 main 既有（A23–A28、A30；门禁仍断言已被 D 系列移除的经典控制台入口）。
-5. 备份徽章 12px、最近运行 ≤3 条的排版等未在有数据的环境验证。
+| 任务 | 状态 |
+|---|---|
+| 桌面去掉重复应用图标入口、统一桌面与 Dock 职责 | **未做（下一步优先）** |
+| 桌面视觉层级（存储/任务/最近文件/最近照片） | 部分（R3/R9/R13/R26/R32/R34/R47） |
+| 窗口最大化 Dock 隐藏 / 窗口切换 | 未做（切换器已有，最大化 Dock 隐藏未做） |
+| 桌面亮暗人工审查 | 完成多轮截图（`shots-windows/`、`shots-dark-audit/`） |
+| Photos 时间轴/相册/详情/批量 | 未做 |
+| Files 列表/网格/预览/右键/拖放 | 列表、网格、预览、右键菜单、删除撤销已在（e2e/interactions 验证）；拖放未单独验收 |
+| Storage 容量/健康可视化 | 部分（工作面 hero + 色条；filesystems 页只做 token/字号） |
+| Backups 任务状态/历史/恢复 | 仅空态收窄 + 徽章字号 |
+| Apps 发现/详情/安装/运行/更新 | 未重做（仅在 R51 把配色改 token） |
+| 手机四 Tab / 移除窗口隐喻 / 更多页 | 未做 |
+| 三端统一视觉语言 | 视觉 token 已统一；布局未分端设计 |
+| 亮/暗 × 1440/1280/1024/820/768/390/375 逐尺寸 | 1440/1280/1024/820/390 有截图；**768/375 未截** |
+| 真实/空/错误三态 | 空态多页有；错误态仅 /vms 拒绝卡经实拍，/ingress 错误卡经 CI axe 暴露但未截图 |
+| axe 无新增违规 | 本地 29/29；CI 修复待重跑 |
+| 视觉回归/交互实际执行 | 本地执行；CI Visual regression 因 axe 失败被 skipped，待重跑 |
