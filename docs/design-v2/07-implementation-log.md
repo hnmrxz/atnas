@@ -931,3 +931,13 @@
 - 验证：check 0/0；vitest **173 files / 2767 passed**；`smoke-desktop --only shell` 24/0；`--only viewport-phone,viewport-phone-model,viewport-tablet-pc,viewport-tablet-split` **71 assertions / 5 flows / 0 failed**；真机 `smoke-a11y` 29/29 0 违规；`smoke-e2e` 85/0 PASS；`smoke-interactions` 75/0 PASS。
 - 本轮开工前 CI 结果：`13046df9` 上 **Browser E2E (hermetic stack) PASS**（9m18s），PR checks 12 pass / 4 skipping，mergeStateStatus **CLEAN**（改基线与 w-24 之后）。appliance 重启后 Caddy 配置回到 store 默认，重新执行 `set-caddy-root.sh` 并部署当前构建。
 - 下一步：CI 重跑后把 hermetic 的桌面两张基线与新布局对齐（布局改变，基线需再取一次 CI 截图）。
+
+
+### R53 收尾 — CI 在去重后的桌面上转绿
+
+- `5f883f9a`（桌面去重）触发 run 49457085161：axe OK（29/29，0 违规）、`smoke-e2e`/`smoke-interactions` 照旧，视觉回归只有两张桌面变化（亮 2.179%、暗 0.552%），其余 11 张不变——与改动范围一致。
+- 从该 run 的 artifact `visual/blob/` 取 hermetic 的 `light-1440-desktop.png` / `dark-1440-desktop.png` 作为新基线（`f3edb500`），其余 11 张未动。
+- 重跑 run **49458377229**：**Browser E2E (hermetic stack) PASS（8m44s，含 smoke-e2e / smoke-interactions / smoke-a11y / smoke-visual 全部）**。PR #133 当前 11 pass / 1 pending（只剩要跑约 49 分钟的 `bcachefs smoke (NixOS test)`）/ 4 skipping；`mergeStateStatus=UNSTABLE`（等待那 1 项）。
+- 真机（当前构建 `0de098cf…`）：`check` 0/0、`vitest` 173 files/2767、`smoke-desktop --only shell` 24/0、`--only viewport-phone,viewport-phone-model,viewport-tablet-pc,viewport-tablet-split` 71 assertions/5 flows/0 failed、`smoke-a11y` 29/29 0 违规、`smoke-e2e` 85/0、`smoke-interactions` 75/0 PASS；亮/暗桌面人工看过（`shots-windows/win-desktop-idle-{light,dark}.png`）。
+- 说明：PR 上之前的 `smoke-desktop` 全量 9 失败不在 CI 跑（CI 不运行 smoke-desktop）；本次因设计变化改写了其中 3 条桌面侧断言（icon grid 存在 → 不存在），断言总数不变，手机网格断言未动。
+- Photos 现状复核（本轮读代码 + 真机截图 `shots-sweep/sweep-photos-light-1440.png`）：已有按 EXIF 月份分组的墙、收藏筛选、相册（列表/创建/重命名/增删条目）、选择模式、详情抽屉（含 EXIF 来源说明）、灯箱、备份这台手机。复核任务书里「只有网格」的说法已过时；仍缺的是按年/日钻取与地理位置展示（未做）。

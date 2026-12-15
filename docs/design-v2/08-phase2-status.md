@@ -53,12 +53,12 @@ artifact `a11y/a11y-report.json` 的唯一违规：rule `color-contrast`、impac
 | `smoke-desktop --only shell` | 24/0 |
 | `smoke-desktop --only viewport-phone,viewport-phone-model` | 54/0（R18） |
 | `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 FAIL**：2 个环境（apps.list 为空 → A11、A31）+ 7 个 main 既有（A23–A28、A30 仍断言已被 D 系列移除的经典控制台入口；已在 origin/main 构建复现） |
-| PR CI | CI / Integration / Security 通过；axe 修复已在 run 49446910039 验证（29/29，0 violations）；visual gate 因基线来自测试机数据而 13/13 失败 → 基线改为 hermetic CI 截图（`239b6f52`），另修 Dock 英文标签截断（`5d3a842c`）→ 新 run 待看 |
+| PR CI | **Browser E2E (hermetic) PASS**（run 49458377229，R53 去重后）；11 pass / 1 pending（bcachefs NixOS smoke，约 49 分钟）/ 4 skipping。此前 R52 修了 axe 的 /ingress 对比度并把基线改回 hermetic。 |
 | **真机在 R52 不可达** | 本轮恢复会话后 `192.168.118.128:22` 连接超时，未能部署/重拍；修复验证依赖 CI 重跑 |
 
 ## 4. 未验证 / 已知风险（诚实清单）
 
-- Photos 只有墙 + 灯箱 + 星标 + 文件夹网格；**没有时间轴/年月日分组、相册、详情（EXIF/地理位置）、批量选择移动删除、渐进缩略图**。
+- Photos（R53 复核）：已有 EXIF 月份时间轴墙、收藏筛选、相册、选择模式、详情抽屉（EXIF 来源说明）、灯箱、备份；**仍缺按年/日钻取、地理位置、批量移动删除**。
 - 备份徽章 12px、运行中任务排版、最近运行多条、非 admin 角色/非系统使用方徽章：测试机无对应数据，未渲染过。
 - `/portal`（标准用户门户）R50 配色改动未渲染验证：admin 访问被重定向到 `/`。
 - 暗色：仅菜单、设置、应用、文件系统与门禁图覆盖；其余页暗色只做了逐轮 `capture-current dark` 的一次性抽查（R37）。
