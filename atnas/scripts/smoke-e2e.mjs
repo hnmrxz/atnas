@@ -59,6 +59,8 @@ const ROUTES = [
 	['/users', 'users'],
 	['/files', 'files'],
 	['/menu', 'menu'],
+	// v3 (R68): DSM-style Control Panel landing page.
+	['/control-panel', 'control-panel'],
 	['/vpn', 'vpn'],
 	['/firewall', 'firewall'],
 	['/tls', 'tls'],

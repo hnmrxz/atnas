@@ -1083,3 +1083,8 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 - 新增 `webui/src/lib/control-panel.test.ts`（3 tests）：①八个 DSM 域 id 齐全且按序；②所有 `hrefs` 都映射到存在的 PageId（有 PAGE_POLICY）；③`'control-panel'` 策略为 readonly/readonly、页面用 `resolveNavigation` 结果按 href 查（角色/KVM 过滤）、**无** `client.call`、**无** `{@html}`。
 - R68 提交 `81c0f998` 的 Browser E2E run 49484291088 **pass 9m15s**（Integration/Engine/WebUI 也 pass）——新增 nav 项没有让 hermetic 13 张基线超阈值，无需更新基线。
 - `npm run check` 0/0；新增测试 3 passed。
+
+
+### R70 — /control-panel 纳入 smoke-e2e / smoke-a11y 路由巡检
+
+在 `atnas/scripts/smoke-e2e.mjs` 的 `ROUTES` 里（`/menu` 之后）加 `['/control-panel', 'control-panel']` —— a11y 与 e2e 都读这份列表，新页面从此进入真机/CI 门禁巡检。真机：`smoke-a11y` **30/30，0 违规**（新增路由无新规则）；`smoke-e2e` **PASS — 87 assertions, 0 failed**（比之前 85 多 2：`/control-panel renders content` + `throws no page error`）。`npm run check` 0/0。
