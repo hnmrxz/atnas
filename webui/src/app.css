@@ -1044,3 +1044,18 @@ html[data-visual-freeze] [data-visual-volatile],
 html[data-visual-freeze] .notice[data-shell-notice] {
   display: none !important;
 }
+
+
+/* R63 (v3, review R-4 follow-up): Windows High Contrast / forced-colors — the
+ * macOS traffic-light dots are background colours, which the forced palette
+ * drops. Keep the dot colours and give the dot an explicit system border so the
+ * control stays perceivable; the glyph colours follow ButtonText. */
+@media (forced-colors: active) {
+	[data-window-traffic-lights] button > span {
+		border: 1px solid ButtonText;
+		forced-color-adjust: none;
+	}
+	[data-window-traffic-lights] button svg {
+		color: ButtonText;
+	}
+}

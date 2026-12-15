@@ -1043,3 +1043,8 @@ app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换�
 ### R62（v3）— 更新页去掉 nasty 文案残留
 
 用户指出更新页仍显示「nasty」：`routes/update/+page.svelte` 的 `versionLabel('nasty')` 直接返回 `'nasty'`（输入键名来自 wrapper flake 的 identifier，不能改），改为显示产品名 **ATNAS**；`hardware.ts` 两条 `update.devConfirm…` 文案「从 nasty 输入…」→「从 ATNAS 输入…」/「from the ATNAS input」。iSCSI/NVMe-oF 的示例前缀 `iqn…storage.nasty`（技术标识符）与无界面内部代码名（NastyClient、localStorage key 等）不动。真机部署 `14e5d95b…`；check 0/0、vitest 2775 passed；重拍 `shots-sweep/sweep-update-light-1440.png`（输入表显示 ATNAS）。
+
+
+### R63（v3，复核 R-4 跟进）— 交通灯 forced-colors 高对比度
+
+app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-lights] button > span` 加 `border: 1px solid ButtonText` + `forced-color-adjust: none`（保留红黄绿圆点颜色），glyph `svg { color: ButtonText }`。Windows 高对比度模式下红黄绿圆点不会被系统调色板吃掉。`npm run check` 0/0。待升级事务结束后部署验证。
