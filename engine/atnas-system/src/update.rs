@@ -2103,16 +2103,22 @@ echo "==> Switch to generation {gen_id} complete!"
             .args([
                 "show",
                 UPDATE_UNIT,
-                "--property=ActiveState,SubState,Result",
+                "--property=ActiveState,SubState,Result,LoadState",
             ])
             .output()
             .await;
 
+        // A transient update unit disappears with the boot it ran in. After a reboot
+        // `systemctl show` reports inactive/success for a unit that is not loaded at
+        // all — that is not a finished update. Treat it as idle and do not replay the
+        // previous boot's journal as if it were the current run.
+        let mut unit_missing = false;
         let state = match output {
             Ok(out) => {
                 let text = String::from_utf8_lossy(&out.stdout);
                 let mut active_state = "";
                 let mut result = "";
+                let mut load_state = "";
 
                 for line in text.lines() {
                     if let Some(val) = line.strip_prefix("ActiveState=") {
@@ -2121,9 +2127,17 @@ echo "==> Switch to generation {gen_id} complete!"
                     if let Some(val) = line.strip_prefix("Result=") {
                         result = val.trim();
                     }
+                    if let Some(val) = line.strip_prefix("LoadState=") {
+                        load_state = val.trim();
+                    }
                 }
 
-                map_systemd_state(active_state, result).to_string()
+                unit_missing = load_state == "not-found";
+                if unit_missing {
+                    "idle".to_string()
+                } else {
+                    map_systemd_state(active_state, result).to_string()
+                }
             }
             Err(_) => "idle".to_string(),
         };
@@ -2149,12 +2163,18 @@ echo "==> Switch to generation {gen_id} complete!"
             journal_args.extend(["-n".to_string(), "200".to_string()]);
         }
 
-        let log = tokio::process::Command::new("journalctl")
-            .args(&journal_args)
-            .output()
-            .await
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-            .unwrap_or_default();
+        let log = if unit_missing {
+            // Do not resurrect a previous boot's failure text for a unit that no
+            // longer exists (the page stayed on "Update transaction failed (exit 143)").
+            String::new()
+        } else {
+            tokio::process::Command::new("journalctl")
+                .args(&journal_args)
+                .output()
+                .await
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default()
+        };
 
         // Read hint file written by the update script.
         // Default to true when state is success and the file is missing (conservative).

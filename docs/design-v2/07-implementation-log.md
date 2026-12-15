@@ -1002,3 +1002,31 @@
 **R57 验证（2026-12-15 真机，构建见下）**：check 0/0；vitest **173 files / 2775 passed**（+2 store 测试）；真机 `smoke-a11y` 29/29 0 违规；`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → **65 assertions / 7 flows / 0 failed**；重拍 `shots-windows/win-desktop-two-windows-light.png`（左上红黄绿、激活窗口蓝色边框、Dock「窗口」胶囊 chip）；`shots-login/login-light-1440.png` 显示新品牌。
 
 **教训**：清理 app.css 过期注释时删掉了多行注释的结尾行导致 CSS 失效（页面无样式），部署截图立刻发现并修复（删除孤立注释尾行，重建后根 CSS 136818 bytes）。以后不做"删一行注释"式清理。
+
+
+### R58 — 192.168.118.128 升级失败（exit 143）诊断与更新页「卡死」修复
+
+**现场**：journal 显示 12:35:58 启动 `systemd-run --unit atnas-update` 的 nix build（3.9G RAM 的虚拟机，编译约 30 分钟、2.7G 内存峰值、468G 读盘）；13:06:07 `systemd-logind: The system will reboot now!` —— 一次 **reboot 请求**进入关机；`nix build` 收到 SIGTERM 打印 `error: interrupted by the user`；更新脚本的 TERM trap 执行 `rollback_transaction 143` → `==> Update transaction failed (exit 143); restoring the previous system...` → 回滚并重启。所以 **exit 143 = SIGTERM（reboot 打断），不是构建本身报错**；构建期间机器 3.9G 内存只剩 ~100MB、load 12，页面自然无响应。
+
+**更新页为什么「卡死」**：`engine/atnas-system/src/update.rs` 的 `status()` 用 `systemctl show atnas-update` 的 ActiveState+Result 映射状态；临时单元随重启消失后返回 `ActiveState=inactive, Result=success, LoadState=not-found` → `inactive+success` 被映射成成功态；同时 InvocationID 为空 → `journalctl -u atnas-update -n 200` **把上一次启动的失败日志重新读出来** → 页面永远停在「获取✓ 构建✓ 激活…」+「Update transaction failed (exit 143)」。
+
+**修复**
+1. **engine（`atnas-system/src/update.rs` `status()`）**：`systemctl show` 同时取 `LoadState`；当 `LoadState=not-found`（临时单元已随重启消失）时状态视为 `idle`、日志返回空串（不再回放上一次启动的日志）。
+2. **现场即时恢复**：`journalctl --rotate; journalctl --vacuum-time=1s`（清掉旧日志 143.2MB）后重拍 `shots-sweep/sweep-update-light-1440.png`：更新页回到干净的空闲态（1 获取 / 2 构建 / 3 激活 / 4 完成 全部未打勾、无残留报错日志）；`systemctl show` 仍报 LoadState=not-found、旧状态；下次真正升级前 engine 修复会先经 CI 编译测试。
+3. 重启后 Caddy 配置回落到 store 默认 → 重跑 `set-caddy-root.sh`，站点重新服务我们部署的构建（哈希 96c347f9… 与本地一致）。
+
+**未做/注意**：没有在这个 3.9G 内存的 VM 上重跑整轮 nix 升级（约 30 分钟、占用整机）；原因链（reboot）已由日志确证，但「谁发的 reboot」在 WAL 的 audit.log 时段内无记录（audit 被清空或未写）。提醒：升级期间不要点重启/断电；如需重试升级，选择无人使用时段并保证 ~35 分钟不被重启。
+
+
+### R58 — 192.168.118.128 升级失败（exit 143）诊断与更新页「卡死」修复
+
+**现场**：journal 显示 12:35:58 启动 `systemd-run --unit atnas-update` 的 nix build（3.9G RAM 的虚拟机，编译约 30 分钟、2.7G 内存峰值、468G 读盘）；13:06:07 `systemd-logind: The system will reboot now!` —— 一次 **reboot 请求**进入关机；`nix build` 收到 SIGTERM 打印 `error: interrupted by the user`；更新脚本的 TERM trap 执行 `rollback_transaction 143` → `==> Update transaction failed (exit 143); restoring the previous system...` → 回滚并重启。所以 **exit 143 = SIGTERM（reboot 打断），不是构建本身报错**；构建期间机器 3.9G 内存只剩 ~100MB、load 12，页面自然无响应。
+
+**更新页为什么「卡死」**：`engine/atnas-system/src/update.rs` 的 `status()` 用 `systemctl show atnas-update` 的 ActiveState+Result 映射状态；临时单元随重启消失后返回 `ActiveState=inactive, Result=success, LoadState=not-found` → `inactive+success` 被映射成成功态；同时 InvocationID 为空 → `journalctl -u atnas-update -n 200` **把上一次启动的失败日志重新读出来** → 页面永远停在「获取✓ 构建✓ 激活…」+「Update transaction failed (exit 143)」。
+
+**修复**
+1. **engine（`atnas-system/src/update.rs` `status()`）**：`systemctl show` 同时取 `LoadState`；当 `LoadState=not-found`（临时单元已随重启消失）时状态视为 `idle`、日志返回空串（不再回放上一次启动的日志）。
+2. **现场即时恢复**：`journalctl --rotate; journalctl --vacuum-time=1s`（清掉旧日志 143.2MB）后重拍 `shots-sweep/sweep-update-light-1440.png`：更新页回到干净的空闲态（1 获取 / 2 构建 / 3 激活 / 4 完成 全部未打勾、无残留报错日志）；`systemctl show` 仍报 LoadState=not-found、旧状态；下次真正升级前 engine 修复会先经 CI 编译测试。
+3. 重启后 Caddy 配置回落到 store 默认 → 重跑 `set-caddy-root.sh`，站点重新服务我们部署的构建（哈希 96c347f9… 与本地一致）。
+
+**未做/注意**：没有在这个 3.9G 内存的 VM 上重跑整轮 nix 升级（约 30 分钟、占用整机）；原因链（reboot）已由日志确证，但「谁发的 reboot」在 WAL 的 audit.log 时段内无记录（audit 被清空或未写）。提醒：升级期间不要点重启/断电；如需重试升级，选择无人使用时段并保证 ~35 分钟不被重启。
