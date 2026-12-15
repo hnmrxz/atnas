@@ -910,3 +910,12 @@
 **修复**：`routes/ingress/+page.svelte` 错误详情的 `text-muted-foreground` → `text-destructive-foreground`（与上方错误标题同色）。按 WCAG 相对亮度计算：亮色下旧 muted 在 sRGB 混合的粉色底上约 4.98:1、新 destructive-foreground 约 7.32:1；暗色 5.71 → 6.94:1（实际 axe 判定受 oklab 混合影响，最终以 CI 重跑为准）。
 
 **验证**：`npm run check` 0/0；`npx vitest run` 173 files / 2767 passed；build ✔。**本次会话恢复后 appliance 192.168.118.128:22 连接超时，无法本地部署/真机复测**——由 PR #133 的 CI 重跑（hermetic stack 会走到这条错误分支）作为验证。
+
+### R52 续 — CI 逐项收敛（hermetic stack）
+
+1. **axe 修复生效**：run 49445470710 / 49446910039 的 artifact `a11y/stdout.log`：`routes scanned: 29/29`、`nodes: critical 0, serious 0, moderate 0, minor 0`、`smoke-a11y: OK`。原先的 `/ingress` color-contrast 违规消失。
+2. **下一道门禁暴露的第二个问题：视觉回归 13/13 全变**。原因不是 UI 回归，而是**基线来源错了**：`atnas/visual-baseline/*.png` 此前是拿测试机（有 16 张照片、主机名 atnas、装了 Docker）的截图更新的，而 CI 的 hermetic stack 是空数据（无 filesystem → Apps 显示「Apps need a filesystem to store data.」、Photos「Invalid path」、Desktop「Reading… / Machine data is unavailable」）。R2 起多次 `--update-baseline` 都是对着测试机做的，所以 PR 的 visual gate 在 CI 上不可能通过。
+3. **Dock 英文标签截断（CI 截图发现）**：hermetic 英文环境下 Dock 收藏按钮 `w-20` 把 `Dashboard` / `Filesystems` 截成 `Dashbo…` / `Filesyste…`。改 `w-24`（R52，`5d3a842c`）。— 真机中文标签短，从未暴露。
+4. **基线改回 hermetic**：下载 run 49446910039 的 artifact `visual/blob/*.png`（13 张，已含 w-24 的 Dock 修复）覆盖 `atnas/visual-baseline/`（`239b6f52`），推送触发重跑。这些就是 CI 在 hermetic 数据下的当前 UI。
+5. **注意（潜在 flaky）**：同一套 hermetic stack 在不同 run 的截图里通知计数出现过 `2 notices` 与 `3 notices`（run 49445470710 vs 49446910039），若该计数随运行时间/状态变化，基线可能有像素差——需看下一次 CI 结果。
+6. 本轮真机仍不可达（192.168.118.128:22 超时），未做真机部署/重拍。

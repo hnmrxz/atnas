@@ -1,4 +1,4 @@
-# 08 · 阶段二实施状态快照（R1–R52）
+﻿# 08 · 阶段二实施状态快照（R1–R52）
 
 > 分支 `atnas/ui-v2-shell`（当前 HEAD `f073518d`），基线 `origin/main` @ `50ed57da`，PR **#133**（OPEN）。
 > 证据：`07-implementation-log.md` 逐轮记录；截图在仓库外 `E:\atnas\ui-v2\shots-*`。
@@ -53,7 +53,7 @@ artifact `a11y/a11y-report.json` 的唯一违规：rule `color-contrast`、impac
 | `smoke-desktop --only shell` | 24/0 |
 | `smoke-desktop --only viewport-phone,viewport-phone-model` | 54/0（R18） |
 | `smoke-desktop` 全量 | 311 断言 / 36 flows / **9 FAIL**：2 个环境（apps.list 为空 → A11、A31）+ 7 个 main 既有（A23–A28、A30 仍断言已被 D 系列移除的经典控制台入口；已在 origin/main 构建复现） |
-| PR CI（上次完整运行） | CI / Integration / Security 通过；Browser E2E ✗（见 §1）；修复 `f073518d` 已推，待重跑 |
+| PR CI | CI / Integration / Security 通过；axe 修复已在 run 49446910039 验证（29/29，0 violations）；visual gate 因基线来自测试机数据而 13/13 失败 → 基线改为 hermetic CI 截图（`239b6f52`），另修 Dock 英文标签截断（`5d3a842c`）→ 新 run 待看 |
 | **真机在 R52 不可达** | 本轮恢复会话后 `192.168.118.128:22` 连接超时，未能部署/重拍；修复验证依赖 CI 重跑 |
 
 ## 4. 未验证 / 已知风险（诚实清单）
