@@ -59,6 +59,12 @@
 		/** The dock itself, rendered inside the bar so there is one bottom strip. */
 		dock: Snippet;
 	} = $props();
+
+	// v2.1: while a window is maximized the bar yields the screen — it slides down
+	// to a 10px grab strip (still hoverable/focusable) and comes back on hover or
+	// keyboard focus. Layout box is unchanged (transform only), so the workspace
+	// geometry the window-maximize flow measures is untouched.
+	const anyMaximized = $derived(windows.some((win) => win.state === 'maximized'));
 </script>
 
 <div
@@ -66,7 +72,8 @@
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
-	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border bg-background px-2 py-1"
+	data-desktop-taskbar-autohide={anyMaximized ? 'true' : 'false'}
+	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border bg-background px-2 py-1 transition-transform {anyMaximized ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
 >
 	<Button
 		data-desktop-launcher-trigger

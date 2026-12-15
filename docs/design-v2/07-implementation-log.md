@@ -941,3 +941,17 @@
 - 真机（当前构建 `0de098cf…`）：`check` 0/0、`vitest` 173 files/2767、`smoke-desktop --only shell` 24/0、`--only viewport-phone,viewport-phone-model,viewport-tablet-pc,viewport-tablet-split` 71 assertions/5 flows/0 failed、`smoke-a11y` 29/29 0 违规、`smoke-e2e` 85/0、`smoke-interactions` 75/0 PASS；亮/暗桌面人工看过（`shots-windows/win-desktop-idle-{light,dark}.png`）。
 - 说明：PR 上之前的 `smoke-desktop` 全量 9 失败不在 CI 跑（CI 不运行 smoke-desktop）；本次因设计变化改写了其中 3 条桌面侧断言（icon grid 存在 → 不存在），断言总数不变，手机网格断言未动。
 - Photos 现状复核（本轮读代码 + 真机截图 `shots-sweep/sweep-photos-light-1440.png`）：已有按 EXIF 月份分组的墙、收藏筛选、相册（列表/创建/重命名/增删条目）、选择模式、详情抽屉（含 EXIF 来源说明）、灯箱、备份这台手机。复核任务书里「只有网格」的说法已过时；仍缺的是按年/日钻取与地理位置展示（未做）。
+
+
+### R54 — 窗口最大化时底栏自动让位（Dock 自动隐藏 + 悬停/聚焦唤回）
+
+**背景**：复核任务书第一阶段「完成窗口最大化、Dock 隐藏、窗口切换」。切换器已有；这一轮补「最大化 → 底栏隐藏」。
+
+**实现**（`DesktopTaskbar.svelte`）：`anyMaximized = $derived(windows.some(w => w.state === 'maximized'))`；当任一窗口最大化时给底栏（`data-desktop-taskbar`）加 `translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0 transition-transform`，并输出 `data-desktop-taskbar-autohide="true|false"`。**只用 transform**，不改布局盒 → 工作区几何（A5「最大化窗口恰好填满工作区」所量）不变；鼠标移到屏幕底部 10px 的抓取条或键盘 Tab 进底栏即可唤回，移开再隐藏。恢复窗口后自动回到常驻。
+
+**验证（2026-12-14/15 真机，构建 `760966d5…`）**：
+- `smoke-desktop --only window-maximize` → PASS，20 assertions / 2 flows / 0 failed。
+- `--only shell,window-open,window-maximize,window-minimize` → **53 assertions / 5 flows / 0 failed**。
+- 新脚本 `capture-maximized.mjs`（真实 CDP 双击标题栏）：最大化后量得 `winState=maximized, autohide=true, taskbarTop=890`（innerH 900 → 只剩 10px 条）；鼠标移到 y=896 后 `taskbarTop=829 / bottom=900`（整条回来）。截图 `shots-windows/win-desktop-maximized-autohide-light.png`（照片窗口铺满、底栏只剩细条）与 `win-desktop-maximized-revealed-light.png`（悬停后底栏出现）。
+- 真机 `smoke-a11y` 29/29 路由 0 违规；check 0/0；vitest 173/2767。
+- 备注：A5 的「最大化态 48px 标题栏」仍未改（设计细节，未做）。
