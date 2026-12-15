@@ -1129,3 +1129,11 @@ i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navG
 - `routes/menu/+page.svelte` 页眉里的 `radial-gradient(... rgba(29,95,99,0.10) ...)`（v2 patina 青）改成 `rgba(10,132,255,0.10)`（macOS 系统蓝）——全仓库最后一处 teal rgba。
 - 复核：`f6ffefaa`（R73 8 域导航 + R74 Launcher 彩色图标）的 CI —— Engine pass 4m45s、WebUI pass 2m04s、**Browser E2E (hermetic) pass 9m31s**（run 49489289507），R73/R74 没有让 13 张 hermetic 基线超阈值（Launcher 不在那 13 张里）。
 - 真机部署 `0e0a8bd2…`；check 0/0；a11y 30/30 0 违规。
+
+
+### R76（v3）— 应用中心状态筛选（全部 / 已安装 / 可更新）
+
+`TemplateGallery.svelte` 新增状态筛选 `centerState`：全部 / 已安装 / 可更新 —— 计数与过滤**只来自已有的 proven 推导** `installedByTemplate`（`matchInstalledApps`）与 `updatableByTemplate`（`matchUpdatableApps` + `templateUpdatePreview`）。**不提供「推荐」**：模板载荷里没有 recommended 标志也没有使用数据，做一个空 tab 是撒谎（复盘 SEC-4「不伪造数据」一致）。
+- 计数随 query+category 后的 `visible` 计算（全部/已安装/可更新三枚 chip），状态过滤后的列表走 `stateVisible` → `groups`；空态标题按状态筛选区分（新 key `apps.templates.stateEmptyTitle`）并给「全部」reset 按钮。
+- i18n（compute.ts en+zh）：`apps.templates.stateLabel/stateAll/stateInstalled/stateUpdatable/stateEmptyTitle`。
+- 真机部署 `858e536a…`；`npm run check` 0/0；vitest **174 files / 2778 passed**；`smoke-a11y` **30/30，0 违规**；截图 `shots-sweep/sweep-apps-light-1440.png`：分类 chips 下面一行「全部 (14) 已安装 (0) 可更新 (0)」（本机未安装任何 app，计数 0 是真实的）。

@@ -525,6 +525,11 @@ export const en: Catalog = {
 	'apps.templates.emptyBody':
 		'The engine answered, but it lists no official templates. You can still install an app from a container image or a compose file.',
 	'apps.templates.filterLabel': 'Filter templates by category',
+	'apps.templates.stateLabel': 'Filter by state',
+	'apps.templates.stateEmptyTitle': 'No templates match this filter',
+	'apps.templates.stateAll': 'All',
+	'apps.templates.stateInstalled': 'Installed',
+	'apps.templates.stateUpdatable': 'Updatable',
 	'apps.templates.allCategories': 'All',
 	'apps.templates.categoryOther': 'Other',
 	'apps.templates.categoryMedia': 'Media',
@@ -1484,6 +1489,11 @@ export const zhCN: Catalog = {
 	'apps.templates.emptyBody':
 		'引擎已响应，但没有列出任何官方模板。你仍可通过容器镜像或 Compose 文件安装应用。',
 	'apps.templates.filterLabel': '按分类筛选模板',
+	'apps.templates.stateLabel': '按状态筛选',
+	'apps.templates.stateEmptyTitle': '没有符合当前筛选的模板',
+	'apps.templates.stateAll': '全部',
+	'apps.templates.stateInstalled': '已安装',
+	'apps.templates.stateUpdatable': '可更新',
 	'apps.templates.allCategories': '全部',
 	'apps.templates.categoryOther': '其他',
 	'apps.templates.categoryMedia': '媒体',
