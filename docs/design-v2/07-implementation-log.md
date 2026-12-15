@@ -1048,3 +1048,11 @@ app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换�
 ### R63（v3，复核 R-4 跟进）— 交通灯 forced-colors 高对比度
 
 app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-lights] button > span` 加 `border: 1px solid ButtonText` + `forced-color-adjust: none`（保留红黄绿圆点颜色），glyph `svg { color: ButtonText }`。Windows 高对比度模式下红黄绿圆点不会被系统调色板吃掉。`npm run check` 0/0。待升级事务结束后部署验证。
+
+
+### R64 — 192.168.118.128 升级成功（8GB RAM）+ 重新部署 R63
+
+- 用户把内存加到 8 GB 后在 UI 点「升级」：**成功**。`atnas-update.service`：`ActiveState=inactive / Result=success`，`Finished ATNAS version switch.`，日志结尾 `==> Update complete!`；**16min57s wall / 31min28s CPU / 6.1G memory peak / 3.8G written**（上次 3.9GB 时是 30min10s + 2.7G peak，被 reboot 打断 exit 143）。`/run/current-system` → `/nix/store/hsq4wsn801bm3zsgqixg9f5mshpgn73f-nixos-system-atnas-v0.1.4`；`/var/lib/atnas/version` → `91aee4b`。升级是热切换（未重启）。
+- 切换后系统 `etc` 重新生成：`/etc/caddy/caddy_config` → `/etc/static/caddy/caddy_config`（系统自带 webui），**显示回了旧版 nasty 文案**——不是 R62 回退，而是升级把 Caddy root 重置了。重跑 `set-caddy-root.sh`（→ `/etc/caddy/Caddyfile.v2`，root `/var/www/atnas-webui`）并重新部署含 R63 forced-colors 的构建 `2f4a82af…`（本地 = 远端 hash）。重拍更新页：4 步全 ✓、空闲、输入标签显示 **ATNAS**；顶部同时出现「Kernel/driver update — click to restart」提示（新内核需要重启）。
+- 验证（升级后真机）：`smoke-a11y` 29/29 0 违规；`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → 65 assertions / 7 flows / 0 failed。
+- 注意：这次构建的是 `91aee4b`（分支外）；R58 的 `update.rs` LoadState 修复在 PR #133 分支上，**未进入这次系统构建**；要进入需要把 PR 合并后再次升级。当前系统版本 v0.1.4。
