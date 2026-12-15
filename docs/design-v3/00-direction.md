@@ -18,7 +18,8 @@
 - **符号**：三条白色圆头横条「档案层」（上 36 / 中 44 / 下 52 宽，向下一条更宽），每条右侧一枚半透明状态灯——读作「叠放的存储层 + 在线指示灯」。原始 SVG，不含第三方资产。
 - **字标**：`ATNAS`（700，46px，+1.5 tracking），系统字体栈 `'SF Pro Display','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,'Helvetica Neue','PingFang SC','Noto Sans SC'`；副标 `YOUR FILES, AT HOME`（600，11.5px，+2.4）。
 - **文件**（R56 已替换）：`webui/src/lib/assets/atnas.svg`（亮底深字 `#1d1d1f`）、`atnas-white.svg`（暗底亮字 `#f5f5f7`）、`favicon.svg`（纯 app tile）。登录页 / 欢迎页 / 浏览器图标随之更新。
-- **未做**：PWA PNG 四件套、`static/` 其他图标、Dock / 启动器里的应用图标目前仍是 Lucide 单色线稿（v3 要求彩色应用图标——Phase 3 计划）。
+- **未做**：PWA PNG 四件套、`static/` 其他图标；启动器（/menu）与窗口标题仍用单色 Lucide。
+- **R60 已做**：Dock 的收藏项与「更多」折叠区图标改为彩色渐变圆角方块 + 白色 glyph（`appTileStyle`：总览蓝、文件系统绿、文件黄橙、告警红、应用紫）。
 
 ## 2. 颜色（R56 起点）
 

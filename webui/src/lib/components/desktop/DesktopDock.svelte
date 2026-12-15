@@ -2,7 +2,7 @@
 	import { ChevronDown, ChevronUp } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { windowTitle, type DockItem } from '$lib/appRegistry';
-import { pageGlyphTone } from '$lib/desktop-tones';
+import { appTileStyle } from '$lib/desktop-tones';
 	import { desktop } from '$lib/desktop.svelte';
 	import { moveEntry, orderByPreference } from '$lib/desktop-preferences';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -210,7 +210,9 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 							class="desk-touch h-12 w-24 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
-							<Icon size={19} strokeWidth={1.6} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
+							<span class="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={appTileStyle(item.pageId)} aria-hidden="true">
+								<Icon size={14} strokeWidth={1.9} class="text-white" />
+							</span>
 							<!--
 								v2 «档案台» §Dock: the system five carry their name, the app area
 								does not. Five monochrome glyphs at 19px are not distinguishable
@@ -256,7 +258,9 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 							class="desk-touch size-10 rounded-[8px] text-muted-foreground hover:bg-accent hover:text-foreground"
 							title={item.label}
 						>
-							<Icon size={19} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
+							<span class="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={appTileStyle(item.pageId)} aria-hidden="true">
+								<Icon size={14} strokeWidth={1.9} class="text-white" />
+							</span>
 							<span class="sr-only">{item.label}</span>
 						</Button>
 					</li>

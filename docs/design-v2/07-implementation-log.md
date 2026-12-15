@@ -1025,3 +1025,8 @@ app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换�
 
 真机（8GB RAM，uptime 正常）部署 d6c1653d…：`npm run check` 0/0、vitest **173 files / 2775 passed**、`smoke-a11y` **29/29，0 违规**；重拍 `shots-sweep/sweep-settings-{light,dark}-1440.png`、`sweep-apps-{light,dark}-1440.png`、`shots-windows/win-desktop-two-windows-dark.png`。
 待做：prefers-contrast / 高对比度变体；玻璃材质；彩色应用图标；menu bar；CI 视觉基线需按新表面色再取一次 hermetic 截图。
+
+
+### R60（v3）— macOS 风格彩色应用图标（Dock 图标底板）
+
+新增 `appTileStyle(pageId)`（`desktop-tones.ts`）：Dock 的收藏项与「更多」折叠区图标从单色 glyph 改为 **彩色渐变圆角方块 + 白色 glyph**（自绘，不用 Apple/Synology 资产）：总览 青蓝→系统蓝、文件系统 绿、文件 黄→橙、告警 红、应用 紫、其它 fallback 品牌蓝；24×24 圆角 6、内高光。`DesktopDock` 两处 `<Icon>` 换成带 `style={appTileStyle(item.pageId)}` 的 tile span。真机部署 `d4edea28…`；`npm run check` 0/0；desktop 测试 49 passed；真机 `smoke-a11y` 29/29 0 违规；重拍 `shots-windows/win-desktop-idle-light.png`（Dock 五枚彩色圆角图标）。CI 上 R58 的引擎改动（update.rs LoadState 修复）已通过 Engine (fmt, clippy, test) 4m49s。
