@@ -73,6 +73,12 @@ import { Button } from '$lib/components/ui/button';
 		windowsLayer?: HTMLDivElement | undefined;
 	} = $props();
 
+// v3 (A2): auto-hide only while the FOCUSED window is maximized in the floating
+// desktop layout — never in the tiled tablet layout (no hover; dock is the only switcher).
+const taskbarAutohide = $derived(
+  !tiled && windows.some((win) => win.state === 'maximized' && desktop.isWindowFocused(win.windowId))
+);
+
 </script>
 
 		<div class="relative flex min-h-0 flex-1 flex-col">
@@ -268,6 +274,7 @@ import { Button } from '$lib/components/ui/button';
 		-->
 		<DesktopTaskbar
 			{windows}
+			autohide={taskbarAutohide}
 			onlauncher={() => (launcherOpen = !launcherOpen)}
 			oncloseall={() => desktop.closeAllWindows()}
 		>

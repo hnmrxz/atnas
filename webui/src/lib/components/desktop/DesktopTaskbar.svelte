@@ -51,20 +51,20 @@
 	 * `{windows}` stays a prop (not read from the store here) because "close all"
 	 * is the bar's action, while the LIST of windows is the dock's.
 	 */
-	let { windows, onlauncher, oncloseall, dock }: {
+	let { windows, onlauncher, oncloseall, dock, autohide = false }: {
 		/** Open windows, bottom → top (used for "close all" only; the dock lists them). */
 		windows: DesktopWindow[];
 		onlauncher: () => void;
 		oncloseall: () => void;
 		/** The dock itself, rendered inside the bar so there is one bottom strip. */
 		dock: Snippet;
+		/** v3 R56 review A2: computed by the host — only a FOCUSED maximized window in floating desktop layout. */
+		autohide?: boolean;
 	} = $props();
 
-	// v2.1: while a window is maximized the bar yields the screen — it slides down
-	// to a 10px grab strip (still hoverable/focusable) and comes back on hover or
-	// keyboard focus. Layout box is unchanged (transform only), so the workspace
-	// geometry the window-maximize flow measures is untouched.
-	const anyMaximized = $derived(windows.some((win) => win.state === 'maximized'));
+	// v3 (A2): the host decides. Auto-hide only applies while the FOCUSED window is
+	// maximized in the floating desktop layout — never on the tiled tablet (touch
+	// has no hover) and never when focus moved to a normal window.
 </script>
 
 <div
@@ -72,8 +72,8 @@
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
-	data-desktop-taskbar-autohide={anyMaximized ? 'true' : 'false'}
-	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border bg-background px-2 py-1 transition-transform {anyMaximized ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
+	data-desktop-taskbar-autohide={autohide ? 'true' : 'false'}
+	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border bg-background px-2 py-1 transition-transform {autohide ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
 >
 	<Button
 		data-desktop-launcher-trigger

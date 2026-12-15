@@ -234,6 +234,8 @@ export function defaultBounds(
 	// windows would otherwise land on the same rectangle; a shrinking silhouette
 	// keeps them distinguishable without ever letting a new window leave the
 	// workspace.
+	// Cascade wraps after CASCADE_STEPS (existing contract, pinned by a unit test):
+	// a 9th window lands on the first window's rectangle. <=8 distinct positions.
 	const shrink = step * CASCADE_SHRINK;
 	// 72% of the work area, held inside [DEFAULT_WINDOW_MIN, DEFAULT_WINDOW_MAX].
 	const targetW = Math.min(
@@ -362,9 +364,12 @@ export function clampMoveBounds(
 	// inside — the title bar spans the whole width, so this also keeps the
 	// grab region and a slice of the content on screen.
 	const keepX = Math.min(w, MOVE_MIN_VISIBLE_W);
-	const minX = workspace.left + keepX - w;
-	const maxX = workspace.left + workspace.width - keepX;
-	const x = Math.round(minX <= maxX ? clamp(bounds.x, minX, maxX) : workspace.left);
+	// v3 R56: the macOS traffic lights live at the window's LEFT edge, so a
+	// floating window may not leave the workspace on the left (its controls must
+	// stay clickable); it may hang over the right/bottom only.
+	const minX = workspace.left;
+	const maxX = workspace.left + Math.max(0, workspace.width - keepX);
+	const x = Math.round(clamp(bounds.x, minX, Math.max(minX, maxX)));
 
 	// Vertically: the title bar stays inside from above; from below the window
 	// may hang out only until the title bar plus the minimum content slice is

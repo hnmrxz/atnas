@@ -26,7 +26,7 @@
 |---|---|---|---|
 | `--ring` | `oklch(0.505 0.17 257)` ≈ 系统蓝 `#0071E3` 档 | `oklch(0.7 0.14 252)` ≈ `#0A84FF` 档 | 焦点环、选中态、数据高亮（容量条、进度、sparkline 活动柱）、链接类文本 |
 
-- 默认强调色换为 macOS 系统蓝；`bg-ring` / `ring-ring` 等语义用法不变，全站焦点、选中、数据图自动跟随。
+- 默认强调色换为 macOS 系统蓝：改的是 `--ring`（R57 起 `--window-border-active`、`--sidebar-primary`、`--sidebar-ring` 也别名到它）。**使用 `ring` token 的焦点环 / 选中边框 / 数据强调跟随变蓝**；`--primary` 仍是墨色，使用 `primary` 的实心按钮/主文本不变。
 - v2.1 六组分类色 `--tone-*` 仍可用（亮暗各一套）；v3 起会逐步换成 **macOS 系统色板**（蓝/绿/橙/红/紫/粉/黄/青/靛）。
 - **仍待做（R57）**：表面色板从 v2 暖纸/石墨换到 macOS 系表面（亮 `#F2F2F2` / `#FFFFFF` / `#E5E5EA`；暗 `#1C1C1E` / `#2C2C2E` / `#3A3A3C`），标签色、分隔线、侧栏材质；高对比度变体；`prefers-contrast`。目前除 accent 外仍沿用 v2 中性色。
 
@@ -38,7 +38,7 @@
 
 ## 4. 窗口（R56 已落第一项）
 
-- **左上角红黄绿控制按钮**（12px 圆点 + 悬停显示符号，激活窗口着色 / 非激活灰）：close `#ff5f57`、minimize `#febc2e`、zoom `#28c840`。`data-window-action="close|minimize|maximize|restore"`、`aria-label` 不变；命中区 24px（`h-6 w-6` + `desk-touch`）。平板 layout-owned 窗口没有绿色 zoom（沿用 v2 的 presentation 规则）；手机 `appMode` 仍走返回 + 关闭。
+- **左上角红黄绿控制按钮**（12px 圆点；激活窗口着色、非激活灰；符号在悬停/键盘聚焦时出现——R57 修正）：close `#ff5f57`、minimize `#febc2e`、zoom `#28c840`。`data-window-action="close|minimize|maximize|restore"`、`aria-label` 不变；命中区 24px（`h-6 w-6` + `desk-touch`）。平板 layout-owned 窗口没有绿色 zoom（沿用 v2 的 presentation 规则）；手机 `appMode` 仍走返回 + 关闭。
 - 保留 R53–R55：桌面工作台、Dock 唯一入口、最大化底栏让位、拖动可见区约束、级联可辨、通知中心收起。
 - 未做：统一标题栏居中标题 / 工具栏规范、全屏模式、窗口出现/最小化动画打磨、右键窗口菜单（已有的保留）。
 
@@ -49,13 +49,13 @@
 | 功能域 | 现有可打开的路由（已实现） | 状态 |
 |---|---|---|
 | 文件与媒体 | `/files` `/photos` `/sharing`（共享/协议入口在 `/shares`） | ✅ 路由存在；分类名称待对齐 |
-| 存储管理 | `/disks` `/filesystems` `/subvolumes` `/operations` | ✅ |
-| 数据保护 | `/backups` `/operations`（校验、疏散） | ✅（快照在 `/subvolumes` 快照页） |
+| 存储管理 | `/disks` `/filesystems` `/subvolumes` `/operations` `/storage` | ✅ |
+| 数据保护 | `/backups` `/operations`（校验、疏散）`/snapshots` | ✅（子卷内也有快照页） |
 | 应用与容器 | `/apps`（含 Docker runtime 字样）/ `/services`（Docker 等服务开关） | ✅ 部分：无独立容器管理页 |
-| 网络与连接 | `/settings?tab=network`（网络相关在设置页）/ `/ingress` `/tls` `/vpn` `/firewall` `/sharing` | ⚠ 待按域归并入口 |
+| 网络与连接 | `/settings`（网络设置在「常规」外的标签手动切换；代码不读 `tab` 查询参数）/ `/ingress` `/tls` `/vpn` `/firewall` `/sharing` | ⚠ 待按域归并入口 |
 | 计算与虚拟化 | `/vms`（无 KVM 时拒绝）/ `/hardware` | ✅/条件可用 |
-| 监控与日志 | `/`（总览）/ `/alerts` `/logs` `/operations` | ✅ |
-| 系统工具 | `/users` `/menu` `/settings` `/update` `/terminal` `/help` `/downloads` | ✅ |
+| 监控与日志 | `/`（总览）/ `/alerts` `/logs` `/operations` `/scheduler` | ✅ |
+| 系统工具 | `/users` `/menu` `/settings` `/update` `/terminal` `/help` `/downloads` `/licenses` | ✅ |
 
 ### 5.2 控制面板（Control Panel，待新建）
 
@@ -74,7 +74,7 @@
 
 ### 5.3 应用中心（`/apps`）
 
-现有：安装应用 / 应用画廊 / 运行时 三个 tab、模板分类筛选（全部/开发/下载/Files/家庭/媒体/监控/网络/生产力/安全/实用工具）、已安装区（空态）、官方模板卡片（创建按钮）。
+现有：**两个 tab**（应用目录 catalogue / 运行时 runtime）；「安装应用」是打开向导的按钮而非 tab；模板分类筛选（全部/开发/下载/Files/家庭/媒体/监控/网络/生产力/安全/实用工具）、已安装区（空态）、官方模板卡片（创建按钮）。
 待做：**全部/已安装/可更新/推荐** 四态的组织、搜索（现为 filter 输入框）、应用卡片补齐图标/开发者/版本/更新状态。
 
 ### 5.4 全局任务与通知
@@ -95,4 +95,17 @@
 
 ## 7. 本轮（R56）诚实状态
 
-已完成并验证：新 Logo 三件 SVG、系统蓝 accent、左上角红黄绿窗口控制。**这不是 v3 完成**——表面色板、材质、彩色应用图标、菜单栏、主菜单重构、控制面板、应用中心四态、核心应用重做、手机端都还没做。
+已实现（R56 + R57 复核修复）：新 Logo 三件 SVG、系统蓝 accent（ring 及其别名）、左上角红黄绿窗口控制（悬停/聚焦显示符号）。R57 验证：`npm run check` 0/0、`vitest` 173 files / **2775 passed**、真机 `smoke-a11y` 29/29 0 违规、真机 `smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` 65 assertions / 7 flows / 0 failed、截图 `shots-windows/win-desktop-two-windows-light.png`。**这不是 v3 完成**——表面色板、材质、彩色应用图标、菜单栏、主菜单重构、控制面板、应用中心四态、核心应用重做、手机端都还没做。
+
+### R57 技术复核修复（团队评审 A1/A2/A3/A5/A7/SEC-1）
+
+| 发现 | 处理 |
+|---|---|
+| **A1 拖动策略没接到 UI**：`WindowFrame.nextBounds` 的 move 分支仍用 `clampBounds`；`applyBounds` 无条件先 `resizeWindow` | `nextBounds` 的 move 分支改 `clampMoveBounds`；`applyBounds` 仅尺寸变化时才 `resizeWindow`；store 新增 2 条 R57 单测（越界移动 / 工作区收缩拉回） |
+| **A3 左侧红黄绿可被拖出屏幕**：keep 区域是「最右 200px」 | `clampMoveBounds` 横向 `x ≥ workspace.left`（左边界不再越界，红黄绿始终可点），只允许向右/下挂出；单测更新为「far left → x == WS.left」；`setWorkspace` 改变后所有窗口横向也完全拉回工作区（新单测） |
+| **A2 最大化自动隐藏污染平板/非聚焦窗口** | `DesktopTaskbar` 改收 `autohide` prop；`DesktopWorkspace` 计算 `!tiled && 聚焦窗口.state === "maximized"` |
+| **SEC-1 / R-9 第二个全局 Esc** | 去掉 `svelte:window onkeyup`；Escape 只在提醒 chip 与提醒面板自身的 `onkeyup` 上处理（焦点在提醒内），不再有 window 级 Esc；`$effect`：通知列表清空时复位 `open` |
+| **A5 accent token 漂移** | `--window-border-active`、`--sidebar-primary`、`--sidebar-ring` 亮暗全部别名到 `var(--ring)`；删掉过期 7.4:1 注释 |
+| **R-4 traffic 符号只对激活窗口** | 所有圆点按钮加 `group`，符号 `opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100` |
+| **R-7 级联 ≥9 回绕相同** | 保持既有单测契约的 8 步回绕；文档记录「≤8 个不同矩形，第 9 个与第 1 个相同」为已知限制 |
+| 文档 overclaim | 见本轮对 §2/§5.1/§5.3/§7 与 08 的修正 |

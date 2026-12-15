@@ -62,7 +62,7 @@ import {
 	type WindowDescriptor
 } from './desktop.svelte';
 import { sanitizeInitial } from './components/desktop/context';
-import { MIN_WINDOW_SIZE, type WindowBounds, type Workspace } from './desktop-geometry';
+import { MIN_WINDOW_SIZE, MOVE_MIN_VISIBLE_W, MOVE_MIN_VISIBLE_BODY, TITLEBAR_HEIGHT, type WindowBounds, type Workspace } from './desktop-geometry';
 
 const WS: Workspace = { left: 0, top: 0, width: 1000, height: 600 };
 
@@ -656,5 +656,28 @@ describe('session ownership (DESKTOP.md §4.2)', () => {
 		harness.generation.value += 1;
 		expect(desktop.isWindowActive(dashboard)).toBe(false);
 		expect(windowIsActive(desktop.windows, dashboard)).toBe(false);
+	});
+});
+
+
+describe('R57 — the dragged-window clamp is reachable through the store', () => {
+	it('a move can hang over the right/bottom edge; the left edge (traffic lights) stays inside', () => {
+		const id = open('logs');
+		desktop.moveWindow(id, 10_000, 10_000);
+		let b = desktop.window(id)?.bounds as WindowBounds;
+		expect(b.x).toBe(WS.left + WS.width - MOVE_MIN_VISIBLE_W);
+		expect(b.y).toBe(WS.top + WS.height - TITLEBAR_HEIGHT - MOVE_MIN_VISIBLE_BODY);
+		desktop.moveWindow(id, -10_000, -10_000);
+		b = desktop.window(id)?.bounds as WindowBounds;
+		expect(b.x).toBe(WS.left);
+		expect(b.y).toBe(WS.top);
+	});
+	it('a workspace shrink pulls a hanging window fully back inside (documented)', () => {
+		const id = open('logs');
+		desktop.moveWindow(id, 10_000, 10_000);
+		desktop.setWorkspace({ ...WS, width: WS.width - 100, height: WS.height - 80 });
+		const b = desktop.window(id)?.bounds as WindowBounds;
+		expect(b.x + b.w).toBeLessThanOrEqual(WS.width - 100);
+		expect(b.y + b.h).toBeLessThanOrEqual(WS.height - 80);
 	});
 });

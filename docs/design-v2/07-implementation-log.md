@@ -984,3 +984,21 @@
 
 **验证**：check 0/0；vitest **173 files / 2773 passed**（2767 + 6 新几何测试）；真机 `smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → **65 assertions / 7 flows / 0 failed**；`smoke-a11y` OK；构建部署哈希 `a01ae29e…`。
 **未做（下一轮 R56）**：P0.1/P0.3 的浏览器缩放与分辨率矩阵已由测量覆盖但未做「缩放后的重排截图」；P0.7 窗口内部滚动未系统复核；P1 应用中心/存储/备份/Photos 深化、手机独立四 Tab 尚未开始（本轮无改动）。
+
+
+### R57 — 技术复核（agency-team task-1/2/3）后的修复
+
+三份独立报告（架构 A1–A9 / 安全 SEC-1–6 / 验收 R-1–R10）一致指出 R55–R56 的两个 HIGH 与若干问题，本轮逐项修复：
+
+- **A1/R-1 拖动策略未接线（HIGH）**：`WindowFrame.nextBounds` 的 move 分支由 `clampBounds` 改 `clampMoveBounds`；`routes/desktop/+page.svelte` 的 `applyBounds` 只在 w/h 真变时调 `resizeWindow`（之前无条件 resize 会把悬挂位置夹回）。store 新单测两条。
+- **A3 交通灯可被拖丢（MEDIUM）**：`clampMoveBounds` 左侧改为 `x ≥ workspace.left`（红黄绿控制始终在屏内），只允许向右/下越界；`setWorkspace` 变化时对每个窗口横向也夹回整窗在内（新单测「工作区收缩把悬挂窗口拉回」）。
+- **A2 最大化隐藏污染平板/非聚焦窗口（MEDIUM）**：`DesktopTaskbar` 改收 `autohide`；`DesktopWorkspace` 计算 `!tiled && 聚焦窗口.state==='maximized'`。
+- **SEC-1/R-9 第二个全局 Esc**：去掉 `svelte:window onkeyup`；Escape 只在提醒 chip 与面板自身的 onkeyup（焦点在其中）处理；`$effect` 空列表复位 open（A7）。
+- **A5 accent 漂移**：window-border-active / sidebar-primary / sidebar-ring 都别名到 `var(--ring)`，删过期 7.4:1 注释。
+- **R-4**：圆点按钮加 group，符号 hover/focus 才显示（非激活也可）。
+- **R-7**：保留 8 步回绕的既有测试契约，文档记录为已知限制。
+- 文档修正（00-direction §2/§5.1/§5.3/§7 与 08 头部 erratum）。评审提出的 P2 安全验收（新入口必须复用 canOpenDesktopPage / PAGE_POLICY、搜索按角色过滤前渲染）写入 v3 文档 §5 的约束。
+
+**R57 验证（2026-12-15 真机，构建见下）**：check 0/0；vitest **173 files / 2775 passed**（+2 store 测试）；真机 `smoke-a11y` 29/29 0 违规；`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → **65 assertions / 7 flows / 0 failed**；重拍 `shots-windows/win-desktop-two-windows-light.png`（左上红黄绿、激活窗口蓝色边框、Dock「窗口」胶囊 chip）；`shots-login/login-light-1440.png` 显示新品牌。
+
+**教训**：清理 app.css 过期注释时删掉了多行注释的结尾行导致 CSS 失效（页面无样式），部署截图立刻发现并修复（删除孤立注释尾行，重建后根 CSS 136818 bytes）。以后不做"删一行注释"式清理。

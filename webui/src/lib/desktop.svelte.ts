@@ -490,7 +490,15 @@ function createDesktopStore() {
 				return;
 			}
 			workspace = { ...next };
-			for (const win of windows) win.bounds = clampBounds(win.bounds, workspace);
+			for (const win of windows) {
+				// R57 (review P0.3): a workspace shrink/resize pulls EVERY window fully inside —
+				// clampBounds alone only guarantees 96px of title bar horizontally, so a
+				// window left hanging over the right edge would stay half off-screen.
+				const clamped = clampBounds(win.bounds, workspace);
+				const maxX = workspace.left + Math.max(0, workspace.width - clamped.w);
+				const x = Math.round(Math.min(Math.max(clamped.x, workspace.left), Math.max(workspace.left, maxX)));
+				win.bounds = { ...clamped, x };
+			}
 			persist();
 		},
 

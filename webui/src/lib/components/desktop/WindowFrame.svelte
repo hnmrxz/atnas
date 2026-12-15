@@ -6,6 +6,7 @@
 	import { type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
 	import {
 		clampBounds,
+		clampMoveBounds,
 		maximize,
 		resizeWithin,
 		snapEdgeAt,
@@ -376,7 +377,9 @@
 
 	function nextBounds(current: Gesture): WindowBounds {
 		if (!current.handle) {
-			return clampBounds(
+			// R55 review A1: the MOVE branch is clampMoveBounds (may hang over the
+			// right/bottom edge, keeps left edge + 200px wide / 120px body visible).
+			return clampMoveBounds(
 				{ ...current.origin, x: current.origin.x + current.dx, y: current.origin.y + current.dy },
 				workspace
 			);
@@ -632,12 +635,12 @@
 						data-window-action="close"
 						variant="ghost"
 						size="icon-sm"
-						class="desk-touch h-6 w-6 px-0"
+						class="desk-touch group h-6 w-6 px-0"
 						aria-label={i18n.t('desktop.windowClose', { title })}
 						onclick={onclose}
 					>
 						<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#ff5f57]' : 'bg-muted-foreground/35'}">
-							<X size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+							<X size={8} strokeWidth={3} aria-hidden="true" class="text-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
 						</span>
 					</Button>
 					{#if !appMode}
@@ -645,12 +648,12 @@
 							data-window-action="minimize"
 							variant="ghost"
 							size="icon-sm"
-							class="desk-touch h-6 w-6 px-0"
+							class="desk-touch group h-6 w-6 px-0"
 							aria-label={i18n.t('desktop.windowMinimize', { title })}
 							onclick={onminimize}
 						>
 							<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#febc2e]' : 'bg-muted-foreground/35'}">
-								<Minus size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+								<Minus size={8} strokeWidth={3} aria-hidden="true" class="text-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
 							</span>
 						</Button>
 					{/if}
@@ -660,12 +663,12 @@
 								data-window-action="restore"
 								variant="ghost"
 								size="icon-sm"
-								class="desk-touch h-6 w-6 px-0"
+								class="desk-touch group h-6 w-6 px-0"
 								aria-label={i18n.t('desktop.windowRestoreSize', { title })}
 								onclick={onrestore}
 							>
 								<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#28c840]' : 'bg-muted-foreground/35'}">
-									<Minimize2 size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+									<Minimize2 size={8} strokeWidth={3} aria-hidden="true" class="text-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
 								</span>
 							</Button>
 						{:else}
@@ -673,12 +676,12 @@
 								data-window-action="maximize"
 								variant="ghost"
 								size="icon-sm"
-								class="desk-touch h-6 w-6 px-0"
+								class="desk-touch group h-6 w-6 px-0"
 								aria-label={i18n.t('desktop.windowMaximize', { title })}
 								onclick={onmaximize}
 							>
 								<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#28c840]' : 'bg-muted-foreground/35'}">
-									<Maximize2 size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+									<Maximize2 size={8} strokeWidth={3} aria-hidden="true" class="text-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
 								</span>
 							</Button>
 						{/if}

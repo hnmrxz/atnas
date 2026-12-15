@@ -70,7 +70,7 @@
   --layer-card: oklch(1 0 0);
   --layer-popover: oklch(1 0 0);
   --window-border: oklch(0.8748 0.0204 84.59);
-  --window-border-active: oklch(0.4467 0.0648 200.89);
+  --window-border-active: var(--ring);
   --elevation-window: 0 1px 2px rgba(28, 25, 23, 0.06), 0 18px 40px -20px rgba(28, 25, 23, 0.3);
   --elevation-window-active: 0 2px 6px rgba(28, 25, 23, 0.07), 0 36px 72px -28px rgba(28, 25, 23, 0.4);
   /* Desktop wallpaper palette. Dedicated tokens rather than chart colours: the
@@ -111,8 +111,6 @@
   --destructive-foreground: oklch(0.42 0.19 27.5);
   --border: oklch(0.8959 0.0174 84.59);
   --input: oklch(0.8295 0.0241 82.11);
-  /* Brand (patina) is the focus ring: oklch(0.4467 0.0648 200.89) is 7.4:1 on white, so the ring is
-   * visible without a 2px outline (00-direction.md §5.1). */
   /* v3: macOS system blue accent (focus ring / selected / data accent). */
   --ring: oklch(0.505 0.17 257);
   --chart-1: oklch(0.646 0.222 41.116);
@@ -122,12 +120,12 @@
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: oklch(0.9588 0.0086 84.57);
   --sidebar-foreground: oklch(0.2114 0.0075 67.4);
-  --sidebar-primary: oklch(0.4467 0.0648 200.89);
+  --sidebar-primary: var(--ring);
   --sidebar-primary-foreground: oklch(0.985 0.0041 91.45);
   --sidebar-accent: oklch(0.9233 0.0132 82.4);
   --sidebar-accent-foreground: oklch(0.2114 0.0075 67.4);
   --sidebar-border: oklch(0.8959 0.0174 84.59);
-  --sidebar-ring: oklch(0.4467 0.0648 200.89);
+  --sidebar-ring: var(--ring);
 
   /* ── Z-index scale ────────────────────────────────────────────────────────
    * Named layers, because a raw `z-50` is a number nobody can order against a
@@ -239,7 +237,7 @@
   --layer-card: oklch(0.2866 0.0131 253.03);
   --layer-popover: oklch(0.3068 0.0129 253.01);
   --window-border: oklch(0.3456 0.0147 252.29);
-  --window-border-active: oklch(0.6643 0.0814 197.46);
+  --window-border-active: var(--ring);
   --elevation-window: 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -22px rgba(0, 0, 0, 0.7);
   --elevation-window-active: 0 2px 8px rgba(0, 0, 0, 0.55), 0 40px 80px -30px rgba(0, 0, 0, 0.8);
   --surface-shadow: none;
@@ -268,12 +266,12 @@
   --chart-5: oklch(0.645 0.246 16.439);
   --sidebar: oklch(0.2159 0.0075 248.17);
   --sidebar-foreground: oklch(0.9286 0.0087 84.57);
-  --sidebar-primary: oklch(0.6643 0.0814 197.46);
+  --sidebar-primary: var(--ring);
   --sidebar-primary-foreground: oklch(0.2159 0.0075 248.17);
   --sidebar-accent: oklch(0.2812 0.0126 243.3);
   --sidebar-accent-foreground: oklch(0.9286 0.0087 84.57);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.552 0.016 285.938);
+  --sidebar-ring: var(--ring);
   /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for
    * classification only — icon tiles, category chips. NOT for state.
    * Each tone = a soft plate + an ink that clears 4.5:1 on that plate. */

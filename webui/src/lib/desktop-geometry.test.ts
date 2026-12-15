@@ -405,9 +405,10 @@ describe('R55 — a dragged window may hang over an edge, but keeps title bar + 
 		expect(b.x).toBe(WS.left + WS.width - MOVE_MIN_VISIBLE_W);
 		expect(b.x + b.w - WS.left).toBeGreaterThanOrEqual(MOVE_MIN_VISIBLE_W);
 	});
-	it('far left: the right edge stays inside by MOVE_MIN_VISIBLE_W', () => {
+	it('far left: a floating window stops at the workspace left edge (traffic lights stay on screen)', () => {
 		const b = clampMoveBounds({ ...START, x: -5000 }, WS);
-		expect(b.x + b.w - WS.left).toBe(MOVE_MIN_VISIBLE_W);
+		expect(b.x).toBe(WS.left);
+		expect(b.w).toBe(START.w);
 	});
 	it('far down: title bar + MOVE_MIN_VISIBLE_BODY of content stay above the dock strip', () => {
 		const b = clampMoveBounds({ ...START, y: 5000 }, WS);

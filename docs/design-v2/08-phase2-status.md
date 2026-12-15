@@ -2,9 +2,11 @@
 
 > **2026-12-15：设计基准切换为 v3** —— `docs/design-v3/00-direction.md`：macOS 视觉/交互 × Synology DSM 功能架构。下文 v2 的纸墨/青铜/「颜色只表状态」等视觉条目转为历史记录；代码现状、验证与缺口仍以本文为准。R56 起在新文档记录 v3 进展。
 
-> 分支 `atnas/ui-v2-shell`（当前 HEAD `f073518d`），基线 `origin/main` @ `50ed57da`，PR **#133**（OPEN）。
+> 分支 `atnas/ui-v2-shell`（R57 之后的最新 HEAD 见 PR #133），基线 `origin/main` @ `50ed57da`，PR **#133**（OPEN）。
 > 证据：`07-implementation-log.md` 逐轮记录；截图在仓库外 `E:\atnas\ui-v2\shots-*`。
 > **这不是完成声明，也不是验收报告。** 本文件在 R52 按复核意见重写：旧版本停在 R1–R20 的「逐条对照」，与 R51 的代码已不一致。
+
+> **R57 erratum（技术复核后）**：§4b 的 R55「拖动可越界」「通知中心 Esc」与 R56 的「已验证」曾过早：①拖动 clamp 之前没接到 WindowFrame/applyBounds（R57 已修并加单测）；②`--ring` 只影响 ring 消费者，primary 仍墨色；③R56 当日无浏览器门禁记录（R57 已补 check/vitest/a11y/smoke-desktop 65/0 与截图）；④布局断点是 phone <640、tiled 640–1024、桌面 >1024（不是「768–1279 平板」）；⑤ 9 个以上窗口级联会回绕到相同矩形（≤8 个不同）。
 
 ## 0. 复核结论（R52 状态）
 
