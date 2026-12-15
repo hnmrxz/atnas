@@ -2158,6 +2158,32 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 					{#if currentNav.href === '/terminal' && terminalStatus.toolbar}
 						<div class="ml-3">{@render terminalStatus.toolbar()}</div>
 					{/if}
+					<!-- v3 (R80): macOS-style application menu. A native <details> + links so it adds
+					     no popup state, no second Escape listener and no RPC. Hidden on narrow
+					     screens where the bar has no room for it. -->
+					<details class="relative hidden shrink-0 md:block" data-v3-app-menu>
+						<summary
+							class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label={i18n.t('shell.appMenu')}
+						>
+							{i18n.t('shell.appMenu')}
+						</summary>
+						<div
+							class="absolute left-0 top-full z-50 mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]"
+						>
+							<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/control-panel">{i18n.t('nav.control-panel')}</a>
+							<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/menu">{i18n.t('nav.menu')}</a>
+							<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/desktop">{i18n.t('nav.desktop')}</a>
+							<div class="my-1 h-px bg-border"></div>
+							<button
+								type="button"
+								class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+								onclick={() => location.reload()}
+							>
+								{i18n.t('shell.reload')}
+							</button>
+						</div>
+					</details>
 				</div>
 
 				<!-- Centered banners — reload and reboot notifications -->

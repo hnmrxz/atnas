@@ -1169,3 +1169,8 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 | `atnas-installer-x86_64.iso.sha256` / `atnas-installer-aarch64.iso.sha256` | 93 / 94 | — |
 
 验证：下载 `SHA256SUMS` 后，其中两行 sha256 与 GitHub release asset 的 digest 完全一致（x86_64 / aarch64）；SHA256SUMS 自身的 sha256 也与资产 digest 一致。下载地址：`https://github.com/hnmrxz/atnas/releases/download/v0.1.5/<asset>`。本地只下载了 SHA256SUMS（约 187 B）到 `E:\atnas\ui-v2\iso-assets\`；两个 ISO 共 ~2.6 GB 未下载到本机。
+
+
+### R80（v3）— 顶栏「应用」菜单（macOS 菜单栏起手）
+
+`routes/+layout.svelte` 的 header 左侧（标题之后，`md` 以上可见）加原生 `<details data-v3-app-menu>`：summary 文案「应用/App」，下拉四项 —— 控制面板（/control-panel）、启动器（/menu）、桌面（/desktop）、刷新页面（location.reload）。原生 details + 链接，**不新增 popup 状态/第二个 Esc 监听/RPC**。i18n 新 key `shell.appMenu`（应用/App）与 `shell.reload`（刷新页面/Reload page）。真机部署 `8777729d…`；check 0/0；i18n 85 passed；`smoke-a11y` 30/30 0 违规；`smoke-e2e` **87/0**；截图 `shots-sweep/sweep-settings-light-1440.png`（标题右侧出现「应用」菜单）。
