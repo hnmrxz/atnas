@@ -1076,3 +1076,10 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 - 注册：`permissions.ts` 的 PageId 加 `'control-panel'`、`PAGE_POLICY` 加 `{ minRole: 'readonly', mutateRole: 'readonly' }`；`navigation.ts` 在 Dashboard/Desktop 之后加一个顶层 nav item（Wrench 图标）；shell.ts 加 `nav.control-panel`（en/zh）。
 - 因新增顶层 nav 项，`navigation.test.ts` 的「完整层级与顺序」字面量同步加 `'Control Panel'` / `'/control-panel'`（有意产品变更，未放宽断言）。
 - 真机部署 `a33e4d48…`；`npm run check` 0/0；vitest **173 files / 2775 passed**；`smoke-a11y` **29/29，0 违规**；截图 `shots-sweep/sweep-control-panel-light-1440.png`。
+
+
+### R69 — 控制面板页的源码守卫测试 + CI 复核
+
+- 新增 `webui/src/lib/control-panel.test.ts`（3 tests）：①八个 DSM 域 id 齐全且按序；②所有 `hrefs` 都映射到存在的 PageId（有 PAGE_POLICY）；③`'control-panel'` 策略为 readonly/readonly、页面用 `resolveNavigation` 结果按 href 查（角色/KVM 过滤）、**无** `client.call`、**无** `{@html}`。
+- R68 提交 `81c0f998` 的 Browser E2E run 49484291088 **pass 9m15s**（Integration/Engine/WebUI 也 pass）——新增 nav 项没有让 hermetic 13 张基线超阈值，无需更新基线。
+- `npm run check` 0/0；新增测试 3 passed。

@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { pageIdForPath, PAGE_POLICY } from './permissions';
+
+/**
+ * R68 guard for the DSM-style Control Panel landing page.
+ *
+ * The page is a pure directory over existing routes: it must keep the eight
+ * domains, every link must point at a real management page (a PageId with a
+ * policy), and the page must keep reading the role-filtered navigation rather
+ * than listing every route, phoning an RPC or mounting privileged components.
+ * Source-level like the other shell guards in this repo.
+ */
+const SOURCE = readFileSync(new URL('../routes/control-panel/+page.svelte', import.meta.url), 'utf8');
+
+const DOMAIN_IDS = [
+	'files-media',
+	'storage',
+	'protection',
+	'apps',
+	'network',
+	'compute',
+	'monitor',
+	'system'
+];
+
+describe('control panel landing page (v3, R68)', () => {
+	it('keeps the eight DSM domains, in order', () => {
+		const positions = DOMAIN_IDS.map((id) => SOURCE.indexOf(`id: '${id}'`));
+		expect(positions.every((p) => p > 0)).toBe(true);
+		expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+	});
+
+	it('links only to pages that exist and have a permission policy', () => {
+		const hrefs = [...SOURCE.matchAll(/hrefs: \[([^\]]*)\]/g)].flatMap((match) =>
+			[...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
+		);
+		expect(hrefs.length).toBeGreaterThan(15);
+		for (const href of hrefs) {
+			const pageId = pageIdForPath(href);
+			expect(pageId, href).not.toBeNull();
+			expect(PAGE_POLICY[pageId!], href).toBeDefined();
+		}
+	});
+
+	it('is read-only, lists the role-filtered navigation and makes no RPC of its own', () => {
+		expect(PAGE_POLICY['control-panel']).toEqual({ minRole: 'readonly', mutateRole: 'readonly' });
+		expect(SOURCE).toContain('resolveNavigation(navigationContext)');
+		expect(SOURCE).toContain('byHref.get(href)');
+		expect(SOURCE).not.toContain('client.call');
+		expect(SOURCE).not.toContain('{@html');
+	});
+});
