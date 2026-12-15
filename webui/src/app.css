@@ -64,12 +64,12 @@
    * one per depth, so "what is in front" is a colour decision instead of a
    * border guess (docs/ui-design-system.md §2).
    */
-  --layer-desktop: oklch(0.9106 0.0157 86.43);
+  --layer-desktop: oklch(0.93 0.004 264);
   --layer-window: oklch(1 0 0);
-  --layer-window-titlebar: oklch(0.9678 0.0086 84.57);
+  --layer-window-titlebar: oklch(0.968 0.003 264);
   --layer-card: oklch(1 0 0);
   --layer-popover: oklch(1 0 0);
-  --window-border: oklch(0.8748 0.0204 84.59);
+  --window-border: oklch(0.885 0.006 264);
   --window-border-active: var(--ring);
   --elevation-window: 0 1px 2px rgba(28, 25, 23, 0.06), 0 18px 40px -20px rgba(28, 25, 23, 0.3);
   --elevation-window-active: 0 2px 6px rgba(28, 25, 23, 0.07), 0 36px 72px -28px rgba(28, 25, 23, 0.4);
@@ -85,14 +85,14 @@
    * it dithers the 8-bit banding that made the old gradient read as pale blobs. */
   --wallpaper-grain: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.06'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23g)'/%3E%3C/svg%3E");
   /* v2 palette («paper»). Warm neutral instead of pure white: a document surface
-   * that is oklch(1 0 0) on a oklch(0.9588 0.0086 84.57) recess, so a card edge is a brightness step
+   * that is oklch(1 0 0) on a oklch(0.958 0.003 264) recess, so a card edge is a brightness step
    * rather than a 1px outline nobody can see (01-tokens.md §1.1). */
   --background: oklch(0.962 0.003 264.5);
   --foreground: oklch(0.24 0.004 264);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2114 0.0075 67.4);
+  --card-foreground: oklch(0.24 0.004 264);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2114 0.0075 67.4);
+  --popover-foreground: oklch(0.24 0.004 264);
   --primary: oklch(0.24 0.004 264);
   --primary-foreground: oklch(0.985 0.001 264);
   --secondary: oklch(0.952 0.004 264);
@@ -118,13 +118,13 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.9588 0.0086 84.57);
-  --sidebar-foreground: oklch(0.2114 0.0075 67.4);
+  --sidebar: oklch(0.958 0.003 264);
+  --sidebar-foreground: oklch(0.24 0.004 264);
   --sidebar-primary: var(--ring);
-  --sidebar-primary-foreground: oklch(0.985 0.0041 91.45);
-  --sidebar-accent: oklch(0.9233 0.0132 82.4);
-  --sidebar-accent-foreground: oklch(0.2114 0.0075 67.4);
-  --sidebar-border: oklch(0.8959 0.0174 84.59);
+  --sidebar-primary-foreground: oklch(0.985 0.001 264);
+  --sidebar-accent: oklch(0.93 0.005 264);
+  --sidebar-accent-foreground: oklch(0.24 0.004 264);
+  --sidebar-border: oklch(0.90 0.006 264);
   --sidebar-ring: var(--ring);
 
   /* ── Z-index scale ────────────────────────────────────────────────────────
@@ -208,10 +208,10 @@
    * border — the "black line-art" the review named (01-tokens.md §1.1). */
   --background: oklch(0.216 0.004 264);
   --foreground: oklch(0.94 0.003 264);
-  --card: oklch(0.2496 0.0096 248.21);
-  --card-foreground: oklch(0.9286 0.0087 84.57);
-  --popover: oklch(0.2812 0.0126 243.3);
-  --popover-foreground: oklch(0.9286 0.0087 84.57);
+  --card: oklch(0.25 0.004 264);
+  --card-foreground: oklch(0.94 0.003 264);
+  --popover: oklch(0.285 0.004 264);
+  --popover-foreground: oklch(0.94 0.003 264);
   --primary: oklch(0.94 0.003 264);
   --primary-foreground: oklch(0.216 0.004 264);
   --secondary: oklch(0.285 0.004 264);
@@ -231,12 +231,12 @@
    * title bar lifts off the window and popovers lift off everything — the gaps
    * are deliberate: a dark theme that paints everything #151515 is the "black on
    * black" the review called out. */
-  --layer-desktop: oklch(0.1763 0.0052 248.13);
-  --layer-window: oklch(0.2667 0.011 254.03);
-  --layer-window-titlebar: oklch(0.2496 0.0096 248.21);
-  --layer-card: oklch(0.2866 0.0131 253.03);
-  --layer-popover: oklch(0.3068 0.0129 253.01);
-  --window-border: oklch(0.3456 0.0147 252.29);
+  --layer-desktop: oklch(0.18 0.008 265);
+  --layer-window: oklch(0.267 0.005 264);
+  --layer-window-titlebar: oklch(0.25 0.004 264);
+  --layer-card: oklch(0.287 0.005 264);
+  --layer-popover: oklch(0.307 0.005 264);
+  --window-border: oklch(0.346 0.006 264);
   --window-border-active: var(--ring);
   --elevation-window: 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -22px rgba(0, 0, 0, 0.7);
   --elevation-window-active: 0 2px 8px rgba(0, 0, 0, 0.55), 0 40px 80px -30px rgba(0, 0, 0, 0.8);
@@ -264,12 +264,12 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.2159 0.0075 248.17);
-  --sidebar-foreground: oklch(0.9286 0.0087 84.57);
+  --sidebar: oklch(0.216 0.004 264);
+  --sidebar-foreground: oklch(0.94 0.003 264);
   --sidebar-primary: var(--ring);
-  --sidebar-primary-foreground: oklch(0.2159 0.0075 248.17);
-  --sidebar-accent: oklch(0.2812 0.0126 243.3);
-  --sidebar-accent-foreground: oklch(0.9286 0.0087 84.57);
+  --sidebar-primary-foreground: oklch(0.216 0.004 264);
+  --sidebar-accent: oklch(0.285 0.004 264);
+  --sidebar-accent-foreground: oklch(0.94 0.003 264);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: var(--ring);
   /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for

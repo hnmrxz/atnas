@@ -1093,3 +1093,10 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 ### R71（v3）— 窗口标题栏用彩色应用图标（与 Dock 一致）
 
 `WindowFrame.svelte` 的标题按钮里原来只有单色 14px Lucide glyph → 换成和 Dock 相同的 18px 彩色渐变圆角方块 + 白色 11px glyph（`appTileStyle(win.pageId)` + 内高光），标题文字不变。`npm run check` 0/0；desktop 测试 49 passed；真机部署 `64a390f0…`；`smoke-a11y` 30/30 0 违规；重拍 `shots-windows/win-desktop-two-windows-light.png`（照片=粉紫图标、文件=黄橙图标，在各自窗口标题栏左侧）。
+
+
+### R72（v3）— 令牌第二遍：把剩余暖纸文字/卡片/窗口/侧栏/图层也换成冷中性
+
+R59 只换了主语义色，还留着大量暖色（hue 84/243–253）的字面量：`--card-foreground`、`--popover-foreground`、`--layer-window-titlebar`、`--layer-desktop`、`--layer-card`、`--layer-popover`、`--window-border`、`--sidebar*` 等。本轮统一改为 hue 264 的冷中性（保留各自亮度）：如 dark card `0.2496 0.0096 248.21` → `0.25 0.004 264`，light titlebar `0.9678 0.0086 84.57` → `0.968 0.003 264`，light card-foreground `0.2114 0.0075 67.4` → `0.24 0.004 264`。保留的「暖」只有语义色（ochre tone、warning、info 蓝、ring 蓝）与壁纸。
+- 随之 dark card 的 hex 变化：`manifest.webmanifest` theme_color、`app.html` `<meta name=theme-color>`、`manifest.test.ts` 字面量 从 `#1e2226` → `#212224`（background_color 之前已是 `#191a1c`）。
+- `npm run check` 0/0；vitest **174 files / 2778 passed**（含新增的 control-panel.test）；真机部署 `82bd8637…`；`smoke-a11y` **30/30，0 违规**；重拍 windows 截图（标题栏/侧栏/卡片偏冷）。

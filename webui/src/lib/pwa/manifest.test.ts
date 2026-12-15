@@ -190,7 +190,7 @@ describe('manifest.webmanifest', () => {
 		// v2 «档案台» graphite: --card / --background in the dark block above.
 		// Pinned as literals on purpose — a token drift that does not reach the
 		// manifest is what this pair catches.
-		expect(manifest.theme_color).toBe('#1e2226');
+		expect(manifest.theme_color).toBe('#212224');
 		expect(manifest.background_color).toBe('#191a1c');
 	});
 
