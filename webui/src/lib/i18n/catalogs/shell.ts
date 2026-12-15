@@ -17,6 +17,7 @@ export const en: Catalog = {
 	// ── navigation: pages ──
 	'nav.openMenu': 'Open menu',
 	'nav.dashboard': 'Dashboard',
+	'nav.control-panel': 'Control Panel',
 	'nav.desktop': 'Desktop',
 	'nav.filesystems': 'Filesystems',
 	'nav.subvolumes': 'Subvolumes',
@@ -357,6 +358,7 @@ export const zhCN: Catalog = {
 	// ── navigation: pages ──
 	'nav.openMenu': '打开菜单',
 	'nav.dashboard': '总览',
+	'nav.control-panel': '控制面板',
 	'nav.desktop': '桌面',
 	'nav.filesystems': '文件系统',
 	'nav.subvolumes': '子卷',

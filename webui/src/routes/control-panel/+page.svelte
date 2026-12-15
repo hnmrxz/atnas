@@ -1,0 +1,171 @@
+<script lang="ts">
+	/**
+	 * ATNAS UI v3 — DSM-style Control Panel home.
+	 *
+	 * A category landing page over EXISTING routes: it adds no RPC, no data and no
+	 * authority of its own. Every chip is a real link to a page that owns its own
+	 * permission gate, and a chip is only rendered when that href exists in the
+	 * role-filtered navigation (resolveNavigation already applied the gate).
+	 * Eight domains: files & media, storage, protection, apps & containers,
+	 * network & connection, compute & virtualisation, monitoring & logs, system.
+	 */
+	import { getContext } from 'svelte';
+	import {
+		FolderOpen,
+		Database,
+		Shield,
+		Box,
+		Network,
+		Cpu,
+		ScrollText,
+		Wrench
+	} from '@lucide/svelte';
+
+	type LucideIcon = typeof FolderOpen;
+	import {
+		flattenNavigation,
+		NAVIGATION_CONTEXT,
+		navLabel,
+		resolveNavigation,
+		type NavigationContext
+	} from '$lib/navigation';
+	import { i18n } from '$lib/i18n/i18n.svelte';
+
+	interface Domain {
+		id: string;
+		icon: LucideIcon;
+		gradient: string;
+		title: [string, string];
+		description: [string, string];
+		hrefs: string[];
+	}
+
+	const DOMAINS: Domain[] = [
+		{
+			id: 'files-media',
+			icon: FolderOpen,
+			gradient: 'linear-gradient(135deg, #FFD60A, #FF9F0A)',
+			title: ['Files & Media', '文件与媒体'],
+			description: ['Browse, photos, downloads, sharing', '浏览、照片、下载、共享'],
+			hrefs: ['/files', '/photos', '/downloads', '/sharing']
+		},
+		{
+			id: 'storage',
+			icon: Database,
+			gradient: 'linear-gradient(135deg, #30D158, #0A8F5A)',
+			title: ['Storage', '存储管理'],
+			description: ['Filesystems, subvolumes, disks, usage', '文件系统、子卷、磁盘、空间分析'],
+			hrefs: ['/filesystems', '/subvolumes', '/disks', '/storage', '/operations']
+		},
+		{
+			id: 'protection',
+			icon: Shield,
+			gradient: 'linear-gradient(135deg, #5AC8FA, #32ADE6)',
+			title: ['Protection', '数据保护'],
+			description: ['Backups, snapshots, alerts', '备份、快照、告警'],
+			hrefs: ['/backups', '/snapshots', '/alerts']
+		},
+		{
+			id: 'apps',
+			icon: Box,
+			gradient: 'linear-gradient(135deg, #BF5AF2, #7B3FE4)',
+			title: ['Apps & Containers', '应用与容器'],
+			description: ['Applications and services', '应用与服务'],
+			hrefs: ['/apps', '/services']
+		},
+		{
+			id: 'network',
+			icon: Network,
+			gradient: 'linear-gradient(135deg, #64D2FF, #0A84FF)',
+			title: ['Network & Connection', '网络与连接'],
+			description: ['Firewall, TLS, ingress, VPN', '防火墙、TLS、入口、VPN'],
+			hrefs: ['/firewall', '/tls', '/ingress', '/vpn']
+		},
+		{
+			id: 'compute',
+			icon: Cpu,
+			gradient: 'linear-gradient(135deg, #5E5CE6, #3634D8)',
+			title: ['Compute & Virtualisation', '计算与虚拟化'],
+			description: ['Virtual machines and terminal', '虚拟机与终端'],
+			hrefs: ['/vms', '/terminal']
+		},
+		{
+			id: 'monitor',
+			icon: ScrollText,
+			gradient: 'linear-gradient(135deg, #8E8E93, #48484A)',
+			title: ['Monitoring & Logs', '监控与日志'],
+			description: ['Logs and scheduled tasks', '日志与计划任务'],
+			hrefs: ['/logs', '/scheduler']
+		},
+		{
+			id: 'system',
+			icon: Wrench,
+			gradient: 'linear-gradient(135deg, #FF6961, #FF3B30)',
+			title: ['System', '系统工具'],
+			description: ['Update, access, hardware, power', '更新、访问控制、硬件、电源'],
+			hrefs: ['/update', '/users', '/hardware', '/ups', '/settings', '/licenses', '/help']
+		}
+	];
+
+	const navigationContext = getContext<NavigationContext>(NAVIGATION_CONTEXT);
+	const entries = $derived(resolveNavigation(navigationContext));
+	const byHref = $derived(new Map(flattenNavigation(entries).map((item) => [item.href, item])));
+	const zh = $derived(i18n.locale.startsWith('zh'));
+</script>
+
+<div
+	class="mx-auto w-full max-w-[1280px] space-y-5 p-4 md:p-6"
+	data-control-panel
+	lang={zh ? 'zh-CN' : 'en'}
+>
+	<header>
+		<h1 class="text-2xl font-semibold tracking-tight">{zh ? '控制面板' : 'Control Panel'}</h1>
+		<p class="mt-1 text-sm text-muted-foreground">
+			{zh
+				? '按 DSM 风格归类的八个入口。每一项都打开已有的管理页面，权限与功能沿用原页面。'
+				: 'Eight domains in DSM style. Every entry opens an existing management page with its own permissions and behaviour.'}
+		</p>
+	</header>
+
+	<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+		{#each DOMAINS as domain}
+			{@const Icon = domain.icon}
+			{@const links = domain.hrefs.map((href) => byHref.get(href)).filter((item) => item !== undefined)}
+			{#if links.length > 0}
+				<section
+					class="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--raised-shadow)]"
+					aria-labelledby={`control-panel-${domain.id}`}
+				>
+					<div class="flex items-start gap-3">
+						<span
+							class="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+							style={`background-image: ${domain.gradient}`}
+							aria-hidden="true"
+						>
+							<Icon size={18} strokeWidth={1.9} class="text-white" />
+						</span>
+						<div class="min-w-0">
+							<h2 id={`control-panel-${domain.id}`} class="text-sm font-semibold">
+								{zh ? domain.title[1] : domain.title[0]}
+							</h2>
+							<p class="mt-0.5 text-xs text-muted-foreground">
+								{zh ? domain.description[1] : domain.description[0]}
+							</p>
+						</div>
+					</div>
+					<ul class="mt-3 flex flex-wrap gap-1.5">
+						{#each links as item (item.href)}
+							<li>
+								<a
+									href={item.href}
+									class="inline-flex rounded-md border border-border/70 bg-background/60 px-2 py-1 text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									>{navLabel(item)}</a
+								>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		{/each}
+	</div>
+</div>

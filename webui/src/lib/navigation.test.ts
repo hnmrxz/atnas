@@ -24,7 +24,7 @@ describe('navigation model', () => {
 	test('preserves the full hierarchy and order', () => {
 		const entries = resolveNavigation({ kvmAvailable: true, role: 'admin' });
 		expect(entries.map((entry) => entry.label)).toEqual([
-			'Dashboard', 'Desktop', 'Storage', 'Sharing', 'Protection', 'Compute', 'Terminal', 'System'
+			'Dashboard', 'Desktop', 'Control Panel', 'Storage', 'Sharing', 'Protection', 'Compute', 'Terminal', 'System'
 		]);
 		const storage = entries.find((entry) => entry.id === 'storage');
 		expect(storage && isNavGroup(storage) ? storage.children.map((item) => item.label) : [])
@@ -32,6 +32,7 @@ describe('navigation model', () => {
 		expect(flattenNavigation(entries).map((entry) => entry.href)).toEqual([
 			'/',
 			'/desktop',
+			'/control-panel',
 			'/filesystems', '/subvolumes', '/disks', '/operations', '/storage', '/files', '/photos', '/downloads',
 			'/sharing',
 			'/backups', '/snapshots', '/alerts', '/firewall', '/tls', '/ingress', '/vpn',

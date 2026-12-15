@@ -1068,3 +1068,11 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 ### R66 — 顶栏两条提示的硬编码英文改 i18n（升级后中文化）
 
 升级成功后顶栏出现英文「Kernel/driver update — click to restart」「Reload required — click to refresh」（`routes/+layout.svelte` 硬编码）。新增 i18n keys `shell.reloadRequired` / `shell.rebootRequired`（en + zh：「需要重新加载——点击刷新」「内核/驱动已更新——点击重启」），模板改用 `i18n.t()`。真机部署 `34518726…`；check 0/0；i18n/shell-notices 8 files 85 passed；重拍更新页：顶栏已是中文「内核/驱动已更新——点击重启」。
+
+
+### R68（v3）— DSM 风格「控制面板」落地页（8 个域，全部指向已有页面）
+
+新增路由 `/control-panel`（`routes/control-panel/+page.svelte`）：8 张分类卡（文件与媒体 / 存储管理 / 数据保护 / 应用与容器 / 网络与连接 / 计算与虚拟化 / 监控与日志 / 系统工具），每张卡有彩色渐变圆角图标（FolderOpen/Database/Shield/Box/Network/Cpu/ScrollText/Wrench）+ 说明 + 链接 chips。**不新增任何 RPC / 数据 / 权限逻辑**：chips 直接用 `getContext(NAVIGATION_CONTEXT) → resolveNavigation()` 的结果按 href 查找（已经过角色/KVM 过滤），所以只显示当前角色真正能进的页面（例如无 KVM 时不显示「虚拟机」，只显示「终端」）。
+- 注册：`permissions.ts` 的 PageId 加 `'control-panel'`、`PAGE_POLICY` 加 `{ minRole: 'readonly', mutateRole: 'readonly' }`；`navigation.ts` 在 Dashboard/Desktop 之后加一个顶层 nav item（Wrench 图标）；shell.ts 加 `nav.control-panel`（en/zh）。
+- 因新增顶层 nav 项，`navigation.test.ts` 的「完整层级与顺序」字面量同步加 `'Control Panel'` / `'/control-panel'`（有意产品变更，未放宽断言）。
+- 真机部署 `a33e4d48…`；`npm run check` 0/0；vitest **173 files / 2775 passed**；`smoke-a11y` **29/29，0 违规**；截图 `shots-sweep/sweep-control-panel-light-1440.png`。

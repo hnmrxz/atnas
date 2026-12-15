@@ -106,6 +106,8 @@ const NAVIGATION: NavEntry[] = [
 	// `pageIdForPath('/desktop')` is null on purpose, because every window it
 	// hosts passes its OWN gate (`$lib/appRegistry.ts#canOpenDesktopPage`).
 	item('desktop', '/desktop', 'Desktop', AppWindow, ['desktop', 'window', 'windows', 'dock', 'taskbar', 'shell', 'workspace', 'icon grid']),
+// v3: DSM-style Control Panel landing page (8 domains → existing pages).
+item('control-panel', '/control-panel', 'Control Panel', Wrench, ['control panel', 'control', 'preferences', 'settings', 'overview', 'domains']),
 	{
 		kind: 'group',
 		id: 'storage',
