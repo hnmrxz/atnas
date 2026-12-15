@@ -28,7 +28,8 @@
 
 - 默认强调色换为 macOS 系统蓝：改的是 `--ring`（R57 起 `--window-border-active`、`--sidebar-primary`、`--sidebar-ring` 也别名到它）。**使用 `ring` token 的焦点环 / 选中边框 / 数据强调跟随变蓝**；`--primary` 仍是墨色，使用 `primary` 的实心按钮/主文本不变。
 - v2.1 六组分类色 `--tone-*` 仍可用（亮暗各一套）；v3 起会逐步换成 **macOS 系统色板**（蓝/绿/橙/红/紫/粉/黄/青/靛）。
-- **仍待做（R57）**：表面色板从 v2 暖纸/石墨换到 macOS 系表面（亮 `#F2F2F2` / `#FFFFFF` / `#E5E5EA`；暗 `#1C1C1E` / `#2C2C2E` / `#3A3A3C`），标签色、分隔线、侧栏材质；高对比度变体；`prefers-contrast`。目前除 accent 外仍沿用 v2 中性色。
+- **R59 已做**：表面色板从 v2 暖纸/石墨换到 macOS 系冷中性灰 —— 亮背景 `oklch(0.962 0.003 264.5)`（≈#F2F2F7）、次级/静音 `0.952`、边框 `0.90`、输入 `0.86`、主文字/主色 `0.24`；暗背景 `0.216`、次级 `0.285`、强调 `0.31`、边框 `0.33`、输入 `0.39`、文字 `0.94`、muted-foreground `0.74`；manifest background_color 随 dark background token 更新为 `#191a1c`（测试字面量同步，未弱化）。真机 a11y 29/29 0 违规、亮/暗 /settings 与 /apps 截图重拍。
+- **仍待做**：高对比度变体 / `prefers-contrast`；侧栏材质；玻璃（菜单栏/Dock/Popover）；彩色应用图标；菜单栏。
 
 ## 3. 材质与动效
 
@@ -95,7 +96,7 @@
 
 ## 7. 本轮（R56）诚实状态
 
-已实现（R56 + R57 复核修复）：新 Logo 三件 SVG、系统蓝 accent（ring 及其别名）、左上角红黄绿窗口控制（悬停/聚焦显示符号）。R57 验证：`npm run check` 0/0、`vitest` 173 files / **2775 passed**、真机 `smoke-a11y` 29/29 0 违规、真机 `smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` 65 assertions / 7 flows / 0 failed、截图 `shots-windows/win-desktop-two-windows-light.png`。**这不是 v3 完成**——表面色板、材质、彩色应用图标、菜单栏、主菜单重构、控制面板、应用中心四态、核心应用重做、手机端都还没做。
+已实现（R56 + R57 复核修复）：新 Logo 三件 SVG、系统蓝 accent（ring 及其别名）、左上角红黄绿窗口控制（悬停/聚焦显示符号）。R59 验证：check 0/0、vitest 173 files / 2775 passed、真机 a11y 29/29 0 违规；部署 `d6c1653d…`。R57 验证：`npm run check` 0/0、`vitest` 173 files / **2775 passed**、真机 `smoke-a11y` 29/29 0 违规、真机 `smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` 65 assertions / 7 flows / 0 failed、截图 `shots-windows/win-desktop-two-windows-light.png`。**这不是 v3 完成**——表面色板、材质、彩色应用图标、菜单栏、主菜单重构、控制面板、应用中心四态、核心应用重做、手机端都还没做。
 
 ### R57 技术复核修复（团队评审 A1/A2/A3/A5/A7/SEC-1）
 

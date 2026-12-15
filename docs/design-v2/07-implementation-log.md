@@ -1017,3 +1017,11 @@
 
 **未做/注意**：没有在这个 3.9G 内存的 VM 上重跑整轮 nix 升级（约 30 分钟、占用整机）；原因链（reboot）已由日志确证，但「谁发的 reboot」在 WAL 的 audit.log 时段内无记录（audit 被清空或未写）。提醒：升级期间不要点重启/断电；如需重试升级，选择无人使用时段并保证 ~35 分钟不被重启。
 
+
+
+### R59（v3）— macOS 表面色板：冷中性系统灰替代暖纸/石墨
+
+app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换到 macOS 系冷中性（hue 264）：亮背景 0.962、次级 0.952、accent 0.93、边框 0.90、输入 0.86、文字/主色 0.24、muted-foreground 0.502；暗背景 0.216、次级 0.285、accent 0.31、边框 0.33、输入 0.39、文字 0.94、muted-foreground 0.74。R56 的系统蓝 accent（ring）与蓝色复选框随 token 自动生效。static/manifest.webmanifest 的 background_color 随 dark background token → #191a1c，manifest.test 字面量同步（另有一处 #171a1d 字面量同步更新，未放宽断言）。
+
+真机（8GB RAM，uptime 正常）部署 d6c1653d…：`npm run check` 0/0、vitest **173 files / 2775 passed**、`smoke-a11y` **29/29，0 违规**；重拍 `shots-sweep/sweep-settings-{light,dark}-1440.png`、`sweep-apps-{light,dark}-1440.png`、`shots-windows/win-desktop-two-windows-dark.png`。
+待做：prefers-contrast / 高对比度变体；玻璃材质；彩色应用图标；menu bar；CI 视觉基线需按新表面色再取一次 hermetic 截图。
