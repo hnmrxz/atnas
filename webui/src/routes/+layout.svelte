@@ -2168,7 +2168,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RefreshCw size={15} />
-							Reload required — click to refresh
+							{i18n.t('shell.reloadRequired')}
 						</button>
 					{/if}
 					{#if rebootState.needed}
@@ -2177,7 +2177,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RotateCcw size={15} />
-							Kernel/driver update — click to restart
+							{i18n.t('shell.rebootRequired')}
 						</button>
 					{/if}
 					<!-- bcachefs chip. Two distinct states, two distinct owners:

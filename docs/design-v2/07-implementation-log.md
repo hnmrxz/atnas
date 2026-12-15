@@ -1063,3 +1063,8 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 - `--wallpaper-a/b/c/base/base-2` 令牌整体从 v2 的灰青/灰绿/赭 → 亮色粉彩（蓝 250 / 紫 300 / 粉 350，base 0.93 / 0.90）、暗色夜空（0.42/0.36/0.42，base 0.19/0.17）。
 - `[data-desktop-wallpaper='desk']`（默认壁纸，id 不变，`DEFAULT_WALLPAPER='desk'` 仍由既有测试固定）：单层 grain → 3 层 radial（左上蓝、中上紫、右下粉）+ 155° linear 基底 + grain。其它四种壁纸（aurora/mesh/grid/dusk）随新令牌一起变鲜艳。
 - 真机部署 `a43b787d…`（本地=远端 hash）；check 0/0；vitest 173 files / **2775 passed**；`smoke-a11y` **29/29，0 违规**；重拍 `shots-windows/win-desktop-idle-light.png`（蓝紫粉粉彩）与 `win-desktop-idle-dark.png`（深蓝紫夜空 + 粉光）。R61 的玻璃 chrome 现在能在渐变上看出一点通透感。
+
+
+### R66 — 顶栏两条提示的硬编码英文改 i18n（升级后中文化）
+
+升级成功后顶栏出现英文「Kernel/driver update — click to restart」「Reload required — click to refresh」（`routes/+layout.svelte` 硬编码）。新增 i18n keys `shell.reloadRequired` / `shell.rebootRequired`（en + zh：「需要重新加载——点击刷新」「内核/驱动已更新——点击重启」），模板改用 `i18n.t()`。真机部署 `34518726…`；check 0/0；i18n/shell-notices 8 files 85 passed；重拍更新页：顶栏已是中文「内核/驱动已更新——点击重启」。
