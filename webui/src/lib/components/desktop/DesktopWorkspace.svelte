@@ -11,12 +11,11 @@
 -->
 <script lang="ts">
 	import { LayoutGrid } from '@lucide/svelte';
+import { Button } from '$lib/components/ui/button';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
+		import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
-	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
-	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+		import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
 	import DesktopOverview from '$lib/components/desktop/DesktopOverview.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
@@ -123,38 +122,28 @@
 			</div>
 
 			<!--
-				The icon area: EVERY windowable app this role may open, in the operator's
-				own order, laid out as a desktop icon area — a column of five that grows
-				rightwards — instead of one long row pinned to the top-left corner.
-
-				Arranging is a real gesture (drop tile A on tile B) and a real preference
-				(`dockOrder`), not a hidden capability: the hint line above the tiles says
-				so, and the tiles carry `cursor-grab`. Dropping a tile on the desktop-items
-				strip above pins it instead — same payload, different drop target.
-
-				It is also the empty state of the desk: with nothing open the surface is
-				the grid, and the icon area is what the operator clicks through.
+				The desk surface (v2.1). It used to hold an icon column of every pinned app,
+				a second copy of the Dock's five favourites. That duplication is gone: the Dock
+				is the only app entry on desktop/tablet widths (the phone home keeps its grid),
+				and with no window open this surface is the NAS workbench (DesktopOverview).
 			-->
 			<div
 				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
 				data-desktop-icon-area
 			>
-				<div class="flex min-h-full min-w-0 flex-col items-start gap-4 md:flex-row md:gap-5">
-				<div class="w-fit max-w-full shrink-0">
-				<h2 class="sr-only">{i18n.t('desktop.gridLabel')}</h2>
+							{#if windows.length === 0}
+				<!-- v2.1: no app icon column here. The Dock is the single launcher; the desk is the workbench. -->
 				{#if gridItems.length === 0}
 					<!--
 						Two different empty states, because they mean different things:
-						"this role may open nothing" is a permissions fact, while "you
-						have pinned nothing" is an invitation. The second one is what a
-						fresh install shows now that the icon area lists PINNED apps
-						instead of every app (docs/ui-design-system.md §2, D2).
+						"this role may open nothing" is a permissions fact, while "you have pinned nothing"
+						is an invitation. (docs/ui-design-system.md §2, D2)
 					-->
-					<div data-desktop-empty class="m-4 space-y-2">
+					<div data-desktop-empty class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6">
 						{#if noPinned}
 							<p data-desktop-pin-empty class="text-sm font-medium text-foreground">{i18n.t('desktop.pinEmpty.title')}</p>
-							<p class="text-sm text-muted-foreground">{i18n.t('desktop.pinEmpty.body')}</p>
-							<Button variant="outline" size="sm" onclick={() => (launcherOpen = true)}>
+							<p class="mt-1 text-sm text-muted-foreground">{i18n.t('desktop.pinEmpty.body')}</p>
+							<Button class="mt-3" variant="outline" size="sm" onclick={() => (launcherOpen = true)}>
 								{i18n.t('desktop.pinEmpty.action')}
 							</Button>
 						{:else}
@@ -162,29 +151,11 @@
 						{/if}
 					</div>
 				{:else}
-					<ul
-						class="grid w-fit grid-flow-col grid-rows-5 auto-cols-[5.5rem] content-start justify-start gap-x-2 gap-y-1.5"
-					>
-						{#each gridItems as item (item.pageId)}
-							<li
-								class="min-w-0 cursor-grab active:cursor-grabbing"
-								data-desktop-grid-item={item.pageId}
-								draggable="true"
-								ondragstart={(event) => setDragPayload(event, APP_DRAG_TYPE, item.pageId as string)}
-								ondragover={acceptDrop}
-								ondrop={(event) => reorderIconTo(item.pageId as string, event)}
-							>
-								<DesktopIcon {item} onopen={openPage} />
-							</li>
-						{/each}
-					</ul>
+					<div class="mx-auto w-full max-w-[1600px]">
+						<DesktopOverview />
+					</div>
 				{/if}
-				</div>
-				{#if windows.length === 0}
-					<DesktopOverview />
-				{/if}
-				</div>
-			</div>
+			{/if}			</div>
 
 			<!--
 				The empty-desk hint. It is the workspace's empty state, not a caption on

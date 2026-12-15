@@ -919,3 +919,15 @@
 4. **基线改回 hermetic**：下载 run 49446910039 的 artifact `visual/blob/*.png`（13 张，已含 w-24 的 Dock 修复）覆盖 `atnas/visual-baseline/`（`239b6f52`），推送触发重跑。这些就是 CI 在 hermetic 数据下的当前 UI。
 5. **注意（潜在 flaky）**：同一套 hermetic stack 在不同 run 的截图里通知计数出现过 `2 notices` 与 `3 notices`（run 49445470710 vs 49446910039），若该计数随运行时间/状态变化，基线可能有像素差——需看下一次 CI 结果。
 6. 本轮真机仍不可达（192.168.118.128:22 超时），未做真机部署/重拍。
+
+
+### R53 — 桌面去重（P0，复核任务书第一阶段）：桌面/平板工作面不再有应用图标列
+
+**背景**：复核指出桌面仍保留与 Dock 完全重复的应用图标列（总览/文件系统/文件/告警/应用；`smoke-desktop` A1 仍断言它）。`DesktopWorkspace.svelte` 的图标列删除，桌面在 768px 及以上只剩 **NAS 工作台**（`DesktopOverview`：存储 hero、写入速率、正在进行 + 最近运行、这台机器、最近照片、最近文件），`mx-auto max-w-[1600px]` 居中；**Dock 是唯一应用入口**。手机首页（`routes/desktop` 手机分支的网格）不变。
+
+- 「角色无可用应用 / 未固定任何应用」两种空态没有丢：移到工作面区域（`data-desktop-empty`、`data-desktop-pin-empty`、`pinEmpty.action` 仍在 DOM，单元测试 `desktop-nav-ownership` 与 `desktop-shell` 的断言仍通过）。删掉不再使用的 `DesktopIcon`/`Button` import（Button 空态仍用，保留）。
+- `atnas/scripts/smoke-desktop.mjs` 的三处桌面侧断言按新设计改写（断言数不变）：A1「icon grid is visible on the desk」→「desk has no second app-icon grid」；viewport-tablet-pc 1440「shows its grid…」→「shows its workbench…(no icon grid)」；viewport-tablet-split 820 同理。**手机网格的断言未动**，`--only viewport-phone,viewport-phone-model` 仍 PASS。
+- 真机重拍（构建 `0de098cf…`，部署哈希一致）：亮/暗桌面（`shots-windows/win-desktop-idle-{light,dark}.png`）——无图标列，工作面全宽，Dock 五项带名字与语义色。
+- 验证：check 0/0；vitest **173 files / 2767 passed**；`smoke-desktop --only shell` 24/0；`--only viewport-phone,viewport-phone-model,viewport-tablet-pc,viewport-tablet-split` **71 assertions / 5 flows / 0 failed**；真机 `smoke-a11y` 29/29 0 违规；`smoke-e2e` 85/0 PASS；`smoke-interactions` 75/0 PASS。
+- 本轮开工前 CI 结果：`13046df9` 上 **Browser E2E (hermetic stack) PASS**（9m18s），PR checks 12 pass / 4 skipping，mergeStateStatus **CLEAN**（改基线与 w-24 之后）。appliance 重启后 Caddy 配置回到 store 默认，重新执行 `set-caddy-root.sh` 并部署当前构建。
+- 下一步：CI 重跑后把 hermetic 的桌面两张基线与新布局对齐（布局改变，基线需再取一次 CI 截图）。

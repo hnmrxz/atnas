@@ -2197,9 +2197,9 @@ if (!setupError) {
 		flow.check('the dock is visible', !!state.dockRect && state.dockRect.h > 0, JSON.stringify(state.dockRect));
 		flow.check('the dock has at least one app', state.dockItems.length > 0, `${state.dockItems.length} items`);
 		flow.check(
-			'the icon grid is visible on the desk',
-			state.gridItems.length > 0 && state.gridItems[0].rect.w > 0 && state.gridItems[0].rect.h > 0,
-			`${state.gridItems.length} grid items`
+			'the desk has no second app-icon grid (v2.1: the dock is the only app entry)',
+			state.gridItems.length === 0,
+			`${state.gridItems.length} non-dock app entries`
 		);
 		flow.check('the taskbar is visible', !!state.taskbarRect && state.taskbarRect.h > 0, JSON.stringify(state.taskbarRect));
 		flow.check(
@@ -4562,8 +4562,8 @@ if (!setupError) {
 		const pc = await snapshot(session);
 		flow.check('the viewport is exactly 1440 CSS pixels', pc.innerW === 1440, `innerWidth ${pc.innerW}`);
 		flow.check(
-			'the desktop shows its grid, dock and taskbar at 1440px',
-			pc.gridItems.length > 0 && pc.dockItems.length > 0 && !!pc.taskbarRect,
+			'the desktop shows its workbench, dock and taskbar at 1440px (no icon grid)',
+			pc.gridItems.length === 0 && pc.dockItems.length > 0 && !!pc.taskbarRect,
 			`grid ${pc.gridItems.length}, dock ${pc.dockItems.length}, taskbar ${!!pc.taskbarRect}`
 		);
 		flow.check(
@@ -4925,8 +4925,8 @@ if (!setupError) {
 				`scrollWidth ${state.docScrollW}`
 			);
 			flow.check(
-				'820px: the desktop desktop is kept (icon grid, dock and taskbar all reachable)',
-				state.gridItems.length > 0 && state.hasDock && state.hasTaskbar,
+				'820px: the desktop layout is kept (workbench, dock and taskbar reachable; no icon grid)',
+				state.gridItems.length === 0 && state.hasDock && state.hasTaskbar,
 				`grid ${state.gridItems.length}, dock ${state.hasDock}, taskbar ${state.hasTaskbar}`
 			);
 
