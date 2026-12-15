@@ -70,12 +70,23 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 		onswitcher: () => void;
 	} = $props();
 
-	const favourites = $derived(
-		orderByPreference(items, desktopPreferences.dockOrder, (item: DockItem) => item.pageId).slice(
+	/**
+	 * v3 (R77): the phone's bottom navigation is the four-tab model the direction
+	 * names — 首页 / 照片 / 文件 / 更多 (the "更多" slot is the existing launcher
+	 * button below). The tabs stay INSIDE the same derived set: they are looked up
+	 * in the role/KVM-filtered `items` — no second visibility list. A role that
+	 * cannot see one of those pages simply gets the previous preference order.
+	 */
+	const PHONE_TABS = ['dashboard', 'photos', 'files'] as const;
+	const favourites = $derived.by(() => {
+		const byId = new Map(items.map((item) => [item.pageId, item]));
+		const tabs = PHONE_TABS.map((id) => byId.get(id)).filter((item): item is DockItem => item !== undefined);
+		if (tabs.length > 0) return tabs;
+		return orderByPreference(items, desktopPreferences.dockOrder, (item: DockItem) => item.pageId).slice(
 			0,
 			Math.max(1, limit)
-		)
-	);
+		);
+	});
 </script>
 
 <nav
@@ -99,7 +110,7 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 					class="desk-touch h-auto w-full flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 				>
 					<Icon size={20} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
-					<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
+					<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.pageId === 'dashboard' ? i18n.t('desktop.phone.home') : item.label}</span>
 				</Button>
 			</li>
 		{/each}
@@ -114,7 +125,7 @@ import { pageGlyphTone } from '$lib/desktop-tones';
 			onclick={onlauncher}
 		>
 			<LayoutGrid size={20} aria-hidden="true" />
-			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.launcherTitle')}</span>
+			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.phone.more')}</span>
 		</Button>
 		<Button
 			data-phone-switcher-trigger

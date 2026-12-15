@@ -1137,3 +1137,11 @@ i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navG
 - 计数随 query+category 后的 `visible` 计算（全部/已安装/可更新三枚 chip），状态过滤后的列表走 `stateVisible` → `groups`；空态标题按状态筛选区分（新 key `apps.templates.stateEmptyTitle`）并给「全部」reset 按钮。
 - i18n（compute.ts en+zh）：`apps.templates.stateLabel/stateAll/stateInstalled/stateUpdatable/stateEmptyTitle`。
 - 真机部署 `858e536a…`；`npm run check` 0/0；vitest **174 files / 2778 passed**；`smoke-a11y` **30/30，0 违规**；截图 `shots-sweep/sweep-apps-light-1440.png`：分类 chips 下面一行「全部 (14) 已安装 (0) 可更新 (0)」（本机未安装任何 app，计数 0 是真实的）。
+
+
+### R77（v3）— 手机底部导航改为四 Tab 模型：首页 / 照片 / 文件 / 更多（+ 窗口）
+
+`PhoneDockBar.svelte`：favourites 不再按 dockOrder 取前 3，而是从同一份 role/KVM 过滤后的 `items` 里查 `['dashboard','photos','files']`（首页/照片/文件）；角色看不到这些页时回退旧的 `orderByPreference` 逻辑；首页 tab 文案用新 key `desktop.phone.home`（首页/Home，dashboard 仍叫总览在别处）；原来的 launcher 按钮变成「更多」（新 key `desktop.phone.more`），窗口 switcher 保留。仍是同一套 `deriveDockItems()` 派生，没有第二份可见性来源；`data-phone-nav-item`/`data-desktop-app` 契约不变。
+- 375px 截图发现顶栏的「内核/驱动已更新——点击重启」居中文案盖住页面标题 → `routes/+layout.svelte` 的居中文案容器加 `hidden md:flex`（<768 隐藏；提醒中心 chip 仍在）。重拍 `shots-sweep/sweep-desktop-light-375.png`：底部「首页 / 照片 / 文件 / 更多 / 窗口」，顶栏不再重叠。
+- 更新 `smoke-desktop` 的 phone-model flow：第二个 app 由点 `filesystems` tab（已不在手机栏）改为点 `photos` tab，断言 painted === 'photos'（四 Tab 模型的有意变更；34 assertions 通过）。
+- 真机部署 `8825a962…`；`npm run check` 0/0；vitest 174 files / 2778 passed；`smoke-a11y` 30/30 0 违规；`smoke-desktop --only viewport-phone,viewport-phone-model` → viewport-phone 6 / viewport-phone-model 34 / cleanliness 14，0 failed（33 flows skipped by --only）。

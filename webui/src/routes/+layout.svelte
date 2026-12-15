@@ -2161,7 +2161,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 				</div>
 
 				<!-- Centered banners — reload and reboot notifications -->
-				<div class="absolute left-1/2 -translate-x-1/2 flex items-center gap-3">
+				<div class="absolute left-1/2 hidden -translate-x-1/2 items-center gap-3 md:flex">
 					{#if refreshState.needed}
 						<button
 							onclick={() => location.reload()}

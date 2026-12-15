@@ -4773,13 +4773,13 @@ if (!setupError) {
 				);
 
 				// A second app REPLACES the view; both stay in the store's stack.
-				await touchTap(session, `${S.dock} [data-desktop-app="filesystems"]`);
+				await touchTap(session, `${S.dock} [data-desktop-app="photos"]`);
 				await waitForPainted(session, 1).catch(() => {});
 				const secondApp = await paintedApp(session);
 				const stack = await storedInstances(session);
 				flow.check(
 					`${width}px: opening a second app shows only that app (one picture, a stack of two)`,
-					secondApp === 'filesystems' && stack === 2,
+					secondApp === 'photos' && stack === 2,
 					`painted ${secondApp}, stack ${stack}`
 				);
 
