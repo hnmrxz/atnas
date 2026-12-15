@@ -1145,3 +1145,11 @@ i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navG
 - 375px 截图发现顶栏的「内核/驱动已更新——点击重启」居中文案盖住页面标题 → `routes/+layout.svelte` 的居中文案容器加 `hidden md:flex`（<768 隐藏；提醒中心 chip 仍在）。重拍 `shots-sweep/sweep-desktop-light-375.png`：底部「首页 / 照片 / 文件 / 更多 / 窗口」，顶栏不再重叠。
 - 更新 `smoke-desktop` 的 phone-model flow：第二个 app 由点 `filesystems` tab（已不在手机栏）改为点 `photos` tab，断言 painted === 'photos'（四 Tab 模型的有意变更；34 assertions 通过）。
 - 真机部署 `8825a962…`；`npm run check` 0/0；vitest 174 files / 2778 passed；`smoke-a11y` 30/30 0 违规；`smoke-desktop --only viewport-phone,viewport-phone-model` → viewport-phone 6 / viewport-phone-model 34 / cleanliness 14，0 failed（33 flows skipped by --only）。
+
+
+### R78 — 发版 v0.1.5：版本号 bump + tag + 触发 build-iso 工作流
+
+- 目标：为 v3 UI 生成安装 ISO。`build-iso.yml` 的 release-meta 强校验「`engine/Cargo.toml` 的版本 → tag vX.Y.Z 存在且指向被构建的 commit」；旧 tag v0.1.4 → 39ec556，与当前分支不匹配。
+- 版本号：`engine/Cargo.toml` 的 `[workspace.package] version 0.1.4 → 0.1.5`，`engine/Cargo.lock` 里 10 个 `atnas-*` 包条目同步 0.1.4 → 0.1.5（diff 仅这些行）。提交 `97c58d2c`，打 annotated tag **v0.1.5** 并 push。
+- 手动触发：`gh workflow run build-iso.yml --repo hnmrxz/atnas --ref v0.1.5` → **run 49494882492**。`Resolve release tag` **success**（tag 与 HEAD 匹配校验通过）；`ISO (x86_64)` 与 `ISO (aarch64)` 两个 job **in_progress**。上一次 v0.1.4 的 ISO 运行耗时 45m46s 成功，所以预计 ~30–60 分钟。
+- 注意：v0.1.5 tag 指向的是 PR #133 分支上的提交（含 v3 UI + R58 update 状态修复）尚未合入 main；release 页面是 workflow 用 GITHUB_TOKEN 创建/更新的。
