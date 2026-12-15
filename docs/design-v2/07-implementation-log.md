@@ -1153,3 +1153,19 @@ i18n：新增 `navGroup.files-media/apps/network/monitor`（en+zh），改 `navG
 - 版本号：`engine/Cargo.toml` 的 `[workspace.package] version 0.1.4 → 0.1.5`，`engine/Cargo.lock` 里 10 个 `atnas-*` 包条目同步 0.1.4 → 0.1.5（diff 仅这些行）。提交 `97c58d2c`，打 annotated tag **v0.1.5** 并 push。
 - 手动触发：`gh workflow run build-iso.yml --repo hnmrxz/atnas --ref v0.1.5` → **run 49494882492**。`Resolve release tag` **success**（tag 与 HEAD 匹配校验通过）；`ISO (x86_64)` 与 `ISO (aarch64)` 两个 job **in_progress**。上一次 v0.1.4 的 ISO 运行耗时 45m46s 成功，所以预计 ~30–60 分钟。
 - 注意：v0.1.5 tag 指向的是 PR #133 分支上的提交（含 v3 UI + R58 update 状态修复）尚未合入 main；release 页面是 workflow 用 GITHUB_TOKEN 创建/更新的。
+
+
+### R79 — v0.1.5 安装 ISO 构建成功并上传（run 49494882492）
+
+build-iso 工作流（ref v0.1.5 → 97c58d2c）**completed / success**：Resolve release tag ✓、ISO (x86_64) ✓、ISO (aarch64) ✓、SHA256SUMS and release notes ✓。
+
+Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=false）
+
+| 资产 | 字节 | sha256 |
+|---|---|---|
+| `atnas-installer-x86_64.iso` | 1,401,028,608 | `cf5ea3fe9f2860bb844105a843571e1dca0c4b0e9ccf6bcf23d4c6f9f0154c6d` |
+| `atnas-installer-aarch64.iso` | 1,347,065,856 | `56f8a157b442a8fc4a72965ce15b05ab67d44ddd58b04eaa9e64641a46c98444` |
+| `SHA256SUMS` | 187 | `500a290a717da77a1b120b8922cd1ef5fcceb89f07fb5aa38954bcfcace95690` |
+| `atnas-installer-x86_64.iso.sha256` / `atnas-installer-aarch64.iso.sha256` | 93 / 94 | — |
+
+验证：下载 `SHA256SUMS` 后，其中两行 sha256 与 GitHub release asset 的 digest 完全一致（x86_64 / aarch64）；SHA256SUMS 自身的 sha256 也与资产 digest 一致。下载地址：`https://github.com/hnmrxz/atnas/releases/download/v0.1.5/<asset>`。本地只下载了 SHA256SUMS（约 187 B）到 `E:\atnas\ui-v2\iso-assets\`；两个 ISO 共 ~2.6 GB 未下载到本机。
