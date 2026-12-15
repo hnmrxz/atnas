@@ -113,7 +113,8 @@
   --input: oklch(0.8295 0.0241 82.11);
   /* Brand (patina) is the focus ring: oklch(0.4467 0.0648 200.89) is 7.4:1 on white, so the ring is
    * visible without a 2px outline (00-direction.md §5.1). */
-  --ring: oklch(0.4467 0.0648 200.89);
+  /* v3: macOS system blue accent (focus ring / selected / data accent). */
+  --ring: oklch(0.505 0.17 257);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -226,7 +227,7 @@
   --destructive-foreground: oklch(0.80 0.13 27);
   --border: oklch(0.3187 0.0128 253);
   --input: oklch(0.3762 0.0144 252.27);
-  --ring: oklch(0.6643 0.0814 197.46);
+  --ring: oklch(0.7 0.14 252);
 
   /* Same four layers, dark. The page is near-black, the window lifts off it, the
    * title bar lifts off the window and popovers lift off everything — the gaps

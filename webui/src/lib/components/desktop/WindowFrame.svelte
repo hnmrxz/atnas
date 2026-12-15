@@ -625,6 +625,66 @@
 					<ChevronLeft size={18} aria-hidden="true" />
 				</Button>
 			{/if}
+			{#if !appMode}
+				<!-- v3: macOS traffic lights — close (red), minimise (yellow), zoom (green) on the LEFT. -->
+				<div data-window-traffic-lights class="flex shrink-0 items-center gap-0.5 pl-1">
+					<Button
+						data-window-action="close"
+						variant="ghost"
+						size="icon-sm"
+						class="desk-touch h-6 w-6 px-0"
+						aria-label={i18n.t('desktop.windowClose', { title })}
+						onclick={onclose}
+					>
+						<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#ff5f57]' : 'bg-muted-foreground/35'}">
+							<X size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+						</span>
+					</Button>
+					{#if !appMode}
+						<Button
+							data-window-action="minimize"
+							variant="ghost"
+							size="icon-sm"
+							class="desk-touch h-6 w-6 px-0"
+							aria-label={i18n.t('desktop.windowMinimize', { title })}
+							onclick={onminimize}
+						>
+							<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#febc2e]' : 'bg-muted-foreground/35'}">
+								<Minus size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+							</span>
+						</Button>
+					{/if}
+					{#if freeGeometry}
+						{#if maximized}
+							<Button
+								data-window-action="restore"
+								variant="ghost"
+								size="icon-sm"
+								class="desk-touch h-6 w-6 px-0"
+								aria-label={i18n.t('desktop.windowRestoreSize', { title })}
+								onclick={onrestore}
+							>
+								<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#28c840]' : 'bg-muted-foreground/35'}">
+									<Minimize2 size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+								</span>
+							</Button>
+						{:else}
+							<Button
+								data-window-action="maximize"
+								variant="ghost"
+								size="icon-sm"
+								class="desk-touch h-6 w-6 px-0"
+								aria-label={i18n.t('desktop.windowMaximize', { title })}
+								onclick={onmaximize}
+							>
+								<span class="grid h-3 w-3 place-items-center rounded-full ring-1 ring-black/10 {active ? 'bg-[#28c840]' : 'bg-muted-foreground/35'}">
+									<Maximize2 size={8} strokeWidth={3} aria-hidden="true" class={active ? 'text-black/55' : 'text-transparent'} />
+								</span>
+							</Button>
+						{/if}
+					{/if}
+				</div>
+			{/if}
 			<Button
 				variant="ghost"
 				size="sm"
@@ -639,59 +699,18 @@
 					>{title}</span
 				>
 			</Button>
-			<!--
-				Window controls by presentation. A layout-owned frame (tablet slot,
-				phone app) has no maximize: the tile already fills its slot and a
-				full-bleed window would hide its neighbour, which is the one thing the
-				split view exists to prevent. The phone has no minimize either — there
-				is no taskbar row to minimize TO; the app switcher is the way back,
-				and "back" is the way out.
-			-->
-			{#if freeGeometry}
-				{#if maximized}
-					<Button
-						data-window-action="restore"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={i18n.t('desktop.windowRestoreSize', { title })}
-						onclick={onrestore}
-					>
-						<Minimize2 size={14} aria-hidden="true" />
-					</Button>
-				{:else}
-					<Button
-						data-window-action="maximize"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={i18n.t('desktop.windowMaximize', { title })}
-						onclick={onmaximize}
-					>
-						<Maximize2 size={14} aria-hidden="true" />
-					</Button>
-				{/if}
-			{/if}
-			{#if !appMode}
+			{#if appMode}
 				<Button
-					data-window-action="minimize"
+					data-window-action="close"
 					variant="ghost"
 					size="icon-sm"
 					class="desk-touch"
-					aria-label={i18n.t('desktop.windowMinimize', { title })}
-					onclick={onminimize}
+					aria-label={i18n.t('desktop.windowClose', { title })}
+					onclick={onclose}
 				>
-					<Minus size={14} aria-hidden="true" />
+					<X size={14} aria-hidden="true" />
 				</Button>
 			{/if}
-			<Button
-				data-window-action="close"
-				variant="ghost"
-				size="icon-sm"
-				class="desk-touch"
-				aria-label={i18n.t('desktop.windowClose', { title })}
-				onclick={onclose}
-			>
-				<X size={14} aria-hidden="true" />
-			</Button>
 		</div>
 	</ContextMenu>
 
