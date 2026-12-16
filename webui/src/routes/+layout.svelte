@@ -2178,6 +2178,13 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuView')}>{i18n.t('shell.menuView')}</summary>
 							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
 								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => theme.toggle()}>{i18n.t('shell.toggleTheme')}</button>
+								<button
+									type="button"
+									class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+									onclick={() => {
+										if (document.fullscreenElement) void document.exitFullscreen();
+										else void document.documentElement.requestFullscreen?.();
+									}}>{i18n.t('shell.toggleFullscreen')}</button>
 								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => location.reload()}>{i18n.t('shell.reload')}</button>
 							</div>
 						</details>

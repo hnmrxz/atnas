@@ -1299,3 +1299,10 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 `routes/+layout.svelte`：import `desktop` 单例（`$lib/desktop.svelte`）；`windowMenuVisible = page.url.pathname === '/desktop' && desktop.windows.length > 0`（**只在桌面路由且有窗口时出现**，动态显示）。菜单栏加 `<details data-v3-menu="window">`：summary「窗口/Window」；条目「最小化全部窗口」（遍历 `desktop.windows`，`state !== 'minimized'` 的调 `desktop.minimizeWindow`）、「关闭全部窗口」（`desktop.closeAllWindows()`）——全是 desktop store 既有动作，无新 RPC。i18n 新增 `shell.menuWindow` / `shell.windowMinimizeAll` / `shell.windowCloseAll`（en+zh）。
 - 真机部署 `6bc73ea8…`；`desktop-two-windows-light.png` 复拍：顶栏菜单变为 **桌面 文件 视图 帮助 窗口**；`smoke-a11y` **OK（30 路由，0 违规）**；check 0/0；vitest **175 files / 2783 passed**。
 - 未做：Edit 菜单、按当前页面显示的文件/编辑动作、快捷键体系；「窗口」菜单条目的真机点击未驱动（仅源码+截图）。
+
+
+### R96（v3.1 P0 菜单深化）— 视图菜单加「切换全屏」
+
+- `+layout.svelte` 视图菜单加一项：`shell.toggleFullscreen`（切换全屏 / Toggle full screen），onclick：`document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()`（Fullscreen API，无需新依赖/RPC）。
+- 首次部署用 CDP 打开视图菜单发现按钮文字是「$切换全屏」——插入模板时 `\${i18n.t(...)}` 变成了字面 ``${i18n.t('shell.toggleFullscreen')}``，Svelte 渲染出字面 `$` + 表达式。已删掉多余的 `$`，重建部署 `28fb20c2…`；再跑 `capture-viewmenu.mjs`：**view items: ["切换深色 / 浅色","切换全屏","刷新页面"]** ✓；截图 `shots-sweep/v31-view-menu-open-1440.png`。
+- `npm run check` 0/0；vitest **175 files / 2783 passed**；`smoke-a11y` **OK（30 路由，0 违规）**。
