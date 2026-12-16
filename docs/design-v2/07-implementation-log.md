@@ -1677,3 +1677,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 两页各新增 PageHeader import。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `2c813202…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-{scheduler,snapshots}-light-1440.png`（计划任务：PageHeader + 右侧刷新/新建任务 actions + 下方 cron 语法提示；空态沿用既有卡片文案）。
 - 仍缺 PageHeader：portal、welcome、share/[token]、shares，以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头；Batch 3 结构重构、Batch 1 Dock 合并、Batch 4 巨型组件拆分未做。
+
+
+### R147（v3.3 Batch 2 余量）— /welcome 与 /shares 页头收口
+
+- `routes/welcome/+page.svelte`：手写 `<div class="mb-4 flex ..."><div><h1 class="text-xl font-bold">…welcome.title…</h1><p>…subtitle…</p></div><div …><Button ghost skipSetup>…` → `<PageHeader title={i18n.t('welcome.title')} subtitle={i18n.t('welcome.subtitle')}>` + `{#snippet actions()}`（跳过设置按钮 + 提示文案保持右对齐）；新增 import。
+- `routes/shares/+page.svelte`（重定向适配页）：`h1.sr-only {shares.redirecting}` + 注释 → `<PageHeader title={i18n.t('shares.redirecting')} />`；新增 import。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `5022f611…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**。（welcome 不在 a11y 30 路由清单内，故此页只经 svelte-check/Vitest 验证。）
+- 仍缺 PageHeader：portal、share/[token]（访客页，条件态 h1/EmptyState 待设计），以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头；Batch 3 结构重构（settings/users/services）、Batch 1 Dock 合并、Batch 4 巨型组件拆分未做。
