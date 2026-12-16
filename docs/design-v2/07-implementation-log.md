@@ -1453,3 +1453,8 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - i18n（shell.ts en+zh）：`controlPanel.matchCount` = `{domains} categories match “{query}”` / `匹配“{query}”的分类：{domains} 个`。
 - 部署 `848c381c…`；`npm run check` 0/0；control-panel + i18n vitest 78 passed；`capture-cp-workspace.mjs` 复跑仍得 `{"left":["存储管理 5"],"links":5}`。
 - 说明：该行只在「概览 + 搜索」状态出现；交互脚本搜索时已选中域（工作区状态），故该行**未目视截图**；控制面板二级设置仍复用既有页面（未统一面包屑/保存反馈）。
+
+
+### R118 — CI 复核：R111–R117（原创 DomainGlyph、编辑菜单动态启用、控制面板计数行）后 Browser E2E 通过
+
+HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524）。R111–R116 的 glyph 替换（控制面板 / Dock / 窗口标题 / Launcher）、Edit 菜单 `disabled` 绑定与 `matchCount` 行未让 hermetic 视觉基线/a11y/e2e 失败。
