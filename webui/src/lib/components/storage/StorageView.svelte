@@ -1913,7 +1913,7 @@
 
 	function classColor(cls: string): string {
 		switch (cls) {
-			case 'nvme': return 'bg-violet-950 text-violet-300';
+			case 'nvme': return 'bg-chart-5/15 text-chart-5';
 			case 'ssd':  return 'bg-info/15 text-info-foreground';
 			case 'mmc':  return 'bg-warning/15 text-warning-foreground';
 			case 'hdd':  return 'bg-success/15 text-success-foreground';
@@ -2114,9 +2114,9 @@
 											</span>
 											<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 											{#if diskNeedsPreparation(dev)}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.needsPreparationBadge')}</span>
+												<span class="rounded border border-warning/40 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.needsPreparationBadge')}</span>
 											{:else if dev.fs_type}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.hasSignaturesBadge')}</span>
+												<span class="rounded border border-warning/40 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.hasSignaturesBadge')}</span>
 											{/if}
 										</div>
 										{#if dev.model || dev.vendor || dev.transport || dev.serial}
@@ -2207,7 +2207,7 @@
 										</div>
 									{:else if profile.id === 'full_tiering'}
 										<div class="flex items-start gap-4">
-											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-violet-800/50 bg-violet-950/30'],
+											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-chart-5/40 bg-chart-5/15'],
 											         ['ssd', i18n.t('filesystems.readCache'), 'border-info/50 bg-info/30'],
 											         ['hdd', i18n.t('filesystems.coldStorage'), 'border-warning/50 bg-warning/30']] as [cls, role, colors]}
 												{@const devs = selectedDeviceObjects().filter(d => d.device_class === cls)}
@@ -2604,7 +2604,7 @@
 {/if}
 
 {#if fsListError && !loading && (filesystems.length > 0 || unavailableFilesystems.length > 0)}
-	<p class="mb-4 rounded-md border border-amber-700/50 bg-warning/20 px-3 py-2 text-sm text-warning-foreground" role="status">
+	<p class="mb-4 rounded-md border border-warning/50 bg-warning/20 px-3 py-2 text-sm text-warning-foreground" role="status">
 		{i18n.t('filesystems.lastKnownState', { error: fsListError ?? '' })}
 	</p>
 {/if}
@@ -2847,7 +2847,7 @@
 							<span class="text-xs {fsckChip(fsck).cls}">· {fsckChip(fsck).label}</span>
 							{#if fsck?.running && fsck.progress_percent != null}
 								<div class="ml-1 h-1.5 w-24 overflow-hidden rounded-full bg-secondary">
-									<div class="h-full rounded-full bg-blue-400" style="width: {fsck.progress_percent}%"></div>
+									<div class="h-full rounded-full bg-info" style="width: {fsck.progress_percent}%"></div>
 								</div>
 							{/if}
 							<div class="ml-auto flex gap-2">

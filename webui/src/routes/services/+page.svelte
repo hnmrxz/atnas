@@ -531,7 +531,7 @@
 						</Badge>
 					</td>
 					<td class="p-3">
-						<span class="inline-block h-2 w-2 rounded-full {proto.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+						<span class="inline-block h-2 w-2 rounded-full {proto.running ? 'bg-success' : 'bg-muted-foreground'}"></span>
 						<span class="ml-1 text-xs text-muted-foreground">{proto.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 					</td>
 					<td class="p-3">
@@ -660,7 +660,7 @@
 								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? i18n.t('services.applying') : i18n.t('common.save')}</Button>
 							{:else if proto.name === 'watchdog' && watchdogConfig}
 								<div class="max-w-2xl space-y-4">
-									<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground">
+									<div class="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
 										{i18n.t('services.watchdogIntro')}
 									</div>
 									<div>
@@ -854,7 +854,7 @@
 					</Badge>
 				</td>
 				<td class="p-3">
-					<span class="inline-block h-2 w-2 rounded-full {dockerStatus?.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+					<span class="inline-block h-2 w-2 rounded-full {dockerStatus?.running ? 'bg-success' : 'bg-muted-foreground'}"></span>
 					<span class="ml-1 text-xs text-muted-foreground">{dockerStatus?.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 				</td>
 				<td class="p-3">
@@ -932,7 +932,7 @@
 				{#each serviceActivity as entry (entry.id)}
 					<div class="rounded-md border border-border/70 bg-background/50 p-3">
 						<div class="flex items-start gap-2">
-							<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {entry.status === 'pending' ? 'animate-pulse bg-amber-400' : entry.status === 'success' ? 'bg-green-400' : 'bg-destructive'}"></span>
+							<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {entry.status === 'pending' ? 'animate-pulse bg-warning' : entry.status === 'success' ? 'bg-success' : 'bg-destructive'}"></span>
 							<div class="min-w-0 flex-1">
 								<div class="flex items-baseline justify-between gap-2">
 									<p class="text-xs font-medium">{activityAction(entry)} {entry.service}</p>

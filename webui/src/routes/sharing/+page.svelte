@@ -425,7 +425,7 @@
 				</select>
 			</div>
 			{#if selectedProto && !selectedProto.enabled}
-				<div class="mb-4 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
+				<div class="mb-4 flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5">
 					<AlertTriangle size={16} class="shrink-0 text-warning-foreground" />
 					<span class="flex-1 text-sm">{i18n.t('sharing.serviceNotEnabled', { name: selectedProto.display_name })}</span>
 					<Button size="xs" onclick={async () => { await toggleProtocol(shareProtocol === 'nvmeof' ? 'nvmeof' : shareProtocol, false); await ({ nfs: nfsLoadProtocol, smb: smbLoadProtocol, iscsi: iscsiLoadProtocol, nvmeof: nvmeLoadProtocol })[shareProtocol](); }} disabled={!canMutateShareProtocols} title={canMutateShareProtocols ? i18n.t('sharing.enableService', { name: selectedProto.display_name }) : i18n.t('sharing.enableNeedsUnscoped')}>
@@ -603,7 +603,7 @@
 		>
 			{tab.label}
 			{#if proto}
-				<span class="inline-block h-1.5 w-1.5 rounded-full {proto.running ? 'bg-green-500' : 'bg-muted-foreground/40'}"></span>
+				<span class="inline-block h-1.5 w-1.5 rounded-full {proto.running ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
 			{/if}
 			{#if count > 0}
 				<span class="text-xs text-muted-foreground">{count}</span>

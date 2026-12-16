@@ -297,7 +297,7 @@
 											percent: Math.round(op.progress_percent)
 										})}
 										trackClass="mt-1 h-1.5 w-full overflow-hidden rounded bg-muted"
-										barClass="bg-amber-500"
+										barClass="bg-warning"
 									/>
 								{/if}
 							</div>

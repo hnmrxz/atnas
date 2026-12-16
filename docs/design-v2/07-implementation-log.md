@@ -1583,3 +1583,20 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `design-system.ratchet.test.ts`：h1 归属识别新增 `<PageHeader`（它即 D5 统一页头并拥有 h1）；非放宽。
 - 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `7f9688ce…`（本地 index 哈希一致）；真机 `smoke-a11y` OK；`smoke-desktop` 子集 13 flows（shell/dock/window-open/focus/close/maximize/minimize/apps-wizard/desk-return/desk-history/deep-links/phone-single-shell/cleanliness）**129 assertions / 0 failed**；截图 `E:/atnas/ui-v2/shots-v33/{sweep-menu-light-1440,sweep-desktop-light-1440,win-desktop-two-windows-light}.png`。
 - 未做：`DesktopTaskbar` 与 `DesktopDock` 合并（R139 起处理）；`menu` 的 `bg-[radial-gradient…]` 已随重写去掉。
+
+
+### R139（v3.3 Batch 2：设计系统合规扫尾——硬编码色 / 小字号实测清查）
+
+- 先用脚本实测（`E:/atnas/ui-v2/inv-v33.mjs`、`inv2.mjs`）：
+  - **<12px 字号**：Svelte 源码中实际为 **0 处**（`text-[` 仅 4×0.9375rem、2×0.8125rem、1×44px；审计所述的 10px/11px/0.55–0.7rem 已在早前轮次清除或已不存在）。
+  - **硬编码调色板工具类**：38 个 Svelte 文件 98 行（amber/yellow/emerald/green/red/blue/sky/violet/purple 等）。
+  - **裸 hex**：检查后仅 macOS 交通灯（WindowFrame #ff5f57/#febc2e/#28c840）、ReconnectSpinner 的调色环、xterm 主题（VmsView）等有意例外；StorageView 的 `#1032` 等是 issue 编号注释（误报），未改。
+- 语义 Token 映射（`E:/atnas/ui-v2/sweep-v33-colors.mjs`，38 文件 + MediaPreview accent）：
+  - amber/yellow → `warning`（`bg-warning`、`border-warning/…`、`text-warning-foreground`）
+  - emerald/green → `success`（`bg-success`、`border-success/…`、`text-success-foreground`）
+  - red → `destructive`（`bg-destructive`、`border-destructive/…`）
+  - blue/sky → `info`（`bg-info`、`border-info/…`、`accent-info`）
+  - violet/purple → `chart-5`（`bg-chart-5/15`、`text-chart-5`、`border-chart-5/40`）
+  - 保留透明度的用 `bg-warning/15` 等；残余扫描 0（accent-sky-400 单独修正为 accent-info）。
+- 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `2a972a47…`（本地 index 哈希一致）；真机 `smoke-a11y` OK；截图 `E:/atnas/ui-v2/shots-v33/sweep-firewall-light-1440.png`、`sweep-vpn-light-1440.png`（状态圆点/开放文字仍呈绿/灰，色相不跑偏）。
+- 未做（Batch 2 余下）：全路由 `PageHeader` 接入（firewall/vpn 等页仍无 h1 页头）、`EmptyState` 接入、`min-w-[900px]` 等硬宽度清除、巨型文件拆分；DesktopTaskbar+Dock 合并仍待做。

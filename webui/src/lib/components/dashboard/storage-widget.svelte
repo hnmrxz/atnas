@@ -69,8 +69,8 @@
 		if (device.missing) return { label: i18n.t('dashboard.storage.device.missing'), className: 'border-destructive/15 bg-destructive/15 text-destructive-foreground' };
 		if (smartFailed(device)) return { label: i18n.t('dashboard.storage.device.smartFailed'), className: 'border-destructive/15 bg-destructive/15 text-destructive-foreground' };
 		if (device.state === 'failed') return { label: i18n.t('dashboard.storage.device.failed'), className: 'border-destructive/15 bg-destructive/15 text-destructive-foreground' };
-		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-amber-700 bg-warning/15 text-warning-foreground' };
-		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-amber-700 bg-warning/15 text-warning-foreground' };
+		if (device.state === 'evacuating') return { label: i18n.t('dashboard.storage.device.evacuating'), className: 'border-warning/40 bg-warning/15 text-warning-foreground' };
+		if (device.state === 'ro') return { label: i18n.t('dashboard.storage.device.readOnly'), className: 'border-warning/40 bg-warning/15 text-warning-foreground' };
 		if (standby(device)) return { label: i18n.t('dashboard.storage.device.standby'), className: 'border-info/15 bg-info/15 text-info-foreground' };
 		if (smartUnavailable(device)) return { label: i18n.t('dashboard.storage.device.smartUnavailable'), className: 'border-border bg-muted text-muted-foreground' };
 		return { label: device.state ?? i18n.t('dashboard.storage.device.online'), className: 'border-success/15 bg-success/15 text-success-foreground' };
@@ -84,9 +84,9 @@
 	}
 
 	function barColor(percent: number): string {
-		if (percent > 90) return 'bg-red-500';
-		if (percent > 75) return 'bg-amber-500';
-		return 'bg-emerald-500';
+		if (percent > 90) return 'bg-destructive';
+		if (percent > 75) return 'bg-warning';
+		return 'bg-success';
 	}
 </script>
 
@@ -137,7 +137,7 @@
 											<td class="px-3 text-right tabular-nums">{usage ? formatBytes(usage.total_bytes) : disk ? formatBytes(disk.capacity_bytes) : '-'}</td>
 											<td class="px-3 text-right"><div class="tabular-nums">{usage ? formatBytes(usage.used_bytes) : '-'}</div>{#if usage}<div class="ml-auto mt-1 h-1 w-20 overflow-hidden rounded-full bg-secondary"><div class="h-full rounded-full {barColor(allocationPercent)}" style="width: {Math.min(100, allocationPercent)}%"></div></div>{/if}</td>
 											<td class="px-3 text-right tabular-nums text-muted-foreground">{usage ? formatBytes(usage.free_bytes) : '-'}</td>
-											<td class="px-3 text-right tabular-nums"><span class="text-info-foreground">{rate ? formatBytes(rate.readRate) + '/s' : '-'}</span><span class="mx-1 text-muted-foreground">/</span><span class="text-violet-400">{rate ? formatBytes(rate.writeRate) + '/s' : '-'}</span></td>
+											<td class="px-3 text-right tabular-nums"><span class="text-info-foreground">{rate ? formatBytes(rate.readRate) + '/s' : '-'}</span><span class="mx-1 text-muted-foreground">/</span><span class="text-chart-5">{rate ? formatBytes(rate.writeRate) + '/s' : '-'}</span></td>
 											<td title={disk?.standby ? i18n.t('dashboard.storage.lastReading') : undefined} class="px-4 text-right font-medium {smartFailed(device) ? 'text-destructive-foreground' : disk?.standby ? 'text-muted-foreground' : disk?.temperature_c != null && disk.temperature_c >= 50 ? 'text-warning-foreground' : disk?.temperature_c != null ? 'text-success-foreground' : 'text-muted-foreground'}">{formatTemp(disk?.temperature_c ?? null) ?? '-'}</td>
 										</tr>
 									{/each}

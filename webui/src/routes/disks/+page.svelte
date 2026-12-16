@@ -208,7 +208,7 @@
 
 	function deviceClassBadge(cls: string): string {
 		switch (cls) {
-			case 'nvme': return 'bg-purple-950 text-purple-400';
+			case 'nvme': return 'bg-chart-5/15 text-chart-5';
 			case 'ssd': return 'bg-info/15 text-info-foreground';
 			case 'mmc': return 'bg-warning/15 text-warning-foreground';
 			case 'hdd': return 'bg-success/15 text-success-foreground';
@@ -441,7 +441,7 @@
 							{:else}
 								<Badge variant="secondary">{needsPreparation ? i18n.t('disks.needsPreparation') : i18n.t('disks.free')}</Badge>
 								{#if dev.fs_type && !needsPreparation}
-									<Badge variant="outline" class="ml-1 border-amber-700 text-warning-foreground">{i18n.t('disks.hasSignatures')}</Badge>
+									<Badge variant="outline" class="ml-1 border-warning/40 text-warning-foreground">{i18n.t('disks.hasSignatures')}</Badge>
 								{/if}
 							{/if}
 						</td>
@@ -625,7 +625,7 @@
 										{#each disk.attributes as attr}
 											{@const meta = ataAttributeMetadata(attr.id, attr.name)}
 											{@const tooltip = meta.description + (meta.ideal === 'low' ? i18n.t('disks.attributeHigher') : meta.ideal === 'high' ? i18n.t('disks.attributeLower') : '')}
-											<tr class="{meta.critical ? 'bg-amber-500/5' : ''} {attr.failing ? 'bg-red-400/10' : ''}">
+											<tr class="{meta.critical ? 'bg-warning/5' : ''} {attr.failing ? 'bg-destructive/10' : ''}">
 												<td class="p-2 font-mono">{attr.id}</td>
 												<td class="p-2" title={tooltip}>{meta.name}</td>
 												<td class="p-2">{attr.value}</td>

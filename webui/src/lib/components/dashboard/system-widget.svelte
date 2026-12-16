@@ -40,7 +40,7 @@
 				{/if}
 				{#if health}
 					<span class="ml-auto flex items-center gap-1.5 font-semibold {health.status === 'ok' && downCount === 0 ? 'text-success-foreground' : 'text-destructive-foreground'}">
-						<span class="h-1.5 w-1.5 rounded-full {health.status === 'ok' && downCount === 0 ? 'bg-emerald-400' : 'bg-red-400'}"></span>
+						<span class="h-1.5 w-1.5 rounded-full {health.status === 'ok' && downCount === 0 ? 'bg-success' : 'bg-destructive'}"></span>
 						{downCount > 0 ? servicesDownLabel() : health.status.toUpperCase()}
 					</span>
 				{:else if !healthLoaded}
@@ -78,7 +78,7 @@
 						</span>
 						{#each health.services as service}
 							<span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-								<span class="h-1.5 w-1.5 rounded-full {service.running ? 'bg-emerald-400' : 'bg-red-400'}"></span>
+								<span class="h-1.5 w-1.5 rounded-full {service.running ? 'bg-success' : 'bg-destructive'}"></span>
 								{service.name}<span class="sr-only">{service.running ? i18n.t('dashboard.system.running') : i18n.t('dashboard.system.down')}</span>
 							</span>
 						{/each}
@@ -93,10 +93,10 @@
 						<div class="rounded-md border border-border p-3">
 							<div class="mb-2 flex items-center justify-between">
 								<div class="flex items-center gap-2">
-									<span class="h-2 w-2 rounded-full {service.running ? 'bg-emerald-400' : 'bg-red-400'}"></span>
+									<span class="h-2 w-2 rounded-full {service.running ? 'bg-success' : 'bg-destructive'}"></span>
 									<span class="text-sm font-medium">{service.name}</span>
 								</div>
-								<span class="rounded-md border px-2 py-0.5 text-xs font-medium {service.running ? 'border-emerald-700 bg-success/15 text-success-foreground' : 'border-red-700 bg-destructive/15 text-destructive-foreground'}">
+								<span class="rounded-md border px-2 py-0.5 text-xs font-medium {service.running ? 'border-success/40 bg-success/15 text-success-foreground' : 'border-destructive/40 bg-destructive/15 text-destructive-foreground'}">
 									{service.running ? i18n.t('dashboard.system.runningLabel') : i18n.t('dashboard.system.downLabel')}
 								</span>
 							</div>

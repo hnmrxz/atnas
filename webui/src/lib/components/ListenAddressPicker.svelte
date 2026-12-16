@@ -90,7 +90,7 @@
 				<Input
 					bind:value={address}
 					placeholder={family === 'ipv6' ? placeholderV6 : placeholderV4}
-					class="mt-1 h-8 text-xs {error ? 'border-red-400' : ''}"
+					class="mt-1 h-8 text-xs {error ? 'border-destructive/40' : ''}"
 				/>
 			</div>
 		</div>

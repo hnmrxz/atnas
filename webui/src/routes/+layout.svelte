@@ -945,9 +945,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	// Literal Tailwind classes (purge-safe) chosen by level — green Healthy /
 	// amber Activity / red Critical, per #528.
 	const statusDot = $derived(
-		systemStatus?.level === 'critical' ? 'bg-red-500'
-		: systemStatus?.level === 'activity' ? 'bg-amber-500'
-		: 'bg-green-500'
+		systemStatus?.level === 'critical' ? 'bg-destructive'
+		: systemStatus?.level === 'activity' ? 'bg-warning'
+		: 'bg-success'
 	);
 	const statusText = $derived(
 		systemStatus?.level === 'critical' ? 'text-destructive-foreground'
@@ -2064,7 +2064,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 					{#each bootStatus.phases as phase (phase.name)}
 						<li class="flex items-center justify-between gap-3 py-2 text-xs">
 							<span class="flex min-w-0 items-center gap-2">
-								<span aria-hidden="true" class:animate-pulse={phase.state === 'running'} class="inline-block h-2 w-2 shrink-0 rounded-full" class:bg-muted-foreground={phase.state === 'pending'} class:bg-blue-400={phase.state === 'running'} class:bg-emerald-500={phase.state === 'ok'} class:bg-amber-500={phase.state === 'failed'}></span>
+								<span aria-hidden="true" class:animate-pulse={phase.state === 'running'} class="inline-block h-2 w-2 shrink-0 rounded-full" class:bg-muted-foreground={phase.state === 'pending'} class:bg-info={phase.state === 'running'} class:bg-success={phase.state === 'ok'} class:bg-warning={phase.state === 'failed'}></span>
 								<span class="sr-only">{phase.state}: </span>
 								<code class="truncate font-mono text-muted-foreground">{phase.name}</code>
 							</span>

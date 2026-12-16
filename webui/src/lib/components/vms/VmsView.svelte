@@ -1106,7 +1106,7 @@
 {#if capabilities}
 	<div class="mb-4 flex items-center gap-4 rounded-lg border border-border px-4 py-2.5 text-sm">
 		<div class="flex items-center gap-2">
-			<span class="h-2 w-2 rounded-full {capabilities.kvm_available ? 'bg-green-400' : 'bg-red-400'}"></span>
+			<span class="h-2 w-2 rounded-full {capabilities.kvm_available ? 'bg-success' : 'bg-destructive'}"></span>
 			<span class="text-muted-foreground">{i18n.t(vms.length === 1 ? 'vms.vmCountOne' : 'vms.vmCountMany', { count: vms.length })}</span>
 		</div>
 		<span class="text-muted-foreground">{i18n.t('vms.runningCount', { count: vms.filter(v => v.running).length })}</span>
@@ -1429,7 +1429,7 @@
 							/>
 						</div>
 					{:else if networkState.config.bridges.length === 0}
-						<div class="mt-1 rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+						<div class="mt-1 rounded border border-warning/40 bg-warning/5 p-3 text-xs">
 							<p class="font-medium mb-1">{i18n.t('vms.noBridgesConfigured')}</p>
 							<p class="text-muted-foreground mb-2">{i18n.t('vms.noBridgesBody')}</p>
 							<Button size="sm" variant="secondary" onclick={() => { showInlineBridgeForm = true; }}>{i18n.t('vms.createBridge')}</Button>
@@ -1604,7 +1604,7 @@
 							<button
 								type="button"
 								onclick={(e) => { e.stopPropagation(); unlockBlockingFs(blockingFs); }}
-								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-warning-foreground hover:bg-amber-500/25"
+								class="ml-2 inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning-foreground hover:bg-warning/25"
 								title={i18n.t('vms.lockedFsTitle')}
 							>
 								<Lock size={10} />
@@ -2318,7 +2318,7 @@
 							{:else if importError}
 								<div class="h-3 w-3 rounded-full bg-destructive"></div>
 							{:else if importDone}
-								<div class="h-3 w-3 rounded-full bg-green-500"></div>
+								<div class="h-3 w-3 rounded-full bg-success"></div>
 							{/if}
 							<span class="text-xs font-medium">
 								{i18n.t(importDone ? 'vms.importComplete' : importError ? 'vms.importFailed' : 'vms.importing')}

@@ -244,7 +244,7 @@
 				{/if}
 			</div>
 
-			<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+			<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 				<div class="flex items-start gap-2">
 					<AlertTriangle size={14} class="mt-0.5 shrink-0" />
 					<div>
@@ -350,7 +350,7 @@
 					{/if}
 				</p>
 			{:else if enrollment.phase.kind === 'post_enrollment'}
-				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
+				<div class="mb-3 flex items-start gap-2 rounded border border-success/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
 						<strong>{i18n.t('secureBoot.enforcingLead')}</strong>{i18n.t('secureBoot.enforcingBody')}
@@ -386,7 +386,7 @@
 
 				{@render manualUnenroll()}
 			{:else if enrollment.phase.kind === 'complete'}
-				<div class="rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
+				<div class="rounded border border-success/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mr-1 inline" />
 					{i18n.t('secureBoot.completeOn', {
 						date: formatComponents(enrollment.phase.completed_at * 1000, {

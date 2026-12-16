@@ -126,7 +126,7 @@
 						{i18n.t(target.luns.length !== 1 ? 'sharing.iscsi.lunMany' : 'sharing.iscsi.lunOne', { count: target.luns.length })}
 						&middot; {i18n.t(target.portals.length !== 1 ? 'sharing.iscsi.portalMany' : 'sharing.iscsi.portalOne', { count: target.portals.length })}
 						&middot; {target.acls.length === 0 ? i18n.t('sharing.iscsi.openAccess') : i18n.t(target.acls.length !== 1 ? 'sharing.iscsi.aclMany' : 'sharing.iscsi.aclOne', { count: target.acls.length })}
-						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
+						{#if target.luns.some(lun => lun.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-warning/50 text-warning-foreground">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
@@ -214,7 +214,7 @@
 														<span class="ml-1 text-xs text-muted-foreground">({lun.backstore_type})</span>
 													</div>
 													{#if lun.backing_volume_unresolved}
-														<Badge variant="secondary" class="border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
+														<Badge variant="secondary" class="border-warning/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
 														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairLun(target.id, lun.lun_id)}>{i18n.t('sharing.panel.reconnect')}</Button>{/if}
 													{/if}
 													<Button variant="destructive" size="xs" onclick={() => iscsiRemoveLun(target.id, lun.lun_id)}>{i18n.t('common.remove')}</Button>

@@ -1508,7 +1508,7 @@
 										<span class="text-muted-foreground">{i18n.t('subvolumes.type')}</span>
 										<span>
 											<Badge variant={detailSv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}
-												class={detailSv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-purple-950 text-purple-400'}>
+												class={detailSv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-chart-5/15 text-chart-5'}>
 												{detailSv.subvolume_type === 'filesystem' ? i18n.t('subvolumes.fileShare') : i18n.t('subvolumes.block')}
 											</Badge>
 										</span>
@@ -1980,7 +1980,7 @@
 		{#if deleteSv}
 			{@const systemUse = systemSubvolumeNote(deleteSv.name)}
 			{#if systemUse}
-				<div class="mb-3 rounded-md border border-amber-700/50 bg-warning/30 p-3 text-sm">
+				<div class="mb-3 rounded-md border border-warning/50 bg-warning/30 p-3 text-sm">
 					<strong class="text-warning-foreground">{i18n.t('subvolumes.systemSubvolume')}</strong>
 					<span class="text-muted-foreground">{i18n.t('subvolumes.systemUseNote', { use: systemUse })}</span>
 				</div>
@@ -1991,7 +1991,7 @@
 				     a Delete Subvolume click — those have their own
 				     lifecycles. Refuse with a clear pointer to where to
 				     clean them up. -->
-				<div class="mb-3 rounded-md border border-red-700/50 bg-destructive/30 p-3 text-sm">
+				<div class="mb-3 rounded-md border border-destructive/50 bg-destructive/30 p-3 text-sm">
 					<p class="mb-2 font-semibold text-destructive-foreground">{i18n.t('subvolumes.cannotDelete')}</p>
 					<ul class="ml-4 list-disc space-y-1 text-muted-foreground">
 						{#each blockingDeps as b}

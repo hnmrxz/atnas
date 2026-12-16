@@ -1583,8 +1583,8 @@
 	</section>
 
 	{#if backupStatus?.running}
-		<div class="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-info-foreground">
-			<div class="h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent"></div>
+		<div class="flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-4 py-2 text-sm text-info-foreground">
+			<div class="h-3 w-3 animate-spin rounded-full border-2 border-info/40 border-t-transparent"></div>
 			{i18n.t('backups.inProgress')}
 		</div>
 	{/if}
@@ -1640,7 +1640,7 @@
 						</Button>
 					</div>
 					{#if hasRecoverySource(newSources)}
-						<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+						<div class="mt-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 							{i18n.t('backups.recoveryWarning')}
 						</div>
 					{/if}

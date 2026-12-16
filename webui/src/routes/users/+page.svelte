@@ -939,7 +939,7 @@
 								<div class="mt-1 flex flex-wrap gap-2">
 									{#each groups as group}
 										{@const isMember = group.members.includes(user.username)}
-										<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border px-2 py-1 transition-colors {isMember ? 'border-blue-500/40 bg-blue-500/10' : 'border-border hover:bg-muted/30'}">
+										<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border px-2 py-1 transition-colors {isMember ? 'border-info/40 bg-info/10' : 'border-border hover:bg-muted/30'}">
 											<input type="checkbox" class="rounded border-input"
 												checked={isMember}
 												disabled={!canMutateSmbIdentities}
@@ -1259,7 +1259,7 @@
 </p>
 
 {#if !webauthnBrowserSupported}
-	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+	<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 		{i18n.t('users.webauthn.browserUnsupported')}
 	</div>
 {:else if webauthnOriginBlocker}
@@ -1268,7 +1268,7 @@
 		 plain http://, hostname ≠ rp_id). Surface the real cause
 		 inline so the operator switches origins instead of typing
 		 a label and hitting a cryptic toast. -->
-	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+	<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 		<strong>{i18n.t('users.webauthn.originBlocked')}</strong>
 		<div class="mt-1">{webauthnOriginBlocker}</div>
 	</div>
@@ -1302,7 +1302,7 @@
 				 context: the fallback-factor refusal, label-too-long,
 				 in-flight cap, etc. Toast wouldn't give them room to be
 				 useful. -->
-			<div class="mt-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+			<div class="mt-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 				{webauthnRegisterError}
 			</div>
 		{/if}

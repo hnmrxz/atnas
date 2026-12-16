@@ -187,7 +187,7 @@
 							{:else if isExhausted(s)}
 								<Badge variant="secondary">{i18n.t('sharing.guests.statusExhausted')}</Badge>
 							{:else}
-								<Badge class="bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/15">{i18n.t('sharing.guests.statusActive')}</Badge>
+								<Badge class="bg-success/15 text-success-foreground hover:bg-success/15">{i18n.t('sharing.guests.statusActive')}</Badge>
 							{/if}
 						</td>
 						<td class="p-3 text-right">

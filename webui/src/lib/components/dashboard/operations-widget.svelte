@@ -59,7 +59,7 @@
 						<div class="rounded-md border border-border px-3 py-2">
 							<div class="flex items-center gap-2"><span class="text-sm font-semibold">{kindLabel(operation.kind)}</span><span class="font-mono text-xs text-muted-foreground">{operation.fs}</span>{#if operation.progress_percent != null}<span class="ml-auto text-xs tabular-nums text-warning-foreground">{formatFixed(operation.progress_percent, 0)}%</span>{/if}</div>
 							<p class="mt-1 truncate text-xs text-muted-foreground" title={operation.detail}>{operation.detail}</p>
-							{#if operation.progress_percent != null}<div class="mt-2 h-1.5 overflow-hidden rounded bg-muted"><div class="h-full bg-amber-500" style="width: {Math.max(0, Math.min(100, operation.progress_percent))}%"></div></div>{/if}
+							{#if operation.progress_percent != null}<div class="mt-2 h-1.5 overflow-hidden rounded bg-muted"><div class="h-full bg-warning" style="width: {Math.max(0, Math.min(100, operation.progress_percent))}%"></div></div>{/if}
 						</div>
 					{/each}
 				</div>

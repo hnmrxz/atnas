@@ -143,7 +143,7 @@
 									{:else}
 										<div class="mb-3 flex flex-wrap gap-2">
 											{#each share.valid_users as entry}
-												<span class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs {entry.startsWith('@') ? 'border-blue-500/40 bg-blue-500/10' : 'border-border'}">
+												<span class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs {entry.startsWith('@') ? 'border-info/40 bg-info/10' : 'border-border'}">
 													{#if entry.startsWith('@')}
 														<span class="text-info-foreground">{entry}</span>
 													{:else}

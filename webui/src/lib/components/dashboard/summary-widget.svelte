@@ -45,8 +45,8 @@
 	}
 
 	function barColor(percent: number): string {
-		if (percent > 90) return 'bg-red-500';
-		if (percent > 75) return 'bg-amber-500';
+		if (percent > 90) return 'bg-destructive';
+		if (percent > 75) return 'bg-warning';
 		return 'bg-primary';
 	}
 

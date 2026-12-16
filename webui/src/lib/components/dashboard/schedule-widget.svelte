@@ -114,7 +114,7 @@
 								<div class="mt-1 text-lg font-bold tabular-nums">{datePart(entry.next_run_at, 'day')}</div>
 							</div>
 						{:else}
-							<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-amber-500/50 bg-amber-500/10 text-lg font-bold text-warning-foreground">!</div>
+							<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-warning/50 bg-warning/10 text-lg font-bold text-warning-foreground">!</div>
 						{/if}
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-semibold">{entry.profile_name}</div>
@@ -126,7 +126,7 @@
 						</div>
 						{#if entry.last_run}
 							{@const lastRun = entry.last_run.success ? i18n.t('dashboard.schedule.lastRunSucceeded') : i18n.t('dashboard.schedule.lastRunFailed')}
-							<span class="h-2 w-2 shrink-0 rounded-full {entry.last_run.success ? 'bg-emerald-500' : 'bg-red-500'}" title={lastRun}>
+							<span class="h-2 w-2 shrink-0 rounded-full {entry.last_run.success ? 'bg-success' : 'bg-destructive'}" title={lastRun}>
 								<span class="sr-only">{lastRun}</span>
 							</span>
 						{/if}
