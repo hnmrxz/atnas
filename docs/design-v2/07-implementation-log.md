@@ -1802,3 +1802,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新建 `docs/design-v4/00-v3.4-plan.md`：R160–R170 任务书（P0 R160/R161 已完成带 CI run 证据；R162 本轮；P1 R163–R165 拆分边界与状态 owner 约束；R166–R168、R169–R170 专业交互；统一验收；明确 R158 关键词筛选不得称结构化严重级别）。
 - PR #133 标题/正文改写为 v3.3 R137–R159 + v3.4 R160–R162 实际范围与状态（`gh pr edit`，正文 `E:/atnas/ui-v2/pr133-body-v34.md`）。STATUS.md 未动（保持 A1 判据职责）。
 - 本轮仅文档，无代码/部署变更；未运行 check/Vitest（无源码改动）。
+
+
+### R163（v3.4 P1：AppsView 渐进拆分·第一刀）— 抽出 InstalledAppsPanel（已安装应用条）
+
+- 新增 `webui/src/lib/components/apps/InstalledAppsPanel.svelte`：原 `AppsView.svelte` 中 3074–3143 行的「Installed apps」整块只读展示（标题+总数、全部/运行中/已停止三段筛选 chips 及计数、空态 EmptyState、搜索/状态无匹配行及重置按钮、应用卡片列表：AppIcon/名称/状态 Badge/kind/unsafe_mode/Lock fs/CPU·内存统计/镜像名）迁移为独立组件。**纯展示 + 事件上报**：props = strip(total)、stripRows、countsAll/countsRunning/countsStopped、installedState、search、appStats、lockedFsByApp、cardId、onstate/onsearch/onopen 回调；不直接调 RPC、不拥有列表状态。
+- `AppsView.svelte`：原内联区域替换为 `<InstalledAppsPanel …/>`（绑定 strip/stripRows/counts 由原 `stripRowsAll.length`/`stripRunning`/`stripRowsAll.length - stripRunning` 计算传入；onstate→installedState、onsearch→view.search、onopen→openAppDrawer）；新增组件 import。**状态与副作用 owner 不变**：apps 列表、appStats、lockedFsByApp、installedState、view.search、stripRowsAll/stripRunning 派生、openAppDrawer/RPC 全部仍由 AppsView 拥有；模板安装/Compose 安装/更新/停止/卸载/keep_data 代码未动。
+- 单测同步（非放宽）：`apps-installed-state.test.ts`（R88 守卫）由只读 AppsView 改为读 `VIEW + InstalledAppsPanel` 两个源：仍断言只按真实 `app.status === 'running'` 筛选、`installedState === 'all'`、`stripRowsAll`/`stripRunning` 派生在 AppsView；i18n 五键在二者之一；新增「弹板只渲染 stripRows、不含 apps.list/RPC」与「重置按钮走 onsearch('')+onstate('all')，状态仍由 view 拥有（onsource/onstate 回调、search={view.search}）」断言；禁止 installedStateRecommended 仍保留。
+- 验证：`npm run check` **0 errors / 0 warnings**；完整 Vitest **175 files / 2783 passed**；构建部署 `d769da86…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 临时应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（含 apps-wizard / apps-drawer / uninstall / files / backups 等全部）；随后 apps.stop→apps.remove→apps.list []、docker ps -aq=0、清理 /fs/first/appdata/memos 与 atnas-ui-accept.json。
+- 未做（R163 余下）：AppsCatalogSection（catalogue 工具条+Tabs+TemplateGallery 包装）、TemplateInstallWizard 的展示与步骤容器抽取；R164–R170 全部。
