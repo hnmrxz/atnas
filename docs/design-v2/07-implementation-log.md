@@ -1539,3 +1539,29 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - **R133**：PR #133 标题改为「v3.2 最终验收归档（R56–R129）…」；正文顶部重写为最终验收表（354/36/0/0、真实应用生命周期、checks、Integration cancelled、Skipped、非 UI 改动披露、R88 chips 未完成、不宣称商业化完成），旧过程记录标注为当时状态。
 - **R135（部分）**：HEAD `ef901ee7` 上 `npm run check` → **0 errors / 0 warnings**。未复跑完整 Vitest / 真机 a11y / PR checks。
 - **R136**：阶段关闭评审报告见 `docs/design-v3/03-v3.2-acceptance.md`。
+
+
+### R134（v3.2 最终验收）— R88 应用中心已安装区状态筛选：真机 CDP 界面级验证
+
+工具：`E:/atnas/ui-v2/r134-apps-chips.mjs`（headless Edge + CDP，登录后打开 `/apps`，读取 chips 的 `aria-pressed`/文本、`ul.grid > li` 卡片 id 与文案、空态文案，真实点击 chip 切换筛选，并截图）。
+1. 真实 Engine 安装 memos 模板应用 `atnas-ui-accept` → `apps.list` status **running**。
+2. CDP 读取（running，1440×900，zh-CN，light）：
+   - 初始：chips = `全部 (1)` pressed=true、`运行中 (1)`、`未运行 (0)`（另有一组模板分类 chips「全部 (14)」）；卡片 = `installed-app-atnas-ui-accept`（AU | atnas-ui-accept）
+   - 点击「运行中」→ pressed 切换，卡片仍为 `installed-app-atnas-ui-accept`
+   - 点击「未运行」→ pressed 切换，**卡片为空**，空态文案 = `没有该状态的已安装应用`
+   - 截图：`shots-v32/v32-apps-chips-running-{all,running,stopped}-1440.png`
+3. `apps.stop` → `apps.list` status **exited**；CDP 复读：
+   - 初始：chips = `全部 (1)`、`运行中 (0)`、`未运行 (1)`；卡片 `installed-app-atnas-ui-accept`（卡片状态徽标显示 `exited`）
+   - 点击「运行中」→ 卡片为空，空态 `没有该状态的已安装应用`
+   - 点击「未运行」→ 卡片为 `installed-app-atnas-ui-accept`
+   - 截图：`shots-v32/v32-apps-chips-stopped-{all,running,stopped}-1440.png`
+4. 清理：`apps.remove {name:'atnas-ui-accept', keep_data:false}` → ok；`apps.list` → `[]`；`rm -rf /fs/first/appdata/memos`、`rm -f /var/lib/atnas/apps/atnas-ui-accept.json`；`docker ps -aq | wc -l` = 0；`/fs/first/appdata` 仅余 atnas-tpl-test、atnas-upd-data_dir、gitea。
+结论：R88 的已安装区「全部/运行中/未运行」chips、筛选后卡片与计数、空态在真实应用 running/exited 两种状态下均按预期工作。观察（非缺陷结论）：卡片状态徽标直接显示 Engine 原始状态词 `exited`（未本地化）。
+
+### R135（v3.2 最终验收）— 最新 HEAD 回归
+
+- `npm run check`（webui）：**0 errors / 0 warnings**（`ef901ee7` 上，代码自 R121 未变）
+- 全量 `npx vitest run`（webui）：**175 files / 2783 tests passed**（`14a29a51` 工作树）
+- 真机 `smoke-a11y`（构建 `7343133b…`，同一 UI 代码）：**OK（无新增、无增长规则；30 路由 0 违规）**
+- 完整真机 `smoke-desktop` 354/36/0/0 证据保留（R128；原始终端输出与截图在开发机 `E:/atnas/ui-v2/`，未上传 GitHub Artifact）
+- PR #133 checks（最新推送 head `14a29a51` 触发，run IDs：CI `49742415317`、Security `49742415410`、Browser E2E `49742415323`、Integration `49742415613`、Nix engine build `49742415353`）：Browser E2E hermetic **pass 9m28s**、Browser harness pass 22s、Docs consistency pass、Engine pass 4m46s、WebUI pass 1m31s、npmDepsHash pass、Installer template/wrapper/Live-system installer package pass、cargo-deny pass、npm audit pass；**Nix engine build 与 bcachefs smoke 采集时 pending**；Skipped：Browser real appliance、Cachix、Installer dry run、cargo-geiger。

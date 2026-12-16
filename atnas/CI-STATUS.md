@@ -28,6 +28,13 @@
 
 ---
 
+## 0.1 R134–R135 之后（HEAD `14a29a51` 及后续 docs）的检查
+
+- R134：真机 CDP 界面级验证 R88 应用中心筛选 chips（真实 memos 应用 running → 全部(1)/运行中(1)/未运行(0)；stop→exited → 全部(1)/运行中(0)/未运行(1)；筛选卡片/空态/截图见 07-implementation-log.md R134）；随后卸载并清理（apps.list []、容器 0、数据目录与空记录已删）。
+- R135（最新 head 回归）：`npm run check` 0/0；全量 Vitest **175 files / 2783 passed**；真机 smoke-a11y **OK 30 路由 0 违规**；`smoke-desktop` 354/36/0/0 仍为 R128 证据（原始输出仅在开发机）。
+- PR #133 checks（`14a29a51` 触发的 runs：CI 49742415317 / Security 49742415410 / Browser E2E 49742415323 / Integration 49742415613 / Nix engine build 49742415353）：Browser E2E hermetic **pass 9m28s**、Browser harness pass、Docs consistency pass、Engine pass、WebUI pass、npmDepsHash pass、installer 三项 pass、cargo-deny pass、npm audit pass；**Nix engine build / bcachefs smoke 在采集时 pending**；Skipped：Browser real appliance、Cachix、Installer dry run、cargo-geiger。**Integration 49742415613 结论待出。**
+- 注意：以上仍是 **PR candidate** 状态，`main`（50ed57da）未包含 UI v3.2。
+
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。
