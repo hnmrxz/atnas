@@ -187,9 +187,9 @@ import { appTileStyle } from '$lib/desktop-tones';
 	class="{Z.dock} flex w-fit max-w-full items-end gap-2 rounded-[14px] border border-border/70 bg-card/75 px-2 py-1.5 shadow-[var(--raised-shadow)] backdrop-blur-xl"
 >
 	{#if favouriteCount > 0}
-		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="min-w-0 flex-initial">
+		<section data-desktop-dock-favourites aria-label={i18n.t('desktop.dockFavourites')} class="shrink-0">
 			<h2 class="sr-only">{i18n.t('desktop.dockFavourites')}</h2>
-			<ul class="flex flex-nowrap items-start gap-0.5 overflow-x-auto" ondragover={acceptDrop}>
+			<ul class="flex flex-nowrap items-start gap-0.5" ondragover={acceptDrop}>
 				{#each favourites as item (item.pageId)}
 					{@const Icon = item.icon}
 					<li
@@ -207,7 +207,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 							data-desktop-app={item.pageId}
 							data-dock-favourite={item.pageId}
 							onclick={() => onopen(item.pageId)}
-							class="desk-touch h-12 w-24 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+							class="desk-touch h-12 w-12 flex-col gap-0.5 rounded-[8px] px-1 text-muted-foreground hover:bg-accent hover:text-foreground lg:w-24"
 							title={item.label}
 						>
 							<span class="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={appTileStyle(item.pageId)} aria-hidden="true">
@@ -219,7 +219,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 								enough to be the only label a household has for "Files" versus
 								"Filesystems"; the name costs 12px of a 68px bar.
 							-->
-							<span class="max-w-full truncate text-xs leading-none">{item.label}</span>
+							<span class="hidden max-w-full truncate text-xs leading-none lg:inline">{item.label}</span>
 						</Button>
 					</li>
 				{/each}
@@ -239,11 +239,11 @@ import { appTileStyle } from '$lib/desktop-tones';
 			data-desktop-dock-more
 			data-desktop-dock-more-open={moreOpen ? 'true' : 'false'}
 			aria-label={i18n.t('desktop.dockMoreLabel')}
-			class="flex min-w-0 flex-initial items-center gap-0.5 border-l border-border/70 pl-1.5"
+			class="flex shrink-0 items-center gap-0.5 border-l border-border/70 pl-1.5"
 		>
 			<h2 class="sr-only">{i18n.t('desktop.dockMoreLabel')}</h2>
 			<ul
-				class="{(moreOpen ? 'flex' : 'hidden')} flex-nowrap items-center gap-0.5 overflow-x-auto"
+				class="{(moreOpen ? 'flex' : 'hidden')} dock-noscrollbar flex-nowrap items-center gap-0.5 overflow-x-auto"
 				ondragover={acceptDrop}
 			>
 				{#each more as item (item.pageId)}
@@ -289,12 +289,12 @@ import { appTileStyle } from '$lib/desktop-tones';
 		<section
 			data-desktop-dock-running
 			aria-label={i18n.t('desktop.dockRunning')}
-			class="min-w-0 flex-initial max-w-72 border-l border-border/70 pl-2"
+			class="min-w-0 flex-1 border-l border-border/70 pl-2"
 		>
 			<h2 class="sr-only">{i18n.t('desktop.dockRunning')}</h2>
 			<div class="flex min-w-0 items-center gap-1.5">
 				<span aria-hidden="true" class="shrink-0 select-none text-xs font-medium text-muted-foreground">{i18n.t('desktop.dockWindows')}</span>
-				<ul class="flex flex-nowrap items-center gap-1 overflow-x-auto">
+				<ul class="dock-noscrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
 				{#each running as win (win.windowId)}
 					{@const active = desktop.isWindowFocused(win.windowId)}
 					{@const AppIcon = iconByPage.get(win.pageId as string)}
@@ -326,6 +326,34 @@ import { appTileStyle } from '$lib/desktop-tones';
 					</li>
 				{/each}
 				</ul>
+					<details class="relative shrink-0" data-dock-window-switcher>
+						<summary
+							class="desk-touch flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label={i18n.t('desktop.dockWindows')}
+							title={i18n.t('desktop.dockWindows')}
+						>
+							<span aria-hidden="true" class="text-base leading-none">⋯</span>
+						</summary>
+						<div
+							class="absolute bottom-full right-0 mb-2 w-64 rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]"
+						>
+							<ul class="dock-noscrollbar max-h-72 overflow-y-auto">
+								{#each running as win (win.windowId)}
+									<li>
+										<Button
+											variant="ghost"
+											size="sm"
+											class="w-full justify-between gap-2"
+											onclick={() => activate(win.windowId)}
+										>
+											<span class="min-w-0 flex-1 truncate">{windowTitle(win)}</span>
+											<span class="shrink-0 text-xs text-muted-foreground">{win.state}</span>
+										</Button>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					</details>
 			</div>
 		</section>
 	{/if}

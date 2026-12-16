@@ -1087,3 +1087,9 @@ html[data-visual-freeze] .notice[data-shell-notice] {
 @media (forced-colors: active) {
 	.v3-overlay { background-color: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+
+/* v3.2 (R99) — the Dock's running-window rail may scroll itself when there are
+ * many windows, but it must never paint a browser scrollbar into the rail. */
+.dock-noscrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.dock-noscrollbar::-webkit-scrollbar { display: none; }

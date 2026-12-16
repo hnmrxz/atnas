@@ -1311,3 +1311,19 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 ### R97 — CI 复核：R95/R96（窗口菜单、视图全屏）后 Browser E2E 通过
 
 最新 HEAD `866d7660` 的 Browser E2E（hermetic stack，run 49713637786）**pass 8m49s**；PR 检查 **11 pass / 2 pending（bcachefs smoke、Nix engine build）/ 4 skipping / 0 fail**。R95/R96 的菜单项（`<details>` + button）未破坏 hermetic a11y/视觉/e2e。真机服务 `28fb20c2…`（R96 构建），`smoke-a11y` OK 30 路由。
+
+
+### R99（v3.2 P0）— Dock 空间治理：固定区不缩不滚、运行区自缩自滚无滚动条、窗口切换 popover、窄屏图标化
+
+- `DesktopDock.svelte`：favourites 区 `min-w-0 flex-initial` → **`shrink-0`**，其 `ul` 去掉 `overflow-x-auto`（固定应用永不收缩/滚动）；「更多」组 `shrink-0`；running 区 `flex-initial max-w-72` → **`flex-1 min-w-0`**（吃剩余宽度），chip ul 加 `dock-noscrollbar`（仍有 overflow-x-auto 但隐藏滚动条）。
+- app.css 新增 `.dock-noscrollbar`（scrollbar-width:none; ::-webkit-scrollbar display:none）。
+- running 区内新增 `<details data-dock-window-switcher>`：summary「⋯」，popover 列出全部运行窗口（windowTitle + state），点击 `activate(win.windowId)`；条目用 `Button` primitive（源码守卫要求，不用原生 button）。
+- 窄屏（<lg 1024） favourites 变**图标化**：按钮 `w-12 lg:w-24`，label `hidden lg:inline`；≥1024 仍显示名称。
+- **真机验收**（`E:/atnas/ui-v2/v32-dock-check.mjs`，CDP 点开 7 个窗口 → 度量 → 截图）：
+  - 1440：nav w=1256（x=42，right=1298），fav=488 不缩，run=531，rail sw=cw=454（无溢出），fav 5 个按钮均无 clipped，docScrollW=1440（无页面横向滚动），switcher 打开列出 **7** 项；
+  - 1280：nav w=1196，run 471，rail sw=402/cw=394（微滚，无滚动条），fav 不缩；
+  - 1024：nav w=908，run 151，rail sw=115/cw=62（滚，无滚动条），fav=488；
+  - 820（首版曾把 run 挤成 9px）：修后 fav=248（图标化）、run=187、rail sw=146/cw=98 → 可操作；docScrollW=820。
+  - 截图：`E:/atnas/ui-v2/shots-v32/v32-dock-{many-windows-1440,1280,1024,820,switcher-open-1440}.png`
+- `npm run check` 0/0；vitest 175 files / 2783 passed（首次因 switcher 用原生 button 触发 desktop-shell.test 源码守卫，已改 Button）；真机 `smoke-a11y` OK（30 路由，0 违规）；部署 `303b2d73…`（首版 873255c6 重测后修正）。
+- 仍待：Dock 标签截断未逐项核对（1440 下 fav 无 clipped）；运行 chip 文案在窄屏被 rail 裁切属预期滚动；未做 1920 宽度。
