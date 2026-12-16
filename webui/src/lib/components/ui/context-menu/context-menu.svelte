@@ -173,7 +173,7 @@
 			onEscapeKeydown={handleEscape}
 			class={cn(
 				Z.popover,
-				'min-w-48 rounded-md border border-border bg-card py-1 shadow-lg outline-hidden',
+				'v3-overlay min-w-48 rounded-md border border-border py-1 shadow-lg outline-hidden',
 				'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
 				className
 			)}

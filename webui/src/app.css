@@ -1065,3 +1065,25 @@ html[data-visual-freeze] .notice[data-shell-notice] {
 		color: ButtonText;
 	}
 }
+
+
+/* R85 (v3.1 P0) — transient-overlay material. The limited Liquid Glass used by
+ * the menu bar, taskbar and Dock is now one token for floating layers too:
+ * popovers, select lists, context menus, the notice panel and the command
+ * palette. Content cards/windows stay opaque. Falls back to the solid popover
+ * colour without backdrop-filter, in reduced-transparency, and in
+ * forced-colors (Windows High Contrast). */
+.v3-overlay {
+	background-color: color-mix(in oklab, var(--popover) 86%, transparent);
+	-webkit-backdrop-filter: blur(22px) saturate(1.5);
+	backdrop-filter: blur(22px) saturate(1.5);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.v3-overlay { background-color: var(--popover); }
+}
+@media (prefers-reduced-transparency: reduce) {
+	.v3-overlay { background-color: var(--popover); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+	.v3-overlay { background-color: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

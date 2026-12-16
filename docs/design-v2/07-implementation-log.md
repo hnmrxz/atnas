@@ -1209,3 +1209,11 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 - 用 headless Edge 渲染（512/192/180）→ Pillow 转 RGBA / 缩放：`static/icons/icon-192.png`、`icon-512.png`（透明 any）、`icon-maskable-512.png`（不透明 RGB→RGBA，0 个非 255 alpha 像素）、`apple-touch-icon-180.png`（180 由 512 maskable 缩小）。
 - `manifest.test.ts`：maskable 外 10% 带「底色」字面量从旧 v2 `[23,26,29]`（#171a1d）改为新 dark --background **`[25,26,28]`（#191a1c）**（R59 起该 token 已变；测试字面量随产品值更新，未放宽）。`npm run check` 0/0；manifest 测试 11 passed；全量 vitest **174 files / 2778 passed**。
 - 状态：**仍未部署**（192.168.118.128 自 R83 起 22/443/ICMP 不可达，本轮再次探测仍 False）。R83（primary 系统蓝）构建 `f7b49933…` 与 R84 构建待设备恢复后一起部署、跑 a11y、更新视觉基线。
+
+
+### R85（v3.1 P0）— 浮层统一材质 token（.v3-overlay）+ 回退
+
+- app.css 新增 `.v3-overlay`：`background-color: color-mix(in oklab, var(--popover) 86%, transparent)` + `backdrop-filter: blur(22px) saturate(1.5)`（含 -webkit-）；`@supports not` → 实色 `var(--popover)`；`prefers-reduced-transparency: reduce` → 实色 + 无 blur；`forced-colors: active` → `Canvas` 底 + 无 blur。
+- 应用：`ui/popover/popover.svelte`（bg-card→v3-overlay）、`ui/select/select-content.svelte`（bg-popover→v3-overlay）、`ui/context-menu/context-menu.svelte`（bg-card→v3-overlay）、`DesktopNoticeCenter` 面板（bg-popover→v3-overlay）、`CommandPalette`（bg-card→v3-overlay）。内容卡片/窗口保持实底。
+- `npm run check` 0/0；vitest **174 files / 2778 passed**。
+- **部署**：192.168.118.128 仍不可达（本轮开局探测 443/22 False、ping 100% 丢包）→ R83/R84/R85 均未部署。
