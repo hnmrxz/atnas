@@ -1,5 +1,28 @@
 # ATNAS CI 状态（GitHub Actions）
 
+## 0. 2026-12-16 更新：PR #133（UI v3.2）candidate 状态
+
+> 本节为 **PR candidate** 的验收记录，不是 `main` 的状态；下面的历史章节（12-13 的记录）保留作当时快照。
+
+- `main` 当前：`50ed57da`（**尚未包含** UI v3.2，PR #133 尚未合并）。
+- PR #133 `atnas/ui-v2-shell`：HEAD `ee8e52de`（R129；领先 main 142 提交、落后 0；mergeable、无冲突）。
+- 对应五次 workflow（`ee8e52de`，2026-12-16 采集）：
+
+| workflow | Run ID | 结论 |
+|---|---|---|
+| CI | [49737759135](https://github.com/hnmrxz/atnas/actions/runs/49737759135) | Success |
+| Security | [49737759254](https://github.com/hnmrxz/atnas/actions/runs/49737759254) | Success |
+| Browser E2E | [49737759193](https://github.com/hnmrxz/atnas/actions/runs/49737759193) | Success（**hermetic**；real appliance job = Skipped） |
+| Nix engine build | [49737759142](https://github.com/hnmrxz/atnas/actions/runs/49737759142) | Success |
+| Integration | [49737759079](https://github.com/hnmrxz/atnas/actions/runs/49737759079) | **in_progress（截至本节写入）**；bcachefs NixOS smoke 在跑 |
+
+- CI 明细：Engine fmt/clippy/test 成功、WebUI svelte-check/build 成功、npmDepsHash 成功、installer package 成功、cargo-deny/npm audit 成功、Browser harness 成功、hermetic E2E 成功。
+- **Skipped**：Browser real appliance E2E、Installer dry run、cargo-geiger、aarch64 Cachix 发布（Integration 的 Cachix 步骤）。
+- **真机 smoke-desktop（独立于 CI 的证据）**：真实 memos 临时应用运行中执行完整 `smoke-desktop` → **354 assertions / 36 flows / 0 failed / 0 skipped**（R128 记录在 `docs/design-v2/07-implementation-log.md` R128；原始终端输出与截图保存在开发机 `E:/atnas/ui-v2/`，**未上传 GitHub Artifact**）。
+- 真机 UI 构建 `7343133b…`（R121）；真机 smoke-a11y 30/30（R121）；`npm run check` 0/0、vitest 175 files / 2783 passed（R114 全量；R123 起仅 smoke 脚本与文档变更）。
+- **未完成**：R134 R88 应用中心筛选 chips 的界面级 DOM 读取与截图；STATUS.md A1 判据复核（R131）；R132 文档统一清理；R133 PR 正文重写；Integration 最终结论待出。
+
+
 > 本文只记录**本仓库**（`hnmrxz/atnas`）的真实运行：跑什么、什么卡住合并、每个 workflow 最近一次的结果、以及 ISO 发布与启动验证。
 > 每个结论后面都跟一个 `gh run view <id>` 能打开的 run。数字与结论以本文为准，[PROJECT.md](PROJECT.md) §5 引用本文而不另写一套。
 
