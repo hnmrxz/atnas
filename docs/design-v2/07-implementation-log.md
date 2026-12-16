@@ -1470,3 +1470,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 ### R120 — PR #133 正文同步到 R99–R119（v3.2）实际状态
 
 `gh pr edit 133 --body-file E:/atnas/ui-v2/pr133-body-v32.md`：v3.2 段落由 R99/R100 两条扩为 R99–R119 全量（Dock 治理 + 1/3/5/8 矩阵、通知锚点测量、窗口 elevation、Edit 菜单 + 动态启用、header 层叠回归修复、存储拓扑条、原创 DomainGlyph、暗色/1920 截图、控制面板计数行）；「未达成/下一步」更新为剩余项（动态菜单/快捷键、控制面板二级设置、存储更深、应用中心密度、部分 Lucide、手机手势、9 个 smoke 已知失败、完整矩阵）。校验 PR 正文包含 R99–R119 与 R116（~4.8k 字符）。
+
+
+### R121（v3.2 P1 原创图标）— 顶栏页面标题图标：已知 id 用 DomainGlyph，其余保留 Lucide
+
+- `+layout.svelte`：`GLYPH_IDS = Set([dashboard, desktop, control-panel, files, photos, downloads, filesystems, alerts, apps, backups, logs])`；标题图标处 `{#if GLYPH_IDS.has(currentNav.id)}` → `<span class="shrink-0 text-muted-foreground"><DomainGlyph id={currentNav.id} size={16} /></span>`，否则保留 `<NavIcon …/>`（未覆盖的页面不出现回退圆环）。
+- 部署 `7343133b…`；真机 probe（/filesystems）→ `["filesystems:shape"]`（标题前为自绘圆柱 glyph）。
+- `npm run check` 0/0；构建通过；真机 `smoke-a11y` OK 30 路由 0 违规。
+- 未逐一核对每个 GLYPH_IDS 在 nav 中是否同名（未知者会落到 Lucide 分支，不会出错）；其它页面（users、network 等）标题仍 Lucide。

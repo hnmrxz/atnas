@@ -127,6 +127,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	import { sysInfoRefresh } from '$lib/sysInfoRefresh.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { desktop } from '$lib/desktop.svelte';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
+	/** v3.2 (R121): nav ids that have an original ATNAS glyph; everything else keeps its Lucide icon. */
+	const GLYPH_IDS = new Set(['dashboard', 'desktop', 'control-panel', 'files', 'photos', 'downloads', 'filesystems', 'alerts', 'apps', 'backups', 'logs']);
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
 	import { RELEASE_UPDATE_CHANGED_EVENT, publishReleaseUpdate, releaseUpdateDisplay, requestReleaseUpdateCheck, setReleaseUpdateSnapshot, shouldCheckReleaseUpdate, type ReleaseUpdateChangedDetail, type ReleaseUpdateRequestState } from '$lib/release-update';
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
@@ -2161,7 +2164,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 					>
 						<AppWindow size={18} />
 					</Button>
-					{#if currentNav.icon && currentNav.href !== DESKTOP_HOME}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
+					{#if currentNav.icon && currentNav.href !== DESKTOP_HOME}{@const NavIcon = currentNav.icon}{#if GLYPH_IDS.has(currentNav.id)}<span class="shrink-0 text-muted-foreground"><DomainGlyph id={currentNav.id} size={16} /></span>{:else}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}{/if}
 					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
 						<span class="text-xs uppercase tracking-wide {
