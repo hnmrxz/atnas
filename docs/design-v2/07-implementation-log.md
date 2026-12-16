@@ -1438,3 +1438,10 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 真机部署 `6c46e977…`；`probe-editmenu.mjs`（/settings）：无编辑焦点时 `[true,true,true,true,true,true]`；聚焦页面输入框（INPUT:number）后重新打开菜单 `[false,false,false,false,false,false]`。即菜单项不会在无效时呈现可点。
 - `npm run check` 0/0；vitest **175 / 2783 passed**；真机 `smoke-a11y` OK。
 - 说明：这是「按状态动态」的第一项；尚未做「按当前应用动态显示菜单项」与 Ctrl/Cmd 快捷键绑定；Edit 的命令仍是 execCommand（paste 受浏览器限制）。
+
+
+### R115 — 验收截图补齐：v3.2 触及页面的暗色 1440 + 1920 桌面
+
+- 真机（R114 构建 `6c46e977`）`capture-routes`（CAPTURE_THEME=dark）拍：`shots-v32/sweep-{control-panel,filesystems,menu}-dark-1440.png`。抽查 control-panel 暗色：8 域卡片可读、原创 DomainGlyph 在暗色瓦片上清晰、主色蓝链接正常。
+- `capture-widths` CAPTURE_WIDTHS=1920：`shots-v32/v31-desktop-1920-light.png`（桌面 1920 宽，Dock 居中完整）。
+- 仍缺：1920 的其它页面、暗色下 /desktop 多窗口、375 手机暗色复拍；全页面×全尺寸完整矩阵未做。
