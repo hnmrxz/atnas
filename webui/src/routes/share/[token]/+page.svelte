@@ -4,6 +4,7 @@
 	import { theme } from '$lib/theme.svelte';
 	import { formatBytes, formatDateTime } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import {
 		joinSharePath,
 		parentSharePath,
@@ -260,10 +261,7 @@
 		{#if loading}
 			<p class="text-center text-sm text-muted-foreground">{i18n.t('guest.loading')}</p>
 		{:else if notAvailable}
-			<h1 class="text-center text-lg font-semibold">{i18n.t('guest.unavailableTitle')}</h1>
-			<p class="mt-2 text-center text-sm text-muted-foreground">
-				{i18n.t('guest.unavailableBody')}
-			</p>
+				<EmptyState headingTag="h1" title={i18n.t('guest.unavailableTitle')} body={i18n.t('guest.unavailableBody')} />
 		{:else if meta}
 			<div class="text-center">
 				<h1 class="text-xl font-semibold">{i18n.t('guest.sharedWithYou')}</h1>

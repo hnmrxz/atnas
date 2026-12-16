@@ -1745,3 +1745,10 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `DesktopDock.svelte` running chips：`Button` 由 `max-w-40 justify-start rounded-full border …` 文本胶囊 → **`relative flex size-9 shrink-0 items-center justify-center rounded-full border …`** 圆形图标按钮；加 `title={windowTitle(win)}`（悬停 Tooltip）；窗口标题文字改为 `sr-only`（屏幕阅读器与单测仍可见：`Files — first/appdata` 断言通过）；活跃窗口下方新增 `size-1.5 rounded-full bg-ring` 圆点（`absolute -bottom-0.5 left-1/2 -translate-x-1/2`）；最小化仍显示灰点 + sr-only「已最小化」。`data-taskbar-window/dock-window/state/active` 等标记不变。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**（desktop-personalization 的窗口标题、state、active 断言全过）；构建部署 `44107c74…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 shell/dock/window-open/window-focus/window-close/window-move/window-maximize/window-minimize/desk-history/phone-single-shell → **113 assertions / 11 flows / 0 failed**；截图 `shots-v33/win-desktop-two-windows-light.png`（「照片」「文件」两个圆形图标 chip，活动「文件」下方有蓝色圆点，收藏区仍带名称）。
 - 未做：`windowsLayer` 已避让状态条；DesktopOverview 常驻小标题清理；Batch 2/3/4 余项。
+
+
+### R156（v3.3 Batch 2 余量）— 访客分享页失效态改用 EmptyState
+
+- `routes/share/[token]/+page.svelte`：`{:else if notAvailable}` 分支的 `<h1 class="text-center text-lg …">unavailableTitle</h1><p …>unavailableBody</p>` → `<EmptyState headingTag="h1" title={i18n.t('guest.unavailableTitle')} body={i18n.t('guest.unavailableBody')} />`（标题仍为 h1；新增 import）。访客页仍为独立全屏布局，其他分支（loading / password / meta）未改。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `a0cda1ba…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**（访客页不在 30 路由清单内，经 check/Vitest 验证）。
+- 未做：View 内部可见 PageHeader；表格窄屏列降级；Batch 3 余项（settings 分组命名、users 抽屉、services 去重、sharing 聚合）；Batch 4 拆分。
