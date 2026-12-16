@@ -98,6 +98,7 @@
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { Z } from '$lib/z';
+	import RestoreJobPanel from './RestoreJobPanel.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -2670,122 +2671,27 @@
 	panel is the same C8-gated job poller as the board; hiding the panel does
 	not even stop that, because the panel's state is a display choice.
 -->
+<!-- v3.4 (R169): the floating restore workspace is RestoreJobPanel.svelte (presentational);
+     BackupsView keeps ownership of restoreJob/polling/retry/dismiss and every RPC. -->
 {#if restoreJob && !restorePanelHidden}
-	{#if restorePanelMinimised}
-		<div
-			class="fixed bottom-4 right-4 {Z.popover} flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg"
-			data-restore-progress="minimised"
-		>
-			<Activity size={14} aria-hidden="true" />
-			<span class="text-xs font-medium">{i18n.t('backups.restorePanelMinimised')}</span>
-			{#if isActiveJob(restoreJob)}
-				<span class="text-xs text-muted-foreground">{restorePercent(restoreJob)}%</span>
-			{/if}
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				aria-label={i18n.t('backups.restorePanelExpand')}
-				title={i18n.t('backups.restorePanelExpand')}
-				onclick={() => (restorePanelMinimised = false)}
-			>
-				<ChevronUp size={14} aria-hidden="true" />
-			</Button>
-		</div>
-	{:else}
-		<section
-			class="fixed bottom-4 right-4 w-[22rem] max-w-[calc(100vw-2rem)] {Z.popover} overflow-hidden rounded-lg border border-border bg-card shadow-xl"
-			aria-labelledby="bk-restore-panel-title"
-			data-restore-progress="expanded"
-		>
-			<header class="flex items-start justify-between gap-2 border-b border-border px-3 py-2">
-				<div class="min-w-0">
-					<h2 id="bk-restore-panel-title" class="text-sm font-semibold">{i18n.t('backups.restorePanelTitle')}</h2>
-					<p class="truncate text-xs text-muted-foreground">{profileName(restoreJob.profile_id)}</p>
-				</div>
-				<div class="flex shrink-0 gap-1">
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						aria-label={i18n.t('backups.restorePanelMinimise')}
-						title={i18n.t('backups.restorePanelMinimise')}
-						onclick={() => (restorePanelMinimised = true)}
-					>
-						<Minus size={14} aria-hidden="true" />
-					</Button>
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						aria-label={i18n.t('backups.restorePanelHide')}
-						title={i18n.t('backups.restorePanelHide')}
-						onclick={() => (restorePanelHidden = true)}
-					>
-						<EyeOff size={14} aria-hidden="true" />
-					</Button>
-					{#if !isActiveJob(restoreJob)}
-						<!-- Dismiss the finished panel's DISPLAY only. A running job has no
-						     close affordance at all: there is no cancel RPC, and a close
-						     that looked like one would be a lie. -->
-						<Button
-							size="icon-sm"
-							variant="ghost"
-							aria-label={i18n.t('backups.restorePanelDismiss')}
-							title={i18n.t('backups.restorePanelDismiss')}
-							onclick={dismissRestorePanel}
-						>
-							<X size={14} aria-hidden="true" />
-						</Button>
-					{/if}
-				</div>
-			</header>
-			<div class="max-h-[60vh] space-y-2 overflow-auto p-3">
-				<div class="flex flex-wrap items-center gap-2">
-					<Badge variant={restoreJob.state === 'failed' ? 'destructive' : restoreJob.state === 'succeeded' ? 'secondary' : 'outline'}>
-						{i18n.t(restoreStateLabelKey(restoreJob.state))}
-					</Badge>
-					{#if isActiveJob(restoreJob)}
-						<span class="text-xs text-muted-foreground">{i18n.t('backups.jobPercent', { percent: restorePercent(restoreJob) })}</span>
-					{/if}
-				</div>
-				{#if isActiveJob(restoreJob)}
-					<div class="bg-muted h-1.5 w-full overflow-hidden rounded" aria-hidden="true">
-						<div class="bg-primary h-full" style="width: {restorePercent(restoreJob)}%"></div>
-					</div>
-				{/if}
-				{#if restoreJob.progress}
-					<pre class="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 font-mono text-xs text-muted-foreground">{restoreJob.progress}</pre>
-				{/if}
-				{#if restoreError}
-					{@const panelFailure = diagnoseFailure(restoreError)}
-					<div class="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-						<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
-						<p class="text-xs text-muted-foreground">{i18n.t(panelFailure.hintKey)}</p>
-						<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{panelFailure.raw}</pre>
-						{#if restoreRequest}
-							<Button size="xs" variant="outline" onclick={() => void retryRestore()}>{i18n.t('backups.retry')}</Button>
-						{/if}
-					</div>
-				{/if}
-				{#if restoreReport}
-					<div class="space-y-1 rounded-md border border-border p-2">
-						<p class="text-xs font-medium">{i18n.t('backups.restoreReportTitle')}</p>
-						<p class="break-words text-xs text-muted-foreground">{restoreReport.summary}</p>
-						<p class="text-xs text-muted-foreground">
-							{i18n.t('backups.restoreReportCounts', {
-								restored: restoreReport.files_restored,
-								planned: restoreReport.files_planned,
-								skipped: restoreReport.files_skipped,
-								failed: restoreReport.files_failed,
-							})}
-						</p>
-						{#if restoreReport.files_failed === 0}
-							<a class="text-xs underline" href={filesLink(restoreReport.destination)}>{i18n.t('backups.restoreOpenFiles')}</a>
-						{/if}
-					</div>
-				{/if}
-			</div>
-			<p class="border-t border-border px-3 py-2 text-xs text-muted-foreground">{i18n.t('backups.restorePanelNote')}</p>
-		</section>
-	{/if}
+	<RestoreJobPanel
+		job={restoreJob}
+		minimised={restorePanelMinimised}
+		percent={restorePercent(restoreJob)}
+		profileName={profileName(restoreJob.profile_id)}
+		stateLabel={i18n.t(restoreStateLabelKey(restoreJob.state))}
+		active={isActiveJob(restoreJob)}
+		errorHint={restoreError ? i18n.t(diagnoseFailure(restoreError).hintKey) : ''}
+		errorRaw={restoreError ? diagnoseFailure(restoreError).raw : ''}
+		retryEnabled={!!restoreRequest}
+		report={restoreReport}
+		reportHref={restoreReport ? filesLink(restoreReport.destination) : ''}
+		onminimise={() => (restorePanelMinimised = true)}
+		onexpand={() => (restorePanelMinimised = false)}
+		onhide={() => (restorePanelHidden = true)}
+		ondismiss={() => dismissRestorePanel()}
+		onretry={() => void retryRestore()}
+	/>
 {/if}
 
 <!-- Path picker shared by the create form and per-profile edit form. Only one is ever open at a time. -->

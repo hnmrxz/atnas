@@ -1857,3 +1857,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 ')（批量操作条里出现的 files.archive.action/files.extract.action/files.batchRename.action 等键仍被逐一断言存在且在双语中定义）。
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `6d9f6628…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 未做：FilesListing（列表/网格容器）、FilesOperationsDialogs 抽取；AppsCatalogSection 内容包装；BackupsView 拆分；R166–R170 专业交互。
+
+
+### R169（v3.4 P1：BackupsView 拆分·第一刀）— 抽出 RestoreJobPanel（恢复任务工作区浮层）
+
+- 新增 webui/src/lib/components/backups/RestoreJobPanel.svelte：原 BackupsView.svelte 的恢复面板（{#if restoreJob && !restorePanelHidden} … {/if}，约 117 行，含最小化胶囊与展开卡片两种形态）迁为独立**纯展示**组件：
+  - 最小化：Activity 图标 + restorePanelMinimised 文案 + 活跃时百分比 + 展开按钮（ChevronUp → onexpand）。
+  - 展开：标题/配置名头部；对运行中任务**不渲染任何关闭按钮**（只保留最小化、隐藏；无取消 RPC，注释语义保留）；非活跃任务才有 X → ondismiss；状态 Badge（failed→destructive / succeeded→secondary / 其他 outline）+ stateLabel；活跃时 jobPercent 与进度条；job.progress pre；错误块（errorRaw 存在时：failureTitle + errorHint + errorRaw pre + retryEnabled 时重试按钮 → onretry）；报告块（report：summary + restoreReportCounts 四项 + files_failed===0 时的打开文件链接 → reportHref）；底部 restorePanelNote。
+  - props：job、minimised、percent、profileName、stateLabel、active、errorHint、errorRaw、retryEnabled、report、reportHref、onminimise、onexpand、onhide、ondismiss、onretry。组件不调 RPC、不写任何持久状态。
+- BackupsView.svelte：原块替换为条件渲染的 <RestoreJobPanel …/>；传入 job/percent=restorePercent(restoreJob)/profileName=profileName(restoreJob.profile_id)/stateLabel=i18n.t(restoreStateLabelKey(restoreJob.state))/active=isActiveJob(restoreJob)/errorHint+errorRaw=diagnoseFailure(restoreError)/retryEnabled=!!restoreRequest/report=restoreReport/reportHref=filesLink(restoreReport.destination)；回调仅改面板显示态（restorePanelMinimised/restorePanelHidden）或调用既有 dismissRestorePanel()/retryRestore()。新增 import。**owner 不变**：restoreJob/restoreRequest/restoreError/restoreReport 状态、轮询（Engine 任务恢复）、retryRestore/dismissRestorePanel、全部 RPC 仍在 BackupsView；关闭/隐藏面板**不会取消 Engine 恢复任务**，重开后进度仍从 Engine 状态恢复（原逻辑未动）。
+- 单测：无源码守卫引用该面板，完整 Vitest 原样通过（未改任何断言）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `165ffb7c…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 未做：BackupsView 其余（任务板、历史时间线、配置编辑器、恢复对话框等）；FilesListing/FilesOperationsDialogs；AppsCatalogSection 内容包装；R166–R170 专业交互（编号顺延，BackupsView 其余项见计划）。
