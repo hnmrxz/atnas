@@ -1227,3 +1227,16 @@ R80 的单一「应用」菜单扩展为 macOS 菜单栏结构的三个菜单（
 - **帮助**：帮助（/help）、许可（/licenses）
 i18n 新 key：`shell.menuFile`（File/文件）、`shell.menuView`（View/视图）、`shell.menuHelp`（Help/帮助）、`shell.toggleTheme`（Toggle light / dark / 切换深色 / 浅色）。仍为原生 `<details>`（无 popup 状态/无额外 Esc/RPC）。`md` 以上显示。
 **未做（如实）**：Edit / Window 菜单与「按当前应用动态菜单」仍待；`window.print` 等未加入。`npm run check` 0/0；vitest **174 files / 2778 passed**；build ✔（index hash `cf8758c7…`）。部署仍等待设备恢复。
+
+
+### R87（v3.1 P1）— 控制面板从入口聚合升级为「可搜索 + 分类工作区」
+
+`routes/control-panel/+page.svelte` 重写：
+- 顶部 `<Input type=search bind:value={query}>`：按域标题/描述或链接 label/href 过滤（大小写不敏感，链接仍来自 role/KVM 过滤后的 `navigation`，角色看不到的页面照常不出现）。
+- 概览仍是 8 张域卡片（与 R68 类似），新增「打开工作区 →」按钮（`selected`）。
+- 工作区（`data-control-panel-workspace`）：面包屑（控制面板 / 域）+ 左侧分组导航（`aria-current="page"`、域图标 + 计数）+ 右侧内容区（域标题、描述、链接行 + ChevronRight）。
+- 空搜索结果：`controlPanel.noMatch`（i18n `{query}` 参数，en/zh）——避免使用模板字符串 UI 文本（i18n audit ratchet 上限 15 不能破）。
+- 新增 i18n key `controlPanel.noMatch`。
+
+`npm run check` 0/0；`vitest` **174 files / 2778 passed**；control-panel.test 3 passed；`npm run build` ✔。
+**仍未部署**（设备不可达）。本页新交互（搜索、工作区切换）**未在真机/浏览器做截图验证**，恢复后须补：亮/暗 1440 截图 + a11y（30 路由含 /control-panel）。
