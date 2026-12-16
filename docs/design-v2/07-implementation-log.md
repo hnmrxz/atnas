@@ -1422,3 +1422,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - `WindowFrame.svelte`：标题栏 tile 内 `<Icon size={11} …>` → `<DomainGlyph id={win.pageId} size={11} />`。
 - 真机部署 `0059d0fc…`；`shots-windows/win-desktop-two-windows-light.png` 复拍：Dock 五个收藏图标与窗口标题（照片=叠放照片、文件=文件夹）已用自绘 glyph；`npm run check` 0/0；vitest **175 files / 2783 passed**；`smoke-a11y` **OK（30 路由，0 违规）**。
 - 仍为 Lucide 的地方：Launcher（/menu）页面卡片的 page 图标（tile 仍是 appTileStyle 渐变）。
+
+
+### R113（v3.2 P1 原创图标）— Launcher（/menu）卡片/分组/搜索结果换 DomainGlyph
+
+- `routes/menu/+page.svelte`：搜索结果卡 23px、分组头 21px、子卡/分组卡/页卡 25px 图标全部 `<DomainGlyph id={…} />`（entry / selectedGroup / child 的 id），移除 `{@const Icon…}` / `{@const GroupIcon…}` 与 Lucide `<Icon>` / `<GroupIcon>`（svelte-check 0/0）。
+- **发现问题**：首版部署 18f2f1db 截图显示「总览 / 桌面 / 控制面板」三张卡仍是回退圆环——R112 声称加入的 page-id 分支实际没插进 DomainGlyph（插入脚本 tab 不匹配，静默未生效；`probe-glyphs.mjs` 证明 dashboard/desktop/control-panel = ring，其余 8 个 = shape）。已用正确插入点补回 `dashboard`（四格）、`desktop`（带标题栏窗口）、`control-panel`（三滑块）、`files`（文件夹）、`downloads`、`alerts`、`backups`、`logs` 分支。
+- 重新部署 `732a7f8c…`；`probe-glyphs.mjs` 复查：**11 个 id 全部 shape**（dashboard, desktop, control-panel, files-media, storage, protection, apps, network, compute, monitor, system）；重拍 `shots-v32/sweep-menu-light-1440.png`；`npm run check` 0/0；真机 `smoke-a11y` **OK 30 路由 0 违规**。
+- 未在最终 glyph 插入后重跑完整 vitest（上一次为 R112 的 175 / 2783 passed；本次仅改 SVG 分支）。

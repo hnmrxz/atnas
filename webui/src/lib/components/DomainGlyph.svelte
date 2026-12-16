@@ -63,6 +63,42 @@
 		<!-- gear: hub + four teeth -->
 		<circle cx="12" cy="12" r="3.1" />
 		<path d="M12 4.2v2.3M12 17.5v2.3M4.2 12h2.3M17.5 12h2.3M6.5 6.5l1.6 1.6M15.9 15.9l1.6 1.6M17.5 6.5l-1.6 1.6M8.1 15.9l-1.6 1.6" />
+	{:else if id === 'dashboard'}
+		<!-- four pane overview -->
+		<rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
+		<rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+		<rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+		<rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
+	{:else if id === 'desktop'}
+		<!-- application window with title bar -->
+		<rect x="3.5" y="5" width="17" height="14" rx="2.4" />
+		<path d="M3.5 9.2h17" />
+		<circle cx="6.6" cy="7.1" r="0.55" fill="currentColor" stroke="none" />
+	{:else if id === 'control-panel'}
+		<!-- three sliders -->
+		<path d="M4 7h9M18.5 7H20M4 12h2.5M12 12h8M4 17h8M18 17h2" />
+		<circle cx="15.6" cy="7" r="2.1" />
+		<circle cx="9.2" cy="12" r="2.1" />
+		<circle cx="15" cy="17" r="2.1" />
+	{:else if id === 'files'}
+		<!-- folder -->
+		<path d="M3.5 7.2a2 2 0 012-2h3.2l2 2.2h7.8a2 2 0 012 2v7.4a2 2 0 01-2 2h-13a2 2 0 01-2-2z" />
+	{:else if id === 'downloads'}
+		<!-- arrow into a tray -->
+		<path d="M12 4v10m0 0L8.4 10.4M12 14l3.6-3.6" />
+		<path d="M4.5 17.5v1.2a1.8 1.8 0 001.8 1.8h11.4a1.8 1.8 0 001.8-1.8v-1.2" />
+	{:else if id === 'alerts'}
+		<!-- bell -->
+		<path d="M6 16.5V11a6 6 0 1112 0v5.5l1.6 1.7H4.4z" />
+		<path d="M10 20a2.2 2.2 0 004 0" />
+	{:else if id === 'backups'}
+		<!-- archive box -->
+		<rect x="4" y="5" width="16" height="4" rx="1.2" />
+		<path d="M5.5 9v8.5a2 2 0 002 2h9a2 2 0 002-2V9" />
+		<path d="M10 13h4" />
+	{:else if id === 'logs'}
+		<!-- three log lines -->
+		<path d="M5 7h14M5 12h14M5 17h9" />
 	{:else}
 		<circle cx="12" cy="12" r="6.5" />
 	{/if}

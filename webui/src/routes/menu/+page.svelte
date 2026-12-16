@@ -15,6 +15,7 @@
 		type NavGroup
 	} from '$lib/navigation';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
 
 	const navigationContext = getContext<NavigationContext>(NAVIGATION_CONTEXT);
 	let query = $state('');
@@ -102,9 +103,8 @@ function tileStyleFor(id: string): string {
 		{#if searchItems.length > 0}
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				{#each searchItems as entry, i (entry.id)}
-					{@const Icon = entry.icon}
 					<a href={entry.href} class="group flex min-h-32 flex-col justify-between rounded-xl border border-border bg-card p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
-						<span class="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={23} /></span>
+						<span class="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><DomainGlyph id={entry.id} size={23} /></span>
 						<span class="mt-5 flex items-center justify-between gap-3">
 							<span class="font-medium text-foreground">{navLabel(entry)}</span>
 							<ChevronRight size={15} class="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
@@ -116,7 +116,6 @@ function tileStyleFor(id: string): string {
 			<div class="rounded-xl border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">{i18n.t('menu.noMatch', { query: query.trim() })}</div>
 		{/if}
 	{:else if selectedGroup}
-		{@const GroupIcon = selectedGroup.icon}
 		<div class="mb-5 flex items-center gap-3">
 			<button
 				bind:this={backButton}
@@ -126,7 +125,7 @@ function tileStyleFor(id: string): string {
 			>
 				<ChevronLeft size={19} />
 			</button>
-			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={tileStyleFor(selectedGroup.id)}><GroupIcon size={21} /></span>
+			<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={tileStyleFor(selectedGroup.id)}><DomainGlyph id={selectedGroup.id} size={21} /></span>
 			<div>
 				<h2 class="text-xl font-semibold">{navGroupLabel(selectedGroup)}</h2>
 				<p class="text-xs text-muted-foreground">{selectedGroup.children.length === 1 ? i18n.t('menu.availablePagesOne') : i18n.t('menu.availablePagesMany', { count: selectedGroup.children.length })}</p>
@@ -134,9 +133,8 @@ function tileStyleFor(id: string): string {
 		</div>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each selectedGroup.children as child, i (child.id)}
-				{@const Icon = child.icon}
 				<a href={child.href} class="group flex min-h-40 flex-col justify-between rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
-					<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(child.id)}><Icon size={25} /></span>
+					<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(child.id)}><DomainGlyph id={child.id} size={25} /></span>
 					<span class="mt-7 flex items-end justify-between gap-3">
 						<span>
 							<span class="block text-base font-semibold text-foreground">{navLabel(child)}</span>
@@ -154,7 +152,6 @@ function tileStyleFor(id: string): string {
 		</div>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each entries as entry, i (entry.id)}
-				{@const Icon = entry.icon}
 				{#if isNavGroup(entry)}
 					<button
 						onclick={() => openGroup(entry.id)}
@@ -162,7 +159,7 @@ function tileStyleFor(id: string): string {
 						class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]"
 					>
 						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={25} /></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><DomainGlyph id={entry.id} size={25} /></span>
 						<span class="mt-7 flex w-full items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navGroupLabel(entry)}</span>
@@ -174,7 +171,7 @@ function tileStyleFor(id: string): string {
 				{:else}
 					<a href={entry.href} class="group relative flex min-h-44 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 no-underline transition-all hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]">
 						<span class="absolute inset-y-0 left-0 w-0.5 bg-primary/40 opacity-0 transition-opacity group-hover:opacity-100"></span>
-						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><Icon size={25} /></span>
+						<span class="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform group-hover:scale-105" style={tileStyleFor(entry.id)}><DomainGlyph id={entry.id} size={25} /></span>
 						<span class="mt-7 flex items-end justify-between gap-3">
 							<span>
 								<span class="block text-base font-semibold text-foreground">{navLabel(entry)}</span>
