@@ -1478,3 +1478,19 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 部署 `7343133b…`；真机 probe（/filesystems）→ `["filesystems:shape"]`（标题前为自绘圆柱 glyph）。
 - `npm run check` 0/0；构建通过；真机 `smoke-a11y` OK 30 路由 0 违规。
 - 未逐一核对每个 GLYPH_IDS 在 nav 中是否同名（未知者会落到 Lucide 分支，不会出错）；其它页面（users、network 等）标题仍 Lucide。
+
+
+### R123（v3.2 最终验收）— 按单一桌面 Shell 模型改写 7 条过期 smoke-desktop 流程（A23–A28、A30）
+
+用户 2026-12-16 决策：**不恢复 classic-console**，保留 7 条测试的验收职责、改写为验证新的单一桌面 Shell；A29 session-expiry 不动。
+
+`atnas/scripts/smoke-desktop.mjs`：
+- **A23 → `single-desk-shell`**（11 assertions）：`data-shell-mode="desktop"`；`#app-sidebar` null、drawer trigger 0、classic 状态栏入口 null、`a[data-shell-mode]` 0 条；账号菜单无模式切换链接且仍有真实动作；dock/taskbar/launcher 在；统一 Launcher 真实打开并有条目。
+- **A24 → `desk-return`**（6）：直接访问 /filesystems → 单一 shell（mode desktop、desktopRoot false、无 sidebar/trigger）→ 顶栏恰 1 个 `[data-desktop-home-link]` href=/desktop → 真实点击落到 desk；820px 同样存在且可见。
+- **A25 → `desk-reload`**（7）：`/desktop` reload 保持 desktop+登录态+窗口恢复；`/desktop?app=files&path=…` reload 保持 path/search 与登录态；`/files?path=…&file=…` reload 保持 path/search。
+- **A26 → `desk-history`**（9）：真实点击 Launcher→Settings 到 /settings（同一 shell、无 sidebar、windows 0）→ Back 回 /desktop（desktopRoot、chrome 干净）→ Forward 回 /settings，session 保持。
+- **A27 `deep-links`**（11）：`?path=` 仍留在 /files 并显示目录内容，改为断言 mode desktop / sidebar null / desktopRoot false / trigger 0 / 恰 1 个 home link；`?app=` 打开 seeded window 保持；`?file=` 保持 route+search+mode desktop+sidebar null，缺失条目不清空列表。
+- **A28 `role-policy`**（19）：admin launcher 有 settings/users/storage、含 admin-only 页、含 BUTTON 窗口项；点 settings 走自己的路由（单一 shell、无 sidebar、windows 0、非拒绝页、有 home link）；点 home link 回 desk。readonly：desktop mode 无 sidebar/trigger、launcher 无 admin-only、条目>3、无模式链接；navigate /filesystems 可开（非拒绝）→ home link 回 desk；直接 /logs 仍拒绝；回 /desktop 仍无 sidebar。
+- **A30 → `phone-single-shell`**（11）：375px：mode desktop、无 sidebar/trigger、phone home + dock、taskbar 无、无横向溢出、无任何 classic 标记；底栏四项 = 首页/照片/文件 tabs + 更多 launcher + switcher；触摸打开窗口切换 sheet（`[data-phone-switcher-close]` 不存在 → 改用 `[data-drawer-close]`，`[data-phone-switcher-close]` 选择器首次跑导致 3 条失败）→ 无 classic 入口 → 触摸关闭；点 dashboard tab 开全屏窗口（同一 shell）。
+- ASSERTIONS 表（A23–A28、A30 行）与文件头注释块同步改名/改述；A29 未动。
+- 首轮 --only 8 flows：7 个新流程 + A29 全 PASS；`phone-single-shell` 8/11 → 修 `[data-drawer-close]` 后 **PASS 11**（+cleanliness 14）。
