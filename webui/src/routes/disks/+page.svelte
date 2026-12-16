@@ -352,7 +352,7 @@
 	<!-- Devices tab -->
 	{#if activeTab === 'devices'}
 		<div class="overflow-x-auto">
-		<table class="min-w-[900px] w-full text-sm">
+		<table class="w-full text-sm">
 			<thead>
 				<tr>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colDevice')}</th>

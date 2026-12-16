@@ -3425,7 +3425,7 @@
 					<p class="text-sm text-muted-foreground">{i18n.t('apps.noRegistries')}</p>
 				{:else}
 					<div class="max-w-3xl overflow-x-auto">
-						<table class="w-full min-w-[560px] text-sm">
+						<table class="w-full text-sm">
 							<thead>
 								<tr class="text-left text-xs uppercase text-muted-foreground">
 									<th class="p-2">{i18n.t('apps.colLabel')}</th>

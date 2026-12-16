@@ -121,7 +121,7 @@
 							<span class="text-xs font-medium {state.className}">{state.label}</span>
 						</div>
 						<div class="overflow-x-auto">
-							<table class="w-full min-w-[760px] text-left text-xs">
+							<table class="w-full text-left text-xs">
 								<caption class="sr-only">{i18n.t('dashboard.storage.membersCaption', { name: filesystem.name })}</caption>
 								<thead class="text-xs uppercase tracking-wide text-muted-foreground"><tr><th class="px-4 py-1.5 font-medium">{i18n.t('dashboard.storage.col.device')}</th><th class="px-3 py-1.5 font-medium">{i18n.t('dashboard.storage.col.state')}</th><th class="px-3 py-1.5 text-right font-medium">{i18n.t('dashboard.storage.col.rawSize')}</th><th class="px-3 py-1.5 text-right font-medium">{i18n.t('dashboard.storage.col.allocation')}</th><th class="px-3 py-1.5 text-right font-medium">{i18n.t('dashboard.storage.col.unallocated')}</th><th class="px-3 py-1.5 text-right font-medium">{i18n.t('dashboard.storage.col.readWrite')}</th><th class="px-4 py-1.5 text-right font-medium">{i18n.t('dashboard.storage.col.temp')}</th></tr></thead>
 								<tbody class="divide-y divide-border/70">

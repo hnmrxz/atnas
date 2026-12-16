@@ -1619,3 +1619,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 行为按设计：路线模式下 `PageHeader` 渲染可见 h1 + subtitle；在桌面窗口内仅保留 actions（窗口标题栏已是标题）。相应更新 `desktop-shell.test.ts` 的窗口内渲染标记断言：宿主的 logs 页不再显示 subtitle，改用其独有的 `aria-label="Unit to show logs for"` / 中文选择器 aria-label（正/负断言同改）；h1 ratchet 已接受 `<PageHeader>`。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `abb68bc1…`；真机 `smoke-a11y` **30/30 路由，0 违规**。
 - 未做：`EmptyState` 仍只在 downloads/files/apps(模板)/menu/desktop/sharing 等；`min-w-[900px]`（disks）与其余硬宽度未清；巨型组件未拆；Batch 3/4 未开始。
+
+
+### R141（v3.3 Batch 2：窄窗口适配——硬宽度清除）
+
+- 扫描全部 Svelte：`min-w-[≥400px]` 仅 3 处，全部为宽表格强制最小宽（导致桌面窗口横向滚动）：
+  - `routes/disks/+page.svelte`：`<table class="min-w-[900px] w-full text-sm">` → 去掉 `min-w-[900px]`（外层 `overflow-x-auto` 保留）
+  - `lib/components/dashboard/storage-widget.svelte`：`min-w-[760px]` 去掉
+  - `lib/components/apps/AppsView.svelte`：`min-w-[560px]` 去掉
+- 残余扫描（任何 Svelte 中 ≥400px 的 `min-w-[…px]`）：**0**。
+- 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署到迁移后的真机（**192.168.118.129**）`9f74585e…` 与本地 index 哈希一致；真机 `smoke-a11y` **30/30 路由 0 违规**。
+- 未做：表格列优先级隐藏/窄屏卡片降级（仅去除硬宽度让列可换行压缩）；其余 View 组件内的 EmptyState 接入未完成；Batch 3/4 未开始。
