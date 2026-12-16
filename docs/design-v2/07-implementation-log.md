@@ -1651,3 +1651,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `smoke-desktop.mjs`：WINDOWABLE 加 terminal；ROUTE_FOR 加 `terminal: '/terminal'`；captureMarker checks 加 `terminal: !!document.querySelector('main')`；A26 `desk-history` 新增断言：关闭窗口后从 launcher 点 terminal → 出现 `[data-window-id][data-window-page="terminal"]` 且其中挂载 `.xterm`（**验证按需导入在窗口内真实工作**）→ desk-history 由 10 增至 **11 assertions**。
 - 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `bcfc249a…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 路由 0 违规**；smoke-desktop 子集 shell/dock/window-open/desk-return/desk-history/role-policy/phone-single-shell → 0 failed（desk-history 11）。
 - 未做：settings/users 二级 Tab/分栏重构、services 去重；Batch 1 剩余（Dock 合并）、Batch 2 余量（View 内 PageHeader/EmptyState、巨型组件拆分）、Batch 4。
+
+
+### R144（v3.3 Batch 2：EmptyState 收口——最后的手写空态）
+
+- `AppsView.svelte`：已安装区无应用时的手写 `div.empty + p.empty-title/empty-text` → `<EmptyState title={i18n.t('apps.noAppsInstalled')} body={i18n.t('apps.installedHint')} />`（新增 EmptyState import）。
+- `BackupsView.svelte`：首次运行手写空态（Archive 图标 + h2 + 三段 + 条件按钮）→ `<EmptyState icon={Archive} title body hint actionLabel onaction={canOperateBackups ? … : undefined} />`（新增 import；Card 壳保留）。
+- `FilesView.svelte`：搜索无结果的 `<div class="empty"><EmptyState …/></div>` 去掉重复外层；回收站空态 `<p class="py-8 text-center …">` → `<EmptyState title={i18n.t('files.trash.emptyState')} compact />`。
+- 扫描确认：除 `ui/empty-state.svelte` 本身外，Svelte 中已无手写 `class="empty"` / `empty-title` 标记。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `0f725ec4…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `E:/atnas/ui-v2/shots-v33/sweep-{apps,backups}-light-1440.png`（备份首次运行空态：图标、标题、说明、提示、主按钮均来自 EmptyState）。
+- 未做：View 组件（Apps/Files/Photos/Storage/Backups/VMs）内部 PageHeader 接入仍在评估（AppsView 自带工具区、FilesView 工具栏）；settings/users 二级结构、services 去重、Dock 合并、巨型组件拆分。

@@ -35,6 +35,7 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import {
 		APP_HOST_CONTEXT,
 		routeHost,
@@ -3088,10 +3089,7 @@
 				</div>
 			{/if}
 			{#if strip.total === 0}
-				<div class="empty">
-					<p class="empty-title">{i18n.t('apps.noAppsInstalled')}</p>
-					<p class="empty-text mt-1">{i18n.t('apps.installedHint')}</p>
-				</div>
+				<EmptyState title={i18n.t('apps.noAppsInstalled')} body={i18n.t('apps.installedHint')} />
 			{:else if stripRows.length === 0}
 				<div class="flex items-center gap-2 rounded-md border border-border px-4 py-3">
 					<p class="flex-1 text-sm text-muted-foreground">{view.search.trim() ? i18n.t('apps.searchNoMatch', { query: view.search.trim() }) : i18n.t('apps.installedStateEmpty')}</p>

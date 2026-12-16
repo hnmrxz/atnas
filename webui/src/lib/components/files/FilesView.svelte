@@ -3681,14 +3681,12 @@
 	{#if loading}
 		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
 	{:else if visibleEntries.length === 0 && searching}
-		<div class="empty">
-			<EmptyState
+		<EmptyState
 				icon={SearchX}
 				title={i18n.t('files.search.none', { query: view.searchQuery.trim() })}
 				actionLabel={i18n.t('files.search.clear')}
 				onaction={clearSearch}
 			/>
-		</div>
 	{:else if visibleEntries.length === 0}
 		<EmptyState
 			icon={FolderOpen}
@@ -4506,7 +4504,7 @@
 				{:else if trashError}
 					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{trashError}</p>
 				{:else if trashEntries.length === 0}
-					<p class="py-8 text-center text-sm text-muted-foreground">{i18n.t('files.trash.emptyState')}</p>
+					<EmptyState title={i18n.t('files.trash.emptyState')} compact />
 				{:else}
 					<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto" aria-label={i18n.t('files.trash.title')}>
 						{#each trashEntries as entry (entry.id)}

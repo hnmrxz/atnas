@@ -96,6 +96,7 @@
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import { CORE_RECOVERY_SOURCES, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { Z } from '$lib/z';
 	import {
 		Activity,
@@ -1781,17 +1782,14 @@
 		     the primary action. The toolbar button above stays for repeat use. -->
 		<Card class="max-w-2xl">
 			<CardContent class="py-6">
-				<div class="empty">
-					<span class="empty-icon"><Archive size={20} aria-hidden="true" /></span>
-					<h2 class="empty-title">{i18n.t('onboarding.empty.backups.title')}</h2>
-					<p class="empty-text">{i18n.t('onboarding.empty.backups.body')}</p>
-					<p class="meta">{i18n.t('onboarding.empty.backups.hint')}</p>
-					{#if canOperateBackups}
-						<Button class="mt-2" onclick={() => { showCreate = true; loadSourceData(); }}>
-							{i18n.t('onboarding.empty.backups.action')}
-						</Button>
-					{/if}
-				</div>
+				<EmptyState
+					icon={Archive}
+					title={i18n.t('onboarding.empty.backups.title')}
+					body={i18n.t('onboarding.empty.backups.body')}
+					hint={i18n.t('onboarding.empty.backups.hint')}
+					actionLabel={canOperateBackups ? i18n.t('onboarding.empty.backups.action') : undefined}
+					onaction={canOperateBackups ? () => { showCreate = true; loadSourceData(); } : undefined}
+				/>
 			</CardContent>
 		</Card>
 	{:else}
