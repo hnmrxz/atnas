@@ -271,6 +271,9 @@
 			{i18n.t('controlPanel.noMatch', { query: query.trim() })}
 		</div>
 	{:else}
+		{#if query.trim()}
+			<p class="mb-2 text-xs text-muted-foreground" data-control-panel-match-count aria-live="polite">{i18n.t('controlPanel.matchCount', { query: query.trim(), domains: view.length })}</p>
+		{/if}
 		<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 			{#each view as { domain, links } (domain.id)}
 				<section

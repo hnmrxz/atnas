@@ -1445,3 +1445,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 真机（R114 构建 `6c46e977`）`capture-routes`（CAPTURE_THEME=dark）拍：`shots-v32/sweep-{control-panel,filesystems,menu}-dark-1440.png`。抽查 control-panel 暗色：8 域卡片可读、原创 DomainGlyph 在暗色瓦片上清晰、主色蓝链接正常。
 - `capture-widths` CAPTURE_WIDTHS=1920：`shots-v32/v31-desktop-1920-light.png`（桌面 1920 宽，Dock 居中完整）。
 - 仍缺：1920 的其它页面、暗色下 /desktop 多窗口、375 手机暗色复拍；全页面×全尺寸完整矩阵未做。
+
+
+### R116（v3.2 P1 控制面板）— 搜索结果与分类的联系：概览搜索结果计数行
+
+- `routes/control-panel/+page.svelte` 的概览分支（`{:else}`，即未选中具体域时）在卡片网格上方加一行 `data-control-panel-match-count`（`aria-live="polite"`）：`i18n.t('controlPanel.matchCount', { query, domains: view.length })`，仅在 `query.trim()` 非空时显示。
+- i18n（shell.ts en+zh）：`controlPanel.matchCount` = `{domains} categories match “{query}”` / `匹配“{query}”的分类：{domains} 个`。
+- 部署 `848c381c…`；`npm run check` 0/0；control-panel + i18n vitest 78 passed；`capture-cp-workspace.mjs` 复跑仍得 `{"left":["存储管理 5"],"links":5}`。
+- 说明：该行只在「概览 + 搜索」状态出现；交互脚本搜索时已选中域（工作区状态），故该行**未目视截图**；控制面板二级设置仍复用既有页面（未统一面包屑/保存反馈）。
