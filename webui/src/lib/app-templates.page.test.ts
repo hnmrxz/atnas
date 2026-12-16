@@ -574,6 +574,12 @@ describe('search over a library that is not there', () => {
 describe('apps page: template wiring (structural guard, not behaviour proof)', () => {
 	const page = readFileSync(PAGE, 'utf8');
 	const gallerySource = readFileSync(GALLERY, 'utf8');
+	// v3.4 (R167): the App Center toolbar (Install App + Catalogue/Runtime switch +
+	// catalogue search) lives in its own presentational component, mounted by the page.
+	const toolbarSource = readFileSync(
+		join(process.cwd(), 'src', 'lib', 'components', 'apps', 'AppsCatalogToolbar.svelte'),
+		'utf8',
+	);
 
 	it('calls exactly the template methods in the contract', () => {
 		// `list` lives in the pure loader (that is where the never-throwing
@@ -604,7 +610,9 @@ describe('apps page: template wiring (structural guard, not behaviour proof)', (
 		// the gallery (installed apps pinned above it), and installing is the
 		// toolbar's single action, which opens the wizard.
 		expect(page).toContain('<TemplateGallery');
-		expect(page).toContain("i18n.t('apps.installApp')");
+		expect(toolbarSource).toContain("i18n.t('apps.installApp')");
+		expect(page).toContain('<AppsCatalogToolbar');
+		expect(page).toContain('oninstall={() => openInstallWizard()}');
 		expect(page).toContain('openInstallWizard');
 		// The gallery is rendered before the wizard's configure step in the file,
 		// i.e. the view leads with what can be installed, not with a form.

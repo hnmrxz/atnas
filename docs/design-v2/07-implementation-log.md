@@ -1837,3 +1837,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - AppsView.svelte：原 ol…/ol 替换为 <TemplateWizardSteps steps={wizardStepList} currentIndex={wizardIndex} labelKey={wizardStepLabelKey} />；新增 import。**向导状态机与 Engine 调用 owner 不变**：wizard（step/source/busy 等）、wizardStepList、wizardIndex、wizardStepLabelKey、chooseSource、TemplateGallery 选取、Compose/容器镜像表单、部署流、progress、关闭逻辑全部仍在 AppsView；Dialog.Header（标题 + stepProgress 描述）未动。
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**（无守卫测试引用该步骤轨）；构建部署 `eeb2b586…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（apps-wizard 全过）；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 未做：AppsCatalogSection（catalogue Tabs/工具条/TemplateGallery 包装）仍未抽；R164 余下 FilesSelectionBar/FilesListing/FilesOperationsDialogs；R165 BackupsView；R166–R170 专业交互。
+
+
+### R167（v3.4 P1：R163 AppsView 拆分·第三刀）— 抽出 AppsCatalogToolbar（应用中心顶栏）
+
+- 新增 webui/src/lib/components/apps/AppsCatalogToolbar.svelte：原 AppsView.svelte 中 `{#snippet appCentreToolbar()}`（约 36 行）迁为独立**纯展示**组件：Install App 按钮、Catalogue/Runtime 视图切换（`.seg` + aria-pressed seg-item）、catalogue tab 才显示的唯一搜索框（value={search} 受控，oninput→onsearch(value)）。props = tab('catalogue'|'runtime')、search、oninstall、ontab、onsearch。
+- AppsView.svelte：删除该 snippet 定义；`{@render appCentreToolbar()}` 替换为 `<AppsCatalogToolbar tab={view.tab} search={view.search} oninstall={() => openInstallWizard()} ontab={(tab) => (view.tab = tab)} onsearch={(value) => (view.search = value)} />`；新增 import。**owner 不变**：view.tab/view.search 仍归 AppsView；安装向导(openInstallWizard)、共享同一搜索框的 installed strip/gallery 筛选、RPC 全部未动。
+- 单测同步（非放宽）：app-templates.page.test.ts 的 structural guard 新增读取 AppsCatalogToolbar.svelte；「i18n.t('apps.installApp')」改断言在组件中，同时断言 AppsView 含 `<AppsCatalogToolbar` 与 `oninstall={() => openInstallWizard()}`（组件真实挂载且安装动作接回向导）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `bb9c10ca…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 同时采集到：HEAD `a6013952`（R166 CI 证据的 docs 提交）六条 workflow 全部 **Success**——CI、Security、Browser E2E、Media browser regression、Integration、Nix engine build 均完成且成功（此前 in_progress 的 Integration/Nix 已跑完）。
+- 未做：AppsCatalogSection 的其余部分（gallery/runtime 内容包装）；FilesView 余下三块；BackupsView；R166–R170 专业交互。

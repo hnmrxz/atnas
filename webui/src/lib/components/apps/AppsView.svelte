@@ -100,6 +100,7 @@
 	import DeployActivity from './DeployActivity.svelte';
 	import InstalledAppsPanel from './InstalledAppsPanel.svelte';
 	import TemplateWizardSteps from './TemplateWizardSteps.svelte';
+	import AppsCatalogToolbar from './AppsCatalogToolbar.svelte';
 	import { deployOnly, summarize, type DeployJob } from '$lib/app-deploy-activity';
 	import AppDetailDrawer from './AppDetailDrawer.svelte';
 	import type {
@@ -2901,44 +2902,15 @@
 	content and its search box right after it opens). `view.tab` starts on
 	`catalogue` in both modes, so the search is reachable without switching.
 -->
-{#snippet appCentreToolbar()}
-	<div class="mb-4 flex flex-wrap items-center gap-2">
-		<Button size="sm" onclick={openInstallWizard}>{i18n.t('apps.installApp')}</Button>
-		<div class="seg" role="group" aria-label={i18n.t('apps.viewSwitch')}>
-			<Button
-				size="sm"
-				variant="ghost"
-				class="seg-item"
-				aria-pressed={view.tab === 'catalogue'}
-				onclick={() => (view.tab = 'catalogue')}
-			>{i18n.t('apps.tabCatalogue')}</Button>
-			<Button
-				size="sm"
-				variant="ghost"
-				class="seg-item"
-				aria-pressed={view.tab === 'runtime'}
-				onclick={() => (view.tab = 'runtime')}
-			>{i18n.t('apps.tabRuntime')}</Button>
-		</div>
-		{#if view.tab === 'catalogue'}
-			<!-- The catalogue's filter. Offered whenever the catalogue is the active
-			     tab: it narrows the installed strip AND marks the gallery, and an app
-			     centre whose own search is missing is a control the operator cannot
-			     reach. It used to appear only above three apps, which made it a
-			     function of the data instead of a function of the tab. -->
-			<Input
-				type="search"
-				class="h-8 w-52"
-				aria-label={i18n.t('apps.searchInstalled')}
-				placeholder={i18n.t('apps.filterPlaceholder')}
-				value={view.search}
-				oninput={(event) => (view.search = event.currentTarget.value)}
-			/>
-		{/if}
-	</div>
-{/snippet}
-
-{@render appCentreToolbar()}
+<!-- v3.4 (R167): the App Center toolbar is AppsCatalogToolbar.svelte (presentational);
+     AppsView stays the owner of view.tab / view.search, the install wizard and all RPC. -->
+<AppsCatalogToolbar
+	tab={view.tab}
+	search={view.search}
+	oninstall={() => openInstallWizard()}
+	ontab={(tab) => (view.tab = tab)}
+	onsearch={(value) => (view.search = value)}
+/>
 
 {#if loading}
 	<!--
