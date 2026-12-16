@@ -1573,3 +1573,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - Skipped：Browser E2E (real appliance)、Installer dry run、cargo-geiger、Build & push aarch64 packages to Cachix。
 - 之前记录的 `49737759079`（`ee8e52de`）为 cancelled、`49742415613`（`14a29a51`）为 cancelled/pending 均是被后续 push 取消的历史状态；**当前 head `3ef433e2` 结论为全部通过**。
 - v3.2 阶段验收（R130–R136）至此完成：CI-STATUS / STATUS / 02-v3.2-plan / 00-direction / 03-v3.2-acceptance 报告 / PR #133 标题正文 / R134 真机 CDP 验证 / R135 回归 / R136 阶段报告全部就位。PR 未合并；合并由维护者决定。**本阶段不等于 ATNAS 商业化 UI 最终完成。**
+
+
+### R137–R138（v3.3 Batch 1：壳层与桌面基座）— 表面 Token、顶栏浮层/横幅、拒绝页 EmptyState、/menu 重构
+
+- `WindowFrame.svelte`：`data-window-body` 去掉 `bg-background` → `bg-transparent`（透出外框 `--layer-window`）；`frameClass` 新增 **maximized** 分支 → `rounded-none border-0 bg-[var(--layer-window)]`（不再保留圆角）。
+- `+layout.svelte`：删除未使用的 `ClassicSidebarNav` / `IconSidebarNav` / `LauncherSidebarNav` 导入；`topbar-profile-menu` / `topbar-power-menu` 由 `top-10 bg-card rounded-lg shadow-lg` → `top-full mt-2 rounded-[var(--radius-overlay)] bg-popover text-popover-foreground shadow-[var(--raised-shadow)]`（与 `topbar-help-menu` 统一）；顶栏中部提示条由 `absolute left-1/2 -translate-x-1/2` 改为 **in-flow flex 子项**（`data-shell-banners … min-w-0 max-w-[32rem] shrink overflow-hidden`），左组加 `flex-1`、右组 `shrink-0`；权限拒绝页改用 `<EmptyState headingTag="h1" …>`（`EmptyState` 新增 `headingTag?: 'p' | 'h1'`，默认 `p` 不变；拒绝页标题仍为 `main h1` 供 smoke 断言）。
+- `routes/menu/+page.svelte` 重写：`PageHeader`（title/subtitle + actions 里放搜索框）替代手写 Hero/radial 渐变；分组/子页/搜索结果卡片改为紧凑单行（`rounded-[var(--radius-surface)] border bg-card shadow-[var(--raised-shadow)]`，`h-10` 图标瓦片 + `text-sm` 标题 + `text-xs` 副文）；无结果用 `EmptyState`；保留 `data-launcher-group` / `?group=` / 返回焦点 / 清除搜索 / DomainGlyph 瓦片；清除 `blue-500`、自定义阴影、`text-[0.65rem]` 与低密度 `min-h-44`。
+- `design-system.ratchet.test.ts`：h1 归属识别新增 `<PageHeader`（它即 D5 统一页头并拥有 h1）；非放宽。
+- 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `7f9688ce…`（本地 index 哈希一致）；真机 `smoke-a11y` OK；`smoke-desktop` 子集 13 flows（shell/dock/window-open/focus/close/maximize/minimize/apps-wizard/desk-return/desk-history/deep-links/phone-single-shell/cleanliness）**129 assertions / 0 failed**；截图 `E:/atnas/ui-v2/shots-v33/{sweep-menu-light-1440,sweep-desktop-light-1440,win-desktop-two-windows-light}.png`。
+- 未做：`DesktopTaskbar` 与 `DesktopDock` 合并（R139 起处理）；`menu` 的 `bg-[radial-gradient…]` 已随重写去掉。

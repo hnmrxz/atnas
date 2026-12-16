@@ -18,7 +18,9 @@
 		actionLabel,
 		onaction,
 		href,
-		compact = false
+		compact = false,
+		/** v3.3 (R137): the refusal page needs its title to stay the page's <h1>. */
+		headingTag = 'p'
 	}: {
 		/** Optional glyph, rendered in the tinted disc. */
 		icon?: Component<{ size?: number | string; class?: string }>;
@@ -30,6 +32,8 @@
 		href?: string;
 		/** Tighter padding for empty states inside a card or a small panel. */
 		compact?: boolean;
+		/** Tag for the title: 'p' (default) or 'h1' when the empty state IS the page. */
+		headingTag?: 'p' | 'h1';
 	} = $props();
 </script>
 
@@ -38,7 +42,11 @@
 		{@const Icon = icon}
 		<span class="empty-icon" aria-hidden="true"><Icon size={18} /></span>
 	{/if}
+	{#if headingTag === 'h1'}
+	<h1 class="empty-title" data-empty-title>{title}</h1>
+{:else}
 	<p class="empty-title" data-empty-title>{title}</p>
+{/if}
 	{#if body}
 		<p class="empty-text" data-empty-body>{body}</p>
 	{/if}

@@ -268,11 +268,15 @@ import { appTileStyle } from '$lib/desktop-tones';
 	const frameClass = $derived(
 		appMode
 			? 'rounded-none border-0 bg-[var(--layer-window)]'
-			: freeGeometry
-				? active
-					? 'rounded-[10px] border border-[var(--window-border-active)] bg-[var(--layer-window)] shadow-[var(--elevation-window-active)]'
-					: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)] shadow-[var(--elevation-window)]'
-				: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)]'
+			: maximized
+				? /* v3.3 (R137): a maximized window fills the workspace edge-to-edge — no
+				     radius, no border; the surface stays --layer-window. */
+					'rounded-none border-0 bg-[var(--layer-window)]'
+				: freeGeometry
+					? active
+						? 'rounded-[10px] border border-[var(--window-border-active)] bg-[var(--layer-window)] shadow-[var(--elevation-window-active)]'
+						: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)] shadow-[var(--elevation-window)]'
+					: 'rounded-[10px] border border-[var(--window-border)] bg-[var(--layer-window)]'
 	);
 
 	/**
@@ -726,7 +730,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 		</div>
 	</ContextMenu>
 
-	<div data-window-body class="min-h-0 flex-1 overflow-auto bg-background {appMode ? 'p-3' : 'p-4'}">
+	<div data-window-body class="min-h-0 flex-1 overflow-auto bg-transparent {appMode ? 'p-3' : 'p-4'}">
 		{#if canOpen}
 			{@const Hosted = entry.component}
 			<Hosted />

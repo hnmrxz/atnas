@@ -21,9 +21,7 @@
 	import ConfirmDangerousDialog from '$lib/components/ConfirmDangerousDialog.svelte';
 	import UnlockFsDialog from '$lib/components/UnlockFsDialog.svelte';
 	import ReconnectSpinner from '$lib/components/ReconnectSpinner.svelte';
-	import ClassicSidebarNav from '$lib/components/ClassicSidebarNav.svelte';
-	import IconSidebarNav from '$lib/components/IconSidebarNav.svelte';
-	import LauncherSidebarNav from '$lib/components/LauncherSidebarNav.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthResult } from '$lib/rpc';
 	import type { BackupJob, BackupProfile, BackupScheduleEntry, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
@@ -2143,7 +2141,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
 			<header data-v3-menubar class="relative {Z.popover} flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/75 px-4 backdrop-blur-md md:px-5">
-				<div class="flex min-w-0 items-center gap-2">
+				<div class="flex min-w-0 flex-1 items-center gap-2">
 					<!--
 						The one way back to the desk from a classic route reached by a
 						bookmark or a deep link. It replaces the deleted drawer trigger:
@@ -2243,7 +2241,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 				</div>
 
 				<!-- Centered banners — reload and reboot notifications -->
-				<div class="absolute left-1/2 hidden -translate-x-1/2 items-center gap-3 md:flex">
+				<div data-shell-banners class="hidden min-w-0 max-w-[32rem] shrink items-center gap-3 overflow-hidden md:flex">
 					{#if refreshState.needed}
 						<button
 							onclick={() => location.reload()}
@@ -2342,7 +2340,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 					{/if}
 				</div>
 
-				<div class="flex items-center gap-2.5">
+				<div class="flex shrink-0 items-center gap-2.5">
 					{#if powering}
 						<span class="text-sm text-warning-foreground">Shutting down…</span>
 					{/if}
@@ -2412,7 +2410,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-help-trigger"
-								class="absolute right-0 top-full mt-2 {Z.popover} w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
+								class="absolute right-0 top-full mt-2 {Z.popover} w-64 rounded-[var(--radius-overlay)] border border-border bg-popover p-2 text-popover-foreground shadow-[var(--raised-shadow)]"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'help')}
 							>
 								<a href="/help" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
@@ -2509,7 +2507,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-profile-trigger"
-								class="absolute right-0 top-10 {Z.popover} min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
+								class="absolute right-0 top-full mt-2 {Z.popover} min-w-[160px] rounded-[var(--radius-overlay)] border border-border bg-popover text-popover-foreground shadow-[var(--raised-shadow)]"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'profile')}
 							>
 								{#if authInfo}
@@ -2643,16 +2641,17 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 				{#if !connected}
 					<p class="text-muted-foreground">Connecting to engine...</p>
 				{:else if pageDenial}
-					<div class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6 text-center">
-						<h1 class="text-lg font-semibold">{i18n.t('denied.title')}</h1>
-						<p class="mt-2 text-sm text-muted-foreground">{pageDenial.title}</p>
-						<p class="mt-1 text-xs text-muted-foreground">{pageDenial.detail}</p>
-						<!-- The way out of a refusal is the account's own home, which since
-						     R2-08 is the desktop for every management role (and the portal
-						     for a standard user). `homeForRole` keeps that decision in
-						     `$lib/desktop-entry.ts` instead of a hard-coded dashboard. -->
-						<Button class="mt-4" onclick={() => goto(homeForRole(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true }))}>{i18n.t('denied.backToDashboard')}</Button>
-					</div>
+					<!-- v3.3 (R137): the refusal uses the ONE EmptyState (heading stays an h1 for the gate). -->
+						<div class="mx-auto max-w-xl" data-denied-state>
+							<EmptyState
+								headingTag="h1"
+								title={i18n.t('denied.title')}
+								body={pageDenial.title}
+								hint={pageDenial.detail}
+								actionLabel={i18n.t('denied.backToDashboard')}
+								onaction={() => goto(homeForRole(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true }))}
+							/>
+						</div>
 				{:else}
 					{@render children()}
 				{/if}
