@@ -35,6 +35,15 @@
 - PR #133 checks（`14a29a51` 触发的 runs：CI 49742415317 / Security 49742415410 / Browser E2E 49742415323 / Integration 49742415613 / Nix engine build 49742415353）：Browser E2E hermetic **pass 9m28s**、Browser harness pass、Docs consistency pass、Engine pass、WebUI pass、npmDepsHash pass、installer 三项 pass、cargo-deny pass、npm audit pass；**Nix engine build / bcachefs smoke 在采集时 pending**；Skipped：Browser real appliance、Cachix、Installer dry run、cargo-geiger。**Integration 49742415613 结论待出。**
 - 注意：以上仍是 **PR candidate** 状态，`main`（50ed57da）未包含 UI v3.2。
 
+### 3ef433e2（R134/R135 docs）最终检查结果 — 2026-12-16 16:17 采集
+
+> 这是当前 head 的最终状态。`3ef433e2` 的 runs：CI `49744262282`、Security `49744262283`、Browser E2E `49744262078`、Integration `49744262091`、Nix engine build `49744262179`。
+
+- **全部通过**：Browser E2E hermetic **pass 8m46s**、Browser harness pass 34s、Docs consistency pass 7s、Engine pass 3m54s、WebUI pass 2m31s、npmDepsHash pass 28s、Installer template pass 6s / wrapper pass 41s / Live-system installer package pass 54s、cargo-deny pass 45s、npm audit pass 12s、**Nix engine build pass 11m55s**、**bcachefs smoke（NixOS test）pass 47m0s** → **Integration `49744262091` = success**。
+- **Skipped**（未执行）：Browser E2E real appliance、Installer dry run、cargo-geiger、aarch64 Cachix 发布。
+- 上一 head `14a29a51` / `ee8e52de` 的 Integration pending/cancelled 记录只属当时状态（被后续 push 取消）；当前以本小节为准。
+- 说明：`bcachefs smoke` 耗时约 47 分钟；等待期间未再 push 以免取消该 run。**仍然只是 PR candidate 的通过，`main`（`50ed57da`）未包含 UI v3.2。**
+
 ## 1. 结论
 
 - `main` **受保护**：只能通过 PR 合并（ruleset `protect-main-via-pr`），6 个必需检查全绿才可合，`enforce_admins` 开启、`strict` 开启（分支必须基于最新 `main`）。

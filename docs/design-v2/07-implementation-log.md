@@ -1565,3 +1565,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 真机 `smoke-a11y`（构建 `7343133b…`，同一 UI 代码）：**OK（无新增、无增长规则；30 路由 0 违规）**
 - 完整真机 `smoke-desktop` 354/36/0/0 证据保留（R128；原始终端输出与截图在开发机 `E:/atnas/ui-v2/`，未上传 GitHub Artifact）
 - PR #133 checks（最新推送 head `14a29a51` 触发，run IDs：CI `49742415317`、Security `49742415410`、Browser E2E `49742415323`、Integration `49742415613`、Nix engine build `49742415353`）：Browser E2E hermetic **pass 9m28s**、Browser harness pass 22s、Docs consistency pass、Engine pass 4m46s、WebUI pass 1m31s、npmDepsHash pass、Installer template/wrapper/Live-system installer package pass、cargo-deny pass、npm audit pass；**Nix engine build 与 bcachefs smoke 采集时 pending**；Skipped：Browser real appliance、Cachix、Installer dry run、cargo-geiger。
+
+
+### R136 闭合 — 当前 head `3ef433e2` 的 CI 全部结论（2026-12-16 16:17）
+
+- PR #133 checks（`3ef433e2`）：Browser E2E hermetic **pass 8m46s**、Browser harness pass 34s、Docs consistency pass 7s、Engine pass 3m54s、WebUI pass 2m31s、npmDepsHash pass 28s、Installer template pass 6s、installer wrapper pass 41s、Live-system installer package pass 54s、cargo-deny pass 45s、npm audit pass 12s、Nix engine build pass 11m55s、**bcachefs smoke（NixOS test）pass 47m0s → Integration `49744262091` success**。
+- Skipped：Browser E2E (real appliance)、Installer dry run、cargo-geiger、Build & push aarch64 packages to Cachix。
+- 之前记录的 `49737759079`（`ee8e52de`）为 cancelled、`49742415613`（`14a29a51`）为 cancelled/pending 均是被后续 push 取消的历史状态；**当前 head `3ef433e2` 结论为全部通过**。
+- v3.2 阶段验收（R130–R136）至此完成：CI-STATUS / STATUS / 02-v3.2-plan / 00-direction / 03-v3.2-acceptance 报告 / PR #133 标题正文 / R134 真机 CDP 验证 / R135 回归 / R136 阶段报告全部就位。PR 未合并；合并由维护者决定。**本阶段不等于 ATNAS 商业化 UI 最终完成。**
