@@ -1529,3 +1529,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 重新 `apps.template.install`（memos，name `atnas-ui-accept`）→ `apps.list` status **running**。
 - **完整 `smoke-desktop`（真实应用运行中）：`PASS — 354 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented`**。apps-drawer / uninstall-two-answers 在真实应用数据下通过。
 - 清理：`apps.stop` → `apps.remove { name:'atnas-ui-accept', keep_data:false }` → `apps.list []`；`rm -rf /fs/first/appdata/memos`；`rm -f /var/lib/atnas/apps/atnas-ui-accept.json`（如残留）；`docker ps -aq | wc -l` 见输出，`/fs/first/appdata` 仅余原有 atnas-tpl-test、atnas-upd-data_dir、gitea。
+
+
+### R130–R133 · R135–R136 归档记录（2026-12-16）
+
+- **R130** `39630a4f`：`atnas/CI-STATUS.md` 顶部新增「PR #133 candidate 状态」区（main 50ed57da；candidate ee8e52de；CI 49737759135 / Security 49737759254 / Browser E2E 49737759193 hermetic / Nix 49737759142 均 Success；Skipped 列明）。`3d1f8550`：Integration `49737759079` 最终结论 **cancelled**（非 success）已记录。
+- **R131** `7fc08394`：`atnas/STATUS.md` 顶部加 2026-12-16 复核注：main 50ed57da；PR #133 未合并；smoke-desktop 354 属 UI 验收不作为 A1 判据；A1 证据仍为 12-13 记录。
+- **R132** `ef901ee7`：`02-v3.2-plan.md` 与 `00-direction.md` 顶部加归档快照注（R99–R121 过程记录为历史快照；仍开放项：R88 chips 界面级验证、v3.3 方向）。
+- **R133**：PR #133 标题改为「v3.2 最终验收归档（R56–R129）…」；正文顶部重写为最终验收表（354/36/0/0、真实应用生命周期、checks、Integration cancelled、Skipped、非 UI 改动披露、R88 chips 未完成、不宣称商业化完成），旧过程记录标注为当时状态。
+- **R135（部分）**：HEAD `ef901ee7` 上 `npm run check` → **0 errors / 0 warnings**。未复跑完整 Vitest / 真机 a11y / PR checks。
+- **R136**：阶段关闭评审报告见 `docs/design-v3/03-v3.2-acceptance.md`。
