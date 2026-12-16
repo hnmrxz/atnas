@@ -1354,3 +1354,9 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - i18n 新 key：`shell.menuEdit`、`shell.editUndo`、`shell.editRedo`、`shell.editCut`、`shell.editCopy`、`shell.editPaste`、`shell.editSelectAll`（en+zh）。
 - `npm run check` 0/0；vitest **175 files / 2783 passed**；真机部署 `69f5e2cf…`；`smoke-a11y` **OK（30 路由，0 违规）**。
 - 未做：按当前页面/焦点动态启用/禁用（例如无输入焦点时编辑项仍显示）；未用 CDP 打开编辑菜单截图；未绑定 Ctrl/Cmd 快捷键提示。
+
+
+### R104 — 真机验证「编辑」菜单条目 + 截图
+
+用 `E:/atnas/ui-v2/capture-editmenu.mjs`（capture-viewmenu 的 edit 变体：登录 → /settings → 点开 `[data-v3-menu="edit"] summary`）真机读取：
+`edit items: ["撤销","重做","剪切","复制","粘贴","全选"]` ✓；截图 `shots-v32/v32-edit-menu-open-1440.png`。菜单栏结构确认为 文件/编辑/视图/帮助（桌面有窗口时还有「窗口」）。
