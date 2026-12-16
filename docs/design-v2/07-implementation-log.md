@@ -1346,3 +1346,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 ### R102 — PR #133 标题/描述同步到 v3.2 实际状态
 
 `gh pr edit 133`：标题改为 `atnas(ui-v3): macOS × DSM 商业化重设计 v3.1 → v3.2（R56–R100+）——视觉收口、DSM 工作区、桌面 Dock/通知收口`；正文重写为当前状态：v3.2 R99/R100、v3.1 R82–R98 摘要、v3/v2 摘要、非 UI 改动（update.rs / Cargo 版本）、验证（含 CI run id 与真机数字）、发布边界（v0.1.5 不含 R80+）、未完成清单。
+
+
+### R103（v3.2 P1 菜单收口）— 新增「编辑」菜单（撤销/重做/剪切/复制/粘贴/全选）
+
+- `routes/+layout.svelte` 菜单栏在「文件」与「视图」之间新增 `<details data-v3-menu="edit">`：summary「编辑 / Edit」，六项按钮分别调用 `document.execCommand('undo'|'redo'|'cut'|'copy'|'paste'|'selectAll')`（浏览器标准编辑命令，无 RPC；撤销/重做与剪切/复制之间有一条分隔线）。
+- i18n 新 key：`shell.menuEdit`、`shell.editUndo`、`shell.editRedo`、`shell.editCut`、`shell.editCopy`、`shell.editPaste`、`shell.editSelectAll`（en+zh）。
+- `npm run check` 0/0；vitest **175 files / 2783 passed**；真机部署 `69f5e2cf…`；`smoke-a11y` **OK（30 路由，0 违规）**。
+- 未做：按当前页面/焦点动态启用/禁用（例如无输入焦点时编辑项仍显示）；未用 CDP 打开编辑菜单截图；未绑定 Ctrl/Cmd 快捷键提示。

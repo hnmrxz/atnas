@@ -2174,6 +2174,19 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/desktop">{i18n.t('nav.desktop')}</a>
 							</div>
 						</details>
+						<!-- v3.2 (R103): the standard Edit menu (browser editing commands, no RPC). -->
+						<details class="relative" data-v3-menu="edit">
+							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuEdit')}>{i18n.t('shell.menuEdit')}</summary>
+							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('undo'); }}>{i18n.t('shell.editUndo')}</button>
+								<div class="my-1 h-px bg-border"></div>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('redo'); }}>{i18n.t('shell.editRedo')}</button>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('cut'); }}>{i18n.t('shell.editCut')}</button>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('copy'); }}>{i18n.t('shell.editCopy')}</button>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('paste'); }}>{i18n.t('shell.editPaste')}</button>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => { document.execCommand('selectAll'); }}>{i18n.t('shell.editSelectAll')}</button>
+							</div>
+						</details>
 						<details class="relative" data-v3-menu="view">
 							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuView')}>{i18n.t('shell.menuView')}</summary>
 							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
