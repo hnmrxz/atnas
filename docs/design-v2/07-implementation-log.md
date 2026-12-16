@@ -1360,3 +1360,15 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 
 用 `E:/atnas/ui-v2/capture-editmenu.mjs`（capture-viewmenu 的 edit 变体：登录 → /settings → 点开 `[data-v3-menu="edit"] summary`）真机读取：
 `edit items: ["撤销","重做","剪切","复制","粘贴","全选"]` ✓；截图 `shots-v32/v32-edit-menu-open-1440.png`。菜单栏结构确认为 文件/编辑/视图/帮助（桌面有窗口时还有「窗口」）。
+
+
+### R106 — 真机全量 smoke-desktop 复核：10 failed → 发现新增回归（logout-clears）并修复（header 层叠）
+
+- 真机（R103 构建 `69f5e2cf`）全量 `smoke-desktop`：**308 assertions / 36 flows / 10 failed / 0 skipped**。
+  - 已知 9 个：apps-drawer、uninstall-two-answers（设备 apps 为空，环境）；mode-switch-menu、mode-switch-status-bar、mode-persistence、mode-history、deep-links、role-policy、phone-no-sidebar（旧 classic console 断言，main 已移除该入口）。
+  - **新增 1 个：logout-clears —「cannot click the Sign Out menu item … (blocked by DIV)」**。
+- 定位（`E:/atnas/ui-v2/v32-logout-probe.mjs`）：账号菜单 Sign Out 按钮 (1219,191,158×40) 的 `elementFromPoint` 命中的是 `data-desktop-icon-area` 的 DIV → 菜单被工作区盖住。根源：R61 给 header 加 `backdrop-blur-md` 使其成为 stacking context 但无 z-index → 子菜单 `Z.popover(45)` 只在该上下文内生效，header 在根层叠中低于后续 relative 的 workspace。
+- **修复**：`routes/+layout.svelte` header class 加 `{Z.popover}`（token，无裸 z）。重建部署 `2d46b418…`。
+- 复验：`v32-logout-probe` → `hit: "BUTTON"`（Sign Out 真实可达，chain 含 header z-popover）；`smoke-desktop --only logout-clears` → **PASS 7 assertions**（+cleanliness 15）。`npm run check` 0/0；构建通过。
+- 顺带：R99 Dock 改动后 `dock` flow **PASS 13**，window-focus/close 等通过（来自全量 run）；窗口+手机 105/0 也在 R103 构建上复跑通过。
+- 仍存 9 个（2 环境 + 7 classic console 遗留断言）——按 v3.2 要求「所有失败必须修复，不准 Skip/删断言/降阈值」需逐一处理：classic console 7 条与当前产品（无 classic 入口）矛盾，待与用户确认是更新断言还是恢复入口。

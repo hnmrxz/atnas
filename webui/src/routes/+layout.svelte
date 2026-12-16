@@ -2130,7 +2130,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 		<!-- Right side: top bar + content -->
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
-			<header data-v3-menubar class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/75 px-4 backdrop-blur-md md:px-5">
+			<header data-v3-menubar class="relative {Z.popover} flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/75 px-4 backdrop-blur-md md:px-5">
 				<div class="flex min-w-0 items-center gap-2">
 					<!--
 						The one way back to the desk from a classic route reached by a
