@@ -1811,3 +1811,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：`apps-installed-state.test.ts`（R88 守卫）由只读 AppsView 改为读 `VIEW + InstalledAppsPanel` 两个源：仍断言只按真实 `app.status === 'running'` 筛选、`installedState === 'all'`、`stripRowsAll`/`stripRunning` 派生在 AppsView；i18n 五键在二者之一；新增「弹板只渲染 stripRows、不含 apps.list/RPC」与「重置按钮走 onsearch('')+onstate('all')，状态仍由 view 拥有（onsource/onstate 回调、search={view.search}）」断言；禁止 installedStateRecommended 仍保留。
 - 验证：`npm run check` **0 errors / 0 warnings**；完整 Vitest **175 files / 2783 passed**；构建部署 `d769da86…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 临时应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（含 apps-wizard / apps-drawer / uninstall / files / backups 等全部）；随后 apps.stop→apps.remove→apps.list []、docker ps -aq=0、清理 /fs/first/appdata/memos 与 atnas-ui-accept.json。
 - 未做（R163 余下）：AppsCatalogSection（catalogue 工具条+Tabs+TemplateGallery 包装）、TemplateInstallWizard 的展示与步骤容器抽取；R164–R170 全部。
+
+
+### R164（v3.4 P2 纠偏 / 诚实命名）— 日志「级别过滤」更名为「关键词筛选（文本匹配）」
+
+- 回应独立复核（4.3）：R158 的过滤是**文本关键词扫描**（error/err/crit/emerg/alert/fatal/panic/failed/failure → 第一组；warn/warning → 第二组；其余 → 第三组），不是 journalctl 结构化 priority；debug/trace 会落入第三组，普通日志含 "failed" 也会被归入第一组。产品文案不得暗示严格严重级别。
+- `webui/src/lib/i18n/catalogs/hardware.ts`（en + zh）仅改文案键值，键名不变（避免破坏 R158 的 UI）：`logs.levelLabel` = "Keyword filter (text match)" / 「关键词筛选（文本匹配）」；`logs.levelAll` = "All lines" / 「全部行」；`logs.levelError` = "Contains error / failed / fatal…" / 「含 error / failed / fatal 等字样」；`logs.levelWarn` = "Contains warning…" / 「含 warning 或 warning 字样」；`logs.levelInfo` = "No error / warning keywords" / 「不含上述关键词」。胶囊的 aria-label 仍取 `logs.levelLabel`，现在明示为文本匹配；`aria-pressed`、过滤逻辑、`logLevelOf()` 未变。
+- 说明：结构化 priority（后端日志契约）未在本轮接入——待 R170 评估 journalctl `-o json`/`PRIORITY` 字段或 products 层透传；当前 UI 至少不再把关键词匹配称为级别过滤。
+- 验证：`npm run check` 0/0；完整 Vitest **175 / 2783 passed**；构建部署 `4fb82df2…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 临时应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理 memos 数据。
+- 未做：R163 余下（AppsCatalogSection、TemplateInstallWizard 展示/步骤容器）；R164 FilesView、R165 BackupsView 拆分；R166–R170 专业交互（含真实日志 priority）。
