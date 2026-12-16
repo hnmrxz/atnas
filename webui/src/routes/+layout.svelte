@@ -126,6 +126,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	import { tempUnit } from '$lib/temperature.svelte';
 	import { sysInfoRefresh } from '$lib/sysInfoRefresh.svelte';
 	import { theme } from '$lib/theme.svelte';
+	import { desktop } from '$lib/desktop.svelte';
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
 	import { RELEASE_UPDATE_CHANGED_EVENT, publishReleaseUpdate, releaseUpdateDisplay, requestReleaseUpdateCheck, setReleaseUpdateSnapshot, shouldCheckReleaseUpdate, type ReleaseUpdateChangedDetail, type ReleaseUpdateRequestState } from '$lib/release-update';
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
@@ -1626,6 +1627,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	const currentNav = $derived(currentNavigationItem(page.url.pathname, nav));
+
+	// v3.1 (R95): the Window menu exists only where windows do — on the desktop route
+	// with at least one window open. Its actions are the desktop store's own.
+	const windowMenuVisible = $derived(page.url.pathname === '/desktop' && desktop.windows.length > 0);
 	// /welcome is a route, not a sidebar entry, so `currentNavigationItem` would
 	// otherwise label it "Dashboard" in the top bar.
 	const currentNavLabel = $derived(
@@ -2183,6 +2188,25 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/licenses">{i18n.t('nav.licenses')}</a>
 							</div>
 						</details>
+						{#if windowMenuVisible}
+							<details class="relative" data-v3-menu="window">
+								<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuWindow')}>{i18n.t('shell.menuWindow')}</summary>
+								<div class="absolute left-0 top-full {Z.popover} mt-1 w-48 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+									<button
+										type="button"
+										class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+										onclick={() => {
+											for (const win of desktop.windows) {
+												if (win.state !== 'minimized') desktop.minimizeWindow(win.windowId);
+											}
+										}}>{i18n.t('shell.windowMinimizeAll')}</button
+									>
+									<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => desktop.closeAllWindows()}
+										>{i18n.t('shell.windowCloseAll')}</button
+									>
+								</div>
+							</details>
+						{/if}
 					</div>
 				</div>
 

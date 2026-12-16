@@ -1292,3 +1292,10 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 抽查：820 desktop（平板浮窗模式：顶部菜单栏 File/View/Help 可见、Dock 彩色 tile、卡片单列）、390 control-panel（菜单隐藏 <md、搜索框/域卡单列、文字不溢出）正常。
 - 另拍 1440 暗色 `/control-panel /settings /apps`（`shots-sweep/sweep-*-dark-1440.png`）确认 R83 主色蓝暗色下生效、R87 控制面板暗色可读。
 - 这补齐了 v3.1 验收里「多尺寸覆盖」的截图部分（1440 已有先前截图 + 375 手机截图 + 本轮 1280/1024/820/768/390）。**未做**：全部页面 × 全部尺寸 × 亮/暗（只抽了 4 个页面），iPad 触控/手势等。
+
+
+### R95（v3.1 P0 菜单深化）— 桌面专属「窗口」菜单（最小化全部 / 关闭全部）
+
+`routes/+layout.svelte`：import `desktop` 单例（`$lib/desktop.svelte`）；`windowMenuVisible = page.url.pathname === '/desktop' && desktop.windows.length > 0`（**只在桌面路由且有窗口时出现**，动态显示）。菜单栏加 `<details data-v3-menu="window">`：summary「窗口/Window」；条目「最小化全部窗口」（遍历 `desktop.windows`，`state !== 'minimized'` 的调 `desktop.minimizeWindow`）、「关闭全部窗口」（`desktop.closeAllWindows()`）——全是 desktop store 既有动作，无新 RPC。i18n 新增 `shell.menuWindow` / `shell.windowMinimizeAll` / `shell.windowCloseAll`（en+zh）。
+- 真机部署 `6bc73ea8…`；`desktop-two-windows-light.png` 复拍：顶栏菜单变为 **桌面 文件 视图 帮助 窗口**；`smoke-a11y` **OK（30 路由，0 违规）**；check 0/0；vitest **175 files / 2783 passed**。
+- 未做：Edit 菜单、按当前页面显示的文件/编辑动作、快捷键体系；「窗口」菜单条目的真机点击未驱动（仅源码+截图）。
