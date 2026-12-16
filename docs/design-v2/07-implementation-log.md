@@ -1217,3 +1217,13 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 - 应用：`ui/popover/popover.svelte`（bg-card→v3-overlay）、`ui/select/select-content.svelte`（bg-popover→v3-overlay）、`ui/context-menu/context-menu.svelte`（bg-card→v3-overlay）、`DesktopNoticeCenter` 面板（bg-popover→v3-overlay）、`CommandPalette`（bg-card→v3-overlay）。内容卡片/窗口保持实底。
 - `npm run check` 0/0；vitest **174 files / 2778 passed**。
 - **部署**：192.168.118.128 仍不可达（本轮开局探测 443/22 False、ping 100% 丢包）→ R83/R84/R85 均未部署。
+
+
+### R86（v3.1 P0）— 菜单栏扩展：文件 / 视图 / 帮助 三个菜单（原生 details）
+
+R80 的单一「应用」菜单扩展为 macOS 菜单栏结构的三个菜单（`data-v3-app-menu` 容器 + `data-v3-menu="file|view|help"`）：
+- **文件**：控制面板（/control-panel）、启动器（/menu）、桌面（/desktop）
+- **视图**：切换深色 / 浅色（`theme.toggle()`，layout 已 import theme）、刷新页面（location.reload）
+- **帮助**：帮助（/help）、许可（/licenses）
+i18n 新 key：`shell.menuFile`（File/文件）、`shell.menuView`（View/视图）、`shell.menuHelp`（Help/帮助）、`shell.toggleTheme`（Toggle light / dark / 切换深色 / 浅色）。仍为原生 `<details>`（无 popup 状态/无额外 Esc/RPC）。`md` 以上显示。
+**未做（如实）**：Edit / Window 菜单与「按当前应用动态菜单」仍待；`window.print` 等未加入。`npm run check` 0/0；vitest **174 files / 2778 passed**；build ✔（index hash `cf8758c7…`）。部署仍等待设备恢复。
