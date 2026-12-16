@@ -1494,3 +1494,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - **A30 → `phone-single-shell`**（11）：375px：mode desktop、无 sidebar/trigger、phone home + dock、taskbar 无、无横向溢出、无任何 classic 标记；底栏四项 = 首页/照片/文件 tabs + 更多 launcher + switcher；触摸打开窗口切换 sheet（`[data-phone-switcher-close]` 不存在 → 改用 `[data-drawer-close]`，`[data-phone-switcher-close]` 选择器首次跑导致 3 条失败）→ 无 classic 入口 → 触摸关闭；点 dashboard tab 开全屏窗口（同一 shell）。
 - ASSERTIONS 表（A23–A28、A30 行）与文件头注释块同步改名/改述；A29 未动。
 - 首轮 --only 8 flows：7 个新流程 + A29 全 PASS；`phone-single-shell` 8/11 → 修 `[data-drawer-close]` 后 **PASS 11**（+cleanliness 14）。
+
+
+### R124 — 完整 smoke-desktop 运行（改写后）：338 assertions / 36 flows / 2 failed / 0 skipped
+
+真机（R121 构建 `7343133b…`）全量 `smoke-desktop`：**338 assertions，36 flows，仅 2 个失败**，都是 apps 数据为空的环境断言：
+- `apps-drawer`：an installed app exists to open a detail drawer for → apps.list is empty
+- `uninstall-two-answers`：an installed app exists to exercise the uninstall dialog → apps.list is empty
+
+其余全部 PASS：single-desk-shell 11、desk-return 6、desk-reload 7、desk-history 9、deep-links 11、role-policy 19、session-expiry 11（未改）、phone-single-shell 11、cleanliness 23；以及 shell/dock/window-*/files-*/apps-wizard/escape-ladder/focus-restore/unsaved-confirm/polling/logout-clears 7/readonly-denial 18/viewport-*。旧的 7 条 classic-console 失败已随 R123 改写关闭。
+**未完成**：Apps 真实数据测试（通过现有 Compose 机制部署临时测试应用 → 验证全部/已安装/运行中/未运行 → 停止 → 清理）本轮未实施，故 2 个失败仍在；文档/PR/CI-STATUS/STATUS 同步（R125–R128）未做；CI 最新提交结果未查。
