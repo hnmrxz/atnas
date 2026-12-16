@@ -1190,3 +1190,14 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 4. macOS 细节未成体系（primary 仍墨色、原创图标、PWA PNG、玻璃覆盖、菜单体系）→ 写入 v3.1 P0。
 
 新增 `docs/design-v3/01-v3.1-plan.md`（R82–R90：设计系统收口 / 菜单与窗口 / 控制面板工作区 / 核心应用 / 多端 / 真机验收，含明确验收标准与「未达成」边界表）。00-direction 顶部加 v3.1 立项说明。本轮不改代码。`vitest` 最近一次：174 files / 2778 passed；check 0/0（R81）。
+
+
+### R83（v3.1 P0）— --primary 改用 macOS 系统蓝（主操作/链接/选中态统一）
+
+用户核查指出「`--ring` 已是系统蓝但 `--primary` 仍墨色，主按钮/链接不跟随」。本轮：
+- app.css `--primary`：亮 `oklch(0.24 0.004 264)` → **`oklch(0.505 0.17 257)`**（= `--ring`）；暗 `oklch(0.94 0.003 264)` → **`oklch(0.7 0.14 252)`**（= dark ring）。
+- `--primary-foreground` 不变（亮白 0.985 / 暗深 0.216）——白字在亮蓝上 ~5.99:1，暗字在暗蓝上约 5:1+（待 axe 实测）。
+- 影响：所有 `bg-primary` 主按钮、`text-primary` 链接/活动项、选中态（`aria-pressed` 等用 primary 的地方）统一变系统蓝；`--ring` 仍只做焦点环。`--sidebar-primary` 已是 `var(--ring)`。
+- `npm run check` 0/0；vitest **174 files / 2778 passed**；构建 `f7b49933…` 已生成。
+
+**部署受阻**：本轮构建完尝试 scp/ssh 到 192.168.118.128 时连接超时（scp: Connection closed; ssh port 22 / 443 / ICMP 全部不可达，重试 30s 后仍不可达）。**本轮未部署、未跑 a11y 与截图**；真机当前仍服务 R81 构建 `882d9ade…`。等设备恢复后需：部署 `f7b49933…` → smoke-a11y → 截图 → 视情况更新 hermetic 视觉基线（`--primary` 变更会改变主按钮/链接像素）。
