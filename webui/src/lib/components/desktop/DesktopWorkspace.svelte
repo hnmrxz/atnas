@@ -145,17 +145,22 @@ const taskbarAutohide = $derived(
 						"this role may open nothing" is a permissions fact, while "you have pinned nothing"
 						is an invitation. (docs/ui-design-system.md §2, D2)
 					-->
-					<div data-desktop-empty class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6">
-						{#if noPinned}
-							<p data-desktop-pin-empty class="text-sm font-medium text-foreground">{i18n.t('desktop.pinEmpty.title')}</p>
-							<p class="mt-1 text-sm text-muted-foreground">{i18n.t('desktop.pinEmpty.body')}</p>
-							<Button class="mt-3" variant="outline" size="sm" onclick={() => (launcherOpen = true)}>
-								{i18n.t('desktop.pinEmpty.action')}
-							</Button>
-						{:else}
-							<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
-						{/if}
+					<div data-desktop-empty class="mx-auto max-w-xl">
+				<!-- v3.3 (R153): both desk empty states use the ONE EmptyState (D4). -->
+				{#if noPinned}
+					<div data-desktop-pin-empty>
+						<EmptyState
+							icon={LayoutGrid}
+							title={i18n.t('desktop.pinEmpty.title')}
+							body={i18n.t('desktop.pinEmpty.body')}
+							actionLabel={i18n.t('desktop.pinEmpty.action')}
+							onaction={() => (launcherOpen = true)}
+						/>
 					</div>
+				{:else}
+					<EmptyState title={i18n.t('desktop.noApps')} />
+				{/if}
+			</div>
 				{:else}
 					<div class="mx-auto w-full max-w-[1600px]">
 						<DesktopOverview />

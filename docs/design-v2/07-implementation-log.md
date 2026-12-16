@@ -1722,3 +1722,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `DesktopWorkspace.svelte`：`[data-desktop-windows]` 的 `pointer-events-none absolute inset-0` → `pointer-events-none absolute inset-x-0 bottom-0 top-9`（36px 状态条之下）；窗口不再绘制到状态条上方，也不会挡住「Healthy」状态链接与提醒 chip 的点击。窗口层仍是被测量的工作区矩形（最大化/平铺/拖动边界随之下移）。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `7f922861…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 `--only shell,dock,window-open,window-focus,window-close,window-move,window-resize,window-maximize,window-minimize,desk-history,desk-return,phone-single-shell` → **124 assertions / 13 flows / 0 failed**（move 7 / resize 5 / maximize 6 / minimize 7 全部在新矩形下通过）；截图 `shots-v33/win-desktop-two-windows-light.png`（窗口顶部从状态条下方开始，状态条与提醒 chip 完整可见）。
 - 未做：DesktopOverview 常驻 h2/提示语清理、手机无固定应用 EmptyState；运行窗口图标化；其余 Batch 2/3/4 项。
+
+
+### R153（v3.3 Batch 1 收尾）— 桌面空态改用 EmptyState（权限不足 / 未固定应用两种语义保持）
+
+- `DesktopWorkspace.svelte`：无窗口时的 `[data-desktop-empty]` 手写卡片 → `<EmptyState>`：
+  - `noPinned`（该角色没有任何可开的页面？/未固定）：`<EmptyState icon={LayoutGrid} title body actionLabel onaction={() => (launcherOpen = true)} />` 包在 `<div data-desktop-pin-empty>` 里（保留测试守卫查找的 data 属性）
+  - 另一分支（角色无可开页面）：`<EmptyState title={i18n.t('desktop.noApps')} />`
+  - 外层保留 `data-desktop-empty`；原先的卡片边框/底色由 EmptyState 自身样式接管。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `e8f0e925…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 shell/dock/window-open/window-focus/window-close/desk-return/desk-history/phone-single-shell → **99 assertions / 9 flows / 0 failed**。
+- 未做：运行窗口图标化、services 去重、sharing 聚合、View 内部 PageHeader、巨型组件拆分。
