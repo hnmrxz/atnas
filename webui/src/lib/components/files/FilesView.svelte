@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FilesToolbar from './FilesToolbar.svelte';
+	import FilesSelectionBar from './FilesSelectionBar.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -3343,54 +3344,24 @@
 	</div>
 {/if}
 
-{#if view.selection.selected.size > 0 && !isRoot}
-	<div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-		<span class="text-sm font-medium">{i18n.t('files.selectedCount', { count: view.selection.selected.size })}</span>
-		<div class="ml-auto flex items-center gap-2">
-			{#if inExternal}
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-			{:else if inSnapshot}
-				<Button size="sm" onclick={() => restoreConfirm = true} disabled={bulkActionRunning}>
-					<RotateCcw size={14} class="mr-1" /> {i18n.t('files.restore')}
-				</Button>
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-			{:else}
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'move')} disabled={bulkActionRunning}>
-					<FolderInput size={14} class="mr-1" /> {i18n.t('files.move')}
-				</Button>
-				<!-- Compress writes into the folder being viewed, so it is offered
-				     only where a file may be created: not on a read-only external
-				     drive or inside a snapshot (the branches above). -->
-				<Button size="sm" variant="outline" class="gap-1" onclick={() => openCompress(selectedEntries())} disabled={bulkActionRunning}>
-					<Archive size={14} /> {i18n.t('files.archive.action')}
-				</Button>
-				{#if view.selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
-					<Button size="sm" variant="outline" class="gap-1" onclick={() => openExtract(selectedEntries()[0])} disabled={bulkActionRunning}>
-						<PackageOpen size={14} /> {i18n.t('files.extract.action')}
-					</Button>
-				{/if}
-				{#if view.selection.selected.size >= 2}
-					<Button size="sm" variant="outline" class="gap-1" onclick={() => openBatchRename()} disabled={bulkActionRunning}>
-						<Pencil size={14} /> {i18n.t('files.batchRename.action')}
-					</Button>
-				{/if}
-				<Button size="sm" variant="destructive" onclick={() => bulkDeleteConfirm = true} disabled={bulkActionRunning}>
-					<Trash2 size={14} class="mr-1" /> {i18n.t('common.delete')}
-				</Button>
-			{/if}
-			<Button size="sm" variant="ghost" onclick={clearSelection} disabled={bulkActionRunning}>
-				{i18n.t('files.clear')}
-			</Button>
-		</div>
-	</div>
-{/if}
+<!-- v3.4 (R168): the bulk-selection bar is FilesSelectionBar.svelte (presentational);
+     FilesView keeps ownership of the selection set, dialogs, busy flags, undo and RPC. -->
+<FilesSelectionBar
+	visible={!isRoot && view.selection.selected.size > 0}
+	selectedCount={view.selection.selected.size}
+	{inExternal}
+	{inSnapshot}
+	busy={bulkActionRunning}
+	zipExtractable={view.selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
+	oncopy={() => openPicker(selectedEntries(), 'copy')}
+	onmove={() => openPicker(selectedEntries(), 'move')}
+	onrestore={() => (restoreConfirm = true)}
+	oncompress={() => openCompress(selectedEntries())}
+	onextract={() => openExtract(selectedEntries()[0])}
+	onbatchrename={() => openBatchRename()}
+	ondelete={() => (bulkDeleteConfirm = true)}
+	onclear={() => clearSelection()}
+/>
 
 <!-- Bulk action progress strip -->
 {#if bulkActionRunning}

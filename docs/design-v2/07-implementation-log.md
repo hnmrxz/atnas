@@ -1847,3 +1847,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `bb9c10ca…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 同时采集到：HEAD `a6013952`（R166 CI 证据的 docs 提交）六条 workflow 全部 **Success**——CI、Security、Browser E2E、Media browser regression、Integration、Nix engine build 均完成且成功（此前 in_progress 的 Integration/Nix 已跑完）。
 - 未做：AppsCatalogSection 的其余部分（gallery/runtime 内容包装）；FilesView 余下三块；BackupsView；R166–R170 专业交互。
+
+
+### R168（v3.4 P1：R164 FilesView 拆分·第二刀）— 抽出 FilesSelectionBar（批量选择操作条）
+
+- 新增 webui/src/lib/components/files/FilesSelectionBar.svelte：原 FilesView.svelte 的批量操作条（{#if view.selection.selected.size > 0 && !isRoot} … {/if}，约 48 行）迁为独立**纯展示**组件：已选数量、复制（外部盘/快照分支）、恢复（快照）、移动、压缩（仅普通目录分支，保留注释说明只写当前目录）、解压（仅单选 zip）、批量重命名（仅 ≥2 项）、删除（destructive）、清除；全部带 disabled={busy}。props = visible、selectedCount、inExternal、inSnapshot、busy、zipExtractable + 回调 oncopy/onmove/onrestore/oncompress/onextract/onbatchrename/ondelete/onclear。
+- FilesView.svelte：原块替换为 <FilesSelectionBar visible={!isRoot && view.selection.selected.size > 0} selectedCount={view.selection.selected.size} {inExternal} {inSnapshot} busy={bulkActionRunning} zipExtractable={view.selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')} oncopy={() => openPicker(selectedEntries(), 'copy')} onmove={() => openPicker(selectedEntries(), 'move')} onrestore={() => (restoreConfirm = true)} oncompress={() => openCompress(selectedEntries())} onextract={() => openExtract(selectedEntries()[0])} onbatchrename={() => openBatchRename()} ondelete={() => (bulkDeleteConfirm = true)} onclear={() => clearSelection()} />；新增 import。**owner 不变**：selection 集合、selectedEntries()、各对话框/确认态、bulkActionRunning、undo、trash、DND、权限、批量重命名、压缩/解压、键盘导航全部仍在 FilesView；/fs RPC 语义未动。快照/外部盘提示横幅与批量进度条/复制任务/上传队列不在本次范围。
+- 单测同步（非放宽）：files.page.test.ts 的 i18n 源码守卫读取来源由单一 FilesView.svelte 改为 [FilesView.svelte, FilesSelectionBar.svelte].join('
+')（批量操作条里出现的 files.archive.action/files.extract.action/files.batchRename.action 等键仍被逐一断言存在且在双语中定义）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `6d9f6628…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 未做：FilesListing（列表/网格容器）、FilesOperationsDialogs 抽取；AppsCatalogSection 内容包装；BackupsView 拆分；R166–R170 专业交互。
