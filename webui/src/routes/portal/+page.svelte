@@ -6,6 +6,7 @@
 	import { formatBytes, formatDateTime } from '$lib/format';
 	import { translateRestError } from '$lib/i18n/restMessages';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import {
 		joinPortalPath,
 		parentPortalPath,
@@ -271,11 +272,7 @@
 
 		{#if activeTab === 'files'}
 			<section aria-labelledby="files-title">
-				<div class="mb-5">
-					<p class="mb-1 font-mono text-xs uppercase tracking-[0.24em] text-info-foreground dark:text-info-foreground">{i18n.t('portal.files.kicker')}</p>
-					<h1 id="files-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">{activeShare?.name ?? i18n.t('portal.files.title')}</h1>
-					<p class="mt-1 text-sm text-muted-foreground">{activeShare ? i18n.t('portal.files.subtitleBrowse') : i18n.t('portal.files.subtitleChoose')}</p>
-				</div>
+				<PageHeader id="files-title" title={activeShare?.name ?? i18n.t('portal.files.title')} subtitle={activeShare ? i18n.t('portal.files.subtitleBrowse') : i18n.t('portal.files.subtitleChoose')} />
 
 				{#if !activeShare}
 					{#if rootsLoading}

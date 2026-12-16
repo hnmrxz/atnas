@@ -1685,3 +1685,10 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `routes/shares/+page.svelte`（重定向适配页）：`h1.sr-only {shares.redirecting}` + 注释 → `<PageHeader title={i18n.t('shares.redirecting')} />`；新增 import。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `5022f611…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**。（welcome 不在 a11y 30 路由清单内，故此页只经 svelte-check/Vitest 验证。）
 - 仍缺 PageHeader：portal、share/[token]（访客页，条件态 h1/EmptyState 待设计），以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头；Batch 3 结构重构（settings/users/services）、Batch 1 Dock 合并、Batch 4 巨型组件拆分未做。
+
+
+### R148（v3.3 Batch 2 余量）— /portal 页头收口
+
+- `routes/portal/+page.svelte`：手写 kicker（mono uppercase）+ `<h1 id="files-title" class="text-2xl…">` + 副文 → `<PageHeader id="files-title" title={activeShare?.name ?? i18n.t('portal.files.title')} subtitle={activeShare ? i18n.t('portal.files.subtitleBrowse') : i18n.t('portal.files.subtitleChoose')} />`（保留 `id="files-title"` 以维持外层 `<section aria-labelledby="files-title">` 的命名）；新增 import。去掉装饰性 kicker。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `0c6de52e…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**。（portal 为普通用户门户，不在 a11y 管控路由清单内，经 check/Vitest 验证。）
+- 仍缺 PageHeader：share/[token]（访客页条件态 h1/EmptyState 待设计），以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头；Batch 3 结构重构（settings/users/services）、Batch 1 Dock 合并、Batch 4 巨型组件拆分未做。
