@@ -1661,3 +1661,10 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 扫描确认：除 `ui/empty-state.svelte` 本身外，Svelte 中已无手写 `class="empty"` / `empty-title` 标记。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `0f725ec4…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `E:/atnas/ui-v2/shots-v33/sweep-{apps,backups}-light-1440.png`（备份首次运行空态：图标、标题、说明、提示、主按钮均来自 EmptyState）。
 - 未做：View 组件（Apps/Files/Photos/Storage/Backups/VMs）内部 PageHeader 接入仍在评估（AppsView 自带工具区、FilesView 工具栏）；settings/users 二级结构、services 去重、Dock 合并、巨型组件拆分。
+
+
+### R145（v3.3 Batch 2 余量）— /storage 页头与空态收口
+
+- `routes/storage/+page.svelte`：手写 `<h1><ChartPie/> {t('nav.storage')}</h1>` + 带加载 spinner 的副文 → `<PageHeader title={t('nav.storage')} subtitle={t('storage.subtitle')} />`（loading 时仍保留 `sr-only` 的 `storage.loading` 播报）；未扫描时的 `Card > CardContent` 手写空态 → `<EmptyState title={t('storage.noFilesystems')} body={t('storage.noFilesystemsHint')} />`；新增两组件 import。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `03566a9e…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-storage-light-1440.png`（PageHeader「存储分析」+ subtitle；空态为统一 EmptyState）。
+- 仍缺 PageHeader 的页面：scheduler、snapshots、portal、welcome、share/[token]、shares、以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头（各带自有工具区/图标/刷新指示，需逐页设计）；settings/users 二级结构、services 去重、Dock 合并、巨型组件拆分仍未做。
