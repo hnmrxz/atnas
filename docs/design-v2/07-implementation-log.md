@@ -1630,3 +1630,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 残余扫描（任何 Svelte 中 ≥400px 的 `min-w-[…px]`）：**0**。
 - 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署到迁移后的真机（**192.168.118.129**）`9f74585e…` 与本地 index 哈希一致；真机 `smoke-a11y` **30/30 路由 0 违规**。
 - 未做：表格列优先级隐藏/窄屏卡片降级（仅去除硬宽度让列可换行压缩）；其余 View 组件内的 EmptyState 接入未完成；Batch 3/4 未开始。
+
+
+### R142（v3.3 Batch 3 第一步）— appRegistry 窗口扩容：settings / users / sharing / disks 纳入桌面窗口
+
+- `webui/src/lib/appRegistry.ts`：`DesktopPageId` 联合类型加 `'settings' | 'users' | 'sharing' | 'disks'`；import SettingsPage/UsersPage/SharingPage/DisksPage；`APPS` 增 4 条（single 实例，`withNavIcon` 取导航图标）；`desktop-tones.ts` GLYPH_TONE 补四色。**未纳入 terminal**：`terminal/+page.svelte` 在模块顶层 import `@xterm/xterm`（node 测试无法直接载入）→ 需先改为按需导入才能窗口化。
+- 测试随注册表扩容更新（非放宽）：`appRegistry.test.ts` 的 dock 期望列表 admin 14 项（dashboard, filesystems, files, photos, downloads, backups, alerts, vms, apps, logs, sharing, disks, users, settings）、readonly/operator 11 项（去掉 logs/users/settings）；`expectedItems` 改为与 `deriveDockItems` 相同的 rank 规则；白名单负例去掉 settings、仍用 terminal 作未注册真实页，并断言 admin 可开 settings/users/sharing/disks、readonly 不可开 users/settings 而可开 sharing/disks；`desktop.test.ts` 未注册示例改 terminal/storage/snapshots；`desktop-personalization.test.ts`  favourites/more（多了 sharing,disks,users,settings 顺序按实际）、union Set 与长度 10→14。
+- `atnas/scripts/smoke-desktop.mjs` 同步：`WINDOWABLE` 加 settings/users/sharing/disks；`ROUTE_FOR` 加 sharing/disks；`captureMarker` checks 加四者（`main h1`）。
+  - A26 `desk-history`：改用仍不可窗口化的 **storage** 页做真实路由导航历史（launcher→/storage→back→forward）；并新增断言：launcher 点击 windowable 的 **settings** 会打开桌面窗口（`data-window-page="settings"`）而非路由跳转（10 assertions）。
+  - A28 `role-policy`：settings/users/sharing/disks 期望为 `BUTTON`（窗口化），storage 仍为 `A` 链接；后续点击 storage 走自己的路由；readonly 断言保留（21 assertions）。
+- 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `692c9565…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 路由 0 违规**；smoke-desktop 子集 `--only shell,dock,window-open,desk-return,desk-history,role-policy,phone-single-shell` → **105 assertions / 8 flows / 0 failed**（dock 13、desk-history 10、role-policy 21 均含新断言）。
+- 未做：terminal 窗口化（需按需导入 xterm）；settings/users 的二级 Tab/分栏重构、services 去重；完整 smoke-desktop 回归（待下一轮或 CI）。

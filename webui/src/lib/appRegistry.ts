@@ -48,6 +48,10 @@ import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
 import PhotosPage from '../routes/photos/+page.svelte';
 import VmsPage from '../routes/vms/+page.svelte';
+import SettingsPage from '../routes/settings/+page.svelte';
+import UsersPage from '../routes/users/+page.svelte';
+import SharingPage from '../routes/sharing/+page.svelte';
+import DisksPage from '../routes/disks/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -65,7 +69,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms' | 'settings' | 'users' | 'sharing' | 'disks'
 >;
 
 /**
@@ -196,6 +200,12 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		titleKey: 'nav.vms',
 		instances: 'single'
 	})
+,
+	// v3.3 (R142): high-frequency management pages joined the windowable registry.
+	settings: withNavIcon({ pageId: 'settings', component: SettingsPage, titleKey: 'nav.settings', instances: 'single' }),
+	users: withNavIcon({ pageId: 'users', component: UsersPage, titleKey: 'nav.users', instances: 'single' }),
+	sharing: withNavIcon({ pageId: 'sharing', component: SharingPage, titleKey: 'nav.sharing', instances: 'single' }),
+	disks: withNavIcon({ pageId: 'disks', component: DisksPage, titleKey: 'nav.disks', instances: 'single' }),
 };
 
 /** Every registered page id, in registration order. */

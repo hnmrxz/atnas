@@ -20,7 +20,11 @@ const GLYPH_TONE: Record<DesktopPageId, string> = {
 	backups: 'text-[var(--tone-sage-ink)]',
 	downloads: 'text-[var(--tone-ochre-ink)]',
 	logs: 'text-[var(--tone-plum-ink)]',
-	vms: 'text-[var(--tone-indigo-ink)]'
+	vms: 'text-[var(--tone-indigo-ink)]',
+	settings: 'text-[var(--tone-indigo-ink)]',
+	users: 'text-[var(--tone-clay-ink)]',
+	sharing: 'text-[var(--tone-ochre-ink)]',
+	disks: 'text-[var(--tone-ochre-ink)]'
 };
 
 /** Ink class for one app glyph; unknown ids fall back to the brand patina. */

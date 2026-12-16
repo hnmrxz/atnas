@@ -345,7 +345,12 @@ const WINDOWABLE = [
 	'backups',
 	'logs',
 	'photos',
-	'downloads'
+	'downloads',
+	// v3.3 (R142): settings/users/sharing/disks joined the windowable registry.
+	'settings',
+	'users',
+	'sharing',
+	'disks'
 ];
 
 const ROUTE_FOR = {
@@ -358,6 +363,8 @@ const ROUTE_FOR = {
 	backups: '/backups',
 	photos: '/photos',
 	downloads: '/downloads',
+	sharing: '/sharing',
+	disks: '/disks',
 	settings: '/settings',
 	users: '/users',
 	terminal: '/terminal',
@@ -5276,8 +5283,9 @@ if (!setupError) {
 			const started = await safeShellChrome(session);
 			flow.check('the starting document is in the desktop mode', started.mode === 'desktop', `mode ${started.mode}`);
 
-			// A real launcher click on "Settings" navigates to /settings (the
-			// registry cannot host a window for it) inside the same shell.
+			// v3.3 (R142): settings/users/sharing/disks are windowable now — clicking
+			// them in the launcher opens a window. "Storage" is still route-only, so
+			// the history walk uses it to prove real page navigation in one shell.
 			const opened = await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger');
 			if (!opened) {
 				flow.check('the launcher opens', false);
@@ -5288,19 +5296,19 @@ if (!setupError) {
 			);
 			await click(
 				session,
-				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="settings"]')`,
-				'the settings entry in the application list'
+				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="storage"]')`,
+				'the storage entry in the application list'
 			);
-			await waitFor(session, `location.pathname === '/settings'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
-			const settings = await safeShellChrome(session);
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			const storagePage = await safeShellChrome(session);
 			flow.check(
-				'the launcher navigates to /settings in the same single shell (no sidebar, no extra window)',
-				settings.path === '/settings' &&
-					settings.mode === 'desktop' &&
-					settings.sidebar === null &&
-					settings.drawerTriggers === 0 &&
-					settings.windows === 0,
-				`${settings.path}, mode ${settings.mode}, sidebar ${JSON.stringify(settings.sidebar)}, triggers ${settings.drawerTriggers}, windows ${settings.windows}`
+				'the launcher navigates to /storage in the same single shell (no sidebar, no extra window)',
+				storagePage.path === '/storage' &&
+					storagePage.mode === 'desktop' &&
+					storagePage.sidebar === null &&
+					storagePage.drawerTriggers === 0 &&
+					storagePage.windows === 0,
+				`${storagePage.path}, mode ${storagePage.mode}, sidebar ${JSON.stringify(storagePage.sidebar)}, triggers ${storagePage.drawerTriggers}, windows ${storagePage.windows}`
 			);
 
 			const back = await historyStep(session, -1);
@@ -5320,11 +5328,11 @@ if (!setupError) {
 
 			const forward = await historyStep(session, 1);
 			flow.check('the browser history has an entry to go forward to', !!forward, 'no forward history entry');
-			await waitFor(session, `location.pathname === '/settings'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
 			const afterForward = await safeShellChrome(session);
 			flow.check(
-				'forward returns to the SETTINGS route, still in the single shell',
-				afterForward.path === '/settings' &&
+				'forward returns to the STORAGE route, still in the single shell',
+				afterForward.path === '/storage' &&
 					afterForward.mode === 'desktop' &&
 					afterForward.desktopRoot === false &&
 					afterForward.sidebar === null,
@@ -5333,6 +5341,19 @@ if (!setupError) {
 			flow.check(
 				'neither history step asked for a sign-in (the session outlives navigation)',
 				afterBack.loginVisible === false && afterForward.loginVisible === false
+			);
+			// v3.3 (R142): a newly windowable page (settings) opens as a WINDOW from the launcher.
+			await navigate(session, '/desktop');
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 }).catch(() => {});
+			await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger (windowable check)');
+			await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(() => {});
+			await click(session, `document.querySelector(${js(S.launcher)} + ' [data-desktop-app="settings"]')`, 'the windowable settings entry');
+			const windowOpened = await waitFor(session, `[...document.querySelectorAll('[data-window-id]')].some((el) => el.getAttribute('data-window-page') === 'settings' || el.getAttribute('data-window-app') === 'settings')`, { timeoutMs: 15000, intervalMs: 100 }).then(() => true).catch(() => false);
+			const withSettings = await safeShellChrome(session);
+			flow.check(
+				'v3.3 (R142): the launcher opens the windowable settings page as a desktop window',
+				windowOpened === true && withSettings.path === '/desktop' && withSettings.windows >= 1 && withSettings.sidebar === null,
+				`opened ${windowOpened}, path ${withSettings.path}, windows ${withSettings.windows}`
 			);
 			await session.shot('desktop-history');
 			await navigate(session, '/desktop');
@@ -5492,10 +5513,20 @@ if (!setupError) {
 					})))`
 				)
 				.then((raw) => JSON.parse(raw));
-			for (const pageId of ['settings', 'users', 'storage']) {
+			// v3.3 (R142): settings/users/sharing/disks are windowable now (BUTTON entries
+			// that open a window); a page the registry cannot host stays a real <a> link.
+			for (const pageId of ['settings', 'users', 'sharing', 'disks']) {
 				const entry = entries.find((row) => row.id === pageId);
 				flow.check(
-					`the admin's application list offers "${pageId}" as a real entry`,
+					`the admin's application list offers "${pageId}" as a windowable entry`,
+					!!entry && entry.tag === 'BUTTON',
+					JSON.stringify(entry ?? null)
+				);
+			}
+			{
+				const entry = entries.find((row) => row.id === 'storage');
+				flow.check(
+					'the admin\'s application list offers "storage" (not windowable) as a real link entry',
 					!!entry && entry.tag === 'A' && !!entry.href,
 					JSON.stringify(entry ?? null)
 				);
@@ -5513,21 +5544,21 @@ if (!setupError) {
 
 			await click(
 				session,
-				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="settings"]')`,
-				'the settings entry in the application list'
+				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="storage"]')`,
+				'the storage entry in the application list'
 			);
-			await waitFor(session, `location.pathname === '/settings'`, { timeoutMs: 15000, intervalMs: 80 }).catch(
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(
 				() => {}
 			);
-			const settings = await safeShellChrome(session);
+			const storagePage = await safeShellChrome(session);
 			flow.check(
 				'an app the registry cannot host opens as its own route in the single shell, not in a broken window',
-				settings.path === '/settings' &&
-					settings.mode === 'desktop' &&
-					settings.sidebar === null &&
-					settings.desktopRoot === false &&
-					settings.windows === 0,
-				`${settings.path}, mode ${settings.mode}, sidebar ${JSON.stringify(settings.sidebar)}, desktop ${settings.desktopRoot}, windows ${settings.windows}`
+				storagePage.path === '/storage' &&
+					storagePage.mode === 'desktop' &&
+					storagePage.sidebar === null &&
+					storagePage.desktopRoot === false &&
+					storagePage.windows === 0,
+				`${storagePage.path}, mode ${storagePage.mode}, sidebar ${JSON.stringify(storagePage.sidebar)}, desktop ${storagePage.desktopRoot}, windows ${storagePage.windows}`
 			);
 			flow.check(
 				'the shell does not render a denial for a page this role may open',
