@@ -1276,3 +1276,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - **真机驱动 R87 工作区交互**（`E:/atnas/ui-v2/capture-cp-workspace.mjs`，headless Edge + CDP eval）：点「打开工作区」→ workspace 2 panes、4 links；在工作区搜索框输入「存储」→ **发现缺陷**：过滤后 selected（files-media）不在 view 中 → selectedView=null → 跳回过滤后的概览（单卡，不是工作区）。这正是「未部署验证过的交互」风险。
 - **修复（R91 commit）**：`$effect`：当 `selected !== null` 且 view 非空但已不含 selected → `selected = view[0].domain.id`（留在工作区，切到首个匹配域）。重建并部署 `ae9faf0a…`；重跑同一脚本：搜索后 **left nav = 存储管理 (5)，links = 5**，截图 `v31-cp-workspace-search-1440.png`（面包屑 控制面板 / 存储管理，左导航+右内容）；`smoke-a11y` 再跑仍 **OK 30/30，0 违规**。
 - 仍未验证：R88 的「运行中/未运行」chips 需要真机有已安装应用（设备上 apps 为空 → 只有空态，不显示 chips）；R84 图标在真机的安装/浏览器界面显示未逐项截图。
+
+
+### R92 — v3.1 真机验收（续）：smoke-desktop 窗口+手机流程、PWA 图标部署哈希、375 截图
+
+- 真机（服务 R91 构建 `ae9faf0a…`）`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize,viewport-phone,viewport-phone-model` → **105 assertions / 9 flows / 0 failed**（27 skipped by --only；无 FAIL）。覆盖：shell 10、window-open 16、window-move 7、window-resize 5、window-maximize 6、window-minimize 7、viewport-phone 6、viewport-phone-model 34、cleanliness 14。
+- R84：`sha256sum` 真机 `/var/www/atnas-webui/icons/{icon-512,icon-maskable-512,icon-192,apple-touch-icon-180}.png` 与本地 `webui/static/icons` 同文件完全一致 → v3 图标已随部署上线（浏览器安装界面视觉仍未逐项截图）。
+- 375px 重拍 `shots-sweep/sweep-desktop-light-375.png`：四 Tab「首页 / 照片 / 文件 / 更多」+ 窗口仍正常，顶栏无重叠；手机首页/概览卡 + 渐变壁纸不变。
+- 未验证：R88 的运行状态 chips（设备 apps 为空，只有空态）。
