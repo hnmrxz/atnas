@@ -1792,3 +1792,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - `dark-375-settings-phone`（候选 + 旧基线对照）：基线为无页面标题的下划线横排 tab；候选显示 PageHeader 标题「Settings」+ 选项卡变为圆角卡片内可横滑胶囊（General 激活、Directory/Network/Notifications 可见，其余横滑可达）；下方 WebUI listening ports 卡片完整、与基线内容一致（含 fixture 环境相同的 "Rollback failed…" 提示）。判定为可接受的移动降级（无遮挡/无内容丢失）；未在本轮改为换行以免再次偏离候选。
 - **处理**：把 run 49787711717 的候选 blob 中这 8 张原样复制为 `atnas/visual-baseline/` 新基线（不降 pixelmatch 阈值、不 continue-on-error、未整目录无审覆盖）。README 规则：真实布局变化经审查后在受审 PR 重定基线。
 - 验证待办：推送后由 GitHub Actions `Browser E2E` 重新执行 axe + visual（本机无 hermetic Linux stack 无法等价复现）；`Media browser regression` 验证 R160 Firefox 修复中。
+
+
+### R162（v3.4 P0 治理同步）— PR #133 正文、CI-STATUS 最新节、v3.3 计划清理、v3.4 任务书
+
+- **CI 证据（HEAD `3f8783dc`，2026-12-16 21:15 北京时间采集）**：CI [49803886717] **Success**；Security [49803880960] **Success**；**Browser E2E [49803880790] Success**（Browser harness success、hermetic stack axe+visual success、real appliance **Skipped**）；**Media browser regression [49803880839] Success**（UI compatibility firefox/chromium success、Media playback firefox/chromium success、Firefox on Android 16 **Skipped**）；Integration 49803886209、Nix engine build 49803880882 采集时 **in_progress**（不计通过）。R160 单提交 `fa7641c9` 的 runs 被随后 push concurrency 取消，不引用。
+- `atnas/CI-STATUS.md`：顶部插入「最新 PR #133 candidate — UI v3.3 R137–R159 + v3.4 R160–R162」节：HEAD/代码 HEAD/main、11704e12 的两次失败与 R160/R161 处置、3f8783dc 六条 workflow 表、Skipped 如实列出、真机证据（R157 完整 smoke 358/36/0/0 构建 a0cda1ba；R158 a11y 30/30 构建 526efe1d）、R163–R170 未开始、v3.3 complete 仅指设计系统/桌面基座批收口。
+- `docs/design-v3/04-v3.3-plan.md`：删除与 R155/R156 等已交付内容冲突的旧「仍未完成」清单与重复总结，改为「当前状态（已交付并验证 / 已知偏差纠正 / 下一步指向 v3.4）」，历史细节留在逐轮日志。
+- 新建 `docs/design-v4/00-v3.4-plan.md`：R160–R170 任务书（P0 R160/R161 已完成带 CI run 证据；R162 本轮；P1 R163–R165 拆分边界与状态 owner 约束；R166–R168、R169–R170 专业交互；统一验收；明确 R158 关键词筛选不得称结构化严重级别）。
+- PR #133 标题/正文改写为 v3.3 R137–R159 + v3.4 R160–R162 实际范围与状态（`gh pr edit`，正文 `E:/atnas/ui-v2/pr133-body-v34.md`）。STATUS.md 未动（保持 A1 判据职责）。
+- 本轮仅文档，无代码/部署变更；未运行 check/Vitest（无源码改动）。

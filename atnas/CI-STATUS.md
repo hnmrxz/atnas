@@ -1,5 +1,31 @@
 # ATNAS CI 状态（GitHub Actions）
 
+
+## 最新（2026-12-16 21:15 北京时间采集）：PR #133 candidate — UI v3.3 R137–R159 + v3.4 R160–R162
+
+> 本节是 **PR candidate**（`atnas/ui-v2-shell`，未合并）的最新状态；`main` 仍为 `50ed57da`，不含 UI v3.x。下面的旧章节保留为历史快照。
+
+- PR #133 HEAD：`3f8783dc`（R161 视觉基线；R160 commit `fa7641c9`；R162 治理文档在其后提交）。代码 HEAD 仍为 `a0f4f8ca`（R158 日志筛选）；`main` `50ed57da`。
+- 上一 HEAD `11704e12`（R159）的两次失败与处置：
+  - **Browser E2E 49787711717 Failure**（axe 30/30 通过；visual 8/13 超阈值）→ R161 逐张审查 8 张候选（settings light/dark、users dark、375 手机 settings、desktop light/dark、apps/photos light 顶栏 chip 归位），均为 R137/R149/R150/R151/R155 的预期设计变更，无内容缺失/溢出/层级回归 → 经审核只重定这 8 张基线（阈值未动）。
+  - **Media browser regression 49787711714 Failure**（Firefox `role-redirects` 等待受限的中间 `/menu` 超时）→ R160 修测试：点击真实 `<a href="/menu">` 后只等待/断言最终 `/portal`、same-document、门户仍可见；产品权限规则未改。
+- **HEAD `3f8783dc` 的 runs（2026-12-16 21:15 采集）**：
+
+| workflow | Run ID | 结论 |
+|---|---|---|
+| CI | [49803886717](https://github.com/hnmrxz/atnas/actions/runs/49803886717) | **Success** |
+| Security | [49803880960](https://github.com/hnmrxz/atnas/actions/runs/49803880960) | **Success** |
+| Browser E2E | [49803880790](https://github.com/hnmrxz/atnas/actions/runs/49803880790) | **Success**：Browser harness success；hermetic stack（axe + visual）success；real appliance job = **Skipped** |
+| Media browser regression | [49803880839](https://github.com/hnmrxz/atnas/actions/runs/49803880839) | **Success**：UI compatibility (firefox) / (chromium) success；Media playback (firefox) / (chromium) success；Firefox on Android 16 = **Skipped** |
+| Integration | [49803886209](https://github.com/hnmrxz/atnas/actions/runs/49803886209) | 采集时 **in_progress**（未出结论，不计通过） |
+| Nix engine build | [49803880882](https://github.com/hnmrxz/atnas/actions/runs/49803880882) | 采集时 **in_progress**（未出结论，不计通过） |
+
+- 注：R160 单独提交 `fa7641c9` 的 runs（含 Media browser 49803630398）被随后 R161 的 push 以 concurrency 取消，不再引用；以 `3f8783dc` 的 runs 为准。
+- **Skipped 如实保留**：Browser E2E real appliance、Firefox on Android 16、Installer dry run、cargo-geiger、aarch64 Cachix 发布（Integration/Nix 尚在运行，完成情况未核）。
+- 真机（192.168.118.129）证据：完整 smoke-desktop 在 R157（构建 `a0cda1ba…` R156，真实 memos 临时应用 running，跑完 stop/remove/清数据）→ **PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；R158 构建 `526efe1d…` 部署后真机 smoke-a11y **30/30 0 违规**（R160 仅测试脚本、R161 仅基线 PNG、R162 仅文档，未重新部署/重跑全量 smoke）。
+- `npm run check` 0/0、完整 Vitest 175 files / 2783 passed：最后一次运行在 R158；R160 修改的是 `tests/media-browser/`（由 Media browser workflow 验证），R161/R162 无 WebUI 源码改动。
+- **v3.3 状态**：Batch 1/2 基本完成、Batch 3 部分（注册表窗口化 + settings/users 左侧工作区）、Batch 4 仅日志关键词筛选胶囊。**v3.4（R160–R170）进行中**：R160/R161 完成，R162 本轮；R163 AppsView、R164 FilesView、R165 BackupsView 拆分、R166 存储管理器、R167 设置与用户、R168 Services/Sharing、R169 移动端/表格、R170 其它专业交互均未开始。v3.3 目标「complete」仅指设计系统/桌面基座这一批收口，不等于商业化 UI 完成。
+
 ## 0. 2026-12-16 更新：PR #133（UI v3.2）candidate 状态
 
 > 本节为 **PR candidate** 的验收记录，不是 `main` 的状态；下面的历史章节（12-13 的记录）保留作当时快照。
