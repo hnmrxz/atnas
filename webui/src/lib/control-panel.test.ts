@@ -51,3 +51,26 @@ describe('control panel landing page (v3, R68)', () => {
 		expect(SOURCE).not.toContain('{@html');
 	});
 });
+
+
+/**
+ * R87 guard — the Control Panel workspace: searchable, two-pane (grouped left
+ * nav + content). Still a pure directory over role-filtered navigation: it may
+ * not add an RPC, a second visibility list or raw HTML.
+ */
+describe('control panel workspace (v3.1, R87)', () => {
+	it('has the search field and the two-pane workspace with a breadcrumb', () => {
+		expect(SOURCE).toContain('data-control-panel-workspace');
+		expect(SOURCE).toContain('bind:value={query}');
+		expect(SOURCE).toContain("aria-current={domain.id === selected ? 'page' : undefined}");
+		expect(SOURCE).toContain("i18n.t('controlPanel.noMatch', { query: query.trim() })");
+		expect(SOURCE).toContain('selectedView');
+	});
+
+	it('filters by domain text and link label/href, without a new data source', () => {
+		expect(SOURCE).toContain('.map((href) => byHref.get(href))');
+		expect(SOURCE).toContain('link.label.toLowerCase().includes(q)');
+		expect(SOURCE).not.toContain('client.call');
+		expect(SOURCE).not.toContain('{@html');
+	});
+});

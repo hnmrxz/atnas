@@ -1256,3 +1256,11 @@ i18n 新 key：`shell.menuFile`（File/文件）、`shell.menuView`（View/视�
 ### R89 — CI 复核：primary 蓝导致 13 张 hermetic 基线变化 → 基线更新（检查通过项保留）
 
 v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanned 30/30, 0 违规）**；**visual FAIL 11 of 13**（dark/light apps/settings/photos/users + dark-375 apps/files/photos/settings；0.36%–1.78%）——由 R83 `--primary` 变系统蓝引起（主按钮、text-primary 链接、选中态）。已从该 run 的 artifact `visual/blob/` 取全部 13 张覆盖 `atnas/visual-baseline/`（11 张报告变化 + 2 张），新基线中的按钮/链接已是系统蓝（`light-1440-settings.png` 等）。已推新提交触发重跑。
+
+
+### R90 — R87/R88 源码守卫测试 + 文档状态更新（设备仍不可达）
+
+- 新增 `webui/src/lib/apps-installed-state.test.ts`（3 tests）：R88 状态筛选必须基于 `app.status === 'running'`，五个 i18n key 存在，无 recommended 假状态，空态 reset 同时清搜索与状态。
+- `control-panel.test.ts` 追加 `control panel workspace (v3.1, R87)` 2 tests：`data-control-panel-workspace`、`bind:value={query}`、`aria-current`、`controlPanel.noMatch` 使用、搜索过滤基于导航派生、无 client.call / {@html}。
+- `00-direction.md` 顶部加「v3.1 进展（截至 R90）」：R83–R88 已实现并在本地/CI（R83 的 hermetic）验证；**全部未部署真机**（设备自 12-15 傍晚不可达）。
+- 守卫 2 files / 8 tests passed；随后全量 vitest 与 check 见下。设备恢复后才可做 R90 真机验收（部署、a11y、截图、/control-panel 工作区与 /apps 新筛选交互验证）。
