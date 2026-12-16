@@ -1327,3 +1327,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
   - 截图：`E:/atnas/ui-v2/shots-v32/v32-dock-{many-windows-1440,1280,1024,820,switcher-open-1440}.png`
 - `npm run check` 0/0；vitest 175 files / 2783 passed（首次因 switcher 用原生 button 触发 desktop-shell.test 源码守卫，已改 Button）；真机 `smoke-a11y` OK（30 路由，0 违规）；部署 `303b2d73…`（首版 873255c6 重测后修正）。
 - 仍待：Dock 标签截断未逐项核对（1440 下 fav 无 clipped）；运行 chip 文案在窄屏被 rail 裁切属预期滚动；未做 1920 宽度。
+
+
+### R100（v3.2 P0）— 通知中心改锚点：不再盖住窗口工具栏
+
+- 真机测量（`E:/atnas/ui-v2/v32-notice-check.mjs`：打开 Files 窗口后点提醒 chip）：面板 352×186 @ (1076,94)–(1428,279) 与窗口 (202,96)–(1239,653) 重叠 → **覆盖了 3 个窗口内按钮**（工具栏），traffic lights（213–289, 103–127）未被覆盖。
+- 修改 `DesktopNoticeCenter.svelte` 面板定位：`absolute right-0 top-8 max-h-[min(70vh,calc(100dvh-5rem))]` → **`fixed bottom-20 right-4 max-h-[min(45vh,calc(100dvh-9rem))]`**（底部右侧、Dock 上方），宽 22rem 不变；滚动/外点关闭/focusin/Esc on panel 逻辑不变。
+- 复测（部署 `609768e2…`）：面板 (1072,635)–(1424,820)，窗口 (202,96)–(1239,653)：**coveredWindowButtons = 0**，traffic lights 未覆盖；截图 `shots-v32/v32-notices-open-with-window-1440.png`（面板位于右下、Dock 上方，窗口工具栏按钮全部可见）。
+- 限制：面板仍可能覆盖窗口底部 18px 边缘（635–653，无按钮）；未重新做暗色/小尺寸通知面板截图；`smoke-a11y` OK 30 路由 0 违规；check 0/0。

@@ -146,7 +146,7 @@
 				role="region"
 				aria-label={i18n.t('desktop.noticesTitle')}
 				onkeyup={onRootKeyUp}
-				class="{Z.popover} absolute right-0 top-8 max-h-[min(70vh,calc(100dvh-5rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border v3-overlay p-2 shadow-[var(--raised-shadow)]"
+				class="{Z.popover} fixed bottom-20 right-4 max-h-[min(45vh,calc(100dvh-9rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border v3-overlay p-2 shadow-[var(--raised-shadow)]"
 			>
 				<div class="mb-1.5 flex items-center justify-between gap-2 px-1">
 					<h2 class="text-xs font-semibold">{i18n.t('desktop.noticesTitle')}</h2>
