@@ -1707,3 +1707,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 四个 tab 全部用 **`Button` primitive**（保持原生 `<button>` 计数不增长——原注释说明第 4 个 tab 正是为此用 Button）。`activeTab`、`isAdmin` 门禁（活动会话仅管理员）、`loadSessions()` 调用与各 tab 内逻辑不变；PageHeader 不动。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `f14333c2…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-users-light-1440.png`（左侧 4 项导航「用户与分组」高亮，右侧 WebUI 用户/系统用户/分组区正常）。
 - 未做：单用户右侧详情抽屉；settings 分组命名合并；/services 去重；/sharing 按路径聚合；Batch 1 Dock 合并；Batch 4 巨型组件拆分。
+
+
+### R151（v3.3 Batch 1 收尾之一）— 消除底栏套娃：Dock 不再自带第二层胶囊外衣
+
+- `DesktopDock.svelte` 的 `<nav data-desktop-dock>` 去掉嵌套的 `rounded-[14px] border bg-card/75 shadow backdrop-blur-xl px-2 py-1.5`（那是包在通栏 `DesktopTaskbar` 里的第二层胶囊）；改为 `flex w-fit max-w-full items-center gap-2 px-1 py-0.5`，直接作为唯一贴底任务栏的内容行（外层的 `border-t bg-background/70 backdrop-blur-xl` 成为唯一底栏外壳）。
+- 保留：favourites 不缩不滚、运行窗口 flex-1/隐藏滚动的 rail、窗口切换 popover、close-all、autohide 逻辑、所有 data-* 标记。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `81aa42ef…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 `--only shell,dock,window-open,window-focus,window-close,window-minimize,desk-history,desk-return,phone-single-shell` → **106 assertions / 10 flows / 0 failed**；截图 `shots-v33/win-desktop-two-windows-light.png`、`sweep-desktop-light-1440.png`（底部为单层通栏：launcher ▸ 收藏 ▸ 更多 ▸ 运行窗口 chips ▸ ⋯ ▸ 关闭全部）。
+- 未做：运行窗口改为纯图标+活跃圆点+Tooltip（现仍为图标+截断标题胶囊，宽窗口下正常）；`windowsLayer` 避让顶部状态条；桌面常驻 h2/提示语清理；手机无固定应用 EmptyState。
