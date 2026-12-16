@@ -1201,3 +1201,11 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 - `npm run check` 0/0；vitest **174 files / 2778 passed**；构建 `f7b49933…` 已生成。
 
 **部署受阻**：本轮构建完尝试 scp/ssh 到 192.168.118.128 时连接超时（scp: Connection closed; ssh port 22 / 443 / ICMP 全部不可达，重试 30s 后仍不可达）。**本轮未部署、未跑 a11y 与截图**；真机当前仍服务 R81 构建 `882d9ade…`。等设备恢复后需：部署 `f7b49933…` → smoke-a11y → 截图 → 视情况更新 hermetic 视觉基线（`--primary` 变更会改变主按钮/链接像素）。
+
+
+### R84（v3.1 P0）— v3 PWA / Apple 图标套件（由新 Logo 同源渲染）
+
+- 新增方形源 SVG：`src/lib/assets/atnas-icon.svg`（96×96 viewBox：原 tile + gloss + 三层档案条 + 状态点，含投影，透明圆角外）与 `atnas-maskable.svg`（#191a1c 满版 + 同一 tile 缩放 0.6842 居中于安全区，无投影）。
+- 用 headless Edge 渲染（512/192/180）→ Pillow 转 RGBA / 缩放：`static/icons/icon-192.png`、`icon-512.png`（透明 any）、`icon-maskable-512.png`（不透明 RGB→RGBA，0 个非 255 alpha 像素）、`apple-touch-icon-180.png`（180 由 512 maskable 缩小）。
+- `manifest.test.ts`：maskable 外 10% 带「底色」字面量从旧 v2 `[23,26,29]`（#171a1d）改为新 dark --background **`[25,26,28]`（#191a1c）**（R59 起该 token 已变；测试字面量随产品值更新，未放宽）。`npm run check` 0/0；manifest 测试 11 passed；全量 vitest **174 files / 2778 passed**。
+- 状态：**仍未部署**（192.168.118.128 自 R83 起 22/443/ICMP 不可达，本轮再次探测仍 False）。R83（primary 系统蓝）构建 `f7b49933…` 与 R84 构建待设备恢复后一起部署、跑 a11y、更新视觉基线。
