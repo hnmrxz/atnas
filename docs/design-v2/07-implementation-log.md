@@ -1306,3 +1306,8 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - `+layout.svelte` 视图菜单加一项：`shell.toggleFullscreen`（切换全屏 / Toggle full screen），onclick：`document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()`（Fullscreen API，无需新依赖/RPC）。
 - 首次部署用 CDP 打开视图菜单发现按钮文字是「$切换全屏」——插入模板时 `\${i18n.t(...)}` 变成了字面 ``${i18n.t('shell.toggleFullscreen')}``，Svelte 渲染出字面 `$` + 表达式。已删掉多余的 `$`，重建部署 `28fb20c2…`；再跑 `capture-viewmenu.mjs`：**view items: ["切换深色 / 浅色","切换全屏","刷新页面"]** ✓；截图 `shots-sweep/v31-view-menu-open-1440.png`。
 - `npm run check` 0/0；vitest **175 files / 2783 passed**；`smoke-a11y` **OK（30 路由，0 违规）**。
+
+
+### R97 — CI 复核：R95/R96（窗口菜单、视图全屏）后 Browser E2E 通过
+
+最新 HEAD `866d7660` 的 Browser E2E（hermetic stack，run 49713637786）**pass 8m49s**；PR 检查 **11 pass / 2 pending（bcachefs smoke、Nix engine build）/ 4 skipping / 0 fail**。R95/R96 的菜单项（`<details>` + button）未破坏 hermetic a11y/视觉/e2e。真机服务 `28fb20c2…`（R96 构建），`smoke-a11y` OK 30 路由。
