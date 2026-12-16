@@ -1752,3 +1752,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `routes/share/[token]/+page.svelte`：`{:else if notAvailable}` 分支的 `<h1 class="text-center text-lg …">unavailableTitle</h1><p …>unavailableBody</p>` → `<EmptyState headingTag="h1" title={i18n.t('guest.unavailableTitle')} body={i18n.t('guest.unavailableBody')} />`（标题仍为 h1；新增 import）。访客页仍为独立全屏布局，其他分支（loading / password / meta）未改。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `a0cda1ba…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**（访客页不在 30 路由清单内，经 check/Vitest 验证）。
 - 未做：View 内部可见 PageHeader；表格窄屏列降级；Batch 3 余项（settings 分组命名、users 抽屉、services 去重、sharing 聚合）；Batch 4 拆分。
+
+
+### R157（v3.3 验收）— 注册表扩容/壳层改动后完整 smoke-desktop 全量回归：358 / 36 / 0 / 0
+
+- 真机（192.168.118.129，构建 `a0cda1ba…` R156）重新 `apps.template.install` memos 临时应用（`atnas-ui-accept`，running）后跑**完整** `smoke-desktop`：
+  - 第 1 次：`FAIL — 358 assertions in 36 flows, 1 failed`：`desk-reload` 的「reloading /desktop stays on the desktop, signed in」——重载后 `waitForMode` 在 `data-shell-mode` 出现时即返回，`[data-desktop-root]` 尚未挂载（时序竞态，rollout 负载下偶发）。**不是产品回归**（desk-reload 单跑 PASS）。
+  - 修复（smoke 脚本等待逻辑，不放宽断言）：`waitForMode` 后若 ok，再 `waitFor([data-desktop-root])` 至多 15s，然后重新 `safeShellChrome()` 取同一份快照再断言；断言内容不变（仍要求 path=/desktop、desktopRoot、非登录态）。
+  - 第 2 次完整运行：**`PASS — 358 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented`**（比 R128 的 354 条多 4 条：R142 新增「launcher 打开 settings 为窗口」、R143 新增「窗口内 terminal 挂载 .xterm」及同类断言/页面计数增加）。
+- 清理：`apps.stop` ok → `apps.remove {keep_data:false}` ok → `apps.list []`；`rm -rf /fs/first/appdata/memos`、`rm -f /var/lib/atnas/apps/atnas-ui-accept.json`；`docker ps -aq | wc -l` = 0；`/fs/first/appdata` 仅余原有 atnas-tpl-test、atnas-upd-data_dir、gitea。
+- 状态：v3.3 壳层/语义色/PageHeader/EmptyState/页面结构等改动后完整真机 smoke-desktop 再次全绿。

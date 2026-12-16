@@ -5195,7 +5195,13 @@ if (!setupError) {
 			flow.check('a window is open before the reload', !!windowId, 'the dock click opened no window');
 
 			await reloadDocument(session);
-			const after = await waitForMode(session, 'desktop');
+			let after = await waitForMode(session, 'desktop');
+			// v3.3 (R157): the mode marker can appear a tick before the desktop root mounts
+			// after a reload — wait for the root, then re-read the same chrome snapshot.
+			if (after.ok) {
+				await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 15000, intervalMs: 100 }).catch(() => {});
+				after = { ...after, chrome: await safeShellChrome(session) };
+			}
 			flow.check(
 				'reloading /desktop stays on the desktop, signed in',
 				after.ok === true &&
