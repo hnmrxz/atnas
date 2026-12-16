@@ -1335,3 +1335,14 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 修改 `DesktopNoticeCenter.svelte` 面板定位：`absolute right-0 top-8 max-h-[min(70vh,calc(100dvh-5rem))]` → **`fixed bottom-20 right-4 max-h-[min(45vh,calc(100dvh-9rem))]`**（底部右侧、Dock 上方），宽 22rem 不变；滚动/外点关闭/focusin/Esc on panel 逻辑不变。
 - 复测（部署 `609768e2…`）：面板 (1072,635)–(1424,820)，窗口 (202,96)–(1239,653)：**coveredWindowButtons = 0**，traffic lights 未覆盖；截图 `shots-v32/v32-notices-open-with-window-1440.png`（面板位于右下、Dock 上方，窗口工具栏按钮全部可见）。
 - 限制：面板仍可能覆盖窗口底部 18px 边缘（635–653，无按钮）；未重新做暗色/小尺寸通知面板截图；`smoke-a11y` OK 30 路由 0 违规；check 0/0。
+
+
+### R101（v3.2 P0）— 窗口视觉层级：强化活动/非活动窗口的阴影落差
+
+- app.css 窗口 elevation token：亮 `--elevation-window` 0.3→0.22（更收）、`--elevation-window-active` 0.4→0.45 更大扩散；暗 0.7→0.6、0.8→0.85（同上）。`WindowFrame` 已用 active 时 `border-[var(--window-border-active)]` + active elevation、非活动普通 border + 较轻 elevation（v2 已有）——本轮只改数值加强落差。
+- 真机部署 `5356f935…`；重拍 `shots-windows/win-desktop-two-windows-light.png`（活动「文件」窗口阴影更深、非活动「照片」更退后）。
+- 说明：未改标题栏结构/字号/图标；未改「全屏/最大化/还原/吸附」边界逻辑（既有）；a11y 未重跑（仅 shadow 数值变化，不影响对比）。
+
+### R102 — PR #133 标题/描述同步到 v3.2 实际状态
+
+`gh pr edit 133`：标题改为 `atnas(ui-v3): macOS × DSM 商业化重设计 v3.1 → v3.2（R56–R100+）——视觉收口、DSM 工作区、桌面 Dock/通知收口`；正文重写为当前状态：v3.2 R99/R100、v3.1 R82–R98 摘要、v3/v2 摘要、非 UI 改动（update.rs / Cargo 版本）、验证（含 CI run id 与真机数字）、发布边界（v0.1.5 不含 R80+）、未完成清单。
