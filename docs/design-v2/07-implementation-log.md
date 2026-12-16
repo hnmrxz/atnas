@@ -1509,3 +1509,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 ### R125 — Apps 真实数据测试的可行性勘察（未实施）
 
 真机 192.168.118.128：`systemctl is-active docker` = **active**；`docker images` 已有本地镜像 `syncthing/syncthing:latest`、`neosmemo/memos:stable`、`gitea/gitea:28` → 用模板 `memos`/`syncthing`/`gitea` 之一经 `apps.template.install`（参数 `{ id, name, params }`，返回 `{ name, template_id, compose, provisioning }`）可望无需拉取镜像完成真实安装。RPC 走 `/ws` jsonrpc（smoke-desktop.mjs 的 `rpcExpression` 实现）。**尚未执行**：安装 → 等待 `apps.list` 出现真实记录与 running → 验证应用中心 全部/已安装/运行中/未运行 筛选 → `apps.stop` 验证未运行 → 卸载并删除数据 → 核对 `apps.list` 恢复为空。因此 smoke-desktop 的 2 个 apps 失败仍在，未达最终验收。
+
+
+### R126 — Apps 真实数据测试（真机 Engine 真实安装 → 运行 → 停止 → 卸载 → 清理）
+
+工具：`E:/atnas/ui-v2/apps-rpc-probe.mjs`（CDP 页面上下文 WebSocket jsonrpc `/ws`，页面登录 cookie 自动携带；此前 Node `ws` 包不存在失败已绕过）。
+1. `apps.template.install { id:'memos', name:'atnas-ui-accept', params:{ data_dir:'{{appdata}}/memos', http_port:5230 } }` → 返回 compose（image `neosmemo/memos:stable`、端口 5230、卷 `/appdata/memos:/var/opt/memos`，params 解析为 data_dir=/appdata/memos, http_port=5230, template_id memos v1）。
+2. `apps.list`（真实 Engine 记录）：name `atnas-ui-accept`、status **running**、container memos `fbdea7b735df` running；`apps.status` app_count 1。
+3. **smoke-desktop --only apps-drawer,uninstall-two-answers（真实运行中应用）→ PASS apps-drawer 7 assertions、PASS uninstall-two-answers 11 assertions**（+cleanliness 14）——此前因 apps.list 为空失败的 2 个 flow 在真实数据下通过。
+4. `apps.stop { name:'atnas-ui-accept' }` → result ok；`apps.list` status 变 **exited**、container status exited（用于 R88 未运行状态的数据条件）。
+5. `apps.uninstall` 不存在（-32601）→ 查 UI 源码用 `apps.remove { name, keep_data }`；`apps.remove { name:'atnas-ui-accept', keep_data:false }` → ok；`apps.list` 回到 **[]**；`apps.status` app_count **0**、running true；ssh `docker ps -a --format {{.Names}}` **无容器**。
+6. 清理核对：Engine 的 keep_data:false 未删除 bind 路径 `/fs/first/appdata/memos`（内含本次运行的 `memos_prod.db`，时间戳 14:37）→ 手动 `rm -rf /fs/first/appdata/memos`（仅此目录；`atnas-tpl-test`、`atnas-upd-data_dir`、`gitea` 等为先前已存在未触碰）。
+未做：R88 过滤 chips 的界面级 CDP 截图（数据条件已具备：运行中→exited 已由 apps.list 证实）；完整 smoke-desktop 全量重跑；文档/PR/CI-STATUS/STATUS 同步。
