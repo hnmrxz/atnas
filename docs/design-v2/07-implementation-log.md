@@ -1410,3 +1410,6 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - `routes/control-panel/+page.svelte` 的两处域图标（卡片 18px、左导航 13px）改为 `<DomainGlyph id={domain.id} size={…} />`，移除 `{@const Icon = domain.icon}` 与 Lucide `<Icon>` 引用（DOMAINS 的 icon 字段仍在，类型未动）。
 - 真机部署 `f6171a71…`；截图 `shots-v32/sweep-control-panel-light-1440.png`（8 个彩色 tile 上是自绘 glyph：相机/圆柱/盾/盒/节点/芯片/柱图/齿轮）；`npm run check` 0/0；vitest 175 / 2783 passed；真机 `smoke-a11y` OK 30 路由 0 违规。
 - 仅控制面板域图标先换；Dock / 窗口标题 / Launcher / 卡片里的 page 图标仍为 Lucide（下一步）。
+
+
+> R111 附注：首次 `smoke-a11y` 运行报 `document-title is new (1 node, serious) on /ups`（`document-title` 缺失，属加载时序波动；本轮只改 control-panel 域图标，`/ups` 未动）。**立即重跑：30/30 路由，0 违规 OK**。记录为瞬时失败，未改基线/阈值；如再次出现需单独查 `/ups` 标题设置时机。
