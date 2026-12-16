@@ -1600,3 +1600,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - 保留透明度的用 `bg-warning/15` 等；残余扫描 0（accent-sky-400 单独修正为 accent-info）。
 - 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `2a972a47…`（本地 index 哈希一致）；真机 `smoke-a11y` OK；截图 `E:/atnas/ui-v2/shots-v33/sweep-firewall-light-1440.png`、`sweep-vpn-light-1440.png`（状态圆点/开放文字仍呈绿/灰，色相不跑偏）。
 - 未做（Batch 2 余下）：全路由 `PageHeader` 接入（firewall/vpn 等页仍无 h1 页头）、`EmptyState` 接入、`min-w-[900px]` 等硬宽度清除、巨型文件拆分；DesktopTaskbar+Dock 合并仍待做。
+
+
+### 运维：虚拟机磁盘回收（2026-12-16 18:00，非 UI 改动，无提交代码）
+
+- 真机 VM（"其他 Linux 6.x 内核 64 位"）内部：`nix-collect-garbage --delete-old` → 删除旧 generation 37–41（保留 current 42）与 12312 条 store path，**释放 13.5 GiB**；`df / ` 49G→已用 7.6G（16%），/nix 23G→7.4G。未动 docker 镜像（memos/syncthing/gitea 约 473MB，留着供应用测试）。
+- 宿主 C: 盘仅剩 2.2GB：删除上次运行遗留的 8GB `.vmem`；`vmware-vdiskmanager -k` 压缩两张 vmdk（-0.vmdk 成功；主盘仅 27.69→27.55GB，因 fstrim 不受支持，无法再回收内部已删块）；随后**将整台 VM 从 `C:\Users\Administrator\Downloads` 迁移到 `D:\VMs\atnas-appliance`**（vmx/vmdk/vmsd/logs 全部，原 sata ISO 绝对路径不变仍有效）。
+- 迁移后 VMware 重新生成 MAC → **真机 IP 从 192.168.118.128 变为 192.168.118.129**（DHCP lease 确认 atnas）；重启后按惯例重放 `set-caddy-root.sh`，`curl -sk https://127.0.0.1/ | sha256sum` = **abb68bc13b3d71e26bfe2b1f933fd5d82f0a9ab3137a65526e9717fe2ddd8863**（= 最新 R140 构建）。临时挪到 `E:\atnas\_reclaim_tmp` 的两个大 ffu 已移回 Downloads。
+- 结果：**C: 可用 2.2GB → 50.7GB**；VM 运行中（D:，vmx 路径 `D:\VMs\atnas-appliance\其他 Linux 6.x 内核 64 位.vmx`）。后续真机命令请用 **192.168.118.129**（128 已失效）。
