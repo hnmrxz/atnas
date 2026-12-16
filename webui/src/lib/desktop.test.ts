@@ -259,7 +259,7 @@ describe('instance policy (C2)', () => {
 	});
 
 	it('refuses an app that is not in the registry', () => {
-		for (const appId of ['terminal', 'storage', 'snapshots', '../settings', '', 'toString', 'constructor']) {
+		for (const appId of ['storage', 'snapshots', 'update', '../settings', '', 'toString', 'constructor']) {
 			expect(desktop.openWindow(appId), appId).toBeNull();
 		}
 		expect(desktop.windows).toEqual([]);

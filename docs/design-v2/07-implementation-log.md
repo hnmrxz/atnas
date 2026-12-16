@@ -1641,3 +1641,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - A28 `role-policy`：settings/users/sharing/disks 期望为 `BUTTON`（窗口化），storage 仍为 `A` 链接；后续点击 storage 走自己的路由；readonly 断言保留（21 assertions）。
 - 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `692c9565…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 路由 0 违规**；smoke-desktop 子集 `--only shell,dock,window-open,desk-return,desk-history,role-policy,phone-single-shell` → **105 assertions / 8 flows / 0 failed**（dock 13、desk-history 10、role-policy 21 均含新断言）。
 - 未做：terminal 窗口化（需按需导入 xterm）；settings/users 的二级 Tab/分栏重构、services 去重；完整 smoke-desktop 回归（待下一轮或 CI）。
+
+
+### R143（v3.3 Batch 3）— terminal 窗口化：xterm 改为按需动态导入并纳入 appRegistry
+
+- `routes/terminal/+page.svelte`：去掉模块顶层 `import { Terminal } from '@xterm/xterm'` / FitAddon / WebLinksAddon；改为 `import type` + `loadXterm()`（`Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit'), import('@xterm/addon-web-links')])`，缓存结果）；`onMount` 改为 async IIFE：先 await loadXterm，再 new Terminal/FitAddon/WebLinksAddon、open、fit、connect、ResizeObserver（带 disposed 标志与清理）。
+- `appRegistry.ts`：注册 `terminal`（single，`withNavIcon`，titleKey `nav.terminal`）；`DesktopPageId` 加 `'terminal'`；`desktop-tones.ts` GLYPH_TONE 加 terminal。
+- 单测期望同步（真实顺序经临时 console.log 取得后修正）：appRegistry admin 15 项（… logs, sharing, disks, terminal, users, settings）、readonly 11 项不含 terminal；白名单负例与 desktop.test 的未注册示例改用 `storage`/`update`/`snapshots`；策略断言加 admin 可开 terminal、readonly 不可；personalization more 列表加 terminal、union Set 加 terminal、长度 14→15。
+- `smoke-desktop.mjs`：WINDOWABLE 加 terminal；ROUTE_FOR 加 `terminal: '/terminal'`；captureMarker checks 加 `terminal: !!document.querySelector('main')`；A26 `desk-history` 新增断言：关闭窗口后从 launcher 点 terminal → 出现 `[data-window-id][data-window-page="terminal"]` 且其中挂载 `.xterm`（**验证按需导入在窗口内真实工作**）→ desk-history 由 10 增至 **11 assertions**。
+- 验证：`npm run check` 0/0；vitest **175 files / 2783 passed**；构建部署 `bcfc249a…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 路由 0 违规**；smoke-desktop 子集 shell/dock/window-open/desk-return/desk-history/role-policy/phone-single-shell → 0 failed（desk-history 11）。
+- 未做：settings/users 二级 Tab/分栏重构、services 去重；Batch 1 剩余（Dock 合并）、Batch 2 余量（View 内 PageHeader/EmptyState、巨型组件拆分）、Batch 4。

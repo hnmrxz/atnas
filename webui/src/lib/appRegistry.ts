@@ -52,6 +52,7 @@ import SettingsPage from '../routes/settings/+page.svelte';
 import UsersPage from '../routes/users/+page.svelte';
 import SharingPage from '../routes/sharing/+page.svelte';
 import DisksPage from '../routes/disks/+page.svelte';
+import TerminalPage from '../routes/terminal/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -69,7 +70,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms' | 'settings' | 'users' | 'sharing' | 'disks'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms' | 'settings' | 'users' | 'sharing' | 'disks' | 'terminal'
 >;
 
 /**
@@ -206,6 +207,8 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 	users: withNavIcon({ pageId: 'users', component: UsersPage, titleKey: 'nav.users', instances: 'single' }),
 	sharing: withNavIcon({ pageId: 'sharing', component: SharingPage, titleKey: 'nav.sharing', instances: 'single' }),
 	disks: withNavIcon({ pageId: 'disks', component: DisksPage, titleKey: 'nav.disks', instances: 'single' }),
+	// v3.3 (R143): terminal now lazily imports xterm, so it can be windowed too.
+	terminal: withNavIcon({ pageId: 'terminal', component: TerminalPage, titleKey: 'nav.terminal', instances: 'single' }),
 };
 
 /** Every registered page id, in registration order. */

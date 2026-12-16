@@ -24,7 +24,8 @@ const GLYPH_TONE: Record<DesktopPageId, string> = {
 	settings: 'text-[var(--tone-indigo-ink)]',
 	users: 'text-[var(--tone-clay-ink)]',
 	sharing: 'text-[var(--tone-ochre-ink)]',
-	disks: 'text-[var(--tone-ochre-ink)]'
+	disks: 'text-[var(--tone-ochre-ink)]',
+	terminal: 'text-[var(--tone-plum-ink)]'
 };
 
 /** Ink class for one app glyph; unknown ids fall back to the brand patina. */

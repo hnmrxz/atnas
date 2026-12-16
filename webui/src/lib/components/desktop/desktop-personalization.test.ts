@@ -228,6 +228,7 @@ describe('the dock: favourites and running windows are two groups', () => {
 		'logs',
 		'sharing',
 		'disks',
+		'terminal',
 		'users',
 		'settings'
 	]);
@@ -249,11 +250,12 @@ describe('the dock: favourites and running windows are two groups', () => {
 				'vms',
 				'apps',
 				'logs',
+				'terminal',
 				'users',
 				'settings'
 			])
 		);
-		expect(all).toHaveLength(14);
+		expect(all).toHaveLength(15);
 		// No running group when nothing is running.
 		expect(body).not.toContain('data-desktop-dock-running');
 	});
@@ -269,9 +271,9 @@ describe('the dock: favourites and running windows are two groups', () => {
 			'apps'
 		]);
 		expect(new Set(dockAppIds(body))).toEqual(
-			new Set(['dashboard', 'filesystems', 'disks', 'files', 'photos', 'downloads', 'sharing', 'alerts', 'vms', 'apps', 'backups', 'logs', 'users', 'settings'])
+			new Set(['dashboard', 'filesystems', 'disks', 'files', 'photos', 'downloads', 'sharing', 'alerts', 'vms', 'apps', 'backups', 'logs', 'terminal', 'users', 'settings'])
 		);
-		expect(dockAppIds(body)).toHaveLength(14);
+		expect(dockAppIds(body)).toHaveLength(15);
 	});
 
 	it('moves an app into and out of the favourites without touching the derivation', () => {
@@ -281,13 +283,13 @@ describe('the dock: favourites and running windows are two groups', () => {
 		expect(sectionAppIds(withPhotos, 'more')).not.toContain('photos');
 		// Promoting an app moves it INSIDE the dock; the dock's app set does not
 		// change, which is the contract DESKTOP.md §4.3 freezes.
-		expect(dockAppIds(withPhotos)).toHaveLength(14);
+		expect(dockAppIds(withPhotos)).toHaveLength(15);
 
 		desktopPreferences.setDockFavourite('dashboard', false);
 		const withoutDashboard = renderDesktop(ADMIN);
 		expect(sectionAppIds(withoutDashboard, 'favourites')).not.toContain('dashboard');
 		expect(sectionAppIds(withoutDashboard, 'more')).toContain('dashboard');
-		expect(dockAppIds(withoutDashboard)).toHaveLength(14);
+		expect(dockAppIds(withoutDashboard)).toHaveLength(15);
 	});
 
 	it('renders no favourite group at all when the operator removed every favourite', () => {
@@ -295,7 +297,7 @@ describe('the dock: favourites and running windows are two groups', () => {
 		const body = renderDesktop(ADMIN);
 		expect(body).not.toContain('data-desktop-dock-favourites');
 		// The apps are still reachable: the folded group holds the whole derivation.
-		expect(dockAppIds(body)).toHaveLength(14);
+		expect(dockAppIds(body)).toHaveLength(15);
 	});
 
 	it('lists each running window instance separately, with its state', () => {

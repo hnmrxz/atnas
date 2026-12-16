@@ -350,7 +350,9 @@ const WINDOWABLE = [
 	'settings',
 	'users',
 	'sharing',
-	'disks'
+	'disks',
+	// v3.3 (R143): terminal is windowable now (xterm loads on demand).
+	'terminal'
 ];
 
 const ROUTE_FOR = {
@@ -5355,6 +5357,21 @@ if (!setupError) {
 				windowOpened === true && withSettings.path === '/desktop' && withSettings.windows >= 1 && withSettings.sidebar === null,
 				`opened ${windowOpened}, path ${withSettings.path}, windows ${withSettings.windows}`
 			);
+			// v3.3 (R143): the terminal page is windowable now — its xterm loads on demand,
+			// so the window must really mount a terminal (not an empty frame).
+			await closeAllWindows(session);
+			await sleep(400);
+			await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger (terminal check)');
+			await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(() => {});
+			await click(session, `document.querySelector(${js(S.launcher)} + ' [data-desktop-app="terminal"]')`, 'the terminal entry in the application list');
+			const termMounted = await waitFor(session, `(() => { const w = document.querySelector('[data-window-id][data-window-page="terminal"]'); return !!w && !!w.querySelector('.xterm'); })()`, { timeoutMs: 20000, intervalMs: 150 }).then(() => true).catch(() => false);
+			const withTerm = await safeShellChrome(session);
+			flow.check(
+				'v3.3 (R143): the windowed terminal mounts xterm on demand (lazy import works in a window)',
+				termMounted === true && withTerm.path === '/desktop' && withTerm.windows >= 1,
+				`mounted ${termMounted}, path ${withTerm.path}, windows ${withTerm.windows}`
+			);
+			await closeAllWindows(session);
 			await session.shot('desktop-history');
 			await navigate(session, '/desktop');
 			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 }).catch(

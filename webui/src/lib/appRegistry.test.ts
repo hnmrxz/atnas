@@ -75,7 +75,7 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 			'/filesystems',
 			'filesystems/+page.svelte',
 			'../routes/+page.svelte',
-			'terminal'
+			'storage'
 		]) {
 			expect(isDesktopPageId(value), `isDesktopPageId(${String(value)})`).toBe(false);
 		}
@@ -83,10 +83,10 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 
 	it('an unregistered id cannot be opened, even by an admin', () => {
 		// v3.3 (R142): settings/users/sharing/disks joined the windowable registry.
-		// `terminal` is still a REAL page that `canOpenPage` allows for an admin and
-		// the registry is what refuses, because xterm is imported at module scope.
-		expect(canOpenPage('admin', 'terminal', { kvm: true })).toBe(true);
-		expect(canOpenDesktopPage('admin', 'terminal', { kvmAvailable: true })).toBe(false);
+		// `storage` is still a REAL page that `canOpenPage` allows for an admin and
+		// the registry is what refuses (not windowable). v3.3 (R143): terminal is in.
+		expect(canOpenPage('admin', 'storage', { kvm: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'storage', { kvmAvailable: true })).toBe(false);
 		expect(canOpenDesktopPage('admin', 'not-a-page', { kvmAvailable: true })).toBe(false);
 		// ... while the R2 apps and the R142 additions are openable for an admin.
 		expect(canOpenDesktopPage('admin', 'files', { kvmAvailable: true })).toBe(true);
@@ -100,6 +100,8 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 		expect(canOpenDesktopPage('readonly', 'settings', { kvmAvailable: true })).toBe(false);
 		expect(canOpenDesktopPage('readonly', 'sharing', { kvmAvailable: true })).toBe(true);
 		expect(canOpenDesktopPage('readonly', 'disks', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'terminal', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('readonly', 'terminal', { kvmAvailable: true })).toBe(false);
 	});
 });
 
@@ -222,6 +224,7 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 		'logs',
 		'sharing',
 		'disks',
+		'terminal',
 		'users',
 		'settings'
 	]);
