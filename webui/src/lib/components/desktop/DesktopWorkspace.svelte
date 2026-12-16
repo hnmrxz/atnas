@@ -213,7 +213,7 @@ const taskbarAutohide = $derived(
 			<div
 				data-desktop-windows
 				bind:this={windowsLayer}
-				class="pointer-events-none absolute inset-0"
+				class="pointer-events-none absolute inset-x-0 bottom-0 top-9"
 			>
 				{#each paintedWindows as win, index (win.windowId)}
 					<WindowFrame
