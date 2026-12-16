@@ -1732,3 +1732,9 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - 外层保留 `data-desktop-empty`；原先的卡片边框/底色由 EmptyState 自身样式接管。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `e8f0e925…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 shell/dock/window-open/window-focus/window-close/desk-return/desk-history/phone-single-shell → **99 assertions / 9 flows / 0 failed**。
 - 未做：运行窗口图标化、services 去重、sharing 聚合、View 内部 PageHeader、巨型组件拆分。
+
+
+### R154（v3.3 进度台账）— 新增 docs/design-v3/04-v3.3-plan.md
+
+- 汇总用户 v3.3 审计的五条全局护栏与 Batch 1–4 清单；逐轮记录 R137–R153 的改动与验证（check 0/0、vitest 175/2783、部署哈希、a11y、受影响 smoke 子集、截图）；给出「仍未完成」清单（Batch 1 运行 chip 图标化、Batch 2 View 内部页头/访客页条件态/窄屏列降级、Batch 3 settings 分组命名、users 抽屉、services 去重、sharing 聚合、Batch 4 巨型组件拆分与专业交互；完整 smoke-desktop 全量未重跑）。
+- 本轮仅文档，无代码变更；不要将本文当作商业化完成声明。
