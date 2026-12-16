@@ -1762,3 +1762,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - 第 2 次完整运行：**`PASS — 358 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented`**（比 R128 的 354 条多 4 条：R142 新增「launcher 打开 settings 为窗口」、R143 新增「窗口内 terminal 挂载 .xterm」及同类断言/页面计数增加）。
 - 清理：`apps.stop` ok → `apps.remove {keep_data:false}` ok → `apps.list []`；`rm -rf /fs/first/appdata/memos`、`rm -f /var/lib/atnas/apps/atnas-ui-accept.json`；`docker ps -aq | wc -l` = 0；`/fs/first/appdata` 仅余原有 atnas-tpl-test、atnas-upd-data_dir、gitea。
 - 状态：v3.3 壳层/语义色/PageHeader/EmptyState/页面结构等改动后完整真机 smoke-desktop 再次全绿。
+
+
+### R158（v3.3 Batch 4 首个专业交互）— 日志页新增级别过滤胶囊（全部/错误/警告/信息）
+
+- `routes/logs/+page.svelte`：新增客户端级别过滤 `levelFilter: 'all' | 'err' | 'warn' | 'info'` 与 `logLevelOf(line)`（文本扫描：含 error/err/crit/emerg/alert/fatal/panic/failed/failure → err；含 warn(ing) → warn；其余 info）；`filteredContent` 在原有客户端搜索之后应用级别过滤。搜索行右侧新增 `role="group"` 的 4 个 `Button` 胶囊（`aria-pressed`，激活 secondary，否则 ghost），位于日志内容出现后（与搜索行同一块）。
+- i18n（hardware.ts en+zh）：`logs.levelLabel`、`logs.levelAll`（All levels/全部级别）、`logs.levelError`（Errors/错误）、`logs.levelWarn`（Warnings/警告）、`logs.levelInfo`（Info/信息）。
+- 说明：级别判定是**基于日志文本的粗筛**（非 journalctl 结构化 priority 字段）；页面仍保留原服务/行数/grep/加载/跟踪与搜索逻辑；未加「审计日志」Tab（需后端/数据源支持）。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `526efe1d…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**。
+- 未做：审计日志 Tab；巨型组件拆分；services 去重；sharing 聚合；users 抽屉。

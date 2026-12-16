@@ -27,6 +27,16 @@
 	// Client-side search
 	let searchQuery = $state('');
 
+	// v3.3 (R158): client-side log-level filter (text scan of journalctl lines).
+	type LogLevelFilter = 'all' | 'err' | 'warn' | 'info';
+	let levelFilter = $state<LogLevelFilter>('all');
+	function logLevelOf(line: string): 'err' | 'warn' | 'info' {
+		const l = line.toLowerCase();
+		if (/\b(error|err|crit|emerg|alert|fatal|panic|failed|failure)\b/.test(l)) return 'err';
+		if (/\bwarn(ing)?\b/.test(l)) return 'warn';
+		return 'info';
+	}
+
 	// Follow mode
 	let following = $state(false);
 	let followWs: WebSocket | null = null;
@@ -145,12 +155,15 @@
 	});
 
 	const filteredContent = $derived.by(() => {
-		if (!searchQuery.trim() || !displayContent) return displayContent;
-		const q = searchQuery.toLowerCase();
-		return displayContent
-			.split('\n')
-			.filter(line => line.toLowerCase().includes(q))
-			.join('\n');
+		let out = displayContent;
+		if (searchQuery.trim() && out) {
+			const q = searchQuery.toLowerCase();
+			out = out.split('\n').filter((line) => line.toLowerCase().includes(q)).join('\n');
+		}
+		if (levelFilter !== 'all' && out) {
+			out = out.split('\n').filter((line) => logLevelOf(line) === levelFilter).join('\n');
+		}
+		return out;
 	});
 </script>
 <PageHeader title={i18n.t('nav.logs')} subtitle={i18n.t('logs.subtitle')} />
@@ -217,6 +230,16 @@
 				{i18n.t(matchCount === 1 ? 'logs.matchOne' : 'logs.matchMany', { count: matchCount })}
 			</span>
 		{/if}
+		<div class="ml-auto flex items-center gap-1" role="group" aria-label={i18n.t('logs.levelLabel')}>
+			{#each [['all', 'logs.levelAll'], ['err', 'logs.levelError'], ['warn', 'logs.levelWarn'], ['info', 'logs.levelInfo']] as const as [value, key]}
+				<Button
+					size="xs"
+					variant={levelFilter === value ? 'secondary' : 'ghost'}
+					aria-pressed={levelFilter === value}
+					onclick={() => (levelFilter = value as LogLevelFilter)}>{i18n.t(key)}</Button
+				>
+			{/each}
+		</div>
 	</div>
 
 	<pre
