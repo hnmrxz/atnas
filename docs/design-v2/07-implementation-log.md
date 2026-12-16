@@ -1381,3 +1381,8 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 真机部署 `524ade26…`；截图 `shots-v32/sweep-filesystems-light-1440.png`：在「磁盘与拓扑」表下、「first 已挂载」卡上方显示「存储拓扑」：first ← sdb → /fs/first（本机虚拟磁盘无 SMART → 不显示健康）。
 - `npm run check` 0/0；vitest 175 files / 2783 passed；真机 `smoke-a11y` OK 30 路由 0 违规。
 - 说明：这是拓扑关系的最小第一步（一行一 fs）；未重做整个 Filesystems/Disks 页的信息架构、危险操作区分、设备详情抽屉。
+
+
+### R109 — CI 复核：v3.2 提交（R99–R108）Browser E2E 通过
+
+最新 head（`02617925`）的 CI：**Browser E2E (hermetic stack) pass 9m48s**（run 49726964758）；WebUI pass 1m44s。v3.2 的 Dock 空间治理 / 通知锚点 / 窗口 elevation / 编辑菜单 / 存储拓扑条 / header z 层叠均未让 hermetic 基线或 a11y/e2e 回到失败。
