@@ -2193,11 +2193,22 @@
 
 	// ── Installed strip ──────────────────────────────────────
 	const strip = $derived(installedStrip(apps, view.search));
-	const stripRows = $derived.by(() =>
+	// R88 (v3.1 P1): state filter for installed apps — real `app.status` only.
+	type InstalledState = 'all' | 'running' | 'stopped';
+	let installedState = $state<InstalledState>('all');
+	const stripRowsAll = $derived.by(() =>
 		strip.shown
 			.map((name) => apps.find((a) => a.name === name))
 			.filter((app): app is App => app !== undefined)
 	);
+	const stripRows = $derived(
+		installedState === 'all'
+			? stripRowsAll
+			: installedState === 'running'
+				? stripRowsAll.filter((app) => app.status === 'running')
+				: stripRowsAll.filter((app) => app.status !== 'running')
+	);
+	const stripRunning = $derived(stripRowsAll.filter((app) => app.status === 'running').length);
 
 	// ── Drawer data ──────────────────────────────────────────
 	/** `apps.config` for the app in the drawer (bind sources live there). */
@@ -3069,15 +3080,22 @@
 					</span>
 				{/if}
 			</div>
+			{#if strip.total > 0}
+				<div class="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={i18n.t('apps.installedStateLabel')}>
+					<Button size="xs" variant="ghost" class="seg-item" aria-pressed={installedState === 'all'} onclick={() => (installedState = 'all')}>{i18n.t('apps.installedStateAll')} ({stripRowsAll.length})</Button>
+					<Button size="xs" variant="ghost" class="seg-item" aria-pressed={installedState === 'running'} onclick={() => (installedState = 'running')}>{i18n.t('apps.installedStateRunning')} ({stripRunning})</Button>
+					<Button size="xs" variant="ghost" class="seg-item" aria-pressed={installedState === 'stopped'} onclick={() => (installedState = 'stopped')}>{i18n.t('apps.installedStateStopped')} ({stripRowsAll.length - stripRunning})</Button>
+				</div>
+			{/if}
 			{#if strip.total === 0}
 				<div class="empty">
 					<p class="empty-title">{i18n.t('apps.noAppsInstalled')}</p>
 					<p class="empty-text mt-1">{i18n.t('apps.installedHint')}</p>
 				</div>
-			{:else if strip.shown.length === 0}
+			{:else if stripRows.length === 0}
 				<div class="flex items-center gap-2 rounded-md border border-border px-4 py-3">
-					<p class="flex-1 text-sm text-muted-foreground">{i18n.t('apps.searchNoMatch', { query: view.search.trim() })}</p>
-					<Button size="xs" variant="outline" onclick={() => (view.search = '')}>{i18n.t('apps.templates.searchClear')}</Button>
+					<p class="flex-1 text-sm text-muted-foreground">{view.search.trim() ? i18n.t('apps.searchNoMatch', { query: view.search.trim() }) : i18n.t('apps.installedStateEmpty')}</p>
+					<Button size="xs" variant="outline" onclick={() => { view.search = ''; installedState = 'all'; }}>{i18n.t('apps.installedStateAll')}</Button>
 				</div>
 			{:else}
 				<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

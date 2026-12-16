@@ -1240,3 +1240,14 @@ i18n 新 key：`shell.menuFile`（File/文件）、`shell.menuView`（View/视�
 
 `npm run check` 0/0；`vitest` **174 files / 2778 passed**；control-panel.test 3 passed；`npm run build` ✔。
 **仍未部署**（设备不可达）。本页新交互（搜索、工作区切换）**未在真机/浏览器做截图验证**，恢复后须补：亮/暗 1440 截图 + a11y（30 路由含 /control-panel）。
+
+
+### R88（v3.1 P1）— 应用中心：已安装应用按运行状态筛选（真实 app.status）
+
+`AppsView.svelte` 已安装区新增状态 chips（只在有已安装 app 时显示，计数来自 `stripRowsAll`）：
+- 全部（全部匹配搜索的数量）/ 运行中（`app.status === 'running'`）/ 未运行（其余状态）——**只依据 engine 返回的真实 `app.status`**，不伪造状态或「推荐」。
+- `stripRows` 现在 = 搜索 + 状态双重过滤；无结果分支条件改为 `stripRows.length === 0`，按是否有搜索词显示 `apps.searchNoMatch` 或新 key `apps.installedStateEmpty`，reset 按钮同时清搜索与状态。
+- i18n（compute.ts en+zh 新增）：`apps.installedStateLabel`、`installedStateAll`、`installedStateRunning`、`installedStateStopped`、`installedStateEmpty`。
+
+`npm run check` 0/0；vitest **174 files / 2778 passed**；`npm run build` ✔。
+**未部署**（设备不可达）；新 chips 未经浏览器截图验证。
