@@ -1820,3 +1820,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 说明：结构化 priority（后端日志契约）未在本轮接入——待 R170 评估 journalctl `-o json`/`PRIORITY` 字段或 products 层透传；当前 UI 至少不再把关键词匹配称为级别过滤。
 - 验证：`npm run check` 0/0；完整 Vitest **175 / 2783 passed**；构建部署 `4fb82df2…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 临时应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理 memos 数据。
 - 未做：R163 余下（AppsCatalogSection、TemplateInstallWizard 展示/步骤容器）；R164 FilesView、R165 BackupsView 拆分；R166–R170 专业交互（含真实日志 priority）。
+
+
+### R165（v3.4 P1：R164 FilesView 渐进拆分·第一刀）— 抽出 FilesToolbar（工具栏 + 搜索行 + 搜索状态横幅）
+
+- 新增 `webui/src/lib/components/files/FilesToolbar.svelte`：原 `FilesView.svelte` 3299–3445 行的工具栏区域迁移为独立展示组件：面包屑导航（/fs 根、折叠省略号+sr-only 播报、可见段按钮、当前段加粗）、列表/网格切换（aria-pressed 切换按钮）、Up、回收站入口（外部盘隐藏）、Upload+拖放提示、New Folder（data-files-new-folder 验收钩子）、显示隐藏文件开关；名称搜索行（Input + 清空按钮 + busy/结果计数状态）；搜索截断提示与搜索错误 alert。**纯展示 + 事件上报**：props = breadcrumbNav、view（viewMode/searchQuery/showHidden 只读视图）、toolbar、searching/searchBusy/searchError、uploading、inExternal、searchTruncated/searchScanned/visibleCount，回调 onbrowse/onviewmode/onup/ontrash/onupload/onnewfolder/onshowhidden/onsearchinput/onclearsearch。
+- `FilesView.svelte`：内联区域替换为 `<FilesToolbar …/>`；`onbrowse→browse(path)`、`onviewmode→setViewMode(mode)`、`onup→goUp()`、`ontrash→openTrash()`、`onupload→triggerUpload()`、`onnewfolder→openNewFolder()`、`onshowhidden→view.showHidden = value`、`onsearchinput→onSearchInput`、`onclearsearch→clearSearch()`、`visibleCount→visibleEntries.length`。**owner 不变**：目录列表/搜索调度/面包屑派生/上传/回收站/新建文件夹/权限/选择/undo/DND/键盘导航全部仍在 FilesView；RPC 与 /fs 语义未动。
+- 单测同步（非放宽）：`FilesGrid.test.ts`、`FilesMobileActionBar.test.ts` 新增 `FILES_TOOLBAR` 读取；工具条相关源码守卫（`{#if toolbar.upload}`、`{#if toolbar.newFolder}`、`i18n.t('files.upload')` 等）改断言在 FilesToolbar，并断言 FilesView 含 `<FilesToolbar`（组件被真实挂载）。
+- 验证：`npm run check` **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `19d08afb…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（files-* 全过）；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 未做：FilesSelectionBar、FilesListing（列表/网格）、FilesOperationsDialogs 抽取；BackupsView 拆分；R166–R170。

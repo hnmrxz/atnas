@@ -193,6 +193,9 @@ const FILES_PAGE = readFileSync(
 	join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte'),
 	'utf8'
 );
+// v3.4 (R164): the toolbar/search row lives in FilesToolbar.svelte; the view mounts it.
+const FILES_TOOLBAR = readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesToolbar.svelte'), 'utf8');
+const FILES_SURFACE = `${FILES_PAGE}\n${FILES_TOOLBAR}`;
 
 describe('FilesGrid source guards (not behaviour proof)', () => {
 	it('uses the design-system Button, not native controls', () => {
@@ -220,9 +223,10 @@ describe('FilesGrid source guards (not behaviour proof)', () => {
 
 	it('wires the grid to the page preference and the tested toolbar rule', () => {
 		expect(FILES_PAGE).toContain('filesToolbarVisibility(');
-		expect(FILES_PAGE).toContain('{#if toolbar.upload}');
-		expect(FILES_PAGE).toContain('{#if toolbar.newFolder}');
-		expect(FILES_PAGE).toContain('{#if toolbar.up}');
+		expect(FILES_TOOLBAR).toContain('{#if toolbar.upload}');
+		expect(FILES_PAGE).toContain('<FilesToolbar');
+		expect(FILES_TOOLBAR).toContain('{#if toolbar.newFolder}');
+		expect(FILES_TOOLBAR).toContain('{#if toolbar.up}');
 		expect(FILES_PAGE).toContain('breadcrumbPlan(breadcrumbs, compact)');
 		// The mode is per instance now (`view.viewMode`, see DESKTOP.md R2 C4),
 		// seeded from the persisted preference rather than read from the store on
