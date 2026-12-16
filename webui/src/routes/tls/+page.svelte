@@ -8,6 +8,7 @@
 	import { selectPrimaryTlsStatus, type AcmeStatus, type HostTlsStatus } from '$lib/tls-status';
 	import { TlsDnsProviderForm } from '$lib/tls-dns-provider.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 
 	const client = getClient();
@@ -286,10 +287,7 @@
 		savingTls = false;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.tls')}</h1>
-
+<PageHeader title={i18n.t('nav.tls')} />
 
 <div>
 	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('tls.subtitle')}</p>

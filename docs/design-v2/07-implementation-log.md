@@ -1608,3 +1608,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 宿主 C: 盘仅剩 2.2GB：删除上次运行遗留的 8GB `.vmem`；`vmware-vdiskmanager -k` 压缩两张 vmdk（-0.vmdk 成功；主盘仅 27.69→27.55GB，因 fstrim 不受支持，无法再回收内部已删块）；随后**将整台 VM 从 `C:\Users\Administrator\Downloads` 迁移到 `D:\VMs\atnas-appliance`**（vmx/vmdk/vmsd/logs 全部，原 sata ISO 绝对路径不变仍有效）。
 - 迁移后 VMware 重新生成 MAC → **真机 IP 从 192.168.118.128 变为 192.168.118.129**（DHCP lease 确认 atnas）；重启后按惯例重放 `set-caddy-root.sh`，`curl -sk https://127.0.0.1/ | sha256sum` = **abb68bc13b3d71e26bfe2b1f933fd5d82f0a9ab3137a65526e9717fe2ddd8863**（= 最新 R140 构建）。临时挪到 `E:\atnas\_reclaim_tmp` 的两个大 ffu 已移回 Downloads。
 - 结果：**C: 可用 2.2GB → 50.7GB**；VM 运行中（D:，vmx 路径 `D:\VMs\atnas-appliance\其他 Linux 6.x 内核 64 位.vmx`）。后续真机命令请用 **192.168.118.129**（128 已失效）。
+
+
+### R140（v3.3 Batch 2：PageHeader 全路由铺开）
+
+- 审计实测：`<12px` 字号在 Svelte 源码中已为 0 处；本轮集中把 **29 个仍用手写 h1 / `h1.sr-only` 的路由**接到统一 `PageHeader`：
+  - 第一批（含 subtitle 片段）：vpn、ups、logs、firewall、help（`title`+`subtitle`）、ingress（title，带链接的副文保留在下方）、licenses、alerts
+  - 第二批（sr-only h1 → `<PageHeader title={i18n.t('nav.X')} />`）：`+page.svelte`（总览）、disks、hardware、operations、services、settings、sharing、subvolumes、tls、update、users（共 11 页）
+  - 加上此前已有：backups、downloads、filesystems、menu（R138 重写）
+- 行为按设计：路线模式下 `PageHeader` 渲染可见 h1 + subtitle；在桌面窗口内仅保留 actions（窗口标题栏已是标题）。相应更新 `desktop-shell.test.ts` 的窗口内渲染标记断言：宿主的 logs 页不再显示 subtitle，改用其独有的 `aria-label="Unit to show logs for"` / 中文选择器 aria-label（正/负断言同改）；h1 ratchet 已接受 `<PageHeader>`。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `abb68bc1…`；真机 `smoke-a11y` **30/30 路由，0 违规**。
+- 未做：`EmptyState` 仍只在 downloads/files/apps(模板)/menu/desktop/sharing 等；`min-w-[900px]`（disks）与其余硬宽度未清；巨型组件未拆；Batch 3/4 未开始。

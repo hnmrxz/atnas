@@ -10,6 +10,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { formatFixed, formatTime } from '$lib/format';
 	import { activityAction, activityDetail, type ServiceActivity } from '$lib/service-activity';
 
@@ -516,11 +517,7 @@
 	const sharingProtocols = $derived(protocols.filter(p => !p.system_service));
 	const systemServices = $derived(protocols.filter(p => p.system_service));
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.services')}</h1>
-
-
+<PageHeader title={i18n.t('nav.services')} />
 
 {#snippet serviceRow(proto: ProtocolStatus)}
 				<tr class="border-b border-border">

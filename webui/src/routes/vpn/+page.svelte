@@ -7,6 +7,7 @@
 	import type { TailscaleStatus } from '$lib/types';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	// Tailscale writes are admin-only server-side. ReadOnly may inspect the
@@ -55,14 +56,7 @@
 		tsLoading = false;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.vpn')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('vpn.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.vpn')} subtitle={i18n.t('vpn.subtitle')} />
 
 <div class="mt-6 max-w-xl space-y-6">
 	<div>

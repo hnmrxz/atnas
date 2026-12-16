@@ -18,6 +18,7 @@
 	import SortTh from '$lib/components/SortTh.svelte';
 	import { Camera, Copy, Trash2, Pencil, Check, X, AlertTriangle, RotateCcw, History, Lock, LockOpen } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	let pageTab = $state<'subvolumes' | 'snapshots'>(
 		typeof window !== 'undefined' && window.location.hash === '#snapshots' ? 'snapshots' : 'subvolumes'
@@ -1072,11 +1073,7 @@
 			.map(fs => ({ fs: fs.name, items: byFs.get(fs.name)! }));
 	});
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.subvolumes')}</h1>
-
-
+<PageHeader title={i18n.t('nav.subvolumes')} />
 
 <!-- Page-level tabs -->
 <div class="mb-4 flex items-center gap-4 border-b border-border">

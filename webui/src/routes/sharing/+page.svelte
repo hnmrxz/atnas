@@ -55,6 +55,7 @@
 	} from '$lib/sharing/nvmeof.svelte';
 	import { domainRefresh } from '$lib/domain.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	// Guest shares are public web links (managed in their own panel), a peer
 	// of the network protocols but with no create-wizard / protocol service.
@@ -385,10 +386,7 @@
 
 	onDestroy(() => client.offEvent(handleEvent));
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.sharing')}</h1>
-
+<PageHeader title={i18n.t('nav.sharing')} />
 
 {#if shareWizardStep !== 0}
 	<Card class="mb-6 max-w-2xl">

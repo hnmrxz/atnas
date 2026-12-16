@@ -8,6 +8,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	// NUT configuration writes are admin-only server-side. ReadOnly keeps the
@@ -162,14 +163,7 @@
 		return i18n.t('ups.runtimeMinutesSeconds', { minutes: m, seconds: s });
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.ups')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('ups.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.ups')} subtitle={i18n.t('ups.subtitle')} />
 
 <div class="mt-6">
 	{#if !nutConfig}

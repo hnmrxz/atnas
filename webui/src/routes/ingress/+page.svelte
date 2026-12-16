@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	let routes: CaddyRouteSummary[] = $state([]);
@@ -106,15 +107,12 @@
 		return { class: cls, label, title: parts.join('\n') };
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.ingress')}</h1>
-
+<PageHeader title={i18n.t('nav.ingress')} />
 
 <svelte:head><title>{i18n.t('nav.ingress')} · ATNAS</title></svelte:head>
 
 <div class="mb-4">
-	<p class="mt-1 text-sm text-muted-foreground">
+	<p class="text-sm text-muted-foreground">
 		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-info-foreground underline decoration-1 underline-offset-2 hover:text-info-foreground">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
 	</p>
 </div>

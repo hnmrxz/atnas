@@ -41,6 +41,7 @@
 	import { Trash2, Plus } from '@lucide/svelte';
 	import { startRegistration } from '@simplewebauthn/browser';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { formatDate, formatDateTime } from '$lib/format';
 
 	let activeTab: 'users' | 'tokens' | 'sso' | 'sessions' = $state('users');
@@ -667,11 +668,7 @@
 		await loadSessions();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.users')}</h1>
-
-
+<PageHeader title={i18n.t('nav.users')} />
 
 <!-- Tab bar -->
 <div class="mb-6 flex border-b border-border">

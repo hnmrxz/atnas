@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	let units: string[] = $state([]);
@@ -152,14 +153,7 @@
 			.join('\n');
 	});
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.logs')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('logs.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.logs')} subtitle={i18n.t('logs.subtitle')} />
 
 <div class="mt-4 flex flex-wrap items-center gap-2">
 	<select

@@ -237,7 +237,10 @@ describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
 		}
 		// The hosted /logs page, mounted directly: its own copy is in the body.
 		expect(body).toContain('data-window-body');
-		expect(body).toContain('View and stream systemd journal logs for ATNAS services.');
+		// v3.3 (R140): the hosted page uses <PageHeader>; inside a window the header
+		// shows only its actions (the frame title names the app), so the page is
+		// proven by its own unit selector instead of the page subtitle.
+		expect(body).toContain('aria-label="Unit to show logs for"');
 		// A window is not a document body: no nested main element.
 		expect(body).not.toContain('<main');
 	});
@@ -250,7 +253,7 @@ describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
 		expect(body).toContain('aria-label="最大化日志"');
 		expect(body).toContain('aria-label="最小化日志"');
 		expect(body).toContain('aria-label="关闭日志"');
-		expect(body).toContain('查看并实时跟踪 ATNAS 各项服务的 systemd journald 日志。');
+		expect(body).toContain('aria-label="要查看日志的服务单元"');
 	});
 
 	it('a maximized window renders workspace-sized geometry and a restore control', () => {
@@ -280,13 +283,13 @@ describe('a window frame hosts the real page (DESKTOP.md §4.1)', () => {
 		const body = renderFrame(logsWindow(), false);
 		expect(body).toContain('data-window-denied');
 		expect(body).toContain('Logs cannot be opened in a window by this account.');
-		expect(body).not.toContain('View and stream systemd journal logs');
+		expect(body).not.toContain('aria-label="Unit to show logs for"');
 	});
 
 	it('the frame alone renders the hosted component, with no desktop around it', () => {
 		const body = renderFrame(logsWindow());
 		expect(body).toContain('data-window-body');
-		expect(body).toContain('View and stream systemd journal logs');
+		expect(body).toContain('aria-label="Unit to show logs for"');
 		expect(body).not.toContain('data-desktop-dock');
 	});
 });
@@ -326,7 +329,7 @@ describe('window order is the store order', () => {
 		// Gone from the screen (so its page unmounts and its timers stop) ...
 		expect(body).not.toContain('data-window-id');
 		expect(body).not.toContain('data-window-body');
-		expect(body).not.toContain('View and stream systemd journal logs');
+		expect(body).not.toContain('aria-label="Unit to show logs for"');
 		// ... but still listed, as suspended, so it can be restored.
 		expect(body).toContain(`data-taskbar-window="${windowId}"`);
 		expect(body).toContain('data-window-state="minimized"');

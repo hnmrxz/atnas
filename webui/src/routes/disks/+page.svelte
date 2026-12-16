@@ -9,6 +9,7 @@
 	import type { AuthMe, BlockDevice, DiskPreparation, DiskHealth, ProtocolStatus, SmartAttribute } from '$lib/types';
 	import { ataAttributeMetadata } from '$lib/smart_attribute_metadata';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Card, CardContent } from '$lib/components/ui/card';
@@ -325,11 +326,7 @@
 		return link.current_speed !== link.max_speed || link.current_width !== link.max_width;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.disks')}</h1>
-
-
+<PageHeader title={i18n.t('nav.disks')} />
 
 {#if loading}
 	<p class="text-muted-foreground">{i18n.t('disks.loading')}</p>

@@ -19,6 +19,7 @@
 	import { rebootState } from '$lib/reboot.svelte';
 	import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import SecureBootEnrollmentWizard from '$lib/components/SecureBootEnrollmentWizard.svelte';
 	import SensorsCard from '$lib/components/SensorsCard.svelte';
 	import type { SensorsReport } from '$lib/sensors';
@@ -311,10 +312,7 @@
 	onMount(load);
 	onDestroy(stopGuestPoll);
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.hardware')}</h1>
-
+<PageHeader title={i18n.t('nav.hardware')} />
 
 <div class="mb-4 flex items-center justify-between">
 	<div>

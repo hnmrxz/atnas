@@ -33,6 +33,7 @@
 	} from '$lib/update-progress';
 	import { getReleaseUpdateSnapshot, invalidateReleaseUpdateCheck, publishReleaseUpdate, RELEASE_UPDATE_CHANGED_EVENT, requestReleaseUpdateCheck, type ReleaseUpdateChangedDetail } from '$lib/release-update';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	type Tab = 'version' | 'generations' | 'firmware';
 	type VersionRow = {
@@ -732,10 +733,7 @@
 		await loadFirmware();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.update')}</h1>
-
+<PageHeader title={i18n.t('nav.update')} />
 
 {#if loading}
 	<p class="text-muted-foreground">{i18n.t('update.loading')}</p>

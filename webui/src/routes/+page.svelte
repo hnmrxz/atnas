@@ -6,6 +6,7 @@ import { uniqueKeys } from '$lib/list-keys';
 	import { createIoHistory } from '$lib/history.svelte';
 	import { formatComponents } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import {
 		dashboardLayoutTransport,
 		dashboardPrefs,
@@ -1136,10 +1137,7 @@ import { uniqueKeys } from '$lib/list-keys';
 		tabs[next].click();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.dashboard')}</h1>
-
+<PageHeader title={i18n.t('nav.dashboard')} />
 
 <div class="mb-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">

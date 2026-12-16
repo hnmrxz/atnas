@@ -7,6 +7,7 @@
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	// Firewall writes are admin-only server-side (MethodRole::Admin). A ReadOnly
@@ -189,14 +190,7 @@
 		await loadFirewall();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.firewall')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('firewall.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.firewall')} subtitle={i18n.t('firewall.subtitle')} />
 
 <div class="mt-6 max-w-4xl">
 	{#if !firewallStatus}
