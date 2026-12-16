@@ -1738,3 +1738,10 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 
 - 汇总用户 v3.3 审计的五条全局护栏与 Batch 1–4 清单；逐轮记录 R137–R153 的改动与验证（check 0/0、vitest 175/2783、部署哈希、a11y、受影响 smoke 子集、截图）；给出「仍未完成」清单（Batch 1 运行 chip 图标化、Batch 2 View 内部页头/访客页条件态/窄屏列降级、Batch 3 settings 分组命名、users 抽屉、services 去重、sharing 聚合、Batch 4 巨型组件拆分与专业交互；完整 smoke-desktop 全量未重跑）。
 - 本轮仅文档，无代码变更；不要将本文当作商业化完成声明。
+
+
+### R155（v3.3 Batch 1 收尾）— Dock 运行窗口改为纯图标 + 活跃圆点 + Tooltip
+
+- `DesktopDock.svelte` running chips：`Button` 由 `max-w-40 justify-start rounded-full border …` 文本胶囊 → **`relative flex size-9 shrink-0 items-center justify-center rounded-full border …`** 圆形图标按钮；加 `title={windowTitle(win)}`（悬停 Tooltip）；窗口标题文字改为 `sr-only`（屏幕阅读器与单测仍可见：`Files — first/appdata` 断言通过）；活跃窗口下方新增 `size-1.5 rounded-full bg-ring` 圆点（`absolute -bottom-0.5 left-1/2 -translate-x-1/2`）；最小化仍显示灰点 + sr-only「已最小化」。`data-taskbar-window/dock-window/state/active` 等标记不变。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**（desktop-personalization 的窗口标题、state、active 断言全过）；构建部署 `44107c74…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；smoke-desktop 子集 shell/dock/window-open/window-focus/window-close/window-move/window-maximize/window-minimize/desk-history/phone-single-shell → **113 assertions / 11 flows / 0 failed**；截图 `shots-v33/win-desktop-two-windows-light.png`（「照片」「文件」两个圆形图标 chip，活动「文件」下方有蓝色圆点，收藏区仍带名称）。
+- 未做：`windowsLayer` 已避让状态条；DesktopOverview 常驻小标题清理；Batch 2/3/4 余项。

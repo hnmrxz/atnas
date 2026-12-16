@@ -313,12 +313,16 @@ import { appTileStyle } from '$lib/desktop-tones';
 							data-dock-window-active={active ? 'true' : 'false'}
 							aria-pressed={active}
 							onclick={() => activate(win.windowId)}
-							class="desk-touch desktop-chip-enter max-w-40 justify-start rounded-full border {active ? 'border-ring bg-ring/15 text-ring' : 'border-border/80 bg-card text-muted-foreground hover:border-ring/50 hover:text-foreground'}"
+							class="desk-touch desktop-chip-enter relative flex size-9 shrink-0 items-center justify-center rounded-full border {active ? 'border-ring bg-ring/15 text-ring' : 'border-border/80 bg-card text-muted-foreground hover:border-ring/50 hover:text-foreground'}"
+								title={windowTitle(win)}
 						>
 							{#if AppIcon}
 								<AppIcon size={13} aria-hidden="true" />
 							{/if}
-							<span class="truncate">{windowTitle(win)}</span>
+							<span class="sr-only">{windowTitle(win)}</span>
+							{#if active}
+								<span class="absolute -bottom-0.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-ring" aria-hidden="true"></span>
+							{/if}
 							{#if win.state === 'minimized'}
 								<span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"></span>
 								<span class="sr-only">{i18n.t('desktop.minimized')}</span>
