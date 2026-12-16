@@ -1869,3 +1869,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该面板，完整 Vitest 原样通过（未改任何断言）。
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `165ffb7c…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 未做：BackupsView 其余（任务板、历史时间线、配置编辑器、恢复对话框等）；FilesListing/FilesOperationsDialogs；AppsCatalogSection 内容包装；R166–R170 专业交互（编号顺延，BackupsView 其余项见计划）。
+
+
+### R170-work（v3.4 P1：BackupsView 拆分·第二刀）— 抽出 RestoreDialog（恢复目标对话框）
+
+- 新增 webui/src/lib/components/backups/RestoreDialog.svelte：原 BackupsView.svelte 的恢复对话框（<!-- Restore dialog --> … </Dialog.Root>，约 42 行）迁为独立**展示**组件：Dialog 标题/描述（restoreBody 带入 snapshot id 前 8 位与时间）、目标文件系统 select（仅 mounted 的 filesystems，bind:value={fs}）、可选子目录 Input（bind:value={subpath}）+ 目标路径预览（/fs/<fs>/<subpath>，去掉开头斜杠）、覆盖确认 checkbox（bind:checked={allowOverwrite}）、Footer 取消（onclose）/恢复（onstart，!fs 时禁用）。props：open、snapshot、filesystems、bindable fs/subpath/allowOverwrite、onclose、onstart。
+- BackupsView.svelte：原块替换为 <RestoreDialog open={restoreSnapshot !== null} snapshot={restoreSnapshot} {filesystems} bind:fs={restoreFs} bind:subpath={restoreSubpath} bind:allowOverwrite={restoreAllowOverwrite} onclose={() => closeRestore()} onstart={() => void startRestore()} />；新增 import。**owner 不变**：restoreFs/restoreSubpath/restoreAllowOverwrite/restoreSnapshot 状态与默认值重置由 BackupsView 拥有（$bindable 回写），startRestore/closeRestore 与 RPC、冲突处理未动。
+- 单测：无源码守卫引用该对话框，完整 Vitest 原样通过（未改断言）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `0acb9ab2…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 编号说明：工作日志的 R169/R170-work 为 BackupsView 拆分分片；任务书 R169/R170 指移动端表格与其它专业交互，尚未开始，二者不冲突。

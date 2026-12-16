@@ -99,6 +99,7 @@
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { Z } from '$lib/z';
 	import RestoreJobPanel from './RestoreJobPanel.svelte';
+	import RestoreDialog from './RestoreDialog.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -2256,49 +2257,18 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<!-- Restore dialog -->
-<Dialog.Root open={restoreSnapshot !== null} onOpenChange={(open) => { if (!open) closeRestore(); }}>
-	<Dialog.Content class="max-w-[32rem]">
-		<Dialog.Header>
-			<Dialog.Title>{i18n.t('backups.restoreTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if restoreSnapshot}
-					{i18n.t('backups.restoreBody', {
-						id: restoreSnapshot.id.slice(0, 8),
-						time: restoreSnapshot.time.slice(0, 19).replace('T', ' '),
-					})}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-
-		<div>
-			<Label for="restore-fs">{i18n.t('backups.destinationFilesystem')}</Label>
-			<select id="restore-fs" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" bind:value={restoreFs}>
-				{#each filesystems.filter(f => f.mounted) as fs}
-					<option value={fs.name}>{fs.name}</option>
-				{/each}
-			</select>
-		</div>
-
-		<div>
-			<Label for="restore-subpath">{i18n.t('backups.subfolder')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
-			<Input id="restore-subpath" bind:value={restoreSubpath} placeholder={i18n.t('backups.placeholderRestoreSubpath')} class="mt-1 font-mono" />
-			<p class="mt-1 text-xs text-muted-foreground font-mono">
-				{i18n.t('backups.destinationPath', { path: `/fs/${restoreFs || '<fs>'}${restoreSubpath ? '/' + restoreSubpath.replace(/^\/+/, '') : ''}` })}
-			</p>
-		</div>
-
-		<label class="flex items-center gap-2 text-sm">
-			<input type="checkbox" bind:checked={restoreAllowOverwrite} class="rounded border-input" />
-			{i18n.t('backups.overwrite')}
-		</label>
-
-		<Dialog.Footer>
-			<Button variant="secondary" size="sm" onclick={closeRestore}>{i18n.t('common.cancel')}</Button>
-			<Button size="sm" disabled={!restoreFs} onclick={startRestore}>{i18n.t('backups.restore')}</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- v3.4 (R170): the restore dialog is RestoreDialog.svelte (presentational);
+     BackupsView keeps ownership of startRestore/closeRestore, the destination fields and RPC. -->
+<RestoreDialog
+	open={restoreSnapshot !== null}
+	snapshot={restoreSnapshot}
+	{filesystems}
+	bind:fs={restoreFs}
+	bind:subpath={restoreSubpath}
+	bind:allowOverwrite={restoreAllowOverwrite}
+	onclose={() => closeRestore()}
+	onstart={() => void startRestore()}
+/>
 
 <!-- Backup verification report dialog -->
 <Dialog.Root open={viewVerifyProfile !== null} onOpenChange={(open) => { if (!open) viewVerifyProfile = null; }}>
