@@ -951,48 +951,83 @@
 </script>
 <PageHeader title={i18n.t('nav.settings')} />
 
-<!-- Tab bar -->
-<div class="mb-6 flex border-b border-border">
-	<button
-		onclick={() => switchTab('general')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'general'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.general')}</button>
-	<button
-		onclick={() => switchTab('directory')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'directory'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.directory')}</button>
-	<button
-		onclick={() => switchTab('network')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'network'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.network')}</button>
-	{#if canManageNotifications}
-		<button
-			onclick={() => switchTab('notifications')}
-			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'notifications'
-				? 'border-b-2 border-primary text-foreground'
-				: 'text-muted-foreground hover:text-foreground'}"
-		>{i18n.t('settings.tab.notifications')}</button>
-	{/if}
-	<button
-		onclick={() => switchTab('tuning')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'tuning'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.tuning')}</button>
-	<button
-		onclick={() => switchTab('metrics')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'metrics'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.metrics')}</button>
-</div>
-
+<!-- v3.3 (R149): DSM-style settings workspace — a secondary rail on the left,
+	     the active configuration area on the right; the six existing tabs and their
+	     data-settings-section ids are unchanged, only their layout is. -->
+<div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start" data-settings-workspace>
+	<nav aria-label={i18n.t('nav.settings')} class="h-fit rounded-xl border border-border/70 bg-card p-2 shadow-[var(--raised-shadow)] max-md:overflow-x-auto">
+		<ul class="flex gap-1 md:flex-col md:gap-0.5">
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'general' ? 'page' : undefined}
+						onclick={() => switchTab('general')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'general'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.general')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'directory' ? 'page' : undefined}
+						onclick={() => switchTab('directory')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'directory'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.directory')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'network' ? 'page' : undefined}
+						onclick={() => switchTab('network')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'network'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.network')}
+					</button>
+				</li>
+				{#if canManageNotifications}
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'notifications' ? 'page' : undefined}
+						onclick={() => switchTab('notifications')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'notifications'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.notifications')}
+					</button>
+				</li>
+				{/if}
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'tuning' ? 'page' : undefined}
+						onclick={() => switchTab('tuning')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'tuning'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.tuning')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'metrics' ? 'page' : undefined}
+						onclick={() => switchTab('metrics')}
+						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'metrics'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.metrics')}
+					</button>
+				</li>
+		</ul>
+	</nav>
+	<div class="min-w-0">
 {#if activeTab === 'general'}
 	<div data-settings-section="webui-listeners">
 		<WebuiListeners />
@@ -2276,3 +2311,5 @@
 	</div>
 
 {/if}
+	</div>
+</div>
