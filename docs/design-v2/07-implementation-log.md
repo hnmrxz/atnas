@@ -1413,3 +1413,12 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 
 
 > R111 附注：首次 `smoke-a11y` 运行报 `document-title is new (1 node, serious) on /ups`（`document-title` 缺失，属加载时序波动；本轮只改 control-panel 域图标，`/ups` 未动）。**立即重跑：30/30 路由，0 违规 OK**。记录为瞬时失败，未改基线/阈值；如再次出现需单独查 `/ups` 标题设置时机。
+
+
+### R112（v3.2 P1 原创图标）— page 级 glyph 进 Dock 与窗口标题（替代 Lucide）
+
+- `DomainGlyph.svelte` 增加 page id 分支：`dashboard`（四格）、`filesystems`（同 storage 圆柱）、`files`（文件夹）、`photos`（同 files-media 照片）、`downloads`（箭头+托盘）、`alerts`（铃铛）、`backups`（档案盒）、`logs`（三条日志线）。
+- `DesktopDock.svelte`：favourites 与「更多」两处 tile 图标 `<Icon size={14} …>` → `<DomainGlyph id={item.pageId} size={14} />`（两处替换；首次只替换了第一处，检查后补第二处）。
+- `WindowFrame.svelte`：标题栏 tile 内 `<Icon size={11} …>` → `<DomainGlyph id={win.pageId} size={11} />`。
+- 真机部署 `0059d0fc…`；`shots-windows/win-desktop-two-windows-light.png` 复拍：Dock 五个收藏图标与窗口标题（照片=叠放照片、文件=文件夹）已用自绘 glyph；`npm run check` 0/0；vitest **175 files / 2783 passed**；`smoke-a11y` **OK（30 路由，0 违规）**。
+- 仍为 Lucide 的地方：Launcher（/menu）页面卡片的 page 图标（tile 仍是 appTileStyle 渐变）。

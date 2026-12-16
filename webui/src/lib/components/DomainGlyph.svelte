@@ -29,7 +29,7 @@
 		<path d="M8.5 14.5l3-3 2.5 2.5 1.5-1.5 2.5 2.5" />
 		<circle cx="7.5" cy="10" r="1.1" />
 		<path d="M19 8.2a2.6 2.6 0 012.4 2.6v7a2.6 2.6 0 01-2.6 2.6" />
-	{:else if id === 'storage'}
+	{:else if id === 'storage' || id === 'filesystems'}
 		<!-- storage cylinder -->
 		<ellipse cx="12" cy="6.2" rx="7" ry="2.8" />
 		<path d="M5 6.2v11.6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V6.2" />

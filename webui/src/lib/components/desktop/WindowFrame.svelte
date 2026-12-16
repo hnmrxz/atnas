@@ -4,6 +4,7 @@
 	import ContextMenu from '$lib/components/ui/context-menu/context-menu.svelte';
 	import { desktopPageEntry, windowTitle } from '$lib/appRegistry';
 import { appTileStyle } from '$lib/desktop-tones';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
 	import { type DesktopWindow, type WindowBounds } from '$lib/desktop.svelte';
 	import {
 		clampBounds,
@@ -702,7 +703,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 					style={appTileStyle(win.pageId)}
 					aria-hidden="true"
 				>
-					<Icon size={11} strokeWidth={2} class="text-white" />
+					<DomainGlyph id={win.pageId} size={11} />
 				</span>
 				<span
 					data-window-title

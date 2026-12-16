@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { windowTitle, type DockItem } from '$lib/appRegistry';
 import { appTileStyle } from '$lib/desktop-tones';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
 	import { desktop } from '$lib/desktop.svelte';
 	import { moveEntry, orderByPreference } from '$lib/desktop-preferences';
 	import { i18n } from '$lib/i18n/i18n.svelte';
@@ -211,7 +212,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 							title={item.label}
 						>
 							<span class="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={appTileStyle(item.pageId)} aria-hidden="true">
-								<Icon size={14} strokeWidth={1.9} class="text-white" />
+								<DomainGlyph id={item.pageId} size={14} />
 							</span>
 							<!--
 								v2 «档案台» §Dock: the system five carry their name, the app area
@@ -259,7 +260,7 @@ import { appTileStyle } from '$lib/desktop-tones';
 							title={item.label}
 						>
 							<span class="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" style={appTileStyle(item.pageId)} aria-hidden="true">
-								<Icon size={14} strokeWidth={1.9} class="text-white" />
+								<DomainGlyph id={item.pageId} size={14} />
 							</span>
 							<span class="sr-only">{item.label}</span>
 						</Button>
