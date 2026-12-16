@@ -1179,3 +1179,14 @@ Release: https://github.com/hnmrxz/atnas/releases/tag/v0.1.5 （isPrerelease=fal
 ### R81 — R80 修正：应用菜单下拉的 z-50 改用 Z.popover token
 
 完整 vitest 发现 `design-system.ratchet.test.ts > z-index ratchet`：`routes/+layout.svelte reintroduced a raw z utility: ['z-50']`。`class="... z-50 ..."` → `class="... {Z.popover} ..."`（token map）；`npm run check` 0/0；vitest **174 files / 2778 passed**；重建并重新部署，hash 一致。
+
+
+### R82 — v3.1 立项：任务书、PR 元数据纠偏、边界声明
+
+外部核查（用户 12-16 上午）确认 R56–R81 已进代码/CI 全绿（HEAD 162d478a；CI run 49503582195 / Security 49503582343 / Browser E2E 49503582398 / Integration 49503582111 / Nix engine 49503582315 均 success），同时指出四点并给出 **v3.1 — R82 至 R90 任务书**：
+1. PR #133 标题/描述仍是 v2「Archive Desk」→ 已改题、重写 body（v3 现状 + v3.1 计划 + 未达成清单）；
+2. PR 并非纯 UI → body 显式列出 `update.rs`（R58）与 `Cargo.toml/lock`（R78 版本 bump）；
+3. 控制面板 / 应用专业化深度不足 → 写入 v3.1 P1；
+4. macOS 细节未成体系（primary 仍墨色、原创图标、PWA PNG、玻璃覆盖、菜单体系）→ 写入 v3.1 P0。
+
+新增 `docs/design-v3/01-v3.1-plan.md`（R82–R90：设计系统收口 / 菜单与窗口 / 控制面板工作区 / 核心应用 / 多端 / 真机验收，含明确验收标准与「未达成」边界表）。00-direction 顶部加 v3.1 立项说明。本轮不改代码。`vitest` 最近一次：174 files / 2778 passed；check 0/0（R81）。
