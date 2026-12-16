@@ -1465,3 +1465,8 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 `E:/atnas/ui-v2/probe-cp-count.mjs`（/control-panel，原生 setter 写入 search）：
 - 输入「存储」→ `[data-control-panel-match-count]` 文本 = **`匹配“存储”的分类：1 个`**（概览分支）。
 - 输入「zzzz」→ 空状态文本 = **`没有找到与“zzzz”匹配的设置`**。
+
+
+### R120 — PR #133 正文同步到 R99–R119（v3.2）实际状态
+
+`gh pr edit 133 --body-file E:/atnas/ui-v2/pr133-body-v32.md`：v3.2 段落由 R99/R100 两条扩为 R99–R119 全量（Dock 治理 + 1/3/5/8 矩阵、通知锚点测量、窗口 elevation、Edit 菜单 + 动态启用、header 层叠回归修复、存储拓扑条、原创 DomainGlyph、暗色/1920 截图、控制面板计数行）；「未达成/下一步」更新为剩余项（动态菜单/快捷键、控制面板二级设置、存储更深、应用中心密度、部分 Lucide、手机手势、9 个 smoke 已知失败、完整矩阵）。校验 PR 正文包含 R99–R119 与 R116（~4.8k 字符）。
