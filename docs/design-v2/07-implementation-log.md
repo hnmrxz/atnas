@@ -1402,3 +1402,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 1/3/5/8 窗口下：favourites 固定 488 不缩不滚；running 区随窗口数变宽；rail 无溢出（railOH=0 → 无可见滚动条）；docScrollW=1440（无页面横向滚动）。
 - 截图：`shots-v32/v32-dock-windows-{1,3,5,8}-1440.png`。
 - 注：8 窗口时 dock 仍 w-fit（nav 1150），尚未达到需要 rail 内部滚动的宽度；此前 7 窗口在 1024/820 时测到 rail 滚动（sw/cw 115/62、146/98，无可见滚动条）。
+
+
+### R111（v3.2 P1 原创图标）— 控制面板 8 域换 ATNAS 自绘 glyph（不再用 Lucide）
+
+- 新增 `webui/src/lib/components/DomainGlyph.svelte`：24×24 `stroke=currentColor` 的 **ATNAS 自绘几何 glyph**（8 域）：文件与媒体（叠放照片+太阳）、存储管理（圆柱库）、数据保护（盾+勾）、应用与容器（立体盒）、网络与连接（三节点+干线）、计算与虚拟化（芯片+引脚）、监控与日志（柱状图+基线）、系统工具（齿轮 hub+四齿）；未知 id 回退圆环。
+- `routes/control-panel/+page.svelte` 的两处域图标（卡片 18px、左导航 13px）改为 `<DomainGlyph id={domain.id} size={…} />`，移除 `{@const Icon = domain.icon}` 与 Lucide `<Icon>` 引用（DOMAINS 的 icon 字段仍在，类型未动）。
+- 真机部署 `f6171a71…`；截图 `shots-v32/sweep-control-panel-light-1440.png`（8 个彩色 tile 上是自绘 glyph：相机/圆柱/盾/盒/节点/芯片/柱图/齿轮）；`npm run check` 0/0；vitest 175 / 2783 passed；真机 `smoke-a11y` OK 30 路由 0 违规。
+- 仅控制面板域图标先换；Dock / 窗口标题 / Launcher / 卡片里的 page 图标仍为 Lucide（下一步）。

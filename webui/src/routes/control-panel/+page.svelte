@@ -32,6 +32,7 @@
 	} from '$lib/navigation';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Input } from '$lib/components/ui/input';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
 
 	interface Domain {
 		id: string;
@@ -216,7 +217,6 @@
 			>
 				<ul class="space-y-0.5">
 					{#each view as { domain, links } (domain.id)}
-						{@const Icon = domain.icon}
 						<li>
 							<button
 								type="button"
@@ -231,7 +231,7 @@
 									style={`background-image: ${domain.gradient}`}
 									aria-hidden="true"
 								>
-									<Icon size={13} />
+									<DomainGlyph id={domain.id} size={13} />
 								</span>
 								<span class="min-w-0 flex-1 truncate">{domainTitle(domain)}</span>
 								<span class="text-xs text-muted-foreground">{links.length}</span>
@@ -273,7 +273,6 @@
 	{:else}
 		<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 			{#each view as { domain, links } (domain.id)}
-				{@const Icon = domain.icon}
 				<section
 					class="flex flex-col rounded-xl border border-border/70 bg-card p-4 shadow-[var(--raised-shadow)]"
 					aria-labelledby={`control-panel-${domain.id}`}
@@ -284,7 +283,7 @@
 							style={`background-image: ${domain.gradient}`}
 							aria-hidden="true"
 						>
-							<Icon size={18} strokeWidth={1.9} class="text-white" />
+							<DomainGlyph id={domain.id} size={18} />
 						</span>
 						<div class="min-w-0">
 							<h2 id={`control-panel-${domain.id}`} class="text-sm font-semibold">
