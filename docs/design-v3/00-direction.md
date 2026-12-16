@@ -1,5 +1,8 @@
 # ATNAS UI v3 — macOS 设计语言 × Synology DSM 信息架构
 
+> **R132 历史快照注**：文中 R56–R77 的初始设计状态与早期未实现事项是当时快照；v3.1（R82–R98）、v3.2（R99–R129）的最终结果见 `07-implementation-log.md`、`02-v3.2-plan.md` 末尾与 `atnas/CI-STATUS.md` §0。
+
+
 > 状态：**新设计基准（2026-12-15 起，R56 开始落地）**。取代 v2「档案台 / Archive Desk」作为主视觉方向。
 > v2 文档（`docs/design-v2/`）保留为历史与工程记录；其中「纸墨 + 单青铜」「颜色只表状态」等约束**不再作为硬性规定**。
 > 约束：只改 WebUI 呈现层；Rust Engine / RPC / 权限 / 存储 / 备份 / Compose 不动；不虚构未实现的功能。
