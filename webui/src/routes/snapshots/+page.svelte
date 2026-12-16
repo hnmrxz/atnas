@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	/**
 	 * Snapshots — browse a past bcachefs snapshot as if it were a folder and pull
 	 * one file or folder back into the live filesystem.
@@ -494,19 +495,11 @@
 </script>
 
 <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6" aria-busy={loading}>
-	<div>
-		<h1 class="flex items-center gap-2 text-2xl font-semibold">
-			<History class="h-6 w-6" aria-hidden="true" />
-			{i18n.t('nav.snapshots')}
-		</h1>
-		<p class="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-			<span>{i18n.t('snapshots.subtitle')}</span>
-			{#if loading || snapshotsLoading || listingLoading}
-				<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
-				<span class="sr-only">{i18n.t('snapshots.loading')}</span>
-			{/if}
-		</p>
-	</div>
+	<PageHeader title={i18n.t('nav.snapshots')} subtitle={i18n.t('snapshots.subtitle')} />
+		{#if loading || snapshotsLoading || listingLoading}
+			<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
+			<span class="sr-only">{i18n.t('snapshots.loading')}</span>
+		{/if}
 
 	{#if loadError}
 		<Card>

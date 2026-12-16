@@ -1668,3 +1668,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `routes/storage/+page.svelte`：手写 `<h1><ChartPie/> {t('nav.storage')}</h1>` + 带加载 spinner 的副文 → `<PageHeader title={t('nav.storage')} subtitle={t('storage.subtitle')} />`（loading 时仍保留 `sr-only` 的 `storage.loading` 播报）；未扫描时的 `Card > CardContent` 手写空态 → `<EmptyState title={t('storage.noFilesystems')} body={t('storage.noFilesystemsHint')} />`；新增两组件 import。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `03566a9e…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-storage-light-1440.png`（PageHeader「存储分析」+ subtitle；空态为统一 EmptyState）。
 - 仍缺 PageHeader 的页面：scheduler、snapshots、portal、welcome、share/[token]、shares、以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头（各带自有工具区/图标/刷新指示，需逐页设计）；settings/users 二级结构、services 去重、Dock 合并、巨型组件拆分仍未做。
+
+
+### R146（v3.3 Batch 2 余量）— /scheduler 与 /snapshots 页头收口
+
+- `routes/scheduler/+page.svelte`：手写 `<h1><CalendarClock/>…` + 右侧按钮行 → `<PageHeader title={i18n.t('nav.scheduler')} subtitle={i18n.t('scheduler.subtitle')}>` + `{#snippet actions()}`（loading spinner/sr-only 文案、刷新、新建任务按钮全部进入 actions 槽）；`scheduler.grammarShort` 提示行保留在页头下方。
+- `routes/snapshots/+page.svelte`：手写 `<h1><History/>…` + 带 spinner 的副文 → `<PageHeader title={i18n.t('nav.snapshots')} subtitle={i18n.t('snapshots.subtitle')} />`；loading spinner 与 `sr-only` 播报保留在下方。
+- 两页各新增 PageHeader import。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `2c813202…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-{scheduler,snapshots}-light-1440.png`（计划任务：PageHeader + 右侧刷新/新建任务 actions + 下方 cron 语法提示；空态沿用既有卡片文案）。
+- 仍缺 PageHeader：portal、welcome、share/[token]、shares，以及 Apps/Files/Photos/VMs/StorageView 等 View 内部页头；Batch 3 结构重构、Batch 1 Dock 合并、Batch 4 巨型组件拆分未做。
