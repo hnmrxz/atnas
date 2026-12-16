@@ -1699,3 +1699,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `routes/settings/+page.svelte`：原横排 tab bar（6 个 tab：常规/目录服务/网络/通知/系统调优/Prometheus 指标）→ **DSM 风格左侧二级导航（`<nav aria-label={nav.settings}>`，竖排按钮，`aria-current="page"` 标记当前项，md 断点以下横向可滚动）+ 右侧内容区**；外层 `data-settings-workspace` 使用 `grid md:grid-cols-[220px_minmax(0,1fr)]`。所有 tab 的 `switchTab()`、`activeTab` 逻辑与内容区的 `data-settings-section` 标记、权限门（`canManageNotifications` 控制「通知」）保持不变；PageHeader 不动。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `48c4b5d5…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-settings-light-1440.png`（左侧 6 项导航「常规」高亮，右侧 WebUI 监听端口/系统/日期与时间/日志级别等原配置区正常）。
 - 未做：settings 内部二级分类的分组重命名（如「域控与高级诊断」合并）与保存反馈统一；/users 分段 Tab + 抽屉；/services 去重；/sharing 按路径聚合；Batch 1 Dock 合并；Batch 4 拆分。
+
+
+### R150（v3.3 Batch 3：/users 控制面板化）— 左侧二级导航 + 右侧内容区
+
+- `routes/users/+page.svelte`：横排 tab bar（用户与分组 / 令牌与密钥 / 单点登录 / 活动会话（admin-only））→ **左侧竖排二级导航 + 右侧内容区**（`data-users-workspace`，`grid md:grid-cols-[220px_minmax(0,1fr)]`；`<nav aria-label={nav.users}>`，每项带 `aria-current="page"`，激活项 `bg-accent font-medium text-foreground`；md 以下横向可滚动）。
+- 四个 tab 全部用 **`Button` primitive**（保持原生 `<button>` 计数不增长——原注释说明第 4 个 tab 正是为此用 Button）。`activeTab`、`isAdmin` 门禁（活动会话仅管理员）、`loadSessions()` 调用与各 tab 内逻辑不变；PageHeader 不动。
+- 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `f14333c2…`（192.168.118.129，本地 index 哈希一致）；真机 `smoke-a11y` **30/30 0 违规**；截图 `shots-v33/sweep-users-light-1440.png`（左侧 4 项导航「用户与分组」高亮，右侧 WebUI 用户/系统用户/分组区正常）。
+- 未做：单用户右侧详情抽屉；settings 分组命名合并；/services 去重；/sharing 按路径聚合；Batch 1 Dock 合并；Batch 4 巨型组件拆分。

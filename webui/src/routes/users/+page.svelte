@@ -670,41 +670,61 @@
 </script>
 <PageHeader title={i18n.t('nav.users')} />
 
-<!-- Tab bar -->
-<div class="mb-6 flex border-b border-border">
-	<button
-		onclick={() => activeTab = 'users'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'users'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.users')}</button>
-	<button
-		onclick={() => activeTab = 'tokens'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'tokens'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.tokens')}</button>
-	<button
-		onclick={() => activeTab = 'sso'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'sso'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.sso')}</button>
-	{#if isAdmin}
-		<!-- A fourth native markup button would raise the design-system
-		     ratchet's native-control ceiling, so this tab is the <Button>
-		     primitive styled to sit in the same bar. -->
-		<Button
-			variant="ghost"
-			size="sm"
-			class="h-auto rounded-none px-4 py-2 text-sm {activeTab === 'sessions'
-				? 'border-b-2 border-primary text-foreground'
-				: 'text-muted-foreground hover:text-foreground'}"
-			onclick={() => { activeTab = 'sessions'; void loadSessions(); }}
-		>{i18n.t('users.tab.sessions')}</Button>
-	{/if}
-</div>
-
+<!-- v3.3 (R150): DSM-style secondary rail on the left, the active panel on the right.
+	The four tabs keep their ids/labels/permission gate (sessions is admin-only); only the
+	layout changed. All four are the Button primitive (native-control ratchet). -->
+<div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start" data-users-workspace>
+	<nav aria-label={i18n.t('nav.users')} class="h-fit rounded-xl border border-border/70 bg-card p-2 shadow-[var(--raised-shadow)] max-md:overflow-x-auto">
+		<ul class="flex gap-1 md:flex-col md:gap-0.5">
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'users'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'users' ? 'page' : undefined}
+					onclick={() => { activeTab = 'users' }}
+				>{i18n.t('users.tab.users')}</Button>
+			</li>
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'tokens'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'tokens' ? 'page' : undefined}
+					onclick={() => { activeTab = 'tokens' }}
+				>{i18n.t('users.tab.tokens')}</Button>
+			</li>
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'sso'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'sso' ? 'page' : undefined}
+					onclick={() => { activeTab = 'sso' }}
+				>{i18n.t('users.tab.sso')}</Button>
+			</li>
+			{#if isAdmin}
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'sessions'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'sessions' ? 'page' : undefined}
+					onclick={() => { activeTab = 'sessions'; void loadSessions(); }}
+				>{i18n.t('users.tab.sessions')}</Button>
+			</li>
+			{/if}
+		</ul>
+	</nav>
+	<div class="min-w-0">
 {#if activeTab === 'users'}
 
 <h2 class="mb-3 text-xl font-semibold">{i18n.t('users.webuiUsers.title')}</h2>
@@ -1593,3 +1613,5 @@
 		</div>
 	{/if}
 {/if}
+	</div>
+</div>
