@@ -1386,3 +1386,19 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 ### R109 — CI 复核：v3.2 提交（R99–R108）Browser E2E 通过
 
 最新 head（`02617925`）的 CI：**Browser E2E (hermetic stack) pass 9m48s**（run 49726964758）；WebUI pass 1m44s。v3.2 的 Dock 空间治理 / 通知锚点 / 窗口 elevation / 编辑菜单 / 存储拓扑条 / header z 层叠均未让 hermetic 基线或 a11y/e2e 回到失败。
+
+
+### R110 — Dock 1/3/5/8 运行窗口真机验收（要求矩阵）
+
+`E:/atnas/ui-v2/v32-dock-sizes.mjs`（1440×900，真机）按顺序打开 dashboard→filesystems→files→alerts→apps→photos→downloads→backups，在 1/3/5/8 个窗口时截图 + 度量：
+
+| 窗口数 | navW | favW | runW | rail sw/cw | 滚动条增量 | fav 溢出 | docScrollW |
+|---|---|---|---|---|---|---|---|
+| 1 | — | 488 | — | — | 0 | false | 1440 |
+| 3 | 840 | 488 | 283 | 206/206 | 0 | false | 1440 |
+| 5 | 964 | 488 | 407 | 330/330 | 0 | false | 1440 |
+| 8 | 1150 | 488 | 593 | 516/516 | 0 | false | 1440 |
+
+- 1/3/5/8 窗口下：favourites 固定 488 不缩不滚；running 区随窗口数变宽；rail 无溢出（railOH=0 → 无可见滚动条）；docScrollW=1440（无页面横向滚动）。
+- 截图：`shots-v32/v32-dock-windows-{1,3,5,8}-1440.png`。
+- 注：8 窗口时 dock 仍 w-fit（nav 1150），尚未达到需要 rail 内部滚动的宽度；此前 7 窗口在 1024/820 时测到 rail 滚动（sw/cw 115/62、146/98，无可见滚动条）。
