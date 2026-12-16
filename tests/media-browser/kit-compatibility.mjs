@@ -250,8 +250,28 @@ try {
     await page.goto(`${origin}/menu`);
     await page.waitForURL(`${origin}/portal`);
     await page.getByRole('button', { name: 'Files', exact: true }).waitFor();
-    await navigate(page, '/menu');
-    await page.waitForURL(`${origin}/portal`);
+    // v3.4 (R160): a standard user may not open /menu — the guard redirects the
+    // client-side navigation straight back to /portal. /menu is therefore never a
+    // stable document for this role (Firefox may not commit it at all), so the old
+    // helper that waited for an intermediate /menu timed out. Click a real in-app
+    // link, then wait for the router to settle and assert the FINAL url is /portal
+    // again, the portal is still rendered and the document was not reloaded.
+    await page.evaluate(() => {
+      window.qualificationDocument = 'same-document';
+      const link = document.createElement('a');
+      link.href = '/menu';
+      link.id = 'qualification-link';
+      link.textContent = 'Qualification navigation';
+      document.body.append(link);
+    });
+    await page.locator('#qualification-link').click();
+    // Give the client router time to process the restricted navigation and its
+    // redirect; while it does, the URL must never stay on the admin shell.
+    await page.waitForTimeout(800);
+    assert.equal(new URL(page.url()).pathname, '/portal', 'restricted /menu must end on /portal');
+    assert.equal(await page.evaluate(() => window.qualificationDocument), 'same-document', 'the redirect must be client-side');
+    await page.getByRole('button', { name: 'Files', exact: true }).waitFor();
+    await page.locator('#qualification-link').evaluate(node => node.remove());
   });
   await scenario('login-labels', 'guest', async (page, calls) => {
     await page.goto(`${origin}/menu`);

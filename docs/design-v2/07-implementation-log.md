@@ -1771,3 +1771,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 说明：级别判定是**基于日志文本的粗筛**（非 journalctl 结构化 priority 字段）；页面仍保留原服务/行数/grep/加载/跟踪与搜索逻辑；未加「审计日志」Tab（需后端/数据源支持）。
 - 验证：`npm run check` 0/0；vitest **175 / 2783 passed**；构建部署 `526efe1d…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**。
 - 未做：审计日志 Tab；巨型组件拆分；services 去重；sharing 聚合；users 抽屉。
+
+
+### R160（v3.4 P0）— Media browser Firefox role-redirects：等待最终 /portal，不再要求受限 /menu 成为稳定页面
+
+- 问题（CI run 49787711714，Firefox `role-redirects`）：测试先 `goto('/menu')` 验证普通用户被重定向到 `/portal`，随后用通用 `navigate(page, '/menu')` 辅助函数（点击页内链接后 `waitForURL('/menu')`）——普通用户没有 /menu 权限，路由守卫会立即把它送回 `/portal`，Firefox 从未观察到稳定的 /menu 页面，于是在等待中间 URL 时超时。产品权限方向正确（`canAccessAuthenticatedRoute('user','/menu') === false`、`redirectForRole()` → `/portal`），**不改产品权限规则**。
+- 修复（仅 `tests/media-browser/kit-compatibility.mjs` 的 role-redirects 场景，不放宽权限断言）：不再走 `navigate()` 的中间 URL 等待；在门户页内注入真实 `<a href="/menu">` 并点击，标记 `window.qualificationDocument='same-document'`；随后等待 800ms 让客户端路由处理受限导航并重定向，断言：① 最终 `new URL(page.url()).pathname === '/portal'`；② `qualificationDocument` 仍为 same-document（重定向是客户端路由，不是整页刷新）；③ 门户的 Files 按钮仍可见；最后移除临时链接。保留了「普通用户访问 /menu 最终到达 /portal」的完整语义。
+- 本地尝试：`npm ci --prefix tests/media-browser` + `npx playwright-core install firefox`（下载 Firefox 157.0 / v1555 123.8MiB）后在 Windows 本机跑 kit 套件，**Firefox 与 Chromium 的 6 个场景全部超时失败**（launcher-history、charts-dialog、role-redirects、login-labels、public-share-token、chart-tooltips）——两浏览器一致失败说明本机 fixture harness/环境与 CI Linux 不同（非本改动导致）；本地 verdict 不可用，最终以 GitHub Actions `media-browser` 工作流结果为准。注意 kit 脚本会重写 `webui/build`（adapter-node 版），之后真机部署前已重新 `npm run build`。
+- 未做/待确认：推送后的 CI `UI compatibility (firefox)`、`UI compatibility (chromium)` 结果；R161 视觉审查。
