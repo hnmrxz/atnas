@@ -1521,3 +1521,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 5. `apps.uninstall` 不存在（-32601）→ 查 UI 源码用 `apps.remove { name, keep_data }`；`apps.remove { name:'atnas-ui-accept', keep_data:false }` → ok；`apps.list` 回到 **[]**；`apps.status` app_count **0**、running true；ssh `docker ps -a --format {{.Names}}` **无容器**。
 6. 清理核对：Engine 的 keep_data:false 未删除 bind 路径 `/fs/first/appdata/memos`（内含本次运行的 `memos_prod.db`，时间戳 14:37）→ 手动 `rm -rf /fs/first/appdata/memos`（仅此目录；`atnas-tpl-test`、`atnas-upd-data_dir`、`gitea` 等为先前已存在未触碰）。
 未做：R88 过滤 chips 的界面级 CDP 截图（数据条件已具备：运行中→exited 已由 apps.list 证实）；完整 smoke-desktop 全量重跑；文档/PR/CI-STATUS/STATUS 同步。
+
+
+### R128 — 最终验收：真实 memos 应用存在下完整 smoke-desktop 全绿
+
+- R127 后残留的 Engine 空记录 `/var/lib/atnas/apps/atnas-ui-accept.json`（`{}`，上一轮失败重装所留）导致「app already exists」→ 删除该空记录（仅此文件）后 `apps.list` 为 `[]`。
+- 重新 `apps.template.install`（memos，name `atnas-ui-accept`）→ `apps.list` status **running**。
+- **完整 `smoke-desktop`（真实应用运行中）：`PASS — 354 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented`**。apps-drawer / uninstall-two-answers 在真实应用数据下通过。
+- 清理：`apps.stop` → `apps.remove { name:'atnas-ui-accept', keep_data:false }` → `apps.list []`；`rm -rf /fs/first/appdata/memos`；`rm -f /var/lib/atnas/apps/atnas-ui-accept.json`（如残留）；`docker ps -aq | wc -l` 见输出，`/fs/first/appdata` 仅余原有 atnas-tpl-test、atnas-upd-data_dir、gitea。
