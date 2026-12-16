@@ -1251,3 +1251,8 @@ i18n 新 key：`shell.menuFile`（File/文件）、`shell.menuView`（View/视�
 
 `npm run check` 0/0；vitest **174 files / 2778 passed**；`npm run build` ✔。
 **未部署**（设备不可达）；新 chips 未经浏览器截图验证。
+
+
+### R89 — CI 复核：primary 蓝导致 13 张 hermetic 基线变化 → 基线更新（检查通过项保留）
+
+v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanned 30/30, 0 违规）**；**visual FAIL 11 of 13**（dark/light apps/settings/photos/users + dark-375 apps/files/photos/settings；0.36%–1.78%）——由 R83 `--primary` 变系统蓝引起（主按钮、text-primary 链接、选中态）。已从该 run 的 artifact `visual/blob/` 取全部 13 张覆盖 `atnas/visual-baseline/`（11 张报告变化 + 2 张），新基线中的按钮/链接已是系统蓝（`light-1440-settings.png` 等）。已推新提交触发重跑。
