@@ -99,6 +99,7 @@
 	import TemplateGallery from './TemplateGallery.svelte';
 	import DeployActivity from './DeployActivity.svelte';
 	import InstalledAppsPanel from './InstalledAppsPanel.svelte';
+	import TemplateWizardSteps from './TemplateWizardSteps.svelte';
 	import { deployOnly, summarize, type DeployJob } from '$lib/app-deploy-activity';
 	import AppDetailDrawer from './AppDetailDrawer.svelte';
 	import type {
@@ -3454,16 +3455,9 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<!-- Step rail: where you are, and that there are exactly four steps. -->
-		<ol class="flex flex-wrap gap-1.5" aria-label={i18n.t('apps.wizard.stepsLabel')}>
-			{#each wizardStepList as step, index (step)}
-				<li>
-					<Badge variant={index <= wizardIndex ? 'default' : 'outline'}>
-						{index + 1}. {i18n.t(wizardStepLabelKey(step))}
-					</Badge>
-				</li>
-			{/each}
-		</ol>
+		<!-- v3.4 (R163): the step rail is its own presentational component;
+     the wizard state machine (wizardStepList / wizardIndex / label keys) stays in AppsView. -->
+<TemplateWizardSteps steps={wizardStepList} currentIndex={wizardIndex} labelKey={wizardStepLabelKey} />
 
 		{#if wizard.step === 'source'}
 			<div class="space-y-3">
