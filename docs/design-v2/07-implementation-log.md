@@ -1458,3 +1458,10 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 ### R118 — CI 复核：R111–R117（原创 DomainGlyph、编辑菜单动态启用、控制面板计数行）后 Browser E2E 通过
 
 HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524）。R111–R116 的 glyph 替换（控制面板 / Dock / 窗口标题 / Launcher）、Edit 菜单 `disabled` 绑定与 `matchCount` 行未让 hermetic 视觉基线/a11y/e2e 失败。
+
+
+### R119 — 真机验证 R116 控制面板概览搜索计数行 + 空结果
+
+`E:/atnas/ui-v2/probe-cp-count.mjs`（/control-panel，原生 setter 写入 search）：
+- 输入「存储」→ `[data-control-panel-match-count]` 文本 = **`匹配“存储”的分类：1 个`**（概览分支）。
+- 输入「zzzz」→ 空状态文本 = **`没有找到与“zzzz”匹配的设置`**。
