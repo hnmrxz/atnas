@@ -112,3 +112,6 @@
 | **R-4 traffic 符号只对激活窗口** | 所有圆点按钮加 `group`，符号 `opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100` |
 | **R-7 级联 ≥9 回绕相同** | 保持既有单测契约的 8 步回绕；文档记录「≤8 个不同矩形，第 9 个与第 1 个相同」为已知限制 |
 | 文档 overclaim | 见本轮对 §2/§5.1/§5.3/§7 与 08 的修正 |
+
+
+> **2026-12-16 R128 最终验收**：7 条过期 smoke-desktop 流程已按单一桌面 Shell 改写（R123，不恢复 classic-console，A29 不动）；真实 Engine 部署 memos 临时应用验证应用全生命周期并清理（R126/R128）；完整 smoke-desktop **354 assertions / 36 flows / 0 failed / 0 skipped**。
