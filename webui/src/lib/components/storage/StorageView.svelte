@@ -2681,6 +2681,39 @@
 		</Card>
 	{/each}
 
+	{#if filesystems.length > 0}
+		<section
+			class="mb-4 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--raised-shadow)]"
+			data-storage-topology
+			aria-labelledby="storage-topology-title"
+		>
+			<h3 id="storage-topology-title" class="text-sm font-semibold">{i18n.t('filesystems.topologyTitle')}</h3>
+			<ul class="mt-2 space-y-2">
+				{#each filesystems as fs (fs.uuid)}
+					<li class="flex flex-wrap items-center gap-2 text-sm">
+						<span class="rounded-md bg-secondary px-2 py-0.5 font-medium">{fs.name}</span>
+						<span aria-hidden="true" class="text-muted-foreground">←</span>
+						{#each fs.devices as dev (dev.path)}
+							{@const health = diskHealth.find((d) => d.device === dev.path)}
+							<span class="inline-flex items-center gap-1 rounded-md border border-border/70 px-2 py-0.5 text-xs">
+								<span class="font-mono">{dev.path.replace('/dev/', '')}</span>
+								{#if health}
+									<span class={health.health_passed ? 'text-success-foreground' : 'text-destructive-foreground'}
+										>{health.health_passed ? i18n.t('filesystems.topologyHealthy') : i18n.t('filesystems.topologyAttention')}</span
+									>
+								{/if}
+							</span>
+						{/each}
+						{#if fs.mount_point}
+							<span aria-hidden="true" class="text-muted-foreground">→</span>
+							<span class="font-mono text-xs text-muted-foreground">{fs.mount_point}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#each filesystems as fs (fs.uuid)}
 		<Card class="mb-4">
 			<CardContent class="pt-4">

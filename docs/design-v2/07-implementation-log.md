@@ -1372,3 +1372,12 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - 复验：`v32-logout-probe` → `hit: "BUTTON"`（Sign Out 真实可达，chain 含 header z-popover）；`smoke-desktop --only logout-clears` → **PASS 7 assertions**（+cleanliness 15）。`npm run check` 0/0；构建通过。
 - 顺带：R99 Dock 改动后 `dock` flow **PASS 13**，window-focus/close 等通过（来自全量 run）；窗口+手机 105/0 也在 R103 构建上复跑通过。
 - 仍存 9 个（2 环境 + 7 classic console 遗留断言）——按 v3.2 要求「所有失败必须修复，不准 Skip/删断言/降阈值」需逐一处理：classic console 7 条与当前产品（无 classic 入口）矛盾，待与用户确认是更新断言还是恢复入口。
+
+
+### R107（v3.2 P1）— 文件系统页新增「存储拓扑」条（池 ← 设备 → 挂载点，带真实健康状态）
+
+- `StorageView.svelte` 在文件系统列表上方插入 `data-storage-topology` 区块：每个 fs 一行 `[池名] ← [设备路径 sdb…（若 diskHealth 有该 device 则显示「健康/需检查」，否则不显示任何健康信息）] → [mount_point]`。**不虚构 SMART/温度**：无 `diskHealth` 记录时不显示健康；设备数据来自 `fs.devices`（`FilesystemDevice.path`）。
+- i18n（storage.ts en+zh）：`filesystems.topologyTitle`（Storage topology / 存储拓扑）、`topologyHealthy`（Healthy / 健康）、`topologyAttention`（Check / 需检查）。
+- 真机部署 `524ade26…`；截图 `shots-v32/sweep-filesystems-light-1440.png`：在「磁盘与拓扑」表下、「first 已挂载」卡上方显示「存储拓扑」：first ← sdb → /fs/first（本机虚拟磁盘无 SMART → 不显示健康）。
+- `npm run check` 0/0；vitest 175 files / 2783 passed；真机 `smoke-a11y` OK 30 路由 0 违规。
+- 说明：这是拓扑关系的最小第一步（一行一 fs）；未重做整个 Filesystems/Disks 页的信息架构、危险操作区分、设备详情抽屉。

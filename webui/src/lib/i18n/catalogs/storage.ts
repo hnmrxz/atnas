@@ -1213,6 +1213,9 @@ const enFilesystems: Catalog = {
 	'filesystems.usableTitle':
 		'Estimate. bcachefs reports raw capacity; this is total ÷ replicas (or × (n-parity)/n with EC). Subvolumes can override replica counts.',
 	'filesystems.deviceCountOne': '{n} device',
+	'filesystems.topologyTitle': "Storage topology",
+	'filesystems.topologyHealthy': "Healthy",
+	'filesystems.topologyAttention': "Check",
 	'filesystems.deviceCountMany': '{n} devices',
 	'filesystems.replicaCount': '{n} replicas',
 	'filesystems.erasureCode': 'erasure code',
@@ -1691,6 +1694,9 @@ const zhFilesystems: Catalog = {
 	'filesystems.usableTitle':
 		'估算值。bcachefs 报告的是原始容量；此处为总容量 ÷ 副本数（使用纠删码时为 × (n-校验数)/n）。子卷可以覆盖副本数。',
 	'filesystems.deviceCountOne': '{n} 块设备',
+	'filesystems.topologyTitle': "存储拓扑",
+	'filesystems.topologyHealthy': "健康",
+	'filesystems.topologyAttention': "需检查",
 	'filesystems.deviceCountMany': '{n} 块设备',
 	'filesystems.replicaCount': '{n} 副本',
 	'filesystems.erasureCode': '纠删码',
