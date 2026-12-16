@@ -1430,3 +1430,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - **发现问题**：首版部署 18f2f1db 截图显示「总览 / 桌面 / 控制面板」三张卡仍是回退圆环——R112 声称加入的 page-id 分支实际没插进 DomainGlyph（插入脚本 tab 不匹配，静默未生效；`probe-glyphs.mjs` 证明 dashboard/desktop/control-panel = ring，其余 8 个 = shape）。已用正确插入点补回 `dashboard`（四格）、`desktop`（带标题栏窗口）、`control-panel`（三滑块）、`files`（文件夹）、`downloads`、`alerts`、`backups`、`logs` 分支。
 - 重新部署 `732a7f8c…`；`probe-glyphs.mjs` 复查：**11 个 id 全部 shape**（dashboard, desktop, control-panel, files-media, storage, protection, apps, network, compute, monitor, system）；重拍 `shots-v32/sweep-menu-light-1440.png`；`npm run check` 0/0；真机 `smoke-a11y` **OK 30 路由 0 违规**。
 - 未在最终 glyph 插入后重跑完整 vitest（上一次为 R112 的 175 / 2783 passed；本次仅改 SVG 分支）。
+
+
+### R114（v3.2 P1 动态菜单）— 「编辑」菜单按焦点启用/禁用
+
+- `+layout.svelte`：新增 `editAvailable = $state(false)` 与 `editableFocused()`（`document.activeElement` 为 INPUT / TEXTAREA / SELECT / contentEditable）；`<details data-v3-menu="edit" ontoggle={() => { editAvailable = editableFocused(); }}>`，六个菜单按钮加 `disabled={!editAvailable}` 与 `disabled:pointer-events-none disabled:opacity-50`。
+- 真机部署 `6c46e977…`；`probe-editmenu.mjs`（/settings）：无编辑焦点时 `[true,true,true,true,true,true]`；聚焦页面输入框（INPUT:number）后重新打开菜单 `[false,false,false,false,false,false]`。即菜单项不会在无效时呈现可点。
+- `npm run check` 0/0；vitest **175 / 2783 passed**；真机 `smoke-a11y` OK。
+- 说明：这是「按状态动态」的第一项；尚未做「按当前应用动态显示菜单项」与 Ctrl/Cmd 快捷键绑定；Edit 的命令仍是 execCommand（paste 受浏览器限制）。
