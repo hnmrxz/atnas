@@ -155,6 +155,16 @@
 
 	const selectedView = $derived(view.find((entry) => entry.domain.id === selected) ?? null);
 
+	// R91: stay in the workspace while searching. If the query filters the selected
+	// domain out, move the selection to the first matching domain instead of dropping
+	// back to the overview (found on the real device: typing '存储' in the workspace
+	// bounced to a one-card overview).
+	$effect(() => {
+		if (selected !== null && view.length > 0 && !view.some((entry) => entry.domain.id === selected)) {
+			selected = view[0].domain.id;
+		}
+	});
+
 	function domainTitle(domain: Domain): string {
 		return zh ? domain.title[1] : domain.title[0];
 	}

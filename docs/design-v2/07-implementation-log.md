@@ -1264,3 +1264,15 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - `control-panel.test.ts` 追加 `control panel workspace (v3.1, R87)` 2 tests：`data-control-panel-workspace`、`bind:value={query}`、`aria-current`、`controlPanel.noMatch` 使用、搜索过滤基于导航派生、无 client.call / {@html}。
 - `00-direction.md` 顶部加「v3.1 进展（截至 R90）」：R83–R88 已实现并在本地/CI（R83 的 hermetic）验证；**全部未部署真机**（设备自 12-15 傍晚不可达）。
 - 守卫 2 files / 8 tests passed；随后全量 vitest 与 check 见下。设备恢复后才可做 R90 真机验收（部署、a11y、截图、/control-panel 工作区与 /apps 新筛选交互验证）。
+
+
+### R91 — 真机恢复：部署 v3.1 构建 + 验收 R83–R88；真机交互发现控制面板搜索跳回概览并修复
+
+- 12-16 11:21 设备恢复（重启后 uptime 0:00）：Caddy 配置又被系统重置为 `/etc/static/caddy/caddy_config` → 重跑 `set-caddy-root.sh`（→ Caddyfile.v2），构建并部署 HEAD 构建（`95b6cd22…` → 本地=远端 hash）。
+- 真机验收（部署后）：
+  - `smoke-a11y` → **routes scanned 30/30，0 违规 OK**
+  - `smoke-e2e` → **PASS — 87 assertions, 0 failed**
+  - 截图（真机）：`shots-sweep/sweep-settings-light-1440.png`（R83 蓝色主按钮 + R86 文件/视图/帮助 菜单）、`sweep-apps-light-1440.png`、`sweep-control-panel-light-1440.png`（R87 搜索框 + 8 域卡片「打开工作区 →」）
+- **真机驱动 R87 工作区交互**（`E:/atnas/ui-v2/capture-cp-workspace.mjs`，headless Edge + CDP eval）：点「打开工作区」→ workspace 2 panes、4 links；在工作区搜索框输入「存储」→ **发现缺陷**：过滤后 selected（files-media）不在 view 中 → selectedView=null → 跳回过滤后的概览（单卡，不是工作区）。这正是「未部署验证过的交互」风险。
+- **修复（R91 commit）**：`$effect`：当 `selected !== null` 且 view 非空但已不含 selected → `selected = view[0].domain.id`（留在工作区，切到首个匹配域）。重建并部署 `ae9faf0a…`；重跑同一脚本：搜索后 **left nav = 存储管理 (5)，links = 5**，截图 `v31-cp-workspace-search-1440.png`（面包屑 控制面板 / 存储管理，左导航+右内容）；`smoke-a11y` 再跑仍 **OK 30/30，0 违规**。
+- 仍未验证：R88 的「运行中/未运行」chips 需要真机有已安装应用（设备上 apps 为空 → 只有空态，不显示 chips）；R84 图标在真机的安装/浏览器界面显示未逐项截图。
