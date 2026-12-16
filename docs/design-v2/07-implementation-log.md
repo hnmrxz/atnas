@@ -1779,3 +1779,16 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 修复（仅 `tests/media-browser/kit-compatibility.mjs` 的 role-redirects 场景，不放宽权限断言）：不再走 `navigate()` 的中间 URL 等待；在门户页内注入真实 `<a href="/menu">` 并点击，标记 `window.qualificationDocument='same-document'`；随后等待 800ms 让客户端路由处理受限导航并重定向，断言：① 最终 `new URL(page.url()).pathname === '/portal'`；② `qualificationDocument` 仍为 same-document（重定向是客户端路由，不是整页刷新）；③ 门户的 Files 按钮仍可见；最后移除临时链接。保留了「普通用户访问 /menu 最终到达 /portal」的完整语义。
 - 本地尝试：`npm ci --prefix tests/media-browser` + `npx playwright-core install firefox`（下载 Firefox 157.0 / v1555 123.8MiB）后在 Windows 本机跑 kit 套件，**Firefox 与 Chromium 的 6 个场景全部超时失败**（launcher-history、charts-dialog、role-redirects、login-labels、public-share-token、chart-tooltips）——两浏览器一致失败说明本机 fixture harness/环境与 CI Linux 不同（非本改动导致）；本地 verdict 不可用，最终以 GitHub Actions `media-browser` 工作流结果为准。注意 kit 脚本会重写 `webui/build`（adapter-node 版），之后真机部署前已重新 `npm run build`。
 - 未做/待确认：推送后的 CI `UI compatibility (firefox)`、`UI compatibility (chromium)` 结果；R161 视觉审查。
+
+
+### R161（v3.4 P0）— Browser E2E 视觉回归审查（run 49787711717）：8/13 张为预期设计变更 → 审核后更新基线
+
+- 下载 run 49787711717 的 `browser-e2e-hermetic-1` artifact（id 16994937496）到 `E:/atnas/ui-v2/e2e-art-11704`；`visual/stdout.log` 报告：候选 13 张，**8 张超阈值**：dark-1440-settings **8.042%**(104228px)、dark-1440-users 3.993%(51754)、light-1440-apps 0.143%(1848)、light-1440-settings **6.307%**(81745)、light-1440-photos 0.144%(1865)、dark-1440-desktop 0.695%(9004)、light-1440-desktop 0.878%(11381)、dark-375-settings-phone **10.143%**(30884)；未变：dark-1440-apps、dark-1440-photos、dark-375-{apps,files,photos}-phone。
+- **逐张审查结论（均为预期设计变更，未发现内容遗漏/溢出/层级回归）**：
+  - `light-1440-settings`（diff 查看）：变化= R149 去掉横排下划线 tab、新增左侧 220px 二级导航、右侧配置区整体右移；R137 状态 chip（bcachefs ~ v1.39.7）由浮层改为顶栏中部 in-flow。内容区各卡片（WebUI listening ports / System / Date & Time / Log Level / Usage Telemetry…）全部仍在；dark-1440-settings 为同结构暗色对应。
+  - `dark-1440-users`（候选查看）：R150 左侧 4 项二级导航（Users & Groups 激活 / Tokens & Keys / Single Sign-On / Active Sessions）+ 右侧 WebUI Users / System Users / Groups 完整；顶栏 chip 归位。
+  - `light-1440-desktop`（diff 查看）：仅顶栏 chip 归位 + 底部 Dock 单层化/R155 运行窗口图标化（底部红色差异带）；工作台（Storage / In progress / This machine）内容不变；dark-1440-desktop 为暗色对应。
+  - `light-1440-apps`、`light-1440-photos`（0.14%，diff 查看 apps）：仅顶栏状态 chip 位置变化，页面主体（Install App/App gallery/Runtime/Filter 及 EmptyState）不变；photos 同类 0.144%。
+  - `dark-375-settings-phone`（候选 + 旧基线对照）：基线为无页面标题的下划线横排 tab；候选显示 PageHeader 标题「Settings」+ 选项卡变为圆角卡片内可横滑胶囊（General 激活、Directory/Network/Notifications 可见，其余横滑可达）；下方 WebUI listening ports 卡片完整、与基线内容一致（含 fixture 环境相同的 "Rollback failed…" 提示）。判定为可接受的移动降级（无遮挡/无内容丢失）；未在本轮改为换行以免再次偏离候选。
+- **处理**：把 run 49787711717 的候选 blob 中这 8 张原样复制为 `atnas/visual-baseline/` 新基线（不降 pixelmatch 阈值、不 continue-on-error、未整目录无审覆盖）。README 规则：真实布局变化经审查后在受审 PR 重定基线。
+- 验证待办：推送后由 GitHub Actions `Browser E2E` 重新执行 axe + visual（本机无 hermetic Linux stack 无法等价复现）；`Media browser regression` 验证 R160 Firefox 修复中。
