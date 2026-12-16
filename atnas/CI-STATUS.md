@@ -14,13 +14,13 @@
 | Security | [49737759254](https://github.com/hnmrxz/atnas/actions/runs/49737759254) | Success |
 | Browser E2E | [49737759193](https://github.com/hnmrxz/atnas/actions/runs/49737759193) | Success（**hermetic**；real appliance job = Skipped） |
 | Nix engine build | [49737759142](https://github.com/hnmrxz/atnas/actions/runs/49737759142) | Success |
-| Integration | [49737759079](https://github.com/hnmrxz/atnas/actions/runs/49737759079) | **in_progress（截至本节写入）**；bcachefs NixOS smoke 在跑 |
+| Integration | [49737759079](https://github.com/hnmrxz/atnas/actions/runs/49737759079) | **cancelled**（2026-12-16 补充：Integration 最终结论；bcachefs NixOS smoke 已结束） |
 
 - CI 明细：Engine fmt/clippy/test 成功、WebUI svelte-check/build 成功、npmDepsHash 成功、installer package 成功、cargo-deny/npm audit 成功、Browser harness 成功、hermetic E2E 成功。
 - **Skipped**：Browser real appliance E2E、Installer dry run、cargo-geiger、aarch64 Cachix 发布（Integration 的 Cachix 步骤）。
 - **真机 smoke-desktop（独立于 CI 的证据）**：真实 memos 临时应用运行中执行完整 `smoke-desktop` → **354 assertions / 36 flows / 0 failed / 0 skipped**（R128 记录在 `docs/design-v2/07-implementation-log.md` R128；原始终端输出与截图保存在开发机 `E:/atnas/ui-v2/`，**未上传 GitHub Artifact**）。
 - 真机 UI 构建 `7343133b…`（R121）；真机 smoke-a11y 30/30（R121）；`npm run check` 0/0、vitest 175 files / 2783 passed（R114 全量；R123 起仅 smoke 脚本与文档变更）。
-- **未完成**：R134 R88 应用中心筛选 chips 的界面级 DOM 读取与截图；STATUS.md A1 判据复核（R131）；R132 文档统一清理；R133 PR 正文重写；Integration 最终结论待出。
+- **未完成**：R134 R88 应用中心筛选 chips 的界面级 DOM 读取与截图；STATUS.md A1 判据复核（R131）；R132 文档统一清理；R133 PR 正文重写。
 
 
 > 本文只记录**本仓库**（`hnmrxz/atnas`）的真实运行：跑什么、什么卡住合并、每个 workflow 最近一次的结果、以及 ISO 发布与启动验证。
