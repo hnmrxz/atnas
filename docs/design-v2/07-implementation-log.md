@@ -1829,3 +1829,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：`FilesGrid.test.ts`、`FilesMobileActionBar.test.ts` 新增 `FILES_TOOLBAR` 读取；工具条相关源码守卫（`{#if toolbar.upload}`、`{#if toolbar.newFolder}`、`i18n.t('files.upload')` 等）改断言在 FilesToolbar，并断言 FilesView 含 `<FilesToolbar`（组件被真实挂载）。
 - 验证：`npm run check` **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `19d08afb…`（192.168.118.129，本地 index 一致）；真机 `smoke-a11y` **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（files-* 全过）；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 未做：FilesSelectionBar、FilesListing（列表/网格）、FilesOperationsDialogs 抽取；BackupsView 拆分；R166–R170。
+
+
+### R166（v3.4 P1：R163 AppsView 拆分·第二刀）— 抽出 TemplateWizardSteps（模板安装向导步骤轨）
+
+- 新增 webui/src/lib/components/apps/TemplateWizardSteps.svelte：原 AppsView.svelte 向导 Dialog 里的步骤轨（ol[aria-label=apps.wizard.stepsLabel] + 每步 Badge：已到达步骤 default、未到达 outline，显示 index+1. labelKey(step)）迁为独立**纯展示**组件；props = steps、currentIndex、labelKey。
+- AppsView.svelte：原 ol…/ol 替换为 <TemplateWizardSteps steps={wizardStepList} currentIndex={wizardIndex} labelKey={wizardStepLabelKey} />；新增 import。**向导状态机与 Engine 调用 owner 不变**：wizard（step/source/busy 等）、wizardStepList、wizardIndex、wizardStepLabelKey、chooseSource、TemplateGallery 选取、Compose/容器镜像表单、部署流、progress、关闭逻辑全部仍在 AppsView；Dialog.Header（标题 + stepProgress 描述）未动。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**（无守卫测试引用该步骤轨）；构建部署 `eeb2b586…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**（apps-wizard 全过）；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 未做：AppsCatalogSection（catalogue Tabs/工具条/TemplateGallery 包装）仍未抽；R164 余下 FilesSelectionBar/FilesListing/FilesOperationsDialogs；R165 BackupsView；R166–R170 专业交互。
