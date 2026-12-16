@@ -1504,3 +1504,8 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 
 其余全部 PASS：single-desk-shell 11、desk-return 6、desk-reload 7、desk-history 9、deep-links 11、role-policy 19、session-expiry 11（未改）、phone-single-shell 11、cleanliness 23；以及 shell/dock/window-*/files-*/apps-wizard/escape-ladder/focus-restore/unsaved-confirm/polling/logout-clears 7/readonly-denial 18/viewport-*。旧的 7 条 classic-console 失败已随 R123 改写关闭。
 **未完成**：Apps 真实数据测试（通过现有 Compose 机制部署临时测试应用 → 验证全部/已安装/运行中/未运行 → 停止 → 清理）本轮未实施，故 2 个失败仍在；文档/PR/CI-STATUS/STATUS 同步（R125–R128）未做；CI 最新提交结果未查。
+
+
+### R125 — Apps 真实数据测试的可行性勘察（未实施）
+
+真机 192.168.118.128：`systemctl is-active docker` = **active**；`docker images` 已有本地镜像 `syncthing/syncthing:latest`、`neosmemo/memos:stable`、`gitea/gitea:28` → 用模板 `memos`/`syncthing`/`gitea` 之一经 `apps.template.install`（参数 `{ id, name, params }`，返回 `{ name, template_id, compose, provisioning }`）可望无需拉取镜像完成真实安装。RPC 走 `/ws` jsonrpc（smoke-desktop.mjs 的 `rpcExpression` 实现）。**尚未执行**：安装 → 等待 `apps.list` 出现真实记录与 running → 验证应用中心 全部/已安装/运行中/未运行 筛选 → `apps.stop` 验证未运行 → 卸载并删除数据 → 核对 `apps.list` 恢复为空。因此 smoke-desktop 的 2 个 apps 失败仍在，未达最终验收。
