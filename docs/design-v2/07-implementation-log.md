@@ -1284,3 +1284,11 @@ v3.1 推送后 Browser E2E run 49706188794 的结果：**a11y OK（routes scanne
 - R84：`sha256sum` 真机 `/var/www/atnas-webui/icons/{icon-512,icon-maskable-512,icon-192,apple-touch-icon-180}.png` 与本地 `webui/static/icons` 同文件完全一致 → v3 图标已随部署上线（浏览器安装界面视觉仍未逐项截图）。
 - 375px 重拍 `shots-sweep/sweep-desktop-light-375.png`：四 Tab「首页 / 照片 / 文件 / 更多」+ 窗口仍正常，顶栏无重叠；手机首页/概览卡 + 渐变壁纸不变。
 - 未验证：R88 的运行状态 chips（设备 apps 为空，只有空态）。
+
+
+### R93 — 多尺寸真机截图矩阵（1280/1024/820/768/390）+ 亮/暗 1440 复验
+
+- 新增 `E:/atnas/ui-v2/capture-widths.mjs`（可配 CAPTURE_WIDTHS / CAPTURE_THEME），对 `/desktop /control-panel /settings /apps` 在 **1280 / 1024 / 820 / 768 / 390** 各拍一张（亮色共 **20 张**）到 `E:/atnas/ui-v2/shots-widths/v31-{route}-{width}-{light}.png`。
+- 抽查：820 desktop（平板浮窗模式：顶部菜单栏 File/View/Help 可见、Dock 彩色 tile、卡片单列）、390 control-panel（菜单隐藏 <md、搜索框/域卡单列、文字不溢出）正常。
+- 另拍 1440 暗色 `/control-panel /settings /apps`（`shots-sweep/sweep-*-dark-1440.png`）确认 R83 主色蓝暗色下生效、R87 控制面板暗色可读。
+- 这补齐了 v3.1 验收里「多尺寸覆盖」的截图部分（1440 已有先前截图 + 375 手机截图 + 本轮 1280/1024/820/768/390）。**未做**：全部页面 × 全部尺寸 × 亮/暗（只抽了 4 个页面），iPad 触控/手势等。
