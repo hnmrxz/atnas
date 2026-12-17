@@ -1887,3 +1887,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该 modal，完整 Vitest 原样通过（未改断言）。
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `9a645eeb…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 隔夜采集：docs HEAD `b293c477` 六条 workflow 最终**全部 Success**（CI 49855272213、Security 49855272203、Browser E2E 49855272132、Media browser regression 49855272431、Nix engine build 49855272200、Integration 49855272247）——说明 R170-work 的全部代码在无人为并发取消时 Integration 与 Nix 均能通过。
+
+
+### R172（v3.4 P0 回归修复：Security / npm audit）— Vite 升级到 8.3.7 修复 critical 公告 GHSA-p4f5-76q4-ffq7；同步 flake.nix npmDepsHash
+
+- 背景：HEAD `7ea700e1` 的 Security run 49943866874 中 `npm audit (webui)` 失败：vite 8.3.0–8.3.6 critical「Network-exposed development server permits remote code execution」(GHSA-p4f5-76q4-ffq7)，lock 中 vite=8.3.4。上游新公告（隔夜 `b293c477` 的 Security 仍 Success）。
+- 改动：`webui` 执行 `npm install --save-dev vite@8.3.7`：`package.json` devDependencies.vite `^8.3.2` → `^8.3.7`；`package-lock.json` 中 vite 8.3.4 → **8.3.7**（同步 6 个传递包版本：rolldown 等；lock 净变化 +171/−84 行）。未改应用源码、未降 audit 等级、未加 ignore/continue-on-error。
+- Nix：用设备 VM（NixOS，nix 2.34.9）的 `nix run nixpkgs#prefetch-npm-deps -- /tmp/atnas-lock.json` 对新 lock 计算得到 `sha256-BClJz80cv9XBNDe+syBRkdm836ai2JcmWDQCJ7JGT5A=`；`flake.nix` npmDepsHash 由 `sha256-GrBztodtS1Llo0qyQJ0FQ7AGdiUFZnWH7NM0XN7iCik=` 更新为该值（prefetch 仅对可选 wasm32 tailwind 依赖给出未解析 warning，不影响哈希）。旧的宿主 npm registry 镜像不支持 audit API，故本地无法 dry-run/verify audit，最终以 GitHub Actions Security 的 npm audit 结果为准。
+- 验证（Vite 8.3.7）：`npm run check` **0/0**；完整 Vitest **175 / 2783 passed**；`npm run build` 成功（Wrote site to "build"）；部署 `7c425d28…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 待确认：推送后 CI 的 npmDepsHash freshness、Security npm audit、Browser E2E/Media/Nix/Integration 结果。
