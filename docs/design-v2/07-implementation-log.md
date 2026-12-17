@@ -2354,3 +2354,16 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   6. 清理：RPC `share.nfs.delete` → `"ok"`；`share.nfs.list` 回到 `[]`；RPC `service.protocol.disable {name:'nfs'}` → `enabled:false, running:false`（恢复原服务状态）；SSH 删除测试目录。
 - 验证：脚本退出 0；最终 `share.nfs.list=[]`、`service.protocol.list` NFS 关闭；截图与关键日志已记录/保存。
 - 未做：从另一台主机实际 `mount -t nfs` 访问并读写卸载；重载后 mount 一致性；SMB/iSCSI/NVMe-oF 的真实创建与共享路径展示。Sharing 任务仍保留未完成项。
+
+
+### R217（v3.5 P1 Apps 真机 3 模板 + stop/start/卸载 keep_data 验证）
+
+- 通过真实 RPC 在真机依次安装 3 个模板（均返回真实 compose/模板 id，首次 poll 即 running）：
+  - `portainer` name `atnas-v35-gate-portainer`：template_id portainer, compose_len 529, containers running。
+  - `aria2` name `atnas-v35-gate-aria2`：template_id aria2, compose_len 521, containers running。
+  - `memos` name `atnas-v35-gate-memos3`：template_id memos, compose_len 349, containers running。
+- aria2 生命周期：`apps.stop` → `"ok"`，apps.list status `exited`，containers `["exited"]`；`apps.start` → `"ok"`，status `running`，containers `["running"]`。
+- portainer 卸载保留数据：`apps.remove {keep_data:true}` → `"ok"`；apps.list 不再含 portainer（剩 memos3/aria2）；SSH 验证 `/fs/first/appdata/portainer` 仍存在。
+- memos3 与 aria2 以 `keep_data:false` 卸载：均返回 ok，apps.list 最终 `[]`；但旧真机 engine 上 `/fs/first/appdata/memos`、`/fs/first/appdata/aria2` 目录在 remove 后仍存在（可能为旧 engine 数据清理行为/残留），已手工 `rm -rf` 删除；`docker ps -aq` = 0。**未证明 keep_data:false 自动删数据成功，不能宣称通过**。
+- 清理后 `/fs/first/appdata` 只剩既有 `atnas-tpl-test`、`atnas-upd-data_dir`、`gitea`（未触碰）。
+- 未做：安装日志/安装中状态截图、更新可用与更新流程、安装失败 UI 状态、3 模板详情抽屉/Files/用户/共享等资源真实关联、卸载保留数据后重新部署复用验证。
