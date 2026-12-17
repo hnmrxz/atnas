@@ -1,5 +1,20 @@
 # ATNAS CI 状态（GitHub Actions）
 
+## 最新（2026-12-17）：PR #133 candidate — UI v3.5 P0/P1/P2 进展与 v0.1.6 ISO
+
+> 本节是 `atnas/ui-v2-shell` PR candidate 的最新状态；`main` 仍为 `50ed57da`（未包含 UI v3.x）。以下旧章节保留为历史快照。
+
+- 分支 HEAD：`b65ee264`（R212 文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送）。
+- **P0 完成**：
+  - hermetic 依赖健康治理：Caddy admin fixture (`atnas/scripts/hermetic-caddy.mjs`) + 真实 `atnas-metrics` 启动 + engine JSON `/health` 契约 + 启动前 `hermetic-health.mjs`；`hermetic-services.test.ts` 6 条。
+  - Files 零 Skip：独立 `/fs/atnas-e2e-fixture`（稳定目录名 + `touch -d 2026-01-01T00:00:00Z` 固定 mtime）；`smoke-files-business.mjs` **37 assertions / 0 failed**（mkdir/upload/browse/content edit/chmod+deny/rename/copy/move/archive/extract/batch rename/trash restore+purge/cleanup baseline）；`smoke-interactions` **79 assertions / 9 flows / 0 failed / 0 skipped**（files-menu/files-view-toggle/delete-undo）。R199 修复 ZIP 解压后台任务 `/proc/self/fd` 失败 → `openat/mkdirat/fstatat` pinned-parent 调用；CI `50001480739` fmt/clippy/test 通过。
+  - 9 张环境健康后视觉基线已审查更新；最终手动 Browser E2E run `50015218947`（328c566f）**SUCCESS**（harness + hermetic axe/visual 13/13）。PR push run `50017070071`（e2848321）attempt 1 在 cleanliness 的 `setup_wizard` 恢复偶发 `os error 2`，已 rerun failed jobs，待结果。
+- **P1 UI（部分）**：R201 Sharing 按共享路径第一层概览 `SharedPathsPanel`（默认 `#paths`、四协议真实 store 聚合、唯一创建共享入口、Guest links 指向 Guest Shares）；R202 Photos 路径不可用恢复三入口（Choose folder/Retry/Open Filesystems）+ 前台限制诚实文案；R208/R209 手机 tabs 与表格修复。
+- **P2 真机矩阵**：16 页面/视图 × 7 宽度（1440/1280/1024/820/768/390/375）× 明暗 = **224 张**；修复 Sharing/Settings 手机 tabs 竖排、Disks/Alerts 手机表格竖排并复拍。
+- **真机最新证据**：最新 UI 部署后 `smoke-a11y` **30/30 0 违规**；完整 `smoke-desktop`（临时真实 memos 应用 running，随后 stop/remove/清数据，`docker ps -aq`=0）**PASS — 358 assertions / 36 flows / 0 failed / 0 skipped**。
+- **v0.1.6 ISO**：`Build ATNAS installer ISO` run `50017082876`（ref `v0.1.6` → `e2848321`）进行中；release-meta success，aarch64/x86_64 构建中。
+- **仍未完成**：P1 专门业务生命周期（Apps 3 模板/安装失败/更新/卸载保留数据；Storage 专用测试盘 SMART/温度/拓扑/容错/风险/scrub/fsck；Backup/Restore 完整生命周期与哈希报告；Sharing 真实创建/启用/访问/撤销/重载；Users 改密/WebAuthn/删用户/会话撤销/Settings 保存与回滚；Photos 真机多场景上传/暂存恢复；VM 真实生命周期与物理 passthrough）；完整四态矩阵；ISO 资产确认与 PR 最终绿跑。
+
 
 ## 最新（2026-12-16 21:15 北京时间采集）：PR #133 candidate — UI v3.3 R137–R159 + v3.4 R160–R162
 
