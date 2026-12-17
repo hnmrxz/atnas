@@ -1941,3 +1941,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该表单；完整 Vitest 原样通过（未改断言）。
 - 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
 - 未做：BackupsView 已有配置的内联编辑器、快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。
+
+
+### R178-work（v3.4 P1：BackupsView 拆分·第八刀）— 抽出 EditBackupProfileForm（已有配置内联编辑器）
+
+- 新增 webui/src/lib/components/backups/EditBackupProfileForm.svelte：原 profile Card 内 `{#if editId === profile.id}` 的编辑区（约 143 行）迁为独立**展示**组件：名称、逗号分隔源（带 Browse 回调）、目标类型切换（local/S3/SFTP/REST/B2，已初始化提示）、各目标凭据字段（密钥/口令留空保持原值）、可信 CA、计划预设/自定义 cron、加密口令、五项保留策略、写保护天数与到期/未启用状态；Save 在 `busy` 时禁用、Cancel 原样保留。字段全部以 `$bindable` 回写 BackupsView；组件不调用 client。
+- BackupsView.svelte：原块替换为 `<EditBackupProfileForm {profile} busy={activeJobs[profile.id] !== undefined} bind:editXxx {editSchedulePreset} onBrowse={() => { editPickerOpen = true; }} onApplyEditSchedulePreset={applyEditSchedulePreset} onsave={() => void saveEdit()} oncancel={() => editId = null} />`；新增 import。**owner 不变**：editId 与全部 editXxx 状态、startEdit、applyEditSchedulePreset、buildEditedTarget/目标变更确认、写保护字段条件发送、saveEdit 与 RPC 仍在 BackupsView。
+- 单测同步（非放宽）：backup-protection.page.test.ts 新增读取 EditBackupProfileForm.svelte，保护相关 i18n 键与到期文案断言改在 `[BackupsView, EditBackupProfileForm]` 合并源码上校验；写保护字段发送、startEdit 重置、不得显式 null 仍只针对 BackupsView 的脚本断言（源断言全保留）。
+- 验证（加速模式）：npm run check **0/0**；backup-protection.page.test.ts 6/6；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
+- 未做：快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。

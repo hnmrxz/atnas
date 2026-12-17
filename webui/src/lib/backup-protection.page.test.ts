@@ -19,10 +19,12 @@ const ROOT = process.cwd();
 const read = (path: string) => readFileSync(join(ROOT, 'src', ...path.split('/')), 'utf8');
 
 const VIEW = read('lib/components/backups/BackupsView.svelte');
+const EDITOR = read('lib/components/backups/EditBackupProfileForm.svelte');
+const PROTECTION_UI = [VIEW, EDITOR].join('\n');
 const TYPES = read('lib/types.ts');
 const SHARING = read('lib/i18n/catalogs/sharing.ts');
 
-const KEYS = [...VIEW.matchAll(/i18n\.t\('(backups\.protection[A-Za-z]*)'/g)].map((m) => m[1]);
+const KEYS = [...PROTECTION_UI.matchAll(/i18n\.t\('(backups\.protection[A-Za-z]*)'/g)].map((m) => m[1]);
 
 describe('backup write protection field', () => {
 	it('types the field on the profile the view sends back', () => {
@@ -45,8 +47,8 @@ describe('backup write protection field', () => {
 	});
 
 	it('shows the expiry, not a bare flag', () => {
-		expect(VIEW).toContain("profile.immutable_until * 1000 > Date.now()");
-		expect(VIEW).toMatch(/formatDateTime\(profile\.immutable_until \* 1000\)/);
+		expect(EDITOR).toContain("profile.immutable_until * 1000 > Date.now()");
+		expect(EDITOR).toMatch(/formatDateTime\(profile\.immutable_until \* 1000\)/);
 	});
 
 	it('keeps the "app-side only" boundary in the hint', () => {
