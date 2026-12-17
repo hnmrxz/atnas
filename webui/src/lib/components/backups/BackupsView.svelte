@@ -107,6 +107,7 @@
 	import CreateBackupForm from './CreateBackupForm.svelte';
 	import EditBackupProfileForm from './EditBackupProfileForm.svelte';
 	import BrowseSnapshotDialog from './BrowseSnapshotDialog.svelte';
+	import BackupTimelines from './BackupTimelines.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -1791,101 +1792,25 @@
 	{/if}
 		</div>
 
-		<!--
-			The two timelines. Both are derived from data this view already
-			reads: the persisted `last_run` + engine job registry for history,
-			and `backup.snapshots` for restore points. No new RPC, no second
-			scheduler.
-		-->
-		<aside class="space-y-4">
-			<Card>
-				<CardContent class="space-y-3 pt-4 pb-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 class="flex items-center gap-1.5 text-sm font-semibold">
-							<HistoryIcon size={14} aria-hidden="true" />
-							{i18n.t('backups.historySectionTitle')}
-						</h2>
-						<Button size="xs" variant="ghost" onclick={() => void refresh()}>{i18n.t('backups.refresh')}</Button>
-					</div>
-					{#if historyView.length === 0}
-						<p class="text-sm text-muted-foreground">{i18n.t('backups.historyEmpty')}</p>
-					{:else}
-						<ol class="relative space-y-3 border-l border-border pl-4">
-							{#each historyView.slice(0, historyLimit) as entry (entry.id)}
-								<li class="relative space-y-1">
-									<span
-										class="absolute -left-[1.32rem] top-1.5 h-2 w-2 rounded-full {entry.status === 'failed' ? 'bg-destructive' : entry.status === 'ok' ? 'bg-primary' : 'bg-muted-foreground'}"
-										aria-hidden="true"
-									></span>
-									<div class="flex flex-wrap items-center gap-2 text-xs">
-										<span class="font-medium">{jobKindLabelKey(entry.kind) ? i18n.t(jobKindLabelKey(entry.kind) as string) : entry.kind}</span>
-										<Badge variant={entry.status === 'failed' ? 'destructive' : entry.status === 'ok' ? 'secondary' : 'outline'}>
-											{i18n.t(`backups.historyStatus.${entry.status}`)}
-										</Badge>
-									</div>
-									<div class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-										<span>{entry.profileName}</span>
-										{#if entry.at > 0}<span>{formatUnixTimestamp(entry.at)}</span>{/if}
-										{#if entry.durationSecs != null}<span>{i18n.t('backups.historyDuration', { secs: entry.durationSecs })}</span>{/if}
-									</div>
-									{#if entry.message}
-										<p class="line-clamp-2 break-words text-xs text-muted-foreground">{entry.message}</p>
-									{/if}
-									{#if entry.snapshotId || entry.retry}
-										<div class="flex flex-wrap gap-2 pt-0.5">
-											{#if entry.snapshotId}
-												<Button size="xs" variant="outline" onclick={() => openBrowse(entry.profileId, entry.snapshotId as string)}>{i18n.t('backups.browse')}</Button>
-											{/if}
-											{#if entry.retry}
-												<Button size="xs" variant="outline" onclick={() => retryFailure(entry.profileId, entry.retry as RetryKind)}>{i18n.t('backups.retry')}</Button>
-											{/if}
-										</div>
-									{/if}
-								</li>
-							{/each}
-						</ol>
-						{#if historyView.length > historyLimit}
-							<Button size="xs" variant="ghost" onclick={() => (historyLimit += 8)}>{i18n.t('backups.showMore')}</Button>
-						{/if}
-					{/if}
-				</CardContent>
-			</Card>
-
-			<Card>
-				<CardContent class="space-y-3 pt-4 pb-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 class="flex items-center gap-1.5 text-sm font-semibold">
-							<HistoryIcon size={14} aria-hidden="true" />
-							{i18n.t('backups.restorePointsTitle')}
-						</h2>
-						<p class="meta">{i18n.t('backups.restorePointsHint')}</p>
-					</div>
-					{#if restorePointsView.length === 0}
-						<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>
-					{:else}
-						<ol class="relative space-y-3 border-l border-border pl-4">
-							{#each restorePointsView.slice(0, restorePointLimit) as point (point.id)}
-								<li class="relative space-y-1">
-									<span class="absolute -left-[1.32rem] top-1.5 h-2 w-2 rounded-full bg-primary" aria-hidden="true"></span>
-									<div class="flex flex-wrap items-center gap-2 text-xs">
-										<span class="font-medium">{point.profileName}</span>
-										<span class="text-muted-foreground">{formatRunTimestamp(point.time)}</span>
-									</div>
-									<div class="truncate font-mono text-xs text-muted-foreground" title={point.hostname}>{point.paths.join(', ')}</div>
-									<div class="flex flex-wrap gap-2 pt-0.5">
-										<Button size="xs" variant="secondary" onclick={() => openBrowse(point.profileId, point.snapshotId)}>{i18n.t('backups.browse')}</Button>
-										<Button size="xs" variant="outline" onclick={() => openRestore(point.profileId, point.snapshot)}>{i18n.t('backups.restore')}</Button>
-									</div>
-								</li>
-							{/each}
-						</ol>
-						{#if restorePointsView.length > restorePointLimit}
-							<Button size="xs" variant="ghost" onclick={() => (restorePointLimit += 6)}>{i18n.t('backups.showMore')}</Button>
-						{/if}
-					{/if}
-				</CardContent>
-			</Card>
-		</aside>
+		<!-- v3.4 (R187-work): the history and restore-point timelines are
+		     BackupTimelines.svelte (presentational); refresh, pagination limits,
+		     browse/restore/retry actions and all RPC stay owned by BackupsView. -->
+		<BackupTimelines
+			{historyView}
+			{historyLimit}
+			{restorePointsView}
+			{restorePointLimit}
+			{jobKindLabelKey}
+			{formatUnixTimestamp}
+			{formatRunTimestamp}
+			onRefresh={() => void refresh()}
+			onBrowseHistory={(profileId, snapshotId) => openBrowse(profileId, snapshotId)}
+			onRetry={(profileId, kind) => retryFailure(profileId, kind as RetryKind)}
+			onShowMoreHistory={() => (historyLimit += 8)}
+			onOpenRestore={(profileId, snapshot) => openRestore(profileId, snapshot)}
+			onBrowsePoint={(profileId, snapshotId) => openBrowse(profileId, snapshotId)}
+			onShowMoreRestorePoints={() => (restorePointLimit += 6)}
+		/>
 	</div>
 </div>
 

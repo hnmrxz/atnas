@@ -2029,3 +2029,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - BackupsView.svelte：原 `<Dialog.Root…>` 块替换为 `<BrowseSnapshotDialog … />` 并新增 import；PathPicker 仍留在 BackupsView（open=browsePickerOpen、onPick 回写 browseDestination）。**owner 不变**：browseProfileId/browseSnapshotId/browseListing/browseLoading/browseError/browseSelected/browseDestination/browseOverwrite/browsePickerOpen/browseRequest 全部状态、browseRowsView/browseTrailView/browseLabelView/browseTargetsView/browseDestinationProblemView/browseCollision/browseCanRestore 派生、openBrowse/closeBrowse/browsePath/activateBrowseRow/toggleBrowseSelection/startSelectiveRestore、browse RPC 与 restoreJob polling 仍归 BackupsView。
 - 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**（无守卫需改动）；未部署/重跑 smoke。
 - 未做：BackupsView 右栏两条时间线（history/restore points）可继续抽出；AppsCatalogSection；R166 余项、R167–R170。
+
+
+### R187-work（v3.4 P1：BackupsView 拆分·第十刀/收尾）— 抽出 BackupTimelines（运行历史与恢复点时间线）
+
+- 新增 webui/src/lib/components/backups/BackupTimelines.svelte：原 BackupsView.svelte 右栏 `<aside>` 的两张 Card（约 95 行）迁为独立**展示**组件：运行历史标题 + Refresh、空状态、时间线圆点（失败/成功/其他色）、条目 kind 标签/Badge/配置名/时间/耗时/message、Browse/Retry 按钮、Show more；恢复点标题 + hint、空状态、条目配置名/时间/hostname+paths、Browse/Restore、Show more。
+- props：historyView/historyLimit/restorePointsView/restorePointLimit、jobKindLabelKey/formatUnixTimestamp/formatRunTimestamp；回调 onRefresh/onBrowseHistory/onRetry/onShowMoreHistory/onOpenRestore/onBrowsePoint/onShowMoreRestorePoints。组件不调用 client。
+- BackupsView.svelte：原 `<aside>` 块替换为 `<BackupTimelines … />` 并新增 import。**owner 不变**：historyView/restorePointsView 派生、historyLimit/restorePointLimit 状态、refresh、openBrowse/openRestore、retryFailure、RPC 与 jobs 轮询仍归 BackupsView；Show more 步长（8 / 6）不变。
+- 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
+- 结论：BackupsView 拆分收尾——任务板、恢复工作区/对话框、运行日志、快照列表、校验报告、新建/编辑配置、快照浏览、双时间线均已独立展示组件；引擎备份/恢复任务与轮询仍由 BackupsView 持有。下一批：AppsCatalogSection 内容包装、R166 余项、R167–R170。
