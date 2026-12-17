@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
 	import { canMutateProtocol } from '$lib/access';
 	import { withToast, error } from '$lib/toast.svelte';
@@ -543,7 +544,15 @@
 							>
 								{busyProtocols.includes(proto.name) ? (proto.enabled ? i18n.t('services.disablingProgress') : i18n.t('services.enablingProgress')) : (proto.enabled ? i18n.t('services.disable') : i18n.t('services.enable'))}
 							</Button>
-							{#if ['nfs', 'smb', 'iscsi', 'nvmeof', 'nut', 'watchdog', 'ssh', 'rest-server'].includes(proto.name)}
+							{#if ['nfs', 'smb', 'iscsi', 'nvmeof'].includes(proto.name)}
+								<Button variant="secondary" size="xs" onclick={() => goto(`/sharing#${proto.name}`)}>
+									{i18n.t('services.openSharing')}
+								</Button>
+							{:else if proto.name === 'nut'}
+								<Button variant="secondary" size="xs" onclick={() => goto('/ups')}>
+									{i18n.t('services.openUps')}
+								</Button>
+							{:else if ['ssh', 'watchdog', 'rest-server'].includes(proto.name)}
 								<Button variant="secondary" size="xs" onclick={() => toggleConfig(proto.name)}>
 									{configOpen === proto.name ? i18n.t('common.close') : i18n.t('services.configure')}
 								</Button>

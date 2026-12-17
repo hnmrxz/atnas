@@ -657,6 +657,9 @@ export const en: Catalog = {
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': 'Share link ready',
+	'files.share.qrAlt': 'QR code for the guest share link',
+	'files.share.qrHint': 'Scan to open this one-time link on another device.',
+	'files.share.qrUnavailable': 'This link is too long to show as a QR code here; copy it instead.',
 	'files.share.copyNow':
 		"Copy it now — for security it can't be shown again. Manage or revoke it later under ",
 	'files.share.copyNowTail': '.',
@@ -1695,6 +1698,9 @@ export const zhCN: Catalog = {
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': '分享链接已生成',
+	'files.share.qrAlt': '访客分享链接二维码',
+	'files.share.qrHint': '扫码即可在另一台设备打开此一次性链接。',
+	'files.share.qrUnavailable': '链接过长，无法在此生成二维码，请改用复制。',
 	'files.share.copyNow': '请立即复制 —— 出于安全考虑，之后无法再次显示。稍后可在',
 	'files.share.copyNowTail': '中管理或撤销。',
 	'files.share.guestShares': '访客分享',

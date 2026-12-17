@@ -2071,3 +2071,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - Settings 部分核对：既有 `settingsSaveModel.ts`（SaveIndicator 状态机）与 General 的 SaveIndicator、其他 tab 的 saving/applying 禁用态和分类导航均已存在，本轮未回退；完整测试继续覆盖。
 - 验证（加速模式）：npm run check **0/0**；UserDetailDrawer.test.ts 4/4；完整 Vitest **177 files / 2794 tests passed**；未部署/重跑 smoke。
 - 后续：R168 Services/Sharing、R169 Tables 移动端、R170 其它专业交互与日志筛选语义。
+
+
+### R191（v3.4 R168 Services/Sharing）— 访客分享二维码/访问限制显式化/撤销忙碌态 + Services 去重入口
+
+- 新增 `webui/src/lib/qr.ts`：无运行时依赖的二维码编码器（Byte 模式、ECC level M、版本 1–10、mask 0），含 GF(256) Reed–Solomon、分块交织、finder/timing/alignment/version/format 模块与 SVG path；长度超出支持的 URL 抛出错误而不是输出残缺码。使用参考 `qrcode` 编码器逐模块比对 version 3/5 矩阵，并用 OpenCV `QRCodeDetector` 实际解码验证 3 组 URL（29/37/49 模块，含 120 字节长 URL）全部还原原文。
+- `FilesEntryDialogs.svelte`（访客链接一次性就绪对话框）：有 `shareUrl` 时生成并展示真实 SVG 二维码（`data-guest-share-qr`、role=img + i18n aria-label、4 模块 quiet zone、白底黑模块 crispEdges），提示扫码在另一设备打开；当链接超出 QR 长度容量时显示 `files.share.qrUnavailable` 并保留复制链接，不编造可用码。i18n `pages.ts` 新增 en+zh 3 键：qrAlt/qrHint/qrUnavailable。
+- `GuestSharesPanel.svelte`：共享内容列新增访问限制摘要（需要密码/无密码、已用/上限下载次数或次数不限、到期时间或永不）；行加 `data-guest-share`；revoke/remove 增加 `busyId`，操作进行中禁用该表所有撤销/移除按钮，try/finally 清理，仍沿用 `guestshare.revoke`/`guestshare.remove` 与 confirm+toast+reload 语义。说明：列表接口出于安全只返回脱敏管理视图（不含 token/链接），因此二维码只在 Files 创建成功、一次性链接仍可得的就绪对话框展示；管理面板继续负责到期/访问限制/撤销。i18n `sharing.ts` en+zh 新增 5 键：passwordRequired/passwordNone/downloadsUsedOfMax/downloadsUnlimited/expiresOn。
+- `routes/services/+page.svelte`：分享协议（nfs/smb/iscsi/nvmeof）的 Configure 入口改为「Configure in Sharing」跳转 `/sharing#<proto>`；NUT/UPS 改为「Open UPS settings」跳转 `/ups`；仅 ssh/watchdog/rest-server 保留内联配置入口，避免与 Sharing 页面、UPS 页面、Settings Tuning 的重复配置入口。i18n `hardware.ts` en+zh 新增 openSharing/openUps。后端 RPC 与能力门禁未改。
+- 新增测试：`qr.test.ts` 3 条（已知 version-3 矩阵 SHA-256、负载增长/确定性/always-dark 模块、拒绝空/超长）；`FilesEntryDialogs.test.ts` 2 条（真实 SVG QR 渲染；超长链接显示 unavailable 且不出码）；`services-sharing.page.test.ts` 2 条（Services 去重入口接线；GuestSharesPanel 访问限制字段/忙碌禁用/既有 RPC 调用仍在）。
+- 验证（加速模式）：npm run check **0/0**；新测试 7/7；完整 Vitest **180 files / 2801 tests passed**；未部署/重跑 smoke。
+- 后续：R169 Tables 移动端、R170 其它专业交互与真实日志筛选语义。

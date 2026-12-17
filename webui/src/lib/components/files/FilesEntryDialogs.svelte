@@ -13,6 +13,7 @@
 	import { requiredFieldCls } from '$lib/utils';
 	import { Check, Copy } from '@lucide/svelte';
 	import type { FileEntry } from '$lib/files-view';
+	import { qrMatrix, qrSvgPath } from '$lib/qr';
 
 	let {
 		instanceId,
@@ -81,6 +82,15 @@
 		onCloseShare: () => void;
 		onCreateShare: () => void;
 	} = $props();
+
+	const shareQr = $derived.by(() => {
+		if (!shareUrl) return null;
+		try {
+			return qrMatrix(shareUrl);
+		} catch {
+			return null;
+		}
+	});
 </script>
 
 <!-- New folder modal (A8). Everything it renders is per instance
@@ -199,6 +209,23 @@
 							{#if shareCopied}<Check size={14} class="mr-1" /> {i18n.t('files.share.copied')}{:else}<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}{/if}
 						</Button>
 					</div>
+					{#if shareQr}
+						<div class="mb-4 flex flex-col items-center gap-1">
+							<svg
+								class="h-40 w-40 rounded-md border border-border bg-white p-1"
+								viewBox="0 0 {shareQr.length + 8} {shareQr.length + 8}"
+								role="img"
+								aria-label={i18n.t('files.share.qrAlt')}
+								data-guest-share-qr
+								shape-rendering="crispEdges">
+								<rect width={shareQr.length + 8} height={shareQr.length + 8} fill="#ffffff" />
+								<path d={qrSvgPath(shareQr)} fill="#000000" />
+							</svg>
+							<span class="text-xs text-muted-foreground">{i18n.t('files.share.qrHint')}</span>
+						</div>
+					{:else}
+						<p class="mb-4 text-xs text-muted-foreground">{i18n.t('files.share.qrUnavailable')}</p>
+					{/if}
 					<div class="flex justify-end">
 						<Button onclick={onCloseShare}>{i18n.t('files.share.done')}</Button>
 					</div>

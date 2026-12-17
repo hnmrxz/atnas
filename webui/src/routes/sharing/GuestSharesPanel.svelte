@@ -29,6 +29,7 @@
 
 	let shares = $state<GuestShare[] | null>(null);
 	let loadError = $state<string | null>(null);
+	let busyId = $state<string | null>(null);
 	// Removed shares are kept (for audit/history) but hidden by default; the
 	// toggle reveals them without a refetch since list() returns them all.
 	let showRemoved = $state(false);
@@ -104,8 +105,13 @@
 		if (!(await confirm(i18n.t('sharing.guests.revokeTitle', { names }), i18n.t('sharing.guests.revokeBody')))) {
 			return;
 		}
-		await withToast(() => getClient().call('guestshare.revoke', { id: s.id }), i18n.t('sharing.guests.revoked'));
-		await load();
+		busyId = s.id;
+		try {
+			await withToast(() => getClient().call('guestshare.revoke', { id: s.id }), i18n.t('sharing.guests.revoked'));
+			await load();
+		} finally {
+			busyId = null;
+		}
 	}
 
 	// Remove only applies to already-revoked shares; the record is kept on
@@ -115,8 +121,13 @@
 		if (!(await confirm(i18n.t('sharing.guests.removeTitle', { names }), i18n.t('sharing.guests.removeBody')))) {
 			return;
 		}
-		await withToast(() => getClient().call('guestshare.remove', { id: s.id }), i18n.t('sharing.guests.removed'));
-		await load();
+		busyId = s.id;
+		try {
+			await withToast(() => getClient().call('guestshare.remove', { id: s.id }), i18n.t('sharing.guests.removed'));
+			await load();
+		} finally {
+			busyId = null;
+		}
 	}
 
 	onMount(load);
@@ -157,7 +168,7 @@
 			</thead>
 			<tbody>
 				{#each sortedShares as s (s.id)}
-					<tr class="border-b border-border {s.hidden ? 'opacity-50' : ''}">
+					<tr class="border-b border-border {s.hidden ? 'opacity-50' : ''}" data-guest-share={s.id}>
 						<td class="p-3">
 							<div class="flex items-center gap-2">
 								<Link2 size={14} class="text-muted-foreground shrink-0" />
@@ -169,6 +180,19 @@
 							{#if s.note}
 								<div class="text-xs text-muted-foreground">{s.note}</div>
 							{/if}
+							<div class="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+								<span>{s.password_protected ? i18n.t('sharing.guests.passwordRequired') : i18n.t('sharing.guests.passwordNone')}</span>
+								<span>
+									{s.max_downloads != null
+										? i18n.t('sharing.guests.downloadsUsedOfMax', { used: s.downloads, max: s.max_downloads })
+										: i18n.t('sharing.guests.downloadsUnlimited')}
+								</span>
+								<span>
+									{s.expires_at
+										? i18n.t('sharing.guests.expiresOn', { when: fmtDate(s.expires_at) })
+										: i18n.t('sharing.guests.never')}
+								</span>
+							</div>
 						</td>
 						<td class="p-3">{s.created_by}</td>
 						<td class="p-3 text-muted-foreground text-xs tabular-nums">{fmtDate(s.created_at)}</td>
@@ -192,11 +216,11 @@
 						</td>
 						<td class="p-3 text-right">
 							{#if !s.revoked}
-								<Button variant="ghost" size="sm" onclick={() => revoke(s)} title={i18n.t('sharing.guests.revoke')}>
+								<Button variant="ghost" size="sm" onclick={() => revoke(s)} disabled={busyId !== null} title={i18n.t('sharing.guests.revoke')}>
 									<Ban size={14} class="mr-1" /> {i18n.t('sharing.guests.revoke')}
 								</Button>
 							{:else if !s.hidden}
-								<Button variant="ghost" size="sm" onclick={() => remove(s)} title={i18n.t('sharing.guests.removeButtonTitle')}>
+								<Button variant="ghost" size="sm" onclick={() => remove(s)} disabled={busyId !== null} title={i18n.t('sharing.guests.removeButtonTitle')}>
 									<Trash2 size={14} class="mr-1" /> {i18n.t('common.remove')}
 								</Button>
 							{:else}
