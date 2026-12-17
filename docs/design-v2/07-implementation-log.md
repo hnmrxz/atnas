@@ -2105,3 +2105,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `logs-filter.page.test.ts` 3 条守卫：禁止再把筛选命名为 level/severity；说明与过滤空态/清除按钮存在且双语正确；加载错误永不被筛选隐藏。
 - 验证（加速模式）：npm run check **0/0**；logs-filter 3/3；完整 Vitest **182 files / 2807 tests passed**；未部署/重跑 smoke。
 - 后续：集中测试批次——部署、真机 smoke/a11y、浏览器视觉、CI 结果。
+
+
+### R194（v3.4 集中验证/部署）— 构建部署到 192.168.118.129、真机 a11y + 完整 smoke-desktop
+
+- 构建：`webui` 执行 `npm run build` 成功（Vite 8.3.7 + adapter-static，Wrote site to "build"）；本地 `build/index.html` SHA-256 = `446eb6ad954d5d019a70793dbda0710e58edda378df4e27c86b4e198ce4d1fcf`。
+- 部署：打包 `wt-uiv2/webui/build` → `scp` 到 `root@192.168.118.129:/tmp/atnas-webui.tgz` → 远端替换 `/var/www/atnas-webui`、chmod、reload caddy；远端 `sha256sum /var/www/atnas-webui/index.html` 与本地一致；`curl -sk https://192.168.118.129/` 下载 index 的 SHA-256 同为 `446eb6ad…`；caddy active，Caddyfile root 指向 `/var/www/atnas-webui`。
+- 真机 a11y：`node atnas/scripts/smoke-a11y.mjs --base https://192.168.118.129 --password … --out E:\atnas\reports\a11y-r193 --baseline atnas/a11y-baseline.json` → **routes scanned 30/30；nodes critical/serious/moderate/minor 全 0；smoke-a11y OK**。
+- 真机完整 smoke-desktop（首跑）：`FAIL —342 assertions in 36 flows, 2 failed, 0 skipped`；两个失败都是 `apps.list is empty` 无法演练 A11 apps-drawer 与 A31 uninstall-two-answers（并非 UI 断言回归）。按历史门禁条件临时通过模板安装真实 `memos` 应用（`apps.template.install id=memos name=atnas-r2-gate-memos-mxqyvnfa`，running，data_dir /appdata/memos）。
+- 真机完整 smoke-desktop（复跑）：**PASS — 358 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented**（含 A11 apps-drawer、A31 uninstall-two-answers、A19–A23 窄屏/触控、A15/A16 polling）。输出见 `E:\atnas\reports\desktop-r193b.log`。
+- 清理：`apps.stop` + `apps.remove keep_data=false` 处理临时 memos → `apps.list []`；删除残留 `/fs/first/appdata/memos`；远端 `docker ps -aq | wc -l = 0`。
+- 验证结论（代码提交 `b9322229`）：`npm run check` 0/0；完整 Vitest 182 files / 2807 tests passed；真实设备部署哈希一致；a11y 30/30 0 违规；完整 smoke-desktop 358/36/0/0。
+- 待确认：推送后 `b9322229` 的 CI / Browser E2E / Nix engine build / Integration 等 workflow 当时仍在 queued/in_progress，尚未作为通过项记录。
