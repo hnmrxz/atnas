@@ -1123,9 +1123,17 @@
 				<p class="text-sm font-medium">{i18n.t('photos.error.title')}</p>
 			</div>
 			<p class="mt-1 break-words text-sm text-muted-foreground">{fatalError}</p>
-			<Button class="mt-3" size="sm" onclick={() => void runScan()}>
-				{i18n.t('common.retry')}
-			</Button>
+			<div class="mt-3 flex flex-wrap gap-2">
+				<Button size="sm" onclick={() => (view.pickerOpen = true)}>
+					{i18n.t('photos.chooseFolder')}
+				</Button>
+				<Button variant="secondary" size="sm" onclick={() => void runScan()}>
+					{i18n.t('common.retry')}
+				</Button>
+				<Button variant="ghost" size="sm" href="/filesystems">
+					{i18n.t('photos.error.openFilesystems')}
+				</Button>
+			</div>
 		</div>
 	{:else if loading && images.length === 0}
 		<p class="py-16 text-center text-sm text-muted-foreground" role="status">

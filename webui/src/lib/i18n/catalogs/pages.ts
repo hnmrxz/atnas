@@ -955,6 +955,7 @@ export const en: Catalog = {
 	'photos.empty.body':
 		'No photos or videos were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
 	'photos.error.title': 'The scan could not start',
+	'photos.error.openFilesystems': 'Open Filesystems',
 	'photos.error.listFailed': 'The engine refused to list this folder',
 	'photos.error.partial': '{count} folders could not be read: {message}',
 	'photos.imageUnsupported': 'This HEIC/HEIF image cannot be decoded for display. Its capture date and size are still readable - download it to view.',
@@ -1967,6 +1968,7 @@ export const zhCN: Catalog = {
 	'photos.empty.title': '这里还没有照片或视频',
 	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到照片或视频。可以换一个文件夹，或到“文件”页面上传照片。',
 	'photos.error.title': '扫描未能开始',
+	'photos.error.openFilesystems': '打开文件系统',
 	'photos.error.listFailed': '引擎拒绝列出这个文件夹',
 	'photos.error.partial': '有 {count} 个文件夹无法读取：{message}',
 	'photos.imageUnsupported': 'HEIC/HEIF 图片无法在此解码显示。它的拍摄时间与尺寸仍可读取，请下载后查看。',

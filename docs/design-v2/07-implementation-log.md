@@ -2196,3 +2196,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `sharing-paths.test.ts` 3 条守卫：默认 paths + 挂载组件/创建入口；四协议真实 store 字段与 Map 分组；双语文案。
 - 验证：`npm run check` 0/0；`sharing-paths.test.ts` + `services-sharing.page.test.ts` + `format.sites.test.ts` + `responsive-tables.test.ts` 通过。
 - 未做：Sharing 真机创建/启用/撤销/重载端到端实测与截图；Guest 到期/密码状态在概览内联展示（仍通过 Guest Shares 视图查看）；RDMA 现有条件隐藏逻辑保持。
+
+
+### R202（v3.5 P1：Photos 路径不可用恢复入口与前台备份文案守卫）
+
+- `PhotosView.svelte` 的 fatalError 恢复卡由单一 Retry 扩展为三个真实入口：`Choose folder`（打开 PathPicker，重新选择可访问目录）、`Retry`（重新扫描）、`Open Filesystems`（href `/filesystems`，去创建/检查文件系统）；新增双语 key `photos.error.openFilesystems`。
+- 现有诚实文案确认保留：`photoBackup.foregroundOnly`（仅当前标签页打开且在前台运行，切走/锁屏在当前分块停止，回来继续）；`photoBackup.unimplemented`（未实现后台上传/自动同步/原生 App）；`repickNeeded` 路径失效时提示重新选取且不声称恢复后台会话。
+- 新增 `photos-recovery.test.ts` 2 条守卫：fatalError 块包含 Choose folder/Retry/Open Filesystems 及双语 key；PhotoBackupPanel 使用 foregroundOnly/repickRequired，catalog 包含前台限制与未实现声明。
+- 验证：`npm run check` 0/0；`photos-recovery.test.ts` 2 passed。
+- 未做：Photos 真机无 filesystem/无可访问目录/空目录/有效目录/扫描中断与恢复逐场景截图；真实上传与重新选取流程实测。
