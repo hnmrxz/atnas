@@ -2378,3 +2378,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - `auth.delete_user {username:'atnas-v35-temp-user'}` → `"ok"`；列表回到 `["admin"]`
 - 说明：仅验证真实认证存储生命周期与 RPC 返回，未验证新密码可登录（避免切换会话），未覆盖 WebAuthn 注册/重置/删除、会话列表/撤销、最后管理员保护、UI Drawer 的修改密码/删除确认流程与手机卡片。
 - 清理：临时账号已删除，列表恢复仅 admin；临时脚本/日志已清理。
+
+
+### R219（v3.5 P1 Photos 真机新图扫描验证）
+
+- 通过真实 Files API 上传 68-byte 1×1 PNG probe `atnas-v35-photo-probe.png` 到 `/fs/first`（upload 200；browse before HAS false → after HAS true）。
+- 新页面加载真机 `/photos`（375 dark，light/dark 矩阵脚本）：页面照片墙从 16 张变为 **17 张**，出现 probe 白色 tile；页面文案「这里 17 个文件中有 17 个用的是文件时间，不是 EXIF」；确认 Photos 的真实目录扫描与新增文件纳入正常，非 mock。
+- 清理：Files DELETE probe → trashed true（id `20261217T102522Z-03554c8a`）；`/api/files/trash/purge` removed 1；browse after HAS false；临时脚本与截图已删除。
+- 未做：真实照片/视频大文件上传、手机前台 PWA 暂存续传与重新选取路径、无 filesystem/无可访问目录错误场景截图、EXIF/缩略图生成、相册/收藏操作、扫描中断/恢复。
