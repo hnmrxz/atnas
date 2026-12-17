@@ -2221,3 +2221,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 审查新 blob：fixture 目录名稳定 `atnas-e2e-fixture`，`Modified` 列为固定 `Jan 1, 2026, 12:00:00 AM`（UTC 2026-01-01T00:00:00Z）；无红色错误，空目录清单正常。
 - 已用该稳定 blob 更新 `atnas/visual-baseline/dark-375-files-phone.png`。下一步触发 Browser E2E 验证 visual 全 13 张通过。
 - 结论：P0 hermetic 依赖健康治理（Caddy fixture + 真实 metrics + JSON health + 启动前健康检查 + 分开健康/故障单测）与 P0 Files 零 Skip（37 assertions business gate + smoke-interactions 79 assertions / 9 flows / 0 skipped）均已有 CI 证据；仅待最终 visual 绿跑确认基线。
+
+
+### R205（v3.5 P0 完成：Browser E2E 全绿）
+
+- **CI run 50006790273（提交 a17bd131）Browser E2E 结论：SUCCESS**：
+  - Browser E2E (hermetic stack) ✓：Build engine/WebUI、hermetic Caddy fixture + real metrics、health check、Files business gate（37 assertions / 0 failed）、smoke-e2e、smoke-interactions（79 assertions / 9 flows / 0 failed / 0 skipped，含 files-menu/files-view-toggle/delete-undo）、Accessibility axe、Visual regression（13/13 与 reviewed 基线一致）全部通过。
+  - Browser harness（discovery、gate syntax）✓；real appliance job 仍 skipped（需真实机 dispatch，不计通过）。
+- P0 结论：
+  - Hermetic 依赖健康治理完成：Caddy admin fixture + 真实 atnas-metrics + engine JSON health 契约 + stack ready + 启动前 hermetic-health + 健康/故障分开单测；默认 Settings/Dashboard/Photos 不再把红色服务错误当基线（9 张健康状态基线已审查更新）。
+  - Files 真实业务流程零 Skip 完成：独立 `/fs/atnas-e2e-fixture`（稳定名称 + 固定 mtime），37 断言真实引擎业务链路 + browser 流程 files-menu/files-view-toggle/delete-undo 全部零 skip。
+- 未做：P1 全部页面真机场景验收、P2 完整响应式矩阵、PR/CI-STATUS/文档最终同步与 v0.1.6 ISO 发布。
