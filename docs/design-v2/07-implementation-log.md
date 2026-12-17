@@ -2325,3 +2325,18 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - v0.1.6 ISO build run `50017082876`：release-meta Success；ISO (aarch64) / ISO (x86_64) 仍 in_progress（尚未发布完成，不得声明 ISO ready）。
 - CI-STATUS 与 PR 正文已同步最新状态（HEAD f384b51f）。
 - 仍未完成：P1 专门业务生命周期验收、四态矩阵全部页面、ISO 资产确认/SHA256SUMS、其余 in_progress workflows 结果。
+
+
+### R215（v0.1.6 新 ISO 发布成功 + 最新 HEAD 六条 workflow 绿跑）
+
+- **Build ATNAS installer ISO run 50017082876（ref v0.1.6 → e2848321）：SUCCESS**：
+  - Resolve release tag ✓；ISO (aarch64) ✓；ISO (x86_64) ✓；SHA256SUMS and release notes ✓。
+- GitHub Release **v0.1.6**：https://github.com/hnmrxz/atnas/releases/tag/v0.1.6
+  - 名称 `ATNAS v0.1.6 — installer ISO`
+  - `atnas-installer-x86_64.iso` — **1,401,028,608 B** — SHA256 `3673bb24a09d096d11387844154f5db99cfba7e50f8bef04eea7339cc57d325a`
+  - `atnas-installer-aarch64.iso` — **1,347,172,352 B** — SHA256 `55902066d6f09382266056bec1812480afc99354f297b8fe7690d50b693ebd79`
+  - 资产另含 `.sha256` 与 `SHA256SUMS`（187 bytes，内容与两个校验值一致）。
+- **最新 HEAD 072ee824（R214 文档）workflows**（采集时）：
+  - CI `50020757918` Success；Security `50020757898` Success；Browser E2E `50020757929` Success；Media browser regression `50020757941` Success；Nix engine build `50020757919` Success；Lanzaboote qualification `50020757886` Success；ncdu `50020757889` Success。
+  - Integration `50020758176` in_progress（bcachefs smoke 约 47 分钟，未计；待最终结果）。
+- 结论：新 ISO 已构建并发布到 v0.1.6 release，资产大小与校验和已核对；P0、Files 零 Skip、Browser E2E axe+visual、真机 a11y/smoke 均有最新证据；P1 专门业务生命周期与四态矩阵仍未全部完成（如实保留）。
