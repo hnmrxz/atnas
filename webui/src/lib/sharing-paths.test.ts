@@ -21,6 +21,10 @@ describe('v3.5 Sharing path-first overview', () => {
 		expect(page).toContain('<SharedPathsPanel');
 		expect(page).toContain('onopen={(tab) => switchTab(tab)}');
 		expect(page).toContain('oncreate={() => { if (isAdmin) openShareWizard(); }}');
+		// At 375/390px the seven tabs must wrap as whole labels, not squeeze
+		// one Chinese character per line or push the page horizontally.
+		expect(page).toContain('flex flex-wrap items-center border-b border-border');
+		expect(page).toContain('shrink-0 items-center gap-2 whitespace-nowrap');
 	});
 
 	it('groups real NFS/SMB shares and block LUN/namespace paths without inventing data', () => {

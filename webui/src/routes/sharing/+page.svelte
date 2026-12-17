@@ -600,13 +600,13 @@
 {/if}
 
 <!-- Tab bar with inline status -->
-<div class="mb-6 flex items-center border-b border-border">
+<div class="mb-6 flex flex-wrap items-center border-b border-border">
 	{#each TABS as tab}
 		{@const proto = ({ paths: undefined, nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
 		{@const count = ({ paths: 0, nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
 		<button
 			onclick={() => switchTab(tab.key)}
-			class="flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors {activeTab === tab.key
+			class="flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors sm:px-4 {activeTab === tab.key
 				? 'border-b-2 border-primary text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
 		>

@@ -2242,3 +2242,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 真机 `smoke-a11y --base https://192.168.118.129 --password …`：**routes scanned 30/30，nodes critical/serious/moderate/minor 全 0，smoke-a11y OK**。
 - 清理：删除临时部署包、`webui/build` 与截图/a11y 临时目录（不纳入仓库）。
 - 未做：Sharing 真实创建/启用/访问/撤销/重载（需要真实 NFS/SMB 共享记录与协议服务）；Photos 真机多场景；Apps/Storage/Backup/Users-Settings/VM 场景验收。
+
+
+### R207（v3.5 P2 响应式：Sharing/Photos 7 宽度 × 明暗矩阵，修复 375/390 tabs 竖排）
+
+- 对已部署真机执行 `capture-widths` 矩阵：`/sharing`、`/photos` × 宽 1440/1280/1024/820/768/390/375 × 明/暗 → 28 张截图（`v31-{route}-{width}-{theme}.png`）。
+- 审查发现 **P2 回归**：新增 paths tab 后，/sharing 在 375/390 宽度下 tabs 被 flex 压缩，中文“共享路径”逐字竖排且末尾 tabs 越出可见区域。修复 `+page.svelte`：tab 容器 `flex flex-wrap`，按钮 `shrink-0 whitespace-nowrap px-3 sm:px-4`；375/390 下完整标签换行成两行，不再竖排/溢出；desktop 仍单行。
+- 重新构建部署真机并重拍 `/sharing` 390/375 × light/dark 四张：375 dark 复核为两行完整标签（共享路径/SMB/NFS/iSCSI / NVMe-oF/访客共享/访问矩阵），标题/唯一创建入口/空态/Guest links 卡片均可见。
+- Photos 真机矩阵 375 dark 复核：真实 16 张照片按时间线两列渲染（选择文件夹/备份这台手机/刷新/筛选/相册入口完整，无横向遮挡），并有前台备份诚实说明。
+- 新增/更新守卫：`sharing-paths.test.ts` 断言 tab 容器 wrap 与按钮 whitespace-nowrap/shrink-0。
+- 验证：`npm run check` 0/0；`sharing-paths.test.ts` 3 passed；重新部署成功。
+- 未做：其余页面（Apps/Storage/Backups/Users/Settings/VMs 等）及四态矩阵；Sharing/Photos 真实操作全链路。
