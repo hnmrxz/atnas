@@ -27,10 +27,12 @@
 	// Client-side search
 	let searchQuery = $state('');
 
-	// v3.3 (R158): client-side log-level filter (text scan of journalctl lines).
-	type LogLevelFilter = 'all' | 'err' | 'warn' | 'info';
-	let levelFilter = $state<LogLevelFilter>('all');
-	function logLevelOf(line: string): 'err' | 'warn' | 'info' {
+	// v3.4 (R193): client-side KEYWORD filter (text scan of journalctl lines).
+	// journalctl's text output carries no structured severity here, so this is
+	// deliberately not called an error level; the labels say "keyword" too.
+	type KeywordFilter = 'all' | 'err' | 'warn' | 'info';
+	let keywordFilter = $state<KeywordFilter>('all');
+	function keywordClassOf(line: string): 'err' | 'warn' | 'info' {
 		const l = line.toLowerCase();
 		if (/\b(error|err|crit|emerg|alert|fatal|panic|failed|failure)\b/.test(l)) return 'err';
 		if (/\bwarn(ing)?\b/.test(l)) return 'warn';
@@ -156,15 +158,25 @@
 
 	const filteredContent = $derived.by(() => {
 		let out = displayContent;
+		if (loadError) return out;
 		if (searchQuery.trim() && out) {
 			const q = searchQuery.toLowerCase();
 			out = out.split('\n').filter((line) => line.toLowerCase().includes(q)).join('\n');
 		}
-		if (levelFilter !== 'all' && out) {
-			out = out.split('\n').filter((line) => logLevelOf(line) === levelFilter).join('\n');
+		if (keywordFilter !== 'all' && out) {
+			out = out.split('\n').filter((line) => keywordClassOf(line) === keywordFilter).join('\n');
 		}
 		return out;
 	});
+	const filteredOut = $derived(
+		!loadError && displayContent.length > 0 && filteredContent.length === 0
+	);
+	const hasActiveFilter = $derived(!!searchQuery.trim() || keywordFilter !== 'all');
+
+	function clearLogFilters() {
+		searchQuery = '';
+		keywordFilter = 'all';
+	}
 </script>
 <PageHeader title={i18n.t('nav.logs')} subtitle={i18n.t('logs.subtitle')} />
 
@@ -230,22 +242,32 @@
 				{i18n.t(matchCount === 1 ? 'logs.matchOne' : 'logs.matchMany', { count: matchCount })}
 			</span>
 		{/if}
-		<div class="ml-auto flex items-center gap-1" role="group" aria-label={i18n.t('logs.levelLabel')}>
+		<div class="ml-auto flex items-center gap-1" role="group" aria-label={i18n.t('logs.levelLabel')} title={i18n.t('logs.keywordFilterNote')}>
 			{#each [['all', 'logs.levelAll'], ['err', 'logs.levelError'], ['warn', 'logs.levelWarn'], ['info', 'logs.levelInfo']] as const as [value, key]}
 				<Button
 					size="xs"
-					variant={levelFilter === value ? 'secondary' : 'ghost'}
-					aria-pressed={levelFilter === value}
-					onclick={() => (levelFilter = value as LogLevelFilter)}>{i18n.t(key)}</Button
+					variant={keywordFilter === value ? 'secondary' : 'ghost'}
+					aria-pressed={keywordFilter === value}
+					onclick={() => (keywordFilter = value as KeywordFilter)}>{i18n.t(key)}</Button
 				>
 			{/each}
 		</div>
 	</div>
+	<p class="mt-1 text-xs text-muted-foreground">{i18n.t('logs.keywordFilterNote')}</p>
 
-	<pre
-		bind:this={logEl}
-		class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-success-foreground font-mono whitespace-pre-wrap"
-	>{filteredContent}</pre>
+	{#if filteredOut}
+		<div class="mt-2 rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground" role="status" data-logs-filtered-empty>
+			<span>{i18n.t('logs.noMatch')}</span>
+			{#if hasActiveFilter}
+				<Button size="xs" variant="secondary" class="ml-2" onclick={clearLogFilters}>{i18n.t('logs.clearFilters')}</Button>
+			{/if}
+		</div>
+	{:else}
+		<pre
+			bind:this={logEl}
+			class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-success-foreground font-mono whitespace-pre-wrap"
+		>{filteredContent}</pre>
+	{/if}
 {:else}
 	<p class="mt-4 text-sm text-muted-foreground">{i18n.t('logs.empty')}</p>
 {/if}

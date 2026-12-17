@@ -2093,3 +2093,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `responsive-tables.test.ts` 3 条守卫：确认容器查询断点与低优先级规则、Users/API tokens/Guest shares 的 data-label/priority 接线、卡片触控/换行/reduced-motion 与真实 table 语义保留。
 - 验证（加速模式）：npm run check **0/0**；新增守卫 5/5（含 services-sharing 复测）；完整 Vitest **181 files / 2804 tests passed**；真实浏览器的窄窗/手机布局、键盘焦点与手势验收留集中测试批次（Node 无布局引擎）。
 - 后续：R170 其它专业交互与日志筛选语义。
+
+
+### R193（v3.4 R170 日志筛选语义收尾）— 日志页关键词筛选严格区分于真实 priority
+
+- `webui/src/routes/logs/+page.svelte`：内部命名由 LogLevelFilter/levelFilter/LogLevelOf 改为 KeywordFilter/keywordFilter/keywordClassOf，明确这是对 journalctl 文本的扫描而非结构化严重级别（Engine `system.logs` 当前只返回 short-iso 文本，无 priority 字段）。筛选组增加 `title={keywordFilterNote}`，筛选条下显示常驻说明「关键词筛选仅扫描日志文本，不代表结构化严重级别」。
+- 空结果状态：`filteredOut = !loadError && displayContent.length > 0 && filteredContent.length === 0` 时显示 `role="status"` 的 `data-logs-filtered-empty` 卡片（「当前搜索或关键词筛选没有匹配的日志行」）+「清除筛选」按钮（同时清空 searchQuery 与 keywordFilter）；不再渲染空白 pre 让用户误以为日志为空。
+- 错误保护：`filteredContent` 遇到 `loadError` 直接返回带本地化前缀的错误文本，搜索/关键词筛选不会把真实加载错误过滤掉；`filteredOut` 也不把错误当空结果。
+- i18n `hardware.ts`（en+zh）新增 `logs.keywordFilterNote`、`logs.noMatch`、`logs.clearFilters`，并修正中文 levelWarn 文案为「含 warning 字样」。
+- R170 说明：update/hardware/firewall/scheduler/TLS 已在既有页面具备加载/空/错误（含 withToast 或 role=alert）与权限门控；本次补齐日志筛选的真实语义与过滤空态；完整四态/真实日志 priority 受 Engine 当前文本输出限制，未伪造结构化字段。
+- 新增 `logs-filter.page.test.ts` 3 条守卫：禁止再把筛选命名为 level/severity；说明与过滤空态/清除按钮存在且双语正确；加载错误永不被筛选隐藏。
+- 验证（加速模式）：npm run check **0/0**；logs-filter 3/3；完整 Vitest **182 files / 2807 tests passed**；未部署/重跑 smoke。
+- 后续：集中测试批次——部署、真机 smoke/a11y、浏览器视觉、CI 结果。
