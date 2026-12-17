@@ -2159,3 +2159,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `files-business-gate.test.ts` 3 条守卫：workflow 每次独立目录创建/传入/清理；三个 Files 流程零 `flow.skip`；business gate 覆盖全部 Files 端点及权限拒绝/Undo/清理证明。
 - 验证：`npm run check` **0/0**；完整 Vitest **184 files / 2816 tests passed**；YAML 与脚本语法校验通过。`smoke-files-business` 对本机真机（旧 engine）运行 35/39：extract 在旧设备 engine 上失败（`/proc/self/fd/…/alpha.txt: No such file or directory`），其余全部通过并清理；当前分支 engine 源码已使用 `pin_directory` + `ensure_directory` 路径，待 hermetic CI 新 engine 实证。
 - 待确认：推送后 Browser E2E hermetic 健康检查、新 Files gate、smoke-interactions 零 skip、默认 Settings/Dashboard 红色错误消失及基线重审、ISO 构建。
+
+
+### R199（v3.5 P0：修复 ZIP 解压后台任务 fd 路径失败，Files gate 真实 extract）
+
+- CI run 50000520503（8a66c5b8）实证：hermetic 依赖健康步骤全部通过（Caddy fixture / metrics / engine JSON health / stack ready）；Files business gate **35 passed / 2 failed**，唯一失败为 extract job：`create /proc/self/fd/18/alpha.txt: No such file or directory`。
+- 根因：`file_archive::extract_zip` 在后台任务里通过 `PinnedDirectory.path()` 的 `/proc/self/fd/<n>/<entry>` 路径异步打开/创建解压目标；该 proc magic link 在后台任务上下文中无法解析，导致 extract 永远失败（与 engine 新旧版本无关，旧真机与 CI 新 engine 都复现）。压缩、复制、移动、批量重命名、权限、回收站、Undo、清理均通过。
+- 修复（不改变任何 RPC/权限/存储契约）：
+  - `file_boundary::PinnedDirectory` 新增 Linux 描述符相对操作：`create_dir_child`（`mkdirat`）、`chmod_dir_child`（`openat O_DIRECTORY|O_NOFOLLOW` + `fchmod`）、`child_is_dir`（`fstatat AT_SYMLINK_NOFOLLOW`）、`open_child_write`（`openat` + `O_CREAT|O_EXCL/O_TRUNC|O_NOFOLLOW|O_CLOEXEC`），并提供非 Linux 编译 fallback。
+  - `file_archive::extract_zip` / `ensure_directory` 改用上述 `*at` 描述符相对调用；`open_destination` 返回 `io::Result`，不再依赖 procfs magic link；仍保留不跟随 symlink、O_EXCL 永不误覆盖、目录穿越防护语义。
+- 新增/更新：无 RPC 变化，无 UI 变化；`cargo fmt --check` 与 engine 单测由 CI workflow 验证。
+- 待验证：推送后 CI（fmt/clippy/test）+ Browser E2E 新 Files business gate 是否 39/39、smoke-interactions 三个 Files 流程是否零 skip、视觉基线是否需重审。
