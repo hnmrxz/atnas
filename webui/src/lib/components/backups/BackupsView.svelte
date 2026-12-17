@@ -101,6 +101,7 @@
 	import RestoreJobPanel from './RestoreJobPanel.svelte';
 	import RestoreDialog from './RestoreDialog.svelte';
 	import RunLogDialog from './RunLogDialog.svelte';
+	import SnapshotsDialog from './SnapshotsDialog.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -2192,60 +2193,17 @@
 	onrefresh={() => loadRunLogs()}
 />
 
-<!-- Snapshots modal -->
-<Dialog.Root open={viewSnapshotsId !== null} onOpenChange={(open) => { if (!open) viewSnapshotsId = null; }}>
-	<Dialog.Content class="flex max-h-[70vh] w-[90vw] max-w-3xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.snapshots')}</Dialog.Title>
-		</Dialog.Header>
-		<div class="flex-1 overflow-auto p-4">
-			{#if snapshotsLoading}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.loading')}</p>
-			{:else if snapshots.length === 0}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>
-			{:else}
-				<table class="w-full text-sm">
-					<thead>
-						<tr class="border-b border-border text-xs text-muted-foreground">
-							<th class="p-2 text-left">{i18n.t('backups.colId')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colTime')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colHost')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colPaths')}</th>
-							<th class="p-2 text-left"></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each snapshots as snap}
-							<tr class="border-b border-border/50">
-								<td class="p-2 font-mono text-xs">{snap.id.slice(0, 8)}</td>
-								<td class="p-2 text-xs">{snap.time.slice(0, 19).replace('T', ' ')}</td>
-								<td class="p-2 text-xs">{snap.hostname}</td>
-								<td class="p-2 text-xs text-muted-foreground">{snap.paths.join(', ')}</td>
-								<td class="p-2 text-right">
-									<Button
-										size="xs"
-										variant="secondary"
-										disabled={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined}
-										onclick={() => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }}
-									>
-										{i18n.t('backups.restore')}
-									</Button>
-									<Button
-										size="xs"
-										variant="outline"
-										onclick={() => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snap.id); }}
-									>
-										{i18n.t('backups.browse')}
-									</Button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- v3.4 (R173-work): the snapshots modal is SnapshotsDialog.svelte (presentational);
+     BackupsView keeps ownership of viewSnapshotsId/snapshots/snapshotsLoading/activeJobs, openRestore/openBrowse and RPC. -->
+<SnapshotsDialog
+	open={viewSnapshotsId !== null}
+	loading={snapshotsLoading}
+	{snapshots}
+	busy={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined}
+	onclose={() => (viewSnapshotsId = null)}
+	onrestore={(snap) => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }}
+	onbrowse={(snapId) => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snapId); }}
+/>
 
 <!-- v3.4 (R170): the restore dialog is RestoreDialog.svelte (presentational);
      BackupsView keeps ownership of startRestore/closeRestore, the destination fields and RPC. -->

@@ -1896,3 +1896,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - Nix：用设备 VM（NixOS，nix 2.34.9）的 `nix run nixpkgs#prefetch-npm-deps -- /tmp/atnas-lock.json` 对新 lock 计算得到 `sha256-BClJz80cv9XBNDe+syBRkdm836ai2JcmWDQCJ7JGT5A=`；`flake.nix` npmDepsHash 由 `sha256-GrBztodtS1Llo0qyQJ0FQ7AGdiUFZnWH7NM0XN7iCik=` 更新为该值（prefetch 仅对可选 wasm32 tailwind 依赖给出未解析 warning，不影响哈希）。旧的宿主 npm registry 镜像不支持 audit API，故本地无法 dry-run/verify audit，最终以 GitHub Actions Security 的 npm audit 结果为准。
 - 验证（Vite 8.3.7）：`npm run check` **0/0**；完整 Vitest **175 / 2783 passed**；`npm run build` 成功（Wrote site to "build"）；部署 `7c425d28…`（192.168.118.129，本地 index 哈希一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 待确认：推送后 CI 的 npmDepsHash freshness、Security npm audit、Browser E2E/Media/Nix/Integration 结果。
+
+
+### R173-work（v3.4 P1：BackupsView 拆分·第四刀）— 抽出 SnapshotsDialog（快照列表对话框）
+
+- 新增 webui/src/lib/components/backups/SnapshotsDialog.svelte：原 BackupsView.svelte 的「Snapshots modal」（约 50 行）迁为独立**纯展示**组件：Dialog 标题 backups.snapshots；loading → backups.loading 行；空列表 → backups.noSnapshots 行；否则表格（colId/colTime/colHost/colPaths 四列 + 操作列）：快照 id 前 8 位、time 截到秒并替换 T、hostname、paths.join(', ')；每行 Restore 按钮（disabled={busy}，onclick → onrestore(snap)）与 Browse 按钮（onclick → onbrowse(snap.id)）。props：open、loading、snapshots、busy、onclose、onrestore、onbrowse。
+- BackupsView.svelte：原块替换为 <SnapshotsDialog open={viewSnapshotsId !== null} loading={snapshotsLoading} {snapshots} busy={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined} onclose={() => (viewSnapshotsId = null)} onrestore={(snap) => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }} onbrowse={(snapId) => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snapId); }} />；新增 import。**owner 不变**：viewSnapshotsId、snapshots/snapshotsLoading、activeJobs（活动任务时禁用恢复）、openRestore/openBrowse 与 RPC 全部仍在 BackupsView；行为逐支等价。
+- 单测：无源码守卫引用该 modal，完整 Vitest 原样通过（未改断言）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `0f7f37d4…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- CI 状态（HEAD `38ca927e` R172，2026-12-17 09:50 采集）：CI/Security/Browser E2E/Media browser/ncdu package smoke/**Nix engine build** 均 Success；Integration 与 Lanzaboote qualification 仍 in_progress。为不取消这两条长时 workflow，本提交暂时只做本地 commit，待它们出结论后再 push。
