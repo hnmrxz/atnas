@@ -2232,3 +2232,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - Hermetic 依赖健康治理完成：Caddy admin fixture + 真实 atnas-metrics + engine JSON health 契约 + stack ready + 启动前 hermetic-health + 健康/故障分开单测；默认 Settings/Dashboard/Photos 不再把红色服务错误当基线（9 张健康状态基线已审查更新）。
   - Files 真实业务流程零 Skip 完成：独立 `/fs/atnas-e2e-fixture`（稳定名称 + 固定 mtime），37 断言真实引擎业务链路 + browser 流程 files-menu/files-view-toggle/delete-undo 全部零 skip。
 - 未做：P1 全部页面真机场景验收、P2 完整响应式矩阵、PR/CI-STATUS/文档最终同步与 v0.1.6 ISO 发布。
+
+
+### R206（v3.5 P1 起步：部署新 UI 到真机，Sharing 路径概览真机截图 + a11y 30/30）
+
+- 构建当前 `webui`（含 R201 Sharing 路径概览、R202 Photos 恢复入口）并部署到 `192.168.118.129:/var/www/atnas-webui`，reload Caddy。
+- 用现有 capture-routes 从真机抓取 `/sharing /photos /users /settings /apps`（light 1440）：
+  - `/sharing`：默认“共享路径”tab，标题/说明/“创建共享”唯一主入口/空态“还没有共享路径…”/Guest links 卡片正常渲染，中文界面与英文 fallback 一致；尚无真实共享记录（引擎 store 为空）。
+- 真机 `smoke-a11y --base https://192.168.118.129 --password …`：**routes scanned 30/30，nodes critical/serious/moderate/minor 全 0，smoke-a11y OK**。
+- 清理：删除临时部署包、`webui/build` 与截图/a11y 临时目录（不纳入仓库）。
+- 未做：Sharing 真实创建/启用/访问/撤销/重载（需要真实 NFS/SMB 共享记录与协议服务）；Photos 真机多场景；Apps/Storage/Backup/Users-Settings/VM 场景验收。
