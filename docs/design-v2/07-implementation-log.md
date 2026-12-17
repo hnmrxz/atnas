@@ -1914,3 +1914,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该对话框，完整 Vitest 原样通过（未改断言）。
 - 验证（按用户 2026-12-17「加快剩余功能开发，然后集中测试」指示，本轮先做代码与静态/单测验证，完整 smoke 留集中测试批次）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `906b7a65…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；完整 smoke-desktop 尚未在 R174 构建上重跑（R173 构建 `0f7f37d4…` 为最近一次完整 smoke 358/36/0/0）；memos 临时应用已 stop/remove/清理，docker ps -aq=0。
 - 未做：BackupsView 余下（任务板/配置编辑器/快照浏览对话框）；FilesView 的 FilesListing/FilesOperationsDialogs；AppsCatalogSection 内容包装；专业交互 R166–R170。
+
+
+### R175（v3.4 R166 存储管理器·小步专业交互）— 磁盘温度缺失时明确显示「不可用/Unavailable」
+
+- `routes/disks/+page.svelte`：磁盘详情里 SMART 温度传感器的 null 占位由裸破折号 `S1: —` 改为本地化 `S1: ${i18n.t('disks.temperatureUnavailable')}`；概览中 `formatTemp(disk.temperature_c) ?? '—'` 同样改走该键。已有的 `{#if disk.temperature_c != null}` / `drive_trip_temp_c != null` 门控保持不变（无字段时整块不渲染，不编造数值）。
+- i18n storage.ts（en+zh）：新增 `disks.temperatureUnavailable` = "Unavailable" / 「不可用」。
+- 说明：这只是 R166 的一小步（真实温度字段缺失时的诚实显示）；存储池成员可视化、容量/容错试算、磁盘抽屉、SMART 全字段、Locate LED 能力判断等 R166 主体仍未实现。
+- 验证（加速模式下仅静态+单测）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；未部署、未重跑 smoke（留集中测试批次）。

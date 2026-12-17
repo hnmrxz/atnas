@@ -716,7 +716,7 @@
 										<div class="flex flex-col">
 											<span class="text-xs uppercase text-muted-foreground">{i18n.t('disks.sensors')}</span>
 											<span class="text-sm font-semibold">
-												{n.temperature_sensors_c.map((t, i) => t == null ? `S${i + 1}: —` : `S${i + 1}: ${formatTemp(t)}`).join('  ')}
+												{n.temperature_sensors_c.map((t, i) => t == null ? `S${i + 1}: ${i18n.t('disks.temperatureUnavailable')}` : `S${i + 1}: ${formatTemp(t)}`).join('  ')}
 											</span>
 										</div>
 									{/if}
@@ -892,7 +892,7 @@
 									<td class="p-3 font-mono text-xs text-muted-foreground">{disk.serial}</td>
 									<td class="p-3 text-sm">{formatBytes(disk.capacity_bytes)}</td>
 									<td class="p-3 text-sm {disk.temperature_c != null && disk.temperature_c > 55 ? 'text-destructive-foreground' : disk.temperature_c != null && disk.temperature_c > 45 ? 'text-warning-foreground' : ''}">
-										{formatTemp(disk.temperature_c) ?? '—'}
+										{formatTemp(disk.temperature_c) ?? i18n.t('disks.temperatureUnavailable')}
 									</td>
 									<td class="p-3">
 										<span class="rounded px-2 py-0.5 text-xs font-bold
