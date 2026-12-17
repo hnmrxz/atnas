@@ -767,8 +767,14 @@ try {
 
 	// ── flow: file context menu ────────────────────────────────────────
 	await runFlow('files-menu', 'right-click and Shift+F10 open role="menu"', async (flow) => {
-		if (!ctx.filesDir) return flow.skip('no mounted filesystem on this appliance');
-		if (!ctx.probeName) return flow.skip('the probe file could not be created through the files API');
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
 
 		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
 		await shellReady(session);
@@ -843,10 +849,52 @@ try {
 		await waitFor(session, `!${MENU}`, { timeoutMs: 4000 }).catch(() => {});
 	});
 
+	// ── flow: list/grid toggle through the actual toolbar ─────────────
+	await runFlow('files-view-toggle', 'the Files toolbar switches list and grid views', async (flow) => {
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
+		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
+		await shellReady(session);
+		const listed = await waitFor(session, `!!${rowExpression(ctx.probeName)}`, { timeoutMs: 15000 })
+			.then(() => true)
+			.catch(() => false);
+		flow.check('the directory opens in list view with the probe row', listed);
+		flow.check(
+			'the list view exposes the grid toggle',
+			(await session.evalJs(`!!document.querySelector('button[aria-label="Grid view"]')`)) === true
+		);
+		await click(session, `document.querySelector('button[aria-label="Grid view"]')`, 'the Grid view button');
+		const gridShown = await waitFor(
+			session,
+			`!!document.querySelector('[role="group"][aria-label="File grid"]')`,
+			{ timeoutMs: 5000 }
+		)
+			.then(() => true)
+			.catch(() => false);
+		flow.check('clicking Grid renders the file grid', gridShown);
+		await click(session, `document.querySelector('button[aria-label="List view"]')`, 'the List view button');
+		const listShown = await waitFor(session, `!!${rowExpression(ctx.probeName)}`, { timeoutMs: 5000 })
+			.then(() => true)
+			.catch(() => false);
+		flow.check('clicking List returns to the row table', listShown);
+	});
+
 	// ── flow: delete + undo ────────────────────────────────────────────
 	await runFlow('delete-undo', 'delete through the page, then press Restore', async (flow) => {
-		if (!ctx.filesDir) return flow.skip('no mounted filesystem on this appliance');
-		if (!ctx.probeName) return flow.skip('the probe file could not be created through the files API');
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
 
 		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
 		await shellReady(session);

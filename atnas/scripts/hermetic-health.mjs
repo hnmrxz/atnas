@@ -69,11 +69,13 @@ export async function probeServices({
 	const probeOptions = { fetchImpl, timeoutMs };
 	services.engine = await probe(`${engineUrl.replace(/\/$/, '')}/health`, {
 		...probeOptions,
-		validate: (_response, _body, text) => text.trim() === 'ok'
+		validate: (_response, body, text) =>
+			text.trim() === 'ok' || (!!body && typeof body === 'object' && body.status === 'ok')
 	});
 	services.metrics = await probe(`${metricsUrl.replace(/\/$/, '')}/health`, {
 		...probeOptions,
-		validate: (_response, _body, text) => text.trim() === 'ok'
+		validate: (_response, body, text) =>
+			text.trim() === 'ok' || (!!body && typeof body === 'object' && body.status === 'ok')
 	});
 	services.caddy = await probe(`${caddyUrl.replace(/\/$/, '')}/config/`, {
 		...probeOptions,

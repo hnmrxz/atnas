@@ -2148,3 +2148,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `hermetic-services.test.ts` 6 条测试：Caddy fixture 的配置形态/ETag/If-Match 412、app route PUT/GET/DELETE；evaluateHealth 全健康 vs metrics 故障分类；真实 HTTP 探针正常与 caddy 形状错误；workflow 启动顺序（dependencies 先于 engine；health 在 stack ready 后、gates 前）与构建参数守卫。
 - 验证（本轮）：`npm run check` **0/0**；完整 Vitest **183 files / 2813 tests passed**；YAML 解析通过。待推送后由 Browser E2E 验证 hermetic 默认 Settings/Dashboard 无红色错误，并按实际截图重新审核基线。
 - 未做：P0 Files 零 Skip、P1 各专业页面真实数据验收、P2 视觉矩阵、新 ISO 发布。
+
+
+### R197-fix（Hermetic health 契约纠正）+ R198（v3.5 P0：Files 真实业务流程零 Skip）
+
+- CI run 49999803831（e0baabae）实证：hermetic-health 探针把 engine `/health` 当纯文本 `ok` 判定，但真实引擎返回 JSON `{"built":…,"commit":…,"status":"ok","version":"0.1.5"}`，导致健康步骤失败（服务本身已启动且 metrics/caddy ok）。修复 `hermetic-health.mjs` 同时接受纯文本 `ok` 与 JSON `status === "ok"`；单测 engine mock 改为真实 JSON 契约。
+- 新增 `atnas/scripts/smoke-files-business.mjs`：对真实引擎 Files HTTP 接口执行完整业务链路（39 个断言）——独立 run 目录、mkdir/upload、browse 打开目录、content 预览与 PUT 文本编辑、chmod 0640 与 setuid/遍历拒绝、单文件 rename、copy job、move、ZIP compress job、extract job、batch rename dry-run + apply、回收站 list/restore（Undo）/二次删除+永久删除、最后删除 run 目录并对比 fixture root 前后列表。所有作业通过 `/api/files/jobs` 等待，真实内容与权限从引擎读取，不是 mock。
+- `browser-e2e.yml`：新增 `Prepare isolated Files fixture directory` 步骤，按 `atnas-e2e-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT` 在 `/fs` 下创建隔离目录并写入 `ATNAS_E2E_FILES_DIR`；新增 `Files business operations against the real engine` 步骤（`--dir "$ATNAS_E2E_FILES_DIR"`）；cleanup 步骤删除该目录并清理空 `/fs`。
+- `smoke-interactions.mjs`：`files-menu`、`delete-undo` 不再因缺目录/探针文件而 `flow.skip`——改为显式断言失败；新增 `files-view-toggle` 浏览器流程，真实点击 `button[aria-label="Grid view"]` / `List view` 并断言文件网格与列表行切换。
+- 新增 `files-business-gate.test.ts` 3 条守卫：workflow 每次独立目录创建/传入/清理；三个 Files 流程零 `flow.skip`；business gate 覆盖全部 Files 端点及权限拒绝/Undo/清理证明。
+- 验证：`npm run check` **0/0**；完整 Vitest **184 files / 2816 tests passed**；YAML 与脚本语法校验通过。`smoke-files-business` 对本机真机（旧 engine）运行 35/39：extract 在旧设备 engine 上失败（`/proc/self/fd/…/alpha.txt: No such file or directory`），其余全部通过并清理；当前分支 engine 源码已使用 `pin_directory` + `ensure_directory` 路径，待 hermetic CI 新 engine 实证。
+- 待确认：推送后 Browser E2E hermetic 健康检查、新 Files gate、smoke-interactions 零 skip、默认 Settings/Dashboard 红色错误消失及基线重审、ISO 构建。

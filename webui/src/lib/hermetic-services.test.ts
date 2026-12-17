@@ -104,8 +104,8 @@ describe('hermetic dependency health classification', () => {
 
 	it('probes the real engine/metrics health contract and reports a wrong caddy shape', async () => {
 		const engineUrl = await listen((_req, res) => {
-			res.writeHead(200, { 'Content-Type': 'text/plain' });
-			res.end('ok');
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify({ status: 'ok', version: '0.1.5' }));
 		});
 		const metricsUrl = await listen((_req, res) => {
 			res.writeHead(200, { 'Content-Type': 'text/plain' });

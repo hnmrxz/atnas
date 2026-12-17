@@ -242,6 +242,20 @@ jobs:
           sudo rm -rf /var/lib/atnas
           sudo mkdir -p /var/lib/atnas
 
+      - name: Prepare isolated Files fixture directory
+        run: |
+          set -euo pipefail
+          # The hermetic runner has no mounted bcachefs pool. The Files API and
+          # page operate on directories under /fs, so give this run its own
+          # isolated directory there: every probe starts and ends empty, and the
+          # cleanup step removes only this run's directory. This is a real
+          # directory served by the real engine files endpoints, not an API mock.
+          E2E_FILES_DIR="atnas-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "ATNAS_E2E_FILES_DIR=$E2E_FILES_DIR" >> "$GITHUB_ENV"
+          sudo mkdir -p "/fs/$E2E_FILES_DIR"
+          sudo chmod 0777 "/fs/$E2E_FILES_DIR"
+          echo "isolated files directory: /fs/$E2E_FILES_DIR"
+
       - name: Start hermetic dependencies (Caddy admin fixture + real metrics)
         run: |
           set -euo pipefail
@@ -346,6 +360,18 @@ jobs:
             --metrics http://127.0.0.1:2138 \
             --caddy http://127.0.0.1:2019 \
             --base "$ATNAS_E2E_BASE" 2>&1 | tee artifacts/hermetic-health.log
+
+      - name: Files business operations against the real engine
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts/files-business
+          node atnas/scripts/smoke-files-business.mjs \
+            --base "$ATNAS_E2E_BASE" \
+            --password "$ATNAS_E2E_PASSWORD" \
+            --dir "$ATNAS_E2E_FILES_DIR" 2>&1 | tee artifacts/files-business/stdout.log
+          rc=${PIPESTATUS[0]}
+          echo "files-business exit code: $rc"
+          exit "$rc"
 
       - name: Run the gates this stack can honour
         run: |
@@ -482,6 +508,8 @@ jobs:
           [ -f artifacts/metrics.pid ] && sudo kill "$(cat artifacts/metrics.pid)" 2>/dev/null
           [ -f artifacts/caddy-fixture.pid ] && kill "$(cat artifacts/caddy-fixture.pid)" 2>/dev/null
           sudo nft delete table inet atnas 2>/dev/null
+          [ -n "${ATNAS_E2E_FILES_DIR:-}" ] && sudo rm -rf "/fs/$ATNAS_E2E_FILES_DIR"
+          sudo rmdir /fs 2>/dev/null || true
           sudo rm -rf /var/lib/atnas
           echo "cleanup done"
           exit 0
