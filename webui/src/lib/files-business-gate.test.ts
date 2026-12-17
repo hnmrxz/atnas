@@ -24,6 +24,11 @@ describe('v3.5 Files business acceptance gate (P0)', () => {
 		expect(WORKFLOW).toContain('smoke-files-business.mjs');
 		expect(WORKFLOW).toContain('--dir "$ATNAS_E2E_FILES_DIR"');
 		expect(WORKFLOW).toContain('sudo rm -rf "/fs/$ATNAS_E2E_FILES_DIR"');
+		expect(WORKFLOW).toContain('Freeze isolated Files fixture metadata for the visual baseline');
+		expect(WORKFLOW).toContain("sudo touch -d '2026-01-01 00:00:00 UTC' \"/fs/$ATNAS_E2E_FILES_DIR\"");
+		expect(WORKFLOW.indexOf('Freeze isolated Files fixture metadata')).toBeLessThan(
+			WORKFLOW.indexOf('Accessibility (axe, baseline ratchet)')
+		);
 	});
 
 	it('never skips files-menu, files-view-toggle or delete-undo for missing files', () => {

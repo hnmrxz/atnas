@@ -421,6 +421,17 @@ jobs:
 
           exit "$status"
 
+      - name: Freeze isolated Files fixture metadata for the visual baseline
+        run: |
+          set -euo pipefail
+          # The phone Files screenshot lists this directory's modified time.
+          # Creating/removing probe files above updates the parent mtime, so
+          # pin it to a deterministic instant before the visual gate; the name
+          # is already stable (atnas-e2e-fixture). This touches metadata only,
+          # never content or assertions.
+          sudo touch -d '2026-01-01 00:00:00 UTC' "/fs/$ATNAS_E2E_FILES_DIR"
+          stat -c '%n %y' "/fs/$ATNAS_E2E_FILES_DIR"
+
       - name: Accessibility (axe, baseline ratchet)
         run: |
           set -uo pipefail

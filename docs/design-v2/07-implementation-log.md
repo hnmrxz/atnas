@@ -2205,3 +2205,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `photos-recovery.test.ts` 2 条守卫：fatalError 块包含 Choose folder/Retry/Open Filesystems 及双语 key；PhotoBackupPanel 使用 foregroundOnly/repickRequired，catalog 包含前台限制与未实现声明。
 - 验证：`npm run check` 0/0；`photos-recovery.test.ts` 2 passed。
 - 未做：Photos 真机无 filesystem/无可访问目录/空目录/有效目录/扫描中断与恢复逐场景截图；真实上传与重新选取流程实测。
+
+
+### R203（v3.5 P0：固定 Files fixture 的 mtime，消除视觉基线时间漂移）
+
+- CI run 50003497062（提交 5b456b17，固定目录名 `atnas-e2e-fixture`）结果：Files business ✓、smoke-e2e/interactions ✓、axe ✓；视觉仅 `dark-375-files-phone.png` 失败（5136 px / 1.687%）。审查新 blob：目录名稳定为 `atnas-e2e-fixture`，但 `Modified` 列仍显示本次运行的实时时间（7:52:58 AM），每次运行创建/删除 probe 会更新父目录 mtime，导致该像素区无法稳定。
+- `browser-e2e.yml` 在 Run gates 之后、Accessibility/Visual 之前新增 `Freeze isolated Files fixture metadata for the visual baseline`：`sudo touch -d '2026-01-01 00:00:00 UTC' "/fs/$ATNAS_E2E_FILES_DIR"`，只固定目录元数据让 Files 截图时间列稳定，不改内容或断言。
+- `files-business-gate.test.ts` 守卫新增 freeze 步骤及其位于 Accessibility 之前的顺序断言。
+- 未更新 `dark-375-files-phone.png`（当前候选时间不稳定）；待下一次 Browser E2E 以固定时间生成稳定 blob 后更新基线。
