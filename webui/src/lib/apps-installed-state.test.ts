@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
  */
 const VIEW = readFileSync(new URL('../lib/components/apps/AppsView.svelte', import.meta.url), 'utf8');
 const PANEL = readFileSync(new URL('../lib/components/apps/InstalledAppsPanel.svelte', import.meta.url), 'utf8');
-const SURFACE = `${VIEW}\n${PANEL}`;
+const CATALOGUE = readFileSync(new URL('../lib/components/apps/AppsCataloguePanel.svelte', import.meta.url), 'utf8');
+const SURFACE = `${VIEW}\n${PANEL}\n${CATALOGUE}`;
 
 describe('App Center installed state filter (v3.1, R88)', () => {
 	it('filters on the real app.status only', () => {
@@ -43,8 +44,10 @@ describe('App Center installed state filter (v3.1, R88)', () => {
 		// The reset button asks the view to clear the search and the state filter;
 		// the view remains the owner of both pieces of state.
 		expect(PANEL).toContain("onsearch(''); onstate('all');");
-		expect(VIEW).toContain('onsearch={(value) => (view.search = value)}');
-		expect(VIEW).toContain('onstate={(state) => (installedState = state)}');
+		expect(VIEW).toContain('onSearch={(value) => (view.search = value)}');
+		expect(VIEW).toContain('bind:installedState');
+		expect(CATALOGUE).toContain('onsearch={onSearch}');
+		expect(CATALOGUE).toContain('onstate={(state) => (installedState = state)}');
 		expect(VIEW).toContain('search={view.search}');
 	});
 });

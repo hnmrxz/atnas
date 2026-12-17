@@ -42,6 +42,7 @@ import type { AppTemplate, InstalledAppRef, TemplateInstallRecord } from './app-
 // and `ADAPTER` pins the thin route file.
 
 const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'apps', 'AppsView.svelte');
+const CATALOGUE = join(process.cwd(), 'src', 'lib', 'components', 'apps', 'AppsCataloguePanel.svelte');
 const GALLERY = join(process.cwd(), 'src', 'lib', 'components', 'apps', 'TemplateGallery.svelte');
 const ADAPTER = join(process.cwd(), 'src', 'routes', 'apps', '+page.svelte');
 
@@ -787,10 +788,12 @@ describe('store wiring: search and lifecycle (structural guard, not behaviour pr
 		// lives in the pure module.
 		expect(page).toContain("'apps.template.update'");
 		expect(page).toContain('updateFromTemplate');
-		expect(page).toContain('onUpdate={updateFromTemplate}');
+		const catalogue = readFileSync(CATALOGUE, 'utf8');
+		expect(page).toContain('onUpdateFromTemplate={updateFromTemplate}');
+		expect(catalogue).toContain('onUpdate={onUpdateFromTemplate}');
 		// The persisted record is what the predicate reads, passed straight through.
-		expect(page).toContain('template_params: app.template_params');
-		expect(page).toContain('template_version: app.template_version');
+		expect(catalogue).toContain('template_params: app.template_params');
+		expect(catalogue).toContain('template_version: app.template_version');
 		expect(gallerySource).not.toContain('client.call');
 		expect(gallerySource).toContain('matchUpdatableApps');
 		expect(gallerySource).toContain('templateUpdatePreview');
