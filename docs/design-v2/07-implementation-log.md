@@ -2316,3 +2316,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - A1–A30 全 PASS（shell/dock/window-open/focus/close/move/resize/maximize/minimize/files-two-dirs/new-folder/properties/apps-wizard/app-detail-drawer/escape/focus/unsaved/polling/logout/readonly/viewport phone/tablet/desktop/tablet split/single shell/desk return/reload/history/deep links/role policy/session expiry/phone single shell）。
 - 清理：RPC `apps.stop`+`apps.remove keep_data:false` 均返回 ok；SSH 删除 `/fs/first/appdata/memos` 与 `/fs/first/memos` 数据；`docker ps -aq` = 0。
 - 说明：本次全量真机 smoke 覆盖应用中心 running/memos 场景与桌面交互；P1 任务书要求的 3 个模板、安装失败/更新/卸载保留数据、Storage 专用测试盘、Backup 全流程、Sharing 真实创建、Users 修改/WebAuthn 等专门场景仍缺逐项独立证据，不能以 358 概括替代。
+
+
+### R214（v3.5 最新 PR 门禁绿跑 + ISO 进行中）
+
+- **PR Browser E2E run 50018736787（HEAD f384b51f）SUCCESS**：Browser harness ✓；Browser E2E (hermetic stack) ✓（含 Files business gate、smoke-e2e、smoke-interactions 零 skip、axe、visual 13/13）；real appliance Skipped（不计）。此前 e2848321 PR run 50017070071 的 cleanliness setup_wizard 偶发 `os error 2` 未再次复现。
+- 同 HEAD f384b51f：CI run `50018735480` **Success**；Security `50018735241` **Success**；ncdu package smoke `50018739515` **Success**；Media `50018735533` / Integration `50018735250` / Nix engine build `50018735314` / Lanzaboote `50018735219` 在采集时 in_progress，**未计通过**。
+- v0.1.6 ISO build run `50017082876`：release-meta Success；ISO (aarch64) / ISO (x86_64) 仍 in_progress（尚未发布完成，不得声明 ISO ready）。
+- CI-STATUS 与 PR 正文已同步最新状态（HEAD f384b51f）。
+- 仍未完成：P1 专门业务生命周期验收、四态矩阵全部页面、ISO 资产确认/SHA256SUMS、其余 in_progress workflows 结果。

@@ -4,11 +4,12 @@
 
 > 本节是 `atnas/ui-v2-shell` PR candidate 的最新状态；`main` 仍为 `50ed57da`（未包含 UI v3.x）。以下旧章节保留为历史快照。
 
-- 分支 HEAD：`b65ee264`（R212 文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送）。
+- 分支 HEAD：`f384b51f`（R213 CI-STATUS 文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送）。
 - **P0 完成**：
   - hermetic 依赖健康治理：Caddy admin fixture (`atnas/scripts/hermetic-caddy.mjs`) + 真实 `atnas-metrics` 启动 + engine JSON `/health` 契约 + 启动前 `hermetic-health.mjs`；`hermetic-services.test.ts` 6 条。
   - Files 零 Skip：独立 `/fs/atnas-e2e-fixture`（稳定目录名 + `touch -d 2026-01-01T00:00:00Z` 固定 mtime）；`smoke-files-business.mjs` **37 assertions / 0 failed**（mkdir/upload/browse/content edit/chmod+deny/rename/copy/move/archive/extract/batch rename/trash restore+purge/cleanup baseline）；`smoke-interactions` **79 assertions / 9 flows / 0 failed / 0 skipped**（files-menu/files-view-toggle/delete-undo）。R199 修复 ZIP 解压后台任务 `/proc/self/fd` 失败 → `openat/mkdirat/fstatat` pinned-parent 调用；CI `50001480739` fmt/clippy/test 通过。
-  - 9 张环境健康后视觉基线已审查更新；最终手动 Browser E2E run `50015218947`（328c566f）**SUCCESS**（harness + hermetic axe/visual 13/13）。PR push run `50017070071`（e2848321）attempt 1 在 cleanliness 的 `setup_wizard` 恢复偶发 `os error 2`，已 rerun failed jobs，待结果。
+  - 9 张环境健康后视觉基线已审查更新；手动 Browser E2E run `50015218947`（328c566f）**SUCCESS**；PR Browser E2E run `50018736787`（f384b51f）**SUCCESS**（harness + hermetic axe/visual 13/13；real appliance Skipped 不计）。此前 `50017070071`（e2848321）attempt 1 在 cleanliness 的 `setup_wizard` 恢复偶发 `os error 2`，已被后续 push 取消，不代表通过。
+- **HEAD f384b51f 最新 workflow**：CI `50018735480` **Success**；Security `50018735241` **Success**；Browser E2E `50018736787` **Success**（harness + hermetic；real appliance Skipped）；ncdu `50018739515` **Success**；Media `50018735533` / Integration `50018735250` / Nix engine build `50018735314` / Lanzaboote `50018735219` 采集时 in_progress，未计通过。
 - **P1 UI（部分）**：R201 Sharing 按共享路径第一层概览 `SharedPathsPanel`（默认 `#paths`、四协议真实 store 聚合、唯一创建共享入口、Guest links 指向 Guest Shares）；R202 Photos 路径不可用恢复三入口（Choose folder/Retry/Open Filesystems）+ 前台限制诚实文案；R208/R209 手机 tabs 与表格修复。
 - **P2 真机矩阵**：16 页面/视图 × 7 宽度（1440/1280/1024/820/768/390/375）× 明暗 = **224 张**；修复 Sharing/Settings 手机 tabs 竖排、Disks/Alerts 手机表格竖排并复拍。
 - **真机最新证据**：最新 UI 部署后 `smoke-a11y` **30/30 0 违规**；完整 `smoke-desktop`（临时真实 memos 应用 running，随后 stop/remove/清数据，`docker ps -aq`=0）**PASS — 358 assertions / 36 flows / 0 failed / 0 skipped**。
