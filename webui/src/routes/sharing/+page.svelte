@@ -22,6 +22,7 @@
 	import ShareAccessPanel from './ShareAccessPanel.svelte';
 	import IscsiPanel from './IscsiPanel.svelte';
 	import NvmeofPanel from './NvmeofPanel.svelte';
+	import SharedPathsPanel from './SharedPathsPanel.svelte';
 	import NfsWizardForm from './wizard/NfsWizardForm.svelte';
 	import SmbWizardForm from './wizard/SmbWizardForm.svelte';
 	import IscsiWizardForm from './wizard/IscsiWizardForm.svelte';
@@ -61,9 +62,9 @@
 	// of the network protocols but with no create-wizard / protocol service.
 	// 'access' is the cross-protocol permissions matrix: a view over the shares
 	// the other tabs create, not a protocol, so it has no wizard either.
-	type Tab = 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest' | 'access';
+	type Tab = 'paths' | 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest' | 'access';
 	// The protocols that DO use the cross-protocol create wizard.
-	type ShareProto = Exclude<Tab, 'guest' | 'access'>;
+	type ShareProto = Exclude<Tab, 'paths' | 'guest' | 'access'>;
 
 	// ── Share creation wizard ────────────────────────────
 	let shareWizardStep: 0 | 1 | 2 | 3 | 4 = $state(0);
@@ -151,7 +152,7 @@
 		shareWizardStep = 1;
 		// The wizard is protocol-only (its button is hidden on the guest and
 		// access-matrix tabs); guard keeps the types honest and is a no-op there.
-		if (activeTab !== 'guest' && activeTab !== 'access') shareProtocol = activeTab;
+		if (activeTab !== 'paths' && activeTab !== 'guest' && activeTab !== 'access') shareProtocol = activeTab;
 		shareSubvolume = '';
 		shareNfsHost = ''; shareNfsOptions = 'rw,sync,no_subtree_check';
 		shareSmbName = ''; shareSmbGuestOk = false; shareSmbReadOnly = false; shareSmbValidUsers = [];
@@ -250,6 +251,7 @@
 	// ── Tab state ────────────────────────────────────────
 	// Labels run through i18n, so the derived re-evaluates on a locale switch.
 	const TABS: { key: Tab; label: string; hash: string }[] = $derived([
+		{ key: 'paths',  label: i18n.t('sharing.paths.tab'), hash: '#paths' },
 		{ key: 'smb',    label: 'SMB',          hash: '#smb' },
 		{ key: 'nfs',    label: 'NFS',          hash: '#nfs' },
 		{ key: 'iscsi',  label: 'iSCSI',        hash: '#iscsi' },
@@ -259,18 +261,19 @@
 	]);
 
 	function tabFromHash(): Tab {
-		if (typeof window === 'undefined') return 'smb';
+		if (typeof window === 'undefined') return 'paths';
 		const h = window.location.hash.replace('#', '');
 		if (TABS.some(t => t.key === h)) return h as Tab;
-		return 'smb';
+		return 'paths';
 	}
 
 	let activeTab: Tab = $state(tabFromHash());
 
 	function switchTab(tab: Tab) {
 		activeTab = tab;
-		if (tab === 'guest' || tab === 'access') {
-			// Neither tab has a create-wizard; cancel any in-progress one.
+		if (tab === 'paths' || tab === 'guest' || tab === 'access') {
+			// The overview has its own create entry; cancel any in-progress
+			// protocol-specific wizard when moving there.
 			shareWizardStep = 0;
 		} else if (shareWizardStep > 0) {
 			// Sync wizard protocol with active tab.
@@ -290,7 +293,7 @@
 	const totalShares = $derived(nfs.shares.length + smb.shares.length + iscsi.targets.length + nvme.subsystems.length);
 	const shareListsLoading = $derived(nfs.loading || smb.loading || iscsi.loading || nvme.loading);
 	const showShareEmptyState = $derived(
-		activeTab !== 'guest' && activeTab !== 'access' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
+		activeTab !== 'paths' && activeTab !== 'guest' && activeTab !== 'access' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
 	);
 
 	// ── NFS state ──
@@ -408,6 +411,14 @@
 						{/if}
 					</div>
 				{/each}
+				<Button
+					variant="ghost"
+					size="xs"
+					class="ml-auto"
+					onclick={() => { shareWizardStep = 0; }}
+				>
+					{i18n.t('common.cancel')}
+				</Button>
 			</div>
 
 			<!-- Step 1: Protocol -->
@@ -591,8 +602,8 @@
 <!-- Tab bar with inline status -->
 <div class="mb-6 flex items-center border-b border-border">
 	{#each TABS as tab}
-		{@const proto = ({ nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
-		{@const count = ({ nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
+		{@const proto = ({ paths: undefined, nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
+		{@const count = ({ paths: 0, nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
 		<button
 			onclick={() => switchTab(tab.key)}
 			class="flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors {activeTab === tab.key
@@ -628,19 +639,16 @@
 	</Card>
 {/if}
 
-<!-- Create Share button + wizard (protocol shares only; guest shares are
-     created from the Files page and the access matrix is a view, so neither
-     has a wizard here). -->
-{#if activeTab !== 'guest' && activeTab !== 'access'}
-	<div class="mb-4">
-		<Button size="sm" onclick={() => shareWizardStep === 0 ? openShareWizard() : (shareWizardStep = 0)}>
-			{shareWizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('sharing.createShare')}
-		</Button>
-	</div>
-{/if}
+<!-- ════════════════════════════════════════════════════ Shared paths ════════════════════════════════════════════════════ -->
+{#if activeTab === 'paths'}
+	<SharedPathsPanel
+		{isAdmin}
+		onopen={(tab) => switchTab(tab)}
+		oncreate={() => { if (isAdmin) openShareWizard(); }}
+	/>
 
 <!-- ════════════════════════════════════════════════════ NFS ════════════════════════════════════════════════════ -->
-{#if activeTab === 'nfs'}
+{:else if activeTab === 'nfs'}
 	<NfsPanel />
 
 

@@ -2186,3 +2186,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
     - `dark-375-photos-phone`、`dark-375-settings-phone`：同上，健康空态/无红错。
     - `dark-375-files-phone`：/files 根现在显示隔离 fixture 目录（旧基线为无文件系统空态）。
   - 复审结论：不能把红色错误当基线；应更新这 9 张基线。为避免 `dark-375-files-phone` 中目录名随 run id 漂移，将 fixture 目录名固定为 `atnas-e2e-fixture`（每次运行前 `rm -rf` 后重建、结束后删除），并重跑以生成稳定基线。
+
+
+### R201（v3.5 P1：Sharing 按共享路径第一层重构）
+
+- 新增 `webui/src/routes/sharing/SharedPathsPanel.svelte`：从 NFS/SMB 共享列表、iSCSI target 的 LUN `backstore_path`、NVMe-oF subsystem 的 namespace `device_path` 读取真实 store 数据；以存储路径为第一层分组，同一路径上的多协议合并展示（状态 badge + 访问摘要），并提供到对应协议配置视图的入口。未新增任何后端 RPC/数据契约。
+- `routes/sharing/+page.svelte`：新增 `paths` tab 并设为默认（hash 无指定时落在 `#paths`）；Protocol tabs（SMB/NFS/iSCSI/NVMe-oF）保留为配置视图；原页面级 Create Share 按钮移除，创建共享的唯一主入口位于共享路径概览（`oncreate` 打开原有向导）；向导内新增 Cancel 返回；Guest links 卡片指向原 Guest Shares 视图；empty/loading 状态沿用真实 stores 的加载状态。
+- i18n `sharing.ts` 新增英文/中文 keys：`sharing.paths.tab/title/body/empty/protocols/configure/guest/guestHint`。
+- 新增 `sharing-paths.test.ts` 3 条守卫：默认 paths + 挂载组件/创建入口；四协议真实 store 字段与 Map 分组；双语文案。
+- 验证：`npm run check` 0/0；`sharing-paths.test.ts` + `services-sharing.page.test.ts` + `format.sites.test.ts` + `responsive-tables.test.ts` 通过。
+- 未做：Sharing 真机创建/启用/撤销/重载端到端实测与截图；Guest 到期/密码状态在概览内联展示（仍通过 Guest Shares 视图查看）；RDMA 现有条件隐藏逻辑保持。
