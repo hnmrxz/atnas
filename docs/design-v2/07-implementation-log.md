@@ -1878,3 +1878,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该对话框，完整 Vitest 原样通过（未改断言）。
 - 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `0acb9ab2…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
 - 编号说明：工作日志的 R169/R170-work 为 BackupsView 拆分分片；任务书 R169/R170 指移动端表格与其它专业交互，尚未开始，二者不冲突。
+
+
+### R171-work（v3.4 P1：BackupsView 拆分·第三刀）— 抽出 RunLogDialog（运行日志历史对话框）
+
+- 新增 webui/src/lib/components/backups/RunLogDialog.svelte：原 BackupsView.svelte 的「Backup profile history modal」（约 32 行）迁为独立**纯展示**组件：Dialog 标题 backups.historyTitle、描述文本由 owner 计算后传入、右上 Refresh 按钮（busy 时显示 backups.loading 且禁用；点击 → onrefresh）、busy 且无输出时显示 loadingLogs 行，否则显示 pre.runLogOutput。props：open、description、busy、output、onclose、onrefresh。
+- BackupsView.svelte：原块替换为 <RunLogDialog open={viewRunLogProfile !== null} description={…historyInProgress / historyFinished（name、formatRunTimestamp(last_run.timestamp)、statusSucceeded/Failed、duration_secs）…} busy={runLogLoading} output={runLogOutput} onclose={() => closeRunLogs()} onrefresh={() => loadRunLogs()} />；新增 import。owner 不变：viewRunLogProfile、activeJobs、runLogLoading/runLogOutput、closeRunLogs()、loadRunLogs() 与 RPC 全部仍在 BackupsView。
+- 单测：无源码守卫引用该 modal，完整 Vitest 原样通过（未改断言）。
+- 验证：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；构建部署 `9a645eeb…`（192.168.118.129，本地 index 一致）；真机 smoke-a11y **30/30 0 违规**；真实 memos 应用 running 下**完整 smoke-desktop → PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；随后 stop→remove→list []、docker ps -aq=0、清理数据。
+- 隔夜采集：docs HEAD `b293c477` 六条 workflow 最终**全部 Success**（CI 49855272213、Security 49855272203、Browser E2E 49855272132、Media browser regression 49855272431、Nix engine build 49855272200、Integration 49855272247）——说明 R170-work 的全部代码在无人为并发取消时 Integration 与 Nix 均能通过。

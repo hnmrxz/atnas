@@ -100,6 +100,7 @@
 	import { Z } from '$lib/z';
 	import RestoreJobPanel from './RestoreJobPanel.svelte';
 	import RestoreDialog from './RestoreDialog.svelte';
+	import RunLogDialog from './RunLogDialog.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -2169,38 +2170,27 @@
 	</div>
 </div>
 
-<!-- Backup profile history modal -->
-<Dialog.Root open={viewRunLogProfile !== null} onOpenChange={(open) => { if (!open) closeRunLogs(); }}>
-	<Dialog.Content class="flex max-h-[75vh] w-[92vw] max-w-4xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.historyTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if viewRunLogProfile && activeJobs[viewRunLogProfile.id]?.kind === 'run_backup'}
-					{i18n.t('backups.historyInProgress', { name: viewRunLogProfile.name })}
-				{:else if viewRunLogProfile?.last_run}
-					{i18n.t('backups.historyFinished', {
+<!-- v3.4 (R171-work): the run-log history modal is RunLogDialog.svelte (presentational);
+     BackupsView keeps ownership of viewRunLogProfile/activeJobs/runLogLoading/runLogOutput and RPC. -->
+<RunLogDialog
+	open={viewRunLogProfile !== null}
+	description={viewRunLogProfile
+		? activeJobs[viewRunLogProfile.id]?.kind === 'run_backup'
+			? i18n.t('backups.historyInProgress', { name: viewRunLogProfile.name })
+			: viewRunLogProfile.last_run
+				? i18n.t('backups.historyFinished', {
 						name: viewRunLogProfile.name,
 						time: formatRunTimestamp(viewRunLogProfile.last_run.timestamp),
 						status: i18n.t(viewRunLogProfile.last_run.success ? 'backups.statusSucceeded' : 'backups.statusFailed'),
-						secs: viewRunLogProfile.last_run.duration_secs,
-					})}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="min-h-0 flex-1 overflow-auto p-4">
-			<div class="mb-3 flex justify-end">
-				<Button size="xs" variant="secondary" disabled={runLogLoading} onclick={loadRunLogs}>
-					{runLogLoading ? i18n.t('backups.loading') : i18n.t('backups.refresh')}
-				</Button>
-			</div>
-			{#if runLogLoading && !runLogOutput}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.loadingLogs')}</p>
-			{:else}
-				<pre class="min-h-32 whitespace-pre-wrap break-words rounded-md bg-black/40 p-4 font-mono text-xs leading-relaxed text-foreground">{runLogOutput}</pre>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+						secs: viewRunLogProfile.last_run.duration_secs
+					})
+				: ''
+		: ''}
+	busy={runLogLoading}
+	output={runLogOutput}
+	onclose={() => closeRunLogs()}
+	onrefresh={() => loadRunLogs()}
+/>
 
 <!-- Snapshots modal -->
 <Dialog.Root open={viewSnapshotsId !== null} onOpenChange={(open) => { if (!open) viewSnapshotsId = null; }}>
