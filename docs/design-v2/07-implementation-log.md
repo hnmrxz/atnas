@@ -2059,3 +2059,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - R166 收尾说明：成员关系由 DiskTopology 可视化、容量/可用空间由 PoolOverview + `storageCapacity`/`poolCapacity` 实时派生、容错试算由 R181 `redundancyImpact` + RiskPreview、磁盘详情由 DiskDrawer + 本次诚实缺失态、危险操作由 ConfirmDangerous/RiskPreview + 结果 toast；Locate LED：Engine/RPC 未提供定位能力，界面不展示任何伪造的可用操作（仅在设备与 Engine 都具备能力时才应显示）。
 - 验证（加速模式）：npm run check **0/0**；DiskDrawer.test.ts 3/3；完整 Vitest **176 files / 2790 tests passed**；未部署/重跑 smoke。
 - 后续：R167 Settings/Users、R168 Services/Sharing、R169 Tables 移动端、R170 其它专业交互与日志筛选语义。
+
+
+### R190（v3.4 R167 Settings/Users）— Users 单用户详情 Drawer（真实字段/既有操作/会话门控）
+
+- 新增 `webui/src/lib/components/users/UserDetailDrawer.svelte`：基于既有 `ui/drawer` 的单用户详情面板；仅展示真实报告字段：用户名、角色 Badge + 角色说明、文件主体（仅 `role === 'user'` 显示，其他角色明确「此角色不适用」）、安全密钥登记数（0 明确 None registered，>0 真实计数）。操作区：Change Password（沿用 `pwUser` 既有对话框）、Reset Keys（仅 `webauthn_credential_count > 0`，沿用 `webauthnResetForUser`）、Delete（沿用 `deleteUser` 的确认与 `auth.delete_user`；最后一个 admin 禁用并显示说明）。
+- 活动会话区仅在 `canManageSessions`（来自 `isAdmin`）时显示：`sessionsLoaded/loading/error/empty` 诚实状态；只过滤 `session.username === user.username` 的会话，展示角色/当前会话 Badge/创建与过期时间/客户端 IP，Revoke 沿用既有 `revokeSession`（含自签出二次确认与刷新逻辑）。
+- `webui/src/routes/users/+page.svelte`：新增 `detailUser`、`deletingUser`、`detailUserView`（从最新 users 重新读取，避免陈旧数据）、`detailCanDelete`（最后 admin 保护）；`openUserDetail(user)` 设置选中用户并在 admin 时调用既有 `loadSessions()`；删除用户期间维护 deletingUser，删除后若该用户不在最新列表则自动关闭 Drawer；Users 表格 Actions 新增 Details 按钮。仅接线既有函数/RPC，无新权限绕过、无新 endpoint。
+- i18n `system.ts`（en+zh）新增 12 个 `users.detail.*` 键：title/titleFallback/description/filePrincipalNotApplicable/securityKeys/keyCount/keysNone/actions/lastAdminNote/sessions/sessionsHint/noSessions（中文真实翻译）。
+- 新增 `webui/src/lib/components/users/UserDetailDrawer.test.ts` 4 条测试：最后 admin 不允许删除且安全密钥空态真实；普通门户用户显示文件主体/2 个登记密钥/仅本人会话且不显示其他用户；会话空态与错误态区分；Users 页面接线断言（组件挂载、Details 按钮、admin 才 loadSessions、删除/撤销/重置回调）。
+- Settings 部分核对：既有 `settingsSaveModel.ts`（SaveIndicator 状态机）与 General 的 SaveIndicator、其他 tab 的 saving/applying 禁用态和分类导航均已存在，本轮未回退；完整测试继续覆盖。
+- 验证（加速模式）：npm run check **0/0**；UserDetailDrawer.test.ts 4/4；完整 Vitest **177 files / 2794 tests passed**；未部署/重跑 smoke。
+- 后续：R168 Services/Sharing、R169 Tables 移动端、R170 其它专业交互与日志筛选语义。

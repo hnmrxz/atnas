@@ -42,11 +42,22 @@
 	import { startRegistration } from '@simplewebauthn/browser';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import PageHeader from '$lib/components/ui/page-header.svelte';
+	import UserDetailDrawer from '$lib/components/users/UserDetailDrawer.svelte';
 	import { formatDate, formatDateTime } from '$lib/format';
 
 	let activeTab: 'users' | 'tokens' | 'sso' | 'sessions' = $state('users');
 
 	let users: UserInfo[] = $state([]);
+	let detailUser: UserInfo | null = $state(null);
+	let deletingUser: string | null = $state(null);
+	const detailUserView = $derived(
+		detailUser ? (users.find((user) => user.username === detailUser?.username) ?? detailUser) : null
+	);
+	const detailCanDelete = $derived(
+		detailUserView
+			? !(detailUserView.role === 'admin' && users.filter((user) => user.role === 'admin').length === 1)
+			: false
+	);
 
 	// ── Column sorting (main users table) ───────────────────────────────
 	type UserSortKey = 'username' | 'role';
@@ -426,13 +437,26 @@
 		}
 	}
 
+	function openUserDetail(user: UserInfo) {
+		detailUser = user;
+		if (isAdmin) void loadSessions();
+	}
+
 	async function deleteUser(username: string) {
 		if (!await confirm(i18n.t('users.confirm.deleteUserTitle', { username: username }), i18n.t('users.confirm.deleteUserBody'))) return;
-		await withToast(
-			() => client.call('auth.delete_user', { username }),
-			i18n.t('users.toast.userDeleted', { username: username })
-		);
-		await refresh();
+		deletingUser = username;
+		try {
+			await withToast(
+				() => client.call('auth.delete_user', { username }),
+				i18n.t('users.toast.userDeleted', { username: username })
+			);
+			await refresh();
+			if (detailUser?.username === username && !users.some((user) => user.username === username)) {
+				detailUser = null;
+			}
+		} finally {
+			deletingUser = null;
+		}
 	}
 
 	async function changePassword() {
@@ -670,6 +694,28 @@
 </script>
 <PageHeader title={i18n.t('nav.users')} />
 
+<UserDetailDrawer
+	open={detailUser !== null}
+	user={detailUserView}
+	canDelete={detailCanDelete}
+	deletingBusy={deletingUser !== null}
+	resettingKeys={webauthnResetting !== null && webauthnResetting === detailUserView?.username}
+	canManageSessions={isAdmin}
+	sessions={loginSessions}
+	sessionsLoading={sessionsLoading}
+	sessionsError={sessionsError}
+	sessionsLoaded={sessionsLoaded}
+	onClose={() => (detailUser = null)}
+	onChangePassword={(user) => {
+		pwUser = user.username;
+		pwNew = '';
+		pwConfirm = '';
+	}}
+	onResetKeys={(user) => void webauthnResetForUser(user)}
+	onDeleteUser={(user) => void deleteUser(user.username)}
+	onRevokeSession={(session) => void revokeSession(session)}
+/>
+
 <!-- v3.3 (R150): DSM-style secondary rail on the left, the active panel on the right.
 	The four tabs keep their ids/labels/permission gate (sessions is admin-only); only the
 	layout changed. All four are the Button primitive (native-control ratchet). -->
@@ -822,6 +868,9 @@
 					<td class="p-3 font-mono text-xs text-muted-foreground">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
 					<td class="p-3">
 						<div class="flex gap-2">
+							<Button variant="secondary" size="xs" onclick={() => openUserDetail(user)}>
+								{i18n.t('common.details')}
+							</Button>
 							<Button variant="secondary" size="xs" onclick={() => { pwUser = user.username; pwNew = ''; pwConfirm = ''; }}>
 								{i18n.t('users.changePassword')}
 							</Button>
