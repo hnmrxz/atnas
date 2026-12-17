@@ -354,7 +354,8 @@
 {#if loading}
 	<p class="text-muted-foreground">{i18n.t('alerts.loading')}</p>
 {:else}
-	<table class="w-full text-sm">
+	<div class="overflow-x-auto">
+	<table class="w-full min-w-[760px] text-sm [&_th]:whitespace-nowrap">
 		<thead>
 			<tr>
 				<SortTh label={i18n.t('alerts.colName')} active={ruleSortKey === 'name'} dir={ruleSortDir} onclick={() => toggleRuleSort('name')} />
@@ -403,4 +404,5 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 {/if}

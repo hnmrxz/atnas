@@ -352,7 +352,7 @@
 	<!-- Devices tab -->
 	{#if activeTab === 'devices'}
 		<div class="overflow-x-auto">
-		<table class="w-full text-sm">
+		<table class="w-full min-w-[760px] text-sm [&_th]:whitespace-nowrap">
 			<thead>
 				<tr>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('disks.colDevice')}</th>
@@ -373,8 +373,8 @@
 						class="border-b border-border {dev.dev_type === 'part' ? 'bg-muted/10' : ''} {schedulerPending[dev.path] ? 'pointer-events-none opacity-50' : ''}"
 						aria-busy={schedulerPending[dev.path] || undefined}
 					>
-						<td class="p-3 font-mono text-sm {dev.dev_type === 'part' ? 'pl-8' : ''}">{dev.path}</td>
-						<td class="p-3">{formatBytes(dev.size_bytes)}</td>
+						<td class="whitespace-nowrap p-3 font-mono text-sm {dev.dev_type === 'part' ? 'pl-8' : ''}">{dev.path}</td>
+						<td class="whitespace-nowrap p-3">{formatBytes(dev.size_bytes)}</td>
 						<td class="p-3">
 							{#if dev.dev_type === 'disk'}
 								<div class="flex items-center gap-2">
@@ -400,7 +400,7 @@
 								</div>
 							{/if}
 						</td>
-						<td class="p-3 text-xs">
+						<td class="whitespace-nowrap p-3 text-xs">
 							{#if dev.dev_type === 'disk'}
 								<span class="font-semibold uppercase" title={i18n.t('disks.interfaceSource', { source: String(dev.interface_source ?? '') })}>{dev.native_interface ?? i18n.t('disks.unknown')}</span>
 								{#if dev.transport && dev.transport.toLowerCase() !== dev.native_interface}

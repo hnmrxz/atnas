@@ -2269,3 +2269,24 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增 `settings-responsive.test.ts` 守卫：wrap/nowrap 与按钮 shrink-0 whitespace-nowrap md:w-full。
 - 验证：`npm run check` 0/0；`settings-responsive.test.ts` passed；重新部署成功。
 - 未做：各页真实操作完成/错误/权限四态与全部剩余页面（如 /storage /sharing 等已有部分）；9 个页面以外的完整矩阵；P1 业务生命周期验收。
+
+
+### R209（v3.5 P2：第三批 7 页面 98 张矩阵，修复 Disks/Alerts 手机表格竖排）
+
+- 真机 `capture-widths` 对 `/storage /disks /shares /alerts /downloads /control-panel /snapshots` × 7 宽度 × light/dark → **98 张截图**；累计 R207–R209 真机矩阵 **224 张**，覆盖 16 个核心页面/视图（Sharing/Photos/Desktop/Apps/Filesystems/Backups/Users/Settings/VMs/Storage/Disks/Shares/Alerts/Downloads/Control Panel/Snapshots）。
+- 代表审查：
+  - `/storage` 375：存储分析文件系统选择、文件夹路径、深度 2–8 层、开始扫描与空记录说明完整。
+  - `/shares` 375：Sharing 页访客共享 tab 选中显示，tabs 两行完整，空态说明与安全提示正常。
+  - `/downloads` 375：链接/目标文件夹/文件名/限制说明/开始下载与空态完整。
+  - `/control-panel` 375：8 入口 DSM 风格卡片（文件与媒体/存储管理/数据保护/应用与容器）完整、子入口与工作区链接可达。
+  - `/snapshots` 375：文件系统 first、无快照说明、保留策略、还原到活动文件系统表单完整。
+  - `/disks` 375 light 发现回归：设备表列被压缩，"接口/未知经由"逐字竖排、容量拆行。
+  - `/alerts` 375 light 发现回归：告警规则表 "条件/严重级别/等于 1" 竖排。
+- 修复：
+  - `routes/disks/+page.svelte`：设备表 `min-w-[760px] text-sm [&_th]:whitespace-nowrap`，包在已有 `overflow-x-auto`；设备路径/容量/接口单元格 `whitespace-nowrap`。
+  - `routes/alerts/+page.svelte`：规则表包 `overflow-x-auto` + `w-full min-w-[760px] text-sm [&_th]:whitespace-nowrap`。
+  - 移动宽度下为受控表格横向滚动，表头与关键值不再竖排/单字换行；页面主体无横向溢出。
+- 新增 `disks-responsive.test.ts` 2 条守卫（Disks + Alerts 最小宽度/受控滚动/表头 nowrap）。
+- 重新部署真机并重拍 Disks/Alerts 390/375 × light/dark 8 张 + 最终 Disks 375 light：设备路径/容量/介质/接口值均单行完整可见。
+- 验证：`npm run check` 0/0；`disks-responsive.test.ts` 2 passed；部署成功。
+- 未做：残余页面、所有页面四态（真实/空/错误/权限）与 P1 真实操作 lifecycle；Disks SMART/fsck 仅只读审查尚未做专用测试盘操作。
