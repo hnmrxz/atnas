@@ -2117,3 +2117,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 清理：`apps.stop` + `apps.remove keep_data=false` 处理临时 memos → `apps.list []`；删除残留 `/fs/first/appdata/memos`；远端 `docker ps -aq | wc -l = 0`。
 - 验证结论（代码提交 `b9322229`）：`npm run check` 0/0；完整 Vitest 182 files / 2807 tests passed；真实设备部署哈希一致；a11y 30/30 0 违规；完整 smoke-desktop 358/36/0/0。
 - 待确认：推送后 `b9322229` 的 CI / Browser E2E / Nix engine build / Integration 等 workflow 当时仍在 queued/in_progress，尚未作为通过项记录。
+
+
+### R195（v3.4 视觉基线审查更新）— `dark-1440-users.png` 预期新增 Details 按钮
+
+- Browser E2E run 49964335155（HEAD `8fc6af7e`）结果：harness success、a11y（axe baseline ratchet）success；Visual regression 仅 **dark-1440-users.png** 变化 — 2608 px / 0.201%。其余 12 张 shot 未变。
+- 下载 artifact `browser-e2e-hermetic-1` 到 `E:\atnas\reports\be2e-8fc6\visual`，对照 blob、baseline 与 diff：唯一差异是 Users 页 admin 行 Actions 列新增 **Details** 按钮（R190 单用户详情 Drawer 入口），表头列名与角色 Badge 做相应水平重排；页面内容、侧栏、主题、其余控件无缺失或溢出。属于 R190 的预期设计变更，不是回归。
+- 处理：只将本次 artifact 的 `visual/blob/dark-1440-users.png`（SHA-256 `1989dc5c2a94009ca9f349e4ea30ccd1e243688cf679cd734d90d133ac3e75fa`）原样写入 `atnas/visual-baseline/dark-1440-users.png`；diff 阈值/continue-on-error/其他基线未动。
+- 待确认：新基线提交推送后 Browser E2E 复跑结果。
