@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FilesToolbar from './FilesToolbar.svelte';
 	import FilesSelectionBar from './FilesSelectionBar.svelte';
+	import FilesListing from './FilesListing.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -3509,293 +3510,64 @@
 	</div>
 {/if}
 
-<!-- File listing (also the drag-and-drop drop target) -->
-<div
-	class="surface relative min-h-24"
-	role="region"
-	aria-label={i18n.t('files.drop.listAria')}
-	ondragover={onListDragOver}
-	ondragleave={onListDragLeave}
-	ondrop={onListDrop}>
-	{#if dropZoneVisible}
-		<div
-			class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/80"
-			aria-hidden="true">
-			<div class="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm font-medium shadow-lg">
-				<Upload size={18} class="shrink-0 text-primary" />
-				<span>{i18n.t('files.drop.uploadHere', { path: view.path || '/fs' })}</span>
-			</div>
-		</div>
-	{/if}
-	{#if loading}
-		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
-	{:else if visibleEntries.length === 0 && searching}
-		<EmptyState
-				icon={SearchX}
-				title={i18n.t('files.search.none', { query: view.searchQuery.trim() })}
-				actionLabel={i18n.t('files.search.clear')}
-				onaction={clearSearch}
-			/>
-	{:else if visibleEntries.length === 0}
-		<EmptyState
-			icon={FolderOpen}
-			title={view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}
-			actionLabel={view.path ? undefined : i18n.t('nav.filesystems')}
-			onaction={view.path ? undefined : () => goto('/filesystems')}
-		/>
-	{:else if view.viewMode === 'list'}
-	<table
-		class="w-full text-sm"
-		role="grid"
-		aria-multiselectable={isRoot ? 'false' : 'true'}
-		aria-label={i18n.t('files.drop.listAria')}
-		bind:this={listHost}>
-		<thead>
-			<tr>
-				{#if !isRoot}
-					<th class="w-10 border-b border-border px-3 py-2">
-						<input
-							type="checkbox"
-							class="h-3.5 w-3.5"
-							aria-label={i18n.t('files.selectAll')}
-							checked={view.selection.selected.size > 0 && view.selection.selected.size === visibleEntries.length}
-							indeterminate={view.selection.selected.size > 0 && view.selection.selected.size < visibleEntries.length}
-							onchange={toggleSelectAll} />
-					</th>
-				{/if}
-				<SortTh label={i18n.t('files.col.name')} active={view.sortKey === 'name'} dir={view.sortDir} onclick={() => toggleSort('name')} />
-				<SortTh label={i18n.t('files.col.size')} active={view.sortKey === 'size'} dir={view.sortDir} onclick={() => toggleSort('size')} align="right" />
-				<SortTh label={i18n.t('files.col.modified')} active={view.sortKey === 'modified'} dir={view.sortDir} onclick={() => toggleSort('modified')} align="right" />
-				{#if !isRoot}
-					<th class="w-10 border-b border-border px-3 py-2"></th>
-				{/if}
-			</tr>
-		</thead>
-		<tbody>
-			{#each visibleEntries as entry, index}
-				<tr
-					data-file-index={index}
-					tabindex={rowTabIndex(index, view.focusIndex, visibleEntries.length)}
-					aria-selected={isSelected(entry.name) ? 'true' : 'false'}
-					class="border-b border-border/70 outline-none transition-colors group hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {isSelected(entry.name) ? 'bg-muted/20' : ''} {index === view.focusIndex ? 'ring-2 ring-inset ring-ring' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
-					onfocus={() => { if (view.focusIndex !== index) view.focusIndex = index; }}
-					onclick={(e) => onRowClick(e, index)}
-					draggable={canMoveEntries}
-					oncontextmenu={(e) => onRowContextMenu(e, entry)}
-					onkeydown={(e) => { onRowKeydown(e, index); onRowMenuKey(e, entry); }}
-					ondragstart={(e) => onRowDragStart(e, entry)}
-					ondragend={resetDragState}
-					ondragover={(e) => onRowDragOver(e, entry)}
-					ondragleave={(e) => onRowDragLeave(e, entry)}
-					ondrop={(e) => onRowDrop(e, entry)}>
-					{#if !isRoot}
-						<td class="px-3 py-2">
-							<input
-								type="checkbox"
-								class="h-3.5 w-3.5"
-								tabindex="-1"
-								aria-label={i18n.t('files.selectEntry', { name: entry.name })}
-								checked={isSelected(entry.name)}
-								onchange={() => toggleSelected(entry.name)} />
-						</td>
-					{/if}
-					<td class="px-3 py-2">
-						{#if entry.is_dir}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors" tabindex="-1" onclick={() => navigateTo(entry)}>
-								<FolderOpen size={16} class="text-[var(--tone-ochre-ink)] shrink-0" />
-								<span class="font-medium">{entry.name}</span>
-							</button>
-							{#if folderDropTarget === entry.name}
-								<span class="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
-									{i18n.t('files.drop.moveHere', { folder: entry.name })}
-								</span>
-							{/if}
-						{:else}
-							{@const cat = fileCategory(entry.name)}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" tabindex="-1" onclick={() => openPreview(entry)}>
-								{#if cat === 'image'}
-									<Image size={16} class="text-[var(--tone-sage-ink)] shrink-0" />
-								{:else if cat === 'video'}
-									<Film size={16} class="text-[var(--tone-plum-ink)] shrink-0" />
-								{:else if cat === 'audio'}
-									<Music size={16} class="text-[var(--tone-indigo-ink)] shrink-0" />
-								{:else if cat === 'pdf' || cat === 'text'}
-									<FileText size={16} class="text-[var(--tone-clay-ink)] shrink-0" />
-								{:else}
-									<File size={16} class="text-muted-foreground shrink-0" />
-								{/if}
-								<span class={isPreviewable(entry) ? '' : 'text-foreground'}>{entry.name}</span>
-							</button>
-						{/if}
-						{#if searching}
-							<!-- The containing folder, so two hits with the same name are
-							     distinguishable and the row's location is explicit. -->
-							<span class="ml-2 truncate font-mono text-xs text-muted-foreground" title={entryFolder(entry)}>
-								{entryFolder(entry)}
-							</span>
-						{/if}
-					</td>
-					<td class="px-3 py-2 text-right text-sm text-muted-foreground tabular-nums">
-						{#if !entry.is_dir}
-							{formatSize(entry.size)}
-						{:else if typeof folderSizes[entry.name] === 'number'}
-							{folderSizes[entry.name] === 0 ? i18n.t('files.emptyFolder') : formatSize(folderSizes[entry.name] as number)}
-						{:else if folderSizes[entry.name] === 'loading'}
-							<Loader2 size={14} class="inline animate-spin" />
-						{:else}
-							—
-						{/if}
-					</td>
-					<td class="px-3 py-2 text-right text-xs text-muted-foreground tabular-nums">{formatDate(entry.modified)}</td>
-					{#if !isRoot}
-						<td class="px-3 py-2 text-right">
-							<div class="file-row-actions flex items-center justify-end gap-2 transition-opacity">
-								{#if entry.is_dir}
-									<button
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										tabindex="-1"
-										onclick={() => calcFolderSize(entry)}
-										disabled={folderSizes[entry.name] === 'loading'}
-										aria-label={i18n.t('files.calcSizeAria', { name: entry.name })}
-										title={i18n.t('files.calcSize')}>
-										<Calculator size={14} />
-									</button>
-								{/if}
-								{#if !entry.is_dir}
-									<a
-										href={contentUrl(entry)}
-										download={entry.name}
-										tabindex="-1"
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										aria-label={i18n.t('files.downloadAria', { name: entry.name })}
-										title={i18n.t('files.download')}>
-										<Download size={14} />
-									</a>
-								{/if}
-								{#if !entry.is_dir && isZipArchive(entry.name) && !inExternal && !inSnapshot}
-									<!-- Extract next to the archive: the destination is the
-									     folder being viewed, the same rule Compress follows. -->
-									<Button
-										variant="ghost"
-										size="xs"
-										class="h-5 px-1 text-muted-foreground hover:text-foreground"
-										tabindex={-1}
-										onclick={() => openExtract(entry)}
-										aria-label={i18n.t('files.extract.aria', { name: entry.name })}
-										title={i18n.t('files.extract.action')}>
-										<PackageOpen size={14} />
-									</Button>
-								{/if}
-								{#if canCreateGuestShares && !inExternal}
-									<button
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										tabindex="-1"
-										onclick={() => openShare(entry)}
-										aria-label={i18n.t('files.shareCreateAria', { name: entry.name })}
-										title={i18n.t('files.shareCreateTitle')}>
-										<Share2 size={14} />
-									</button>
-								{/if}
-								{#if !inExternal && !inSnapshot}
-									<!-- Snapshot trees and external drives are read-only, so
-									     the mode editor is not offered there. -->
-									<Button
-										variant="ghost"
-										size="xs"
-										class="h-5 px-1 text-muted-foreground hover:text-foreground"
-										tabindex={-1}
-										onclick={() => openPermissions(entry)}
-										aria-label={i18n.t('files.perm.aria', { name: entry.name })}
-										title={i18n.t('files.perm.action')}>
-										<ShieldCheck size={14} />
-									</Button>
-								{/if}
-								{#if !inExternal}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => startRename(entry)}
-									aria-label={i18n.t('files.renameAria', { name: entry.name })}
-									title={i18n.t('files.rename')}>
-									<Pencil size={14} />
-								</button>
-								{/if}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => openPicker([entry], 'copy')}
-									aria-label={i18n.t('files.copyAria', { name: entry.name })}
-									title={i18n.t('files.copyTo')}>
-									<Copy size={14} />
-								</button>
-								{#if !inExternal}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => openPicker([entry], 'move')}
-									aria-label={i18n.t('files.moveAria', { name: entry.name })}
-									title={i18n.t('files.moveTo')}>
-									<FolderInput size={14} />
-								</button>
-								<button
-									class="text-muted-foreground hover:text-destructive-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => deleteTarget = entry}
-									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
-									title={i18n.t('common.delete')}>
-									<Trash2 size={14} />
-								</button>
-								{/if}
-							</div>
-						</td>
-					{/if}
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-	{:else}
-		<!-- Grid view (UI-BENCHMARK #7). Keyed on the directory so the grid's
-		     failed-thumbnail fallback set starts clean on navigation.
-		     The wrapper owns the keyboard handler and the roving tabindex; the
-		     tiles themselves are drawn by FilesGrid, which this workstream does
-		     not own. See the report: tile-level role/aria-selected needs a
-		     FilesGrid prop. `role="group"` is deliberate — claiming role="grid"
-		     without the per-tile roles would describe a widget that is not
-		     really there. -->
-		<!-- role="group" is not interactive by role, but every event that
-		     reaches this handler originated on a real tile button element; the
-		     wrapper only listens so movement survives a tile re-render. -->
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<div
-			class="min-w-0"
-			role="group"
-			aria-label={i18n.t('files.grid.label')}
-			bind:this={gridHost}
-			onkeydown={onGridKeydown}>
-			{#key view.path}
-				<FilesGrid
-					entries={visibleEntries}
-					selected={view.selection.selected}
-					selectable={!isRoot}
-					allSelected={view.selection.selected.size > 0 && view.selection.selected.size === visibleEntries.length}
-					onToggleSelectAll={toggleSelectAll}
-					canMove={canMoveEntries}
-					folderDropTarget={folderDropTarget}
-					contentUrl={contentUrl}
-					onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
-					onToggleSelected={toggleSelected}
-					onContextMenu={onGridContextMenu}
-					onMenuKey={onGridMenuKey}
-					onDragStart={onRowDragStart}
-					onDragEnd={resetDragState}
-					onDragOver={onRowDragOver}
-					onDragLeave={onRowDragLeave}
-					onDrop={onRowDrop} />
-			{/key}
-		</div>
-	{/if}
-</div>
-
+<!-- v3.4 (R179-work): the list/grid surface is FilesListing.svelte
+     (presentational); selection, keyboard, DND, RPC and all dialog state stay
+     owned by FilesView. -->
+<FilesListing
+	{view}
+	{loading}
+	entries={visibleEntries}
+	{searching}
+	{dropZoneVisible}
+	{isRoot}
+	{inExternal}
+	{inSnapshot}
+	{canMoveEntries}
+	{canCreateGuestShares}
+	{folderDropTarget}
+	{folderSizes}
+	bind:listHost
+	bind:gridHost
+	{rowTabIndex}
+	{fileCategory}
+	isPreviewable={(entry) => isPreviewable(entry)}
+	{entryFolder}
+	{contentUrl}
+	{isZipArchive}
+	{formatSize}
+	{formatDate}
+	onListDragOver={onListDragOver}
+	onListDragLeave={onListDragLeave}
+	onListDrop={onListDrop}
+	onClearSearch={clearSearch}
+	onGotoFilesystems={() => goto('/filesystems')}
+	onToggleSelectAll={toggleSelectAll}
+	onToggleSort={toggleSort}
+	onIsSelected={isSelected}
+	onRowFocus={(index) => { if (view.focusIndex !== index) view.focusIndex = index; }}
+	onRowClick={onRowClick}
+	onRowContextMenu={onRowContextMenu}
+	onRowKeydown={onRowKeydown}
+	onRowMenuKey={onRowMenuKey}
+	onRowDragStart={onRowDragStart}
+	onResetDragState={resetDragState}
+	onRowDragOver={onRowDragOver}
+	onRowDragLeave={onRowDragLeave}
+	onRowDrop={onRowDrop}
+	onNavigate={navigateTo}
+	onOpenPreview={openPreview}
+	onCalcFolderSize={(entry) => void calcFolderSize(entry)}
+	onExtract={openExtract}
+	onShare={openShare}
+	onOpenPermissions={openPermissions}
+	onStartRename={startRename}
+	onOpenPicker={openPicker}
+	onDelete={(entry) => deleteTarget = entry}
+	onToggleSelected={toggleSelected}
+	onGridKeydown={onGridKeydown}
+	onGridContextMenu={onGridContextMenu}
+	onGridMenuKey={onGridMenuKey}
+/>
 	<!-- Polite live region for view.selection changes. It stays in the DOM with an
 	     empty message until the first debounced change, so screen readers do
 	     not announce a region that was just inserted with text in it. -->
@@ -4703,14 +4475,4 @@
 		}
 	}
 
-	@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-		.group .file-row-actions {
-			opacity: 0;
-		}
-
-		.group:hover .file-row-actions,
-		.group:focus-within .file-row-actions {
-			opacity: 1;
-		}
-	}
 </style>

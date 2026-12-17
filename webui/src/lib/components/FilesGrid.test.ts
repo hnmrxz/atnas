@@ -195,7 +195,8 @@ const FILES_PAGE = readFileSync(
 );
 // v3.4 (R164): the toolbar/search row lives in FilesToolbar.svelte; the view mounts it.
 const FILES_TOOLBAR = readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesToolbar.svelte'), 'utf8');
-const FILES_SURFACE = `${FILES_PAGE}\n${FILES_TOOLBAR}`;
+const FILES_LISTING = readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte'), 'utf8');
+const FILES_SURFACE = `${FILES_PAGE}\n${FILES_TOOLBAR}\n${FILES_LISTING}`;
 
 describe('FilesGrid source guards (not behaviour proof)', () => {
 	it('uses the design-system Button, not native controls', () => {
@@ -231,9 +232,10 @@ describe('FilesGrid source guards (not behaviour proof)', () => {
 		// The mode is per instance now (`view.viewMode`, see DESKTOP.md R2 C4),
 		// seeded from the persisted preference rather than read from the store on
 		// every render.
-		expect(FILES_PAGE).toContain("view.viewMode === 'list'");
-		expect(FILES_PAGE).toContain('<FilesGrid');
+		expect(FILES_LISTING).toContain("view.viewMode === 'list'");
+		expect(FILES_LISTING).toContain('<FilesGrid');
+		expect(FILES_PAGE).toContain('<FilesListing');
 		// The list view itself is still the table, unchanged, behind that gate.
-		expect(FILES_PAGE).toContain('<table');
+		expect(FILES_LISTING).toContain('<table');
 	});
 });

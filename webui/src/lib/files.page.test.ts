@@ -86,6 +86,7 @@ describe('files page: archive and batch-rename copy is translated', () => {
 	const source = [
 		readFileSync(PAGE, 'utf8'),
 		readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesSelectionBar.svelte'), 'utf8'),
+		readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte'), 'utf8'),
 	].join('\n');
 
 	const KEYS = [

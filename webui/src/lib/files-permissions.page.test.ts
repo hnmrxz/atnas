@@ -26,10 +26,13 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') }
 // The dialog markup and every key it names live in the view; the route file is
 // a thin adapter with no listing logic of its own.
 const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
-const source = readFileSync(PAGE, 'utf8');
-const dialog = source.slice(
-	source.indexOf('<!-- Permissions dialog -->'),
-	source.indexOf('<!-- File preview modal -->')
+const LISTING_FILE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte');
+const view = readFileSync(PAGE, 'utf8');
+const listing = readFileSync(LISTING_FILE, 'utf8');
+const source = `${view}\n${listing}`;
+const dialog = view.slice(
+	view.indexOf('<!-- Permissions dialog -->'),
+	view.indexOf('<!-- File preview modal -->')
 );
 
 /** Keys the page template or script names literally. */
@@ -204,7 +207,8 @@ describe('files permissions dialog: design-system and safety wiring', () => {
 	});
 
 	it('offers the action on list rows, not on read-only trees', () => {
-		expect(source).toContain('onclick={() => openPermissions(entry)}');
-		expect(source).toContain('{#if !inExternal && !inSnapshot}');
+		expect(listing).toContain('onclick={() => onOpenPermissions(entry)}');
+		expect(listing).toContain('{#if !inExternal && !inSnapshot}');
+		expect(view).toContain('onOpenPermissions={openPermissions}');
 	});
 });

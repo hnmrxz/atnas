@@ -29,6 +29,8 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 const source = readFileSync(PAGE, 'utf8');
+const LISTING = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte');
+const listing = readFileSync(LISTING, 'utf8');
 
 const ENTRIES = [
 	{ name: 'albums', is_dir: true, size: 0, modified: 1_700_000_000 },
@@ -119,8 +121,10 @@ describe('files page SSR: the keyboard wiring is present', () => {
 		expect(source).toContain('isFilesNavKey(event.key)');
 		expect(source).toContain('handleListKey(event, index, false)');
 		expect(source).toContain('handleListKey(event, index, true)');
-		expect(source).toContain('onkeydown={(e) => { onRowKeydown(e, index); onRowMenuKey(e, entry); }}');
-		expect(source).toContain('onkeydown={onGridKeydown}');
+		expect(listing).toContain('onkeydown={(e) => { onRowKeydown(e, index); onRowMenuKey(e, entry); }}');
+		expect(listing).toContain('onkeydown={onGridKeydown}');
+		expect(source).toContain('onRowKeydown={onRowKeydown}');
+		expect(source).toContain('onGridKeydown={onGridKeydown}');
 	});
 
 	it('implements the entry-activation keys with the existing actions', () => {
@@ -142,7 +146,8 @@ describe('files page SSR: the keyboard wiring is present', () => {
 		expect(source).toContain('applyKeyboardMove(view.selection, keys, index, event.key');
 		expect(source).toContain('typeaheadStep(typeahead, event.key, Date.now())');
 		expect(source).toContain('typeaheadMatch(keys, step.buffer');
-		expect(source).toContain('rowTabIndex(index, view.focusIndex, visibleEntries.length)');
+		expect(listing).toContain('rowTabIndex(index, view.focusIndex, entries.length)');
+		expect(source).toContain('{rowTabIndex}');
 		expect(source).toContain('columnsFromGridTemplate(getComputedStyle(list).gridTemplateColumns)');
 		expect(source).toContain('revealBehavior(prefersReducedMotion())');
 	});
@@ -163,7 +168,7 @@ describe('files page SSR: the keyboard wiring is present', () => {
 	it('keeps the inner row controls out of the tab rotation', () => {
 		// One tab stop for the row list: the row owns it, the checkbox, name and
 		// action controls are reachable by mouse (and their actions by key).
-		expect(source.match(/tabindex="-1"/g)?.length ?? 0).toBeGreaterThanOrEqual(8);
+		expect((source + listing).match(/tabindex="-1"/g)?.length ?? 0).toBeGreaterThanOrEqual(8);
 	});
 });
 

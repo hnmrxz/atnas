@@ -1950,3 +1950,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：backup-protection.page.test.ts 新增读取 EditBackupProfileForm.svelte，保护相关 i18n 键与到期文案断言改在 `[BackupsView, EditBackupProfileForm]` 合并源码上校验；写保护字段发送、startEdit 重置、不得显式 null 仍只针对 BackupsView 的脚本断言（源断言全保留）。
 - 验证（加速模式）：npm run check **0/0**；backup-protection.page.test.ts 6/6；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
 - 未做：快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。
+
+
+### R179-work（v3.4 P1：FilesView 拆分·第三刀）— 抽出 FilesListing（列表/网格与 DnD 落点）
+
+- 新增 webui/src/lib/components/files/FilesListing.svelte：原 FilesView.svelte 的文件列表区（`<!-- File listing ... -->` 到 polite live region 之前，约 280 行）迁为独立**展示**组件：拖放高亮落点、loading、空搜索/空目录/无文件系统 EmptyState、列表表格（排序表头、全选/单行复选框、行 roving tabindex、选中/焦点/拖放样式、文件夹/文件分类图标、搜索所在目录、文件夹大小加载/结果、修改时间、下载/解压/分享/权限/重命名/复制/移动/删除行内操作）、网格视图包装（FilesGrid + 键盘/选择/拖放回调）。原 `.file-row-actions` hover 样式一并迁入组件 style。
+- props：view/loading/entries(searching)/dropZoneVisible/isRoot/inExternal/inSnapshot/canMoveEntries/canCreateGuestShares/folderDropTarget/folderSizes、bindable listHost/gridHost（保持键盘焦点定位）；纯函数 rowTabIndex/fileCategory/isPreviewable/entryFolder/contentUrl/isZipArchive/formatSize/formatDate；全部交互均以回调传回（onListDrag*/onClearSearch/onGotoFilesystems/onToggleSelectAll/onToggleSort/onIsSelected/onRowFocus/onRowClick/onRowContextMenu/onRowKeydown/onRowMenuKey/onRowDrag*/onResetDragState/onNavigate/onOpenPreview/onCalcFolderSize/onExtract/onShare/onOpenPermissions/onStartRename/onOpenPicker/onDelete/onToggleSelected/onGridKeydown/onGridContextMenu/onGridMenuKey）。组件不调用 client、不拥有任何对话框。
+- FilesView.svelte：原块替换为 `<FilesListing … />` 并新增 import。**owner 不变**：visibleEntries/sort/filter、selection 与 commitSelection、键盘类型前瞻/焦点定位（listHost/gridHost 仍归 FilesView，通过 bind 回写引用）、DND 状态与逻辑、navigateTo/openPreview、打开各对话框/确认态、全部 RPC 与 undo/trash/批量流程均未动。
+- 单测同步（非放宽）：files-context-menu.page.test.ts、files-keyboard.page.test.ts、files-permissions.page.test.ts、files.page.test.ts、FilesGrid.test.ts 将读取来源扩展为 FilesView.svelte + FilesListing.svelte（或按断言分别指向列表组件与 Handler 脚本）；保留全部原断言并新增 FilesView 挂载 `<FilesListing>` / 回调透传断言。
+- 验证（加速模式）：npm run check **0/0**；受影响的 5 个守卫测试 69/69 通过；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
+- 未做：FilesOperationsDialogs（新建/重命名/删除/分享/权限/预览/回收站/压缩/解压/批量重命名等操作对话框）；AppsCatalogSection；专业交互 R166–R170。
