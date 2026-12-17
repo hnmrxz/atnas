@@ -2049,3 +2049,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：app-templates.page.test.ts 新增读取 AppsCataloguePanel——update 回调改为断言 AppsView `onUpdateFromTemplate={updateFromTemplate}` 且组件 `onUpdate={onUpdateFromTemplate}`，template_params/template_version 直通改在组件中断言；apps-installed-state.test.ts 读取来源合并 AppsCataloguePanel，断言 AppsView 的 `onSearch`/`bind:installedState`/`search={view.search}` 与组件的 `onsearch={onSearch}`/`onstate` 接线；所有原断言保留。
 - 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
 - 结论：AppsView Batch 4 首轮拆分收尾——InstalledAppsPanel、TemplateWizardSteps、AppsCatalogToolbar、AppsCataloguePanel（gallery 内容包装）、AppsRuntimePanel（runtime 内容包装）均已独立展示组件；状态机与 RPC 仍由 AppsView 持有。下一批：R166 余项、R167–R170。
+
+
+### R189（v3.4 R166 存储管理器·收尾切片）— DiskDrawer SMART/温度诚实缺失态与全部真实属性展示
+
+- `webui/src/lib/components/storage/DiskDrawer.svelte`：固件/SMART 状态/温度改为始终渲染；health 缺失时 SMART 状态明确显示 `filesystems.smartUnavailable`（Unavailable），温度缺失（无论 health 是否存在）显示 `filesystems.temperatureUnavailable`（不可用），固件未报告显示 `filesystems.notReported`；不再用含糊的 unknown 或直接隐藏。无任何返回属性时显示 `filesystems.smartAttributesUnavailable` 明确说明；有属性时先展示关键 8 项，若引擎返回更多真实属性则提供「Show all N attributes / Show key attributes」本地展示切换（`allAttributes` 来自 `health.attributes`，未虚构任何值）。
+- `webui/src/lib/i18n/catalogs/storage.ts`（en+zh）新增 6 个键：`filesystems.notReported`、`smartUnavailable`、`temperatureUnavailable`、`smartAttributesUnavailable`、`showAllSmart`、`showKeySmart`（中文真实翻译）。
+- 新增 `webui/src/lib/components/storage/DiskDrawer.test.ts` 3 条 SSR 行为测试：SMART 缺失→三项 unavailable/notReported 且不显示 healthPassed；仅有其他 SMART 字段但温度 null→显示不可用且不显示 41°C；真实属性先显示关键项、按钮文案为全部 3 项、非关键真实属性初始隐藏且不显示不可用。
+- R166 收尾说明：成员关系由 DiskTopology 可视化、容量/可用空间由 PoolOverview + `storageCapacity`/`poolCapacity` 实时派生、容错试算由 R181 `redundancyImpact` + RiskPreview、磁盘详情由 DiskDrawer + 本次诚实缺失态、危险操作由 ConfirmDangerous/RiskPreview + 结果 toast；Locate LED：Engine/RPC 未提供定位能力，界面不展示任何伪造的可用操作（仅在设备与 Engine 都具备能力时才应显示）。
+- 验证（加速模式）：npm run check **0/0**；DiskDrawer.test.ts 3/3；完整 Vitest **176 files / 2790 tests passed**；未部署/重跑 smoke。
+- 后续：R167 Settings/Users、R168 Services/Sharing、R169 Tables 移动端、R170 其它专业交互与日志筛选语义。
