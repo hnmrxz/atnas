@@ -956,13 +956,13 @@
 	     data-settings-section ids are unchanged, only their layout is. -->
 <div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start" data-settings-workspace>
 	<nav aria-label={i18n.t('nav.settings')} class="h-fit rounded-xl border border-border/70 bg-card p-2 shadow-[var(--raised-shadow)] max-md:overflow-x-auto">
-		<ul class="flex gap-1 md:flex-col md:gap-0.5">
+		<ul class="flex flex-wrap gap-1 md:flex-col md:flex-nowrap md:gap-0.5">
 				<li>
 					<button
 						type="button"
 						aria-current={activeTab === 'general' ? 'page' : undefined}
 						onclick={() => switchTab('general')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'general'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'general'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.general')}
@@ -973,7 +973,7 @@
 						type="button"
 						aria-current={activeTab === 'directory' ? 'page' : undefined}
 						onclick={() => switchTab('directory')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'directory'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'directory'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.directory')}
@@ -984,7 +984,7 @@
 						type="button"
 						aria-current={activeTab === 'network' ? 'page' : undefined}
 						onclick={() => switchTab('network')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'network'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'network'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.network')}
@@ -996,7 +996,7 @@
 						type="button"
 						aria-current={activeTab === 'notifications' ? 'page' : undefined}
 						onclick={() => switchTab('notifications')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'notifications'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'notifications'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.notifications')}
@@ -1008,7 +1008,7 @@
 						type="button"
 						aria-current={activeTab === 'tuning' ? 'page' : undefined}
 						onclick={() => switchTab('tuning')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'tuning'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'tuning'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.tuning')}
@@ -1019,7 +1019,7 @@
 						type="button"
 						aria-current={activeTab === 'metrics' ? 'page' : undefined}
 						onclick={() => switchTab('metrics')}
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors {activeTab === 'metrics'
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'metrics'
 							? 'bg-accent font-medium text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
 						{i18n.t('settings.tab.metrics')}

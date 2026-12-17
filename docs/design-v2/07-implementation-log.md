@@ -2253,3 +2253,19 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增/更新守卫：`sharing-paths.test.ts` 断言 tab 容器 wrap 与按钮 whitespace-nowrap/shrink-0。
 - 验证：`npm run check` 0/0；`sharing-paths.test.ts` 3 passed；重新部署成功。
 - 未做：其余页面（Apps/Storage/Backups/Users/Settings/VMs 等）及四态矩阵；Sharing/Photos 真实操作全链路。
+
+
+### R208（v3.5 P2：7 页面 × 7 宽度 × 明暗 98 张矩阵，修复 Settings 375/390 tabs 竖排）
+
+- 真机 `capture-widths` 对 `/desktop /apps /filesystems /backups /users /settings /vms` × 宽 1440/1280/1024/820/768/390/375 × light/dark → **98 张截图**，合计 R207+R208 本轮矩阵 126 张（8 页面 × 7 宽度 × 明暗）。
+- 代表审查：
+  - `/apps` 375/820：安装应用/画廊/运行时 tabs、Docker 资源条、未安装空态、模板分类与卡片按钮完整，无遮挡。
+  - `/filesystems` 375 dark：存储池 1 在线、已用 454.6 MiB / 91.2 GiB、可用 89.4 GiB、scurb 0 空闲、磁盘与拓扑表头可读；真实数据来自引擎。
+  - `/backups` 375 light：备份任务说明、没有配置空态 + 创建 CTA、运行历史/还原点空态完整；诚实说明关闭/最小化不取消引擎任务。
+  - `/users` 375 light：访问控制 tabs、WebUI 用户 admin 卡片（角色/详情/修改密码）、系统用户/分组空态与创建按钮完整。
+  - `/vms` 375 light：无 `/dev/kvm` 时诚实显示「拒绝访问：此页面需要硬件虚拟化（KVM），当前主机未提供。/dev/kvm 不可用」+ 返回工作区，不开放创建入口。
+  - `/desktop` 375 dark：真实存储 89.4 GiB、在线池 first、最近运行校验记录、主机 uptime、Dock 正常。
+- **发现并修复**：`/settings` 375/390 dark/light 下 6 个类别 tab 被挤压，"常规"等中文逐字竖排且 Prometheus 指标越出卡片。修复 `routes/settings/+page.svelte`：`ul` 改 `flex flex-wrap gap-1 md:flex-col md:flex-nowrap`；分类按钮改 `flex w-auto shrink-0 ... whitespace-nowrap ... md:w-full`。重新构建部署真机，重拍 390/375 × light/dark 四张，375 dark 复核为完整标签两行（常规/目录服务/网络/通知/系统调优 + Prometheus 指标完整可见），无竖排/溢出。
+- 新增 `settings-responsive.test.ts` 守卫：wrap/nowrap 与按钮 shrink-0 whitespace-nowrap md:w-full。
+- 验证：`npm run check` 0/0；`settings-responsive.test.ts` passed；重新部署成功。
+- 未做：各页真实操作完成/错误/权限四态与全部剩余页面（如 /storage /sharing 等已有部分）；9 个页面以外的完整矩阵；P1 业务生命周期验收。
