@@ -2213,3 +2213,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - `browser-e2e.yml` 在 Run gates 之后、Accessibility/Visual 之前新增 `Freeze isolated Files fixture metadata for the visual baseline`：`sudo touch -d '2026-01-01 00:00:00 UTC' "/fs/$ATNAS_E2E_FILES_DIR"`，只固定目录元数据让 Files 截图时间列稳定，不改内容或断言。
 - `files-business-gate.test.ts` 守卫新增 freeze 步骤及其位于 Accessibility 之前的顺序断言。
 - 未更新 `dark-375-files-phone.png`（当前候选时间不稳定）；待下一次 Browser E2E 以固定时间生成稳定 blob 后更新基线。
+
+
+### R204（v3.5 P0：固定 mtime 后更新最终 phone Files 视觉基线）
+
+- CI run 50005186910（提交 26d6e84f，R203 mtime freeze）：Build engine/WebUI、hermetic dependencies、Files business gate、smoke-e2e/interactions、axe 全部通过；Visual 仅 `dark-375-files-phone.png` 失败（5182 px / 1.702%，旧基线仍是实时 mtime 的版本）。
+- 审查新 blob：fixture 目录名稳定 `atnas-e2e-fixture`，`Modified` 列为固定 `Jan 1, 2026, 12:00:00 AM`（UTC 2026-01-01T00:00:00Z）；无红色错误，空目录清单正常。
+- 已用该稳定 blob 更新 `atnas/visual-baseline/dark-375-files-phone.png`。下一步触发 Browser E2E 验证 visual 全 13 张通过。
+- 结论：P0 hermetic 依赖健康治理（Caddy fixture + 真实 metrics + JSON health + 启动前健康检查 + 分开健康/故障单测）与 P0 Files 零 Skip（37 assertions business gate + smoke-interactions 79 assertions / 9 flows / 0 skipped）均已有 CI 证据；仅待最终 visual 绿跑确认基线。
