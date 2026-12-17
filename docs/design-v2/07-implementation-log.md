@@ -1991,3 +1991,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：files-surfaces.page.test.ts 新增 FilesEntryDialogs 源码读取——FileDialog 三处调用点合并统计 FilesEntryDialogs+FilesArchiveDialogs，new-folder 表单/重命名提示断言改读 Entry 组件，双 guard 断言改校验 FilesView 创建并透传 + Entry 组件挂到 onBeforeClose；FilesMobileActionBar.test.ts 的 files.newFolder 来源加入 Entry 组件并新增挂载断言。
 - 验证（加速模式）：npm run check **0/0**；定向 files-surfaces/FilesMobileActionBar/files.page 39/39；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
 - 未做：FilesOperationsDialogs 其余（权限对话框、文件预览、回收站、批量删除确认、复制/移动 picker）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。
+
+
+### R183-work（v3.4 P1：FilesOperationsDialogs 第三刀）— 抽出 FilesPermissionsDialog（权限编辑器）
+
+- 新增 webui/src/lib/components/files/FilesPermissionsDialog.svelte：原 FilesView.svelte 的权限对话框（`<!-- Permissions dialog -->` 至 File preview 之前，约 165 行）迁为独立**展示**组件：标题/路径、loading/错误关闭、八进制+符号模式、3×3 rwx 切换网格（Button + aria-pressed，只在可编辑时启用）、特殊位状态、UID/GID 输入（受 permCanEditOwner 门控）与用户名/组名回退、denial 说明、递归应用开关及 dry-run 计数/跳过/错误、保存/取消或关闭 Footer。组件直接读取纯常量 PERM_WHOS/PERM_WHATS；不调用 client。
+- props：instanceId、permTitle/permPath、permStat/permMode（any）、permLoading/permLoadError/permOctal/permSymbolic/permCanEditMode/permCanEditOwner/permCanRecursive、bindable permRecursive/permUid/permGid、permDenials/permPreviewBusy/permPreviewCode/permCount/permSkipped/permError/permEditable/permSaveDisabled/permDirty/permSaving；回调 bitAt/togglePermBit/refusalText/onSavePermissions/onResetPermissions。
+- FilesView.svelte：原块替换为 `{#if permTarget}<FilesPermissionsDialog … />{/if}` 并新增 import。**owner 不变**：permTarget/permStat/permMode/perm... 全部 $state、openPermissions/resetPermissions/savePermissions、递归 preview fetch、模式转换、权限拒绝映射与 `/api/files/permissions/preview|chmod|chown` RPC 仍在 FilesView；`let permRecursive = $state(false)` 等安全默认未动。
+- 单测同步（非放宽）：files-permissions.page.test.ts 的权限对话框源码改为读取 FilesPermissionsDialog.svelte；i18n 键/语法引用扫描合并 FilesView+FilesListing+FilesPermissionsDialog；原有权限键、模式/特殊位/递归/守卫断言全部保留，另仍断言 FilesView 里 `let permRecursive = $state(false)` 与 preview/chmod/chown 调用。
+- 验证（加速模式）：npm run check **0/0**；files-permissions.page.test.ts 10/10；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
+- 未做：FilesOperationsDialogs 其余（文件预览、回收站、批量删除确认、复制/移动 picker）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。

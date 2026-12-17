@@ -27,13 +27,11 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') }
 // a thin adapter with no listing logic of its own.
 const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
 const LISTING_FILE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte');
+const PERMISSIONS_FILE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesPermissionsDialog.svelte');
 const view = readFileSync(PAGE, 'utf8');
 const listing = readFileSync(LISTING_FILE, 'utf8');
-const source = `${view}\n${listing}`;
-const dialog = view.slice(
-	view.indexOf('<!-- Permissions dialog -->'),
-	view.indexOf('<!-- File preview modal -->')
-);
+const dialog = readFileSync(PERMISSIONS_FILE, 'utf8');
+const source = `${view}\n${listing}\n${dialog}`;
 
 /** Keys the page template or script names literally. */
 const PAGE_KEYS = [
