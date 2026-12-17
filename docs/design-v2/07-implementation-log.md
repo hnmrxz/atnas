@@ -1922,3 +1922,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - i18n storage.ts（en+zh）：新增 `disks.temperatureUnavailable` = "Unavailable" / 「不可用」。
 - 说明：这只是 R166 的一小步（真实温度字段缺失时的诚实显示）；存储池成员可视化、容量/容错试算、磁盘抽屉、SMART 全字段、Locate LED 能力判断等 R166 主体仍未实现。
 - 验证（加速模式下仅静态+单测）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；未部署、未重跑 smoke（留集中测试批次）。
+
+
+### R176-work（v3.4 P1：BackupsView 拆分·第六刀）— 抽出 BackupJobsBoard（备份任务板）
+
+- 新增 webui/src/lib/components/backups/BackupJobsBoard.svelte：原 BackupsView.svelte 的「engine job board」（约 74 行）迁为独立**纯展示**组件：标题 jobsTitle + jobsHint；空 → jobsEmpty 行；否则网格（md:grid-cols-2）每任务一张 Card：配置名、状态 Badge（failed→destructive / succeeded→secondary / 其他 outline）+ jobStateLabelKey、任务类型 jobKindLabelKey；活跃任务显示进度条（jobPercent，或有 progress 时 jobWorking 行）+ 已开始/结束/下次运行时间（formatRunTimestamp / formatScheduleTimestamp）；verdict（jobProfile→verificationFor）存在时 verificationBadge 徽章 + lastVerified；failed 时 diagnoseFailure 错误块（failureTitle/hintKey/raw）+ jobRetryKind 可重试时的「重试」按钮 → onretry(job.profile_id, retry)。纯函数经 props 传入：profileName、profileFor、jobPercent、isActiveJob、jobStateLabelKey、jobKindLabelKey、nextRunFor、verificationFor、verificationBadge、diagnoseFailure、jobRetryKind、formatRunTimestamp、formatScheduleTimestamp、onretry；数据 jobs。
+- BackupsView.svelte：原块替换为 <BackupJobsBoard jobs={jobCardsView} …所有辅助函数原样传入… onretry={(profileId, kind) => retryFailure(profileId, kind)} />；新增 import。**owner 不变**：engineJobs/jobCardsView（sortJobs）、jobPoll/statePoll 轮询、notifiedJobIds、profiles/snapshots/activeJobs 状态、retryFailure 与全部 RPC 仍在 BackupsView；关闭界面不取消 Engine 任务的语义未变。
+- 单测：无源码守卫引用该面板，完整 Vitest 原样通过（未改断言）。
+- 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；按用户指示未逐项部署/重跑完整 smoke（留集中测试批次）。
+- 未做：BackupsView 配置编辑器（创建/编辑表单）、快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。
