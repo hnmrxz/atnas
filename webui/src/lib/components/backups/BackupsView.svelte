@@ -102,6 +102,7 @@
 	import RestoreDialog from './RestoreDialog.svelte';
 	import RunLogDialog from './RunLogDialog.svelte';
 	import SnapshotsDialog from './SnapshotsDialog.svelte';
+	import VerifyReportDialog from './VerifyReportDialog.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -2218,99 +2219,21 @@
 	onstart={() => void startRestore()}
 />
 
-<!-- Backup verification report dialog -->
-<Dialog.Root open={viewVerifyProfile !== null} onOpenChange={(open) => { if (!open) viewVerifyProfile = null; }}>
-	<Dialog.Content class="flex max-h-[80vh] w-[92vw] max-w-3xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.verifyTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if viewVerifyProfile}
-					{viewVerifyProfile.name}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if viewVerifyProfile}
-			{@const verifyRecord = verificationFor(viewVerifyProfile)}
-			{@const verifyReport = verifyReports[viewVerifyProfile.id] ?? null}
-			<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
-				{#if verifyRecord}
-					{@const reportBadge = verificationBadge(verifyRecord.state)}
-					{#if reportBadge}
-						<div class="flex flex-wrap items-center gap-2">
-							<Badge variant={reportBadge.variant} class="text-xs {reportBadge.className}">
-								{i18n.t(reportBadge.labelKey)}
-							</Badge>
-							<span class="text-xs text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verifyRecord.verified_at) })}</span>
-							{#if verifyRecord.snapshot_id}
-								<span class="font-mono text-xs text-muted-foreground">{i18n.t('backups.verifySnapshot', { id: verifyRecord.snapshot_id.slice(0, 8) })}</span>
-							{/if}
-						</div>
-						{#if reportBadge.loud}
-							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive-foreground">
-								{i18n.t('backups.verifyFailureBanner')}
-							</div>
-						{/if}
-						<p class="break-words text-sm">{verifyRecord.summary}</p>
-						<p class="text-xs text-muted-foreground">
-							{i18n.t('backups.verifyCounts', {
-								sampled: verifyRecord.files_sampled,
-								total: verifyRecord.files_in_snapshot,
-								compared: verifyRecord.files_compared,
-								matched: verifyRecord.files_matched,
-								mismatched: verifyRecord.files_mismatched,
-							})}
-						</p>
-						{#if verifyReport}
-							<p class="text-xs text-muted-foreground">
-								{i18n.t('backups.verifyBounds', {
-									files: verifyReport.bounds.max_files,
-									bytes: formatBytes(verifyReport.bounds.max_bytes),
-									seconds: verifyReport.bounds.max_seconds,
-								})}
-							</p>
-							{#if verifyReport.sample}
-								<p class="text-xs text-muted-foreground">
-									{i18n.t('backups.verifySampleNote', {
-										files: verifyReport.bounds.max_files,
-										bytes: formatBytes(verifyReport.bounds.max_bytes),
-										seconds: verifyReport.bounds.max_seconds,
-									})}
-								</p>
-							{/if}
-							{#if verifyReport.files_source_changed > 0 || verifyReport.files_source_missing > 0 || verifyReport.files_unmapped > 0 || verifyReport.files_skipped_large > 0}
-								<p class="text-xs text-muted-foreground">
-									{i18n.t('backups.verifySkipped', {
-										changed: verifyReport.files_source_changed,
-										missing: verifyReport.files_source_missing,
-										unmapped: verifyReport.files_unmapped,
-										large: verifyReport.files_skipped_large,
-									})}
-								</p>
-							{/if}
-							{#if verifyReport.details.length > 0}
-								<div class="space-y-1">
-									<div class="text-xs font-semibold">{i18n.t('backups.verifyDetails')}</div>
-									{#each verificationDetailRows(verifyReport) as row}
-										<div class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs {isFailureOutcome(row.outcome) ? 'bg-destructive/10 text-destructive-foreground' : 'text-muted-foreground'}">
-											<span class="w-24 shrink-0 font-semibold">{i18n.t(verificationOutcomeLabelKey(row.outcome))}</span>
-											<span class="break-all font-mono">{row.path}</span>
-											<span class="break-words">{row.note}</span>
-										</div>
-									{/each}
-								</div>
-							{/if}
-						{/if}
-					{/if}
-				{:else}
-					<p class="text-sm text-muted-foreground">{i18n.t('backups.verifyNoReport')}</p>
-				{/if}
-			</div>
-		{/if}
-		<Dialog.Footer>
-			<Button variant="secondary" size="sm" onclick={() => viewVerifyProfile = null}>{i18n.t('common.close')}</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- v3.4 (R174-work): the verification report dialog is VerifyReportDialog.svelte
+     (presentational); BackupsView keeps viewVerifyProfile/verifyReports, the verification
+     helpers and every RPC. -->
+<VerifyReportDialog
+	open={viewVerifyProfile !== null}
+	profile={viewVerifyProfile}
+	record={viewVerifyProfile ? verificationFor(viewVerifyProfile) : null}
+	report={viewVerifyProfile ? (verifyReports[viewVerifyProfile.id] ?? null) : null}
+	badgeFor={verificationBadge}
+	formatTimestamp={formatRunTimestamp}
+	rowsFor={verificationDetailRows}
+	rowIsFailure={isFailureOutcome}
+	outcomeLabelKey={verificationOutcomeLabelKey}
+	onclose={() => (viewVerifyProfile = null)}
+/>
 
 <!-- Browse-a-snapshot dialog: the tree, a multi-select, and a bounded restore -->
 <Dialog.Root open={browseProfileId !== null} onOpenChange={(open) => { if (!open) closeBrowse(); }}>
