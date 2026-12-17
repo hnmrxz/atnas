@@ -1931,3 +1931,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：无源码守卫引用该面板，完整 Vitest 原样通过（未改断言）。
 - 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；按用户指示未逐项部署/重跑完整 smoke（留集中测试批次）。
 - 未做：BackupsView 配置编辑器（创建/编辑表单）、快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。
+
+
+### R177-work（v3.4 P1：BackupsView 拆分·第七刀）— 抽出 CreateBackupForm（新建备份配置编辑器）
+
+- 新增 webui/src/lib/components/backups/CreateBackupForm.svelte：原 BackupsView.svelte 的「Create backup profile」整张 Card（约 180 行）迁为独立**展示**组件，字段全部以 `$bindable` 回写 BackupsView：配置名、源路径、目标类型（local/S3/SFTP/REST/B2）及各类型字段、可信 CA、加密口令、计划预设/自定义 cron、五项保留策略；源路径恢复目录/整文件系统/子卷复选框（仅 admin 显示恢复敏感源）、Browse、本地路径快捷填充、由 `/fs/<pool>/<name>` 创建子卷按钮、恢复敏感源警告、必填装饰与 Create 按钮均原样保留。
+- props：14 个纯数据/状态（createTried、schedulePreset、selectedSources、recoverySources、filesystems、subvolumes、isAdmin 与全部 bindable 字段）+ 纯函数 requiredFieldCls/recoverySourceLabel/hasRecoverySource + 回调 ontoggleSource/onApplySchedulePreset/onBrowse/onCreateSubvolume/oncreate；组件不直接调用 client。
+- BackupsView.svelte：原块替换为 `<CreateBackupForm … bind:newXxx {…} ontoggleSource={toggleSource} onApplySchedulePreset={applySchedulePreset} onBrowse={() => { createPickerOpen = true; }} onCreateSubvolume={(filesystem, name) => void createSubvolumeFromPath(filesystem, name)} oncreate={() => void createProfile()} />`；新增 import 与 `createSubvolumeFromPath(fs, name)`（保留原 `subvolume.create` RPC 与 toast 文案）。**owner 不变**：全部 newXxx 状态、selectedSources、schedulePreset、createTried、resetCreateForm、toggleSource、applySchedulePreset、createProfile 校验/建 payload/`backup.profile.create`/关闭/刷新全归 BackupsView。
+- 单测：无源码守卫引用该表单；完整 Vitest 原样通过（未改断言）。
+- 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
+- 未做：BackupsView 已有配置的内联编辑器、快照浏览对话框；FilesListing/FilesOperationsDialogs；AppsCatalogSection；专业交互 R166–R170。
