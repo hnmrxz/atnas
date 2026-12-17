@@ -2020,3 +2020,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：empty-state.test.ts 的迁移视图清单将 FilesView 改为实际渲染 EmptyState 的 FilesListing.svelte 与 FilesTrashDialogs.svelte，并新增断言 FilesView 仍挂载二者；未删除任何 EmptyState 约定断言。
 - 验证（加速模式）：npm run check **0/0**；empty-state 2/2；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
 - 结论：FilesOperationsDialogs 拆分收尾——归档/解压/批量重命名、入口/删除/分享、权限、预览/批量确认、回收站均已独立展示组件；Copy/Move destination 原本就是独立 PathPicker 组件，FilesView 只负责接线。后续：BackupsView 快照浏览对话框、AppsCatalogSection 内容包装、R166 余项、R167–R170。
+
+
+### R186-work（v3.4 P1：BackupsView 拆分·第九刀）— 抽出 BrowseSnapshotDialog（快照浏览/多选/选择性恢复）
+
+- 新增 webui/src/lib/components/backups/BrowseSnapshotDialog.svelte：原 BackupsView.svelte 的 browse-a-snapshot Dialog（约 255 行）迁为独立**展示**组件：标题/描述、面包屑导航、Up/loading/truncated、错误提示、空列表/条目列表（选择切换 aria-pressed、文件夹打开/文件选择、大小/时间详情）、已选计数/清空/已选标签移除、恢复目标输入 + Choose destination + 目标预览/问题/冲突提示、overwrite 保留/替换切换及提示、Restore Selected（browseCanRestore 门控）+ 无选择提示、该 profile 的 restoreJob 状态/进度/日志/错误、restoreReport 汇总/计数/partial/逐项结果/打开文件链接。
+- props：open、browseListing/browseLoading/browseError/browseSelected/bindable browseDestination/browseOverwrite/browsePickerOpen、browseRowsView/browseTrailView/browseLabelView/browseTargetsView/browseDestinationProblemView/browseCollision/browseCanRestore、restoreBusy/restoreJob/restoreError/restoreReport/browseProfileId；回调 onClose/onBrowsePath/onToggleBrowseSelection/onActivateBrowseRow/onClearSelection/onStartSelectiveRestore。纯展示辅助直接复用 `$lib/backup-restore` 的 browseUp/browseRowDetail/isSelected/selectionCount/restore helpers 与 formatBytes/formatDateTime；不调用 client。
+- BackupsView.svelte：原 `<Dialog.Root…>` 块替换为 `<BrowseSnapshotDialog … />` 并新增 import；PathPicker 仍留在 BackupsView（open=browsePickerOpen、onPick 回写 browseDestination）。**owner 不变**：browseProfileId/browseSnapshotId/browseListing/browseLoading/browseError/browseSelected/browseDestination/browseOverwrite/browsePickerOpen/browseRequest 全部状态、browseRowsView/browseTrailView/browseLabelView/browseTargetsView/browseDestinationProblemView/browseCollision/browseCanRestore 派生、openBrowse/closeBrowse/browsePath/activateBrowseRow/toggleBrowseSelection/startSelectiveRestore、browse RPC 与 restoreJob polling 仍归 BackupsView。
+- 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**（无守卫需改动）；未部署/重跑 smoke。
+- 未做：BackupsView 右栏两条时间线（history/restore points）可继续抽出；AppsCatalogSection；R166 余项、R167–R170。
