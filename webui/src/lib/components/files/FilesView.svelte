@@ -5,6 +5,8 @@
 	import FilesArchiveDialogs from './FilesArchiveDialogs.svelte';
 	import FilesEntryDialogs from './FilesEntryDialogs.svelte';
 	import FilesPermissionsDialog from './FilesPermissionsDialog.svelte';
+	import FilesPreviewDialog from './FilesPreviewDialog.svelte';
+	import FilesBulkConfirmDialogs from './FilesBulkConfirmDialogs.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -3662,128 +3664,38 @@
 	/>
 {/if}
 
-<!-- File preview modal -->
-{#if previewFile}
-	{@const cat = fileCategory(previewFile.name)}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]" role="button" tabindex="-1" onclick={() => { if (!editing) previewFile = null; }} onkeydown={(e) => { if (e.key === 'Escape' && !editing) previewFile = null; }}>
-		<div class="relative flex flex-col max-w-[90vw] max-h-[90vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-			<!-- Header -->
-			<div class="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold text-white font-mono">{previewFile.name}{editing ? i18n.t('files.preview.editing') : ''}</span>
-				<div class="flex items-center gap-2">
-					{#if cat === 'text' && !isRoot && !inExternal}
-						{#if editing}
-							<Button size="xs" onclick={saveEdit} disabled={editSaving}>
-								{editSaving ? i18n.t('files.preview.saving') : i18n.t('common.save')}
-							</Button>
-							<Button variant="ghost" size="xs" onclick={cancelEdit} disabled={editSaving} class="text-white hover:text-white/80">
-								{i18n.t('common.cancel')}
-							</Button>
-						{:else}
-							<button
-								class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-								onclick={startEdit}
-								title={i18n.t('files.preview.editTitle')}>
-								<Pencil size={12} /> {i18n.t('files.preview.edit')}
-							</button>
-						{/if}
-					{/if}
-					<a
-						href={contentUrl(previewFile)}
-						download={previewFile.name}
-						class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
-						<Download size={12} /> {i18n.t('files.download')}
-					</a>
-					<Button variant="ghost" size="xs" onclick={() => { if (!editing) previewFile = null; }} disabled={editing} class="text-white hover:text-white/80">
-						{i18n.t('common.close')}
-					</Button>
-				</div>
-			</div>
+<!-- v3.4 (R184-work): the file preview/edit modal is FilesPreviewDialog.svelte
+     (presentational); preview loading, edit-buffer RPC, guards and file state
+     stay owned by FilesView. -->
+<FilesPreviewDialog
+	{previewFile}
+	{editing}
+	{editSaving}
+	bind:editBuffer
+	{previewText}
+	bind:previewImageFailed
+	{isRoot}
+	{inExternal}
+	{fileCategory}
+	{contentUrl}
+	onClose={() => { if (!editing) previewFile = null; }}
+	onStartEdit={startEdit}
+	onCancelEdit={cancelEdit}
+	onSaveEdit={() => void saveEdit()}
+/>
 
-			<!-- Content -->
-			<!-- Tall media properties must start at the scroll origin, not above it. -->
-			<div class="flex-1 overflow-auto p-4 {cat === 'video' || cat === 'audio' ? 'min-h-0' : 'flex items-center justify-center min-h-[200px]'}">
-				{#if cat === 'image'}
-					{#if previewImageFailed}
-						<!-- HEIC/HEIF arrive here today: the engine reads their capture date
-						     but cannot decode them (no licence-compatible HEVC decoder), so an
-						     <img> can only fail. Say so and offer the file, rather than
-						     showing a broken image. -->
-						<div class="text-center" role="status">
-							<p class="text-sm text-muted-foreground">{i18n.t('files.preview.cannotPreview')}</p>
-							<a
-								class="mt-2 inline-block text-sm underline"
-								href={contentUrl(previewFile)}
-								download={previewFile.name}
-							>
-								{i18n.t('files.preview.download')}
-							</a>
-						</div>
-					{:else}
-						<img
-							src={contentUrl(previewFile)}
-							alt={previewFile.name}
-							class="max-w-full max-h-[80vh] object-contain"
-							onerror={() => (previewImageFailed = true)}
-						/>
-					{/if}
-				{:else if cat === 'video' || cat === 'audio'}
-					{#key contentUrl(previewFile)}
-						<div class="dark w-[80vw] max-w-4xl text-foreground"><MediaPreview url={contentUrl(previewFile)} name={previewFile.name} mediaKind={cat} /></div>
-					{/key}
-				{:else if cat === 'pdf'}
-					<iframe src={contentUrl(previewFile)} class="w-full h-[80vh]" title={previewFile.name}></iframe>
-				{:else if cat === 'text'}
-					{#if editing}
-						<textarea
-							bind:value={editBuffer}
-							spellcheck="false"
-							class="w-[80vw] max-w-3xl h-[70vh] resize-none rounded-md border border-input bg-background p-3 text-xs text-foreground font-mono"
-							disabled={editSaving}
-						></textarea>
-					{:else}
-						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-success-foreground font-mono whitespace-pre-wrap p-4">{previewText || i18n.t('files.loading')}</pre>
-					{/if}
-				{/if}
-			</div>
-		</div>
-	</div>
-{/if}
-
-<!-- Bulk delete confirm modal -->
-{#if restoreConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: view.selection.selected.size })}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{view.selection.selected.size === 1 ? i18n.t('files.restoreBodyLeadOne') : i18n.t('files.restoreBodyLeadMany')}<span class="font-medium text-foreground">{i18n.t('files.restoreBodyDanger')}</span>{i18n.t('files.restoreBodyTail')}
-				</p>
-				<div class="flex gap-2">
-					<Button onclick={runRestore}>{i18n.t('files.restoreAction', { count: view.selection.selected.size })}</Button>
-					<Button variant="secondary" onclick={() => restoreConfirm = false}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-{#if bulkDeleteConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: view.selection.selected.size })}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{i18n.t('files.bulkDeleteBody')}
-				</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: view.selection.selected.size })}</Button>
-					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
+<!-- v3.4 (R184-work): the batch restore/delete confirmation cards are
+     FilesBulkConfirmDialogs.svelte (presentational); selection, confirmation
+     state, RPC and undo stay owned by FilesView. -->
+<FilesBulkConfirmDialogs
+	selectedCount={view.selection.selected.size}
+	{restoreConfirm}
+	{bulkDeleteConfirm}
+	onRunRestore={() => void runRestore()}
+	onCloseRestore={() => (restoreConfirm = false)}
+	onRunBulkDelete={() => void runBulkDelete()}
+	onCloseBulkDelete={() => (bulkDeleteConfirm = false)}
+/>
 
 <!-- Recycle bin. A page-level list rather than a folder in the listing: the
      entries live inside `<mount>/.atnas-trash/`, which browsing and search both

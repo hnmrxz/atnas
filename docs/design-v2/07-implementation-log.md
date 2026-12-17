@@ -2001,3 +2001,12 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：files-permissions.page.test.ts 的权限对话框源码改为读取 FilesPermissionsDialog.svelte；i18n 键/语法引用扫描合并 FilesView+FilesListing+FilesPermissionsDialog；原有权限键、模式/特殊位/递归/守卫断言全部保留，另仍断言 FilesView 里 `let permRecursive = $state(false)` 与 preview/chmod/chown 调用。
 - 验证（加速模式）：npm run check **0/0**；files-permissions.page.test.ts 10/10；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
 - 未做：FilesOperationsDialogs 其余（文件预览、回收站、批量删除确认、复制/移动 picker）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。
+
+
+### R184-work（v3.4 P1：FilesOperationsDialogs 第四刀）— 抽出 FilesPreviewDialog 与 FilesBulkConfirmDialogs
+
+- 新增 webui/src/lib/components/files/FilesPreviewDialog.svelte：原 FilesView.svelte 的文件预览/文本编辑 modal（约 87 行）迁为独立**展示**组件：标题/编辑态标记、文本编辑/保存/取消、下载链接、图片失败回退（明确 cannotPreview + 下载）、音视频 MediaPreview（保留 key）、PDF iframe、文本编辑 textarea/只读 pre；overlay/Close 仅在非编辑态回调 onClose。
+- 新增 webui/src/lib/components/files/FilesBulkConfirmDialogs.svelte：原批量恢复确认（restoreConfirm）与批量删除确认（bulkDeleteConfirm）两张卡（约 35 行）迁为独立展示组件，按 selectedCount 渲染单/多文案与回调按钮。
+- FilesView.svelte：两块替换为 `<FilesPreviewDialog … />` 与 `<FilesBulkConfirmDialogs … />` 并新增 import。**owner 不变**：previewFile/previewText/editBuffer/previewImageFailed/editing/editSaving、startEdit/cancelEdit/saveEdit、runRestore/runBulkDelete、restoreConfirm/bulkDeleteConfirm、undo/trash/selection 与所有 RPC 仍在 FilesView；bind:editBuffer/bind:previewImageFailed 只回写展示输入。
+- 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**（无守卫需改动、未删断言）；未部署/重跑 smoke。
+- 未做：FilesOperationsDialogs 最后一块回收站（列表/选择/恢复/永久删除/清空确认）；Copy/Move picker 已使用独立 PathPicker（FilesView 仅接线）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。
