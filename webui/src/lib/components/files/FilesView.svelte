@@ -7,6 +7,7 @@
 	import FilesPermissionsDialog from './FilesPermissionsDialog.svelte';
 	import FilesPreviewDialog from './FilesPreviewDialog.svelte';
 	import FilesBulkConfirmDialogs from './FilesBulkConfirmDialogs.svelte';
+	import FilesTrashDialogs from './FilesTrashDialogs.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -3697,197 +3698,37 @@
 	onCloseBulkDelete={() => (bulkDeleteConfirm = false)}
 />
 
-<!-- Recycle bin. A page-level list rather than a folder in the listing: the
-     entries live inside `<mount>/.atnas-trash/`, which browsing and search both
-     hide, and restoring needs the original path from the bin's metadata. -->
-{#if trashOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
-		<Card class="flex max-h-[85vh] w-full max-w-2xl flex-col">
-			<CardContent class="flex min-h-0 flex-col pt-6">
-				<div class="mb-1 flex items-center justify-between gap-2">
-					<h3 class="text-lg font-semibold">{i18n.t('files.trash.title')}</h3>
-					<div class="flex items-center gap-2">
-						<Button variant="outline" size="sm" onclick={loadTrash} disabled={trashLoading || trashBusy}>
-							{i18n.t('common.reload')}
-						</Button>
-						<Button
-							variant="destructive"
-							size="sm"
-							class="gap-1"
-							onclick={() => (emptyTrashConfirm = true)}
-							disabled={trashLoading || trashBusy || trashEntries.length === 0}>
-							<Trash2 class="size-3.5" /> {i18n.t('files.trash.empty')}
-						</Button>
-					</div>
-				</div>
-				<p class="mb-3 text-xs text-muted-foreground">
-					{i18n.t('files.trash.hint', { path: view.path ? `/${view.path}` : '/fs' })}
-				</p>
-
-				{#if trashEntries.length > 0 && !trashLoading}
-					<div class="mb-3 flex flex-wrap items-center gap-2">
-						<Button
-							variant="ghost"
-							size="sm"
-							onclick={toggleAllTrash}
-							disabled={trashBusy}>
-							{trashAllSelected ? i18n.t('files.trash.clearSelection') : i18n.t('files.trash.selectAll')}
-						</Button>
-						{#if trashSelected.size > 0}
-							<span class="text-xs text-muted-foreground" role="status">
-								{i18n.t('files.trash.selectedCount', { count: trashSelected.size })}
-							</span>
-							<Button
-								variant="outline"
-								size="sm"
-								class="gap-1"
-								onclick={restoreSelectedTrash}
-								disabled={trashBusy}>
-								<RotateCcw class="size-3.5" /> {i18n.t('files.trash.restoreSelected')}
-							</Button>
-							<Button
-								variant="destructive"
-								size="sm"
-								class="gap-1"
-								onclick={askPurgeSelected}
-								disabled={trashBusy}>
-								<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForeverSelected')}
-							</Button>
-						{/if}
-					</div>
-				{/if}
-
-				{#if trashLoading}
-					<p class="py-6 text-center text-sm text-muted-foreground" role="status">{i18n.t('files.trash.loading')}</p>
-				{:else if trashError}
-					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{trashError}</p>
-				{:else if trashEntries.length === 0}
-					<EmptyState title={i18n.t('files.trash.emptyState')} compact />
-				{:else}
-					<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto" aria-label={i18n.t('files.trash.title')}>
-						{#each trashEntries as entry (entry.id)}
-							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="shrink-0"
-									aria-pressed={trashSelected.has(entry.id)}
-									aria-label={trashSelected.has(entry.id)
-										? i18n.t('files.trash.deselectAria', { name: entry.name })
-										: i18n.t('files.trash.selectAria', { name: entry.name })}
-									onclick={() => toggleTrashEntry(entry.id)}
-									disabled={trashBusy}>
-									{#if trashSelected.has(entry.id)}
-										<SquareCheck class="size-4" />
-									{:else}
-										<Square class="size-4" />
-									{/if}
-								</Button>
-								<div class="flex min-w-0 flex-1 items-start gap-2">
-									{#if entry.is_dir}
-										<FolderOpen class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-									{:else}
-										<File class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-									{/if}
-									<div class="min-w-0">
-										<div class="truncate text-sm font-medium">{entry.name}</div>
-										<div class="truncate font-mono text-xs text-muted-foreground" title={entry.original_path}>{entry.original_path}</div>
-										<div class="text-xs text-muted-foreground">
-											{i18n.t('files.trash.deletedAt', { when: formatDate(entry.deleted_at) })}
-											{#if entry.deleted_by}
-												· {i18n.t('files.trash.deletedBy', { user: entry.deleted_by })}
-											{/if}
-										</div>
-									</div>
-								</div>
-								<span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-									{entry.is_dir ? i18n.t('files.trash.kindFolder') : formatSize(entry.size)}
-								</span>
-								<Button
-									size="sm"
-									variant="outline"
-									class="gap-1"
-									onclick={() => restoreTrashEntry(entry)}
-									disabled={trashBusy}
-									aria-label={i18n.t('files.trash.restoreAria', { name: entry.name })}>
-									<RotateCcw class="size-3.5" /> {i18n.t('files.restore')}
-								</Button>
-								<Button
-									size="sm"
-									variant="destructive"
-									class="gap-1"
-									onclick={() => askPurgeEntry(entry)}
-									disabled={trashBusy}
-									aria-label={i18n.t('files.trash.deleteForeverAria', { name: entry.name })}>
-									<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForever')}
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				{#if trashTruncated}
-					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.trash.truncated', { count: trashEntries.length })}</p>
-				{/if}
-				<div class="mt-4 flex justify-end">
-					<Button variant="secondary" onclick={closeTrash}>{i18n.t('common.close')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-{#if emptyTrashConfirm}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)]">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.trash.emptyTitle')}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">{i18n.t('files.trash.emptyBody')}</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={emptyTrash} disabled={trashBusy}>{i18n.t('files.trash.emptyAction')}</Button>
-					<Button variant="secondary" onclick={() => (emptyTrashConfirm = false)}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Named "delete forever" confirmation: one row is named in the title, a
-     view.selection is counted and listed. The body states that this is permanent. -->
-{#if purgeConfirmation}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">
-					{i18n.t(purgeConfirmation.titleKey, purgeConfirmation.titleVars)}
-				</h3>
-				<p class="mb-3 text-sm text-muted-foreground">
-					{i18n.t(purgeConfirmation.bodyKey, purgeConfirmation.bodyVars)}
-				</p>
-				{#if purgeConfirmation.ids.length > 1}
-					<ul class="mb-4 max-h-40 overflow-auto rounded-md border border-border px-3 py-2 text-sm">
-						{#each purgeConfirmation.shownNames as name, index (index)}
-							<li class="truncate font-medium">{name}</li>
-						{/each}
-						{#if purgeConfirmation.hiddenCount > 0}
-							<li class="text-xs text-muted-foreground">
-								{i18n.t('files.trash.deleteForeverMore', { count: purgeConfirmation.hiddenCount })}
-							</li>
-						{/if}
-					</ul>
-				{/if}
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runPurge} disabled={trashBusy}>
-						{i18n.t('files.trash.deleteForeverAction')}
-					</Button>
-					<Button variant="secondary" onclick={() => (purgeConfirmation = null)}>
-						{i18n.t('common.cancel')}
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
+<!-- v3.4 (R185-work): the recycle bin, empty-trash and named permanent-delete
+     confirmations are FilesTrashDialogs.svelte (presentational); trash state,
+     selection, confirmation targets, API calls and refresh stay in FilesView. -->
+<FilesTrashDialogs
+	{trashOpen}
+	{trashEntries}
+	{trashSelected}
+	{trashLoading}
+	{trashError}
+	{trashBusy}
+	{trashTruncated}
+	{trashAllSelected}
+	viewPath={view.path}
+	{emptyTrashConfirm}
+	{purgeConfirmation}
+	{formatDate}
+	{formatSize}
+	onLoadTrash={() => void loadTrash()}
+	onOpenEmptyTrashConfirm={() => (emptyTrashConfirm = true)}
+	onCloseTrash={closeTrash}
+	onToggleAllTrash={toggleAllTrash}
+	onRestoreSelectedTrash={() => void restoreSelectedTrash()}
+	onAskPurgeSelected={askPurgeSelected}
+	onToggleTrashEntry={toggleTrashEntry}
+	onRestoreTrashEntry={(entry) => void restoreTrashEntry(entry)}
+	onAskPurgeEntry={askPurgeEntry}
+	onEmptyTrash={() => void emptyTrash()}
+	onCancelEmptyTrash={() => (emptyTrashConfirm = false)}
+	onRunPurge={() => void runPurge()}
+	onCancelPurge={() => (purgeConfirmation = null)}
+/>
 
 <!-- Copy / Move destination picker -->
 <PathPicker

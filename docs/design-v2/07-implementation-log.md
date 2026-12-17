@@ -2010,3 +2010,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - FilesView.svelte：两块替换为 `<FilesPreviewDialog … />` 与 `<FilesBulkConfirmDialogs … />` 并新增 import。**owner 不变**：previewFile/previewText/editBuffer/previewImageFailed/editing/editSaving、startEdit/cancelEdit/saveEdit、runRestore/runBulkDelete、restoreConfirm/bulkDeleteConfirm、undo/trash/selection 与所有 RPC 仍在 FilesView；bind:editBuffer/bind:previewImageFailed 只回写展示输入。
 - 验证（加速模式）：npm run check **0/0**；完整 Vitest **175 / 2787 passed**（无守卫需改动、未删断言）；未部署/重跑 smoke。
 - 未做：FilesOperationsDialogs 最后一块回收站（列表/选择/恢复/永久删除/清空确认）；Copy/Move picker 已使用独立 PathPicker（FilesView 仅接线）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。
+
+
+### R185-work（v3.4 P1：FilesOperationsDialogs 第五刀/收尾）— 抽出 FilesTrashDialogs（回收站/清空/永久删除确认）
+
+- 新增 webui/src/lib/components/files/FilesTrashDialogs.svelte：原 FilesView.svelte 的回收站面板（Reload/Empty、hint、全选/清除、批量选中计数与恢复/永久删除、loading/error/EmptyState/条目列表：选择、类型图标、原路径、删除时间/操作者、大小/文件夹标识、逐项恢复与永久删除、truncated、Close）以及 Empty Trash 确认、具名永久删除确认（title/body 动态键、批量名称清单/隐藏计数、执行/取消）约 190 行，迁为独立**展示**组件。
+- props：trashOpen、trashEntries、trashSelected、trashLoading/trashError/trashBusy/trashTruncated/trashAllSelected、viewPath、emptyTrashConfirm、purgeConfirmation、formatDate/formatSize；回调 onLoadTrash/onOpenEmptyTrashConfirm/onCloseTrash/onToggleAllTrash/onRestoreSelectedTrash/onAskPurgeSelected/onToggleTrashEntry/onRestoreTrashEntry/onAskPurgeEntry/onEmptyTrash/onCancelEmptyTrash/onRunPurge/onCancelPurge。组件不调用 client。
+- FilesView.svelte：原三块替换为 `<FilesTrashDialogs … />` 并新增 import。**owner 不变**：全部 trash* / emptyTrashConfirm / purgeConfirmation 状态、trashSelectedRows/trashAllSelected 派生、openTrash/loadTrash/restore* /toggle* /askPurge*/closeTrash/emptyTrash/runPurge、刷新、toast、undo 与回收站 API 仍在 FilesView。
+- 单测同步（非放宽）：empty-state.test.ts 的迁移视图清单将 FilesView 改为实际渲染 EmptyState 的 FilesListing.svelte 与 FilesTrashDialogs.svelte，并新增断言 FilesView 仍挂载二者；未删除任何 EmptyState 约定断言。
+- 验证（加速模式）：npm run check **0/0**；empty-state 2/2；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
+- 结论：FilesOperationsDialogs 拆分收尾——归档/解压/批量重命名、入口/删除/分享、权限、预览/批量确认、回收站均已独立展示组件；Copy/Move destination 原本就是独立 PathPicker 组件，FilesView 只负责接线。后续：BackupsView 快照浏览对话框、AppsCatalogSection 内容包装、R166 余项、R167–R170。

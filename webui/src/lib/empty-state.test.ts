@@ -17,7 +17,8 @@ const COMPONENT = read('lib/components/ui/empty-state.svelte');
 
 const MIGRATED = [
 	'lib/components/downloads/DownloadsView.svelte',
-	'lib/components/files/FilesView.svelte',
+	'lib/components/files/FilesListing.svelte',
+	'lib/components/files/FilesTrashDialogs.svelte',
 	'lib/components/apps/TemplateGallery.svelte'
 ];
 
@@ -40,5 +41,9 @@ describe('one empty state (D4)', () => {
 			expect(source, path).not.toContain('class="empty-title"');
 			expect(source, path).not.toContain('<span class="empty-icon">');
 		}
+		// FilesView keeps composing the listing and trash surfaces that render it.
+		const files = read('lib/components/files/FilesView.svelte');
+		expect(files).toContain('<FilesListing');
+		expect(files).toContain('<FilesTrashDialogs');
 	});
 });
