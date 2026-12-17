@@ -2297,3 +2297,11 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 提交 4997757e 的 Browser E2E run 50013533182：所有功能/axe/Files gates 通过；Visual 仅 `dark-375-settings-phone.png` 失败（26707 px / 8.771%）。
 - 审查新 blob：R208 的 Settings 手机 tabs 修复已将旧的单行挤压改为完整标签三行（General/Directory/Network；Notifications/System Tuning；Prometheus Metrics），Prometheus 完整可见、无竖排/截断；其余 12 张基线不变。
 - 已用该 blob 更新 `atnas/visual-baseline/dark-375-settings-phone.png`；触发新 Browser E2E 验证 visual 13/13 与最新 HEAD 绿跑。
+
+
+### R211（v3.5 最新 HEAD Browser E2E 全绿 + 真机 a11y 复核 + 版本 0.1.6）
+
+- **Browser E2E run 50015218947（提交 328c566f）SUCCESS**：Browser harness ✓；hermetic stack ✓（包含 Files business gate、smoke-e2e、smoke-interactions 零 skip、axe、visual 13/13，Settings phone 新基线已确认）；real appliance job skipped（不计通过）。
+- 重新部署最新 WebUI（含 R208 Settings / R209 Disks+Alerts 响应式修复）到真机并复跑 `smoke-a11y`：**30/30 routes，critical/serious/moderate/minor 全 0，OK**。
+- 版本 bump：`engine/Cargo.toml` workspace version `0.1.5 → 0.1.6`；`engine/Cargo.lock` 10 个 `atnas-*` 本地包同步 0.1.6（外部 dependencies 的 0.1.5 不动）。用于触发新的 `v0.1.6` installer ISO 发布流程（release-meta 要求 tag=v0.1.6 指向被构建提交）。
+- 未完成：P1真机业务生命周期（Apps 3 模板/Storage 测试盘/Backup 全流程/Users-Settings 修改/Photos 上传/VM 生命周期）；四态矩阵与剩余页面；最终 PR/CI-STATUS 同步。
