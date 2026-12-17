@@ -1960,3 +1960,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：files-context-menu.page.test.ts、files-keyboard.page.test.ts、files-permissions.page.test.ts、files.page.test.ts、FilesGrid.test.ts 将读取来源扩展为 FilesView.svelte + FilesListing.svelte（或按断言分别指向列表组件与 Handler 脚本）；保留全部原断言并新增 FilesView 挂载 `<FilesListing>` / 回调透传断言。
 - 验证（加速模式）：npm run check **0/0**；受影响的 5 个守卫测试 69/69 通过；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
 - 未做：FilesOperationsDialogs（新建/重命名/删除/分享/权限/预览/回收站/压缩/解压/批量重命名等操作对话框）；AppsCatalogSection；专业交互 R166–R170。
+
+
+### R180-work（v3.4 P1：FilesOperationsDialogs 第一刀）— 抽出 FilesArchiveDialogs（压缩/解压/批量重命名对话框）
+
+- 新增 webui/src/lib/components/files/FilesArchiveDialogs.svelte：原 FilesView.svelte 的三个归档操作对话框（压缩 ZIP、解压 overwrite 切换、批量重命名 dry-run 行列表/状态/摘要/错误/Footer）约 160 行迁为独立**展示**组件：压缩名称输入（Enter 提交/Escape 关闭、必填装饰与错误）、解压覆盖开关（aria-pressed）与错误、批量重命名 FileDialog（逐行 old/new 输入、校验/引擎预览状态、总结、错误、Cancel/Confirm 禁用）；输入框 id 仍带 instanceId，保证两个 Files 窗口互不冲突。
+- props：instanceId、archiveTargets/archiveName(bindable)/archiveProblem/archiveTried/archiveBusy/archiveError、extractTarget(bindable)/extractOverwrite(bindable)/extractBusy/extractError、batchOpen(bindable)/batchRows/batchReport/batchPreviewing/batchApplying/batchError/batchConfirmable；回调 onArchiveInput/onCloseCompress/onStartCompress/onCancelExtract/onStartExtract/onBeforeCloseBatch/onBatchOpenChange/onRequestCloseBatch/onScheduleBatchPreview/onApplyBatchRename + 行查询 batchRowReport/batchRowStatus/batchRowReason/batchLocalProblem 与 batchRenamePlanCount。
+- FilesView.svelte：原三个对话框替换为 `<FilesArchiveDialogs … />` 并新增 import。**owner 不变**：archive/extract/batch 全部 $state、openCompress/closeCompress/startCompress/openExtract/startExtract、batchRenameGuard 未保存守卫、防抖预览 batchSeq、applyBatchRename、job watch/refresh、错误映射、所有 `/api/files/archive*` 与 rename RPC 均仍在 FilesView。
+- 单测同步（非放宽）：files.page.test.ts 的归档/批量重命名 i18n 键来源追加 FilesArchiveDialogs.svelte；files-surfaces.page.test.ts 的 FileDialog 三处调用点合并统计 FilesView + FilesArchiveDialogs，batch guard 断言改为校验 FilesView 创建并向组件传入 confirmClose、组件挂到 FileDialog.onBeforeClose；仍逐一断言每个键在 en+zh 定义、三处模态与全部守卫，未删断言。
+- 验证（加速模式）：npm run check **0/0**；受影响的 FilesView 守卫测试 102/102 通过；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
+- 未做：FilesOperationsDialogs 其余（新建文件夹/重命名单个/删除确认/访客分享/权限/预览/回收站/复制移动 picker）；AppsCatalogSection；专业交互 R166–R170。
