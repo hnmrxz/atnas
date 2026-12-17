@@ -2340,3 +2340,17 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
   - CI `50020757918` Success；Security `50020757898` Success；Browser E2E `50020757929` Success；Media browser regression `50020757941` Success；Nix engine build `50020757919` Success；Lanzaboote qualification `50020757886` Success；ncdu `50020757889` Success。
   - Integration `50020758176` in_progress（bcachefs smoke 约 47 分钟，未计；待最终结果）。
 - 结论：新 ISO 已构建并发布到 v0.1.6 release，资产大小与校验和已核对；P0、Files 零 Skip、Browser E2E axe+visual、真机 a11y/smoke 均有最新证据；P1 专门业务生命周期与四态矩阵仍未全部完成（如实保留）。
+
+
+### R216（v3.5 P1 Sharing 真实 NFS 生命周期验收）
+
+- 真机原状态：`service.protocol.list` 中 NFS `enabled:false/running:false`，`share.nfs.list` 为空。
+- 真实操作（不是 mock）：
+  1. 在真机创建真实共享目录 `/fs/first/atnas-v35-share-test`。
+  2. RPC `service.protocol.enable {name:'nfs'}` → NFS `enabled:true, running:true`。
+  3. RPC `share.nfs.create {path:'/fs/first/atnas-v35-share-test', clients:[{host:'*', options:'rw,sync,no_subtree_check'}]}` → 返回真实 share `{id:'d0a3a4ab-...', path:'/fs/first/atnas-v35-share-test', enabled:true}`。
+  4. RPC `share.nfs.update {id, enabled:false}` → 再 list 该 share `enabled:false`；随后 `enabled:true` → list `enabled:true`。
+  5. 新页面加载 `/sharing#paths` 后读取 DOM 文本 + 截图：默认「共享路径」页显示真实路径 `/fs/first/atnas-v35-share-test`、「1 个协议」、NFS 徽章、「1 个客户端」、配置按钮与 Guest links 卡片；证明共享路径概览聚合真实 NFS 记录，非写死数据。证据图：`docs/design-v4/evidence/v35-sharing-real.png`。
+  6. 清理：RPC `share.nfs.delete` → `"ok"`；`share.nfs.list` 回到 `[]`；RPC `service.protocol.disable {name:'nfs'}` → `enabled:false, running:false`（恢复原服务状态）；SSH 删除测试目录。
+- 验证：脚本退出 0；最终 `share.nfs.list=[]`、`service.protocol.list` NFS 关闭；截图与关键日志已记录/保存。
+- 未做：从另一台主机实际 `mount -t nfs` 访问并读写卸载；重载后 mount 一致性；SMB/iSCSI/NVMe-oF 的真实创建与共享路径展示。Sharing 任务仍保留未完成项。
