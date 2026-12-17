@@ -1981,3 +1981,13 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测：storage-view-state.test.ts 新增 4 个行为测试（3 成员副本 2 移除→degraded 且 remove/evacuate 一致；2 成员副本 2 移除→at-risk；missing/failed 不计健康且无副本目标→unknown；RiskPreview SSR 渲染 degraded 数值 3→2 与 unknown 文案）。
 - 验证（加速模式）：npm run check **0/0**；storage-view-state.test.ts **26/26**；完整 Vitest **175 / 2787 passed**（新增 4 条）；未部署/重跑 smoke（留集中测试批次）。
 - 未做：R166 其余（存储池成员关系图、实时容量/可用空间增量、Locate LED 能力判断、SMART 全字段）；R167-R170。
+
+
+### R182-work（v3.4 P1：FilesOperationsDialogs 第二刀）— 抽出 FilesEntryDialogs（新建/重命名/删除确认/访客分享）
+
+- 新增 webui/src/lib/components/files/FilesEntryDialogs.svelte：原 FilesView.svelte 的四个入口操作对话框（新建文件夹 FileDialog、重命名单个 FileDialog、删除确认卡、访客分享创建/链接就绪卡，约 185 行）迁为独立**展示**组件；`instanceId` 继续用于输入框 id，表单字段以 `$bindable` 回写，删除/分享目标以只读 props 渲染。
+- props：instanceId、viewPath、bindable newFolderOpen/newDirName、mkdirTried、bindable renameOpen/renameValue、renameTarget、renameTried、deleteTarget、shareTarget/shareUrl/shareCopied/bindable shareExpiry/sharePassword/shareMaxDownloads/shareNote、shareBusy/shareError；回调 onBeforeCloseNewFolder/onCloseNewFolder/onRequestCloseNewFolder/onCreateDir/onBeforeCloseRename/onCloseRename/onRequestCloseRename/onConfirmRename/onConfirmDelete/onCancelDelete/onCopyShareUrl/onCloseShare/onCreateShare。组件不调用 client、clipboard 或 RPC。
+- FilesView.svelte：原四块替换为 `<FilesEntryDialogs … />` 并新增 import。**owner 不变**：newFolder/rename/delete/share 全部 $state、打开/关闭/校验/createDir/confirmRename/confirmDelete/createShare/copyShareUrl、newFolderGuard/renameGuard、分享 RPC 与 toast、全部错误映射仍在 FilesView。
+- 单测同步（非放宽）：files-surfaces.page.test.ts 新增 FilesEntryDialogs 源码读取——FileDialog 三处调用点合并统计 FilesEntryDialogs+FilesArchiveDialogs，new-folder 表单/重命名提示断言改读 Entry 组件，双 guard 断言改校验 FilesView 创建并透传 + Entry 组件挂到 onBeforeClose；FilesMobileActionBar.test.ts 的 files.newFolder 来源加入 Entry 组件并新增挂载断言。
+- 验证（加速模式）：npm run check **0/0**；定向 files-surfaces/FilesMobileActionBar/files.page 39/39；完整 Vitest **175 / 2787 passed**；未部署/重跑 smoke。
+- 未做：FilesOperationsDialogs 其余（权限对话框、文件预览、回收站、批量删除确认、复制/移动 picker）；Backups 快照浏览；AppsCatalogSection；R166 余项、R167–R170。

@@ -134,7 +134,8 @@ const FILES_PAGE = readFileSync(
 );
 // v3.4 (R164): the toolbar/search row lives in FilesToolbar.svelte; the view mounts it.
 const FILES_TOOLBAR = readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesToolbar.svelte'), 'utf8');
-const FILES_SURFACE = `${FILES_PAGE}\n${FILES_TOOLBAR}`;
+const FILES_ENTRY_DIALOGS = readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesEntryDialogs.svelte'), 'utf8');
+const FILES_SURFACE = `${FILES_PAGE}\n${FILES_TOOLBAR}\n${FILES_ENTRY_DIALOGS}`;
 
 describe('FilesMobileActionBar source guards (not behaviour proof)', () => {
 	it('is fixed to the bottom edge, above the page content', () => {
@@ -184,7 +185,8 @@ describe('FilesMobileActionBar source guards (not behaviour proof)', () => {
 		// The toolbar and bulk bar still render their own buttons.
 		expect(FILES_TOOLBAR).toContain("i18n.t('files.upload')");
 		expect(FILES_PAGE).toContain('<FilesToolbar');
-		expect(FILES_PAGE).toContain("i18n.t('files.newFolder')");
+		expect(FILES_SURFACE).toContain("i18n.t('files.newFolder')");
+		expect(FILES_PAGE).toContain('<FilesEntryDialogs');
 		expect(FILES_PAGE).toContain("i18n.t('files.restore')");
 	});
 });

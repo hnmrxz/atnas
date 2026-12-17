@@ -3,6 +3,7 @@
 	import FilesSelectionBar from './FilesSelectionBar.svelte';
 	import FilesListing from './FilesListing.svelte';
 	import FilesArchiveDialogs from './FilesArchiveDialogs.svelte';
+	import FilesEntryDialogs from './FilesEntryDialogs.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -3584,191 +3585,43 @@
 		onAction={runMobileBarAction} />
 </div>
 
-<!-- New folder modal (A8). The old inline field is gone: a name is typed in a real
-     dialog with an accessible title, an autofocused field, a Create button and the
-     validation message INSIDE the panel. Everything it renders is per instance
-     (`newFolderOpen`, `newDirName`, the guard id), so two Files windows own two
-     independent dialogs. -->
-<FileDialog
-	bind:open={newFolderOpen}
-	title={i18n.t('files.newFolder')}
-	description={i18n.t('files.newFolderIn', { path: `/fs/${view.path}` })}
-	onBeforeClose={() => newFolderGuard.confirmClose()}
-	onOpenChange={(next) => {
-		if (!next) closeNewFolder();
-	}}>
-	<label class="block">
-		<span class="sr-only">{i18n.t('files.folderName')}</span>
-		<!-- svelte-ignore a11y_autofocus -->
-		<Input
-			id="files-new-folder-name-{instanceId}"
-			data-files-new-folder-input
-			type="text"
-			bind:value={newDirName}
-			placeholder={i18n.t('files.folderName')}
-			class={requiredFieldCls(!newDirName.trim(), mkdirTried)}
-			onkeydown={(e) => {
-				if (e.key === 'Enter') createDir();
-			}}
-			autofocus
-		/>
-	</label>
-	{#if mkdirTried && !newDirName.trim()}
-		<p class="text-xs text-destructive-foreground" role="alert">
-			{i18n.t('files.batchRename.problem.empty')}
-		</p>
-	{/if}
-	{#snippet footer()}
-		<Button variant="secondary" onclick={requestCloseNewFolder}>{i18n.t('common.cancel')}</Button>
-		<Button onclick={createDir}>{i18n.t('common.create')}</Button>
-	{/snippet}
-</FileDialog>
-
-<!-- Rename modal (A8's sibling: the task book says rename is a Modal too). The
-     panel is `FileDialog` — the project's dialog composition — so the close
-     paths, focus restore and Escape are the primitives', not a hand-rolled
-     overlay's, and an edited name goes through the unsaved guard. -->
-<FileDialog
-	bind:open={renameOpen}
-	title={renameTarget?.is_dir ? i18n.t('files.renameTitleFolder') : i18n.t('files.renameTitleFile')}
-	description={renameTarget ? i18n.t('files.renameNewName', { name: renameTarget.name }) : ''}
-	onBeforeClose={() => renameGuard.confirmClose()}
-	onOpenChange={(next) => {
-		if (!next) closeRename();
-	}}>
-	<label class="block">
-		<span class="sr-only">{i18n.t('files.renameNewName', { name: renameTarget?.name ?? '' })}</span>
-		<!-- svelte-ignore a11y_autofocus -->
-		<Input
-			id="files-rename-name-{instanceId}"
-			type="text"
-			bind:value={renameValue}
-			class="font-mono {requiredFieldCls(!renameValue.trim() || renameValue === renameTarget?.name, renameTried)}"
-			onkeydown={(e) => {
-				if (e.key === 'Enter') confirmRename();
-			}}
-			autofocus
-		/>
-	</label>
-	{#if renameTried && !renameValue.trim()}
-		<p class="text-xs text-destructive-foreground" role="alert">
-			{i18n.t('files.batchRename.problem.empty')}
-		</p>
-	{:else if renameTried && renameValue === renameTarget?.name}
-		<p class="text-xs text-destructive-foreground" role="alert">{i18n.t('files.renameUnchanged')}</p>
-	{/if}
-	{#snippet footer()}
-		<Button variant="secondary" onclick={requestCloseRename}>{i18n.t('common.cancel')}</Button>
-		<Button onclick={confirmRename}>{i18n.t('files.rename')}</Button>
-	{/snippet}
-</FileDialog>
-
-<!-- Delete confirmation -->
-{#if deleteTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{deleteTarget.is_dir ? i18n.t('files.deleteTitleFolder') : i18n.t('files.deleteTitleFile')}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{#if deleteTarget.is_dir}
-						{i18n.t('files.deleteFolderBody', { name: deleteTarget.name })}
-					{:else}
-						{i18n.t('files.deleteFileBody', { name: deleteTarget.name })}
-					{/if}
-				</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={confirmDelete}>{i18n.t('common.delete')}</Button>
-					<Button variant="secondary" onclick={() => deleteTarget = null}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Guest share creation -->
-{#if shareTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				{#if shareUrl}
-					<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.share.linkReady')}</h3>
-					<p class="mb-3 text-sm text-muted-foreground">
-						{i18n.t('files.share.copyNow')}<a href="/sharing#guest" class="underline">{i18n.t('files.share.guestShares')}</a>{i18n.t('files.share.copyNowTail')}
-					</p>
-					<div class="mb-4 flex items-center gap-2">
-						<input
-							class="h-9 w-full rounded-md border border-input bg-transparent px-3 font-mono text-xs"
-							readonly
-							value={shareUrl} />
-						<Button variant="secondary" size="sm" onclick={copyShareUrl}>
-							{#if shareCopied}<Check size={14} class="mr-1" /> {i18n.t('files.share.copied')}{:else}<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}{/if}
-						</Button>
-					</div>
-					<div class="flex justify-end">
-						<Button onclick={() => (shareTarget = null)}>{i18n.t('files.share.done')}</Button>
-					</div>
-				{:else}
-					<h3 class="mb-1 text-lg font-semibold">{shareTarget.is_dir ? i18n.t('files.shareTitleFolder') : i18n.t('files.shareTitleFile')}</h3>
-					<p class="mb-4 text-sm text-muted-foreground">
-						{i18n.t('files.share.body', { name: shareTarget.name })}
-					</p>
-
-					<div class="mb-4">
-						<label for="share-expiry-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.expires')}</label>
-						<select
-							id="share-expiry-{instanceId}"
-							bind:value={shareExpiry}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="1">{i18n.t('files.share.expiry1')}</option>
-							<option value="7">{i18n.t('files.share.expiry7')}</option>
-							<option value="30">{i18n.t('files.share.expiry30')}</option>
-							<option value="0">{i18n.t('files.share.never')}</option>
-						</select>
-					</div>
-
-					<div class="mb-4">
-						<label for="share-password-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.password')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-password-{instanceId}"
-							type="password"
-							autocomplete="new-password"
-							bind:value={sharePassword}
-							placeholder={i18n.t('files.share.noPassword')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-
-					<div class="mb-4">
-						<label for="share-maxdl-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.downloadLimit')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-maxdl-{instanceId}"
-							type="number"
-							min="1"
-							bind:value={shareMaxDownloads}
-							placeholder={i18n.t('files.share.unlimited')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-
-					<div class="mb-4">
-						<label for="share-note-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.note')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-note-{instanceId}"
-							bind:value={shareNote}
-							placeholder={i18n.t('files.share.notePlaceholder')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-					{#if shareError}
-						<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{shareError}</p>
-					{/if}
-
-					<div class="flex justify-end gap-2">
-						<Button variant="secondary" onclick={() => (shareTarget = null)} disabled={shareBusy}>{i18n.t('common.cancel')}</Button>
-						<Button onclick={createShare} disabled={shareBusy}>{shareBusy ? i18n.t('files.share.creating') : i18n.t('files.share.createLink')}</Button>
-					</div>
-				{/if}
-			</CardContent>
-		</Card>
-	</div>
-{/if}
+<!-- v3.4 (R182-work): new folder, rename, delete confirmation and guest-share
+     creation dialogs are FilesEntryDialogs.svelte (presentational); validation,
+     unsaved guards, clipboard/share APIs and all state stay in FilesView. -->
+<FilesEntryDialogs
+	{instanceId}
+	viewPath={view.path}
+	bind:newFolderOpen
+	bind:newDirName
+	{mkdirTried}
+	bind:renameOpen
+	{renameTarget}
+	bind:renameValue
+	{renameTried}
+	{deleteTarget}
+	{shareTarget}
+	{shareUrl}
+	{shareCopied}
+	bind:shareExpiry
+	bind:sharePassword
+	bind:shareMaxDownloads
+	bind:shareNote
+	{shareBusy}
+	{shareError}
+	onBeforeCloseNewFolder={() => newFolderGuard.confirmClose()}
+	onCloseNewFolder={closeNewFolder}
+	onRequestCloseNewFolder={requestCloseNewFolder}
+	onCreateDir={() => void createDir()}
+	onBeforeCloseRename={() => renameGuard.confirmClose()}
+	onCloseRename={closeRename}
+	onRequestCloseRename={requestCloseRename}
+	onConfirmRename={() => void confirmRename()}
+	onConfirmDelete={() => void confirmDelete()}
+	onCancelDelete={() => (deleteTarget = null)}
+	onCopyShareUrl={() => void copyShareUrl()}
+	onCloseShare={() => (shareTarget = null)}
+	onCreateShare={() => void createShare()}
+/>
 
 <!-- Permissions dialog -->
 {#if permTarget}
