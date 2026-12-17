@@ -2367,3 +2367,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - memos3 与 aria2 以 `keep_data:false` 卸载：均返回 ok，apps.list 最终 `[]`；但旧真机 engine 上 `/fs/first/appdata/memos`、`/fs/first/appdata/aria2` 目录在 remove 后仍存在（可能为旧 engine 数据清理行为/残留），已手工 `rm -rf` 删除；`docker ps -aq` = 0。**未证明 keep_data:false 自动删数据成功，不能宣称通过**。
 - 清理后 `/fs/first/appdata` 只剩既有 `atnas-tpl-test`、`atnas-upd-data_dir`、`gitea`（未触碰）。
 - 未做：安装日志/安装中状态截图、更新可用与更新流程、安装失败 UI 状态、3 模板详情抽屉/Files/用户/共享等资源真实关联、卸载保留数据后重新部署复用验证。
+
+
+### R218（v3.5 P1 Users 真实账号创建/改密/删除）
+
+- 真机 RPC 实测（旧 engine，非 mock）：
+  - `auth.list_users` 初始 `["admin"]`
+  - `auth.create_user {username:'atnas-v35-temp-user', password:'***', role:'readonly'}` → `"ok"`；列表变为 `["admin","atnas-v35-temp-user"]`
+  - `auth.change_password {username:'atnas-v35-temp-user', new_password:'***'}` → `"ok"`
+  - `auth.delete_user {username:'atnas-v35-temp-user'}` → `"ok"`；列表回到 `["admin"]`
+- 说明：仅验证真实认证存储生命周期与 RPC 返回，未验证新密码可登录（避免切换会话），未覆盖 WebAuthn 注册/重置/删除、会话列表/撤销、最后管理员保护、UI Drawer 的修改密码/删除确认流程与手机卡片。
+- 清理：临时账号已删除，列表恢复仅 admin；临时脚本/日志已清理。
