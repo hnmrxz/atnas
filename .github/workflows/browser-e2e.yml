@@ -211,7 +211,7 @@ jobs:
         # Not --locked: the committed engine/Cargo.lock still names the workspace
         # crates at 0.1.3 while engine/Cargo.toml says 0.1.4, so cargo rewrites it.
         # --locked would fail on that unrelated staleness. Same build command ci.yml uses.
-        run: cargo build -p atnas-engine
+        run: cargo build -p atnas-engine -p atnas-metrics
 
       - name: Build the WebUI
         working-directory: webui
@@ -241,6 +241,37 @@ jobs:
           # that no previous job has touched, and the cleanup step removes it.
           sudo rm -rf /var/lib/atnas
           sudo mkdir -p /var/lib/atnas
+
+      - name: Start hermetic dependencies (Caddy admin fixture + real metrics)
+        run: |
+          set -euo pipefail
+          # The appliance normally has a Caddy admin API (127.0.0.1:2019) and
+          # atnas-metrics (127.0.0.1:2138). Without them the engine's WebUI
+          # listener recovery paints a red "Rollback failed" banner and the
+          # Dashboard/Settings show "Metrics unavailable" by default. Provide
+          # the fixture and the REAL metrics binary so healthy baselines are
+          # honest; failure states are tested separately below.
+          sudo nohup engine/target/debug/atnas-metrics \
+            > artifacts/metrics.log 2>&1 &
+          echo $! > artifacts/metrics.pid
+          nohup node atnas/scripts/hermetic-caddy.mjs \
+            > artifacts/caddy-fixture.log 2>&1 &
+          echo $! > artifacts/caddy-fixture.pid
+
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:2019/config/ > /dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:2138/health > /dev/null 2>&1; then
+              echo "caddy fixture and metrics are healthy"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::hermetic dependencies did not become healthy"
+          echo "--- caddy fixture log ---"
+          cat artifacts/caddy-fixture.log || true
+          echo "--- metrics log ---"
+          cat artifacts/metrics.log || true
+          exit 1
 
       - name: Start the engine
         env:
@@ -306,6 +337,15 @@ jobs:
           cat artifacts/stack.log
           tail -n 200 artifacts/engine.log
           exit 1
+
+      - name: Verify hermetic dependency health before gates
+        run: |
+          set -euo pipefail
+          node atnas/scripts/hermetic-health.mjs \
+            --engine http://127.0.0.1:2137 \
+            --metrics http://127.0.0.1:2138 \
+            --caddy http://127.0.0.1:2019 \
+            --base "$ATNAS_E2E_BASE" 2>&1 | tee artifacts/hermetic-health.log
 
       - name: Run the gates this stack can honour
         run: |
@@ -439,6 +479,8 @@ jobs:
           # The engine ran as root, so its process and its nftables table are
           # root-owned; nothing else on the runner uses either.
           sudo pkill -9 -f 'target/debug/atnas-engine' 2>/dev/null
+          [ -f artifacts/metrics.pid ] && sudo kill "$(cat artifacts/metrics.pid)" 2>/dev/null
+          [ -f artifacts/caddy-fixture.pid ] && kill "$(cat artifacts/caddy-fixture.pid)" 2>/dev/null
           sudo nft delete table inet atnas 2>/dev/null
           sudo rm -rf /var/lib/atnas
           echo "cleanup done"

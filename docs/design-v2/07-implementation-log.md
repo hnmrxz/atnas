@@ -2137,3 +2137,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - Nix engine build run 49965870934：**success**；ncdu package smoke run 49965870788：**success**。
 - Integration run 49965870783 与 Lanzaboote qualification run 49965871010 采集时仍 in_progress（bcachefs NixOS integration tests / Secure Boot builds），未作为通过项记录。
 - 结论：全部 v3.4 开发项、后端部署、单元/静态门禁、真机 a11y 与完整 smoke-desktop、核心远端 CI 门禁均已达到可交付状态。
+
+
+### R197（v3.5 P0：Hermetic 依赖健康治理）— Caddy admin fixture + 真实 metrics 服务 + 启动前健康检查
+
+- 明确 hermetic stack 服务契约：真实 `atnas-engine`（2137）、真实 `atnas-metrics`（2138）、Caddy admin API fixture（2019，`hermetic-caddy.mjs`）、`e2e-stack.mjs`（8080 静态/代理）。
+- 新增 `atnas/scripts/hermetic-caddy.mjs`：仅实现引擎实际调用的 Caddy admin API（`GET /config/`、`GET/PATCH /config/apps/http/` 带 ETag + If-Match、servers/routes GET/PUT/POST、`DELETE /id/<id>`、`GET/PATCH /config/apps/tls`），内存配置初始含真实形态的 `atnas_webui` TLS server（`:443`），不是 mock 引擎。
+- 新增 `atnas/scripts/hermetic-health.mjs`：逐项探测 engine `/health`、metrics `/health`、caddy `/config/`（apps 对象）、可选 stack `/__stack/ready`；导出 `probeServices` / `evaluateHealth`，失败单独列服务名；CLI 任何依赖不健康即非零退出。
+- `.github/workflows/browser-e2e.yml`：Build engine 改为 `cargo build -p atnas-engine -p atnas-metrics`；在启动 engine 之前启动真实 `engine/target/debug/atnas-metrics`（等待 2138/health）与 `hermetic-caddy.mjs`（等待 2019/config/）；stack ready 后、任何 gate 前运行 `hermetic-health.mjs --engine … --metrics … --caddy … --base "$ATNAS_E2E_BASE"`；清理步骤停止 metrics 与 caddy fixture。
+- 新增 `hermetic-services.test.ts` 6 条测试：Caddy fixture 的配置形态/ETag/If-Match 412、app route PUT/GET/DELETE；evaluateHealth 全健康 vs metrics 故障分类；真实 HTTP 探针正常与 caddy 形状错误；workflow 启动顺序（dependencies 先于 engine；health 在 stack ready 后、gates 前）与构建参数守卫。
+- 验证（本轮）：`npm run check` **0/0**；完整 Vitest **183 files / 2813 tests passed**；YAML 解析通过。待推送后由 Browser E2E 验证 hermetic 默认 Settings/Dashboard 无红色错误，并按实际截图重新审核基线。
+- 未做：P0 Files 零 Skip、P1 各专业页面真实数据验收、P2 视觉矩阵、新 ISO 发布。
