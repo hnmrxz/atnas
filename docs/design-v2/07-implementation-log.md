@@ -2305,3 +2305,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 重新部署最新 WebUI（含 R208 Settings / R209 Disks+Alerts 响应式修复）到真机并复跑 `smoke-a11y`：**30/30 routes，critical/serious/moderate/minor 全 0，OK**。
 - 版本 bump：`engine/Cargo.toml` workspace version `0.1.5 → 0.1.6`；`engine/Cargo.lock` 10 个 `atnas-*` 本地包同步 0.1.6（外部 dependencies 的 0.1.5 不动）。用于触发新的 `v0.1.6` installer ISO 发布流程（release-meta 要求 tag=v0.1.6 指向被构建提交）。
 - 未完成：P1真机业务生命周期（Apps 3 模板/Storage 测试盘/Backup 全流程/Users-Settings 修改/Photos 上传/VM 生命周期）；四态矩阵与剩余页面；最终 PR/CI-STATUS 同步。
+
+
+### R212（v3.5 真机完整 smoke-desktop：358 / 36 / 0 / 0）
+
+- 真机 `192.168.118.129` 部署最新 UI（含 R201/R202/R208/R209 全部 UI 改动）。
+- 临时通过引擎真实模板安装 `atnas-v35-gate-memos`（memos compose，docker 容器 running，端口 5230），用于使 A11/A31 等真实应用 running 状态可测；非 mock。
+- 运行 `node atnas/scripts/smoke-desktop.mjs --base https://192.168.118.129 --password … --out …`：
+  - **PASS — 358 assertions in 36 flows, 0 failed, 0 skipped, 0 not implemented**
+  - A1–A30 全 PASS（shell/dock/window-open/focus/close/move/resize/maximize/minimize/files-two-dirs/new-folder/properties/apps-wizard/app-detail-drawer/escape/focus/unsaved/polling/logout/readonly/viewport phone/tablet/desktop/tablet split/single shell/desk return/reload/history/deep links/role policy/session expiry/phone single shell）。
+- 清理：RPC `apps.stop`+`apps.remove keep_data:false` 均返回 ok；SSH 删除 `/fs/first/appdata/memos` 与 `/fs/first/memos` 数据；`docker ps -aq` = 0。
+- 说明：本次全量真机 smoke 覆盖应用中心 running/memos 场景与桌面交互；P1 任务书要求的 3 个模板、安装失败/更新/卸载保留数据、Storage 专用测试盘、Backup 全流程、Sharing 真实创建、Users 修改/WebAuthn 等专门场景仍缺逐项独立证据，不能以 358 概括替代。
