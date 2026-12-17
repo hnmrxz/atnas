@@ -250,8 +250,9 @@ jobs:
           # isolated directory there: every probe starts and ends empty, and the
           # cleanup step removes only this run's directory. This is a real
           # directory served by the real engine files endpoints, not an API mock.
-          E2E_FILES_DIR="atnas-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          E2E_FILES_DIR="atnas-e2e-fixture"
           echo "ATNAS_E2E_FILES_DIR=$E2E_FILES_DIR" >> "$GITHUB_ENV"
+          sudo rm -rf "/fs/$E2E_FILES_DIR"
           sudo mkdir -p "/fs/$E2E_FILES_DIR"
           sudo chmod 0777 "/fs/$E2E_FILES_DIR"
           echo "isolated files directory: /fs/$E2E_FILES_DIR"

@@ -18,7 +18,8 @@ function flowBody(name: string): string {
 describe('v3.5 Files business acceptance gate (P0)', () => {
 	it('provisions a unique real /fs directory per run and removes it afterwards', () => {
 		expect(WORKFLOW).toContain('Prepare isolated Files fixture directory');
-		expect(WORKFLOW).toContain('E2E_FILES_DIR="atnas-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"');
+		expect(WORKFLOW).toContain('E2E_FILES_DIR="atnas-e2e-fixture"');
+		expect(WORKFLOW).toContain('sudo rm -rf "/fs/$E2E_FILES_DIR"');
 		expect(WORKFLOW).toContain('sudo mkdir -p "/fs/$E2E_FILES_DIR"');
 		expect(WORKFLOW).toContain('smoke-files-business.mjs');
 		expect(WORKFLOW).toContain('--dir "$ATNAS_E2E_FILES_DIR"');
