@@ -2475,6 +2475,14 @@ const enStorageView: Catalog = {
 	'filesystems.riskSubvolumes': 'Subvolumes that die with it: {names}',
 	'filesystems.riskDependents': 'Engine-reported dependents: {dependents}',
 	'filesystems.riskChildren': 'Partitions erased: {children}',
+	'filesystems.redundancyTitle': 'Fault-tolerance preview (estimate)',
+	'filesystems.redundancyLine': 'Healthy members: {before} → {after}; highest reported replica target: {replicas}',
+	'filesystems.redundancyTolerance': 'Estimated whole-device failures tolerated: {before} → {after}',
+	'filesystems.redundancyAtRisk': 'After this action the pool would have fewer healthy members than the reported replica target. Another device failure could make data unavailable.',
+	'filesystems.redundancyDegraded': 'Estimated fault tolerance is reduced by this action.',
+	'filesystems.redundancyUnchanged': 'Estimated fault tolerance stays the same.',
+	'filesystems.redundancyUnknown': 'Fault tolerance cannot be estimated because the engine did not report replica targets, or this pool uses erasure coding.',
+	'filesystems.redundancyBasis': 'Estimate from the reported member count and data/metadata replica targets only; it does not verify actual extent placement. The engine remains the authority.',
 	'filesystems.riskServerGuard':
 		'The engine re-checks this action and can refuse it on its own; the typed name below is a confirmation, not the security boundary.',
 	'filesystems.riskTypeToConfirm': 'Type "{token}" to confirm.'
@@ -2545,6 +2553,14 @@ const zhStorageView: Catalog = {
 	'filesystems.riskSubvolumes': '随之消失的子卷：{names}',
 	'filesystems.riskDependents': '引擎报告的依赖项：{dependents}',
 	'filesystems.riskChildren': '将被擦除的分区：{children}',
+	'filesystems.redundancyTitle': '容错影响试算（估算）',
+	'filesystems.redundancyLine': '健康成员：{before} → {after}；引擎报告的最高副本目标：{replicas}',
+	'filesystems.redundancyTolerance': '预计可承受整盘故障数：{before} → {after}',
+	'filesystems.redundancyAtRisk': '执行后健康成员数将低于报告的副本目标，再坏一块盘可能导致数据不可用。',
+	'filesystems.redundancyDegraded': '此操作会降低预计容错能力。',
+	'filesystems.redundancyUnchanged': '预计容错能力保持不变。',
+	'filesystems.redundancyUnknown': '引擎未报告副本目标或该池启用了纠删码，无法据此估算容错能力。',
+	'filesystems.redundancyBasis': '仅根据已报告的成员数与数据/元数据副本目标估算，未校验实际数据块分布；仍以引擎校验为准。',
 	'filesystems.riskServerGuard':
 		'引擎会再次校验此操作并可能自行拒绝；下方输入名称是确认步骤，不是安全边界。',
 	'filesystems.riskTypeToConfirm': '输入“{token}”以确认。'

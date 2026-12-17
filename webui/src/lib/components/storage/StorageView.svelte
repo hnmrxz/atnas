@@ -1149,7 +1149,8 @@
 					subvolumes: [],
 					children: [],
 					capacity: null,
-					serverGuarded: true
+					serverGuarded: true,
+					redundancy: null
 				};
 		if (!await confirmDangerous(
 			i18n.t('filesystems.destroyConfirmTitle', { name }),

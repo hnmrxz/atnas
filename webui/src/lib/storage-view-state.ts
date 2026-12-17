@@ -346,6 +346,26 @@ export interface RiskDevice {
 	model?: string | null;
 }
 
+export type RedundancyStatus = 'at-risk' | 'degraded' | 'unchanged' | 'unknown';
+
+/**
+ * Pre-action fault-tolerance estimate for removing/evacuating one member.
+ *
+ * Derived only from fields the engine already reports: the healthy (present,
+ * non-failed) member count and the configured data/metadata replica targets.
+ * It deliberately does not claim to inspect extent placement; erasure-coded
+ * pools and pools without reported replica targets return `unknown` rather
+ * than inventing a tolerance number. The engine remains the safety boundary.
+ */
+export interface RedundancyImpact {
+	status: RedundancyStatus;
+	requiredReplicas: number | null;
+	healthyBefore: number;
+	healthyAfter: number;
+	toleranceBefore: number | null;
+	toleranceAfter: number | null;
+}
+
 /**
  * Everything a destructive confirmation must NAME.
  *
@@ -369,6 +389,47 @@ export interface RiskFacts {
 	capacity: PoolCapacity | null;
 	/** True when the server's own guard is what will actually refuse a mistake. */
 	serverGuarded: boolean;
+	/** Whole-device fault-tolerance estimate for member-removal actions. */
+	redundancy: RedundancyImpact | null;
+}
+
+export function redundancyImpact(pool: Filesystem, removing: string): RedundancyImpact {
+	const healthy = (device: Filesystem['devices'][number]) =>
+		!device.missing && device.state !== 'failed';
+	const healthyBefore = pool.devices.filter(healthy).length;
+	const healthyAfter = pool.devices.filter((device) => healthy(device) && device.path !== removing).length;
+	const positive = (value: number | null | undefined): number | null =>
+		typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+	const data = positive(pool.options?.data_replicas);
+	const metadata = positive(pool.options?.metadata_replicas);
+	const requiredReplicas =
+		data === null && metadata === null ? null : Math.max(data ?? 0, metadata ?? 0);
+	if (requiredReplicas === null || pool.options?.erasure_code === true) {
+		return {
+			status: 'unknown',
+			requiredReplicas: requiredReplicas,
+			healthyBefore,
+			healthyAfter,
+			toleranceBefore: null,
+			toleranceAfter: null
+		};
+	}
+	const toleranceBefore = Math.max(0, healthyBefore - requiredReplicas);
+	const toleranceAfter = Math.max(0, healthyAfter - requiredReplicas);
+	const status: RedundancyStatus =
+		healthyAfter < requiredReplicas
+			? 'at-risk'
+			: toleranceAfter < toleranceBefore
+				? 'degraded'
+				: 'unchanged';
+	return {
+		status,
+		requiredReplicas,
+		healthyBefore,
+		healthyAfter,
+		toleranceBefore,
+		toleranceAfter
+	};
 }
 
 function riskDevicesOf(pool: Filesystem, devices: BlockDevice[]): RiskDevice[] {
@@ -419,7 +480,8 @@ export function destroyRiskFacts(
 		subvolumes: dependents?.subvolumes ? [...dependents.subvolumes] : [],
 		children: [],
 		capacity: poolCapacity(pool, devices),
-		serverGuarded: true
+		serverGuarded: true,
+		redundancy: null
 	};
 }
 
@@ -440,7 +502,8 @@ export function forgetRiskFacts(
 		children: [],
 		capacity: null,
 		// The engine re-checks that this UUID is still the persisted one.
-		serverGuarded: true
+		serverGuarded: true,
+		redundancy: null
 	};
 }
 
@@ -470,7 +533,8 @@ export function removeRiskFacts(
 		capacity: null,
 		// No typed confirmation exists engine-side for removal: the server's
 		// guards are "mounted + is a member" (fs.rs device_remove_preflight).
-		serverGuarded: true
+		serverGuarded: true,
+		redundancy: redundancyImpact(pool, device)
 	};
 }
 
@@ -514,7 +578,8 @@ export function formatRiskFacts(
 		children,
 		capacity: null,
 		// checked_preparation() refuses unless the snapshot still matches.
-		serverGuarded: true
+		serverGuarded: true,
+		redundancy: null
 	};
 }
 

@@ -1970,3 +1970,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 单测同步（非放宽）：files.page.test.ts 的归档/批量重命名 i18n 键来源追加 FilesArchiveDialogs.svelte；files-surfaces.page.test.ts 的 FileDialog 三处调用点合并统计 FilesView + FilesArchiveDialogs，batch guard 断言改为校验 FilesView 创建并向组件传入 confirmClose、组件挂到 FileDialog.onBeforeClose；仍逐一断言每个键在 en+zh 定义、三处模态与全部守卫，未删断言。
 - 验证（加速模式）：npm run check **0/0**；受影响的 FilesView 守卫测试 102/102 通过；完整 Vitest **175 / 2783 passed**；未逐项部署/重跑 smoke（留集中测试批次）。
 - 未做：FilesOperationsDialogs 其余（新建文件夹/重命名单个/删除确认/访客分享/权限/预览/回收站/复制移动 picker）；AppsCatalogSection；专业交互 R166–R170。
+
+
+### R181（v3.4 R166 存储管理器·专业交互切片）— 移除/迁移磁盘前的容错影响试算
+
+- `webui/src/lib/storage-view-state.ts`：新增 `RedundancyImpact` / `redundancyImpact(pool, removing)` 纯函数。仅使用引擎已报告字段：健康成员数（排除 `missing` 与 `state === 'failed'`，去掉被操作设备）与最高副本目标 `max(data_replicas, metadata_replicas)`；给出 `healthyBefore/After`、`requiredReplicas`、`toleranceBefore/After = max(0, healthy − replicas)` 与 `status: at-risk | degraded | unchanged | unknown`。当没有正数副本目标或 `erasure_code === true` 时为 unknown（不编造纠删码容错数字），并在文档/UI 明示这只是按成员数估算、未校验实际 extent 分布，引擎仍是安全边界。
+- RiskFacts 增加 `redundancy`：`removeRiskFacts`/`evacuateRiskFacts` 填入真实试算；destroy/forget/format 与 StorageView destroy 的 pool 缺失回退均设为 null（`risk` 数据契约新增必填字段，已同步全部构造处）。
+- `RiskPreview.svelte`：有 `facts.redundancy` 时渲染「Fault-tolerance preview (estimate)」块（data-storage-redundancy={status}）：健康成员 before→after、最高副本目标、预计可承受整盘故障数 before→after、at-risk 红色告警 / degraded 降级提示 / unchanged 不变提示 / unknown 明确说明缺失字段，底部注明估算依据与引擎权威。
+- i18n `storage.ts`（en+zh）新增 8 个键：redundancyTitle/Line/Tolerance/AtRisk/Degraded/Unchanged/Unknown/Basis（中文全部真实翻译）。
+- 单测：storage-view-state.test.ts 新增 4 个行为测试（3 成员副本 2 移除→degraded 且 remove/evacuate 一致；2 成员副本 2 移除→at-risk；missing/failed 不计健康且无副本目标→unknown；RiskPreview SSR 渲染 degraded 数值 3→2 与 unknown 文案）。
+- 验证（加速模式）：npm run check **0/0**；storage-view-state.test.ts **26/26**；完整 Vitest **175 / 2787 passed**（新增 4 条）；未部署/重跑 smoke（留集中测试批次）。
+- 未做：R166 其余（存储池成员关系图、实时容量/可用空间增量、Locate LED 能力判断、SMART 全字段）；R167-R170。

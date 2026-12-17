@@ -65,6 +65,40 @@
 			<li>{i18n.t('filesystems.riskChildren', { children: facts.children.join(', ') })}</li>
 		{/if}
 	</ul>
+	{#if facts.redundancy}
+		<div
+			class="mt-3 rounded-md border border-border bg-background/70 p-2.5"
+			data-storage-redundancy={facts.redundancy.status}>
+			<p class="text-xs font-semibold">{i18n.t('filesystems.redundancyTitle')}</p>
+			{#if facts.redundancy.status === 'unknown'}
+				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('filesystems.redundancyUnknown')}</p>
+			{:else}
+				<p class="mt-1 text-xs text-muted-foreground">
+					{i18n.t('filesystems.redundancyLine', {
+						before: facts.redundancy.healthyBefore,
+						after: facts.redundancy.healthyAfter,
+						replicas: facts.redundancy.requiredReplicas ?? 0
+					})}
+				</p>
+				<p class="mt-0.5 text-xs text-muted-foreground">
+					{i18n.t('filesystems.redundancyTolerance', {
+						before: facts.redundancy.toleranceBefore ?? 0,
+						after: facts.redundancy.toleranceAfter ?? 0
+					})}
+				</p>
+				<p class="mt-1 text-xs {facts.redundancy.status === 'at-risk' ? 'font-semibold text-destructive-foreground' : 'text-foreground'}">
+					{i18n.t(
+						facts.redundancy.status === 'at-risk'
+							? 'filesystems.redundancyAtRisk'
+							: facts.redundancy.status === 'degraded'
+								? 'filesystems.redundancyDegraded'
+								: 'filesystems.redundancyUnchanged'
+					)}
+				</p>
+			{/if}
+			<p class="mt-1 text-[0.6875rem] text-muted-foreground">{i18n.t('filesystems.redundancyBasis')}</p>
+		</div>
+	{/if}
 	<p class="mt-2 text-xs text-muted-foreground">{i18n.t('filesystems.riskServerGuard')}</p>
 	<p class="mt-1 text-xs">
 		{i18n.t('filesystems.riskTypeToConfirm', { token: facts.token })}

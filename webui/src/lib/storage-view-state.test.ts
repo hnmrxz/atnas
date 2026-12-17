@@ -15,6 +15,7 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/filesystems'), params: {}, route: { id: null } }
 }));
 import StorageView from './components/storage/StorageView.svelte';
+import RiskPreview from './components/storage/RiskPreview.svelte';
 import { catalogs } from './i18n/catalogs';
 import { i18n } from './i18n/i18n.svelte';
 import {
@@ -30,6 +31,7 @@ import {
 	poolHealth,
 	previewUsableBytes,
 	removeRiskFacts,
+	redundancyImpact,
 	riskMessage,
 	smartForDevice,
 	storageOverview,
@@ -104,6 +106,10 @@ function dependents(overrides: Partial<FsDependents> = {}): FsDependents {
 		state_errors: [],
 		...overrides
 	};
+}
+
+function replicaOptions(data: number | null, metadata: number | null): Filesystem['options'] {
+	return { data_replicas: data, metadata_replicas: metadata } as Filesystem['options'];
 }
 
 describe('storage tabs and URL contract', () => {
@@ -346,6 +352,82 @@ describe('risk previews name what disappears', () => {
 			'nfs_shares: media'
 		]);
 		expect(dependentLines(null)).toEqual([]);
+	});
+
+	it('estimates fault tolerance before removing a member from reported replica targets', () => {
+		const poolWithThree = pool({
+			devices: [
+				...pool().devices,
+				{ path: '/dev/sdd', label: null, durability: 1, state: 'rw', data_allowed: null, has_data: null, discard: null, member_index: 2 }
+			],
+			options: replicaOptions(2, 2)
+		});
+		const impact = redundancyImpact(poolWithThree, '/dev/sdc');
+		expect(impact).toMatchObject({
+			status: 'degraded',
+			requiredReplicas: 2,
+			healthyBefore: 3,
+			healthyAfter: 2,
+			toleranceBefore: 1,
+			toleranceAfter: 0
+		});
+		expect(removeRiskFacts(poolWithThree, '/dev/sdc').redundancy).toEqual(impact);
+		expect(evacuateRiskFacts(poolWithThree, '/dev/sdc').redundancy).toEqual(impact);
+	});
+
+	it('flags an at-risk removal when remaining healthy members fall below the replica target', () => {
+		const target = pool({ options: replicaOptions(2, 1) });
+		expect(redundancyImpact(target, '/dev/sdc')).toMatchObject({
+			status: 'at-risk',
+			requiredReplicas: 2,
+			healthyBefore: 2,
+			healthyAfter: 1,
+			toleranceBefore: 0,
+			toleranceAfter: 0
+		});
+	});
+
+	it('does not count missing or failed members as healthy and stays unknown without targets', () => {
+		const degraded = pool({
+			devices: [
+				...pool().devices,
+				{ path: '/dev/sdd', label: null, durability: 1, state: 'rw', data_allowed: null, has_data: null, discard: null, member_index: 2, missing: true },
+				{ path: '/dev/sde', label: null, durability: 1, state: 'failed', data_allowed: null, has_data: null, discard: null, member_index: 3 }
+			],
+			options: replicaOptions(2, 2)
+		});
+		expect(redundancyImpact(degraded, '/dev/sdc')).toMatchObject({
+			status: 'at-risk',
+			healthyBefore: 2,
+			healthyAfter: 1
+		});
+		expect(redundancyImpact(pool(), '/dev/sdc')).toMatchObject({
+			status: 'unknown',
+			requiredReplicas: null,
+			toleranceBefore: null,
+			toleranceAfter: null
+		});
+	});
+
+	it('renders the estimate in the risk preview and stays honest for unknown targets', () => {
+		const facts = removeRiskFacts(
+			pool({
+				devices: [
+					...pool().devices,
+					{ path: '/dev/sdd', label: null, durability: 1, state: 'rw', data_allowed: null, has_data: null, discard: null, member_index: 2 }
+				],
+				options: replicaOptions(2, 2)
+			}),
+			'/dev/sdc'
+		);
+		const body = render(RiskPreview, { props: { facts } }).body;
+		expect(body).toContain('data-storage-redundancy="degraded"');
+		expect(body).toContain(catalogs.en['filesystems.redundancyTitle']);
+		expect(body).toContain('3 → 2');
+		const unknown = removeRiskFacts(pool(), '/dev/sdc');
+		const unknownBody = render(RiskPreview, { props: { facts: unknown } }).body;
+		expect(unknownBody).toContain('data-storage-redundancy="unknown"');
+		expect(unknownBody).toContain(catalogs.en['filesystems.redundancyUnknown']);
 	});
 });
 
