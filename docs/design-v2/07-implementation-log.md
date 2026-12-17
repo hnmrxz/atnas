@@ -2125,3 +2125,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 下载 artifact `browser-e2e-hermetic-1` 到 `E:\atnas\reports\be2e-8fc6\visual`，对照 blob、baseline 与 diff：唯一差异是 Users 页 admin 行 Actions 列新增 **Details** 按钮（R190 单用户详情 Drawer 入口），表头列名与角色 Badge 做相应水平重排；页面内容、侧栏、主题、其余控件无缺失或溢出。属于 R190 的预期设计变更，不是回归。
 - 处理：只将本次 artifact 的 `visual/blob/dark-1440-users.png`（SHA-256 `1989dc5c2a94009ca9f349e4ea30ccd1e243688cf679cd734d90d133ac3e75fa`）原样写入 `atnas/visual-baseline/dark-1440-users.png`；diff 阈值/continue-on-error/其他基线未动。
 - 待确认：新基线提交推送后 Browser E2E 复跑结果。
+
+
+### R196（v3.4 最终 CI 确认）— 代码提交 `f7a9c21f` 核心门禁通过
+
+- HEAD `f7a9c21f` 已推送 `origin/atnas/ui-v2-shell`，工作树干净。
+- CI run 49965870923：**success**。
+- Security run 49965870918：**success**。
+- Browser E2E run 49965870924：**success（attempt 2）** — Browser harness success、Browser E2E (hermetic stack) success（axe + Visual regression 实际通过）、Browser E2E (real appliance) skipped（未执行，不计通过）。首次 attempt 因 CI 环境 Chromium 未能在端口 10080 启动而失败（非像素差异），rerun 后成功；新基线 `dark-1440-users.png` 生效。
+- Media browser regression run 49965870944：**success**（Firefox/Chromium compatibility 与 media playback 实际执行，Android Firefox skip 不计通过）。
+- Nix engine build run 49965870934：**success**；ncdu package smoke run 49965870788：**success**。
+- Integration run 49965870783 与 Lanzaboote qualification run 49965871010 采集时仍 in_progress（bcachefs NixOS integration tests / Secure Boot builds），未作为通过项记录。
+- 结论：全部 v3.4 开发项、后端部署、单元/静态门禁、真机 a11y 与完整 smoke-desktop、核心远端 CI 门禁均已达到可交付状态。
