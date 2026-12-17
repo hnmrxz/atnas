@@ -2082,3 +2082,14 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新增测试：`qr.test.ts` 3 条（已知 version-3 矩阵 SHA-256、负载增长/确定性/always-dark 模块、拒绝空/超长）；`FilesEntryDialogs.test.ts` 2 条（真实 SVG QR 渲染；超长链接显示 unavailable 且不出码）；`services-sharing.page.test.ts` 2 条（Services 去重入口接线；GuestSharesPanel 访问限制字段/忙碌禁用/既有 RPC 调用仍在）。
 - 验证（加速模式）：npm run check **0/0**；新测试 7/7；完整 Vitest **180 files / 2801 tests passed**；未部署/重跑 smoke。
 - 后续：R169 Tables 移动端、R170 其它专业交互与真实日志筛选语义。
+
+
+### R192（v3.4 R169 Tables 移动端）— 容器查询响应式表格：中等宽度列降级 + 560px 以下行转卡片
+
+- `webui/src/app.css` 新增全局 `.rwd-table-wrap` / `.rwd-table`：以 `container: rwd-table / inline-size` 按窗口/容器宽度响应（桌面窄窗与手机同效，不只看 viewport）。`@container rwd-table (max-width:720px) and (min-width:561px)` 隐藏 `data-priority="low"` 列；`@container rwd-table (max-width:560px)` 隐藏 thead、tbody/tr/td 转块级卡片，`td::before { content: attr(data-label) }` 为每格显示标签，保留真实 `<table>/<thead>/<tbody>/<th>/<td>` DOM 语义；卡片支持 overflow-wrap:anywhere，按钮 min-height:2.25rem 可触控，并保留 prefers-reduced-motion 规则。
+- `SortTh.svelte` 增加可选 `priority?: 'low'` prop 并输出 `data-priority`，让带排序的表头能与低优先级数据列同步隐藏。
+- Users 页面主用户表：改用 `rwd-table-wrap` + `rwd-table`，每个 td 添加 `data-label`（用户名/角色/文件主体/操作），文件主体标为 low priority；去掉仅靠 overflow-x-auto 的做法。API Tokens 表同样接入：name/role/expires/actions 高优先，filesystem/created/allowedIps 低优先，并全部带 data-label。
+- GuestSharesPanel 表格：改用容器查询包装；shared/expires/downloads/status/actions 高优先；created_by/created/views 低优先（SortTh priority="low" + 对应 td data-priority="low"），每个 td 带 data-label（含操作列）。
+- 新增 `responsive-tables.test.ts` 3 条守卫：确认容器查询断点与低优先级规则、Users/API tokens/Guest shares 的 data-label/priority 接线、卡片触控/换行/reduced-motion 与真实 table 语义保留。
+- 验证（加速模式）：npm run check **0/0**；新增守卫 5/5（含 services-sharing 复测）；完整 Vitest **181 files / 2804 tests passed**；真实浏览器的窄窗/手机布局、键盘焦点与手势验收留集中测试批次（Node 无布局引擎）。
+- 后续：R170 其它专业交互与日志筛选语义。

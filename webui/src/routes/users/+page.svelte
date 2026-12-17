@@ -846,27 +846,27 @@
 {:else if users.length === 0}
 	<p class="text-muted-foreground">{i18n.t('users.emptyUsers')}</p>
 {:else}
-	<div class="mb-10 overflow-x-auto">
-	<table class="w-full text-sm">
+	<div class="mb-10 rwd-table-wrap">
+	<table class="w-full text-sm rwd-table">
 		<thead>
 			<tr>
 				<SortTh label={i18n.t('login.username')} active={userSortKey === 'username'} dir={userSortDir} onclick={() => toggleUserSort('username')} />
 				<SortTh label={i18n.t('users.role')} active={userSortKey === 'role'} dir={userSortDir} onclick={() => toggleUserSort('role')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.filePrincipal')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.filePrincipal')}</th>
 				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each sortedUsers as user}
 				<tr class="border-b border-border">
-					<td class="p-3"><strong>{user.username}</strong></td>
-					<td class="p-3">
+					<td class="p-3" data-label={i18n.t('login.username')}><strong>{user.username}</strong></td>
+					<td class="p-3" data-label={i18n.t('users.role')}>
 						<Badge variant="secondary" class={user.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : user.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : user.role === 'user' ? 'bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)]' : ''}>
 							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
 					</td>
-					<td class="p-3 font-mono text-xs text-muted-foreground">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
-					<td class="p-3">
+					<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.filePrincipal')} data-priority="low">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
+					<td class="p-3" data-label={i18n.t('users.actions')}>
 						<div class="flex gap-2">
 							<Button variant="secondary" size="xs" onclick={() => openUserDetail(user)}>
 								{i18n.t('common.details')}
@@ -1257,42 +1257,44 @@
 	{#if apiTokens.length === 0}
 		<p class="mb-10 text-sm text-muted-foreground">{i18n.t('users.tokens.empty')}</p>
 	{:else}
-		<table class="mb-10 w-full text-sm">
+		<div class="mb-10 rwd-table-wrap">
+		<table class="w-full text-sm rwd-table">
 			<thead>
 				<tr>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.name')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.role')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.filesystem')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.created')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.filesystem')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.created')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.expires')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.allowedIps')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.allowedIps')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#each apiTokens as token}
 					<tr class="border-b border-border">
-						<td class="p-3 font-mono text-xs">{token.name}</td>
-						<td class="p-3">
+						<td class="p-3 font-mono text-xs" data-label={i18n.t('users.tokens.name')}>{token.name}</td>
+						<td class="p-3" data-label={i18n.t('users.role')}>
 							<Badge variant="secondary" class={token.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : token.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : ''}>
 								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
 						</td>
-						<td class="p-3 font-mono text-xs text-muted-foreground">{token.filesystem ?? '—'}</td>
-						<td class="p-3 text-xs text-muted-foreground">{formatDate(token.created_at * 1000)}</td>
-						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive-foreground' : 'text-muted-foreground'}">
+						<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.tokens.filesystem')} data-priority="low">{token.filesystem ?? '—'}</td>
+						<td class="p-3 text-xs text-muted-foreground" data-label={i18n.t('users.tokens.created')} data-priority="low">{formatDate(token.created_at * 1000)}</td>
+						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive-foreground' : 'text-muted-foreground'}" data-label={i18n.t('users.tokens.expires')}>
 							{token.expires_at ? formatDate(token.expires_at * 1000) : '—'}
 						</td>
-						<td class="p-3 font-mono text-xs text-muted-foreground">
+						<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.tokens.allowedIps')} data-priority="low">
 							{token.allowed_ips?.length ? token.allowed_ips.join(', ') : i18n.t('users.tokens.anyIp')}
 						</td>
-						<td class="p-3">
+						<td class="p-3" data-label={i18n.t('users.actions')}>
 							<Button variant="destructive" size="xs" onclick={() => deleteToken(token.id, token.name)}>{i18n.t('users.tokens.revoke')}</Button>
 						</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{/if}
 {/if}
 

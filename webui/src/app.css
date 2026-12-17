@@ -1093,3 +1093,82 @@ html[data-visual-freeze] .notice[data-shell-notice] {
  * many windows, but it must never paint a browser scrollbar into the rail. */
 .dock-noscrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .dock-noscrollbar::-webkit-scrollbar { display: none; }
+
+/* v3.4 (R192) — responsive data tables.
+ * The container is the WINDOW, not the viewport: a narrow desktop window gets
+ * the same treatment as a phone even when the browser is wide. At medium
+ * widths low-priority columns drop out of the table; below 560px each row
+ * becomes a labelled card so no column has to be reached by side-scrolling.
+ * The <table>/<thead>/<tbody>/<th>/<td> elements stay in the DOM so screen
+ * readers and keyboard users keep the table semantics. */
+.rwd-table-wrap {
+  container: rwd-table / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.rwd-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+@container rwd-table (max-width: 720px) and (min-width: 561px) {
+  .rwd-table [data-priority='low'] {
+    display: none;
+  }
+}
+@container rwd-table (max-width: 560px) {
+  .rwd-table thead {
+    display: none;
+  }
+  .rwd-table,
+  .rwd-table tbody,
+  .rwd-table tr,
+  .rwd-table td {
+    display: block;
+    width: 100%;
+  }
+  .rwd-table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+  }
+  .rwd-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .rwd-table td::before {
+    content: attr(data-label);
+    flex: 0 0 38%;
+    text-align: left;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .rwd-table td[data-label='']::before {
+    display: none;
+  }
+  .rwd-table td > * {
+    min-width: 0;
+  }
+  .rwd-table td [data-slot='button'],
+  .rwd-table td button {
+    min-height: 2.25rem;
+  }
+  .rwd-table td [data-slot='button'] {
+    white-space: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rwd-table * {
+    scroll-behavior: auto;
+  }
+}

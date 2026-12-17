@@ -153,15 +153,16 @@
 			{shares.length === 0 ? i18n.t('sharing.guests.noneYet') : i18n.t('sharing.guests.noneVisible')}
 		</p>
 	{:else}
-		<table class="w-full text-sm">
+		<div class="rwd-table-wrap">
+		<table class="w-full text-sm rwd-table">
 			<thead>
 				<tr>
 					<SortTh label={i18n.t('sharing.guests.colShared')} active={shareSortKey === 'shared'} dir={shareSortDir} onclick={() => toggleShareSort('shared')} />
-					<SortTh label={i18n.t('sharing.guests.colCreatedBy')} active={shareSortKey === 'created_by'} dir={shareSortDir} onclick={() => toggleShareSort('created_by')} />
-					<SortTh label={i18n.t('sharing.guests.colCreated')} active={shareSortKey === 'created'} dir={shareSortDir} onclick={() => toggleShareSort('created')} />
+					<SortTh label={i18n.t('sharing.guests.colCreatedBy')} active={shareSortKey === 'created_by'} dir={shareSortDir} onclick={() => toggleShareSort('created_by')} priority="low" />
+					<SortTh label={i18n.t('sharing.guests.colCreated')} active={shareSortKey === 'created'} dir={shareSortDir} onclick={() => toggleShareSort('created')} priority="low" />
 					<SortTh label={i18n.t('sharing.guests.colExpires')} active={shareSortKey === 'expires'} dir={shareSortDir} onclick={() => toggleShareSort('expires')} />
 					<SortTh label={i18n.t('sharing.guests.colDownloads')} align="right" active={shareSortKey === 'downloads'} dir={shareSortDir} onclick={() => toggleShareSort('downloads')} />
-					<SortTh label={i18n.t('sharing.guests.colViews')} align="right" active={shareSortKey === 'views'} dir={shareSortDir} onclick={() => toggleShareSort('views')} />
+					<SortTh label={i18n.t('sharing.guests.colViews')} align="right" active={shareSortKey === 'views'} dir={shareSortDir} onclick={() => toggleShareSort('views')} priority="low" />
 					<SortTh label={i18n.t('sharing.panel.colStatus')} active={shareSortKey === 'status'} dir={shareSortDir} onclick={() => toggleShareSort('status')} />
 					<th class="border-b-2 border-border p-3 text-right text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('sharing.panel.colActions')}</th>
 				</tr>
@@ -169,7 +170,7 @@
 			<tbody>
 				{#each sortedShares as s (s.id)}
 					<tr class="border-b border-border {s.hidden ? 'opacity-50' : ''}" data-guest-share={s.id}>
-						<td class="p-3">
+						<td class="p-3" data-label={i18n.t('sharing.guests.colShared')}>
 							<div class="flex items-center gap-2">
 								<Link2 size={14} class="text-muted-foreground shrink-0" />
 								<span class="font-medium">{s.names.join(', ')}</span>
@@ -194,14 +195,14 @@
 								</span>
 							</div>
 						</td>
-						<td class="p-3">{s.created_by}</td>
-						<td class="p-3 text-muted-foreground text-xs tabular-nums">{fmtDate(s.created_at)}</td>
-						<td class="p-3 text-xs tabular-nums {isExpired(s) ? 'text-destructive-foreground' : 'text-muted-foreground'}">
+						<td class="p-3" data-label={i18n.t('sharing.guests.colCreatedBy')} data-priority="low">{s.created_by}</td>
+						<td class="p-3 text-muted-foreground text-xs tabular-nums" data-label={i18n.t('sharing.guests.colCreated')} data-priority="low">{fmtDate(s.created_at)}</td>
+						<td class="p-3 text-xs tabular-nums {isExpired(s) ? 'text-destructive-foreground' : 'text-muted-foreground'}" data-label={i18n.t('sharing.guests.colExpires')}>
 							{s.expires_at ? fmtDate(s.expires_at) : i18n.t('sharing.guests.never')}
 						</td>
-						<td class="p-3 text-right tabular-nums">{s.downloads}{s.max_downloads != null ? ` / ${s.max_downloads}` : ''}</td>
-						<td class="p-3 text-right tabular-nums text-muted-foreground">{s.views}</td>
-						<td class="p-3">
+						<td class="p-3 text-right tabular-nums" data-label={i18n.t('sharing.guests.colDownloads')}>{s.downloads}{s.max_downloads != null ? ` / ${s.max_downloads}` : ''}</td>
+						<td class="p-3 text-right tabular-nums text-muted-foreground" data-label={i18n.t('sharing.guests.colViews')} data-priority="low">{s.views}</td>
+						<td class="p-3" data-label={i18n.t('sharing.panel.colStatus')}>
 							{#if s.hidden}
 								<Badge variant="secondary">{i18n.t('sharing.guests.statusRemoved')}</Badge>
 							{:else if s.revoked}
@@ -214,7 +215,7 @@
 								<Badge class="bg-success/15 text-success-foreground hover:bg-success/15">{i18n.t('sharing.guests.statusActive')}</Badge>
 							{/if}
 						</td>
-						<td class="p-3 text-right">
+						<td class="p-3 text-right" data-label={i18n.t('sharing.panel.colActions')}>
 							{#if !s.revoked}
 								<Button variant="ghost" size="sm" onclick={() => revoke(s)} disabled={busyId !== null} title={i18n.t('sharing.guests.revoke')}>
 									<Ban size={14} class="mr-1" /> {i18n.t('sharing.guests.revoke')}
@@ -231,4 +232,5 @@
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{/if}
