@@ -2290,3 +2290,10 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 重新部署真机并重拍 Disks/Alerts 390/375 × light/dark 8 张 + 最终 Disks 375 light：设备路径/容量/介质/接口值均单行完整可见。
 - 验证：`npm run check` 0/0；`disks-responsive.test.ts` 2 passed；部署成功。
 - 未做：残余页面、所有页面四态（真实/空/错误/权限）与 P1 真实操作 lifecycle；Disks SMART/fsck 仅只读审查尚未做专用测试盘操作。
+
+
+### R210（v3.5 P0 回归守卫：Settings 手机 tabs 修复后的视觉基线更新 + Browser E2E 重跑）
+
+- 提交 4997757e 的 Browser E2E run 50013533182：所有功能/axe/Files gates 通过；Visual 仅 `dark-375-settings-phone.png` 失败（26707 px / 8.771%）。
+- 审查新 blob：R208 的 Settings 手机 tabs 修复已将旧的单行挤压改为完整标签三行（General/Directory/Network；Notifications/System Tuning；Prometheus Metrics），Prometheus 完整可见、无竖排/截断；其余 12 张基线不变。
+- 已用该 blob 更新 `atnas/visual-baseline/dark-375-settings-phone.png`；触发新 Browser E2E 验证 visual 13/13 与最新 HEAD 绿跑。
