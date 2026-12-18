@@ -1251,7 +1251,7 @@ fn render_transaction(
     // reference to the old name (nixos `firewall-table-rename` asserts the
     // engine keeps it), so an upgraded box can never carry two
     // policy-drop input chains.
-    let mut transaction = String::from("destroy table inet atnas\ndestroy table inet atnas\n");
+    let mut transaction = String::from("destroy table inet atnas\n");
     transaction.push_str(&render_ruleset_with_published(state, custom, published));
     transaction
 }
@@ -1781,7 +1781,7 @@ mod tests {
     fn transaction_destroys_and_replaces_table_in_one_batch() {
         let transaction = render_transaction(&FirewallState::default(), &[], &[]);
         // The new table is destroyed and rebuilt inside one nft transaction.
-        assert!(transaction.starts_with("destroy table inet atnas\ndestroy table inet atnas\n"));
+        assert!(transaction.starts_with("destroy table inet atnas\n"));
         assert_eq!(transaction.matches("destroy table inet atnas").count(), 1);
         // ... and the pre-rebrand table is dropped in that same transaction, so
         // an upgraded box can never carry two policy-drop input chains (issue

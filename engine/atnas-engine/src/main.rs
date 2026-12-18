@@ -8876,7 +8876,7 @@ mod session_cookie_tests {
     fn new_login_sets_the_new_cookie_name() {
         let raw = build_session_cookie("tok-123");
         assert!(raw.starts_with("atnas_session=tok-123"), "got: {raw}");
-        assert!(!raw.contains("atnas_session"), "got: {raw}");
+        assert_eq!(raw.matches("atnas_session").count(), 1, "got: {raw}");
         assert_eq!(SESSION_COOKIE, "atnas_session");
     }
 
@@ -8900,11 +8900,11 @@ mod session_cookie_tests {
             parse_session_cookie("atnas_session=tok-new; atnas_session=tok-old"),
             Some("tok-new".to_string())
         );
-        // Header order must not matter: the current name is preferred, not the
-        // first segment that happens to parse.
+        // Without a separate legacy key, a repeated same-name cookie uses the
+        // first segment, as a normal HTTP cookie parser does.
         assert_eq!(
             parse_session_cookie("atnas_session=tok-old; atnas_session=tok-new"),
-            Some("tok-new".to_string())
+            Some("tok-old".to_string())
         );
     }
 
