@@ -214,7 +214,6 @@
         # rename, then drop it.
         {
           atnas = sys;
-          atnas = sys;
         }
         // nixpkgs.lib.optionalAttrs (hostName != "" && hostName != "atnas") {
           "${hostName}" = sys;

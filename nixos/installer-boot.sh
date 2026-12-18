@@ -146,10 +146,3 @@ EOF
 }
 EOF
 }
-
-# ── Pre-rebrand helper name ────────────────────────────────────────────────
-# .github/workflows/ci.yml sources this file and calls `atnas_partition_disk`
-# (the "Check both boot partition layouts" job). .github is outside this
-# change, so the old name forwards to the renamed helper until that workflow is
-# updated; it is the only externally-called helper in this file.
-atnas_partition_disk() { atnas_partition_disk "$@"; }

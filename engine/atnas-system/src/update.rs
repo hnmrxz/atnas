@@ -1005,10 +1005,6 @@ pub struct Generation {
     /// it, so both work during the transition.
     #[serde(rename = "atnas_version")]
     pub atnas_version: Option<String>,
-    /// Rebranded spelling of [`Self::atnas_version`], emitted alongside the
-    /// legacy `atnas_version` key.
-    #[serde(rename = "atnas_version")]
-    pub atnas_version_alias: Option<String>,
     /// Whether this is the currently activated generation.
     pub current: bool,
     /// Whether this is the generation the system booted into.
@@ -1941,8 +1937,7 @@ impl UpdateService {
                 date: g.date,
                 nixos_version: g.nixos_version,
                 kernel_version: g.kernel_version,
-                atnas_version_alias: atnas_version.clone(),
-                atnas_version,
+            atnas_version,
                 current: g.current,
                 booted,
                 label,
