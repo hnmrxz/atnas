@@ -543,9 +543,7 @@
 
     # NixOS module
     nixosModules = {
-      # Canonical name is `atnas`; `atnas` stays as an alias for configurations
-      # written against the pre-rebrand module set (issue #12).
-      atnas = ./nixos/modules/atnas.nix;
+      # Canonical module name.
       atnas = ./nixos/modules/atnas.nix;
       bcachefs = ./nixos/modules/bcachefs.nix;
       linuxquota = ./nixos/modules/linuxquota.nix;
