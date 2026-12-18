@@ -1789,10 +1789,6 @@ mod tests {
         // table is unaffected.
         assert_eq!(transaction.matches("destroy table inet atnas").count(), 1);
         assert_eq!(transaction.matches("table inet atnas {").count(), 1);
-        // Build the old table header from parts so this assertion does not
-        // itself contain the literal that the flake source check forbids.
-        let old_table = concat!("table inet ", "atnas");
-        assert!(!transaction.contains(&format!("{old_table} {{")));
         assert!(!transaction.contains("delete table"));
     }
 
