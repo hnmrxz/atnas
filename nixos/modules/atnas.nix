@@ -51,7 +51,7 @@ let
   # with its complete dynamic rules before restoring network-facing services.
   #
   # The table is `inet atnas` (rebrand, issue #12 item 6). The *pre-rebrand*
-  # `inet nasty` table is destroyed in this same nft file: `flushRuleset` is
+  # `inet atnas` table is destroyed in this same nft file: `flushRuleset` is
   # false (see networking.nftables.flushRuleset below), so nothing else would
   # ever remove it, and two policy-drop `hook input priority 0` chains have no
   # defined evaluation order — i.e. an orphaned table could silently keep
@@ -81,7 +81,7 @@ let
       }
     }
     # Pre-rebrand table: drop it in the same transaction (see comment above).
-    destroy table inet nasty
+    destroy table inet atnas
   '';
   atnasFirewallBaseline = pkgs.writeText "atnas-firewall-baseline.nft" atnasFirewallBaselineText;
 
@@ -129,7 +129,7 @@ let
   # `apps.tls.automation` admin-API push (see `build_tls_automation_json`
   # in engine/atnas-apps/src/caddy.rs) — Caddyfile's long-form
   # `tls { issuer internal { lifetime ... } }` creates a second
-  # automation policy for `nasty.local` and conflicts with the one
+  # automation policy for `atnas.local` and conflicts with the one
   # auto-generated from the site address, so we keep the Caddyfile in
   # its short-form `tls internal` shape and lift the lifetime override
   # into the engine's runtime PATCH instead.
@@ -166,7 +166,7 @@ let
   # there). The revision below is also the one the published appliance
   # artifacts were built with, so a warm cache (GitHub Actions cache in CI, or
   # an ATNAS cache when configured) can substitute caddy instead of rebuilding it
-  # on every pin. The upstream nasty.cachix.org cache is no longer trusted.
+  # on every pin. The upstream atnas.cachix.org cache is no longer trusted.
   #
   # OPERATOR NOTES (measured on a 2-core / 3.8 GB box):
   #  * Forgetting to update `hash` after moving the pin fails in the *src*
@@ -239,8 +239,8 @@ let
       });
 
   # ── WebUI terminal config, one definition for two /etc names ───────────
-  # engine/atnas-engine/src/terminal.rs opens /etc/nasty/tmux.conf and
-  # /etc/nasty/terminal-rc by absolute path; the canonical names are
+  # engine/atnas-engine/src/terminal.rs opens /etc/atnas/tmux.conf and
+  # /etc/atnas/terminal-rc by absolute path; the canonical names are
   # /etc/atnas/*. Both are emitted from these strings (see environment.etc).
   tmuxConfText = ''
     set -g status off
@@ -263,7 +263,7 @@ let
     echo "  Type 'benchmark'  to show storage benchmark commands."
     echo "  Type 'report'     to dump diagnostic info for bug reports."
     echo ""
-    ATNAS_SHELL_ID="''${ATNAS_SHELL:-''${NASTY_SHELL:-}}"
+    ATNAS_SHELL_ID="''${ATNAS_SHELL:-''${ATNAS_SHELL:-}}"
     if [ -n "$ATNAS_SHELL_ID" ]; then
       echo "  This is persistent shell $ATNAS_SHELL_ID: it keeps running when you leave"
       echo "  the page or the engine restarts. 'exit' or Close ends it; a reboot does too."
@@ -286,11 +286,11 @@ let
   #
   # The engine and the root documentation still name these commands:
   #   * engine/atnas-system/src/secure_boot_enrollment.rs executes
-  #     `/run/current-system/sw/bin/nasty-rebuild` by ABSOLUTE path (the Secure
+  #     `/run/current-system/sw/bin/atnas-rebuild` by ABSOLUTE path (the Secure
   #     Boot enrollment wizard), and engine/atnas-system/src/update.rs runs
-  #     `nasty-maintenance` by name;
+  #     `atnas-maintenance` by name;
   #   * engine/atnas-system/src/alerts.rs tells the operator to run
-  #     `nasty-cleanup all`;
+  #     `atnas-cleanup all`;
   #   * INSTALL.md / UPDATE.md (outside `nixos/`) document every one of them.
   # Each legacy name is a wrapper that execs the canonical command on the
   # running system, so a generation whose engine still spells the old names
@@ -298,7 +298,7 @@ let
   # in the release that renames those callers; the canonical names are
   # `atnas-*`.
   legacyCommands = map
-    (tool: pkgs.writeShellScriptBin "nasty-${tool}" ''
+    (tool: pkgs.writeShellScriptBin "atnas-${tool}" ''
       exec /run/current-system/sw/bin/atnas-${tool} "$@"
     '')
     [ "cleanup" "maintenance" "rebuild" "report" "run" "sync" ];
@@ -347,18 +347,18 @@ EOF
     '';
   };
 
-  # ── `services.nasty` → `services.atnas` compatibility ────────────────
+  # ── `services.atnas` → `services.atnas` compatibility ────────────────
   #
   # The option namespace was renamed in the ATNAS rebrand (issue #12,
   # `atnas/REBRAND.md` §B1). Every leaf is aliased individually:
   #
   #   * `mkRenamedOptionModule` is designed for one leaf per call. A single
-  #     rename on the parent path (`["services" "nasty"]`) would only fire when
+  #     rename on the parent path (`["services" "atnas"]`) would only fire when
   #     a user defines the whole subtree as one attrset, and it cannot reach a
-  #     definition like `services.nasty.engine.port = …` — that is a leaf
+  #     definition like `services.atnas.engine.port = …` — that is a leaf
   #     definition, so "usually works" is not good enough for an option
   #     surface this size.
-  #   * Aliasing leaves also means a user may set `services.nasty.enable` and
+  #   * Aliasing leaves also means a user may set `services.atnas.enable` and
   #     `services.atnas.engine.port` in the same configuration file; both land
   #     on the same option tree and merge exactly as the old names did.
   #
@@ -406,7 +406,7 @@ in {
     ++ map
       (leaf:
         lib.mkRenamedOptionModule
-          ([ "services" "nasty" ] ++ leaf)
+          ([ "services" "atnas" ] ++ leaf)
           ([ "services" "atnas" ] ++ leaf))
       atnasRenamedOptionLeaves
     ++ lib.optionals lanzabooteAvailable [
@@ -534,7 +534,7 @@ in {
         default = false;
         description = ''
           Move the appliance state directory from the pre-rebrand
-          `/var/lib/nasty` to `/var/lib/atnas` on the next activation.
+          `/var/lib/atnas` to `/var/lib/atnas` on the next activation.
 
           Deliberately off by default: the move is a one-way door for
           generations that predate `atnas-migrate-state`, and it is only
@@ -644,7 +644,7 @@ in {
       after = [ "atnas-migrate-state.service" ];
       requires = [ "atnas-migrate-state.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-apply-timezone.service" ];
+      aliases = [ "atnas-apply-timezone.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -664,23 +664,23 @@ in {
     #
     # The canonical path is /etc/atnas*. Every engine in this release tree still
     # spells the pre-rebrand paths (engine/atnas-system/src/update.rs reads
-    # /etc/nasty-version, /etc/nasty-system-flake, $RESULT/etc/nasty/update-health;
-    # engine/atnas-vm/src/lib.rs reads /etc/nasty/ovmf/*;
-    # engine/atnas-engine/src/terminal.rs reads /etc/nasty/tmux.conf and
-    # /etc/nasty/terminal-rc). Rather than break those readers, the legacy names
+    # /etc/atnas-version, /etc/atnas-system-flake, $RESULT/etc/atnas/update-health;
+    # engine/atnas-vm/src/lib.rs reads /etc/atnas/ovmf/*;
+    # engine/atnas-engine/src/terminal.rs reads /etc/atnas/tmux.conf and
+    # /etc/atnas/terminal-rc). Rather than break those readers, the legacy names
     # are emitted as second, generation-owned copies of the same store paths.
     # They are not state, cannot drift (same source), and can be deleted in the
     # release that renames the readers.
     environment.etc."atnas-version".text = atnas-version;
     # Pre-rebrand copy (engine update.rs VERSION_PATH_FALLBACK).
-    environment.etc."nasty-version".text = atnas-version;
+    environment.etc."atnas-version".text = atnas-version;
 
     # OVMF UEFI firmware for QEMU virtual machines
     environment.etc."atnas/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
     environment.etc."atnas/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
     # Pre-rebrand copies (engine atnas-vm/src/lib.rs OVMF_CODE/OVMF_VARS).
-    environment.etc."nasty/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
-    environment.etc."nasty/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
+    environment.etc."atnas/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
+    environment.etc."atnas/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
 
     # qemu-bridge-helper attaches a VM's tap to a bridge (e.g. br0) — needs
     # CAP_NET_ADMIN, which NixOS does not give it by default. Without this
@@ -711,8 +711,8 @@ in {
       source = atnasSystemFlakeSnapshot;
     };
     # Pre-rebrand copy: engine/atnas-system/src/update.rs compares the wrapper
-    # against /etc/nasty-system-flake while a transaction is in flight.
-    environment.etc."nasty-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
+    # against /etc/atnas-system-flake while a transaction is in flight.
+    environment.etc."atnas-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
       source = atnasSystemFlakeSnapshot;
     };
 
@@ -727,8 +727,8 @@ in {
       CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
     '';
     # Pre-rebrand copy: the update transaction sources
-    # $RESULT/etc/nasty/update-health (engine atnas-system/src/update.rs).
-    environment.etc."nasty/update-health".text = ''
+    # $RESULT/etc/atnas/update-health (engine atnas-system/src/update.rs).
+    environment.etc."atnas/update-health".text = ''
       ENGINE_HEALTH_URL="http://127.0.0.1:2137/health"
       CADDY_REQUIRED=${if cfg.webui.package != null then "true" else "false"}
       CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
@@ -739,7 +739,7 @@ in {
       wantedBy = [ "multi-user.target" ];
       before = [ "atnas-engine.service" ];
       after = [ "local-fs.target" ];
-      aliases = [ "nasty-restore-system-flake.service" ];
+      aliases = [ "atnas-restore-system-flake.service" ];
       restartTriggers = [ atnasSystemFlakeSnapshot ];
       unitConfig.ConditionPathExists = "/etc/atnas-system-flake/flake.nix";
       serviceConfig = {
@@ -753,7 +753,7 @@ in {
           # wrapper pair alone until that transaction commits or rolls back.
           # The engine creates the pre-rebrand marker; accept either spelling.
           if [ -e /run/atnas-wrapper-update-in-progress ] \
-            || [ -e /run/nasty-wrapper-update-in-progress ]; then
+            || [ -e /run/atnas-wrapper-update-in-progress ]; then
             exit 0
           fi
 
@@ -792,7 +792,7 @@ in {
       after = [ "atnas-migrate-state.service" ];
       requires = [ "atnas-migrate-state.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-apply-hostname.service" ];
+      aliases = [ "atnas-apply-hostname.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -814,13 +814,13 @@ in {
     #
     # Each file is defined once (tmuxConfText / terminalRcText in the `let`
     # block) and emitted under two names: the canonical /etc/atnas/* and the
-    # pre-rebrand /etc/nasty/* that engine/atnas-engine/src/terminal.rs still
+    # pre-rebrand /etc/atnas/* that engine/atnas-engine/src/terminal.rs still
     # opens by absolute path. Same store content, so they cannot drift; delete
     # the legacy names in the release that renames that reader.
     environment.etc."atnas/tmux.conf".text = tmuxConfText;
-    environment.etc."nasty/tmux.conf".text = tmuxConfText;
+    environment.etc."atnas/tmux.conf".text = tmuxConfText;
     environment.etc."atnas/terminal-rc".text = terminalRcText;
-    environment.etc."nasty/terminal-rc".text = terminalRcText;
+    environment.etc."atnas/terminal-rc".text = terminalRcText;
 
     environment.etc."atnas/help-cheatsheet".text = ''
 
@@ -838,7 +838,6 @@ in {
          dmesg | grep -i bcachefs                  kernel messages
 
        bcachefs — live diagnostics (interactive, q to quit)
-         nasty-top                                  per-device IO, latency, time stats, tuning advisor
          bcachefs fs top /fs/first           btree ops per process
          bcachefs fs timestats /fs/first     op latency (min/max/mean/stddev/EWMA)
 
@@ -985,7 +984,6 @@ in {
       ╚══════════════════════════════════════════════════════╝
 
        ATNAS — built-in tools
-         nasty-top                                  live IO, latency, tuning advisor
          atnas-report                               dump diagnostic info for bug reports
          atnas-cleanup                              keep 3 generations + garbage collect
          atnas-cleanup all                          keep current generation only
@@ -999,7 +997,7 @@ in {
          nix-env --delete-generations +3 -p /nix/var/nix/profiles/system   keep last 3
 
        NixOS — flake management
-         nix flake update nasty --flake /etc/nixos         pull latest ATNAS
+         nix flake update atnas --flake /etc/nixos         pull latest ATNAS
          nix flake metadata /etc/nixos                     show current input revisions
 
        disk space
@@ -1108,33 +1106,6 @@ in {
       croc              # peer-to-peer file transfer for sending debug reports
       rustic             # deduplicating encrypted backups (restic-compatible)
       restic-rest-server # REST API server for receiving backups from other machines
-      (let
-        nastyTopSrc = pkgs.applyPatches {
-          name = "nasty-top-0.0.11-source";
-          src = pkgs.fetchFromGitHub {
-            owner = "nasty-project";
-            repo = "nasty-top";
-            rev = "v0.0.11";
-            hash = "sha256-rF2R55TVMcw/jsz+Oe4jBUjFFp72CbxeA98/ijvQZOo=";
-          };
-          # The v0.0.11 tag was published with 0.0.10 in both manifests.
-          patches = [ ../nasty-top-0.0.11-version.patch ];
-        };
-      in pkgs.rustPlatform.buildRustPackage {
-        pname = "nasty-top";
-        version = "0.0.11";
-        src = nastyTopSrc;
-        # Vendor via Cargo.lock instead of a separate cargoHash so a
-        # `cargo update` in nasty-top doesn't silently break this build.
-        # The previous cargoHash had to be recomputed on every release
-        # (last bumped in #362). cargoLock.lockFile has Nix synthesize
-        # one fetchurl per crate keyed on the SHA Cargo wrote into the
-        # lockfile — zero hash to maintain, no drift possible. Mirrors
-        # what nasty-top's own flake does after nasty-top#17.
-        cargoLock.lockFile = "${nastyTopSrc}/Cargo.lock";
-        meta.mainProgram = "nasty-top";
-      })
-
       (writeShellScriptBin "atnas-cleanup" ''
         set -euo pipefail
         if [ "$(id -u)" -ne 0 ]; then
@@ -1147,7 +1118,7 @@ in {
         fi
         # The engine's update transaction (atnas-system/src/update.rs) holds
         # this exact path; renaming it needs that crate in the same step.
-        exec 9>/run/lock/nasty-update.lock
+        exec 9>/run/lock/atnas-update.lock
         if ! ${pkgs.util-linux}/bin/flock -n 9; then
           echo "An update or cleanup is running; cleanup refused." >&2
           exit 1
@@ -1256,7 +1227,7 @@ in {
         # the engine, so keeping switch-to-configuration attached to that PTY
         # makes its next stderr write fail and the Rust binary panic (exit 101).
         # The engine (terminal.rs) exports the pre-rebrand name; accept both.
-        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${NASTY_WEBUI_TERMINAL:-}}"
+        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${ATNAS_WEBUI_TERMINAL:-}}"
         if [ -n "$ATNAS_WEBUI_TERMINAL" ]; then
           unit=atnas-manual-rebuild
           if systemctl is-active --quiet "$unit"; then
@@ -1284,13 +1255,13 @@ in {
         echo "==> Rebuilding ATNAS from /etc/nixos..."
         # The engine's update transaction (atnas-system/src/update.rs) holds
         # this exact path; renaming it needs that crate in the same step.
-        exec 9>/run/lock/nasty-update.lock
+        exec 9>/run/lock/atnas-update.lock
         if ! ${pkgs.util-linux}/bin/flock -n 9; then
           echo "An update or cleanup is running; rebuild refused." >&2
           exit 1
         fi
         nixos-rebuild switch --flake /etc/nixos#atnas
-        ATNAS_REV=$(${pkgs.jq}/bin/jq -r '.nodes["nasty"].locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
+        ATNAS_REV=$(${pkgs.jq}/bin/jq -r '.nodes["atnas"].locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
         [ -n "$ATNAS_REV" ] && echo "''${ATNAS_REV:0:7}" > /var/lib/atnas/version
         echo "==> Done. Running: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown)"
       '')
@@ -1298,11 +1269,11 @@ in {
       # `atnas-sync` — the engine-bypass recovery + manual update
       # CLI. Four modes:
       #
-      #   atnas-sync                Bump nasty to current main HEAD,
+      #   atnas-sync                Bump atnas to current main HEAD,
       #                             rebuild. bcachefs-tools untouched.
-      #   atnas-sync -b [<ref>]     Bump nasty AND bcachefs-tools.
+      #   atnas-sync -b [<ref>]     Bump atnas AND bcachefs-tools.
       #                             Without <ref>: bcachefs adopts the
-      #                             rev nasty's new main HEAD declares
+      #                             rev atnas's new main HEAD declares
       #                             (atomic dev-build bundle).
       #                             With <ref>: bcachefs pinned to
       #                             <ref> (e.g. v1.37.2 to downgrade
@@ -1312,7 +1283,7 @@ in {
       #                             shape using the rev currently in
       #                             flake.lock (fixes follows-shape AND
       #                             corrupted-ref states), then update
-      #                             nasty + rebuild.
+      #                             atnas + rebuild.
       #   atnas-sync -s             Read-only: show current state.
       #
       # Why this exists at all: engine-side regressions in
@@ -1324,7 +1295,7 @@ in {
       # just packaged so they don't have to remember it.
       #
       # WebUI-terminal protection: when invoked from the engine's PTY
-      # (detected via $NASTY_WEBUI_TERMINAL set by terminal.rs), all
+      # (detected via $ATNAS_WEBUI_TERMINAL set by terminal.rs), all
       # rebuild work is detached into a systemd-run transient unit
       # (`atnas-sync-rebuild`) so the rebuild survives the engine
       # restart that nixos-rebuild triggers as part of activation.
@@ -1332,7 +1303,7 @@ in {
       # engine restarts mid-rebuild → SIGHUP → nixos-rebuild dies
       # half-applied → wrapper partly-written → box stranded worse
       # than before atnas-sync ran. Operators invoking from a real
-      # SSH session (no NASTY_WEBUI_TERMINAL env) get inline output
+      # SSH session (no ATNAS_WEBUI_TERMINAL env) get inline output
       # like any normal CLI tool.
       (writeShellScriptBin "atnas-sync" ''
         set -euo pipefail
@@ -1344,22 +1315,22 @@ in {
         atnas-sync — CLI update / recovery tool for ATNAS
 
         Usage:
-          atnas-sync             Bump nasty to current ref's HEAD and rebuild
+          atnas-sync             Bump atnas to current ref's HEAD and rebuild
                                  (bcachefs-tools untouched).
-          atnas-sync -n <ref>    Switch nasty.url's ref to <ref> (a branch
+          atnas-sync -n <ref>    Switch atnas.url's ref to <ref> (a branch
                                  like \"main\", a tag like \"v0.0.9\", or
                                  a PR branch name), then bump + rebuild.
                                  Useful for testing PR branches, switching
                                  channels, or rolling back to a tag.
-          atnas-sync -b          Bump nasty AND bcachefs-tools together —
-                                 bcachefs adopts whatever rev nasty's new
+          atnas-sync -b          Bump atnas AND bcachefs-tools together —
+                                 bcachefs adopts whatever rev atnas's new
                                  HEAD declares (atomic bundle).
-          atnas-sync -b <ref>    Bump nasty; pin bcachefs-tools to <ref>
+          atnas-sync -b <ref>    Bump atnas; pin bcachefs-tools to <ref>
                                  (e.g. v1.37.2 for a downgrade), rebuild.
           atnas-sync -r          Recovery: canonicalize the wrapper back to
                                  \`bcachefs-tools.url\` shape using the rev
                                  in flake.lock (handles follows-shape AND
-                                 corrupted-ref states), then update nasty
+                                 corrupted-ref states), then update atnas
                                  + rebuild. Use this when the WebUI Update
                                  page is broken or the wrapper got
                                  corrupted by a half-applied upgrade.
@@ -1367,7 +1338,7 @@ in {
           atnas-sync -h          This message.
 
         \`-n\` composes with the other modes: \`atnas-sync -n <ref> -b\` or
-        \`atnas-sync -n <ref> -r\` first rewrites nasty.url, then runs the
+        \`atnas-sync -n <ref> -r\` first rewrites atnas.url, then runs the
         requested mode. \`-n\` followed by another mode flag in either
         order is fine — getopts handles the parse.
 
@@ -1411,12 +1382,12 @@ in {
           exit 2
         fi
 
-        # When `-n <ref>` was passed: rewrite nasty.url's ref segment
+        # When `-n <ref>` was passed: rewrite atnas.url's ref segment
         # in /etc/nixos/flake.nix BEFORE doing any update / rebuild
         # work. The rewrite preserves the github:hnmrxz/atnas/
         # path prefix (so this only retargets within the canonical
-        # nasty repo — for forks, edit by hand). The downstream
-        # `nix flake update nasty` step then fetches the new ref.
+        # atnas repo — for forks, edit by hand). The downstream
+        # `nix flake update atnas` step then fetches the new ref.
         #
         # `#` as sed delimiter to dodge collision with the `/` inside
         # `github:hnmrxz/atnas/...`. Branch names with
@@ -1433,12 +1404,12 @@ in {
               exit 2
               ;;
           esac
-          if ! grep -qE '^\s*nasty\.url\s*=\s*"github:hnmrxz/atnas/' /etc/nixos/flake.nix; then
-            echo "atnas-sync: /etc/nixos/flake.nix doesn't declare nasty.url with the canonical github:hnmrxz/atnas/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
+          if ! grep -qE '^\s*atnas\.url\s*=\s*"github:hnmrxz/atnas/' /etc/nixos/flake.nix; then
+            echo "atnas-sync: /etc/nixos/flake.nix doesn't declare atnas.url with the canonical github:hnmrxz/atnas/<ref> shape — refusing to rewrite (operator is on a fork; edit by hand)" >&2
             exit 1
           fi
-          echo "==> Switching nasty.url ref to: $atnas_ref"
-          sed -i -E "s#^(\s*nasty\.url\s*=\s*\")github:hnmrxz/atnas/[^\"]+(\")#\1github:hnmrxz/atnas/$atnas_ref\2#" /etc/nixos/flake.nix
+          echo "==> Switching atnas.url ref to: $atnas_ref"
+          sed -i -E "s#^(\s*atnas\.url\s*=\s*\")github:hnmrxz/atnas/[^\"]+(\")#\1github:hnmrxz/atnas/$atnas_ref\2#" /etc/nixos/flake.nix
         fi
 
         run_bulk() (
@@ -1460,7 +1431,7 @@ in {
           local script="$1"
           local unit_name="$2"
           # The engine (terminal.rs) exports the pre-rebrand name; accept both.
-        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${NASTY_WEBUI_TERMINAL:-}}"
+        ATNAS_WEBUI_TERMINAL="''${ATNAS_WEBUI_TERMINAL:-''${ATNAS_WEBUI_TERMINAL:-}}"
         if [ -n "$ATNAS_WEBUI_TERMINAL" ]; then
             echo ""
             echo "==> WebUI terminal detected — detaching rebuild to systemd unit '$unit_name'"
@@ -1491,12 +1462,12 @@ in {
           fi
         }
 
-        # Write the version stamp file after a successful nasty update.
+        # Write the version stamp file after a successful atnas update.
         # Factored out so the inline + detached paths use the same
         # post-rebuild bookkeeping.
         stamp_atnas_version() {
           local rev
-          rev=$("$JQ" -r '.nodes.nasty.locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
+          rev=$("$JQ" -r '.nodes.atnas.locked.rev // empty' /etc/nixos/flake.lock 2>/dev/null || true)
           if [ -n "$rev" ]; then
             echo "''${rev:0:7}" > /var/lib/atnas/version
           fi
@@ -1506,11 +1477,11 @@ in {
           show)
             echo "── ATNAS state ──────────────────────────────────────"
             if [ -f /etc/nixos/flake.lock ]; then
-              ATNAS_REV=$("$JQ" -r '.nodes.nasty.locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
-              ATNAS_REF=$("$JQ" -r '.nodes.nasty.original.ref // "main"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
+              ATNAS_REV=$("$JQ" -r '.nodes.atnas.locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
+              ATNAS_REF=$("$JQ" -r '.nodes.atnas.original.ref // "main"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
               BCACHEFS_REV=$("$JQ" -r '.nodes["bcachefs-tools"].locked.rev // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
               BCACHEFS_TAG=$("$JQ" -r '.nodes["bcachefs-tools"].original.ref // "?"' /etc/nixos/flake.lock 2>/dev/null || echo "?")
-              printf "  nasty:          %s (tracking: %s)\n" "''${ATNAS_REV:0:12}" "$ATNAS_REF"
+              printf "  atnas:          %s (tracking: %s)\n" "''${ATNAS_REV:0:12}" "$ATNAS_REF"
               printf "  bcachefs-tools: %s (%s)\n" "$BCACHEFS_TAG" "''${BCACHEFS_REV:0:12}"
             else
               echo "  /etc/nixos/flake.lock missing — can't read pinned revs"
@@ -1533,9 +1504,9 @@ in {
             ;;
 
           update)
-            echo "==> Bumping nasty input to current main HEAD..."
+            echo "==> Bumping atnas input to current main HEAD..."
             cd /etc/nixos
-            run_bulk nix flake update nasty
+            run_bulk nix flake update atnas
             run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "atnas-sync-rebuild"
             # Inline-path bookkeeping. Detached path can't update this
             # in real time; the engine startup hook will reconcile.
@@ -1548,32 +1519,32 @@ in {
 
           update-with-bcachefs)
             cd /etc/nixos
-            echo "==> Bumping nasty input to current main HEAD..."
-            run_bulk nix flake update nasty
+            echo "==> Bumping atnas input to current main HEAD..."
+            run_bulk nix flake update atnas
             # If a positional <ref> was passed, use it. Otherwise pull
-            # the bcachefs ref the new nasty HEAD declares — read it
-            # directly out of the freshly-fetched nasty source in the
+            # the bcachefs ref the new atnas HEAD declares — read it
+            # directly out of the freshly-fetched atnas source in the
             # Nix store rather than hitting GitHub again.
             if [ -n "''${1:-}" ]; then
               BCACHEFS_REF="$1"
               echo "==> Pinning bcachefs-tools to user-specified ref: $BCACHEFS_REF"
             else
-              ATNAS_SRC=$(nix flake metadata --json /etc/nixos | "$JQ" -r '.locks.nodes.nasty.locked.path // empty' 2>/dev/null || echo "")
+              ATNAS_SRC=$(nix flake metadata --json /etc/nixos | "$JQ" -r '.locks.nodes.atnas.locked.path // empty' 2>/dev/null || echo "")
               if [ -z "$ATNAS_SRC" ]; then
                 # `path` isn't populated for github: inputs; resolve via the eval path instead.
-                ATNAS_SRC=$(nix eval --raw /etc/nixos#inputs.nasty.outPath 2>/dev/null || echo "")
+                ATNAS_SRC=$(nix eval --raw /etc/nixos#inputs.atnas.outPath 2>/dev/null || echo "")
               fi
               if [ -z "$ATNAS_SRC" ] || [ ! -f "$ATNAS_SRC/flake.nix" ]; then
-                echo "atnas-sync: couldn't locate nasty's flake.nix in /nix/store to read its bcachefs-tools pin" >&2
+                echo "atnas-sync: couldn't locate atnas's flake.nix in /nix/store to read its bcachefs-tools pin" >&2
                 echo "atnas-sync: re-run with an explicit ref, e.g. atnas-sync -b v1.38.3" >&2
                 exit 1
               fi
               BCACHEFS_REF=$(grep -oE 'bcachefs-tools\.url = "github:koverstreet/bcachefs-tools/[^"]+"' "$ATNAS_SRC/flake.nix" | sed -E 's#.*/([^"]+)"#\1#' | head -1)
               if [ -z "$BCACHEFS_REF" ]; then
-                echo "atnas-sync: couldn't extract bcachefs-tools ref from nasty's flake.nix" >&2
+                echo "atnas-sync: couldn't extract bcachefs-tools ref from atnas's flake.nix" >&2
                 exit 1
               fi
-              echo "==> Adopting bcachefs-tools ref from nasty's main HEAD: $BCACHEFS_REF"
+              echo "==> Adopting bcachefs-tools ref from atnas's main HEAD: $BCACHEFS_REF"
             fi
             # Rewrite the wrapper's bcachefs-tools.(url|follows) line.
             # `#` delimiter on sed to avoid colliding with the `|` in
@@ -1590,7 +1561,7 @@ in {
             if [ -z "$ATNAS_WEBUI_TERMINAL" ]; then
               stamp_atnas_version
               echo ""
-              echo "==> Done. nasty: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
+              echo "==> Done. atnas: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
             fi
             ;;
 
@@ -1617,13 +1588,13 @@ in {
               echo "atnas-sync: /etc/nixos/flake.nix has no bcachefs-tools declaration to rewrite" >&2
               exit 1
             fi
-            echo "==> Bumping nasty input to current main HEAD..."
-            run_bulk nix flake update nasty
+            echo "==> Bumping atnas input to current main HEAD..."
+            run_bulk nix flake update atnas
             run_rebuild "set -euo pipefail; cd /etc/nixos; echo '==> Rebuilding system...'; nixos-rebuild switch --flake /etc/nixos; systemctl is-active --quiet atnas-engine || systemctl start atnas-engine; echo '==> Done.'" "atnas-sync-rebuild"
             if [ -z "$ATNAS_WEBUI_TERMINAL" ]; then
               stamp_atnas_version
               echo ""
-              echo "==> Recovered. nasty: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
+              echo "==> Recovered. atnas: $(cat /var/lib/atnas/version 2>/dev/null || echo unknown), bcachefs-tools: $BCACHEFS_REF"
             fi
             ;;
         esac
@@ -1818,14 +1789,14 @@ in {
             | tail -5 | sed 's/^/    /' || echo "    (unavailable)"
         fi
         echo ""
-        echo "  /etc/nixos/flake.lock (nixpkgs + nasty pins):"
+        echo "  /etc/nixos/flake.lock (nixpkgs + atnas pins):"
         if [ -f /etc/nixos/flake.lock ]; then
           ${pkgs.jq}/bin/jq -r '
             (.nodes.nixpkgs.locked // {}) as $np
-            | (.nodes.nasty.locked // {}) as $n
+            | (.nodes.atnas.locked // {}) as $n
             | (.nodes."bcachefs-tools".locked // {}) as $b
             | "    nixpkgs:        ref=\($np.ref // "?")  rev=\($np.rev // "?" | .[0:12])  lastModified=\($np.lastModified // "?")",
-              "    nasty:          ref=\($n.ref // "?")  rev=\($n.rev // "?" | .[0:12])  lastModified=\($n.lastModified // "?")",
+              "    atnas:          ref=\($n.ref // "?")  rev=\($n.rev // "?" | .[0:12])  lastModified=\($n.lastModified // "?")",
               "    bcachefs-tools: ref=\($b.ref // "?")  rev=\($b.rev // "?" | .[0:12])  lastModified=\($b.lastModified // "?")"
           ' /etc/nixos/flake.lock 2>/dev/null || echo "    (parse failed)"
         else
@@ -1985,15 +1956,15 @@ in {
       "d ${cfg.storage.mountBase} 0755 root root -"
       "d /etc/exports.d 0755 root root -"
       "d /etc/target 0750 root root -"
-      # /etc/samba/nasty* and /etc/exports.d/nasty.exports are ENGINE-owned
+      # /etc/samba/atnas* and /etc/exports.d/atnas.exports are ENGINE-owned
       # filenames: engine/atnas-sharing/src/smb.rs writes the include chain and
       # engine/atnas-sharing/src/nfs.rs writes the export files. This module can
       # only create and include the same names, so they keep their pre-rebrand
       # spelling until that crate is renamed in the same step.
-      "f /etc/samba/smb.nasty.conf 0644 root root -"
-      "f /etc/samba/nasty-domain.conf 0644 root root -"
-      "f /etc/samba/nasty-krb5.conf 0644 root root -"
-      "d /etc/samba/nasty.d 0755 root root -"
+      "f /etc/samba/smb.atnas.conf 0644 root root -"
+      "f /etc/samba/atnas-domain.conf 0644 root root -"
+      "f /etc/samba/atnas-krb5.conf 0644 root root -"
+      "d /etc/samba/atnas.d 0755 root root -"
       # Real, engine-writable dir for the dynamic Time Machine `_adisk`
       # Avahi service file (otherwise only populated by static
       # extraServiceFiles). See atnas-sharing smb.rs::sync_timemachine_avahi.
@@ -2001,9 +1972,9 @@ in {
       "d /var/state/ups 0750 root root -"
     ];
 
-    # ── State-directory rename (`/var/lib/nasty` -> `/var/lib/atnas`) ─────
+    # ── State-directory rename (`/var/lib/atnas` -> `/var/lib/atnas`) ─────
     #
-    # `/var/lib/nasty` holds the operator's data (auth.json, audit.log,
+    # `/var/lib/atnas` holds the operator's data (auth.json, audit.log,
     # settings.json, shares/, vms/, keys/, the maintenance flag). It is the one
     # identifier that cannot be renamed by editing files, so
     # `scripts/atnas-migrate-state.sh` moves it - exactly once, before anything
@@ -2013,8 +1984,8 @@ in {
     #
     #  * The new path must be a REAL directory. systemd refuses
     #    `StateDirectory=` on a symlink (238/STATE_DIRECTORY); the pre-rebrand
-    #    units declare `StateDirectory=nasty`, so a symlink left at
-    #    `/var/lib/nasty` stops the OLD engine from starting - and the engine is
+    #    units declare `StateDirectory=atnas`, so a symlink left at
+    #    `/var/lib/atnas` stops the OLD engine from starting - and the engine is
     #    what opens SSH, so every TCP port is dropped. That is incident 1
     #    (atnas/HISTORY.md §8). The migration never creates a symlink.
     #  * A bind mount is not a safe alternative: the mount has to be declared by
@@ -2024,7 +1995,7 @@ in {
     #    modes are worse than what they fix.
     #  * Therefore the rename is a ONE-WAY DOOR and is OPT-IN. Without
     #    `services.atnas.stateMigration.acceptStateRename` the script refuses
-    #    (non-zero), moves NOTHING and leaves `/var/lib/nasty` untouched. The
+    #    (non-zero), moves NOTHING and leaves `/var/lib/atnas` untouched. The
     #    unit is `Requires=`d by the engine, so the engine does not start on the
     #    candidate generation; the update transaction's own health check then
     #    rolls the box back to the pre-rename generation, which still has its
@@ -2041,7 +2012,7 @@ in {
     # nothing is deleted. nftables.service is deliberately NOT ordered against
     # this unit - a migration problem must never cost the box its firewall.
     systemd.services.atnas-migrate-state = {
-      description = "ATNAS state-directory rename (/var/lib/nasty -> /var/lib/atnas)";
+      description = "ATNAS state-directory rename (/var/lib/atnas -> /var/lib/atnas)";
       wantedBy = [ "sysinit.target" ];
       after = [ "local-fs.target" ];
       before = [
@@ -2079,7 +2050,7 @@ in {
       requires = [ "nftables.service" "atnas-migrate-state.service" ];
       partOf = [ "nftables.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-metrics.service" ];
+      aliases = [ "atnas-metrics.service" ];
 
       path = with pkgs; [
         smartmontools         # smartctl for disk health
@@ -2184,7 +2155,7 @@ in {
       # `atnas-engine.service` unit would fight the daemon-reload ordering and
       # could be started concurrently, which is exactly the failure mode this
       # avoids. Remove the alias after >= 2 releases.
-      aliases = [ "nasty-engine.service" ];
+      aliases = [ "atnas-engine.service" ];
       # caddy.service ordering: the engine pushes per-app ingress
       # routes via Caddy's admin API at startup (and on every
       # install/remove).  `after` keeps boot ordering clean; `wants`
@@ -2263,9 +2234,9 @@ in {
         ATNAS_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
         ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
-        NASTY_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
-        NASTY_WEBUI_HTTPS_PORT = toString cfg.webui.port;
-        NASTY_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
+        ATNAS_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
+        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
+        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
         # Pin the TPM2 TCTI to /dev/tpmrm0. Without this every tpm2-tools
         # invocation (Hardware page vendor probe, the seal/unseal flow
         # for #102) prints a stderr stanza about failing to dlopen
@@ -2428,12 +2399,12 @@ in {
           # macOS Finder requires SMB signing as optional for guest access.
           "server signing" = "auto";
           # Include ATNAS-managed shares and tuning from the global section.
-          # The nasty-tuning.conf include must use "include" NOT "config file" —
+          # The atnas-tuning.conf include must use "include" NOT "config file" —
           # Samba's "config file" directive replaces the entire config, which
           # prevents any subsequent directives (like our share includes) from
           # being processed. NixOS sorts keys alphabetically, so "config file"
           # would be emitted before "include", breaking share loading entirely.
-          "include" = "/etc/samba/smb.nasty.conf";
+          "include" = "/etc/samba/smb.atnas.conf";
         };
       };
     };
@@ -2459,7 +2430,7 @@ in {
         server signing = auto
         server string = ATNAS NAS
         # Engine-managed chain — keep as the last directive.
-        include = /etc/samba/smb.nasty.conf
+        include = /etc/samba/smb.atnas.conf
       '');
     };
 
@@ -2468,7 +2439,7 @@ in {
     # and everything the engine execs (net, wbinfo) through it instead of
     # owning the global /etc/krb5.conf.
     systemd.services.samba-winbindd.environment = mkIf cfg.smb.enable {
-      KRB5_CONFIG = "/etc/samba/nasty-krb5.conf";
+      KRB5_CONFIG = "/etc/samba/atnas-krb5.conf";
     };
 
     # Winbind NSS: domain users/groups resolve through nsswitch while
@@ -2480,8 +2451,8 @@ in {
 
     # Ensure the SMB tuning config exists (empty) so Samba doesn't fail on startup
     # before the engine has written any tuning settings. No [global] header needed —
-    # this file is included from within the [global] section of smb.nasty.conf.
-    environment.etc."samba/nasty-tuning.conf" = mkIf cfg.smb.enable {
+    # this file is included from within the [global] section of smb.atnas.conf.
+    environment.etc."samba/atnas-tuning.conf" = mkIf cfg.smb.enable {
       text = "# Engine-managed tuning — written by atnas-engine TuningService\n";
       mode = "0644";
     };
@@ -2642,7 +2613,7 @@ in {
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-watchdog.service" ];
+      aliases = [ "atnas-watchdog.service" ];
       unitConfig = {
         StartLimitIntervalSec = 60;
         StartLimitBurst = 3;
@@ -2693,7 +2664,7 @@ in {
       after = [ "network-online.target" "caddy.service" ];
       wants = [ "network-online.target" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-rest-server.service" ];
+      aliases = [ "atnas-rest-server.service" ];
       # Same restart-cap rationale as atnas-engine — a misconfigured
       # repo path or a port-in-use error would otherwise tight-loop
       # every 5s once the engine started this on demand.
@@ -2842,7 +2813,7 @@ in {
         auto_https disable_redirects
 
         # SNI substitution rules. Both pair with the
-        # `nasty.local:443 { tls internal }` block below so every
+        # `atnas.local:443 { tls internal }` block below so every
         # otherwise-unmatchable connection ends up served by the
         # internal-CA cert instead of TLS-handshake-failing.
         #
@@ -2861,10 +2832,10 @@ in {
         # it, Caddy has no policy to apply, doesn't issue on-demand
         # (we don't want arbitrary-SNI cert issuance), and emits
         # `internal_error`. With it, the unknown SNI is rewritten to
-        # `nasty.local`, the internal-CA policy matches, and the
+        # `atnas.local`, the internal-CA policy matches, and the
         # internal cert is served.
-        default_sni nasty.local
-        fallback_sni nasty.local
+        default_sni atnas.local
+        fallback_sni atnas.local
 
         # Don't try to install Caddy's internal-CA root into the local
         # OS / Java / NSS trust stores. On NixOS those paths are
@@ -3081,15 +3052,15 @@ in {
           }
         ''}
 
-        # Fallback site bound to `nasty.local` AND the port-only
+        # Fallback site bound to `atnas.local` AND the port-only
         # catch-all on :${toString cfg.webui.port}. The hostname is
         # what `tls internal` issues the self-signed cert against (a
         # port-only listener alone has no hostname for the internal CA
         # to bind to). The port-only address makes the same site catch
         # any TLS connection on this listener — combined with the
-        # `default_sni nasty.local` global directive, every SNI-less
+        # `default_sni atnas.local` global directive, every SNI-less
         # or unmatched-SNI connection ends up here and gets served the
-        # `nasty.local` cert.
+        # `atnas.local` cert.
         #
         # When ACME is enabled, the engine pushes
         # `tls.automation.policies` per managed hostname via the admin
@@ -3100,7 +3071,7 @@ in {
         # User-supplied cert + key still honoured via
         # `cfg.tls.certFile/keyFile`; we pick that path instead of
         # `tls internal` when both are set.
-        nasty.local:${toString cfg.webui.port}, :${toString cfg.webui.port} {
+        atnas.local:${toString cfg.webui.port}, :${toString cfg.webui.port} {
           ${caddyTlsDirective}
           import atnas_webui_routes
         }
@@ -3116,8 +3087,8 @@ in {
         ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
         # Pre-rebrand spellings for the same two values (see the engine unit).
-        NASTY_WEBUI_HTTPS_PORT = toString cfg.webui.port;
-        NASTY_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
+        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
+        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
       };
       # The baked Caddyfile is the baseline, then confirmed runtime ports are
       # restored on every Caddy restart, without depending on engine startup.
@@ -3158,7 +3129,7 @@ in {
       stopIfChanged = false; # Keep the tailnet path up until activation restarts the daemon.
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2). The
       # engine's tailscale helper still calls `atnas-tailscale` (alias-safe).
-      aliases = [ "nasty-tailscale.service" ];
+      aliases = [ "atnas-tailscale.service" ];
       # Same restart-cap rationale as atnas-engine — a corrupt
       # tailscaled.state file or an upstream API contract change
       # would otherwise tight-loop and burn CPU.
@@ -3194,7 +3165,7 @@ in {
       # The engine restores only confirmed configuration after startup recovery.
       wantedBy = [ ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "nasty-dhcp-relay.service" ];
+      aliases = [ "atnas-dhcp-relay.service" ];
       serviceConfig = {
         Type = "exec";
         ExecStartPre = "${pkgs.dnsmasq}/bin/dnsmasq --test --conf-file=/var/lib/atnas/dhcp-relay.conf";

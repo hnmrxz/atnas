@@ -19,14 +19,14 @@
 |---|---|---|
 | 引擎版本 | **0.1.4** | `engine/Cargo.toml` workspace `version` |
 | 系统 flake | `/etc/nixos`（wrapper），nixpkgs pin `nixos-26.05` | `flake.nix`、`/etc/nixos/flake.lock` |
-| 配置名 | `#atnas` 与 `#nasty` 指向**同一个** `nixosSystem` | `flake.nix` `nixosConfigurations` |
+| 配置名 | `#atnas` 与 `#atnas` 指向**同一个** `nixosSystem` | `flake.nix` `nixosConfigurations` |
 | RPC 方法 | **402**（`any 159 / admin 148 / operator 95`） | `registry/methods.rs`；矩阵见 [AUTHZ-MATRIX.md](AUTHZ-MATRIX.md) |
 | 状态目录 | **`/var/lib/atnas`，真实目录**（不是软链；`/var/lib/atnas` 必须不存在） | `nixos/scripts/atnas-migrate-state.sh` |
-| 防火墙表 | **`inet atnas`**（含 `dhcp_relay` 链）；旧表 `inet nasty` 由同一 `nft -f` 事务销毁 | `nixos/modules/atnas.nix` `atnasFirewallBaselineText` |
+| 防火墙表 | **`inet atnas`**（含 `dhcp_relay` 链）；旧表 `inet atnas` 由同一 `nft -f` 事务销毁 | `nixos/modules/atnas.nix` `atnasFirewallBaselineText` |
 | 系统 profile | `/nix/var/nix/profiles/system` | `engine/atnas-system/src/update.rs` |
 
-unit 命名：8 个常驻 unit 用 `atnas-*`，每个带 `nasty-*` 的 systemd **别名符号链接**
-（`/etc/systemd/system/nasty-engine.service` 等）。别名是链接，不是 `Aliases=` 属性，
+unit 命名：8 个常驻 unit 用 `atnas-*`，每个带 `atnas-*` 的 systemd **别名符号链接**
+（`/etc/systemd/system/atnas-engine.service` 等）。别名是链接，不是 `Aliases=` 属性，
 所以 `systemctl show -p Aliases atnas-engine` 看不到它 —— 判断"别名在不在"要看链接。
 
 ---
@@ -39,7 +39,7 @@ unit 命名：8 个常驻 unit 用 `atnas-*`，每个带 `nasty-*` 的 systemd *
 UEFI 启动（首次安装必须关 Secure Boot），按提示选整盘，浏览器打开 `https://<设备IP>`，
 首次登录强制改密。完整步骤与 aarch64/U-Boot 分支见 [`../INSTALL.md`](../INSTALL.md)。
 
-安装器渲染的 wrapper 把 `nasty.url` 钉在 `github:hnmrxz/atnas/v<版本>`，所以装上去的是
+安装器渲染的 wrapper 把 `atnas.url` 钉在 `github:hnmrxz/atnas/v<版本>`，所以装上去的是
 **该 release 对应的代码，不是 `main`**。发布必须先打 tag，否则 dry-run 在"解析 release"
 这一步就失败（422）。
 
@@ -61,14 +61,14 @@ ssh -i ~/.ssh/atnas_deploy root@<host>
 # 1) 目标机：备份 wrapper，再改源
 cp -a /etc/nixos/flake.nix  /root/flake.nix.bak
 cp -a /etc/nixos/flake.lock /root/flake.lock.bak
-cd /etc/nixos && nix flake update nasty
+cd /etc/nixos && nix flake update atnas
 
 # 2) 构建机：取回 /etc/nixos 原件（tar 保留权限位，否则 NAR hash 会变）
 ssh root@<host> "tar -C /etc -cf - nixos" | tar -C /root/appliance-nixos -xf -
 cd /root/appliance-nixos
-# 上游 nasty.cachix.org 已不再被信任（issue #11）；appliance 自己的包在这里本地构建。
+# 上游 atnas.cachix.org 已不再被信任（issue #11）；appliance 自己的包在这里本地构建。
 nix build --no-link --print-out-paths \
-  ".#nixosConfigurations.nasty.config.system.build.toplevel"
+  ".#nixosConfigurations.atnas.config.system.build.toplevel"
 
 # 3) 复制闭包。本地构建的路径没有上游签名，目标机会拒收
 #    （"lacks a signature by a trusted key"）。/etc/nix/nix.conf 是 store 软链，
@@ -85,14 +85,14 @@ systemctl restart nix-daemon
 
 # 4) 目标机：先证明"不用编译"，再激活
 cd /etc/nixos
-nixos-rebuild dry-build --flake /etc/nixos#nasty   # 必须显示 "nothing to build"
-nixos-rebuild switch    --flake /etc/nixos#nasty
+nixos-rebuild dry-build --flake /etc/nixos#atnas   # 必须显示 "nothing to build"
+nixos-rebuild switch    --flake /etc/nixos#atnas
 ```
 
 `dry-build` 报 "nothing to build" 是关键验证：它证明构建机与目标机算出的 toplevel 完全一致，
 目标机不会偷偷自己编译。
 
-`#nasty` 与 `#atnas` 都可用且等价，改动期间两个都留着，避免旧 wrapper 的 `#nasty` 失效。
+`#atnas` 与 `#atnas` 都可用且等价，改动期间两个都留着，避免旧 wrapper 的 `#atnas` 失效。
 
 ### 2.3 装完的检查
 
@@ -102,7 +102,7 @@ systemctl is-active atnas-engine atnas-metrics
 curl -s http://127.0.0.1:2137/api/openapi.json | jq -r '.info.version', '.paths | length'
 #   ^ 期望 0.1.4 与 402（引擎只监听 127.0.0.1，所以这条要在设备上跑；openapi 无需认证）
 ls -ld /var/lib/atnas                                    # 唯一状态根；真实目录，不是软链
-nft list tables | grep -E 'inet (atnas|nasty)'              # 只有 inet atnas
+nft list tables | grep -E 'inet (atnas|atnas)'              # 只有 inet atnas
 ```
 
 ---
@@ -110,12 +110,12 @@ nft list tables | grep -E 'inet (atnas|nasty)'              # 只有 inet atnas
 ## 3. 构建机的 nixpkgs pin 与 Caddy hash
 
 本仓库的 nixpkgs pin 与上游 appliance 的 pin 曾经不同，导致"跟着我们的 pin 走"会重建整个
-基础系统、丢掉 `nasty.cachix.org` 的缓存（该缓存已在 2026-12-13 从信任列表移除，见 issue #11；这段保留为历史）。当时的绕法是在**目标机 wrapper** 里覆盖：
+基础系统、丢掉 `atnas.cachix.org` 的缓存（该缓存已在 2026-12-13 从信任列表移除，见 issue #11；这段保留为历史）。当时的绕法是在**目标机 wrapper** 里覆盖：
 
 ```nix
-nasty.url = "github:hnmrxz/atnas/<commit>";
+atnas.url = "github:hnmrxz/atnas/<commit>";
 nixpkgs.url = "github:NixOS/nixpkgs/718f670e845328e9c2cecdd832835712b2cbd065";
-nasty.inputs.nixpkgs.follows = "nixpkgs";
+atnas.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
 这个覆盖**不再是必需的**，原因写在模块里：Caddy 插件集是固定输出 derivation，`go mod vendor`
@@ -142,8 +142,8 @@ Update 页有两条动作，都落到**同一个 wrapper 事务**：
 
 1. 取 `atnas-update.lock`（`/run/lock/atnas-update.lock`）—— 与 `atnas-cleanup` 互斥；
 2. 检查 `/nix/store` 余量：**低于 4 GiB 直接拒绝**（build-dir 只搬临时工作区，不搬 store）；
-3. 把 `/etc/nixos` 复制到 `stage/`，在 stage 里跑更新步骤（`nix flake update nasty` 或按通道
-   `--override-input nasty`）、重渲染 wrapper、`nix build` 出 `result`；
+3. 把 `/etc/nixos` 复制到 `stage/`，在 stage 里跑更新步骤（`nix flake update atnas` 或按通道
+   `--override-input atnas`）、重渲染 wrapper、`nix build` 出 `result`；
 4. 校验 stage 的 flake 与 result 里 `/etc/atnas-system-flake/` 的副本逐字节一致；
 5. 检查 ESP 余量（新内核 + initrd 不够就拒绝，提示先 `atnas-cleanup all`）；
 6. 落 `/run/atnas-wrapper-update-in-progress` 标记 → 覆盖 `/etc/nixos` 的 flake 对 →
@@ -179,7 +179,7 @@ sudo bash atnas/scripts/upgrade-drill-verify.sh 2>&1 | tee /root/drill-$(date +%
 ```bash
 journalctl -u atnas-engine -n 50          # 用新名；atnas-engine 返回 "No entries" 是正常的
 ls -ld /var/lib/atnas      # 唯一状态根；真实目录，不是软链
-cat /var/lib/atnas/.migrated-from-nasty 2>/dev/null   # 迁移标记（可选）
+cat /var/lib/atnas/.migrated-from-atnas 2>/dev/null   # 迁移标记（可选）
 ```
 
 ### 4.4 幂等性
@@ -234,7 +234,7 @@ sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
 
 ### 5.3 绝对不要做的事
 
-- ❌ 在远端会话里 `nft delete table inet atnas` / `nft delete table inet nasty`；
+- ❌ 在远端会话里 `nft delete table inet atnas` / `nft delete table inet atnas`；
 - ❌ 把 `nixos-rebuild switch --rollback` 当成"回滚完成"——
   `system.update.rollback` 这个 RPC 做的事**正是它**（`update.rs` 里以
   `systemd-run … nixos-rebuild switch --rollback` 启动），所以它同样不是"安全的回滚"；
@@ -269,11 +269,11 @@ ls -ld /var/lib/atnas            # 期望：真实目录，不是软链
 ### 6.2 旧防火墙表残留 → 由新基线在一次事务里清掉
 
 ```bash
-sudo nft add table inet nasty
-sudo nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'
-sudo nft add rule inet nasty input tcp dport 9999 accept
-sudo systemctl restart nftables              # 同一条 nft -f 事务里 destroy inet nasty
-nft list tables | grep -c 'inet nasty'       # 期望：0
+sudo nft add table inet atnas
+sudo nft add chain inet atnas input '{ type filter hook input priority 0; policy drop; }'
+sudo nft add rule inet atnas input tcp dport 9999 accept
+sudo systemctl restart nftables              # 同一条 nft -f 事务里 destroy inet atnas
+nft list tables | grep -c 'inet atnas'       # 期望：0
 sudo nft list ruleset | grep -c 'dport 9999' # 期望：0
 systemctl is-active atnas-engine             # 期望：active；SSH 仍通
 ```
@@ -298,7 +298,7 @@ systemctl is-active atnas-engine             # 期望：active；SSH 仍通
 先确认状态目录（这是事故 1 的现场特征）：
 
 ```bash
-ls -ld /var/lib/atnas        # 软链 = 事故 1 布局；指回 /var/lib/nasty = 半边迁移
+ls -ld /var/lib/atnas        # 软链 = 事故 1 布局；指回 /var/lib/atnas = 半边迁移
 systemctl status atnas-migrate-state        # 冲突会 exit 1 并打印 CONFLICT
 journalctl -u atnas-migrate-state -n 40
 ```
@@ -365,20 +365,20 @@ accept 规则是引擎运行时加的，引擎没起来 → `policy drop` 把全
 
 ### 8.2 事故 2：在 SSH 里删"孤儿" nft 表，连接立刻断
 
-跨世代时两张表可以同时存在（旧代建 `inet nasty`，新一代建 `inet atnas`）。删掉的那张正是
+跨世代时两张表可以同时存在（旧代建 `inet atnas`，新一代建 `inet atnas`）。删掉的那张正是
 当时生效的那张，于是连接立刻断。手工删表永远没有"我现在删的是废表"的保证。
 
 更正后：**跨防火墙表改名只走某一代自己的基线事务**。基线与引擎用的是同一条
 `destroy … ; table …` 事务文本：全新一代在 `nft -f` 里 `destroy inet atnas` → 建
-`inet atnas` → `destroy inet nasty`；引擎 `firewall.init` 用
-`destroy table inet atnas` + `destroy table inet nasty` + 完整规则集，一次 `nft -f` 提交。
+`inet atnas` → `destroy inet atnas`；引擎 `firewall.init` 用
+`destroy table inet atnas` + `destroy table inet atnas` + 完整规则集，一次 `nft -f` 提交。
 所以升级/回滚之后**重启**，由当期基线把表整体替换；任何远端手工 `nft delete` 都不属于规程。
 
 ### 8.3 四条硬规则
 
 1. **回滚 = 重启**（或 `nix-env --switch-generation N` + `switch-to-configuration`，然后重启）；
    不是 `nixos-rebuild --rollback`。
-2. **永不在远端会话里删 `inet atnas` / `inet nasty`**。要清表就让基线事务清。
+2. **永不在远端会话里删 `inet atnas` / `inet atnas`**。要清表就让基线事务清。
 3. **状态目录不加别名**：`/var/lib/atnas` 是真实目录，`StateDirectory=` 不接受软链。
 4. **判据以本文为准**。`atnas/scripts/upgrade-drill-verify.sh` 有两处仍在教旧路：
    状态目录小节断言"`/var/lib/atnas` 是软链、`/var/lib/atnas` 存在"（正是事故 1 的布局），

@@ -18,7 +18,7 @@
 
     # ── lanzaboote (Secure Boot for NixOS) ─────────────────────────
     # Pinned but inert by default. The lanzaboote module is loaded
-    # into every NASty NixOS configuration so the `boot.lanzaboote.*`
+    # into every Atnas NixOS configuration so the `boot.lanzaboote.*`
     # option space exists, but `boot.lanzaboote.enable` stays false
     # unless the operator flips `atnas.secureBoot.enable = true`
     # (per-box opt-in, same shape as TPM2 binding). On boxes that
@@ -28,7 +28,7 @@
     # Why pinned in atnas (not just in the wrapper): operators
     # shouldn't pick a lanzaboote rev — its protocol with sd-stub /
     # the firmware key formats / the install-hook contract are all
-    # things NASty needs to test against, so we own the version.
+    # things Atnas needs to test against, so we own the version.
     #
     # nixpkgs.follows: keeps lanzaboote's nixpkgs aligned with
     # atnas's, so cachix-substituted artifacts match by content
@@ -74,14 +74,14 @@
     atnas-version = (builtins.fromTOML (builtins.readFile ./engine/Cargo.toml)).workspace.package.version;
     rootLock = builtins.fromJSON (builtins.readFile ./flake.lock);
 
-    # Where the installer sends an *installed* system: the `nasty` input of the
+    # Where the installer sends an *installed* system: the `atnas` input of the
     # wrapper flake it writes to /etc/nixos on the target.
     #
     # Owner/repo live as a literal URL in nixos/system-flake/flake.nix.template
     # (`github:hnmrxz/atnas/...`) and are deliberately NOT rendered from a
     # placeholder here. An already-installed engine re-renders that template
     # from the copy it fetches upstream; a placeholder the old renderer does
-    # not know would be written into `nasty.url` verbatim — the same trap
+    # not know would be written into `atnas.url` verbatim — the same trap
     # documented for @BCACHEFS_TOOLS_REF@ in the template itself.
     #
     # The ref is the release tag, not `main`: an ISO must install the tree it
@@ -269,7 +269,7 @@
               # on struct layout. Any future config injection here must use
               # that variable too — a bare `ccflags-y +=` diverges from
               # bindgen and corrupts memory silently (see fs/Makefile).
-              # @NASTY_DEBUG_CHECKS_LINE@
+              # @ATNAS_DEBUG_CHECKS_LINE@
             '';
           });
       };
@@ -285,7 +285,7 @@
       );
       wrapperVersion = "sha256-${builtins.substring 0 16 (builtins.hashString "sha256" hashBody)}";
       renderedFlake = builtins.replaceStrings
-        [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" "@WRAPPER_FLAKE_VERSION@" ]
+        [ "@ATNAS_VERSION@" "@LOCAL_SYSTEM@" "@WRAPPER_FLAKE_VERSION@" ]
         [ installerAtnasRef system wrapperVersion ]
         template;
       systemFlake = pkgs.runCommand "atnas-installer-system-flake" {} ''
@@ -326,13 +326,13 @@
       atnas-bcachefs-tools = mkBcachefsTools system;
       atnas-tailscale = tailscale-nixpkgs.legacyPackages.${system}.tailscale;
       installerSystemFlakeNix = builtins.replaceStrings
-        [ "@NASTY_VERSION@" "@LOCAL_SYSTEM@" ]
+        [ "@ATNAS_VERSION@" "@LOCAL_SYSTEM@" ]
         [ installerAtnasRef system ]
         (builtins.readFile ./nixos/system-flake/flake.nix.template);
       # No seed flake.lock is bundled. PR #343 tried a minimal seed
-      # (just nasty pre-resolved); install-time `nix flake lock` then
-      # tripped on `nixpkgs follows non-existent input nasty/nixpkgs`
-      # because nasty's own input subgraph wasn't in the wrapper's
+      # (just atnas pre-resolved); install-time `nix flake lock` then
+      # tripped on `nixpkgs follows non-existent input atnas/nixpkgs`
+      # because atnas's own input subgraph wasn't in the wrapper's
       # lock either. Iterating the bundle further reintroduces the
       # follows-shape gymnastics PRs #340/#341 went through and the
       # class of bug they kept missing.
@@ -341,7 +341,7 @@
       # writes flake.nix and before nixos-install starts. Without a
       # seed lock to disagree with, nix builds the entire transitive
       # graph from the rendered template's input declarations
-      # — fetching nasty + nixpkgs + bcachefs-tools from upstream.
+      # — fetching atnas + nixpkgs + bcachefs-tools from upstream.
       # That's ~20s of install-time network the operator's box can
       # afford (the install already needs network for binary cache
       # substitution).
@@ -357,7 +357,7 @@
         cp ${pkgs.writeText "atnas-system-flake.nix" installerSystemFlakeNix} "$out/flake.nix"
       '';
     in rec {
-      # Full NASty appliance configuration
+      # Full Atnas appliance configuration
       atnas = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit atnas-engine atnas-webui atnas-version atnas-bcachefs-tools atnas-tailscale atnasSystemFlakeSnapshot lanzaboote; };
@@ -543,10 +543,10 @@
 
     # NixOS module
     nixosModules = {
-      # Canonical name is `atnas`; `nasty` stays as an alias for configurations
+      # Canonical name is `atnas`; `atnas` stays as an alias for configurations
       # written against the pre-rebrand module set (issue #12).
       atnas = ./nixos/modules/atnas.nix;
-      nasty = ./nixos/modules/atnas.nix;
+      atnas = ./nixos/modules/atnas.nix;
       bcachefs = ./nixos/modules/bcachefs.nix;
       linuxquota = ./nixos/modules/linuxquota.nix;
       appliance-base = ./nixos/appliance-base.nix;
@@ -554,10 +554,10 @@
 
     # NixOS configurations for both architectures.
     #
-    # `nasty*` are the pre-rebrand configuration names and stay resolvable for
+    # `atnas*` are the pre-rebrand configuration names and stay resolvable for
     # at least two releases: the appliance itself rebuilds with
-    # `nixos-rebuild switch --flake /etc/nixos#nasty` today, CI pins
-    # `.#nixosConfigurations.nasty*`, and UPDATE.md documents them. `atnas*` is
+    # `nixos-rebuild switch --flake /etc/nixos#atnas` today, CI pins
+    # `.#nixosConfigurations.atnas*`, and UPDATE.md documents them. `atnas*` is
     # the canonical set going forward. Both keys point at the *same*
     # `nixosSystem` value, so evaluation and the built closures are identical —
     # there is no second definition to drift.
@@ -573,21 +573,21 @@
       );
     in canonical // {
       # Pre-rebrand keys, kept as aliases (not second definitions): an installed
-      # box still rebuilds with `nixos-rebuild switch --flake /etc/nixos#nasty`,
-      # and a wrapper flake written before the rebrand names `nasty` too. Each
+      # box still rebuilds with `nixos-rebuild switch --flake /etc/nixos#atnas`,
+      # and a wrapper flake written before the rebrand names `atnas` too. Each
       # value is the *same* `nixosSystem` the `atnas*` key above returns, so the
       # closures are identical and cannot drift.
-      nasty = canonical.atnas;
-      nasty-rootfs = canonical.atnas-rootfs;
-      nasty-iso = canonical.atnas-iso;
-      nasty-iso-sd = canonical.atnas-iso-sd;
-      nasty-vm = canonical.atnas-vm;
-      nasty-cloud = canonical.atnas-cloud;
-      nasty-aarch64 = canonical.atnas-aarch64;
-      nasty-rootfs-aarch64 = canonical.atnas-rootfs-aarch64;
-      nasty-iso-aarch64 = canonical.atnas-iso-aarch64;
-      nasty-vm-aarch64 = canonical.atnas-vm-aarch64;
-      nasty-cloud-aarch64 = canonical.atnas-cloud-aarch64;
+      atnas = canonical.atnas;
+      atnas-rootfs = canonical.atnas-rootfs;
+      atnas-iso = canonical.atnas-iso;
+      atnas-iso-sd = canonical.atnas-iso-sd;
+      atnas-vm = canonical.atnas-vm;
+      atnas-cloud = canonical.atnas-cloud;
+      atnas-aarch64 = canonical.atnas-aarch64;
+      atnas-rootfs-aarch64 = canonical.atnas-rootfs-aarch64;
+      atnas-iso-aarch64 = canonical.atnas-iso-aarch64;
+      atnas-vm-aarch64 = canonical.atnas-vm-aarch64;
+      atnas-cloud-aarch64 = canonical.atnas-cloud-aarch64;
     };
 
     # Integration tests built via `nix build .#checks.x86_64-linux.<name>`.
@@ -599,18 +599,18 @@
       atnas-bcachefs-tools = mkBcachefsTools "x86_64-linux";
       atnas-tailscale = tailscale-nixpkgs.legacyPackages.x86_64-linux.tailscale;
 
-      # ── `services.nasty` → `services.atnas` alias probe (issue #12 item 1) ──
+      # ── `services.atnas` → `services.atnas` alias probe (issue #12 item 1) ──
       #
       # Two real NixOS evaluations of the appliance module set. The only
       # difference is which option namespace the test module writes:
-      # `services.nasty.*` (deprecated, must keep working for >= 2 releases)
+      # `services.atnas.*` (deprecated, must keep working for >= 2 releases)
       # or `services.atnas.*`. The serialized material below must be
       # byte-identical — that is what "the alias produces the same systemd
       # units and config files" means, and it is why the alias is declared per
       # leaf instead of once on the parent path.
       aliasProbeValues = legacy: { lib, ... }:
         let
-          ns = if legacy then "nasty" else "atnas";
+          ns = if legacy then "atnas" else "atnas";
           values = {
             enable = true;
             engine = {
@@ -704,9 +704,9 @@
       aliasProbeLegacyWarnings = (aliasProbeConfig true).warnings;
       aliasProbeNewWarnings = (aliasProbeConfig false).warnings;
       aliasProbeLegacyWarnsRename =
-        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.nasty" w) aliasProbeLegacyWarnings;
+        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.atnas" w) aliasProbeLegacyWarnings;
       aliasProbeNewWarnsOldName =
-        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.nasty" w) aliasProbeNewWarnings;
+        nixpkgs.lib.any (w: nixpkgs.lib.hasInfix "services.atnas" w) aliasProbeNewWarnings;
       boolStr = b: if b then "1" else "0";
       aliasProbeLegacyWarningsFile = pkgs.writeText "atnas-alias-legacy-warnings.txt"
         (builtins.unsafeDiscardStringContext
@@ -720,7 +720,7 @@
         mkdir -p "$out"
         if ! diff -u ${aliasProbeBaseline} ${aliasProbeCanonical} > "$out/diff.txt"; then
           cat "$out/diff.txt" >&2
-          echo "ERROR: services.nasty.* and services.atnas.* evaluate differently" >&2
+          echo "ERROR: services.atnas.* and services.atnas.* evaluate differently" >&2
           exit 1
         fi
         cp ${aliasProbeBaseline} "$out/legacy-option-names.json"
@@ -731,7 +731,7 @@
         test "${boolStr aliasProbeNewWarnsOldName}" = 0
         cp ${aliasProbeLegacyWarningsFile} "$out/deprecation-warnings.txt"
         {
-          echo "services.nasty.* and services.atnas.* produce identical config"
+          echo "services.atnas.* and services.atnas.* produce identical config"
           echo "legacy sha256: $(sha256sum "$out/legacy-option-names.json" | cut -d' ' -f1)"
           echo "new    sha256: $(sha256sum "$out/new-option-names.json" | cut -d' ' -f1)"
           echo "deprecation warnings raised by the old namespace: $(wc -l < "$out/deprecation-warnings.txt") (see deprecation-warnings.txt)"
@@ -739,7 +739,7 @@
       '';
 
       # Issue #12 item 6: the firewall table is `inet atnas`. The only surviving
-      # reference to the old name may be the `destroy table inet nasty`
+      # reference to the old name may be the `destroy table inet atnas`
       # migration line, in both the NixOS boot baseline and the engine's own
       # rebuild transaction — anything that *creates*, adds to, flushes or
       # lists the old table would leave orphaned rules behind an upgrade.
@@ -751,10 +751,10 @@
           engineDhcpRelay = builtins.readFile ./engine/atnas-system/src/network/dhcp_relay.rs;
           maintenance = builtins.readFile ./nixos/modules/atnas-maintenance.nix;
           forbidden = [
-            "table inet nasty {"
-            "add rule inet nasty"
-            "list table inet nasty"
-            "flush chain inet nasty"
+            "table inet atnas {"
+            "add rule inet atnas"
+            "list table inet atnas"
+            "flush chain inet atnas"
           ];
           hasForbidden = text: lib.any (needle: lib.hasInfix needle text) forbidden;
           bool = b: if b then "1" else "0";
@@ -766,16 +766,16 @@
           test "${bool (hasForbidden maintenance)}" = 0
           # The generated baseline builds the new table and drops the old one.
           test "${bool (lib.hasInfix "table inet atnas {" ruleset)}" = 1
-          test "${bool (lib.hasInfix "destroy table inet nasty" ruleset)}" = 1
+          test "${bool (lib.hasInfix "destroy table inet atnas" ruleset)}" = 1
           # The engine's rebuild transaction drops the old table too, so an
           # orphan cannot survive an engine-side firewall apply either.
-          test "${bool (lib.hasInfix "destroy table inet nasty" engineFirewall)}" = 1
-          echo "firewall table rename verified (only the migration drop mentions inet nasty)"
+          test "${bool (lib.hasInfix "destroy table inet atnas" engineFirewall)}" = 1
+          echo "firewall table rename verified (only the migration drop mentions inet atnas)"
           touch "$out"
         '';
 
       # Issue #12 item 4: the pure decision table and the filesystem behaviour
-      # of the /var/lib/nasty -> /var/lib/atnas migration. No appliance needed.
+      # of the /var/lib/atnas -> /var/lib/atnas migration. No appliance needed.
       state-migration = pkgs.runCommand "atnas-state-migration-test" {
         nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.util-linux pkgs.glibc.bin ];
       } ''

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # atnas-migrate-state.sh — rename the appliance state directory from the
-# pre-rebrand /var/lib/nasty to /var/lib/atnas.
+# pre-rebrand /var/lib/atnas to /var/lib/atnas.
 #
 # Runs as `atnas-migrate-state.service` on every boot, ordered before every
 # unit that owns state (`Before=` + `Requires=` from atnas-engine etc.), and is
@@ -13,7 +13,7 @@
 # usable is worse than the problem it solves:
 #
 #   * symlink at the OLD path -> the new generation's state: the pre-rebrand
-#     units declare `StateDirectory=nasty`, and systemd REFUSES a symlink there
+#     units declare `StateDirectory=atnas`, and systemd REFUSES a symlink there
 #     with 238/STATE_DIRECTORY. The old engine then does not start, and since
 #     the engine is what opens the SSH port, every TCP port is dropped while
 #     ping still answers. That is incident 1 (atnas/HISTORY.md §8) — this
@@ -76,7 +76,7 @@
 #     the test run against a copy on a scratch filesystem.
 set -euo pipefail
 
-OLD=${ATNAS_STATE_OLD:-/var/lib/nasty}
+OLD=${ATNAS_STATE_OLD:-/var/lib/atnas}
 NEW=${ATNAS_STATE_NEW:-/var/lib/atnas}
 ACCEPT=${ATNAS_STATE_ACCEPT_RENAME:-0}
 # Pre-rebrand sibling state directories that live next to the state path and

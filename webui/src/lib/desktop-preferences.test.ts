@@ -91,10 +91,10 @@ describe('the wallpaper catalogue', () => {
 
 describe('the storage key', () => {
 	it('namespaces per owner exactly like the window store does', () => {
-		expect(DESKTOP_PREFERENCES_PREFIX).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey()).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey(null)).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey('admin')).toBe('nasty:desktop_prefs:v1:admin');
+		expect(DESKTOP_PREFERENCES_PREFIX).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey()).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey(null)).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey('admin')).toBe('atnas:desktop_prefs:v1:admin');
 		// Two accounts sharing a browser must not share a document.
 		expect(desktopPreferencesStorageKey('admin')).not.toBe(desktopPreferencesStorageKey('guest'));
 	});

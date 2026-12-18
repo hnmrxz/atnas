@@ -12,7 +12,7 @@
 //! NotStarted
 //!     │ begin(operator)
 //!     ▼
-//! OverlayWritten             ←──── operator runs `nasty-rebuild`,
+//! OverlayWritten             ←──── operator runs `atnas-rebuild`,
 //!     │                            then enters BIOS Setup Mode and
 //!     │                            reboots; firmware auto-enrolls
 //!     │                            ATNAS's keys via systemd-boot
@@ -75,7 +75,7 @@ pub enum EnrollmentPhase {
     /// The overlay file is on disk with both
     /// `services.atnas.secureBoot.enable` and the lanzaboote auto-
     /// enroll knobs set. Operator now needs to (a) run
-    /// `nasty-rebuild` to apply the config, (b) reboot into BIOS,
+    /// `atnas-rebuild` to apply the config, (b) reboot into BIOS,
     /// put firmware in Setup Mode, save, (c) reboot again — auto-
     /// enroll picks up the staged keys on that boot.
     OverlayWritten {
@@ -121,7 +121,7 @@ pub struct EnrollmentState {
     #[serde(default)]
     pub initiated_by: Option<String>,
     /// Unix seconds when the most recent wizard-driven
-    /// `nasty-rebuild` was triggered. `None` until the operator
+    /// `atnas-rebuild` was triggered. `None` until the operator
     /// clicks Rebuild from the wizard. Cleared back to `None` on
     /// every `begin()` / `abort()` so each fresh ceremony starts
     /// without a stale marker. The Abort copy reads this to
@@ -244,7 +244,7 @@ impl SecureBootEnrollmentService {
         write_overlay_file().await?;
         // Lanzaboote is per-box opt-in: the wrapper-flake template
         // does NOT declare it. Inject it now (and lock it below) so
-        // the upcoming `nasty-rebuild` can actually evaluate
+        // the upcoming `atnas-rebuild` can actually evaluate
         // `boot.lanzaboote.*` options. If injection or lock fails,
         // roll the overlay back so the box doesn't end up half-
         // configured (overlay says "enable SB" but the input that
@@ -334,7 +334,7 @@ impl SecureBootEnrollmentService {
             initiated_by: Some(actor.to_string()),
             // Don't clear `rebuild_triggered_at` here — the WebUI's
             // Abort dialog reads it to decide whether the operator
-            // needs to run nasty-rebuild once more to revert
+            // needs to run atnas-rebuild once more to revert
             // (rebuild_triggered_at = Some) or whether abort is
             // clean because the overlay was never applied
             // (rebuild_triggered_at = None).
@@ -376,7 +376,7 @@ impl SecureBootEnrollmentService {
         Ok(new_state)
     }
 
-    /// Trigger `nasty-rebuild` via systemd-run so the operator
+    /// Trigger `atnas-rebuild` via systemd-run so the operator
     /// doesn't have to SSH or use the Terminal page to apply the
     /// overlay the wizard just wrote. The unit runs detached
     /// (--no-block --collect), so the engine survives nixos-rebuild
@@ -401,7 +401,7 @@ impl SecureBootEnrollmentService {
         atnas_common::cmd::try_run("systemctl", &["reset-failed", REBUILD_UNIT]).await;
         atnas_common::cmd::try_run("systemctl", &["stop", REBUILD_UNIT]).await;
 
-        // `nasty-rebuild` is the shell wrapper in nasty.nix's
+        // `atnas-rebuild` is the shell wrapper in atnas.nix's
         // systemPackages. Same script the Terminal page invocation
         // would run; --collect cleans the unit after exit so a
         // future ceremony starts from a clean state.
@@ -415,7 +415,7 @@ impl SecureBootEnrollmentService {
                 "--property=Nice=10",
                 "--property=IOSchedulingClass=best-effort",
                 "--property=IOSchedulingPriority=7",
-                "/run/current-system/sw/bin/nasty-rebuild",
+                "/run/current-system/sw/bin/atnas-rebuild",
             ])
             .output()
             .await

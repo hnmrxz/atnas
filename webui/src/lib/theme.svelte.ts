@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'nasty-theme';
+const STORAGE_KEY = 'atnas-theme';
 
 function createTheme() {
 	// Read persisted preference; fall back to system preference

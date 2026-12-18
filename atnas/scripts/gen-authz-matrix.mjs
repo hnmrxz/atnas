@@ -42,14 +42,14 @@ for (const [route, item] of Object.entries(paths)) {
 
 		const method = route.replace(/^\/api\/v1\//, '').replace(/\//g, '.').replace(/\/$/, '');
 		// Canonical keys are `x-atnas-*`. A spec captured before the rename
-		// still carries `x-nasty-*`; accept it so an old atnas-openapi.json
+		// still carries `x-atnas-*`; accept it so an old atnas-openapi.json
 		// regenerates without hand edits (the engine itself reads both).
-		const role = op['x-atnas-role'] ?? op['x-nasty-role'] ?? '(undeclared)';
-		if (op['x-atnas-role'] ?? op['x-nasty-role']) withRole++;
-		if (op['x-atnas-access'] ?? op['x-nasty-access']) withAccess++;
+		const role = op['x-atnas-role'] ?? op['x-atnas-role'] ?? '(undeclared)';
+		if (op['x-atnas-role'] ?? op['x-atnas-role']) withRole++;
+		if (op['x-atnas-access'] ?? op['x-atnas-access']) withAccess++;
 
 		const detail = `${op.summary ?? ''} ${op.description ?? ''}`;
-		const access = op['x-atnas-access'] ?? op['x-nasty-access'] ?? '(undeclared)';
+		const access = op['x-atnas-access'] ?? op['x-atnas-access'] ?? '(undeclared)';
 		rows.push({
 			method,
 			role,
@@ -130,7 +130,7 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 \`x-atnas-role\` per method, so the matrix is a build artefact, not a document.
 
 The published names are \`x-atnas-role\` / \`x-atnas-access\`. The engine also accepts
-the pre-rebrand \`x-nasty-role\` / \`x-nasty-access\` on input, and this generator falls
+the pre-rebrand \`x-atnas-role\` / \`x-atnas-access\` on input, and this generator falls
 back to them, so an OpenAPI document captured before the rename still produces this
 matrix.
 

@@ -49,7 +49,7 @@ bcachefs subvolume create /mnt/atnas/testpool/mydata
 
 # 7. Check NFS server
 systemctl status nfs-server
-cat /etc/exports.d/nasty.exports 2>/dev/null || echo "(empty - no shares yet)"  # engine-owned filename
+cat /etc/exports.d/atnas.exports 2>/dev/null || echo "(empty - no shares yet)"  # engine-owned filename
 
 # 8. Check Samba
 systemctl status smb
@@ -88,7 +88,7 @@ qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 \
 ```
 
 Install in whole-disk mode. Confirm that the installer reports **BIOS**, that
-partition 1 has the `bios_grub` flag, and that `/etc/nixos/nasty-installer-boot.nix` selects
+partition 1 has the `bios_grub` flag, and that `/etc/nixos/atnas-installer-boot.nix` selects
 GRUB. Power off and boot again **without** `-cdrom` to verify the GRUB menu and
 first boot. Then test `nixos-rebuild switch --flake /etc/nixos#atnas` and a
 generation rollback; neither should silently switch back to systemd-boot.
@@ -131,8 +131,8 @@ Add ATNAS as a flake input in your system configuration:
 }
 ```
 
-> A flake input named `nasty` and the `nixosModules.nasty` /
-> `nixosConfigurations.nasty` outputs still resolve: they are kept as aliases so
+> A flake input named `atnas` and the `nixosModules.atnas` /
+> `nixosConfigurations.atnas` outputs still resolve: they are kept as aliases so
 > configurations written before the rebrand keep evaluating. New configurations
 > should use `atnas`.
 

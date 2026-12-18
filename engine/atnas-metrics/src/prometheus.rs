@@ -1,6 +1,6 @@
 //! Prometheus text exposition format renderer.
 //!
-//! Metric names keep the pre-rebrand `nasty_` prefix on purpose: they are
+//! Metric names keep the pre-rebrand `atnas_` prefix on purpose: they are
 //! the series identifiers Grafana dashboards, alert rules and scrape
 //! configs outside this repo match on, with no negotiation channel. A
 //! rename would silently blank every existing panel and alert.
@@ -39,54 +39,54 @@ pub fn render(stats: &SystemStats, disks: &[DiskHealth], bcachefs: &[BcachefsMet
 fn render_cpu(out: &mut String, cpu: &CpuStats) {
     gauge(
         out,
-        "nasty_cpu_count",
+        "atnas_cpu_count",
         "Number of logical CPU cores",
         &[],
         cpu.count as f64,
     );
     gauge(
         out,
-        "nasty_cpu_load",
+        "atnas_cpu_load",
         "CPU load average",
         &[("window", "1m")],
         cpu.load_1,
     );
-    metric_line(out, "nasty_cpu_load", &[("window", "5m")], cpu.load_5);
-    metric_line(out, "nasty_cpu_load", &[("window", "15m")], cpu.load_15);
+    metric_line(out, "atnas_cpu_load", &[("window", "5m")], cpu.load_5);
+    metric_line(out, "atnas_cpu_load", &[("window", "15m")], cpu.load_15);
 }
 
 fn render_memory(out: &mut String, mem: &MemoryStats) {
     gauge(
         out,
-        "nasty_memory_total_bytes",
+        "atnas_memory_total_bytes",
         "Total installed RAM",
         &[],
         mem.total_bytes as f64,
     );
     gauge(
         out,
-        "nasty_memory_used_bytes",
+        "atnas_memory_used_bytes",
         "RAM in use",
         &[],
         mem.used_bytes as f64,
     );
     gauge(
         out,
-        "nasty_memory_available_bytes",
+        "atnas_memory_available_bytes",
         "RAM available",
         &[],
         mem.available_bytes as f64,
     );
     gauge(
         out,
-        "nasty_swap_total_bytes",
+        "atnas_swap_total_bytes",
         "Total swap space",
         &[],
         mem.swap_total_bytes as f64,
     );
     gauge(
         out,
-        "nasty_swap_used_bytes",
+        "atnas_swap_used_bytes",
         "Swap in use",
         &[],
         mem.swap_used_bytes as f64,
@@ -99,37 +99,37 @@ fn render_network(out: &mut String, interfaces: &[NetIfStats]) {
     }
     header(
         out,
-        "nasty_net_rx_bytes_total",
+        "atnas_net_rx_bytes_total",
         "counter",
         "Cumulative bytes received",
     );
     for iface in interfaces {
         metric_line(
             out,
-            "nasty_net_rx_bytes_total",
+            "atnas_net_rx_bytes_total",
             &[("interface", &iface.name)],
             iface.rx_bytes as f64,
         );
     }
     header(
         out,
-        "nasty_net_tx_bytes_total",
+        "atnas_net_tx_bytes_total",
         "counter",
         "Cumulative bytes transmitted",
     );
     for iface in interfaces {
         metric_line(
             out,
-            "nasty_net_tx_bytes_total",
+            "atnas_net_tx_bytes_total",
             &[("interface", &iface.name)],
             iface.tx_bytes as f64,
         );
     }
-    header(out, "nasty_net_up", "gauge", "Whether interface is up");
+    header(out, "atnas_net_up", "gauge", "Whether interface is up");
     for iface in interfaces {
         metric_line(
             out,
-            "nasty_net_up",
+            "atnas_net_up",
             &[("interface", &iface.name)],
             if iface.up { 1.0 } else { 0.0 },
         );
@@ -142,42 +142,42 @@ fn render_disk_io(out: &mut String, disks: &[DiskIoStats]) {
     }
     header(
         out,
-        "nasty_disk_read_bytes_total",
+        "atnas_disk_read_bytes_total",
         "counter",
         "Cumulative bytes read",
     );
     for d in disks {
         metric_line(
             out,
-            "nasty_disk_read_bytes_total",
+            "atnas_disk_read_bytes_total",
             &[("device", &d.name)],
             d.read_bytes as f64,
         );
     }
     header(
         out,
-        "nasty_disk_write_bytes_total",
+        "atnas_disk_write_bytes_total",
         "counter",
         "Cumulative bytes written",
     );
     for d in disks {
         metric_line(
             out,
-            "nasty_disk_write_bytes_total",
+            "atnas_disk_write_bytes_total",
             &[("device", &d.name)],
             d.write_bytes as f64,
         );
     }
     header(
         out,
-        "nasty_disk_io_in_progress",
+        "atnas_disk_io_in_progress",
         "gauge",
         "I/O operations in progress",
     );
     for d in disks {
         metric_line(
             out,
-            "nasty_disk_io_in_progress",
+            "atnas_disk_io_in_progress",
             &[("device", &d.name)],
             d.io_in_progress as f64,
         );
@@ -190,21 +190,21 @@ fn render_smart(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_smart_healthy",
+        "atnas_disk_smart_healthy",
         "gauge",
         "SMART health status (1=passed, 0=failed)",
     );
     for d in disks {
         metric_line(
             out,
-            "nasty_disk_smart_healthy",
+            "atnas_disk_smart_healthy",
             &[("device", &d.device), ("model", &d.model)],
             if d.health_passed { 1.0 } else { 0.0 },
         );
     }
     header(
         out,
-        "nasty_disk_temperature_celsius",
+        "atnas_disk_temperature_celsius",
         "gauge",
         "Drive temperature in Celsius",
     );
@@ -212,7 +212,7 @@ fn render_smart(out: &mut String, disks: &[DiskHealth]) {
         if let Some(temp) = d.temperature_c {
             metric_line(
                 out,
-                "nasty_disk_temperature_celsius",
+                "atnas_disk_temperature_celsius",
                 &[("device", &d.device)],
                 temp as f64,
             );
@@ -220,7 +220,7 @@ fn render_smart(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_power_on_hours",
+        "atnas_disk_power_on_hours",
         "gauge",
         "Accumulated power-on hours",
     );
@@ -228,7 +228,7 @@ fn render_smart(out: &mut String, disks: &[DiskHealth]) {
         if let Some(hours) = d.power_on_hours {
             metric_line(
                 out,
-                "nasty_disk_power_on_hours",
+                "atnas_disk_power_on_hours",
                 &[("device", &d.device)],
                 hours as f64,
             );
@@ -246,7 +246,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_nvme_percentage_used",
+        "atnas_disk_nvme_percentage_used",
         "gauge",
         "NVMe endurance consumed (0=new, 100=nominal end of life)",
     );
@@ -254,7 +254,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
         if let Some(n) = &d.nvme {
             metric_line(
                 out,
-                "nasty_disk_nvme_percentage_used",
+                "atnas_disk_nvme_percentage_used",
                 &[("device", &d.device)],
                 n.percentage_used as f64,
             );
@@ -262,7 +262,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_nvme_available_spare_percent",
+        "atnas_disk_nvme_available_spare_percent",
         "gauge",
         "NVMe remaining spare blocks as a percentage of initial reserve",
     );
@@ -270,7 +270,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
         if let Some(n) = &d.nvme {
             metric_line(
                 out,
-                "nasty_disk_nvme_available_spare_percent",
+                "atnas_disk_nvme_available_spare_percent",
                 &[("device", &d.device)],
                 n.available_spare_percent as f64,
             );
@@ -278,7 +278,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_nvme_media_errors_total",
+        "atnas_disk_nvme_media_errors_total",
         "counter",
         "NVMe media and data integrity errors detected by the controller",
     );
@@ -286,7 +286,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
         if let Some(n) = &d.nvme {
             metric_line(
                 out,
-                "nasty_disk_nvme_media_errors_total",
+                "atnas_disk_nvme_media_errors_total",
                 &[("device", &d.device)],
                 n.media_errors as f64,
             );
@@ -294,7 +294,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_nvme_unsafe_shutdowns_total",
+        "atnas_disk_nvme_unsafe_shutdowns_total",
         "counter",
         "NVMe shutdowns where the drive lost power without graceful notify",
     );
@@ -302,7 +302,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
         if let Some(n) = &d.nvme {
             metric_line(
                 out,
-                "nasty_disk_nvme_unsafe_shutdowns_total",
+                "atnas_disk_nvme_unsafe_shutdowns_total",
                 &[("device", &d.device)],
                 n.unsafe_shutdowns as f64,
             );
@@ -310,7 +310,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
     }
     header(
         out,
-        "nasty_disk_nvme_critical_warning",
+        "atnas_disk_nvme_critical_warning",
         "gauge",
         "NVMe critical-warning bit field (0=healthy, non-zero=alarm)",
     );
@@ -318,7 +318,7 @@ fn render_smart_nvme(out: &mut String, disks: &[DiskHealth]) {
         if let Some(n) = &d.nvme {
             metric_line(
                 out,
-                "nasty_disk_nvme_critical_warning",
+                "atnas_disk_nvme_critical_warning",
                 &[("device", &d.device)],
                 n.critical_warning as f64,
             );
@@ -335,21 +335,21 @@ fn render_bcachefs_space(out: &mut String, fs: &BcachefsMetrics) {
     ];
     gauge(
         out,
-        "nasty_bcachefs_fs_total_bytes",
+        "atnas_bcachefs_fs_total_bytes",
         "Total pool capacity",
         &labels,
         fs.space.total_bytes as f64,
     );
     gauge(
         out,
-        "nasty_bcachefs_fs_used_bytes",
+        "atnas_bcachefs_fs_used_bytes",
         "Filesystem bytes in use",
         &labels,
         fs.space.used_bytes as f64,
     );
     gauge(
         out,
-        "nasty_bcachefs_fs_available_bytes",
+        "atnas_bcachefs_fs_available_bytes",
         "Filesystem bytes available",
         &labels,
         fs.space.available_bytes as f64,
@@ -362,7 +362,7 @@ fn render_bcachefs_counters(out: &mut String, fs: &BcachefsMetrics) {
     }
     header(
         out,
-        "nasty_bcachefs_counter",
+        "atnas_bcachefs_counter",
         "counter",
         "bcachefs persistent counter (since mount)",
     );
@@ -371,7 +371,7 @@ fn render_bcachefs_counters(out: &mut String, fs: &BcachefsMetrics) {
     for (name, value) in sorted {
         metric_line(
             out,
-            "nasty_bcachefs_counter",
+            "atnas_bcachefs_counter",
             &[
                 ("filesystem", fs.fs_name.as_str()),
                 ("uuid", fs.uuid.as_str()),
@@ -388,7 +388,7 @@ fn render_bcachefs_time_stats(out: &mut String, fs: &BcachefsMetrics) {
     }
 
     for suffix in &["mean_ns", "min_ns", "max_ns", "stddev_ns", "count"] {
-        let metric_name = format!("nasty_bcachefs_time_stat_{suffix}");
+        let metric_name = format!("atnas_bcachefs_time_stat_{suffix}");
         header(
             out,
             &metric_name,
@@ -426,7 +426,7 @@ fn render_bcachefs_devices(out: &mut String, fs: &BcachefsMetrics) {
     }
     header(
         out,
-        "nasty_bcachefs_device_io_latency_ns",
+        "atnas_bcachefs_device_io_latency_ns",
         "gauge",
         "Current device I/O latency in nanoseconds",
     );
@@ -434,7 +434,7 @@ fn render_bcachefs_devices(out: &mut String, fs: &BcachefsMetrics) {
         let label_str = dev.label.as_deref().unwrap_or("");
         metric_line(
             out,
-            "nasty_bcachefs_device_io_latency_ns",
+            "atnas_bcachefs_device_io_latency_ns",
             &[
                 ("filesystem", fs.fs_name.as_str()),
                 ("device", &dev.name),
@@ -445,7 +445,7 @@ fn render_bcachefs_devices(out: &mut String, fs: &BcachefsMetrics) {
         );
         metric_line(
             out,
-            "nasty_bcachefs_device_io_latency_ns",
+            "atnas_bcachefs_device_io_latency_ns",
             &[
                 ("filesystem", fs.fs_name.as_str()),
                 ("device", &dev.name),
@@ -463,14 +463,14 @@ fn render_bcachefs_compression(out: &mut String, fs: &BcachefsMetrics) {
     }
     header(
         out,
-        "nasty_bcachefs_compressed_bytes",
+        "atnas_bcachefs_compressed_bytes",
         "gauge",
         "Compressed data size on disk",
     );
     for c in &fs.compression {
         metric_line(
             out,
-            "nasty_bcachefs_compressed_bytes",
+            "atnas_bcachefs_compressed_bytes",
             &[
                 ("filesystem", fs.fs_name.as_str()),
                 ("algorithm", &c.algorithm),
@@ -480,14 +480,14 @@ fn render_bcachefs_compression(out: &mut String, fs: &BcachefsMetrics) {
     }
     header(
         out,
-        "nasty_bcachefs_uncompressed_bytes",
+        "atnas_bcachefs_uncompressed_bytes",
         "gauge",
         "Uncompressed (logical) data size",
     );
     for c in &fs.compression {
         metric_line(
             out,
-            "nasty_bcachefs_uncompressed_bytes",
+            "atnas_bcachefs_uncompressed_bytes",
             &[
                 ("filesystem", fs.fs_name.as_str()),
                 ("algorithm", &c.algorithm),
@@ -505,7 +505,7 @@ fn render_bcachefs_background(out: &mut String, fs: &BcachefsMetrics) {
     if let Some(bytes) = fs.background.btree_cache_size_bytes {
         gauge(
             out,
-            "nasty_bcachefs_btree_cache_size_bytes",
+            "atnas_bcachefs_btree_cache_size_bytes",
             "Kernel-reported btree-node main-buffer bytes; approximate and not total bcachefs memory",
             &labels,
             bytes as f64,
@@ -543,13 +543,13 @@ fn render_bcachefs_info(out: &mut String, fs: &BcachefsMetrics) {
 
     header(
         out,
-        "nasty_bcachefs_fs_info",
+        "atnas_bcachefs_fs_info",
         "gauge",
         "bcachefs pool configuration (labels carry values)",
     );
     metric_line(
         out,
-        "nasty_bcachefs_fs_info",
+        "atnas_bcachefs_fs_info",
         &[
             ("filesystem", fs.fs_name.as_str()),
             ("uuid", fs.uuid.as_str()),

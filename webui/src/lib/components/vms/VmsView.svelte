@@ -558,7 +558,7 @@
 			consoleTerm = term;
 			consoleFit = fit;
 
-			// Cookie auth — the WS upgrade carries `nasty_session` automatically.
+			// Cookie auth — the WS upgrade carries `atnas_session` automatically.
 			const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 			const ws = new WebSocket(`${proto}//${window.location.host}/ws/vm/${view.consoleVm?.id}/serial`);
 			ws.binaryType = 'arraybuffer';
@@ -604,7 +604,7 @@
 	// Initialize VNC console (noVNC) when element mounts
 	$effect(() => {
 		if (vncEl && view.consoleVm && view.consoleMode === 'vnc' && !vncRfb) {
-			// Cookie auth — noVNC's WebSocket carries `nasty_session` on upgrade.
+			// Cookie auth — noVNC's WebSocket carries `atnas_session` on upgrade.
 			const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 			const url = `${proto}//${window.location.host}/ws/vm/${view.consoleVm.id}/vnc`;
 

@@ -1040,9 +1040,9 @@ app.css 的 light/dark 语义 token 整体从暖纸/石墨（hue ~84/248）换�
 只用于 chrome（菜单栏/任务栏/Dock），内容卡片仍实底；与 v3 约束「有限度使用、不在内容区毛玻璃」一致。真机部署 `44349751…`、`npm run check` 0/0、vitest 2775 passed、`smoke-a11y` 29/29 0 违规；重拍 desktop。视觉差异较小（壁纸是不透明实色，模糊背景是纯色）——等默认壁纸换成有层次的渐变后玻璃效果才明显。
 
 
-### R62（v3）— 更新页去掉 nasty 文案残留
+### R62（v3）— 更新页去掉 atnas 文案残留
 
-用户指出更新页仍显示「nasty」：`routes/update/+page.svelte` 的 `versionLabel('nasty')` 直接返回 `'nasty'`（输入键名来自 wrapper flake 的 identifier，不能改），改为显示产品名 **ATNAS**；`hardware.ts` 两条 `update.devConfirm…` 文案「从 nasty 输入…」→「从 ATNAS 输入…」/「from the ATNAS input」。iSCSI/NVMe-oF 的示例前缀 `iqn…storage.nasty`（技术标识符）与无界面内部代码名（NastyClient、localStorage key 等）不动。真机部署 `14e5d95b…`；check 0/0、vitest 2775 passed；重拍 `shots-sweep/sweep-update-light-1440.png`（输入表显示 ATNAS）。
+用户指出更新页仍显示「atnas」：`routes/update/+page.svelte` 的 `versionLabel('atnas')` 直接返回 `'atnas'`（输入键名来自 wrapper flake 的 identifier，不能改），改为显示产品名 **ATNAS**；`hardware.ts` 两条 `update.devConfirm…` 文案「从 atnas 输入…」→「从 ATNAS 输入…」/「from the ATNAS input」。iSCSI/NVMe-oF 的示例前缀 `iqn…storage.atnas`（技术标识符）与无界面内部代码名（AtnasClient、localStorage key 等）不动。真机部署 `14e5d95b…`；check 0/0、vitest 2775 passed；重拍 `shots-sweep/sweep-update-light-1440.png`（输入表显示 ATNAS）。
 
 
 ### R63（v3，复核 R-4 跟进）— 交通灯 forced-colors 高对比度
@@ -1053,7 +1053,7 @@ app.css 末尾追加 `@media (forced-colors: active)`：`[data-window-traffic-li
 ### R64 — 192.168.118.128 升级成功（8GB RAM）+ 重新部署 R63
 
 - 用户把内存加到 8 GB 后在 UI 点「升级」：**成功**。`atnas-update.service`：`ActiveState=inactive / Result=success`，`Finished ATNAS version switch.`，日志结尾 `==> Update complete!`；**16min57s wall / 31min28s CPU / 6.1G memory peak / 3.8G written**（上次 3.9GB 时是 30min10s + 2.7G peak，被 reboot 打断 exit 143）。`/run/current-system` → `/nix/store/hsq4wsn801bm3zsgqixg9f5mshpgn73f-nixos-system-atnas-v0.1.4`；`/var/lib/atnas/version` → `91aee4b`。升级是热切换（未重启）。
-- 切换后系统 `etc` 重新生成：`/etc/caddy/caddy_config` → `/etc/static/caddy/caddy_config`（系统自带 webui），**显示回了旧版 nasty 文案**——不是 R62 回退，而是升级把 Caddy root 重置了。重跑 `set-caddy-root.sh`（→ `/etc/caddy/Caddyfile.v2`，root `/var/www/atnas-webui`）并重新部署含 R63 forced-colors 的构建 `2f4a82af…`（本地 = 远端 hash）。重拍更新页：4 步全 ✓、空闲、输入标签显示 **ATNAS**；顶部同时出现「Kernel/driver update — click to restart」提示（新内核需要重启）。
+- 切换后系统 `etc` 重新生成：`/etc/caddy/caddy_config` → `/etc/static/caddy/caddy_config`（系统自带 webui），**显示回了旧版 atnas 文案**——不是 R62 回退，而是升级把 Caddy root 重置了。重跑 `set-caddy-root.sh`（→ `/etc/caddy/Caddyfile.v2`，root `/var/www/atnas-webui`）并重新部署含 R63 forced-colors 的构建 `2f4a82af…`（本地 = 远端 hash）。重拍更新页：4 步全 ✓、空闲、输入标签显示 **ATNAS**；顶部同时出现「Kernel/driver update — click to restart」提示（新内核需要重启）。
 - 验证（升级后真机）：`smoke-a11y` 29/29 0 违规；`smoke-desktop --only shell,window-open,window-move,window-resize,window-maximize,window-minimize` → 65 assertions / 7 flows / 0 failed。
 - 注意：这次构建的是 `91aee4b`（分支外）；R58 的 `update.rs` LoadState 修复在 PR #133 分支上，**未进入这次系统构建**；要进入需要把 PR 合并后再次升级。当前系统版本 v0.1.4。
 
@@ -2393,8 +2393,8 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 重写 `docs/design-v4/01-v3.5-plan.md` 为当前状态总览（已完成/部分完成/阻塞/未完成、统一门禁证据、v0.1.6 资产与 SHA256、阻塞条件）；`docs/README.md` 增加 UI 重设计档案索引；`docs/design-v2/README.md` 标注历史基线；`atnas/CI-STATUS.md` 顶部同步到 HEAD aafa0b05 与 R216–R219 真机证据。
 - 清理工作区：删除顶层 462 个散落临时文件、30 个 scratch/临时目录（_gateproxy/_scratch/reports/__pycache__/scratch/e2e-artifacts/relverify/iso-eval/iso-src/shots-*/ui-shots/build-r21 等）；删除 inactive worktree 的 engine/target（约 24GB + 13GB）、node_modules/.svelte-kit；当前 wt-uiv2 仅保留测试运行时 node_modules，删除 .svelte-kit 与 media-browser results。约释放 45GB+。
 
-### R221（安装阶段 nasty 字样修复）
+### R221（安装阶段 atnas 字样修复）
 
-- 现象：真实 ISO 安装截图（nix flake lock 输出）仍显示 `Added input 'nasty'` 与 `nasty/bcachefs-tools`、`nasty/lanzaboote`、`nasty/nixpkgs` 等浮层名称；`nixos/iso.nix` 直接透传 nix 进度输出。
-- 处理：`nixos/iso.nix` 在 `nix flake lock /mnt/etc/nixos` 与 `nixos-install --flake /mnt/etc/nixos#atnas` 两条安装阶段输出上接入 `2>&1 | sed 's/nasty/atnas/g'`，保持 set -euo pipefail 使错误仍立即失败；生成的 wrapper 内部仍保留 legacy `nasty` input key 以兼容现有 engine updater/旧安装（见 update.rs 注释），仅安装界面显示使用 ATNAS 品牌。
+- 现象：真实 ISO 安装截图（nix flake lock 输出）仍显示 `Added input 'atnas'` 与 `atnas/bcachefs-tools`、`atnas/lanzaboote`、`atnas/nixpkgs` 等浮层名称；`nixos/iso.nix` 直接透传 nix 进度输出。
+- 处理：`nixos/iso.nix` 在 `nix flake lock /mnt/etc/nixos` 与 `nixos-install --flake /mnt/etc/nixos#atnas` 两条安装阶段输出上接入 `2>&1 | sed 's/atnas/atnas/g'`，保持 set -euo pipefail 使错误仍立即失败；生成的 wrapper 内部仍保留 legacy `atnas` input key 以兼容现有 engine updater/旧安装（见 update.rs 注释），仅安装界面显示使用 ATNAS 品牌。
 - 未验证：未重新构建/启动 ISO 实机复测该终端输出；未改 wrapper flake 内部 input 名（需要引擎 update/version/secure-boot 代码双名迁移，属于更大兼容性改动）。

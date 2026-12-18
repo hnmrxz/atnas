@@ -1,4 +1,4 @@
-// Auth is cookie-based: the engine sets `nasty_session` as an httpOnly,
+// Auth is cookie-based: the engine sets `atnas_session` as an httpOnly,
 // Secure, SameSite=Strict cookie on /api/login and /api/auth/oidc/callback.
 // JS can't read the cookie, so XSS can't steal the session. Same-origin
 // fetches and same-origin WS upgrades carry it automatically — there is no
@@ -77,7 +77,7 @@ export async function logout(): Promise<void> {
  * The browser side of the ceremony — fetch a challenge from the
  * engine, hand it to @simplewebauthn's `startAuthentication`, post
  * the resulting assertion back to the engine, which mints a
- * `nasty_session` cookie just like the password path. On any
+ * `atnas_session` cookie just like the password path. On any
  * failure (no creds registered, user dismissed the prompt, wrong
  * key, etc.) the caller catches and surfaces the message. */
 export async function loginWebauthn(username: string): Promise<void> {

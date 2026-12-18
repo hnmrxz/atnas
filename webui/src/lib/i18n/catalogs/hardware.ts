@@ -536,10 +536,10 @@ const enServices: Catalog = {
 	'services.iscsiLoginTimeout': 'Login timeout (s)',
 	'services.baseIqn': 'Base IQN',
 	'services.baseIqnHelp':
-		'Prefix for new iSCSI targets (e.g. iqn.2137-04.storage.nasty). Existing target IQNs stay unchanged.',
+		'Prefix for new iSCSI targets (e.g. iqn.2137-04.storage.atnas). Existing target IQNs stay unchanged.',
 	'services.baseNqn': 'Base NQN',
 	'services.baseNqnHelp':
-		'Prefix for new NVMe-oF subsystems (e.g. nqn.2137-04.storage.nasty). Existing NQNs stay unchanged.',
+		'Prefix for new NVMe-oF subsystems (e.g. nqn.2137-04.storage.atnas). Existing NQNs stay unchanged.',
 	'services.applyTuning': 'Apply Tuning',
 	'services.saveIqn': 'Save IQN',
 	'services.baseIqnUpdated': 'Base IQN updated',
@@ -699,10 +699,10 @@ const zhServices: Catalog = {
 	'services.iscsiLoginTimeout': '登录超时（秒）',
 	'services.baseIqn': '基础 IQN',
 	'services.baseIqnHelp':
-		'新建 iSCSI 目标使用的前缀（例如 iqn.2137-04.storage.nasty）。已有目标的 IQN 保持不变。',
+		'新建 iSCSI 目标使用的前缀（例如 iqn.2137-04.storage.atnas）。已有目标的 IQN 保持不变。',
 	'services.baseNqn': '基础 NQN',
 	'services.baseNqnHelp':
-		'新建 NVMe-oF 子系统使用的前缀（例如 nqn.2137-04.storage.nasty）。已有 NQN 保持不变。',
+		'新建 NVMe-oF 子系统使用的前缀（例如 nqn.2137-04.storage.atnas）。已有 NQN 保持不变。',
 	'services.applyTuning': '应用调优',
 	'services.saveIqn': '保存 IQN',
 	'services.baseIqnUpdated': '基础 IQN 已更新',

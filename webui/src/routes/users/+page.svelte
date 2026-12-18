@@ -924,7 +924,7 @@
 			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.systemUsers.newTitle')}</h3>
 			<div class="mb-4">
 				<Label for="sys-username">{i18n.t('login.username')}</Label>
-				<Input id="sys-username" bind:value={newSysUsername} placeholder="nasty-csi" autocomplete="off" class="mt-1" />
+				<Input id="sys-username" bind:value={newSysUsername} placeholder="atnas-csi" autocomplete="off" class="mt-1" />
 			</div>
 			<div class="mb-4">
 				<Label for="sys-password">{i18n.t('login.password')}</Label>

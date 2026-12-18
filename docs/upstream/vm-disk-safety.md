@@ -19,7 +19,7 @@ Saved backing-file paths take precedence over recycled loop-device numbers.
 
 **No known consumer is not proof that a disk is empty or safe.** Manual
 processes, partition mounts, external ownership without CSI metadata, and
-changes made outside NASty cannot all be detected. Existing-disk attachment
+changes made outside Atnas cannot all be detected. Existing-disk attachment
 requires an overwrite warning confirmation. Only attach volumes whose contents
 and ownership you understand. These checks do not inspect or repair data and
 do not remove previously configured attachments. Boot-time VM autostart is

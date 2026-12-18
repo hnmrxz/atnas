@@ -16,7 +16,7 @@ and activates no boot configuration.
 - Secure Boot remains opt-in; ordinary appliances still use systemd-boot.
 - When opted in, automatic key generation remains enabled, but automatic
   firmware enrollment remains disabled. PKI stays under `/var/lib/sbctl`.
-- Measured Boot remains disabled; NASty's TPM sealing policy is unchanged.
+- Measured Boot remains disabled; Atnas's TPM sealing policy is unchanged.
   Ordinary Secure Boot retains the existing 20-generation configuration limit.
 - Existing kexec restrictions remain. This update does not claim to fix
   firmware capsule updates or hardware-specific Secure Boot/TPM problems.
@@ -34,9 +34,9 @@ operator review, recovery keys and a planned reboot sequence.
 
 ## Qualification boundary
 
-The dedicated workflow builds Secure Boot-enabled NASty configurations on
+The dedicated workflow builds Secure Boot-enabled Atnas configurations on
 x86_64 and aarch64 without activation, checks opt-in defaults, and runs the
-pinned upstream OVMF tests against NASty's stable nixpkgs: signed boot, test-key
+pinned upstream OVMF tests against Atnas's stable nixpkgs: signed boot, test-key
 generation/enrollment, tampered kernel/initrd rejection, and Measured Boot.
 Only disposable VM keys, firmware variables, disks and TPM state are used.
 

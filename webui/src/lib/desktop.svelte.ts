@@ -137,8 +137,8 @@ export interface WindowMutationOptions {
 	persist?: boolean;
 }
 
-/** The storage key prefix. Namespaced like the other `nasty:*` UI preferences. */
-export const DESKTOP_STORAGE_PREFIX = 'nasty:desktop_windows:v2';
+/** The storage key prefix. Namespaced like the other `atnas:*` UI preferences. */
+export const DESKTOP_STORAGE_PREFIX = 'atnas:desktop_windows:v2';
 
 /**
  * Persistence key for one owner.

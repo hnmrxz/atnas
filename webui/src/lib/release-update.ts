@@ -2,7 +2,7 @@ import type { UpdateInfo } from '$lib/types';
 
 export type ReleaseUpdateRequestState = 'idle' | 'loading' | 'ready' | 'failed';
 export type ReleaseUpdateKind = 'loading' | 'current' | 'available' | 'unknown' | 'failed';
-export const RELEASE_UPDATE_CHANGED_EVENT = 'nasty:release-update-changed';
+export const RELEASE_UPDATE_CHANGED_EVENT = 'atnas:release-update-changed';
 
 export interface ReleaseUpdateChangedDetail {
 	info: UpdateInfo | null;

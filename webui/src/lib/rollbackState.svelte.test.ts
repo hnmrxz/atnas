@@ -92,7 +92,7 @@ describe('applyNetworkUpdate', () => {
 	it('does not announce success when activation reports errors, but keeps rollback state', async () => {
 		callMock.mockResolvedValueOnce({
 			txn_id: 'partial', revert_at_unix: 3000,
-			apply_errors: [{ connection_id: 'nasty-br-vm', message: 'activation failed' }],
+			apply_errors: [{ connection_id: 'atnas-br-vm', message: 'activation failed' }],
 		});
 		const result = await applyNetworkUpdate({ interfaces: [], dns: [], bonds: [], vlans: [], bridges: [] }, 'Bridge created');
 		expect(result?.apply_errors).toHaveLength(1);

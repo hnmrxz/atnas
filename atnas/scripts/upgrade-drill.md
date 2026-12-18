@@ -6,10 +6,10 @@
 >
 > ⛔ **本文 §4a / §5 / §8 的旧版内容已被 `dde5e9a` 否定**（两次真机事故）。旧指令是
 > "把状态目录恢复成符号链接""回滚时手工 `nft delete table inet atnas`""两表并存时删掉
-> `inet nasty`"。这些做法**会让设备下线**，已改为：回滚 = **重启进旧世代**，永不手工删表。
+> `inet atnas`"。这些做法**会让设备下线**，已改为：回滚 = **重启进旧世代**，永不手工删表。
 > 隔离区与编号（DEP-1…DEP-5）见 `UPGRADE-ROLLBACK.md` §6。
 
-> 中文摘要：本文是 `nasty` → `atnas` 标识符迁移（issue #12 / `HISTORY.md` §B）在**真实设备**上的
+> 中文摘要：本文是 `atnas` → `atnas` 标识符迁移（issue #12 / `HISTORY.md` §B）在**真实设备**上的
 > 升级演练判据。每一项迁移都必须在"旧版本 → 升级 → 回滚"三个状态下各验一次，并把命令输出贴进
 > 文末的日志表。配套的只读检查器是 `atnas/scripts/upgrade-drill-verify.sh`。
 > **本文件描述的演练我本人（agent）没有在真实设备上执行过** —— 这正是它存在的原因。
@@ -45,24 +45,24 @@ git -C /etc/nixos rev-parse HEAD 2>/dev/null || true
 cat /etc/nixos/flake.lock | head -40
 
 # units and firewall as they are now
-systemctl list-units --no-legend 'nasty-*' | tee /root/drill-units-before.txt
-systemctl status nasty-engine --no-pager | head -5
+systemctl list-units --no-legend 'atnas-*' | tee /root/drill-units-before.txt
+systemctl status atnas-engine --no-pager | head -5
 nft list tables | tee /root/drill-nft-before.txt
 nft list ruleset > /root/drill-ruleset-before.nft
 
 # state that must survive
-ls -la /var/lib/nasty | head
-wc -l /var/lib/nasty/audit.log
-head -1 /var/lib/nasty/audit.log; tail -1 /var/lib/nasty/audit.log
-sha256sum /var/lib/nasty/{auth.json,settings.json,version} 2>/dev/null
+ls -la /var/lib/atnas | head
+wc -l /var/lib/atnas/audit.log
+head -1 /var/lib/atnas/audit.log; tail -1 /var/lib/atnas/audit.log
+sha256sum /var/lib/atnas/{auth.json,settings.json,version} 2>/dev/null
 
 # back up the wrapper and the authoritative state
 cp -a /etc/nixos /root/etc-nixos-pre-upgrade
-cp -a /var/lib/nasty /root/var-lib-nasty-pre-upgrade   # may be large; at minimum the three files above
+cp -a /var/lib/atnas /root/var-lib-atnas-pre-upgrade   # may be large; at minimum the three files above
 ```
 
 Create a WebUI session and keep the browser open. In devtools → Application → Cookies you should
-see **`nasty_session`**. Copy the token value for step 3 (cookie compatibility).
+see **`atnas_session`**. Copy the token value for step 3 (cookie compatibility).
 
 ## 2. Upgrade
 
@@ -72,7 +72,7 @@ name afterwards:
 
 ```bash
 cd /etc/nixos
-sudo nixos-rebuild switch --flake .#nasty     # must still work (item 2)
+sudo nixos-rebuild switch --flake .#atnas     # must still work (item 2)
 # and, once the wrapper has been re-rendered by this release:
 sudo nixos-rebuild switch --flake .#atnas     # new name; also accepted
 ```
@@ -93,22 +93,22 @@ Then the manual checks that need judgement:
 
 | # | Check | Command | Expected |
 |---|---|---|---|
-| 1 | old option path still evaluates to the same config | `nixos-option services.atnas.engine.port` and `nixos-option services.nasty.engine.port` | both `2137`; the old path prints a rename/deprecation notice |
-| 1 | alias does not change the built system | `nix eval --raw '.#nixosConfigurations.nasty.config.system.build.toplevel.drvPath'` vs `...atnas...` (repo flake) | identical drvPath |
-| 2 | old config name rebuild works | `nixos-rebuild build --flake /etc/nixos#nasty` | success (can then `nix-collect-garbage` the build) |
-| 2 | both names exist in the wrapper | `grep -nE '(nasty|atnas) = sys' /etc/nixos/flake.nix` | `nasty = sys;` **and** `atnas = sys;` |
-| 3 | old unit name still answers | `systemctl status nasty-engine` ; `ls -l /etc/systemd/system/nasty-engine.service` | resolves to `atnas-engine.service`; the alias symlink exists |
+| 1 | old option path still evaluates to the same config | `nixos-option services.atnas.engine.port` and `nixos-option services.atnas.engine.port` | both `2137`; the old path prints a rename/deprecation notice |
+| 1 | alias does not change the built system | `nix eval --raw '.#nixosConfigurations.atnas.config.system.build.toplevel.drvPath'` vs `...atnas...` (repo flake) | identical drvPath |
+| 2 | old config name rebuild works | `nixos-rebuild build --flake /etc/nixos#atnas` | success (can then `nix-collect-garbage` the build) |
+| 2 | both names exist in the wrapper | `grep -nE '(atnas|atnas) = sys' /etc/nixos/flake.nix` | `atnas = sys;` **and** `atnas = sys;` |
+| 3 | old unit name still answers | `systemctl status atnas-engine` ; `ls -l /etc/systemd/system/atnas-engine.service` | resolves to `atnas-engine.service`; the alias symlink exists |
 | 3 | journal: use the canonical name | `journalctl -u atnas-engine -n 20` | lines for the engine |
-| 3 | `journalctl -u nasty-engine` prints "No entries" — **expected, not a failure** | `journalctl -u nasty-engine -n 20` | "No entries" by design: journald matches canonical unit names only (measured on systemd 259). Record it as a known regression, do not "fix" it by renaming anything |
+| 3 | `journalctl -u atnas-engine` prints "No entries" — **expected, not a failure** | `journalctl -u atnas-engine -n 20` | "No entries" by design: journald matches canonical unit names only (measured on systemd 259). Record it as a known regression, do not "fix" it by renaming anything |
 | 3 | ordering/aliases did not break SSH | `systemctl is-active sshd` and the SSH session survives the upgrade | `active` |
-| 4 | state path did **not** move and is **not** a symlink | `ls -ld /var/lib/nasty` ; `ls -ld /var/lib/atnas` | `/var/lib/nasty` is a **real directory**; `/var/lib/atnas` → `No such file or directory` (a symlink here means DEP-1 is back and rollback will deadlock — stop and see `UPGRADE-ROLLBACK.md` §1) |
-| 4 | migration ran once | `cat /var/lib/nasty/.migrated-from-nasty` | marker with today's date |
-| 4 | state survived | `wc -l /var/lib/nasty/audit.log` ; `sha256sum /var/lib/nasty/{auth.json,settings.json}` | same audit line count; same hashes as step 1 |
-| 5 | sessions/cookie compatibility | log out and back in; then `curl -s -o /dev/null -w '%{http_code}' -H 'Cookie: nasty_session=<new token>' http://127.0.0.1:2137/api/auth/me` | `Set-Cookie` is `atnas_session=…`; both cookie names return `200` |
-| 6 | firewall table replaced, not duplicated | `nft list tables` ; `nft list table inet nasty` | only `table inet atnas`; the old table fails with "No such file or directory" |
+| 4 | state path did **not** move and is **not** a symlink | `ls -ld /var/lib/atnas` ; `ls -ld /var/lib/atnas` | `/var/lib/atnas` is a **real directory**; `/var/lib/atnas` → `No such file or directory` (a symlink here means DEP-1 is back and rollback will deadlock — stop and see `UPGRADE-ROLLBACK.md` §1) |
+| 4 | migration ran once | `cat /var/lib/atnas/.migrated-from-atnas` | marker with today's date |
+| 4 | state survived | `wc -l /var/lib/atnas/audit.log` ; `sha256sum /var/lib/atnas/{auth.json,settings.json}` | same audit line count; same hashes as step 1 |
+| 5 | sessions/cookie compatibility | log out and back in; then `curl -s -o /dev/null -w '%{http_code}' -H 'Cookie: atnas_session=<new token>' http://127.0.0.1:2137/api/auth/me` | `Set-Cookie` is `atnas_session=…`; both cookie names return `200` |
+| 6 | firewall table replaced, not duplicated | `nft list tables` ; `nft list table inet atnas` | only `table inet atnas`; the old table fails with "No such file or directory" |
 | 6 | rules are the dynamic ones, SSH allowed | `nft list table inet atnas \| grep -E 'dport 22 accept\|policy drop'` | both lines present |
-| 7 | branding | open the WebUI, look at the tab icon and Help menu | ATNAS monogram; links to `github.com/hnmrxz/atnas`; no `r/NAStyProject` |
-| 8 | crate names renamed | `ls /nix/store/*/bin/atnas-engine` ; `RUST_LOG=atnas_engine=debug systemctl show atnas-engine -p Environment` | `atnas-engine` binary exists; the log filter uses `atnas_engine=…`; no `nasty_engine` target remains |
+| 7 | branding | open the WebUI, look at the tab icon and Help menu | ATNAS monogram; links to `github.com/hnmrxz/atnas`; no `r/AtnasProject` |
+| 8 | crate names renamed | `ls /nix/store/*/bin/atnas-engine` ; `RUST_LOG=atnas_engine=debug systemctl show atnas-engine -p Environment` | `atnas-engine` binary exists; the log filter uses `atnas_engine=…`; no `atnas_engine` target remains |
 
 **Session note (item 5):** the engine keeps interactive sessions in memory only, and any upgrade
 restarts it, so the browser *will* be logged out by the upgrade itself. The cookie work means two
@@ -121,13 +121,13 @@ command working after the rename. That is exactly the verifier's cookie section.
 ### 4a. Both state directories present → must refuse, not guess
 
 > **Corrected 2026-12-11 (DEP-4).** The previous version of this drill ended with
-> `sudo ln -s /var/lib/atnas /var/lib/nasty` — that recreates the exact layout that makes
+> `sudo ln -s /var/lib/atnas /var/lib/atnas` — that recreates the exact layout that makes
 > systemd refuse `StateDirectory=` with status 238 (incident 1). The drill now finishes by
 > removing only the directory it created itself.
 
 ```bash
 sudo systemctl stop atnas-engine atnas-metrics caddy
-# Plant the "both present" condition on the NEW path; /var/lib/nasty is the real state and
+# Plant the "both present" condition on the NEW path; /var/lib/atnas is the real state and
 # must never be removed, moved, or replaced by a link.
 sudo mkdir -p /var/lib/atnas && echo conflict > /var/lib/atnas/fixture
 sudo systemctl start atnas-migrate-state     # EXPECTED: fails
@@ -139,20 +139,20 @@ sudo nft list table inet atnas >/dev/null && echo "firewall still up"  # EXPECTE
 sudo rm -rf /var/lib/atnas
 sudo systemctl reset-failed atnas-migrate-state
 sudo systemctl start atnas-migrate-state && sudo systemctl start atnas-engine
-ls -ld /var/lib/nasty /var/lib/atnas         # EXPECTED: nasty is a real dir; atnas is absent
+ls -ld /var/lib/atnas /var/lib/atnas         # EXPECTED: atnas is a real dir; atnas is absent
 ```
 
 Log: the exact CONFLICT text, the engine unit state, proof the firewall was untouched, and the
-final `ls -ld` showing `/var/lib/nasty` still a real directory.
+final `ls -ld` showing `/var/lib/atnas` still a real directory.
 
 ### 4b. Orphaned old firewall table → must be removed by the next load
 
 ```bash
-sudo nft add table inet nasty
-sudo nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'
-sudo nft add rule inet nasty input tcp dport 9999 accept
+sudo nft add table inet atnas
+sudo nft add chain inet atnas input '{ type filter hook input priority 0; policy drop; }'
+sudo nft add rule inet atnas input tcp dport 9999 accept
 sudo systemctl restart nftables              # new baseline destroys the old table in one transaction
-nft list tables | grep -c 'inet nasty'       # EXPECTED: 0
+nft list tables | grep -c 'inet atnas'       # EXPECTED: 0
 sudo nft list ruleset | grep -c 'dport 9999' # EXPECTED: 0
 systemctl is-active atnas-engine             # EXPECTED: active (partOf restarts it), SSH still up
 ```
@@ -170,7 +170,7 @@ safe move, and hand-deleting a table is not** — the difference between it and 
 >
 > Authority for this procedure: [`../UPGRADE-ROLLBACK.md`](../UPGRADE-ROLLBACK.md) §3.
 > Reason it works: a reboot discards *all* nft state; the old generation's baseline then builds
-> only `inet nasty`, so there is no orphan table. A hot switch keeps the in-memory tables and
+> only `inet atnas`, so there is no orphan table. A hot switch keeps the in-memory tables and
 > leaves two undefined-order `policy drop` chains.
 
 ```bash
@@ -182,20 +182,20 @@ sudo nft list ruleset > /root/drill-ruleset-post-upgrade.nft
 sudo reboot
 
 # 2. EXPECTED after boot: the old unit names are the live ones again
-systemctl list-units --no-legend 'nasty-*'
-systemctl is-active nasty-engine
+systemctl list-units --no-legend 'atnas-*'
+systemctl is-active atnas-engine
 
 # 3. EXPECTED: exactly one table, the old one, with SSH allowed
-nft list tables                                  # EXPECTED: only inet nasty
-nft list table inet nasty | grep 'tcp dport 22 accept'   # EXPECTED: present
+nft list tables                                  # EXPECTED: only inet atnas
+nft list table inet atnas | grep 'tcp dport 22 accept'   # EXPECTED: present
 
 # 4. EXPECTED: state never moved — same real directory, same audit log
-ls -ld /var/lib/nasty                # EXPECTED: real directory (NOT a symlink)
-wc -l /var/lib/nasty/audit.log       # EXPECTED: same as step 3 of the upgrade
+ls -ld /var/lib/atnas                # EXPECTED: real directory (NOT a symlink)
+wc -l /var/lib/atnas/audit.log       # EXPECTED: same as step 3 of the upgrade
 ```
 
-⛔ **Do not** run `nft delete table inet atnas`, `nft delete table inet nasty`,
-`nixos-rebuild switch --rollback`, or `mv /var/lib/atnas /var/lib/nasty` as part of a rollback.
+⛔ **Do not** run `nft delete table inet atnas`, `nft delete table inet atnas`,
+`nixos-rebuild switch --rollback`, or `mv /var/lib/atnas /var/lib/atnas` as part of a rollback.
 See `UPGRADE-ROLLBACK.md` §6 (DEP-2, DEP-3, DEP-5).
 
 Verify with the rollback expectations:
@@ -223,17 +223,17 @@ ATNAS_SESSION_TOKEN check:  yes/no
 
 | # | check | expected | observed | PASS/FAIL | notes |
 |---|-------|----------|----------|-----------|-------|
-| 1 | services.nasty.* alias == services.atnas.* | identical config |  |  |  |
-| 2 | `--flake /etc/nixos#nasty` rebuild | success |  |  |  |
-| 3 | `systemctl status nasty-engine` after upgrade | resolves to atnas-engine |  |  |  |
-| 4 | `/var/lib/nasty` is still a real directory; `/var/lib/atnas` absent; audit log intact | yes |  |  |  |
-| 5 | login sets atnas_session; nasty_session still accepted | yes |  |  |  |
+| 1 | services.atnas.* alias == services.atnas.* | identical config |  |  |  |
+| 2 | `--flake /etc/nixos#atnas` rebuild | success |  |  |  |
+| 3 | `systemctl status atnas-engine` after upgrade | resolves to atnas-engine |  |  |  |
+| 4 | `/var/lib/atnas` is still a real directory; `/var/lib/atnas` absent; audit log intact | yes |  |  |  |
+| 5 | login sets atnas_session; atnas_session still accepted | yes |  |  |  |
 | 6 | only `table inet atnas` exists; SSH up | yes |  |  |  |
 | 7 | ATNAS branding in WebUI | yes |  |  |  |
 | 8 | crate/bin names unchanged | yes |  |  |  |
-| 4a | both state dirs -> refuses to start; `/var/lib/nasty` still a real dir afterwards | fail closed |  |  |  |
+| 4a | both state dirs -> refuses to start; `/var/lib/atnas` still a real dir afterwards | fail closed |  |  |  |
 | 4b | orphan table removed by reload | yes |  |  |  |
-| 5 | rollback = reboot into previous generation: old units active, only `inet nasty` exists, SSH up, no manual `nft delete` performed | yes |  |  |  |
+| 5 | rollback = reboot into previous generation: old units active, only `inet atnas` exists, SSH up, no manual `nft delete` performed | yes |  |  |  |
 | 6 | re-upgrade is idempotent | yes |  |  |  |
 
 Attachments: /root/drill-units-before.txt, /root/drill-nft-before.txt,
@@ -245,7 +245,7 @@ Attachments: /root/drill-units-before.txt, /root/drill-nft-before.txt,
 
 | Symptom | Cause | Recovery |
 |---|---|---|
-| `atnas-migrate-state` failed with CONFLICT, engine down, WebUI up but engine "starting" | both `/var/lib/nasty` and `/var/lib/atnas` have data | console → read the unit journal → move the **empty** side away (see §4a) → `systemctl reset-failed atnas-migrate-state && systemctl start atnas-migrate-state` |
+| `atnas-migrate-state` failed with CONFLICT, engine down, WebUI up but engine "starting" | both `/var/lib/atnas` and `/var/lib/atnas` have data | console → read the unit journal → move the **empty** side away (see §4a) → `systemctl reset-failed atnas-migrate-state && systemctl start atnas-migrate-state` |
 | WebUI/SSH unreachable right after upgrade | firewall table mismatch | console → `nft list tables` to see which tables exist. **Do not delete either table by hand** (DEP-2: that is exactly what took the box offline). Rebooting into the previous generation is the safe recovery — see §5 and `UPGRADE-ROLLBACK.md` §3. If *neither* table exists, `systemctl restart nftables` rebuilds the current generation's baseline in one transaction |
-| `systemctl status nasty-engine` → "Unit not found" | alias symlink missing | `ls -l /etc/systemd/system/nasty-engine.service`; `systemctl daemon-reload`; if still missing, that is a NixOS alias-generation bug — file it with the unit text (`systemctl cat atnas-engine`) |
-| old option path no longer accepted | the alias list lost an entry | compare `nixos-option services.nasty.<leaf>` with the list in `nixos/modules/nasty.nix` (comment block `atnasRenamedOptionLeaves`) |
+| `systemctl status atnas-engine` → "Unit not found" | alias symlink missing | `ls -l /etc/systemd/system/atnas-engine.service`; `systemctl daemon-reload`; if still missing, that is a NixOS alias-generation bug — file it with the unit text (`systemctl cat atnas-engine`) |
+| old option path no longer accepted | the alias list lost an entry | compare `nixos-option services.atnas.<leaf>` with the list in `nixos/modules/atnas.nix` (comment block `atnasRenamedOptionLeaves`) |

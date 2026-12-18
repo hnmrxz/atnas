@@ -53,7 +53,7 @@ use crate::auth::EndpointAccess;
 use crate::registry::MethodRole;
 
 /// Directory the engine reads the library from when `ATNAS_TEMPLATE_DIR` is
-/// unset. `environment.etc."atnas/templates"` in `nixos/modules/nasty.nix`
+/// unset. `environment.etc."atnas/templates"` in `nixos/modules/atnas.nix`
 /// materializes it from the repository's `templates/` directory.
 pub(crate) const DEFAULT_TEMPLATE_DIR: &str = "/etc/atnas/templates";
 

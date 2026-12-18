@@ -7,22 +7,22 @@ not imply free store space. Updates check for at least 4 GiB of available store
 headroom before staging/building; this is a minimum guard, not a closure-size
 estimate or a guarantee that a large upgrade will fit.
 
-`nasty-cleanup` retains its generation policy (last three by default;
-`nasty-cleanup all` keeps the current profile generation only). It now also
+`atnas-cleanup` retains its generation policy (last three by default;
+`atnas-cleanup all` keeps the current profile generation only). It now also
 removes abandoned indirect update roots left by older updaters or interrupted
 builds. Otherwise those roots can pin old closures even after their profile
 generations have been deleted.
 
 ## Safety boundaries
 
-- Cleanup, the transactional updater, and `nasty-rebuild` share an exclusive
-  `/run/lock/nasty-update.lock`. Cleanup/updater/rebuild refuse a busy lock;
+- Cleanup, the transactional updater, and `atnas-rebuild` share an exclusive
+  `/run/lock/atnas-update.lock`. Cleanup/updater/rebuild refuse a busy lock;
   detached interrupted-update rollback acquires it before activation/cleanup.
 - Cleanup also refuses active/starting/stopping legacy update, manual-rebuild,
   or rollback units, pending wrapper recovery, indeterminate systemd state,
   mismatched running/profile systems, or unsafe state-directory ownership/mode.
 - It scans only root-owned, non-writable-by-others `update.XXXXXX` directories
-  immediately under `/var/lib/nasty`. It unlinks only root-owned `result`
+  immediately under `/var/lib/atnas`. It unlinks only root-owned `result`
   symlinks with direct `/nix/store/<hash>-nixos-system-*` targets.
 - Running, booted, surviving system-profile generations and `/etc/nixos/result`
   targets are protected. Arbitrary GC roots, unrelated directories/files,

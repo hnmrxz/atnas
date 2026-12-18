@@ -304,21 +304,21 @@
 			if (line.startsWith('# HELP ')) {
 				const metricName = line.slice(7).split(' ')[0];
 				let title: string;
-				if (metricName.startsWith('nasty_bcachefs_device_')) {
+				if (metricName.startsWith('atnas_bcachefs_device_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsDevices');
-				} else if (metricName.startsWith('nasty_bcachefs_time_stat_')) {
+				} else if (metricName.startsWith('atnas_bcachefs_time_stat_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsTimeStats');
-				} else if (metricName.startsWith('nasty_bcachefs_counter')) {
+				} else if (metricName.startsWith('atnas_bcachefs_counter')) {
 					title = i18n.t('settings.metrics.sectionBcachefsCounters');
-				} else if (metricName.startsWith('nasty_bcachefs_')) {
+				} else if (metricName.startsWith('atnas_bcachefs_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsFilesystem');
-				} else if (metricName.startsWith('nasty_disk_smart_') || metricName.startsWith('nasty_disk_temperature') || metricName.startsWith('nasty_disk_power_on')) {
+				} else if (metricName.startsWith('atnas_disk_smart_') || metricName.startsWith('atnas_disk_temperature') || metricName.startsWith('atnas_disk_power_on')) {
 					title = i18n.t('settings.metrics.sectionDiskHealth');
-				} else if (metricName.startsWith('nasty_disk_')) {
+				} else if (metricName.startsWith('atnas_disk_')) {
 					title = i18n.t('settings.metrics.sectionDiskIo');
-				} else if (metricName.startsWith('nasty_net_')) {
+				} else if (metricName.startsWith('atnas_net_')) {
 					title = i18n.t('settings.metrics.sectionNetwork');
-				} else if (metricName.startsWith('nasty_cpu_') || metricName.startsWith('nasty_memory_') || metricName.startsWith('nasty_swap_')) {
+				} else if (metricName.startsWith('atnas_cpu_') || metricName.startsWith('atnas_memory_') || metricName.startsWith('atnas_swap_')) {
 					title = i18n.t('settings.metrics.sectionSystem');
 				} else {
 					title = i18n.t('settings.metrics.sectionOther');
@@ -2068,7 +2068,7 @@
 						<div>
 							<label for="nf-secret" class="text-xs text-muted-foreground">{i18n.t('settings.notif.signingSecret')}</label>
 							<input id="nf-secret" bind:value={nfSecret} type="password" placeholder={i18n.t('settings.notif.signingSecretPlaceholder')} class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono" />
-							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.notif.signHelpBefore')} <code class="font-mono">X-NASty-Signature</code>{i18n.t('settings.notif.signHelpMid')} <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> {i18n.t('settings.notif.signHelpAfter')}</p>
+							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.notif.signHelpBefore')} <code class="font-mono">X-Atnas-Signature</code>{i18n.t('settings.notif.signHelpMid')} <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> {i18n.t('settings.notif.signHelpAfter')}</p>
 						</div>
 					{:else if notifAddType === 'ntfy'}
 						<div>

@@ -27,8 +27,8 @@ pub mod dbus;
 /// DBus; the file form is rendered alongside for inspection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NmConnection {
-    /// Connection ID, e.g. `nasty-br0`.  Used by `nmcli connection show`
-    /// and as the basename of the keyfile.  The `nasty-` prefix is the
+    /// Connection ID, e.g. `atnas-br0`.  Used by `nmcli connection show`
+    /// and as the basename of the keyfile.  The `atnas-` prefix is the
     /// ownership marker that discriminates ATNAS-owned connections from
     /// external ones (Docker, libvirt, user-created profiles).
     ///
@@ -448,7 +448,7 @@ fn profile_for_link(
     };
 
     NmConnection {
-        id: format!("nasty-{}", link.name),
+        id: format!("atnas-{}", link.name),
         uuid: deterministic_uuid_for(&link.name),
         conn_type,
         interface_name: link.name.clone(),
@@ -1285,7 +1285,7 @@ mod tests {
         let profiles = to_nm_profiles(&layered);
         let p = find(&profiles, "eth0");
         assert_eq!(p.conn_type, NmConnectionType::Ethernet);
-        assert_eq!(p.id, "nasty-eth0");
+        assert_eq!(p.id, "atnas-eth0");
         assert!(p.controller.is_none());
         assert_eq!(p.ipv4.method, NmIpMethod::Auto);
         // IPv6 left at default Disabled when no address row.
@@ -1590,7 +1590,7 @@ mod tests {
         assert!(keyfile.contains("[ethernet]"));
         assert!(keyfile.contains("[ipv4]"));
         assert!(keyfile.contains("[ipv6]"));
-        assert!(keyfile.contains("id=nasty-eth0"));
+        assert!(keyfile.contains("id=atnas-eth0"));
         assert!(keyfile.contains("type=802-3-ethernet"));
         assert!(keyfile.contains("interface-name=eth0"));
         assert!(keyfile.contains("method=auto"));
@@ -1731,7 +1731,7 @@ mod tests {
         };
         let bond_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-bond0")
+            .find(|p| p.id == "atnas-bond0")
             .unwrap();
         let keyfile = serialize_keyfile(&bond_profile);
         assert!(
@@ -1759,7 +1759,7 @@ mod tests {
         };
         let br_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-br0")
+            .find(|p| p.id == "atnas-br0")
             .unwrap();
         let keyfile = serialize_keyfile(&br_profile);
 
@@ -1811,7 +1811,7 @@ mod tests {
         };
         let vlan_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-eth0.100")
+            .find(|p| p.id == "atnas-eth0.100")
             .unwrap();
         let keyfile = serialize_keyfile(&vlan_profile);
         assert!(keyfile.contains("[ethernet]"));
@@ -1870,7 +1870,7 @@ mod tests {
             .unwrap()
             .try_into()
             .unwrap();
-        assert_eq!(id, "nasty-eth0");
+        assert_eq!(id, "atnas-eth0");
         assert_eq!(uuid.len(), 36);
         assert_eq!(conn_type, "802-3-ethernet");
         assert_eq!(iface, "eth0");
@@ -2042,7 +2042,7 @@ mod tests {
         };
         let br_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-br0")
+            .find(|p| p.id == "atnas-br0")
             .unwrap();
         let dict = to_settings_dict(&br_profile);
         let bridge = dict.get("bridge").expect("bridge section");
@@ -2088,7 +2088,7 @@ mod tests {
         };
         let bond_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-bond0")
+            .find(|p| p.id == "atnas-bond0")
             .unwrap();
         let dict = to_settings_dict(&bond_profile);
         let eth = dict
@@ -2111,7 +2111,7 @@ mod tests {
         };
         let br_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-br0")
+            .find(|p| p.id == "atnas-br0")
             .unwrap();
         let dict = to_settings_dict(&br_profile);
         let eth = dict
@@ -2147,7 +2147,7 @@ mod tests {
         };
         let vlan_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-eth0.100")
+            .find(|p| p.id == "atnas-eth0.100")
             .unwrap();
         let dict = to_settings_dict(&vlan_profile);
         let eth = dict
@@ -2169,7 +2169,7 @@ mod tests {
         };
         let bond_profile = to_nm_profiles(&layered)
             .into_iter()
-            .find(|p| p.id == "nasty-bond0")
+            .find(|p| p.id == "atnas-bond0")
             .unwrap();
         let dict = to_settings_dict(&bond_profile);
         assert!(
@@ -2257,8 +2257,8 @@ mod tests {
             ..Default::default()
         };
         let profiles = to_nm_profiles(&layered);
-        let eth0_member = profiles.iter().find(|p| p.id == "nasty-eth0").unwrap();
-        let bond_master = profiles.iter().find(|p| p.id == "nasty-bond0").unwrap();
+        let eth0_member = profiles.iter().find(|p| p.id == "atnas-eth0").unwrap();
+        let bond_master = profiles.iter().find(|p| p.id == "atnas-bond0").unwrap();
         // Member: no DNS.
         let eth_dict = to_settings_dict(eth0_member);
         assert!(!eth_dict["ipv4"].contains_key("dns"));
@@ -2433,7 +2433,7 @@ mod tests {
             infiniband_ifaces: Default::default(),
         };
         let profiles = to_nm_profiles_with_macs(&layered, &ctx);
-        let br = profiles.iter().find(|p| p.id == "nasty-br0").unwrap();
+        let br = profiles.iter().find(|p| p.id == "atnas-br0").unwrap();
         let dict = to_settings_dict(br);
         let bridge = dict.get("bridge").expect("bridge section");
         let mac: Vec<u8> = bridge["mac-address"]
@@ -2460,7 +2460,7 @@ mod tests {
             infiniband_ifaces: Default::default(),
         };
         let profiles = to_nm_profiles_with_macs(&layered, &ctx);
-        let br = profiles.iter().find(|p| p.id == "nasty-br0").unwrap();
+        let br = profiles.iter().find(|p| p.id == "atnas-br0").unwrap();
         assert!(br.mac.is_none());
         let dict = to_settings_dict(br);
         let bridge = dict.get("bridge").expect("bridge section");
@@ -2481,7 +2481,7 @@ mod tests {
             infiniband_ifaces: Default::default(),
         };
         let profiles = to_nm_profiles_with_macs(&layered, &ctx);
-        let bond = profiles.iter().find(|p| p.id == "nasty-bond0").unwrap();
+        let bond = profiles.iter().find(|p| p.id == "atnas-bond0").unwrap();
         let dict = to_settings_dict(bond);
         let eth = dict.get("802-3-ethernet").expect("ethernet section");
         let mac: Vec<u8> = eth["cloned-mac-address"]
@@ -2505,7 +2505,7 @@ mod tests {
         };
         let br = to_nm_profiles_with_macs(&layered, &ctx)
             .into_iter()
-            .find(|p| p.id == "nasty-br0")
+            .find(|p| p.id == "atnas-br0")
             .unwrap();
         let keyfile = serialize_keyfile(&br);
         // Has to land in the [bridge] section, not [ethernet].
@@ -2533,7 +2533,7 @@ mod tests {
         // No live_macs — even with inherit_member_mac=true, there's
         // no MAC to inherit.
         let profiles = to_nm_profiles(&layered);
-        let br = profiles.iter().find(|p| p.id == "nasty-br0").unwrap();
+        let br = profiles.iter().find(|p| p.id == "atnas-br0").unwrap();
         assert!(br.mac.is_none());
     }
 }

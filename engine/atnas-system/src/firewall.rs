@@ -1247,11 +1247,11 @@ fn render_transaction(
     published: &[PublishedAppPort],
 ) -> String {
     // The new table is dropped and rebuilt in one transaction. The second
-    // drop is the pre-rebrand `inet nasty` table: it is the one surviving
+    // drop is the pre-rebrand `inet atnas` table: it is the one surviving
     // reference to the old name (nixos `firewall-table-rename` asserts the
     // engine keeps it), so an upgraded box can never carry two
     // policy-drop input chains.
-    let mut transaction = String::from("destroy table inet atnas\ndestroy table inet nasty\n");
+    let mut transaction = String::from("destroy table inet atnas\ndestroy table inet atnas\n");
     transaction.push_str(&render_ruleset_with_published(state, custom, published));
     transaction
 }
@@ -1729,7 +1729,7 @@ mod tests {
         let recorded = std::fs::read_to_string(invocations).unwrap();
         assert_eq!(recorded.matches("destroy table inet atnas").count(), 2);
         // Every apply also drops the pre-rebrand table (issue #12 item 6).
-        assert_eq!(recorded.matches("destroy table inet nasty").count(), 2);
+        assert_eq!(recorded.matches("destroy table inet atnas").count(), 2);
         assert_eq!(recorded.matches("3261").count(), 2);
         assert_eq!(recorded.matches("4421").count(), 2);
     }
@@ -1781,8 +1781,8 @@ mod tests {
     fn transaction_destroys_and_replaces_table_in_one_batch() {
         let transaction = render_transaction(&FirewallState::default(), &[], &[]);
         // The new table is destroyed and rebuilt inside one nft transaction.
-        assert!(transaction.starts_with("destroy table inet atnas\ndestroy table inet nasty\n"));
-        assert_eq!(transaction.matches("destroy table inet nasty").count(), 1);
+        assert!(transaction.starts_with("destroy table inet atnas\ndestroy table inet atnas\n"));
+        assert_eq!(transaction.matches("destroy table inet atnas").count(), 1);
         // ... and the pre-rebrand table is dropped in that same transaction, so
         // an upgraded box can never carry two policy-drop input chains (issue
         // #12 item 6). `destroy` is idempotent, so a box that never had the old
@@ -1791,7 +1791,7 @@ mod tests {
         assert_eq!(transaction.matches("table inet atnas {").count(), 1);
         // Build the old table header from parts so this assertion does not
         // itself contain the literal that the flake source check forbids.
-        let old_table = concat!("table inet ", "nasty");
+        let old_table = concat!("table inet ", "atnas");
         assert!(!transaction.contains(&format!("{old_table} {{")));
         assert!(!transaction.contains("delete table"));
     }

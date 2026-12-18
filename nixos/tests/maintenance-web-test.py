@@ -89,7 +89,7 @@ class MaintenanceWebTests(unittest.TestCase):
 
     def test_confirmed_custom_https_only_listener_and_cached_certificate(self):
         web.LISTENERS.write_text(json.dumps({'confirmed': {'https_port': 9443, 'http_port': None}}))
-        certificate = web.RUNTIME / 'nasty.local.crt'
+        certificate = web.RUNTIME / 'atnas.local.crt'
         certificate.touch()
         certificate.with_suffix('.key').touch()
         with patch.object(web.glob, 'glob', return_value=[str(certificate)]), patch.object(web.os, 'chown'), patch.object(web.grp, 'getgrnam', return_value=types.SimpleNamespace(gr_gid=os.getgid())), patch.object(web, 'ssh_ready', return_value=True):

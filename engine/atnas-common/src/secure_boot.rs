@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn parses_disabled_unsupported() {
-        // The case that prompted this whole rewrite: nasty.0f.ee's
+        // The case that prompted this whole rewrite: atnas.0f.ee's
         // OVMF build can't do Secure Boot, and we need to distinguish
         // that from "disabled but supported" so the UI doesn't nudge
         // the operator toward a firmware setting that doesn't exist.

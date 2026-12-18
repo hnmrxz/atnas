@@ -70,7 +70,7 @@ unchanged main and Kit 3**, in Chromium and Firefox. The chart wrapper supplied
 a label that our IoChart tooltip formatter assumed was a Date. This was a
 pre-existing chart integration bug, not demonstrated runed/Kit 3 breakage.
 
-Independent fix https://github.com/nasty-project/nasty/pull/991 is now merged
+Independent fix https://github.com/atnas-project/atnas/pull/991 is now merged
 and included through a rebase onto main `3ce774b9`. With that patch applied in
 separate local qualification worktrees, all six scenarios passed on both
 Chromium and Firefox under both Kit 2 and Kit 3, including actual sample

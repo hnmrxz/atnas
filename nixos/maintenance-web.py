@@ -81,7 +81,7 @@ def prepare():
         pairs.append({'certificate': cert, 'key': key})
     cache = '/var/lib/caddy/.local/share/caddy/certificates'
     if os_path(cache, records):
-        for cert in sorted(glob.glob(cache + '/*/*/*.crt'), key=lambda value: (Path(value).stem != 'nasty.local', value))[:64]:
+        for cert in sorted(glob.glob(cache + '/*/*/*.crt'), key=lambda value: (Path(value).stem != 'atnas.local', value))[:64]:
             key = cert[:-4] + '.key'
             if os_path(cert, records) and os_path(key, records) and os.path.isfile(key):
                 pairs.append({'certificate': cert, 'key': key})
@@ -89,14 +89,14 @@ def prepare():
     # restore app routes, or import the normal Caddy configuration.
     if pairs:
         pairs[0]['tags'] = ['maintenance-default']
-    tls = {'certificates': {'load_files': pairs} if pairs else {'automate': ['nasty.local']},
-           'automation': {'policies': [{'subjects': ['nasty.local'], 'issuers': [{'module': 'internal'}]}]}}
+    tls = {'certificates': {'load_files': pairs} if pairs else {'automate': ['atnas.local']},
+           'automation': {'policies': [{'subjects': ['atnas.local'], 'issuers': [{'module': 'internal'}]}]}}
     headers = {'Cache-Control': ['no-store'], 'X-Content-Type-Options': ['nosniff'],
                'X-Frame-Options': ['DENY'], 'Referrer-Policy': ['no-referrer'],
                'Content-Security-Policy': ["default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"]}
     servers = {'maintenance': {
         'listen': [f":{ports['https_port']}"], 'automatic_https': {'disable': True},
-        'tls_connection_policies': [{'default_sni': 'nasty.local', 'fallback_sni': 'nasty.local'}],
+        'tls_connection_policies': [{'default_sni': 'atnas.local', 'fallback_sni': 'atnas.local'}],
         'routes': [{'handle': [{'handler': 'headers', 'response': {'set': headers}},
                               {'handler': 'reverse_proxy', 'headers': {'request': {'delete': ['Cookie', 'Authorization']}},
                                'upstreams': [{'dial': 'unix//run/atnas-maintenance-http/status.sock'}]}]}]}}

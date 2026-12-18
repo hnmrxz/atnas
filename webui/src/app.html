@@ -18,7 +18,7 @@
 		<!-- Apply theme before first paint to avoid flash -->
 		<script>
 			(function() {
-				var stored = localStorage.getItem('nasty-theme');
+				var stored = localStorage.getItem('atnas-theme');
 				var isDark = stored ? stored === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
 				if (isDark) document.documentElement.classList.add('dark');
 			})();

@@ -13,16 +13,16 @@ use uuid::Uuid;
 use crate::LiveConfig;
 
 /// The Samba include chain is engine-written but its *names* are shared
-/// with `nixos/modules/nasty.nix` (the samba [global] include and the
-/// tmpfiles rules spell `smb.nasty.conf` / `nasty.d`), and smbd refuses to
+/// with `nixos/modules/atnas.nix` (the samba [global] include and the
+/// tmpfiles rules spell `smb.atnas.conf` / `atnas.d`), and smbd refuses to
 /// start when the included file is missing. Kept until that module is
 /// renamed in lockstep.
-const ATNAS_SMB_CONF_PATH: &str = "/etc/samba/smb.nasty.conf";
-const ATNAS_SMB_SHARE_DIR: &str = "/etc/samba/nasty.d";
+const ATNAS_SMB_CONF_PATH: &str = "/etc/samba/smb.atnas.conf";
+const ATNAS_SMB_SHARE_DIR: &str = "/etc/samba/atnas.d";
 const STATE_DIR: &str = "/var/lib/atnas/shares/smb";
 /// Engine-written Avahi service file advertising `_adisk._tcp` so Time
 /// Machine shares appear in the macOS picker. Avahi auto-reloads this dir.
-const ATNAS_TIMEMACHINE_AVAHI_PATH: &str = "/etc/avahi/services/nasty-timemachine.service";
+const ATNAS_TIMEMACHINE_AVAHI_PATH: &str = "/etc/avahi/services/atnas-timemachine.service";
 
 #[derive(Debug, Error)]
 pub enum SmbError {
@@ -76,7 +76,7 @@ pub struct SmbShare {
     /// backups. `None` = no advertised cap (pair with a subvolume quota).
     #[serde(default)]
     pub time_machine_max_size_gib: Option<u32>,
-    /// Whether the share is active in `smb.nasty.conf`.
+    /// Whether the share is active in `smb.atnas.conf`.
     pub enabled: bool,
 }
 
@@ -192,7 +192,7 @@ impl SmbService {
         Self
     }
 
-    /// Ensure `/etc/samba/smb.nasty.conf` holds the current include chain,
+    /// Ensure `/etc/samba/smb.atnas.conf` holds the current include chain,
     /// rebuilding it from the per-share configs on disk.
     ///
     /// tmpfiles creates that file *empty*, and until this branch the only
@@ -817,7 +817,7 @@ fn validate_time_machine(share: &SmbShare) -> Result<(), SmbError> {
     Ok(())
 }
 
-/// Write a single share config file: /etc/samba/nasty.d/{id}.conf
+/// Write a single share config file: /etc/samba/atnas.d/{id}.conf
 async fn write_share_conf(config: &SmbConfig, share: &SmbShare) -> Result<(), SmbError> {
     tokio::fs::create_dir_all(&config.share_dir).await?;
 
@@ -851,7 +851,7 @@ async fn remove_share_conf(config: &SmbConfig, id: &str) {
     }
 }
 
-/// Rebuild smb.nasty.conf as a list of includes from per-share files.
+/// Rebuild smb.atnas.conf as a list of includes from per-share files.
 /// Also includes the engine-managed tuning config — this must be an `include`
 /// directive here rather than a `config file` in smb.conf, because Samba's
 /// `config file` replaces the entire config and prevents subsequent directives
@@ -874,12 +874,12 @@ async fn rebuild_include_list(config: &SmbConfig) -> Result<(), SmbError> {
     Ok(())
 }
 
-/// Build the contents of `smb.nasty.conf`: header comment, engine-managed
+/// Build the contents of `smb.atnas.conf`: header comment, engine-managed
 /// global includes (domain, tuning), then one `include =` line per per-share
 /// config file name. Pure so it's testable without a filesystem.
 fn render_include_list(share_dir: &Path, share_conf_names: &[String]) -> String {
     let mut includes = String::from("# Managed by ATNAS — do not edit manually\n");
-    includes.push_str("# Per-share configs in /etc/samba/nasty.d/\n\n");
+    includes.push_str("# Per-share configs in /etc/samba/atnas.d/\n\n");
 
     // Domain (AD member) global parameters. The file exists on every box
     // (tmpfiles) and is empty until a join renders the ADS block into it,
@@ -1769,7 +1769,7 @@ mod tests {
             .find("include = /etc/samba/atnas-tuning.conf")
             .unwrap();
         let share_pos = rendered
-            .find("include = /etc/samba/nasty.d/abc.conf")
+            .find("include = /etc/samba/atnas.d/abc.conf")
             .unwrap();
         // Global-scope ADS params must land before any share section opens.
         assert!(
@@ -1855,8 +1855,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("atnas-smb-delete-{}", Uuid::new_v4()));
         SmbConfig {
             state: StateDir::new(root.join("state")),
-            share_dir: root.join("nasty.d"),
-            include_list: root.join("smb.nasty.conf"),
+            share_dir: root.join("atnas.d"),
+            include_list: root.join("smb.atnas.conf"),
             avahi_service: None,
         }
     }

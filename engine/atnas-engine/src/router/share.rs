@@ -1688,7 +1688,7 @@ mod tests {
     fn iscsi_target(luns: Vec<atnas_sharing::iscsi::Lun>) -> atnas_sharing::iscsi::IscsiTarget {
         atnas_sharing::iscsi::IscsiTarget {
             id: "target".to_string(),
-            iqn: "iqn.2137-04.storage.nasty:target".to_string(),
+            iqn: "iqn.2137-04.storage.atnas:target".to_string(),
             alias: None,
             portals: Vec::new(),
             luns,
@@ -1714,7 +1714,7 @@ mod tests {
     ) -> atnas_sharing::nvmeof::NvmeofSubsystem {
         atnas_sharing::nvmeof::NvmeofSubsystem {
             id: "subsystem".to_string(),
-            nqn: "nqn.2137-04.storage.nasty:subsystem".to_string(),
+            nqn: "nqn.2137-04.storage.atnas:subsystem".to_string(),
             namespaces,
             ports: Vec::new(),
             allowed_hosts: Vec::new(),

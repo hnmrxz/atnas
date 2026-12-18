@@ -419,7 +419,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "system.version.tagged_release_notice",
-                    desc: "Return the latest official tagged release and whether the current `nasty.url` already matches its standard `github:hnmrxz/atnas/vX.Y.Z` form.",
+                    desc: "Return the latest official tagged release and whether the current `atnas.url` already matches its standard `github:hnmrxz/atnas/vX.Y.Z` form.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<VersionTaggedReleaseStatus>(generator)),
@@ -2114,7 +2114,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "system.secure_boot.enrollment.status",
-                    desc: "Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapshot.",
+                    desc: "Return the combined persistent enrollment state plus the live `atnas-rebuild` unit snapshot.",
                     role: MethodRole::Any,
                     params: MethodParams::None,
                     result: Some(gen_schema::<EnrollmentStatusResponse>(generator)),
@@ -2128,7 +2128,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "system.secure_boot.enrollment.rebuild",
-                    desc: "Trigger `nasty-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote.",
+                    desc: "Trigger `atnas-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote.",
                     role: MethodRole::Admin,
                     params: MethodParams::None,
                     result: Some(serde_json::json!({
@@ -2689,7 +2689,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "fs.copygc.disable",
-                    desc: "Pause bcachefs copy garbage collection on a mounted filesystem by writing `0` to its sysfs `copygc_enabled` knob — the same lever nasty-top's advisor pulls on write-stalls (#553).",
+                    desc: "Pause bcachefs copy garbage collection on a mounted filesystem by writing `0` to its sysfs `copygc_enabled` knob — the same lever atnas-top's advisor pulls on write-stalls (#553).",
                     role: MethodRole::Admin,
                     params: MethodParams::AdHoc(ad_hoc_one("name", "Filesystem name.")),
                     result: None,
@@ -3372,7 +3372,7 @@ pub(super) fn registry(generator: &mut SchemaGenerator) -> Vec<(&'static str, Ve
                 },
                 Method {
                     name: "vm.images.ensure",
-                    desc: "Ensure the `vms/images` directory exists on the named filesystem (creating it, and migrating from legacy `.nasty/images` if present); return the absolute images directory path.",
+                    desc: "Ensure the `vms/images` directory exists on the named filesystem (creating it, and migrating from legacy `.atnas/images` if present); return the absolute images directory path.",
                     role: MethodRole::Operator,
                     params: MethodParams::AdHoc(ad_hoc_one("filesystem", "Filesystem name.")),
                     result: Some(

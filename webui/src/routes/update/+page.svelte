@@ -50,7 +50,7 @@
 	 * Pick the user-friendlier label for a flake input's pinned
 	 * version. Prefer the tag (`v1.38.3`) over the 12-char rev SHA
 	 * (`ff765d6b9dea`) when the lock has one; fall back to the rev
-	 * otherwise, then to em-dash. The tag is what nasty's flake.lock
+	 * otherwise, then to em-dash. The tag is what atnas's flake.lock
 	 * records under `nodes[<name>].original.ref` — present whenever
 	 * the input was declared as a ref string rather than a raw commit
 	 * hash, which is the common case.
@@ -68,7 +68,7 @@
 		| ({ kind: 'ready' } & VersionTaggedReleaseStatus);
 
 	const client = getClient();
-	const VERSION_PAGE_ACTION_KEY = 'nasty.version-page.action';
+	const VERSION_PAGE_ACTION_KEY = 'atnas.version-page.action';
 	const initialReleaseUpdate = getReleaseUpdateSnapshot();
 
 	let activeTab: Tab = $state(
@@ -171,9 +171,9 @@
 			return !isOfficialTaggedReleaseUrl(taggedReleaseBanner.current_url);
 		}
 		// Fall back to version rows while banner is loading/switching
-		const nastyRow = versionRows.find(r => r.name === 'nasty');
-		if (nastyRow) {
-			return !isOfficialTaggedReleaseUrl(nastyRow.url);
+		const atnasRow = versionRows.find(r => r.name === 'atnas');
+		if (atnasRow) {
+			return !isOfficialTaggedReleaseUrl(atnasRow.url);
 		}
 		return false;
 	});
@@ -254,8 +254,8 @@
 		switch (name) {
 			case 'bcachefs-tools': return 'bcachefs-tools';
 			case 'tailscale-nixpkgs': return i18n.t('update.labelTailscale');
-			// v3: the wrapper flake's input key is still `nasty` (engine/flake identifier); show the product name.
-		case 'nasty': return 'ATNAS';
+			// v3: the wrapper flake's input key is still `atnas` (engine/flake identifier); show the product name.
+		case 'atnas': return 'ATNAS';
 			// Input names are flake identifiers, not copy.
 			default: return name;
 		}
@@ -263,12 +263,12 @@
 
 	/**
 	 * Pull the human-meaningful ref out of a `github:owner/repo/ref` URL.
-	 * For bcachefs-tools this lands on a tag (`v1.38.3`); for nasty and
+	 * For bcachefs-tools this lands on a tag (`v1.38.3`); for atnas and
 	 * the Tailscale package source it is usually a tracked branch;
 	 * either a tag or branch depending on channel. Fallback: the
 	 * trailing path segment, or the raw URL if we can't parse it (e.g.
 	 * git+https forks). nixpkgs isn't surfaced by the engine in
-	 * canonical 0.0.9 shape (it always follows nasty), so it's not
+	 * canonical 0.0.9 shape (it always follows atnas), so it's not
 	 * something this helper has to render.
 	 */
 	function trackingRef(url: string | null | undefined): string {
@@ -296,10 +296,10 @@
 
 	function isOfficialTaggedReleaseUrl(url: string): boolean {
 		// ATNAS's engine pins the wrapper input to github:hnmrxz/atnas (see
-		// DEFAULT_NASTY_OWNER/REPO in engine/atnas-system/src/update.rs). The
+		// DEFAULT_ATNAS_OWNER/REPO in engine/atnas-system/src/update.rs). The
 		// pre-rebrand upstream slug stays accepted because a wrapper rendered
 		// before the rebrand still points there.
-		return /^github:(hnmrxz\/atnas|nasty-project\/nasty)\/v\d+\.\d+\.\d+$/.test(url.trim());
+		return /^github:(hnmrxz\/atnas|atnas-project\/atnas)\/v\d+\.\d+\.\d+$/.test(url.trim());
 	}
 
 	function setTab(tab: Tab) {
@@ -827,7 +827,7 @@
 													<td class="pr-4 align-top text-muted-foreground">{versionLabel(input.name)}</td>
 													<td class="pr-4 align-top font-mono font-semibold">{pinnedLabel(input.tag ?? null, input.rev)}</td>
 													<td class="align-top font-mono">
-														{#if input.name === 'nasty'}
+														{#if input.name === 'atnas'}
 															{#if !isDevBuild && taggedReleaseBanner.kind === 'ready'}
 																{#if taggedReleaseBanner.current_is_latest_standard_url}
 																	{taggedReleaseBanner.latest_tag} <span class="text-xs text-muted-foreground">{i18n.t('update.upToDate')}</span>
@@ -849,7 +849,7 @@
 											{/each}
 										{:else}
 											<tr>
-												<td class="pr-4 text-muted-foreground">nasty</td>
+												<td class="pr-4 text-muted-foreground">atnas</td>
 												<td class="pr-4 font-mono font-semibold">{info?.current_version ?? '—'}</td>
 												<td class="font-mono text-muted-foreground">—</td>
 											</tr>
@@ -1177,7 +1177,7 @@
 									<tr class="border-b border-border/50 {gen.current ? 'bg-primary/5' : ''} {gen.booted && !gen.current ? 'bg-warning/5' : ''}">
 										<td class="py-2.5 pr-4 font-mono font-semibold">{gen.generation}</td>
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.date}</td>
-										<td class="py-2.5 pr-4 font-mono text-xs">{gen.nasty_version ?? '—'}</td>
+										<td class="py-2.5 pr-4 font-mono text-xs">{gen.atnas_version ?? '—'}</td>
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.kernel_version}</td>
 										<td class="py-2.5 pr-4">
 											{#if gen.current && gen.booted}

@@ -16,18 +16,18 @@ As a root-equivalent administrator, select **Power → Storage maintenance** and
 confirm, or run:
 
 ```sh
-sudo nasty-maintenance enter
+sudo atnas-maintenance enter
 ```
 
 The command saves a persistent flag on the OS filesystem before scheduling a
 reboot. **Pools may still be mounted until that reboot completes.** If writing
 the flag fails, no reboot is scheduled. If reboot scheduling fails, the flag
-remains set; check `nasty-maintenance status` and reboot manually when ready.
+remains set; check `atnas-maintenance status` and reboot manually when ready.
 
 ## During maintenance
 
 ```sh
-sudo nasty-maintenance status
+sudo atnas-maintenance status
 findmnt -t bcachefs
 lsblk -f
 ```
@@ -68,13 +68,13 @@ returning after the explicit exit/reboot.
 Verify the relevant pools are actually unmounted and identify **all correct
 member devices** before running any offline filesystem check or repair. No
 checks, repairs, forced unmounts, or filesystem modifications run automatically.
-Custom services/mounts outside NASty's managed storage paths are not covered;
+Custom services/mounts outside Atnas's managed storage paths are not covered;
 stop and unmount those yourself. Do not manually mount a pool or start consumers
 while running an offline check. Maintenance guards do not prevent root from
 running arbitrary commands.
 
 Maintenance survives further reboots. Both the durable flag
-`/var/lib/nasty/maintenance` and this boot's latch `/run/nasty-maintenance` block
+`/var/lib/atnas/maintenance` and this boot's latch `/run/atnas-maintenance` block
 consumer startup. Do not remove these by hand.
 
 ## Exit
@@ -82,7 +82,7 @@ consumer startup. Do not remove these by hand.
 When all checks/repairs have completed and no offline maintenance job is running:
 
 ```sh
-sudo nasty-maintenance exit
+sudo atnas-maintenance exit
 ```
 
 This removes the durable flag and schedules a normal reboot. The current boot

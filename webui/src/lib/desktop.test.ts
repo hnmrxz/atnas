@@ -432,11 +432,11 @@ describe('geometry operations (C3 + C5)', () => {
 });
 
 describe('persistence v2 (C6)', () => {
-	it('stores the v2 key under the nasty:* namespace, per owner', () => {
-		expect(desktopStorageKey(null)).toBe('nasty:desktop_windows:v2');
+	it('stores the v2 key under the atnas:* namespace, per owner', () => {
+		expect(desktopStorageKey(null)).toBe('atnas:desktop_windows:v2');
 		expect(desktopStorageKey(null)).toBe(DESKTOP_STORAGE_PREFIX);
-		expect(desktopStorageKey('admin')).toBe('nasty:desktop_windows:v2:admin');
-		expect(DESKTOP_STORAGE_PREFIX.startsWith('nasty:')).toBe(true);
+		expect(desktopStorageKey('admin')).toBe('atnas:desktop_windows:v2:admin');
+		expect(DESKTOP_STORAGE_PREFIX.startsWith('atnas:')).toBe(true);
 	});
 
 	it('writes exactly the seven whitelisted fields, in stack order', () => {

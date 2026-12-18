@@ -30,10 +30,10 @@ DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 REGULAR = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 # Snapshot tree paths. `var/lib/atnas` is the canonical state directory; a
 # snapshot taken before the state-directory rename carries the same content
-# under `var/lib/nasty`, and recovery must still read those (an appliance's
+# under `var/lib/atnas`, and recovery must still read those (an appliance's
 # oldest snapshot is exactly the one you need after a bad upgrade). Each source
 # therefore carries a tuple of candidate paths, first match wins.
-STATE_PATHS = ("var/lib/atnas", "var/lib/nasty")
+STATE_PATHS = ("var/lib/atnas", "var/lib/atnas")
 SOURCES = {
     "atnas_state": (STATE_PATHS, "directory"),
     "system_configuration": ("etc/nixos", "directory"),

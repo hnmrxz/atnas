@@ -38,7 +38,7 @@ export function isReconnectAuthError(error: unknown): boolean {
 	return message.includes('invalid') || message.includes('unauthorized') || message.includes('expired');
 }
 
-export class NastyClient {
+export class AtnasClient {
 	private ws: WebSocket | null = null;
 	private nextId = 1;
 	private pending = new Map<number, PendingCall>();
@@ -82,15 +82,15 @@ export class NastyClient {
 	/** Lower bound for the next backoff delay, mode-dependent. */
 	private get reconnectFloorMs(): number {
 		return this._aggressive
-			? NastyClient.AGGRESSIVE_DELAY_FLOOR_MS
-			: NastyClient.NORMAL_DELAY_FLOOR_MS;
+			? AtnasClient.AGGRESSIVE_DELAY_FLOOR_MS
+			: AtnasClient.NORMAL_DELAY_FLOOR_MS;
 	}
 
 	/** Upper bound for the next backoff delay, mode-dependent. */
 	private get reconnectCeilMs(): number {
 		return this._aggressive
-			? NastyClient.AGGRESSIVE_DELAY_CEIL_MS
-			: NastyClient.NORMAL_DELAY_CEIL_MS;
+			? AtnasClient.AGGRESSIVE_DELAY_CEIL_MS
+			: AtnasClient.NORMAL_DELAY_CEIL_MS;
 	}
 
 	/** After this many consecutive failed reconnect attempts, force a
@@ -112,8 +112,8 @@ export class NastyClient {
 	 *  browser-level error state instead of a spinner. */
 	private get maxAttemptsBeforeReload(): number {
 		return this._aggressive
-			? NastyClient.AGGRESSIVE_MAX_ATTEMPTS_BEFORE_RELOAD
-			: NastyClient.NORMAL_MAX_ATTEMPTS_BEFORE_RELOAD;
+			? AtnasClient.AGGRESSIVE_MAX_ATTEMPTS_BEFORE_RELOAD
+			: AtnasClient.NORMAL_MAX_ATTEMPTS_BEFORE_RELOAD;
 	}
 	private _authenticated = false;
 	private _connectReject: ((error: Error) => void) | null = null;
@@ -182,7 +182,7 @@ export class NastyClient {
 						this.consecutiveFailedReconnects = 0;
 						this._readyResolve?.();
 						this._readyResolve = null;
-						if (NastyClient.debug) {
+						if (AtnasClient.debug) {
 							console.debug(
 								`[rpc] auth ok (wasReconnect=${wasReconnect}, firing ${this.reconnectHandlers.length} reconnect handlers)`
 							);
@@ -235,7 +235,7 @@ export class NastyClient {
 				// Reject all pending calls so awaiting code doesn't hang forever
 				this.rejectPendingCalls();
 				this.late.clear();
-				if (NastyClient.debug) {
+				if (AtnasClient.debug) {
 					console.debug(
 						`[rpc] ws closed (code=${ev.code}, reason="${ev.reason}", clean=${ev.wasClean}, _shouldReconnect=${this._shouldReconnect}, firing ${this._shouldReconnect ? this.disconnectHandlers.length : 0} disconnect handlers)`
 					);
@@ -309,7 +309,7 @@ export class NastyClient {
 				resolve: (v) => {
 					timing.duration_ms = Math.round(performance.now() - t0); timing.outcome = 'ok';
 					clearTimeout(timer);
-					if (NastyClient.debug) {
+					if (AtnasClient.debug) {
 						console.debug(`[rpc] ${method}: ${(performance.now() - t0).toFixed(0)}ms`);
 					}
 					resolve(v as T);
@@ -344,7 +344,7 @@ export class NastyClient {
 			this.reconnectDelayMs * 2,
 			this.reconnectCeilMs,
 		);
-		if (NastyClient.debug) {
+		if (AtnasClient.debug) {
 			console.debug(
 				`[rpc] scheduling reconnect in ${delay}ms (next ceiling: ${this.reconnectDelayMs}ms, consecutive failures: ${this.consecutiveFailedReconnects}, aggressive=${this._aggressive})`
 			);
@@ -374,8 +374,8 @@ export class NastyClient {
 		}, delay);
 	}
 
-	/** Enable with localStorage.setItem('nasty-debug', '1') then reload */
-	static debug = typeof localStorage !== 'undefined' && localStorage.getItem('nasty-debug') === '1';
+	/** Enable with localStorage.setItem('atnas-debug', '1') then reload */
+	static debug = typeof localStorage !== 'undefined' && localStorage.getItem('atnas-debug') === '1';
 
 	onEvent(handler: EventHandler) {
 		this.eventHandlers.push(handler);
@@ -423,7 +423,7 @@ export class NastyClient {
 	setAggressiveReconnect(active: boolean) {
 		if (this._aggressive === active) return;
 		this._aggressive = active;
-		if (NastyClient.debug) {
+		if (AtnasClient.debug) {
 			console.debug(
 				`[rpc] setAggressiveReconnect(${active}) — floor=${this.reconnectFloorMs}ms, ceiling=${this.reconnectCeilMs}ms`
 			);
@@ -439,7 +439,7 @@ export class NastyClient {
 		if (active) {
 			this.reconnectDelayMs = Math.min(
 				this.reconnectDelayMs,
-				NastyClient.AGGRESSIVE_DELAY_CEIL_MS,
+				AtnasClient.AGGRESSIVE_DELAY_CEIL_MS,
 			);
 		}
 	}

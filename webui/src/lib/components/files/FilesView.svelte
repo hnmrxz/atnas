@@ -1138,7 +1138,7 @@
 		}
 	}
 
-	const DISMISSED_JOBS_KEY = 'nasty.files.dismissedCopyJobs';
+	const DISMISSED_JOBS_KEY = 'atnas.files.dismissedCopyJobs';
 	let fileJobs: Job[] = $state([]);
 	// Jobs started or seen running here; they stay listed when they succeed.
 	let watchedJobs: string[] = $state([]);

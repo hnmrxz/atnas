@@ -54,7 +54,7 @@ read-only telemetry with a pointer to Operations.
 
 ### 1. `build_operations` (engine) — complete the list
 
-`build_operations` in `engine/nasty-engine/src/router/system.rs` loops over
+`build_operations` in `engine/atnas-engine/src/router/system.rs` loops over
 mounted filesystems. Changes:
 
 - **Scrub — always emit a row per pool.** When `scrub_status(fs).running`,

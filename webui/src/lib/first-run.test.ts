@@ -173,8 +173,8 @@ describe('dismissal persistence', () => {
 		};
 	}
 
-	test('uses the same nasty: namespace and encoding as the other banners', () => {
-		expect(FIRST_RUN_DISMISSED_KEY).toBe('nasty:first_run_checklist_dismissed:v1');
+	test('uses the same atnas: namespace and encoding as the other banners', () => {
+		expect(FIRST_RUN_DISMISSED_KEY).toBe('atnas:first_run_checklist_dismissed:v1');
 	});
 
 	test('an absent flag reads as not dismissed', () => {

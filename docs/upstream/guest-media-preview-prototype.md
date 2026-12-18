@@ -188,7 +188,7 @@ keyboard mute, mute-preserving native/decoded mode switches, seeking/speed and
 closing the preview. Single-video checks covered paused startup, first-frame
 posters and password unlock with no media requests before unlock. Chrome also
 passed native-only AAC playback. The automated Firefox native-only MP4 fixture
-stalled even on a standalone page with native controls and no NASty code, so that
+stalled even on a standalone page with native controls and no Atnas code, so that
 case still needs validation in a normal Firefox session.
 
 Continuous-decoder tests simulated repeated 350 ms read stalls at 1×/1.75×/2×

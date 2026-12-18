@@ -1,10 +1,10 @@
 // Per-browser sidebar/chrome UI preferences, persisted in localStorage and
 // shared reactively across components (same shape as theme.svelte.ts) so the
 // sidebar and the Settings toggle stay in sync without a page reload.
-const LOGO_HIDDEN_KEY = 'nasty:sidebar_logo_hidden';
-const MENU_STYLE_KEY = 'nasty:menu_style';
-const ICON_GROUP_KEY = 'nasty:icon_nav_group';
-const FILES_VIEW_KEY = 'nasty:files_view';
+const LOGO_HIDDEN_KEY = 'atnas:sidebar_logo_hidden';
+const MENU_STYLE_KEY = 'atnas:menu_style';
+const ICON_GROUP_KEY = 'atnas:icon_nav_group';
+const FILES_VIEW_KEY = 'atnas:files_view';
 
 export type MenuStyle = 'classic' | 'icons' | 'launcher';
 

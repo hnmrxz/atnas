@@ -86,7 +86,7 @@
   → 直接进 emergency mode（[evidence/c1a-boot-failed-before-fix.png](evidence/c1a-boot-failed-before-fix.png)）。
 
 修法：`ALLOW_LOOP=1` 时不用宿主探测出来那份档案，改写成分区标签（安装器本来就写
-`NASTY_ROOT`）：`device = "/dev/disk/by-label/NASTY_ROOT"`，并把 `swapDevices` 清空（宿主 swap
+`ATNAS_ROOT`）：`device = "/dev/disk/by-label/ATNAS_ROOT"`，并把 `swapDevices` 清空（宿主 swap
 的 UUID 在目标机上毫无意义）。改完重装 → 从同一块盘启动 → 到达 `atnas login:`。
 
 **这条修法验证时打的是 v0.1.4 的 `installer.sh`**（安装器 pin 住那个 tag，新树装旧 tag 会先被
@@ -149,7 +149,7 @@ B5 要的是"单盘丢失 → 池降级 → 重建"的受控记录。演练需�
 |---|---|---|
 | 1 | 直接在宿主 WSL 里对 loop 设备建 bcachefs 池 | `modprobe bcachefs` → `Module not found`；`/proc/filesystems` 里没有 bcachefs。WSL2 内核（`6.18.54.1-microsoft-standard-WSL2`）不带它 |
 | 2 | 用 C1/C5 装好的镜像 + QEMU 三块盘（系统盘 + 两块 8 GiB 演练盘），串口拿 shell | 镜像只在 **tty1** 自动登录 root；串口 getty 要密码而 root 无密码（`--no-root-passwd`）→ `Login incorrect`。想加 systemd drop-in 让串口自动登录，但 `/etc/systemd/system` 是 `/etc/static/systemd/system` 的符号链接（指向 store），写不进去；改用 `init=/bin/sh` 后 guest 卡在 stage-1（"Starting initrd.target"），串口再无输出 |
-| 3 | 换成 live ISO（其闭包里有 bcachefs-tools） | ISO 的 kernel cmdline 没有 `console=ttyS0`，串口一个字都不出。要让它有，必须重打 ISO 或用 `-kernel/-initrd` 自己给 cmdline——后者试过一次（装好的系统的 kernel+initrd + `root=/dev/disk/by-label/NASTY_ROOT`），initrd 挂根失败进了 emergency mode |
+| 3 | 换成 live ISO（其闭包里有 bcachefs-tools） | ISO 的 kernel cmdline 没有 `console=ttyS0`，串口一个字都不出。要让它有，必须重打 ISO 或用 `-kernel/-initrd` 自己给 cmdline——后者试过一次（装好的系统的 kernel+initrd + `root=/dev/disk/by-label/ATNAS_ROOT`），initrd 挂根失败进了 emergency mode |
 
 **下一次的正确做法**（写下来，避免重复上面三条路）：
 
@@ -195,7 +195,7 @@ I/O 错误并被内核重挂为只读（`mount` 自己就报 `Input/output error
 
 ```bash
 # 1. 24 GiB loop 盘，跑真安装器；等到日志出现 `copying path`（正在往目标写系统）
-ATNAS_INSTALL_ALLOW_LOOP=1 NASTY_INSTALL_ALLOW_LOOP=1 \
+ATNAS_INSTALL_ALLOW_LOOP=1 ATNAS_INSTALL_ALLOW_LOOP=1 \
   atnas-install --disk /dev/loop0 --mode whole --boot-mode bios --yes --no-reboot &
 # 2. 模拟断电：整棵树 SIGKILL
 pkill -9 -f nixos-install; pkill -9 -f atnas-install
@@ -256,11 +256,11 @@ nix shell nixpkgs#qemu --command bash -lc '
 ## C-注：安装器与 tag 的耦合（2026-12-13 实测）
 
 安装器安装的是 **pin 住的 release tag**，而渲染系统 flake 的模板来自**当前这棵树**。
-模板按路径引用 `${nasty}/nixos/modules/…`，所以只要树与 tag 之间发生过重命名，安装器就
+模板按路径引用 `${atnas}/nixos/modules/…`，所以只要树与 tag 之间发生过重命名，安装器就
 装不了它自己 pin 的那个版本：
 
-- 品牌迁移把 `nixos/modules/nasty.nix` 改名成 `atnas.nix`（issue #12）；
-- `installerAtnasRef = "v${atnas-version}"` 仍然是 `v0.1.4`，而 v0.1.4 的树里只有 `nasty.nix`；
+- 品牌迁移把 `nixos/modules/atnas.nix` 改名成 `atnas.nix`（issue #12）；
+- `installerAtnasRef = "v${atnas-version}"` 仍然是 `v0.1.4`，而 v0.1.4 的树里只有 `atnas.nix`；
 - 实测：从 `main` 构建的安装器在**磁盘变更之前**的评估步骤就失败 ——
   `error: path '«github:hnmrxz/atnas/39ec5563…»/nixos/modules/atnas.nix' does not exist`；
 - 同一份磁盘、同一个环境，**从 tag 构建的安装器**能通过这一步 —— 所以 tag 自身自洽，
@@ -291,7 +291,7 @@ nix shell nixpkgs#qemu --command bash -lc '
 | E1 | 角色（Admin/Operator/ReadOnly/User）+ OIDC + WebAuthn | 🟢 **满足** | `authorization_guard_tests`；OIDC/WebAuthn 的端到端记录 |
 | E2 | 破坏性动作进审计日志 | 🟢 **满足**（含快照锁的 set/release） | `auth::audit` 的落盘记录 |
 | E3 | 限定会话能看到多少整机信息有明确口径（#18） | 🟢 **满足**（2026-12-13 核对）：口径写在 [SECURITY.md](../SECURITY.md) §"Session visibility policy (the A0.5 decision)"——整机清单（含 `system.disks` 的型号/序列号/固件）对限定会话**可读**、`device.list` 与 `system.status` **被拒**、`fs.dependents` 只能指名自己的文件系统、owner 限定的列表读是**过滤**而非拒绝，并写明这是产品决策。测试钉住它们：`router/scoped_inventory_tests.rs` 的 `MACHINE_READS` 表逐方法记录 verdict，`fs_dependents_refuses_a_sibling_filesystem_name_today` 钉住"兄弟名被拒"。**实测**：run `49119833018` 的 `Engine (fmt, clippy, test)` job（5m28s，✅）日志里 `test router::scoped_inventory_tests::fs_dependents_refuses_a_sibling_filesystem_name_today ... ok`，该模块 30 条测试全绿 | 上述文件位置 + Engine job 日志 |
-| E4 | 代码内品牌标识符迁移完成（#12） | 🟡 **回滚面保留**（`nasty-*.service`、`services.nasty`、`nasty_session`、`NASTY_*`、`x-nasty-*`） | 迁移 + **一次回滚演练**证明兼容层可去 |
+| E4 | 代码内品牌标识符迁移完成（#12） | 🟡 **回滚面保留**（`atnas-*.service`、`services.atnas`、`atnas_session`、`ATNAS_*`、`x-atnas-*`） | 迁移 + **一次回滚演练**证明兼容层可去 |
 
 ### E3-注：这条为什么从 🟡 改成 🟢（2026-12-13 核对）
 

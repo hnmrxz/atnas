@@ -9,7 +9,7 @@ describe('unavailable VM disks disclosure', () => {
 				subvolume_type: 'block', path: '/fs/tank/pvc-long-uuid', used_bytes: null, quota_bytes: null,
 				compression: null, comments: null, volsize_bytes: 1073741824, snapshots: [], owner: null,
 				parent: null, direct_io: false, properties: {
-				'nasty-csi:pvc_namespace': 'db', 'nasty-csi:pvc_name': 'postgres-3'
+				'atnas-csi:pvc_namespace': 'db', 'atnas-csi:pvc_name': 'postgres-3'
 			} },
 			consumers: ['Kubernetes CSI volume (PVC db/postgres-3); reserved even when not mounted', "iSCSI target 'long-iqn'"]
 		}] } });

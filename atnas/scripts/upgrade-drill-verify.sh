@@ -24,8 +24,8 @@ set -uo pipefail
 
 EXPECT=${ATNAS_EXPECT:-upgraded}
 case "$EXPECT" in
-  upgraded) ENGINE_UNIT=atnas-engine; OLD_UNIT=nasty-engine; TABLE=atnas; OTHER_TABLE=nasty ;;
-  rolled-back) ENGINE_UNIT=nasty-engine; OLD_UNIT=atnas-engine; TABLE=nasty; OTHER_TABLE=atnas ;;
+  upgraded) ENGINE_UNIT=atnas-engine; OLD_UNIT=atnas-engine; TABLE=atnas; OTHER_TABLE=atnas ;;
+  rolled-back) ENGINE_UNIT=atnas-engine; OLD_UNIT=atnas-engine; TABLE=atnas; OTHER_TABLE=atnas ;;
   *) echo "ATNAS_EXPECT must be 'upgraded' or 'rolled-back'" >&2; exit 2 ;;
 esac
 
@@ -39,26 +39,26 @@ section() { printf '\n== %s ==\n' "$*"; }
 printf 'ATNAS upgrade drill verification (expecting the %s generation)\n' "$EXPECT"
 
 section "state directory migration (item 4)"
-# The ONLY layout that works. An earlier migration left /var/lib/nasty as a
+# The ONLY layout that works. An earlier migration left /var/lib/atnas as a
 # symlink to /var/lib/atnas, and systemd refuses `StateDirectory=` on a symlink
 # (status 238/STATE_DIRECTORY). The engine then cannot start - and because the
 # engine is what opens the SSH port at runtime, the firewall's baseline policy
 # drop closes every TCP port while ping still answers. That is outage 1; this
 # check used to REQUIRE the broken layout, which is worse than not checking.
-if [ -L /var/lib/nasty ]; then
-  bad "/var/lib/nasty is a SYMLINK -> $(readlink /var/lib/nasty) -- systemd StateDirectory= refuses this (238); the engine cannot start"
-elif [ -d /var/lib/nasty ]; then
-  ok "/var/lib/nasty is a real directory (the only layout StateDirectory= accepts)"
+if [ -L /var/lib/atnas ]; then
+  bad "/var/lib/atnas is a SYMLINK -> $(readlink /var/lib/atnas) -- systemd StateDirectory= refuses this (238); the engine cannot start"
+elif [ -d /var/lib/atnas ]; then
+  ok "/var/lib/atnas is a real directory (the only layout StateDirectory= accepts)"
 else
-  bad "/var/lib/nasty is missing"
+  bad "/var/lib/atnas is missing"
 fi
 if [ -e /var/lib/atnas ]; then
   bad "/var/lib/atnas exists -- the state path is NOT renamed; data there is invisible to the engine"
 else
   ok "/var/lib/atnas is absent (the state path is not renamed)"
 fi
-[ -f /var/lib/nasty/.migrated-from-nasty ] \
-  && ok "migration marker: $(tr '\n' ' ' </var/lib/nasty/.migrated-from-nasty)" \
+[ -f /var/lib/atnas/.migrated-from-atnas ] \
+  && ok "migration marker: $(tr '\n' ' ' </var/lib/atnas/.migrated-from-atnas)" \
   || bad "migration marker missing"
 if [ "$EXPECT" = upgraded ]; then
   if systemctl show -p Result --value atnas-migrate-state.service 2>/dev/null | grep -qx success; then
@@ -74,7 +74,7 @@ for f in audit.log settings.json; do
     echo "note: /var/lib/atnas/$f absent (normal on a box that never wrote it)"
   fi
 done
-[ -f /var/lib/nasty/audit.log ] && [ -f /var/lib/atnas/audit.log ] \
+[ -f /var/lib/atnas/audit.log ] && [ -f /var/lib/atnas/audit.log ] \
   && ok "reads through the old path still resolve" || bad "old path does not resolve to the state tree"
 
 section "systemd units (item 3)"
@@ -86,17 +86,17 @@ section "systemd units (item 3)"
   # NixOS turns `systemd.services.<name>.aliases` into a symlink in
   # /etc/systemd/system (nixpkgs nixos/lib/systemd-lib.nix), not into an
   # [Install] Alias= line, so the symlink — not the Aliases property — is what
-  # makes `systemctl status nasty-engine` work.
-  if [ -e /etc/systemd/system/nasty-engine.service ]; then
-    ok "/etc/systemd/system/nasty-engine.service exists (alias of $(basename "$(readlink -f /etc/systemd/system/nasty-engine.service)") )"
+  # makes `systemctl status atnas-engine` work.
+  if [ -e /etc/systemd/system/atnas-engine.service ]; then
+    ok "/etc/systemd/system/atnas-engine.service exists (alias of $(basename "$(readlink -f /etc/systemd/system/atnas-engine.service)") )"
   else
-    bad "/etc/systemd/system/nasty-engine.service missing (systemctl status nasty-engine will fail)"
+    bad "/etc/systemd/system/atnas-engine.service missing (systemctl status atnas-engine will fail)"
   fi
   # Alias symlinks are created by NixOS from the aliases option; verify the
   # systemctl surface an operator actually uses.
-  for pair in "nasty-engine:atnas-engine" "nasty-metrics:atnas-metrics" \
-              "nasty-tailscale:atnas-tailscale" "nasty-watchdog:atnas-watchdog" \
-              "nasty-rest-server:atnas-rest-server" "nasty-dhcp-relay:atnas-dhcp-relay"; do
+  for pair in "atnas-engine:atnas-engine" "atnas-metrics:atnas-metrics" \
+              "atnas-tailscale:atnas-tailscale" "atnas-watchdog:atnas-watchdog" \
+              "atnas-rest-server:atnas-rest-server" "atnas-dhcp-relay:atnas-dhcp-relay"; do
     old=${pair%%:*}; new=${pair##*:}
     if [ -e "/etc/systemd/system/$old.service" ]; then
       resolved=$(systemctl show -p Id --value "$old.service" 2>/dev/null)
@@ -115,21 +115,21 @@ if have nixos-option; then
   new_port=$(nixos-option services.atnas.engine.port 2>/dev/null | grep -oE '[0-9]+' | head -1)
   [ "$new_port" = 2137 ] && ok "nixos-option services.atnas.engine.port = 2137" \
     || bad "nixos-option services.atnas.engine.port = '${new_port:-<empty>}'"
-  legacy_out=$(nixos-option services.nasty.engine.port 2>&1)
-  echo "$legacy_out" | grep -qE '2137' && ok "old option path services.nasty.engine.port still resolves" \
-    || bad "old option path services.nasty.engine.port does not resolve"
+  legacy_out=$(nixos-option services.atnas.engine.port 2>&1)
+  echo "$legacy_out" | grep -qE '2137' && ok "old option path services.atnas.engine.port still resolves" \
+    || bad "old option path services.atnas.engine.port does not resolve"
 else
   echo "note: nixos-option not on PATH"
 fi
 if [ -f /etc/nixos/flake.nix ]; then
-  names=$(grep -oE '(nasty|atnas) = sys' /etc/nixos/flake.nix | sed 's/ = sys//' | tr '\n' ' ')
+  names=$(grep -oE '(atnas|atnas) = sys' /etc/nixos/flake.nix | sed 's/ = sys//' | tr '\n' ' ')
   [ -n "$names" ] && ok "/etc/nixos/flake.nix exposes configuration names: $names" \
-    || bad "/etc/nixos/flake.nix has neither nasty nor atnas configuration alias"
+    || bad "/etc/nixos/flake.nix has neither atnas nor atnas configuration alias"
 fi
 
 section "configuration name alias (item 2)"
 if have nix; then
-  for name in nasty atnas; do
+  for name in atnas atnas; do
     if timeout 600 nix eval --raw "/etc/nixos#nixosConfigurations.$name.config.system.stateVersion" >/dev/null 2>&1; then
       ok "nixosConfigurations.$name evaluates"
     else
@@ -161,7 +161,7 @@ nft list table inet "$TABLE" 2>/dev/null | grep -q 'tcp dport 22 accept' \
 
 section "session cookie (item 5)"
 if [ -n "${ATNAS_SESSION_TOKEN:-}" ]; then
-  for c in atnas_session nasty_session; do
+  for c in atnas_session atnas_session; do
     code=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $c=${ATNAS_SESSION_TOKEN}" \
       http://127.0.0.1:2137/api/auth/me 2>/dev/null)
     [ "$code" = 200 ] && ok "cookie $c accepted (HTTP 200)" || bad "cookie $c rejected (HTTP $code)"
@@ -172,7 +172,7 @@ fi
 
 section "branding (item 7)"
 echo "note: WebUI assets are served from the store; check the browser tab icon (ATNAS monogram)"
-echo "      and the Help menu (github.com/hnmrxz/atnas, no r/NAStyProject) by hand."
+echo "      and the Help menu (github.com/hnmrxz/atnas, no r/AtnasProject) by hand."
 
 section "summary"
 printf 'checks passed: %d, failed: %d\n' "$PASS" "$FAIL"

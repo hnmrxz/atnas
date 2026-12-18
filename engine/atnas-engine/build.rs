@@ -21,10 +21,10 @@ fn main() {
     //   2. `git rev-parse HEAD` — local cargo builds outside Nix.
     // On total failure the SHA is just absent; builds always succeed.
     // The rev this binary was built from. Nix used to export it as
-    // `NASTY_GIT_SHA`; accept both spellings so a not-yet-updated
+    // `ATNAS_GIT_SHA`; accept both spellings so a not-yet-updated
     // derivation still bakes a rev in.
     let sha = std::env::var("ATNAS_GIT_SHA")
-        .or_else(|_| std::env::var("NASTY_GIT_SHA"))
+        .or_else(|_| std::env::var("ATNAS_GIT_SHA"))
         .ok()
         .filter(|s| !s.is_empty())
         .or_else(|| {
@@ -41,5 +41,5 @@ fn main() {
         println!("cargo:rustc-env=ATNAS_GIT_SHA={sha}");
     }
     println!("cargo:rerun-if-env-changed=ATNAS_GIT_SHA");
-    println!("cargo:rerun-if-env-changed=NASTY_GIT_SHA");
+    println!("cargo:rerun-if-env-changed=ATNAS_GIT_SHA");
 }

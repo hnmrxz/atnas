@@ -810,7 +810,7 @@
 /* ── Desktop wallpapers (R2.1-03) ───────────────────────────────────────────
  * Four built-in wallpapers, defined here and selected by the
  * `data-desktop-wallpaper` attribute that `DesktopShell.svelte` publishes from
- * the per-user preference document (`nasty:desktop_prefs:v1`).
+ * the per-user preference document (`atnas:desktop_prefs:v1`).
  *
  * Why CSS here instead of Tailwind classes in a component:
  *

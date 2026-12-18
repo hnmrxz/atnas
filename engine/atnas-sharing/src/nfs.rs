@@ -93,7 +93,7 @@ pub struct NfsShare {
     pub comment: Option<String>,
     /// List of allowed clients and their export options.
     pub clients: Vec<NfsClient>,
-    /// Whether the share is currently active in `/etc/exports.d/nasty-<id>.exports`.
+    /// Whether the share is currently active in `/etc/exports.d/atnas-<id>.exports`.
     pub enabled: bool,
 }
 
@@ -318,8 +318,8 @@ impl NfsService {
     }
 }
 
-/// Write a single export file for one share: /etc/exports.d/nasty-{id}.exports
-/// Render the contents of an `/etc/exports.d/nasty-<id>.exports` file for
+/// Write a single export file for one share: /etc/exports.d/atnas-{id}.exports
+/// Render the contents of an `/etc/exports.d/atnas-<id>.exports` file for
 /// a single share. Pure: no I/O. Re-validates path and clients so anything
 /// landing on disk has gone through the same belt-and-braces checks
 /// regardless of which RPC produced the share.
@@ -382,7 +382,7 @@ async fn remove_export_file(config: &NfsConfig, id: &str) {
 
 /// Path to the per-share export file.
 fn export_file_path(config: &NfsConfig, id: &str) -> PathBuf {
-    config.exports_dir.join(format!("nasty-{id}.exports"))
+    config.exports_dir.join(format!("atnas-{id}.exports"))
 }
 
 /// Derive a stable numeric fsid (1–2^31) from a share ID string.

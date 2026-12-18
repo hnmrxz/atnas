@@ -76,7 +76,7 @@ An unscoped admin can open Settings → Performance diagnostics and select
    and remove both retained engine checkpoints and browser history.
 
 The engine writes an initial checkpoint when enabled, then every five seconds
-to `/var/lib/nasty/performance-diagnostics.json` on the OS filesystem. Atomic
+to `/var/lib/atnas/performance-diagnostics.json` on the OS filesystem. Atomic
 replacement and fsync are used, with owner-only permissions. The file is capped
 at 2 MiB, with at most three engine sessions (each timing ring has 2048 records).
 Capture expires after 30 minutes, including time spent rebooting/offline.

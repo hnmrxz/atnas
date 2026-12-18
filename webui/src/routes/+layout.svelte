@@ -150,15 +150,15 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let authInfo: AuthResult | null = $state(null);
 
 	// Debug helper for the reconnect / power-cycle state machine.
-	// Mirrors `NastyClient.debug` in `rpc.ts` — both are gated on the
-	// same localStorage flag (`localStorage.setItem('nasty-debug', '1')`
+	// Mirrors `AtnasClient.debug` in `rpc.ts` — both are gated on the
+	// same localStorage flag (`localStorage.setItem('atnas-debug', '1')`
 	// then reload). Used to trace the path through `onDisconnect` →
 	// 800ms timer → `reconnecting = true` → `onReconnect`, which is
 	// load-bearing for the "Reconnecting…" spinner appearing during
 	// reboots. Cached at module load — set the flag then reload.
 	const _uiDebug =
 		typeof localStorage !== 'undefined'
-		&& localStorage.getItem('nasty-debug') === '1';
+		&& localStorage.getItem('atnas-debug') === '1';
 	function dbg(...args: unknown[]) {
 		if (_uiDebug) console.debug('[ui]', ...args);
 	}
@@ -200,7 +200,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let startupAbortController: AbortController | null = null;
 	/// Dismiss flag for the post-login "boot had errors" banner so
 	/// it doesn't reappear every page load until manually fixed.
-	const BOOT_BANNER_DISMISSED_KEY = 'nasty:boot_errors_dismissed';
+	const BOOT_BANNER_DISMISSED_KEY = 'atnas:boot_errors_dismissed';
 	// Mobile drawer. Below `md` the sidebar is off-canvas: kept in flow it left
 	// main only 200px wide at a 400px viewport, which is unusable. Both products we
 	// benchmark (fnOS, ZimaOS) use an overlay drawer at this width.
@@ -230,7 +230,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	// Consume an OIDC redirect's URL fragment. The fragment used to carry
-	// `#nasty_token=…` but the engine now sets the session via httpOnly
+	// `#atnas_token=…` but the engine now sets the session via httpOnly
 	// Set-Cookie, so the fragment is just a flag (`#oidc=1`) for "we just
 	// came back from SSO, treat the session as live". `#oidc_error=…` still
 	// carries a human-readable failure message.
@@ -525,7 +525,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	});
 
 	// SSH password auth warning
-	const SSH_DISMISSED_KEY = 'nasty:ssh_password_auth_dismissed';
+	const SSH_DISMISSED_KEY = 'atnas:ssh_password_auth_dismissed';
 	let sshPasswordAuth = $state(false);
 	let sshPasswordAuthDismissed = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(SSH_DISMISSED_KEY) === '1'
@@ -544,7 +544,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	// Config backup warning
-	const BACKUP_DISMISSED_KEY = 'nasty:system_recovery_backup_dismissed:v1';
+	const BACKUP_DISMISSED_KEY = 'atnas:system_recovery_backup_dismissed:v1';
 	let configBackupMissing = $state(false);
 	let configBackupDismissed = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(BACKUP_DISMISSED_KEY) === '1'
@@ -699,7 +699,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		const rec = sysInfo?.bcachefs_recommended_ref;
 		return !!rec && rec !== sysInfo?.bcachefs_pinned_ref;
 	});
-	const BCACHEFS_CHIP_SWITCH_KEY = 'nasty:bcachefs-chip-switch';
+	const BCACHEFS_CHIP_SWITCH_KEY = 'atnas:bcachefs-chip-switch';
 	let bcachefsSwitching = $state(false);
 	let bcachefsSwitchPoll: ReturnType<typeof setInterval> | null = null;
 
@@ -904,7 +904,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	async function checkAuth() {
 		if (!connected) return;
 		try {
-			// Cookie auth: same-origin fetch sends `nasty_session` automatically.
+			// Cookie auth: same-origin fetch sends `atnas_session` automatically.
 			const res = await fetch('/api/auth/check');
 			if (res.status === 401) {
 				resetClient();
@@ -1530,7 +1530,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		const safetyTimer = setTimeout(() => {
 			if (powering && !reconnecting) {
 				console.warn(
-					'[atnas] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable nasty-debug for a state-machine trace.'
+					'[atnas] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable atnas-debug for a state-machine trace.'
 				);
 				reconnecting = true;
 			}
@@ -1616,7 +1616,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	});
 
 	// ── Nav mode (#588): opt-in "Common" short menu vs the full grouped tree ──
-	const NAV_MODE_KEY = 'nasty:nav_mode';
+	const NAV_MODE_KEY = 'atnas:nav_mode';
 	let navMode: NavMode = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(NAV_MODE_KEY) === 'common'
 			? 'common'
@@ -1679,7 +1679,7 @@ const pageDenial = $derived.by((): { title: string; detail: string } | null => {
 });
 
 	// Track which groups are expanded — auto-expand based on active route
-	const SIDEBAR_GROUPS_KEY = 'nasty:sidebar_groups';
+	const SIDEBAR_GROUPS_KEY = 'atnas:sidebar_groups';
 	function loadExpandedGroups(): Record<string, boolean> {
 		if (typeof localStorage === 'undefined') return {};
 		try {

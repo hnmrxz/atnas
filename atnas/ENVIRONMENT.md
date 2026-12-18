@@ -145,18 +145,18 @@ stderr 当终止错误；预览服务器必须在**构建之后**启动（先启
 
 ### 7.1 unit 与状态目录
 
-| unit | 别名（`nasty-*` 链接） | StateDirectory / RuntimeDirectory | 说明 |
+| unit | 别名（`atnas-*` 链接） | StateDirectory / RuntimeDirectory | 说明 |
 |---|---|---|---|
-| `atnas-engine` | `nasty-engine.service` | `atnas`，`RuntimeDirectory=atnas-docker-config` | 引擎。`Type=notify`，`Restart=always`，`Nice=-5` |
-| `atnas-metrics` | `nasty-metrics.service` | `atnas` | 指标 sidecar，`Type=notify` |
-| `atnas-rest-server` | `nasty-rest-server.service` | `atnas/rest-server` | restic REST，`--listen :8000`，按需启动（`wantedBy` 被清空） |
-| `atnas-tailscale` | `nasty-tailscale.service` | `atnas/tailscale` | `tailscaled --state=/var/lib/atnas/tailscale/tailscaled.state` |
-| `atnas-watchdog` | `nasty-watchdog.service` | — | 看门狗，配置 `/var/lib/atnas/watchdog.conf` |
-| `atnas-dhcp-relay` | `nasty-dhcp-relay.service` | `atnas-dhcp-relay` | dnsmasq，配置 `/var/lib/atnas/dhcp-relay.conf` |
-| `atnas-apply-hostname` | `nasty-apply-hostname.service` | — | 启动时套用 `settings.json` 里的主机名 |
-| `atnas-apply-timezone` | `nasty-apply-timezone.service` | — | 启动时套用保存的时区 |
+| `atnas-engine` | `atnas-engine.service` | `atnas`，`RuntimeDirectory=atnas-docker-config` | 引擎。`Type=notify`，`Restart=always`，`Nice=-5` |
+| `atnas-metrics` | `atnas-metrics.service` | `atnas` | 指标 sidecar，`Type=notify` |
+| `atnas-rest-server` | `atnas-rest-server.service` | `atnas/rest-server` | restic REST，`--listen :8000`，按需启动（`wantedBy` 被清空） |
+| `atnas-tailscale` | `atnas-tailscale.service` | `atnas/tailscale` | `tailscaled --state=/var/lib/atnas/tailscale/tailscaled.state` |
+| `atnas-watchdog` | `atnas-watchdog.service` | — | 看门狗，配置 `/var/lib/atnas/watchdog.conf` |
+| `atnas-dhcp-relay` | `atnas-dhcp-relay.service` | `atnas-dhcp-relay` | dnsmasq，配置 `/var/lib/atnas/dhcp-relay.conf` |
+| `atnas-apply-hostname` | `atnas-apply-hostname.service` | — | 启动时套用 `settings.json` 里的主机名 |
+| `atnas-apply-timezone` | `atnas-apply-timezone.service` | — | 启动时套用保存的时区 |
 | `atnas-migrate-state` | — | — | oneshot，`Requires=` 的前置：重排状态目录布局 + 自愈 |
-| `recover-generation-flake` | `nasty-restore-system-flake.service` | — | 从当前代恢复 `/etc/nixos` 的 flake 快照 |
+| `recover-generation-flake` | `atnas-restore-system-flake.service` | — | 从当前代恢复 `/etc/nixos` 的 flake 快照 |
 | `atnas-maintenance-{state,access,web,http,caddy}` | — | `atnas-maintenance-{web,http,caddy}` | 仅维护模式存在（`ConditionPathExists=/run/atnas-maintenance`） |
 
 `StateDirectory = "atnas"` 出现 4 次（engine / metrics / rest-server / tailscale）。**它要求真实
@@ -222,12 +222,12 @@ grep -rho '"/var/lib/atnas[^"]*"' engine/atnas-*/src | sort -u
 | `ATNAS_TELEMETRY_URL` | 编译期 `env!()`，未编入则为空 | 构建 | 引擎；为空时 `send_report()` 直接返回 |
 | `ATNAS_GIT_SHA` / `ATNAS_BUILD_DATE` | 编译期 | 构建 | 引擎（`version_info`） |
 | `ATNAS_DOWNLOAD_E2E_URL` | 未设置 | 仅测试 | 引擎下载流程的 E2E 钩子 |
-| `ATNAS_STATE_OLD` / `ATNAS_STATE_NEW` | 默认 `/var/lib/nasty` / `/var/lib/atnas` | 演练与测试 | `atnas-migrate-state.sh` |
+| `ATNAS_STATE_OLD` / `ATNAS_STATE_NEW` | 默认 `/var/lib/atnas` / `/var/lib/atnas` | 演练与测试 | `atnas-migrate-state.sh` |
 | `ATNAS_SESSION_TOKEN` / `ATNAS_EXPECT` | 未设置 | 操作者 | `atnas/scripts/upgrade-drill-verify.sh`（cookie 兼容检查 / `upgraded`\|`rolled-back`） |
 | `NIXOS_INSTALL_BOOTLOADER` | `0` | 更新事务脚本 | `switch-to-configuration`（更新时不重装引导器） |
 | `NIX_REMOTE` / `--option build-dir` | `local` / `/fs/<pool>/.atnas-nix-build` | 设了 `system.update.build_dir.set` 时 | 更新事务里的 `nix build` |
 
-**核心事实**：变量前缀是 `ATNAS_`；旧名 `NASTY_*` 仍被接受（这一面是输入，改名只为可读性），
+**核心事实**：变量前缀是 `ATNAS_`；旧名 `ATNAS_*` 仍被接受（这一面是输入，改名只为可读性），
 新写入一律用 `ATNAS_*`。引擎自己只读 `ATNAS_WEBUI_{ENABLED,HTTPS_PORT,HTTP_PORT}` 与
 `ATNAS_TEMPLATE_DIR` 这几个运行时变量；其余 `ATNAS_*` 是模块写给脚本/工具的，
 `ATNAS_TELEMETRY_URL`、`ATNAS_GIT_SHA`、`ATNAS_BUILD_DATE` 是编译期常量，改环境变量无效。
@@ -260,11 +260,11 @@ table inet atnas {
   chain dhcp_relay { }
   chain forward    { type filter hook forward priority -10; policy accept; … }
 }
-destroy table inet nasty      # 旧表在同一事务里销毁
+destroy table inet atnas      # 旧表在同一事务里销毁
 ```
 
 - `flushRuleset = false`（模块 `mkForce`），所以旧表只能被这行 `destroy` 或引擎事务清掉；
-- 引擎每次重写规则集用 `destroy table inet atnas` + `destroy table inet nasty` + 完整规则集，
+- 引擎每次重写规则集用 `destroy table inet atnas` + `destroy table inet atnas` + 完整规则集，
   **一次提交**；
 - DHCP 中继的链就在这张表里，查它要带表名：`nft list chain inet atnas dhcp_relay`。
 

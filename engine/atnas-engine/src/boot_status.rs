@@ -4,7 +4,7 @@
 //! Part of #299. PR 1 made each startup phase non-fatal by wrapping
 //! it in a `tokio::time::timeout`. This module captures the result
 //! of each phase in a snapshot the WebUI can poll **without
-//! authenticating** so it can render the "NASty is starting up"
+//! authenticating** so it can render the "Atnas is starting up"
 //! overlay on the login screen — exactly when the engine isn't yet
 //! ready to accept logins. After READY fires the same snapshot is
 //! the source of truth for "did anything go wrong at boot" badges

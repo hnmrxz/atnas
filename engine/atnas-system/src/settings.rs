@@ -381,7 +381,7 @@ pub struct OidcSettings {
     /// the legacy plaintext `client_secret` when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_secret_encrypted: Option<EncryptedBlob>,
-    /// Absolute redirect URI registered with the IdP (e.g. "https://nasty.local/api/auth/oidc/callback").
+    /// Absolute redirect URI registered with the IdP (e.g. "https://atnas.local/api/auth/oidc/callback").
     #[serde(default)]
     pub redirect_uri: Option<String>,
     /// OAuth scopes to request. Defaults to ["openid","profile","email","groups"].
@@ -434,7 +434,7 @@ pub const OIDC_SECRET_PLACEHOLDER: &str = "<unchanged>";
 /// `systemd-creds` AEAD name binding the encrypted OIDC client_secret to
 /// this host + field. There's a single OIDC config, so a constant name
 /// suffices.
-const OIDC_CLIENT_SECRET_NAME: &str = "nasty.oidc.client_secret";
+const OIDC_CLIENT_SECRET_NAME: &str = "atnas.oidc.client_secret";
 
 /// Sentinel the WebUI sends in `tls_dns_credentials` to mean "keep the
 /// stored DNS credentials". Needed because the stored value is blanked
@@ -444,7 +444,7 @@ pub const DNS_CREDS_PLACEHOLDER: &str = "<unchanged>";
 
 /// `systemd-creds` AEAD name binding the encrypted DNS-01 provider
 /// credentials to this host + field.
-const DNS_CREDS_SECRET_NAME: &str = "nasty.tls.dns_credentials";
+const DNS_CREDS_SECRET_NAME: &str = "atnas.tls.dns_credentials";
 
 /// Replace the client_secret on a copy of OidcSettings with `<set>` / `<unset>`,
 /// suitable for returning to API callers without leaking the real value.
@@ -1045,7 +1045,7 @@ async fn apply_hostname(name: &str) -> Result<(), String> {
     // Also expose the name to the wrapper flake so `nixos-rebuild
     // switch` (which defaults to looking up `nixosConfigurations.<kernel-hostname>`)
     // resolves to our system. The flake at /etc/nixos/flake.nix imports
-    // ./hostname.nix when present and falls back to "nasty" otherwise,
+    // ./hostname.nix when present and falls back to "atnas" otherwise,
     // so writing this file is best-effort — failures are logged but
     // don't fail the apply (e.g. fresh installs before rebootstrap, or
     // if /etc/nixos isn't writable for some reason).
@@ -1923,7 +1923,7 @@ async fn fetch_caddy_tls_inventory() -> (Vec<String>, bool, Option<bool>) {
 /// into an ordered, de-duplicated `(host, app_name)` list.
 ///
 /// Automate hosts come first (preserving Caddy's order); each app
-/// ingress host not already present is appended. `nasty.local` (the
+/// ingress host not already present is appended. `atnas.local` (the
 /// internal-CA fallback — always active, uninteresting on the /tls
 /// page) is dropped. Every host carries its owning app name when known,
 /// so an ingress cert can be labelled with its deployment.
@@ -1948,7 +1948,7 @@ fn merge_host_lists(
         .chain(app_hosts.into_iter().map(|(host, _)| host))
         .map(|host| host.to_ascii_lowercase())
     {
-        if host == "nasty.local" {
+        if host == "atnas.local" {
             continue;
         }
         if seen.insert(host.clone()) {
@@ -1980,7 +1980,7 @@ pub async fn list_host_tls_statuses_with_coverage() -> (Vec<HostTlsStatus>, bool
                 .filter(|host| !host.trim().is_empty()),
         );
     } else {
-        automate.retain(|host| host == "nasty.local" || host.parse::<std::net::IpAddr>().is_ok());
+        automate.retain(|host| host == "atnas.local" || host.parse::<std::net::IpAddr>().is_ok());
     }
     let (app_hosts, apps_complete) = if settings.tls_acme_enabled {
         load_app_ingress_hosts_with_coverage().await
@@ -2206,7 +2206,7 @@ mod tests {
     #[test]
     fn telemetry_defaults_to_off() {
         // ATNAS ships telemetry off. Upstream defaulted it on and its collector
-        // belonged to the NASty project, so an ATNAS box would have delivered
+        // belonged to the Atnas project, so an ATNAS box would have delivered
         // usage data to a third party out of the box (atnas/REBRAND.md A2).
         assert!(!default_telemetry_enabled());
         assert!(!Settings::default().telemetry_enabled);
@@ -2216,15 +2216,15 @@ mod tests {
     fn merge_host_lists_unions_automate_with_app_ingress() {
         // The WebUI domain is in Caddy's automate set; the app ingress
         // host (z.0f.ee) is NOT yet — but must still surface, labelled
-        // with its app. nasty.local is dropped.
+        // with its app. atnas.local is dropped.
         let out = merge_host_lists(
-            vec!["nasty.0f.ee".into(), "nasty.local".into()],
+            vec!["atnas.0f.ee".into(), "atnas.local".into()],
             vec![("z.0f.ee".into(), "zod-mp".into())],
         );
         assert_eq!(
             out,
             vec![
-                ("nasty.0f.ee".to_string(), None),
+                ("atnas.0f.ee".to_string(), None),
                 ("z.0f.ee".to_string(), Some("zod-mp".to_string())),
             ]
         );
@@ -2681,7 +2681,7 @@ mod tests {
     fn nix_string_renders_a_plain_hostname_unchanged() {
         // The common case: a normal hostname has no special characters,
         // so the output is just `"name"`.
-        assert_eq!(to_nix_string("nasty"), "\"nasty\"");
+        assert_eq!(to_nix_string("atnas"), "\"atnas\"");
     }
 
     #[test]

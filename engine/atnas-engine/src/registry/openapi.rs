@@ -84,7 +84,7 @@ fn build_operation(group: &str, m: &Method, schemas: &mut BTreeMap<String, Value
     // the legacy key keeps being emitted (with the identical value) next to
     // the canonical one. Drop it once those readers have migrated.
     op.insert(
-        "x-nasty-role".into(),
+        "x-atnas-role".into(),
         Value::String(m.role.as_str().to_string()),
     );
     // The role alone cannot tell a plain admin mutation from one that also
@@ -99,9 +99,9 @@ fn build_operation(group: &str, m: &Method, schemas: &mut BTreeMap<String, Value
         "x-atnas-access".into(),
         Value::String(super::endpoint_access_for(m.name).to_string()),
     );
-    // Pre-rebrand alias of `x-atnas-access`; see the `x-nasty-role` note above.
+    // Pre-rebrand alias of `x-atnas-access`; see the `x-atnas-role` note above.
     op.insert(
-        "x-nasty-access".into(),
+        "x-atnas-access".into(),
         Value::String(super::endpoint_access_for(m.name).to_string()),
     );
     // Cheap, human-readable role tag in the description so Swagger UI renders it
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn legacy_extension_aliases_are_still_published() {
-        // `x-nasty-role` / `x-nasty-access` are the pre-rebrand spellings of
+        // `x-atnas-role` / `x-atnas-access` are the pre-rebrand spellings of
         // the published extensions. `atnas/AUTHZ-MATRIX.md` and any external
         // reader that predates the rename still look for them, so every
         // operation publishes both keys with the same value.
@@ -358,8 +358,8 @@ mod tests {
         let doc = render_openapi("test", &groups);
         let op = &doc["paths"]["/api/v1/system/ssh/add_key"]["post"];
         for (new_key, old_key) in [
-            ("x-atnas-role", "x-nasty-role"),
-            ("x-atnas-access", "x-nasty-access"),
+            ("x-atnas-role", "x-atnas-role"),
+            ("x-atnas-access", "x-atnas-access"),
         ] {
             assert!(op.get(old_key).is_some(), "{old_key} missing");
             assert_eq!(

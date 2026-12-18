@@ -20,7 +20,7 @@
  *     the phone went through a tunnel.
  */
 
-/** The subset of `NastyClient` this module needs, so a test can stub it. */
+/** The subset of `AtnasClient` this module needs, so a test can stub it. */
 export interface RpcCaller {
 	call<T = unknown>(method: string, params?: unknown): Promise<T>;
 }

@@ -27,9 +27,9 @@ System-update health checks use the confirmed HTTPS port rather than 443.
 ## Defaults and certificates
 
 Without a saved runtime transaction, the NixOS defaults remain
-`services.nasty.webui.port = 443` and `services.nasty.webui.httpPort = 80`.
+`services.atnas.webui.port = 443` and `services.atnas.webui.httpPort = 80`.
 `httpPort = null` disables the redirect. Both options are still supported;
-a stored `/var/lib/nasty/webui-listeners.json` takes precedence thereafter.
+a stored `/var/lib/atnas/webui-listeners.json` takes precedence thereafter.
 The static Caddy hostname uses the configured port explicitly, avoiding an
 additional accidental port-443 listener.
 

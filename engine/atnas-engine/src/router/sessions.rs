@@ -3,7 +3,7 @@
 //!
 //! Scope of the word "session" here: these are the interactive login sessions
 //! held in `AuthService::sessions` — the rows `/api/login` creates, validated on
-//! every request from the `atnas_session` (or legacy `nasty_session`) cookie.
+//! every request from the `atnas_session` (or legacy `atnas_session`) cookie.
 //! API tokens are a different credential: they are hashed at rest, survive a
 //! restart, and are managed through `auth.token.*`. They never appear in this
 //! list and cannot call these methods.

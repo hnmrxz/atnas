@@ -65,8 +65,8 @@ unset -f parted
 
 # The pre-rebrand helper name is kept for .github/workflows/ci.yml, which
 # sources nixos/installer-boot.sh and calls it. It must forward.
-if ! declare -F nasty_partition_disk > /dev/null; then
-  echo 'nasty_partition_disk compatibility wrapper is missing' >&2
+if ! declare -F atnas_partition_disk > /dev/null; then
+  echo 'atnas_partition_disk compatibility wrapper is missing' >&2
   exit 1
 fi
 
@@ -77,10 +77,10 @@ if command -v nix-instantiate >/dev/null 2>&1; then
 fi
 
 if command -v nix >/dev/null 2>&1; then
-  # Existing appliances have no nasty-installer-boot.nix; template's optional import
+  # Existing appliances have no atnas-installer-boot.nix; template's optional import
   # must leave their UEFI loader unchanged.
   nix eval --impure --json --expr '
-    let config = (builtins.getFlake (toString ./.)).nixosConfigurations.nasty-vm.config;
+    let config = (builtins.getFlake (toString ./.)).nixosConfigurations.atnas-vm.config;
     in {
       grub = config.boot.loader.grub.enable;
       systemdBoot = config.boot.loader.systemd-boot.enable;
@@ -91,7 +91,7 @@ if command -v nix >/dev/null 2>&1; then
   ATNAS_BOOT_TEST_MODULE="$tmp/bios.nix" nix eval --impure --json --expr '
     let
       flake = builtins.getFlake (toString ./.);
-      system = flake.nixosConfigurations.nasty-vm.extendModules {
+      system = flake.nixosConfigurations.atnas-vm.extendModules {
         modules = [ (import (builtins.getEnv "ATNAS_BOOT_TEST_MODULE")) ];
       };
     in {
@@ -105,7 +105,7 @@ if command -v nix >/dev/null 2>&1; then
   ATNAS_BOOT_TEST_MODULE="$tmp/bios.nix" nix eval --impure --json --expr '
     let
       flake = builtins.getFlake (toString ./.);
-      system = flake.nixosConfigurations.nasty-vm.extendModules {
+      system = flake.nixosConfigurations.atnas-vm.extendModules {
         modules = [
           (import (builtins.getEnv "ATNAS_BOOT_TEST_MODULE"))
           ({ ... }: { services.atnas.secureBoot.enable = true; })
@@ -117,7 +117,7 @@ if command -v nix >/dev/null 2>&1; then
   ATNAS_BOOT_TEST_MODULE="$tmp/uefi.nix" nix eval --impure --json --expr '
     let
       flake = builtins.getFlake (toString ./.);
-      system = flake.nixosConfigurations.nasty-vm.extendModules {
+      system = flake.nixosConfigurations.atnas-vm.extendModules {
         modules = [ (import (builtins.getEnv "ATNAS_BOOT_TEST_MODULE")) ];
       };
     in {
@@ -130,7 +130,7 @@ if command -v nix >/dev/null 2>&1; then
   ATNAS_BOOT_TEST_MODULE="$tmp/uefi-novars.nix" nix eval --impure --json --expr '
     let
       flake = builtins.getFlake (toString ./.);
-      system = flake.nixosConfigurations.nasty-vm.extendModules {
+      system = flake.nixosConfigurations.atnas-vm.extendModules {
         modules = [ (import (builtins.getEnv "ATNAS_BOOT_TEST_MODULE")) ];
       };
     in {
@@ -145,7 +145,7 @@ if command -v nix >/dev/null 2>&1; then
   ATNAS_BOOT_TEST_MODULE="$tmp/uefi.nix" nix eval --impure --json --expr '
     let
       flake = builtins.getFlake (toString ./.);
-      system = flake.nixosConfigurations.nasty-vm.extendModules {
+      system = flake.nixosConfigurations.atnas-vm.extendModules {
         modules = [
           (import (builtins.getEnv "ATNAS_BOOT_TEST_MODULE"))
           ({ ... }: { services.atnas.secureBoot.enable = true; })

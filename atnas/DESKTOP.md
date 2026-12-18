@@ -173,7 +173,7 @@ base 0 · window 10 · dock 30 · popover 45 · overlay 50 · palette 60 · toas
 
 ### 2.6 持久化：只存白名单字段，失败就丢
 
-键 `nasty:desktop_windows:v2`（有 owner 时 `:v2:<owner>`，`desktop.svelte.ts:140-152`）。只写 `{windowId, appId, pageId, initial, bounds, state, order}`（`:277-293`）；`sessionGeneration` 与视图给的 `title` 从不写盘；`initial` 在写入与读出时都过 `sanitizeInitial()` 白名单。
+键 `atnas:desktop_windows:v2`（有 owner 时 `:v2:<owner>`，`desktop.svelte.ts:140-152`）。只写 `{windowId, appId, pageId, initial, bounds, state, order}`（`:277-293`）；`sessionGeneration` 与视图给的 `title` 从不写盘；`initial` 在写入与读出时都过 `sanitizeInitial()` 白名单。
 
 加载时逐条校验（`:316-372`）：appId 在注册表 → `pageId` 与注册表一致 → 当前角色的 `canOpenPage` 允许 → `windowId` 是 `dw:<appId>:<seq>` 且未被其它条目占用 → 边界是四个有限数且不小于最小值 → `state` 是三种之一。**任一条不通过就整条丢弃，不做降级猜测**；`order` 去重后重排成 `0..n-1`。装载顺序是"先测量工作区，再 hydrate（逐条校验并夹取）"（`routes/desktop/+page.svelte:342-356`），所以恢复的窗口在首帧就已经在真实工作区内。
 

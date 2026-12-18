@@ -8,7 +8,7 @@
 
 ## 1. ATNAS 是什么
 
-ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用硬件变成存储设备，提供 NFS、SMB、iSCSI、NVMe-oF，并包含 KVM 虚拟化、Docker 应用、PCIe/USB 直通、快照与备份编排 —— 全部从**一个 Web UI** 管理，系统更新原子化、可回滚。代码基础来自 NASty（GPL-3.0），本仓库是**独立项目**，不与上游同步。
+ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用硬件变成存储设备，提供 NFS、SMB、iSCSI、NVMe-oF，并包含 KVM 虚拟化、Docker 应用、PCIe/USB 直通、快照与备份编排 —— 全部从**一个 Web UI** 管理，系统更新原子化、可回滚。代码基础来自 Atnas（GPL-3.0），本仓库是**独立项目**，不与上游同步。
 
 ---
 
@@ -44,7 +44,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 | `docs/upstream/` | 导入的上游工程档案 | 只读存档：作为风险登记册的证据引用，**不要改写成自己的口径** |
 | `engine/` `webui/` `nixos/` `templates/` | 代码与数据 | 按 §5 门禁维护 |
 
-> 代码与 NixOS 选项内的标识符已迁移为 `atnas`（crate/二进制名、`ATNAS_*` 环境变量、`/var/lib/atnas`）；旧名只在回滚面保留并被接受：`nasty-*.service` unit 别名、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session` cookie、`NASTY_*` 环境变量、`x-nasty-*` 请求头。迁移方案与爆炸半径见 [HISTORY.md](HISTORY.md)。
+> 代码与 NixOS 选项内的标识符已迁移为 `atnas`（crate/二进制名、`ATNAS_*` 环境变量、`/var/lib/atnas`）；旧名只在回滚面保留并被接受：`atnas-*.service` unit 别名、`services.atnas` 选项别名、`#atnas` 配置名、`atnas_session` cookie、`ATNAS_*` 环境变量、`x-atnas-*` 请求头。迁移方案与爆炸半径见 [HISTORY.md](HISTORY.md)。
 
 ---
 
@@ -122,7 +122,7 @@ ATNAS 是构建在 **NixOS + bcachefs** 之上的 NAS 操作系统：把通用�
 |---|---|---|
 | [#8](https://github.com/hnmrxz/atnas/issues/8) | A0 硬件靶机执行 P0 协议 | 无物理靶机执行记录（唯一"真机"是 VM） |
 | [#11](https://github.com/hnmrxz/atnas/issues/11) | 安装器引用与二进制缓存改指 ATNAS | 安装器引用已改指 ATNAS（tag 校验 + 三份 release）；**上游缓存已从信任列表移除**，改用默认缓存 + 本地构建，`atnas.binaryCache.*` 留给自有缓存 |
-| [#12](https://github.com/hnmrxz/atnas/issues/12) | 代码内品牌标识符迁移 | crate 名/二进制/`ATNAS_*`/`/var/lib/atnas`/unit 已是 `atnas-*`；回滚面仍接受 `nasty-*.service`、`services.nasty`、`nasty_session`、`NASTY_*`、`x-nasty-*` |
+| [#12](https://github.com/hnmrxz/atnas/issues/12) | 代码内品牌标识符迁移 | crate 名/二进制/`ATNAS_*`/`/var/lib/atnas`/unit 已是 `atnas-*`；回滚面仍接受 `atnas-*.service`、`services.atnas`、`atnas_session`、`ATNAS_*`、`x-atnas-*` |
 | [#18](https://github.com/hnmrxz/atnas/issues/18) | 限定会话能看到多少整机信息 | 口径未定（`system.disks` 序列号、`fs.dependents` 可指名兄弟文件系统） |
 
 **未关闭的风险与能力缺口**

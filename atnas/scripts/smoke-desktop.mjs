@@ -144,8 +144,8 @@
 //                    modal (the AppDetailDrawer composes Dialog.Content with
 //                    `right-0 top-0 h-dvh`), which is what that component does.
 //   files rows       `[data-file-index]` inside `[data-window-body]`
-//   persistence      `nasty:desktop_windows:v2[:<owner>]` (v1 accepted: an older
-//                    build persists `nasty:desktop_windows:v1`)
+//   persistence      `atnas:desktop_windows:v2[:<owner>]` (v1 accepted: an older
+//                    build persists `atnas:desktop_windows:v1`)
 //
 // Anything this gate needs that the build does not publish is REPORTED as a
 // missing contract in the failure text — that list is the useful part of an early
@@ -313,7 +313,7 @@ const S = {
 	drawer: '[data-slot="drawer-content"], [data-drawer-side]',
 	fileRow: '[data-file-index]',
 	newFolderInput: '[data-files-new-folder-input], input[id^="files-new-folder-name"], [data-slot="dialog-content"] input[type="text"]',
-	storage: /^nasty:desktop_windows/
+	storage: /^atnas:desktop_windows/
 };
 
 /**
@@ -496,7 +496,7 @@ function assertionForFlow(flowName) {
 const FLOW_VIEWPORT = { width: 1440, height: 900 };
 
 /** Both persisted desktop documents: the window set (C6) and personalization. */
-const DESKTOP_STORAGE = /^nasty:desktop_(windows|prefs)/;
+const DESKTOP_STORAGE = /^atnas:desktop_(windows|prefs)/;
 
 /**
  * Keep the run's tab visible.
@@ -1060,7 +1060,7 @@ async function snapshot(session) {
 		const storage = {};
 		try {
 			for (const key of Object.keys(localStorage)) {
-				if (/^nasty:desktop_windows/.test(key)) storage[key] = localStorage.getItem(key);
+				if (/^atnas:desktop_windows/.test(key)) storage[key] = localStorage.getItem(key);
 			}
 		} catch { /* storage unavailable */ }
 		return JSON.stringify({
@@ -1326,14 +1326,14 @@ async function resetDesktop(session) {
 	await closeAllWindows(session);
 	await session.evalJs(`(() => {
 		for (const key of Object.keys(localStorage)) {
-			if (/^nasty:desktop_windows/.test(key)) localStorage.removeItem(key);
+			if (/^atnas:desktop_windows/.test(key)) localStorage.removeItem(key);
 		}
 		return true;
 	})()`);
 	await closeAllWindows(session);
 	await session.evalJs(`(() => {
 		for (const key of Object.keys(localStorage)) {
-			if (/^nasty:desktop_windows/.test(key)) localStorage.removeItem(key);
+			if (/^atnas:desktop_windows/.test(key)) localStorage.removeItem(key);
 		}
 		return true;
 	})()`);
@@ -2120,7 +2120,7 @@ try {
 	ctx.baseline.users = users.ok ? users.value : null;
 	ctx.baseline.sessions = sessions.ok ? sessions.value : null;
 	ctx.baseline.locale = await session.evalJs(`localStorage.getItem('atnas:locale')`);
-	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('nasty-theme')`);
+	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('atnas-theme')`);
 	ctx.baseline.lang = await session.evalJs('document.documentElement.lang');
 	if (ctx.filesDir) {
 		ctx.baseline.listing = (await apiListing(session, ctx.filesDir)).names;
@@ -4257,7 +4257,7 @@ if (!setupError) {
 		flow.check(
 			'the window set is persisted while signed in (C6)',
 			persistedKeys.length > 0 && persistedKeys.some((key) => (open.storage[key] ?? '').length > 2),
-			`keys ${JSON.stringify(persistedKeys)} (missing contract: nasty:desktop_windows:v2[:<owner>])`
+			`keys ${JSON.stringify(persistedKeys)} (missing contract: atnas:desktop_windows:v2[:<owner>])`
 		);
 
 		// Real sign-out: open the account menu, click its Sign Out entry.
@@ -4676,7 +4676,7 @@ if (!setupError) {
 	const storedInstances = (session) =>
 		session.evalJs(`(() => {
 			for (const key of Object.keys(localStorage)) {
-				if (!/^nasty:desktop_windows/.test(key)) continue;
+				if (!/^atnas:desktop_windows/.test(key)) continue;
 				try {
 					const parsed = JSON.parse(localStorage.getItem(key));
 					return Array.isArray(parsed) ? parsed.length : 0;
@@ -5769,7 +5769,7 @@ if (!setupError) {
 					`(() => {
 						const keys = [];
 						for (const key of Object.keys(localStorage)) {
-							if (/^nasty:desktop_windows/.test(key)) keys.push(key + '=' + (localStorage.getItem(key) || '').slice(0, 30));
+							if (/^atnas:desktop_windows/.test(key)) keys.push(key + '=' + (localStorage.getItem(key) || '').slice(0, 30));
 						}
 						return JSON.stringify(keys);
 					})()`
@@ -6055,7 +6055,7 @@ if (!setupError) {
 		);
 		flow.check(
 			'cleanup: the theme preference is unchanged',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === ctx.baseline.theme
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === ctx.baseline.theme
 		);
 		flow.check(
 			'cleanup: <html lang> is back at its baseline value',

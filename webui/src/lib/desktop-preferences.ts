@@ -13,10 +13,10 @@
  *
  * ## What is persisted, and under which key
  *
- * `nasty:desktop_prefs:v1` — the same `nasty:` namespace the rest of the UI
- * preferences use (`nasty:dashboard:v7`, `nasty:desktop_windows:v2`,
- * `nasty:files_view`). When a caller knows the signed-in account it may pass an
- * OWNER, giving `nasty:desktop_prefs:v1:<owner>`; that is the same shape
+ * `atnas:desktop_prefs:v1` — the same `atnas:` namespace the rest of the UI
+ * preferences use (`atnas:dashboard:v7`, `atnas:desktop_windows:v2`,
+ * `atnas:files_view`). When a caller knows the signed-in account it may pass an
+ * OWNER, giving `atnas:desktop_prefs:v1:<owner>`; that is the same shape
  * `desktop.svelte.ts` uses for the window set (C6), so the two personalization
  * documents can be namespaced the same way by the same caller.
  *
@@ -49,8 +49,8 @@ import type { PageId } from './permissions';
 /** Bumped only when the shape changes incompatibly. */
 export const DESKTOP_PREFERENCES_VERSION = 1;
 
-/** Storage key prefix. Namespaced like every other `nasty:` UI preference. */
-export const DESKTOP_PREFERENCES_PREFIX = 'nasty:desktop_prefs:v1';
+/** Storage key prefix. Namespaced like every other `atnas:` UI preference. */
+export const DESKTOP_PREFERENCES_PREFIX = 'atnas:desktop_prefs:v1';
 
 /** Built-in wallpapers. CSS only: no binary asset, no external URL. */
 export type WallpaperId = 'desk' | 'aurora' | 'mesh' | 'grid' | 'dusk';

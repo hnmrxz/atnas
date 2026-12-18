@@ -35,8 +35,8 @@
 	 * So the desktop shows a count in the chrome it already has, and the notices
 	 * themselves are one click away, each with its own action and its own
 	 * dismissal. Dismissal is per notice and still persisted by the layout
-	 * (`nasty:ssh_password_auth_dismissed`, `nasty:system_recovery_backup_dismissed:v1`,
-	 * `nasty:boot_errors_dismissed`, the PWA install flag) — this component owns no
+	 * (`atnas:ssh_password_auth_dismissed`, `atnas:system_recovery_backup_dismissed:v1`,
+	 * `atnas:boot_errors_dismissed`, the PWA install flag) — this component owns no
 	 * state beyond "the panel is open".
 	 *
 	 * ## What it is not

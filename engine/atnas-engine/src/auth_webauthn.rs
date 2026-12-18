@@ -13,7 +13,7 @@
 //! Caddy uses for its primary TLS SAN:
 //!
 //!   - `settings.tls_domain` if set (operator's managed public host),
-//!   - else `nasty.local` (the always-present internal-CA fallback).
+//!   - else `atnas.local` (the always-present internal-CA fallback).
 //!
 //! This matches "what hostname is the operator actually typing into
 //! their browser" on the box that owns the trust root. Changes to
@@ -51,10 +51,10 @@ use webauthn_rs::prelude::{
 use crate::auth::{AuthService, WebauthnCredential};
 
 /// Default RP ID when `settings.tls_domain` isn't set. Matches the
-/// internal-CA SAN Caddy always serves (`nasty.local`), so a fresh
+/// internal-CA SAN Caddy always serves (`atnas.local`), so a fresh
 /// install with no operator-configured public host still has a
 /// usable RP ID for LAN access.
-pub const DEFAULT_RP_ID: &str = "nasty.local";
+pub const DEFAULT_RP_ID: &str = "atnas.local";
 
 /// How long a half-finished registration lives before being garbage
 /// collected. WebAuthn UX is "click button → tap key", typically
@@ -146,7 +146,7 @@ pub struct RegisterStartResponse {
 /// and plain http:// all fail at the browser with cryptic errors;
 /// surfacing the RP ID up front lets the UI render an actionable
 /// message ("you're on 10.10.10.74 but this ATNAS registers
-/// credentials under nasty.local — visit https://nasty.local").
+/// credentials under atnas.local — visit https://atnas.local").
 #[derive(Debug, Serialize)]
 pub struct WebauthnConfig {
     /// RP ID baked into this engine instance. Operators must access
@@ -205,7 +205,7 @@ impl WebauthnService {
 
     /// Convenience: pick the RP ID from a `Settings` snapshot. See
     /// module docs for the policy (tls_domain → that domain; None →
-    /// `nasty.local`).
+    /// `atnas.local`).
     pub fn rp_id_from_settings(settings: &atnas_system::settings::Settings) -> String {
         settings
             .tls_domain
@@ -577,7 +577,7 @@ mod tests {
         // Empty / whitespace tls_domain comes back from settings that
         // were poked via the WebUI and then cleared. Must not produce
         // an empty RP ID — that would fail WebauthnBuilder construction
-        // with an unhelpful error. Fall back to nasty.local instead.
+        // with an unhelpful error. Fall back to atnas.local instead.
         let rp_id = WebauthnService::rp_id_from_settings(&settings_with_domain(Some("   ")));
         assert_eq!(rp_id, DEFAULT_RP_ID);
     }
@@ -585,7 +585,7 @@ mod tests {
     #[test]
     fn service_constructs_with_default_rp_id() {
         // Sanity check: the builder accepts our default + the
-        // `https://nasty.local` derived origin. Catches typos in
+        // `https://atnas.local` derived origin. Catches typos in
         // either string.
         let svc = WebauthnService::new(DEFAULT_RP_ID).expect("builder");
         assert_eq!(svc.rp_id(), DEFAULT_RP_ID);

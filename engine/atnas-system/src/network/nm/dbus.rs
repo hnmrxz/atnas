@@ -45,7 +45,7 @@ trait Settings {
 )]
 trait ConnectionSettings {
     /// Read the connection's settings dict.  Used to identify
-    /// ATNAS-managed connections (id starting with `nasty-`) and to
+    /// ATNAS-managed connections (id starting with `atnas-`) and to
     /// diff against the desired profile set.
     fn get_settings(&self) -> zbus::Result<SettingsDict>;
     /// Replace the connection's settings dict in place. Profile
@@ -133,7 +133,7 @@ impl NmDbusClient {
 
     /// Object paths for every persisted connection NM knows about.
     /// Includes external (Docker, libvirt, etc.) connections plus our
-    /// `nasty-*` ones; the caller filters.
+    /// `atnas-*` ones; the caller filters.
     pub async fn list_connections(&self) -> Result<Vec<OwnedObjectPath>, String> {
         let proxy = SettingsProxy::new(&self.conn)
             .await
@@ -158,7 +158,7 @@ impl NmDbusClient {
     }
 
     /// All ATNAS-managed connections.  Discriminator: the
-    /// `[connection].id` field starts with `nasty-`.  Returns
+    /// `[connection].id` field starts with `atnas-`.  Returns
     /// (object path, settings) so callers can both compare settings
     /// and identify which path to update/delete.
     pub async fn list_atnas_connections(&self) -> Result<Vec<NmExisting>, String> {
@@ -174,7 +174,7 @@ impl NmDbusClient {
             let Some(id) = read_string(&settings, "connection", "id") else {
                 continue;
             };
-            if id.starts_with("nasty-") {
+            if id.starts_with("atnas-") {
                 out.push(NmExisting { path, id, settings });
             }
         }
@@ -468,7 +468,7 @@ pub struct NmApplyOutcome {
 }
 
 /// Apply a desired profile set to NM.  Computes the diff against the
-/// current `nasty-*` connections, then issues `AddConnection` /
+/// current `atnas-*` connections, then issues `AddConnection` /
 /// `Update` / `Delete` calls.  After Add/Update, activates each
 /// enabled connection on its matching device (idempotent — NM no-ops
 /// when the connection is already the active one for the device).
@@ -529,7 +529,7 @@ pub async fn apply_profiles(
         }
     }
 
-    // Deletes: any existing nasty-* not in desired.
+    // Deletes: any existing atnas-* not in desired.
     for e in &existing {
         if !desired_ids.contains(e.id.as_str()) {
             match client.delete_connection(&e.path).await {
@@ -656,7 +656,7 @@ mod tests {
             id: id.into(),
             uuid: format!("uuid-for-{id}"),
             conn_type: NmConnectionType::Ethernet,
-            interface_name: id.trim_start_matches("nasty-").into(),
+            interface_name: id.trim_start_matches("atnas-").into(),
             controller: None,
             port_type: None,
             mtu: None,
@@ -682,22 +682,22 @@ mod tests {
 
     #[test]
     fn diff_lists_new_profiles_as_add() {
-        let d = compute_diff(&[ethernet_profile("nasty-eth0")], &[]);
-        assert_eq!(d.to_add, vec!["nasty-eth0".to_string()]);
+        let d = compute_diff(&[ethernet_profile("atnas-eth0")], &[]);
+        assert_eq!(d.to_add, vec!["atnas-eth0".to_string()]);
         assert_eq!(d.summary.add, 1);
     }
 
     #[test]
     fn diff_lists_orphaned_existing_as_delete() {
-        // A nasty-* connection in NM that's no longer in our desired
+        // A atnas-* connection in NM that's no longer in our desired
         // set — the user removed the link.
         let existing = NmExisting {
             path: OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1").unwrap(),
-            id: "nasty-old".into(),
+            id: "atnas-old".into(),
             settings: HashMap::new(),
         };
         let d = compute_diff(&[], &[existing]);
-        assert_eq!(d.to_delete, vec!["nasty-old".to_string()]);
+        assert_eq!(d.to_delete, vec!["atnas-old".to_string()]);
         assert_eq!(d.summary.delete, 1);
     }
 
@@ -705,10 +705,10 @@ mod tests {
     fn diff_reports_unchanged_when_settings_match() {
         // Existing connection with identical settings to the desired
         // profile should be classified as unchanged.
-        let desired = ethernet_profile("nasty-eth0");
+        let desired = ethernet_profile("atnas-eth0");
         let existing = NmExisting {
             path: OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1").unwrap(),
-            id: "nasty-eth0".into(),
+            id: "atnas-eth0".into(),
             settings: to_settings_dict(&desired),
         };
         let d = compute_diff(&[desired], &[existing]);
@@ -721,21 +721,21 @@ mod tests {
     fn diff_reports_changed_section_when_settings_differ() {
         // Existing has IPv4 manual; desired is auto. The diff should
         // flag `ipv4` as the changed section.
-        let mut desired = ethernet_profile("nasty-eth0");
+        let mut desired = ethernet_profile("atnas-eth0");
         desired.ipv4.method = NmIpMethod::Auto;
 
-        let mut existing_profile = ethernet_profile("nasty-eth0");
+        let mut existing_profile = ethernet_profile("atnas-eth0");
         existing_profile.ipv4.method = NmIpMethod::Manual;
         existing_profile.ipv4.addresses = vec!["10.0.0.5/24".into()];
 
         let existing = NmExisting {
             path: OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1").unwrap(),
-            id: "nasty-eth0".into(),
+            id: "atnas-eth0".into(),
             settings: to_settings_dict(&existing_profile),
         };
         let d = compute_diff(&[desired], &[existing]);
         assert_eq!(d.summary.update, 1);
-        assert_eq!(d.to_update[0].id, "nasty-eth0");
+        assert_eq!(d.to_update[0].id, "atnas-eth0");
         assert!(
             d.to_update[0]
                 .changed_sections

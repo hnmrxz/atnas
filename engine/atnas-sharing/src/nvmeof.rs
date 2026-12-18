@@ -15,7 +15,7 @@ const NVMET_BASE: &str = "/sys/kernel/config/nvmet";
 ///
 /// Kept pre-rebrand for the same reason as the iSCSI IQN prefix: it is a
 /// host-side identity plus the manager's own discriminator.
-const DEFAULT_NQN_PREFIX: &str = "nqn.2137-04.storage.nasty";
+const DEFAULT_NQN_PREFIX: &str = "nqn.2137-04.storage.atnas";
 const BASE_NQN_PATH: &str = "/var/lib/atnas/nvmeof-base-nqn";
 const PREFIX_HISTORY_DIR: &str = "/var/lib/atnas/nvmeof-managed-prefixes";
 
@@ -47,7 +47,7 @@ pub enum NvmeofError {
 pub struct NvmeofSubsystem {
     /// Unique subsystem identifier (UUID).
     pub id: String,
-    /// NVMe Qualified Name (e.g. `nqn.2137-04.storage.nasty:tank-vol`).
+    /// NVMe Qualified Name (e.g. `nqn.2137-04.storage.atnas:tank-vol`).
     pub nqn: String,
     /// Block device namespaces exposed by this subsystem.
     pub namespaces: Vec<Namespace>,
@@ -1748,7 +1748,7 @@ fn remap_subsystem(
 }
 
 /// Validate the user-supplied portion of an NVMe-oF subsystem name.
-/// The engine builds the full NQN as `nqn.2137-04.storage.nasty:<name>`
+/// The engine builds the full NQN as `nqn.2137-04.storage.atnas:<name>`
 /// and uses that string as a configfs directory name. NVMe-oF (NVMe
 /// base spec 1.4 §7.9) requires NQNs to be UTF-8 within 223 bytes —
 /// but configfs is far less forgiving. Restrict to the same conservative
@@ -1842,7 +1842,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        assert!(is_managed_nqn("nqn.2137-04.storage.nasty:old", &prefixes));
+        assert!(is_managed_nqn("nqn.2137-04.storage.atnas:old", &prefixes));
         assert!(is_managed_nqn("nqn.2026-09.com.example:new", &prefixes));
         assert!(!is_managed_nqn(
             "nqn.2026-09.com.example-extra:foreign",
@@ -1872,7 +1872,7 @@ mod tests {
             .await
             .unwrap();
         let history = prefix_history_in(&dir).await.unwrap();
-        assert!(is_managed_nqn("nqn.2137-04.storage.nasty:old", &history));
+        assert!(is_managed_nqn("nqn.2137-04.storage.atnas:old", &history));
         assert!(is_managed_nqn("nqn.2026-09.com.example:new", &history));
         tokio::fs::write(dir.join("history.json"), "not JSON")
             .await

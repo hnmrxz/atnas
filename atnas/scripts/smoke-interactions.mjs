@@ -490,7 +490,7 @@ try {
 	ctx.baseline.hasSetupWizard = Object.prototype.hasOwnProperty.call(settings ?? {}, 'setup_wizard');
 	ctx.baseline.setupWizard = settings?.setup_wizard ?? null;
 	ctx.baseline.locale = await session.evalJs(`localStorage.getItem('atnas:locale')`);
-	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('nasty-theme')`);
+	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('atnas-theme')`);
 	ctx.baseline.lang = await session.evalJs('document.documentElement.lang');
 
 	const root = await api(session, 'GET', '/api/files/browse?path=');
@@ -1120,7 +1120,7 @@ try {
 		flow.check('the account menu toggles the theme', toggled, `was dark=${wasDark}`);
 		flow.check(
 			'the theme choice is persisted for the browser',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === (wasDark ? 'light' : 'dark')
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === (wasDark ? 'light' : 'dark')
 		);
 
 		// Toggle back; the storage key itself is restored to its exact original
@@ -1351,8 +1351,8 @@ try {
 		await session.evalJs(`(() => {
 			if (${js(ctx.baseline.locale)} === null) localStorage.removeItem('atnas:locale');
 			else localStorage.setItem('atnas:locale', ${js(ctx.baseline.locale)});
-			if (${js(ctx.baseline.theme)} === null) localStorage.removeItem('nasty-theme');
-			else localStorage.setItem('nasty-theme', ${js(ctx.baseline.theme)});
+			if (${js(ctx.baseline.theme)} === null) localStorage.removeItem('atnas-theme');
+			else localStorage.setItem('atnas-theme', ${js(ctx.baseline.theme)});
 		})()`);
 		await navigate(session, '/');
 		await shellReady(session);
@@ -1420,7 +1420,7 @@ try {
 		);
 		flow.check(
 			'cleanup: the theme is back to its original value',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === ctx.baseline.theme
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === ctx.baseline.theme
 		);
 		flow.check(
 			'cleanup: <html lang> is back to its original value',

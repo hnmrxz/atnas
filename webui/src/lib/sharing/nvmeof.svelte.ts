@@ -16,7 +16,7 @@ function initialNvmeState() {
 		subsystems: [] as NvmeofSubsystem[],
 		loading: true,
 		protocol: null as ProtocolStatus | null,
-		nqnPrefix: 'nqn.2137-04.storage.nasty',
+		nqnPrefix: 'nqn.2137-04.storage.atnas',
 		blockSubvolumes: [] as Subvolume[],
 		expanded: {} as Record<string, boolean>,
 		addNsSubsys: '',

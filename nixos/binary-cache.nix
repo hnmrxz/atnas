@@ -1,10 +1,10 @@
 # Binary cache policy.
 #
 # Until 2026-12, this module set the substituters to the upstream project's Cachix
-# cache (`nasty.cachix.org`) and trusted its public key. That is not acceptable for
+# cache (`atnas.cachix.org`) and trusted its public key. That is not acceptable for
 # a project that ships its own nixpkgs pin: another project's key then decides which
 # prebuilt store paths this system will accept, and the CI workflows were even
-# pushing *ATNAS* builds into that cache (`name: nasty`, issue #11).
+# pushing *ATNAS* builds into that cache (`name: atnas`, issue #11).
 #
 # The upstream cache is now removed. The default Nix substituter
 # (`cache.nixos.org`) still serves nixpkgs artifacts; ATNAS's own outputs are built

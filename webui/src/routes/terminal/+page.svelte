@@ -35,7 +35,7 @@
 
 	// Persistent shells (#1085). A `?cmd=` link runs in a one-off shell so it
 	// never types into a job running in a persistent one.
-	const SHELL_KEY = 'nasty-terminal-shell';
+	const SHELL_KEY = 'atnas-terminal-shell';
 	const oneOff = new URLSearchParams(window.location.search).has('cmd');
 	let shells = $state<number[]>([]);
 	let maxShells = $state(4);
@@ -170,7 +170,7 @@
 	});
 
 	function connect() {
-		// Cookie auth: the WS upgrade carries `nasty_session` automatically;
+		// Cookie auth: the WS upgrade carries `atnas_session` automatically;
 		// the first message just supplies terminal size.
 		const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 		ws = new WebSocket(`${proto}//${window.location.host}/ws/terminal`);

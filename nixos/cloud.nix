@@ -21,11 +21,11 @@
 let
   # Refuse to bake known-bad credentials unless the operator explicitly opts in
   # at build time. ATNAS_CLOUD_TESTING_CREDS is canonical; the pre-rebrand
-  # NASTY_CLOUD_TESTING_CREDS is still honoured because the build environment
+  # ATNAS_CLOUD_TESTING_CREDS is still honoured because the build environment
   # that sets it (.github/workflows) is outside this change.
   testingCreds =
     (builtins.getEnv "ATNAS_CLOUD_TESTING_CREDS") == "1"
-    || (builtins.getEnv "NASTY_CLOUD_TESTING_CREDS") == "1";
+    || (builtins.getEnv "ATNAS_CLOUD_TESTING_CREDS") == "1";
 in
 {
   networking.hostName = "atnas-cloud";

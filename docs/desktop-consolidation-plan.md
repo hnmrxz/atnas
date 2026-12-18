@@ -262,7 +262,7 @@ node atnas/scripts/check-docs.mjs
 并在 PR 里说明「外壳收敛为单一范式」是这次基线的唯一理由。
 
 **回滚**：单 PR revert。数据面无迁移；唯一残留是用户浏览器里的
-`localStorage['nasty:menu_style']` / `logo_hidden`（无害，`parseMenuStyle` 默认 `icons`，
+`localStorage['atnas:menu_style']` / `logo_hidden`（无害，`parseMenuStyle` 默认 `icons`，
 但字段已删，读取代码也删了 → 无影响）。
 
 **会红的门禁**：`smoke-e2e`（6 条侧栏断言）、`smoke-desktop` A23/A24/A28/A30（约 59 条断言：18+9+19+11，另 A25/A26/A27 只改措辞与选择器）、
@@ -362,7 +362,7 @@ P1 不能拆成「先删 aside 再改路由宿主」：那会留下一个没有�
 
 - 现状：`moreOpen` 是组件内 `$state`（`DesktopDock.svelte:91`），刷新即丢；
   Dock 高度稳定性已有硬契约（`:53-68`）。
-- 改动：`moreOpen` 进 per-user desktop prefs（`nasty:desktop_prefs:v1`，同一文档，不新增键空间）。
+- 改动：`moreOpen` 进 per-user desktop prefs（`atnas:desktop_prefs:v1`，同一文档，不新增键空间）。
 - 判据：展开 `更多应用` 后刷新 `/desktop`，`data-desktop-dock-more-open === "true"` 仍成立；
   0 窗 / 1 窗 / 2 窗 × 折叠 / 展开（4 种组合）下 `[data-desktop-dock]` 的
   `getBoundingClientRect().height` **完全相等**，且 `[data-desktop-windows]` 高度变化 ≤1px。

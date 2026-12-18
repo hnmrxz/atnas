@@ -1,15 +1,15 @@
 # Backup Restore
 
-NASty runs and restores encrypted rustic (restic-compatible) backups through
+Atnas runs and restores encrypted rustic (restic-compatible) backups through
 the WebUI. Restore was requested in
-[discussion #626](https://github.com/orgs/nasty-project/discussions/626)
+[discussion #626](https://github.com/orgs/atnas-project/discussions/626)
 and restores a whole snapshot into a staging destination on managed storage.
 
 ## Scope
 
 **In scope (v1):**
 - Restore a **whole snapshot** to a chosen destination under `/fs`.
-- Works cross-instance for free: a repo created by another NASty is
+- Works cross-instance for free: a repo created by another Atnas is
   restored the same way — add a profile pointing at it (target + password,
   already supported), its snapshots list (already supported), restore.
 - Tracked as a job (status + coarse progress %), like the existing backup
@@ -22,9 +22,9 @@ and restores a whole snapshot into a staging destination on managed storage.
 
 ## System recovery profile
 
-The Admin-only **NASty System Recovery** preset includes:
+The Admin-only **Atnas System Recovery** preset includes:
 
-- `/var/lib/nasty` — engine settings and service definitions;
+- `/var/lib/atnas` — engine settings and service definitions;
 - `/etc/nixos` — the installed system wrapper and hardware configuration;
 - `/var/lib/caddy` — TLS certificates and the local CA identity;
 - `/var/lib/systemd/credential.secret` — the host key needed to decrypt
@@ -66,7 +66,7 @@ with a staged snapshot and restart the engine.
 Restore only writes into `/fs` (bcachefs-managed storage). This matches
 where backup-worthy data already lives — including Docker **appdata**,
 which is its own `/fs/<fs>/appdata` subvolume by design (#436), *not*
-`/var/lib/nasty/apps-data` (that path is only a fallback for a box with no
+`/var/lib/atnas/apps-data` (that path is only a fallback for a box with no
 filesystem configured). Restricting to `/fs` keeps the operation on the
 managed substrate, matches the existing file-restore jail, and turns the
 destination UX into a filesystem + subpath picker rather than a
@@ -76,11 +76,11 @@ root-writable free path.
 
 All new surface mirrors the existing backup operations.
 
-- **`BackupJobKind::Restore`** (`engine/nasty-backup/src/jobs.rs`) — added
+- **`BackupJobKind::Restore`** (`engine/atnas-backup/src/jobs.rs`) — added
   alongside `InitRepo`/`RunBackup`/`CheckRepo`; label `"restore"`. Restore
   is a tracked job the WebUI polls via `backup.jobs.get`, exactly like the
   others.
-- **`BackupService::restore`** (`engine/nasty-backup/src/lib.rs`) — mirrors
+- **`BackupService::restore`** (`engine/atnas-backup/src/lib.rs`) — mirrors
   `run_backup`'s structure: resolve profile + password, take the
   single-running-op guard (`self.running`) so a restore can't race a backup
   on the same repo, then in `spawn_blocking` (rustic is sync):
@@ -88,7 +88,7 @@ All new surface mirrors the existing backup operations.
   LocalDestination::new(dest) → prepare_restore → restore`. Progress is
   driven through rustic_core's `ProgressBars` into the job's progress
   fraction.
-- **Router arm `backup.restore`** (`engine/nasty-engine/src/router/backup.rs`)
+- **Router arm `backup.restore`** (`engine/atnas-engine/src/router/backup.rs`)
   + registry entry (`registry/methods.rs`).
 - **WebUI** (`webui/src/routes/backups/+page.svelte`) — a **Restore** action
   on each row of the snapshot list the page already renders, opening a
@@ -119,7 +119,7 @@ instead of a half-run job:
    symlink-escape (resolve symlinks in the existing prefix). This is the
    same jail shape as the file-restore endpoint (`FILES_ROOT = "/fs"`).
 2. **Filesystem exists.** The `/fs/<fs>` root of the destination must be an
-   existing directory (a mounted NASty filesystem).
+   existing directory (a mounted Atnas filesystem).
 3. **Non-empty gate.** If the destination already exists and contains
    entries and `allow_overwrite` is false → reject with a clear message
    ("destination is not empty — enable 'overwrite existing files' to

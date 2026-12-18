@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** NASty joins an existing Active Directory domain; domain users and groups become usable in SMB share permissions, resolved live through winbind.
+**Goal:** Atnas joins an existing Active Directory domain; domain users and groups become usable in SMB share permissions, resolved live through winbind.
 
-**Architecture:** A new `domain` module in `nasty-system` owns join state, krb5/winbind config rendering, preflight checks, and live principal search (via `wbinfo`). The NixOS module ships winbindd + the winbind NSS module (inert until joined) and rebuilds Samba with LDAP/ADS support. `nasty-sharing::smb` renders an engine-managed global include (`/etc/samba/nasty-domain.conf`) that carries the ADS block when joined and is empty otherwise, and its `valid_users` validation gains a `DOMAIN\name` carve-out. Engine methods follow the `smb.user.list` naming precedent (`domain.join`, `domain.leave`, `domain.status`, `domain.user.list`, `domain.group.list`).
+**Architecture:** A new `domain` module in `atnas-system` owns join state, krb5/winbind config rendering, preflight checks, and live principal search (via `wbinfo`). The NixOS module ships winbindd + the winbind NSS module (inert until joined) and rebuilds Samba with LDAP/ADS support. `atnas-sharing::smb` renders an engine-managed global include (`/etc/samba/atnas-domain.conf`) that carries the ADS block when joined and is empty otherwise, and its `valid_users` validation gains a `DOMAIN\name` carve-out. Engine methods follow the `smb.user.list` naming precedent (`domain.join`, `domain.leave`, `domain.status`, `domain.user.list`, `domain.group.list`).
 
 **Tech Stack:** Rust (engine workspace), Nix/NixOS module, Samba (`net ads`, `wbinfo`, winbindd), Svelte 5 WebUI.
 
@@ -16,7 +16,7 @@
 - The AD admin credential is used once for `net ads join`, passed via **stdin**, never argv, never persisted, never logged.
 - `idmap_base` default **100000**, minimum **65536**, immutable once joined (changing it re-maps file ownership).
 - Domain principals render as `DOMAIN\name` — never set `winbind use default domain`.
-- No new Rust dependencies. No `-sys` crates. (`nasty-system` already has everything needed.)
+- No new Rust dependencies. No `-sys` crates. (`atnas-system` already has everything needed.)
 - Verification before every commit: `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test --workspace` from `engine/`; `npm run check` from `webui/` for WebUI tasks.
 - All engine work in `engine/` (workspace root for cargo commands). Branch: `ad-member-join`.
 
@@ -25,16 +25,16 @@
 ### Task 1: NixOS substrate — ADS-capable Samba, winbindd, NSS, writable config files
 
 **Files:**
-- Modify: `nixos/modules/nasty.nix` (samba block ~lines 1731–1780, tmpfiles ~line 1471, systemPackages ~line 1435)
+- Modify: `nixos/modules/atnas.nix` (samba block ~lines 1731–1780, tmpfiles ~line 1471, systemPackages ~line 1435)
 
 **Interfaces:**
-- Produces: `samba-winbindd.service` (present, `wantedBy = []`, engine-started), `/etc/samba/nasty-domain.conf` + `/etc/samba/nasty-krb5.conf` (engine-writable, empty by default), winbind NSS module active, `security.wrappers`-free ADS-capable samba binaries on PATH.
+- Produces: `samba-winbindd.service` (present, `wantedBy = []`, engine-started), `/etc/samba/atnas-domain.conf` + `/etc/samba/atnas-krb5.conf` (engine-writable, empty by default), winbind NSS module active, `security.wrappers`-free ADS-capable samba binaries on PATH.
 
 This task has no unit test; its gate is `nix flake check` evaluation plus the existing appliance-smoke test in CI (SMB must keep working with the rebuilt package). The Integration workflow is the real proof — a local `cargo` run can't validate it.
 
 - [ ] **Step 1: Define the ADS-capable samba package once**
 
-In `nixos/modules/nasty.nix`, find the `let` block near the top of the module (or the config section where `pkgs` is in scope) and the existing samba references. Add a shared binding:
+In `nixos/modules/atnas.nix`, find the `let` block near the top of the module (or the config section where `pkgs` is in scope) and the existing samba references. Add a shared binding:
 
 ```nix
   # ADS member mode needs LDAP support; nixpkgs' default samba is built
@@ -76,7 +76,7 @@ Add next to the samba service config:
     # and everything the engine execs (net, wbinfo) through it instead of
     # owning the global /etc/krb5.conf.
     systemd.services.samba-winbindd.environment = mkIf cfg.smb.enable {
-      KRB5_CONFIG = "/etc/samba/nasty-krb5.conf";
+      KRB5_CONFIG = "/etc/samba/atnas-krb5.conf";
     };
 ```
 
@@ -93,11 +93,11 @@ Add next to the samba service config:
 
 - [ ] **Step 5: Engine-writable config files**
 
-In the tmpfiles rules block (~line 1471, next to `"f /etc/samba/smb.nasty.conf 0644 root root -"`), add:
+In the tmpfiles rules block (~line 1471, next to `"f /etc/samba/smb.atnas.conf 0644 root root -"`), add:
 
 ```nix
-      "f /etc/samba/nasty-domain.conf 0644 root root -"
-      "f /etc/samba/nasty-krb5.conf 0644 root root -"
+      "f /etc/samba/atnas-domain.conf 0644 root root -"
+      "f /etc/samba/atnas-krb5.conf 0644 root root -"
 ```
 
 (Do NOT use `environment.etc` for these — that creates read-only store symlinks; the engine writes them at runtime.)
@@ -110,13 +110,13 @@ Expected: evaluation succeeds (build failures would only surface in CI; evaluati
 - [ ] **Step 7: Commit**
 
 ```bash
-git add nixos/modules/nasty.nix
+git add nixos/modules/atnas.nix
 git commit -m "nixos: ADS-capable samba + engine-started winbindd + winbind NSS
 
 Substrate for AD member join. sambaAds (enableLDAP) replaces the stock
 samba everywhere so smbd, the CLI tools, and winbindd share one build;
 winbindd follows the engine-started wantedBy=[] pattern and reads the
-engine-rendered nasty-krb5.conf; the winbind NSS module is present but
+engine-rendered atnas-krb5.conf; the winbind NSS module is present but
 inert until winbindd runs. Unjoined boxes render byte-identical Samba
 config."
 ```
@@ -126,21 +126,21 @@ config."
 ### Task 2: Domain module skeleton — types, state, realm validation (TDD)
 
 **Files:**
-- Create: `engine/nasty-system/src/domain.rs`
-- Modify: `engine/nasty-system/src/lib.rs` (add `pub mod domain;` next to the other module declarations)
+- Create: `engine/atnas-system/src/domain.rs`
+- Modify: `engine/atnas-system/src/lib.rs` (add `pub mod domain;` next to the other module declarations)
 
 **Interfaces:**
 - Produces:
-  - `DomainConfig { realm: String, workgroup: String, idmap_base: u32 }` (Serialize/Deserialize/JsonSchema/Clone/Debug) — persisted at `/var/lib/nasty/domain/config.json`; file presence == joined.
+  - `DomainConfig { realm: String, workgroup: String, idmap_base: u32 }` (Serialize/Deserialize/JsonSchema/Clone/Debug) — persisted at `/var/lib/atnas/domain/config.json`; file presence == joined.
   - `DomainError` (thiserror) with variants `Validation(String)`, `Preflight(String)`, `AlreadyJoined`, `NotJoined`, `CommandFailed(String)`, `Io(std::io::Error)`.
   - `fn validate_realm(raw: &str) -> Result<String, DomainError>` — returns the normalized (uppercased, trimmed) realm.
   - `fn derive_workgroup(realm: &str) -> String` — first DNS label, uppercased, truncated to 15 chars (NetBIOS limit).
   - `const DEFAULT_IDMAP_BASE: u32 = 100_000;` / `const IDMAP_RANGE_SPAN: u32 = 900_000;` / `fn validate_idmap_base(base: u32) -> Result<(), DomainError>` (rejects `< 65_536`).
-  - `pub struct DomainService;` with `pub fn new() -> Self` and `async fn load_config() -> Option<DomainConfig>` / `async fn save_config(&DomainConfig)` / `async fn clear_config()` using `tokio::fs` on `/var/lib/nasty/domain/config.json` (create dir with `create_dir_all`).
+  - `pub struct DomainService;` with `pub fn new() -> Self` and `async fn load_config() -> Option<DomainConfig>` / `async fn save_config(&DomainConfig)` / `async fn clear_config()` using `tokio::fs` on `/var/lib/atnas/domain/config.json` (create dir with `create_dir_all`).
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `engine/nasty-system/src/domain.rs` with module docs, the types above as **stubs** (`validate_realm` returns `Err(DomainError::Validation("stub".into()))`, `derive_workgroup` returns `String::new()`, `validate_idmap_base` returns `Ok(())`), and this test module:
+Create `engine/atnas-system/src/domain.rs` with module docs, the types above as **stubs** (`validate_realm` returns `Err(DomainError::Validation("stub".into()))`, `derive_workgroup` returns `String::new()`, `validate_idmap_base` returns `Ok(())`), and this test module:
 
 ```rust
 #[cfg(test)]
@@ -186,7 +186,7 @@ Realm validation rules to implement in Step 3: trim, reject empty, require ≥ 2
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cargo test -p nasty-system --lib domain 2>&1 | tail -5`
+Run: `cargo test -p atnas-system --lib domain 2>&1 | tail -5`
 Expected: FAIL — the three validation tests panic against the stubs (the reject-tests may trivially pass against the `Err` stub; the accept-tests must fail).
 
 - [ ] **Step 3: Implement the real functions**
@@ -236,14 +236,14 @@ fn validate_idmap_base(base: u32) -> Result<(), DomainError> {
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cargo test -p nasty-system --lib domain 2>&1 | tail -3`
+Run: `cargo test -p atnas-system --lib domain 2>&1 | tail -3`
 Expected: `test result: ok.`
 
 - [ ] **Step 5: Full verification + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-system
-git add engine/nasty-system/src/domain.rs engine/nasty-system/src/lib.rs
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-system
+git add engine/atnas-system/src/domain.rs engine/atnas-system/src/lib.rs
 git commit -m "system: domain module skeleton — realm/idmap validation, join state"
 ```
 
@@ -252,14 +252,14 @@ git commit -m "system: domain module skeleton — realm/idmap validation, join s
 ### Task 3: Config renderers — ADS smb.conf block and krb5.conf (TDD)
 
 **Files:**
-- Modify: `engine/nasty-system/src/domain.rs`
+- Modify: `engine/atnas-system/src/domain.rs`
 
 **Interfaces:**
 - Produces:
-  - `pub fn render_domain_smb_conf(cfg: &DomainConfig) -> String` — the `[global]`-scope ADS block written to `/etc/samba/nasty-domain.conf`.
-  - `pub fn render_krb5_conf(realm: &str) -> String` — written to `/etc/samba/nasty-krb5.conf`.
-  - `pub const DOMAIN_SMB_CONF_PATH: &str = "/etc/samba/nasty-domain.conf";`
-  - `pub const KRB5_CONF_PATH: &str = "/etc/samba/nasty-krb5.conf";`
+  - `pub fn render_domain_smb_conf(cfg: &DomainConfig) -> String` — the `[global]`-scope ADS block written to `/etc/samba/atnas-domain.conf`.
+  - `pub fn render_krb5_conf(realm: &str) -> String` — written to `/etc/samba/atnas-krb5.conf`.
+  - `pub const DOMAIN_SMB_CONF_PATH: &str = "/etc/samba/atnas-domain.conf";`
+  - `pub const KRB5_CONF_PATH: &str = "/etc/samba/atnas-krb5.conf";`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -299,7 +299,7 @@ git commit -m "system: domain module skeleton — realm/idmap validation, join s
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cargo test -p nasty-system --lib domain::tests::render 2>&1 | tail -4`
+Run: `cargo test -p atnas-system --lib domain::tests::render 2>&1 | tail -4`
 Expected: FAIL (functions don't exist yet — add empty-string stubs first so it compiles, then watch the asserts fail).
 
 - [ ] **Step 3: Implement the renderers**
@@ -309,7 +309,7 @@ pub fn render_domain_smb_conf(cfg: &DomainConfig) -> String {
     let base = cfg.idmap_base;
     let end = base + IDMAP_RANGE_SPAN - 1;
     format!(
-        "# Managed by NASty — Active Directory member configuration.\n\
+        "# Managed by Atnas — Active Directory member configuration.\n\
          # Rendered at domain join; emptied at leave. Do not edit manually.\n\
          security = ADS\n\
          realm = {realm}\n\
@@ -332,7 +332,7 @@ pub fn render_domain_smb_conf(cfg: &DomainConfig) -> String {
 
 pub fn render_krb5_conf(realm: &str) -> String {
     format!(
-        "# Managed by NASty — rendered at domain join.\n\
+        "# Managed by Atnas — rendered at domain join.\n\
          [libdefaults]\n\
          \tdefault_realm = {realm}\n\
          \tdns_lookup_realm = false\n\
@@ -346,14 +346,14 @@ pub fn render_krb5_conf(realm: &str) -> String {
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cargo test -p nasty-system --lib domain 2>&1 | tail -3`
+Run: `cargo test -p atnas-system --lib domain 2>&1 | tail -3`
 Expected: `test result: ok.`
 
 - [ ] **Step 5: Verify + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-system
-git add engine/nasty-system/src/domain.rs
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-system
+git add engine/atnas-system/src/domain.rs
 git commit -m "system: render ADS smb.conf block and krb5.conf for domain join"
 ```
 
@@ -362,11 +362,11 @@ git commit -m "system: render ADS smb.conf block and krb5.conf for domain join"
 ### Task 4: Wire the domain include into the Samba config chain (TDD)
 
 **Files:**
-- Modify: `engine/nasty-sharing/src/smb.rs` (`rebuild_include_list`, ~line 471, and its tests)
+- Modify: `engine/atnas-sharing/src/smb.rs` (`rebuild_include_list`, ~line 471, and its tests)
 
 **Interfaces:**
-- Consumes: `/etc/samba/nasty-domain.conf` existing on disk (tmpfiles from Task 1; content from Task 3).
-- Produces: `smb.nasty.conf` includes the domain conf **before** the tuning include and share includes (global params must precede section headers).
+- Consumes: `/etc/samba/atnas-domain.conf` existing on disk (tmpfiles from Task 1; content from Task 3).
+- Produces: `smb.atnas.conf` includes the domain conf **before** the tuning include and share includes (global params must precede section headers).
 
 - [ ] **Step 1: Extract the include-list body into a pure function and write the failing test**
 
@@ -377,10 +377,10 @@ git commit -m "system: render ADS smb.conf block and krb5.conf for domain join"
     fn include_list_puts_domain_conf_first() {
         let rendered = render_include_list(&["abc.conf".to_string()]);
         let domain_pos = rendered
-            .find("include = /etc/samba/nasty-domain.conf")
+            .find("include = /etc/samba/atnas-domain.conf")
             .expect("domain include present");
-        let tuning_pos = rendered.find("include = /etc/samba/nasty-tuning.conf").unwrap();
-        let share_pos = rendered.find("include = /etc/samba/nasty.d/abc.conf").unwrap();
+        let tuning_pos = rendered.find("include = /etc/samba/atnas-tuning.conf").unwrap();
+        let share_pos = rendered.find("include = /etc/samba/atnas.d/abc.conf").unwrap();
         // Global-scope ADS params must land before any share section opens.
         assert!(domain_pos < tuning_pos && tuning_pos < share_pos, "{rendered}");
     }
@@ -388,7 +388,7 @@ git commit -m "system: render ADS smb.conf block and krb5.conf for domain join"
 
 - [ ] **Step 2: Run test, verify it fails**
 
-Run: `cargo test -p nasty-sharing --lib smb::tests::include_list 2>&1 | tail -4`
+Run: `cargo test -p atnas-sharing --lib smb::tests::include_list 2>&1 | tail -4`
 Expected: FAIL — no domain include emitted.
 
 - [ ] **Step 3: Implement**
@@ -399,22 +399,22 @@ In `render_include_list`, after the header lines and before the tuning include:
     // Domain (AD member) global parameters. The file exists on every box
     // (tmpfiles) and is empty until a join renders the ADS block into it,
     // so unjoined boxes get byte-identical effective config.
-    includes.push_str("include = /etc/samba/nasty-domain.conf\n\n");
+    includes.push_str("include = /etc/samba/atnas-domain.conf\n\n");
 ```
 
 `rebuild_include_list` becomes: collect `.conf` names from the dir as before, call `render_include_list(&names)`, write.
 
 - [ ] **Step 4: Run the full smb test module, verify green**
 
-Run: `cargo test -p nasty-sharing --lib smb 2>&1 | tail -3`
+Run: `cargo test -p atnas-sharing --lib smb 2>&1 | tail -3`
 Expected: `test result: ok.` (existing include/render tests unchanged).
 
 - [ ] **Step 5: Verify + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-sharing
-git add engine/nasty-sharing/src/smb.rs
-git commit -m "sharing: include engine-managed domain conf in smb.nasty.conf"
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-sharing
+git add engine/atnas-sharing/src/smb.rs
+git commit -m "sharing: include engine-managed domain conf in smb.atnas.conf"
 ```
 
 ---
@@ -422,14 +422,14 @@ git commit -m "sharing: include engine-managed domain conf in smb.nasty.conf"
 ### Task 5: Preflight — SRV discovery and clock-skew parsing (TDD)
 
 **Files:**
-- Modify: `engine/nasty-system/src/domain.rs`
+- Modify: `engine/atnas-system/src/domain.rs`
 
 **Interfaces:**
 - Produces:
   - `fn parse_resolvectl_srv(output: &str) -> Vec<String>` — DC hostnames from `resolvectl query --type=SRV _ldap._tcp.<realm>`.
   - `fn parse_net_ads_server_time(output: &str) -> Option<i64>` — unix seconds from `net ads info`'s `Server time:` line (hand-rolled RFC-2822-style parse; no new deps).
   - `fn parse_resolvectl_addresses(output: &str) -> Vec<String>` — IPs from `resolvectl query <host>` (lines like `dc1.corp.example.com: 10.0.0.5`).
-  - `pub fn render_resolved_dropin(realm: &str, dc_ips: &[String]) -> String` + `pub const RESOLVED_DROPIN_PATH: &str = "/etc/systemd/resolved.conf.d/nasty-ad.conf";` — per-domain DNS routing (`Domains=~<realm>` + `DNS=` the DCs) so the box resolves the AD zone through AD DNS without replacing its resolvers (spec join-flow step 6).
+  - `pub fn render_resolved_dropin(realm: &str, dc_ips: &[String]) -> String` + `pub const RESOLVED_DROPIN_PATH: &str = "/etc/systemd/resolved.conf.d/atnas-ad.conf";` — per-domain DNS routing (`Domains=~<realm>` + `DNS=` the DCs) so the box resolves the AD zone through AD DNS without replacing its resolvers (spec join-flow step 6).
   - `async fn preflight(realm: &str) -> Result<Vec<String>, DomainError>` — returns the discovered DC hostnames; SRV lookup non-empty, `net ads info` reachable, `|skew| <= 240s` (comfortably under Kerberos's 300s).
 
 - [ ] **Step 1: Write the failing parser tests**
@@ -478,7 +478,7 @@ _ldap._tcp.corp.example.com IN SRV 0 100 389 dc2.corp.example.com\n\n\
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cargo test -p nasty-system --lib domain::tests::parse 2>&1 | tail -4`
+Run: `cargo test -p atnas-system --lib domain::tests::parse 2>&1 | tail -4`
 Expected: FAIL against stubs.
 
 - [ ] **Step 3: Implement the parsers**
@@ -504,7 +504,7 @@ fn parse_resolvectl_addresses(output: &str) -> Vec<String> {
 
 pub fn render_resolved_dropin(realm: &str, dc_ips: &[String]) -> String {
     format!(
-        "# Managed by NASty — routes AD-zone DNS queries to the domain\n\
+        "# Managed by Atnas — routes AD-zone DNS queries to the domain\n\
          # controllers without replacing the box's resolvers. Removed at leave.\n\
          [Resolve]\n\
          DNS={}\n\
@@ -555,7 +555,7 @@ fn parse_net_ads_server_time(output: &str) -> Option<i64> {
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cargo test -p nasty-system --lib domain 2>&1 | tail -3`
+Run: `cargo test -p atnas-system --lib domain 2>&1 | tail -3`
 Expected: `test result: ok.`
 
 - [ ] **Step 5: Implement `preflight` (async glue — no unit test, exercised by the VM test)**
@@ -601,13 +601,13 @@ async fn preflight(realm: &str) -> Result<Vec<String>, DomainError> {
 }
 ```
 
-Add the small `run_cmd(program, args, envs) -> Result<String, DomainError>` helper wrapping `tokio::process::Command` (capture stdout+stderr, `CommandFailed` with stderr on non-zero exit) — model it on `nasty_sharing::smb`'s command usage.
+Add the small `run_cmd(program, args, envs) -> Result<String, DomainError>` helper wrapping `tokio::process::Command` (capture stdout+stderr, `CommandFailed` with stderr on non-zero exit) — model it on `atnas_sharing::smb`'s command usage.
 
 - [ ] **Step 6: Verify + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-system
-git add engine/nasty-system/src/domain.rs
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-system
+git add engine/atnas-system/src/domain.rs
 git commit -m "system: domain join preflight — SRV discovery and clock-skew check"
 ```
 
@@ -616,7 +616,7 @@ git commit -m "system: domain join preflight — SRV discovery and clock-skew ch
 ### Task 6: Join, leave, status — the service methods
 
 **Files:**
-- Modify: `engine/nasty-system/src/domain.rs`
+- Modify: `engine/atnas-system/src/domain.rs`
 
 **Interfaces:**
 - Consumes: Tasks 2/3/5 (`validate_realm`, renderers, `preflight`, config load/save).
@@ -722,7 +722,7 @@ pub async fn join(&self, req: JoinDomainRequest) -> Result<DomainStatus, DomainE
 }
 ```
 
-Add `run_cmd_stdin` (like `run_cmd` but writes the final arg to the child's stdin and appends `\n`). Add `systemctl` — reuse the pattern from `nasty-system/src/protocol.rs` (there's an existing `systemctl` helper there; make it `pub(crate)` and import it instead of duplicating).
+Add `run_cmd_stdin` (like `run_cmd` but writes the final arg to the child's stdin and appends `\n`). Add `systemctl` — reuse the pattern from `atnas-system/src/protocol.rs` (there's an existing `systemctl` helper there; make it `pub(crate)` and import it instead of duplicating).
 
 - [ ] **Step 2: Implement `leave` and `status`**
 
@@ -790,7 +790,7 @@ pub async fn status(&self) -> DomainStatus {
 
 - [ ] **Step 3: Startup restore — start winbindd on boot when joined**
 
-In `engine/nasty-engine/src/main.rs`, find the boot phases (`run_phase(...)` calls, e.g. `"filesystems.restore_mounts"`). Add after the protocol restore phase:
+In `engine/atnas-engine/src/main.rs`, find the boot phases (`run_phase(...)` calls, e.g. `"filesystems.restore_mounts"`). Add after the protocol restore phase:
 
 ```rust
     state
@@ -827,7 +827,7 @@ with, in `domain.rs`:
 
 ```bash
 cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test --workspace
-git add engine/nasty-system/src/domain.rs engine/nasty-system/src/protocol.rs
+git add engine/atnas-system/src/domain.rs engine/atnas-system/src/protocol.rs
 git commit -m "system: domain join/leave/status orchestration
 
 Join: preflight → render configs → winbindd → net ads join (credential
@@ -843,7 +843,7 @@ to clean it up."
 ### Task 7: Live principal search via wbinfo (TDD)
 
 **Files:**
-- Modify: `engine/nasty-system/src/domain.rs`
+- Modify: `engine/atnas-system/src/domain.rs`
 
 **Interfaces:**
 - Produces:
@@ -867,7 +867,7 @@ to clean it up."
     }
 ```
 
-- [ ] **Step 2: Run test, verify it fails** — `cargo test -p nasty-system --lib domain::tests::filter 2>&1 | tail -3`
+- [ ] **Step 2: Run test, verify it fails** — `cargo test -p atnas-system --lib domain::tests::filter 2>&1 | tail -3`
 
 - [ ] **Step 3: Implement**
 
@@ -911,13 +911,13 @@ async fn search(&self, prefix: &str, flag: &str) -> Result<Vec<DomainPrincipal>,
 }
 ```
 
-- [ ] **Step 4: Run tests, verify green** — `cargo test -p nasty-system --lib domain 2>&1 | tail -3`
+- [ ] **Step 4: Run tests, verify green** — `cargo test -p atnas-system --lib domain 2>&1 | tail -3`
 
 - [ ] **Step 5: Verify + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-system
-git add engine/nasty-system/src/domain.rs
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-system
+git add engine/atnas-system/src/domain.rs
 git commit -m "system: prefix-filtered domain principal search via wbinfo"
 ```
 
@@ -926,10 +926,10 @@ git commit -m "system: prefix-filtered domain principal search via wbinfo"
 ### Task 8: Engine wiring — AppState, router arms, method registry
 
 **Files:**
-- Modify: `engine/nasty-engine/src/main.rs` (AppState struct at line ~50; construction site; boot phase from Task 6 Step 3)
-- Create: `engine/nasty-engine/src/router/domain.rs`
-- Modify: `engine/nasty-engine/src/router/mod.rs` (module decl ~line 10; prefix match ~line 458)
-- Modify: `engine/nasty-engine/src/registry/methods.rs`
+- Modify: `engine/atnas-engine/src/main.rs` (AppState struct at line ~50; construction site; boot phase from Task 6 Step 3)
+- Create: `engine/atnas-engine/src/router/domain.rs`
+- Modify: `engine/atnas-engine/src/router/mod.rs` (module decl ~line 10; prefix match ~line 458)
+- Modify: `engine/atnas-engine/src/registry/methods.rs`
 
 **Interfaces:**
 - Consumes: `DomainService` API from Tasks 6–7 exactly as declared there.
@@ -937,22 +937,22 @@ git commit -m "system: prefix-filtered domain principal search via wbinfo"
 
 - [ ] **Step 1: AppState field**
 
-In `engine/nasty-engine/src/main.rs`: add to `AppState` (next to `pub smb: ...`):
+In `engine/atnas-engine/src/main.rs`: add to `AppState` (next to `pub smb: ...`):
 
 ```rust
-    pub domain: nasty_system::domain::DomainService,
+    pub domain: atnas_system::domain::DomainService,
 ```
 
-and at the AppState construction site: `domain: nasty_system::domain::DomainService::new(),`. Now also apply Task 6 Step 3 (the `domain.restore` boot phase) if it was deferred.
+and at the AppState construction site: `domain: atnas_system::domain::DomainService::new(),`. Now also apply Task 6 Step 3 (the `domain.restore` boot phase) if it was deferred.
 
 - [ ] **Step 2: Router module**
 
-Create `engine/nasty-engine/src/router/domain.rs`, modeled exactly on `router/share.rs`'s arm style:
+Create `engine/atnas-engine/src/router/domain.rs`, modeled exactly on `router/share.rs`'s arm style:
 
 ```rust
 //! RPC arms in the `domain.*` namespace (Active Directory member mode).
 
-use nasty_common::{Request, Response};
+use atnas_common::{Request, Response};
 
 use super::*;
 use crate::AppState;
@@ -965,14 +965,14 @@ pub(super) async fn try_route(
 ) -> Option<Response> {
     Some(match req.method.as_str() {
         "domain.status" => ok(req, state.domain.status().await),
-        "domain.join" => match parse_params::<nasty_system::domain::JoinDomainRequest>(req) {
+        "domain.join" => match parse_params::<atnas_system::domain::JoinDomainRequest>(req) {
             Ok(p) => match state.domain.join(p).await {
                 Ok(v) => ok(req, v),
                 Err(e) => err(req, e),
             },
             Err(e) => invalid(req, e),
         },
-        "domain.leave" => match parse_params::<nasty_system::domain::LeaveDomainRequest>(req) {
+        "domain.leave" => match parse_params::<atnas_system::domain::LeaveDomainRequest>(req) {
             Ok(p) => match state.domain.leave(p).await {
                 Ok(()) => ok(req, "ok"),
                 Err(e) => err(req, e),
@@ -1008,7 +1008,7 @@ In `router/mod.rs`: add `mod domain;` to the module list and a prefix arm next t
 
 - [ ] **Step 3: Registry entries**
 
-In `engine/nasty-engine/src/registry/methods.rs`, add imports for `JoinDomainRequest, LeaveDomainRequest, DomainStatus, DomainPrincipal` from `nasty_system::domain`, then a new group after the SMB user/group section (follow the exact `Method { ... }` shape at ~line 2163):
+In `engine/atnas-engine/src/registry/methods.rs`, add imports for `JoinDomainRequest, LeaveDomainRequest, DomainStatus, DomainPrincipal` from `atnas_system::domain`, then a new group after the SMB user/group section (follow the exact `Method { ... }` shape at ~line 2163):
 
 ```rust
         (
@@ -1037,7 +1037,7 @@ In `engine/nasty-engine/src/registry/methods.rs`, add imports for `JoinDomainReq
                 },
                 Method {
                     name: "domain.user.list",
-                    desc: "Search domain users by account-name prefix (min 2 chars, capped at 50). Live winbind query — domain users are never copied into NASty.",
+                    desc: "Search domain users by account-name prefix (min 2 chars, capped at 50). Live winbind query — domain users are never copied into Atnas.",
                     role: MethodRole::Admin,
                     params: MethodParams::AdHoc(ad_hoc_one("prefix", "Account name prefix to search for.")),
                     result: Some(gen_schema::<Vec<DomainPrincipal>>(generator)),
@@ -1055,14 +1055,14 @@ In `engine/nasty-engine/src/registry/methods.rs`, add imports for `JoinDomainReq
 
 - [ ] **Step 4: Build + full test run**
 
-Run: `cargo build -p nasty-engine && cargo test --workspace 2>&1 | tail -3`
+Run: `cargo build -p atnas-engine && cargo test --workspace 2>&1 | tail -3`
 Expected: builds; all tests pass (the registry has a coverage test that fails if a registered method has no router arm — if it fires, the router arm names don't match the registry names; fix the typo).
 
 - [ ] **Step 5: Verify + commit**
 
 ```bash
 cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings
-git add engine/nasty-engine/src/
+git add engine/atnas-engine/src/
 git commit -m "engine: domain.* methods — join/leave/status and principal search"
 ```
 
@@ -1071,7 +1071,7 @@ git commit -m "engine: domain.* methods — join/leave/status and principal sear
 ### Task 9: `valid_users` carve-out for DOMAIN\name entries (TDD)
 
 **Files:**
-- Modify: `engine/nasty-sharing/src/smb.rs`
+- Modify: `engine/atnas-sharing/src/smb.rs`
 
 **Interfaces:**
 - Produces: `fn validate_valid_users(entries: &[String]) -> Result<(), SmbError>`, called from `SmbService::create` and `SmbService::update` before persisting `valid_users`.
@@ -1103,7 +1103,7 @@ git commit -m "engine: domain.* methods — join/leave/status and principal sear
     }
 ```
 
-- [ ] **Step 2: Run tests, verify they fail** — `cargo test -p nasty-sharing --lib smb::tests::validate_valid 2>&1 | tail -4` (stub returning `Ok(())` makes the reject-test fail).
+- [ ] **Step 2: Run tests, verify they fail** — `cargo test -p atnas-sharing --lib smb::tests::validate_valid 2>&1 | tail -4` (stub returning `Ok(())` makes the reject-test fail).
 
 - [ ] **Step 3: Implement**
 
@@ -1162,13 +1162,13 @@ fn validate_valid_users(entries: &[String]) -> Result<(), SmbError> {
 
 Call it in `create` (where `valid_users: req.valid_users.unwrap_or_default()` is built, ~line 195 — validate before constructing the share) and in `update` (~line 247, before `share.valid_users = valid_users`).
 
-- [ ] **Step 4: Run the whole smb module** — `cargo test -p nasty-sharing --lib smb 2>&1 | tail -3` — expected green. If any existing test created shares with entries the new validation rejects, the validation is too strict — fix the validator, not the test.
+- [ ] **Step 4: Run the whole smb module** — `cargo test -p atnas-sharing --lib smb 2>&1 | tail -3` — expected green. If any existing test created shares with entries the new validation rejects, the validation is too strict — fix the validator, not the test.
 
 - [ ] **Step 5: Verify + commit**
 
 ```bash
-cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-sharing
-git add engine/nasty-sharing/src/smb.rs
+cargo fmt && cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-sharing
+git add engine/atnas-sharing/src/smb.rs
 git commit -m "sharing: validate valid_users entries, DOMAIN\\name carve-out"
 ```
 
@@ -1189,16 +1189,16 @@ git commit -m "sharing: validate valid_users entries, DOMAIN\\name carve-out"
 Create `nixos/tests/ad-member.nix`. Model the harness plumbing (arguments, `pkgs.testers.runNixOSTest` vs the shape `appliance-smoke.nix` uses — copy its exact wrapper) and use this structure:
 
 ```nix
-# Two-node AD member-join test: a throwaway Samba AD DC and a NASty
+# Two-node AD member-join test: a throwaway Samba AD DC and a Atnas
 # appliance that joins it, resolves domain users through winbind, and
 # serves an SMB share restricted to a domain user. This is the only
 # place the whole join flow (preflight → net ads join → wbinfo trust →
 # idmap) runs against a real KDC.
-{ pkgs, nasty-engine, nasty-webui, nasty-bcachefs-tools }:
+{ pkgs, atnas-engine, atnas-webui, atnas-bcachefs-tools }:
 
 let
-  realm = "NASTY.TEST";
-  domain = "NASTYAD";
+  realm = "ATNAS.TEST";
+  domain = "ATNASAD";
   adminPass = "Passw0rd.123";
   sambaDc = pkgs.samba.override {
     enableLDAP = true;
@@ -1236,7 +1236,7 @@ in
     services.resolved.enable = false;
   };
 
-  nodes.nasty = { ... }: {
+  nodes.atnas = { ... }: {
     imports = [ /* same appliance module import as appliance-smoke.nix */ ];
     # Point the box's DNS at the DC — AD join requires resolving the
     # realm's SRV records through AD DNS.
@@ -1245,10 +1245,10 @@ in
 
   testScript = ''
     dc.start()
-    nasty.start()
+    atnas.start()
     dc.wait_for_unit("samba-dc.service")
     dc.wait_until_succeeds("host -t SRV _ldap._tcp.${pkgs.lib.toLower realm} 127.0.0.1", timeout=120)
-    nasty.wait_for_unit("nasty-engine.service")
+    atnas.wait_for_unit("atnas-engine.service")
 
     # Join via the engine API (same path the WebUI uses).
     token = ...  # login helper — copy from appliance-smoke.nix
@@ -1261,7 +1261,7 @@ in
     assert join["trust_ok"] is True, join
 
     # Domain user resolves through winbind/NSS with a UID in the idmap range.
-    uid = int(nasty.succeed("id -u '${domain}\\\\alice'").strip())
+    uid = int(atnas.succeed("id -u '${domain}\\\\alice'").strip())
     assert 100000 <= uid < 1000000, f"idmap uid out of range: {uid}"
 
     # Principal search returns the user.
@@ -1288,7 +1288,7 @@ In `flake.nix` next to `appliance-smoke` (~line 417):
 
 ```nix
       ad-member = import ./nixos/tests/ad-member.nix {
-        inherit pkgs nasty-engine nasty-webui nasty-bcachefs-tools;
+        inherit pkgs atnas-engine atnas-webui atnas-bcachefs-tools;
       };
 ```
 
@@ -1461,13 +1461,13 @@ git commit -m "webui: Directory card (AD join/status/leave) + domain-user share 
 
 **Files:**
 - Modify: `docs/upstream/active-directory-support.md` (resolve the "verify during implementation" risk note with findings)
-- Possibly modify: `engine/nasty-system/src/domain.rs` (one rendered line)
+- Possibly modify: `engine/atnas-system/src/domain.rs` (one rendered line)
 
 **Interfaces:** none (investigation + one-line config decision).
 
 - [ ] **Step 1: Establish where `/var/lib/samba` lives relative to version switches and subvolume rollbacks**
 
-Read `nixos/modules/nasty.nix` for any `/var/lib` bind/subvolume handling and `engine/nasty-engine/src/subvol_rollback.rs` for what a rollback restores. Answer two questions in writing: (a) does `/var/lib/samba` survive a NASty version switch (it should — version switches don't touch `/var/lib`); (b) can a subvolume rollback restore an old `secrets.tdb` (only if `/var/lib` lives on a rolled-back subvolume — determine this from the module's filesystem layout).
+Read `nixos/modules/atnas.nix` for any `/var/lib` bind/subvolume handling and `engine/atnas-engine/src/subvol_rollback.rs` for what a rollback restores. Answer two questions in writing: (a) does `/var/lib/samba` survive a Atnas version switch (it should — version switches don't touch `/var/lib`); (b) can a subvolume rollback restore an old `secrets.tdb` (only if `/var/lib` lives on a rolled-back subvolume — determine this from the module's filesystem layout).
 
 - [ ] **Step 2: Apply the decision**
 
@@ -1484,7 +1484,7 @@ with a comment citing the rollback finding (no rotation → a restored `secrets.
 Replace the spec's "**Verify during implementation:**" paragraph with the finding and the decision taken.
 
 ```bash
-git add docs/upstream/active-directory-support.md engine/nasty-system/src/domain.rs
+git add docs/upstream/active-directory-support.md engine/atnas-system/src/domain.rs
 git commit -m "docs: resolve machine-password-rotation question with rollback findings"
 ```
 
@@ -1495,4 +1495,4 @@ git commit -m "docs: resolve machine-password-rotation question with rollback fi
 - [ ] **Step 1: Engine** — from `engine/`: `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test --workspace` — all green.
 - [ ] **Step 2: WebUI** — from `webui/`: `npm run check && npm run build` — 0/0 and clean build.
 - [ ] **Step 3: Nix** — `nix flake check --no-build` evaluates; push and confirm the Integration workflow (including the new `ad-member` check and the existing `appliance-smoke` against the rebuilt Samba) is green before requesting review.
-- [ ] **Step 4: Footprint audit** — on the built system config, confirm the spec's "footprint on boxes that never join" section: `smb.nasty.conf` render for an unjoined box contains only the (empty) domain include as a delta, no new listening ports in the firewall rules, winbindd not running.
+- [ ] **Step 4: Footprint audit** — on the built system config, confirm the spec's "footprint on boxes that never join" section: `smb.atnas.conf` render for an unjoined box contains only the (empty) domain include as a delta, no new listening ports in the firewall rules, winbindd not running.

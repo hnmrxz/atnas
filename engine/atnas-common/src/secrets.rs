@@ -33,8 +33,8 @@
 //!
 //! Every encrypted blob is bound to a stable `name` string at encrypt
 //! time and verified against the same `name` at decrypt time. A blob
-//! sealed with name `"nasty.backup.A.password"` will not decrypt with
-//! name `"nasty.backup.B.password"`, even though both are on the same
+//! sealed with name `"atnas.backup.A.password"` will not decrypt with
+//! name `"atnas.backup.B.password"`, even though both are on the same
 //! host. This stops "lift a sealed blob from one profile, paste it
 //! into another" replay attacks if the JSON state file is editable.
 
@@ -125,7 +125,7 @@ pub enum SecretError {
 /// — a mismatch returns `CommandFailed`.
 ///
 /// `name` should be stable for the lifetime of the secret (e.g.
-/// `"nasty.backup.<profile_id>.password"`). Renaming a secret
+/// `"atnas.backup.<profile_id>.password"`). Renaming a secret
 /// requires decrypt + re-encrypt under the new name.
 pub async fn encrypt(name: &str, plaintext: &str) -> Result<EncryptedBlob, SecretError> {
     let stdout = run_with_stdin(
@@ -163,7 +163,7 @@ pub async fn decrypt(name: &str, blob: &EncryptedBlob) -> Result<String, SecretE
 /// to configure backups on, say, a fresh box where `systemd-creds`
 /// hasn't been exercised yet.
 pub async fn probe() -> SecretsStatus {
-    let probe_name = "nasty.secrets.probe";
+    let probe_name = "atnas.secrets.probe";
     let probe_plaintext = "probe";
     let blob = match encrypt(probe_name, probe_plaintext).await {
         Ok(b) => b,

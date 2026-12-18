@@ -2,16 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a whole-snapshot restore operation to the NASty backup system — restore a rustic snapshot to an operator-chosen destination under `/fs`, tracked as a background job with coarse progress, surfaced from the Backups page.
+**Goal:** Add a whole-snapshot restore operation to the Atnas backup system — restore a rustic snapshot to an operator-chosen destination under `/fs`, tracked as a background job with coarse progress, surfaced from the Backups page.
 
 **Architecture:** Mirror the existing job-tracked backup operations (`init`/`run`/`check`). A new `BackupJobKind::Restore` and a `BackupService::start_restore` wrapper spawn a background task that opens the repo, resolves the snapshot's root node, and restores it to a validated destination via rustic_core's `prepare_restore`/`restore`. A custom `ProgressBars` implementation feeds restore-byte progress into a coarse fraction that a poller writes onto the job. The WebUI adds a Restore action on the existing snapshot list, opening a dialog (filesystem + subpath + overwrite checkbox), then reuses the job-polling machinery with a progress bar.
 
-**Tech Stack:** Rust (`nasty-backup`, `nasty-engine`), rustic_core 0.12, tokio, Svelte 5 (`webui`).
+**Tech Stack:** Rust (`atnas-backup`, `atnas-engine`), rustic_core 0.12, tokio, Svelte 5 (`webui`).
 
 ## Global Constraints
 
 - Restore destinations MUST canonicalize under `/fs` (bcachefs-managed storage) — same jail shape as `guestshare.rs`'s `FILES_ROOT = "/fs"`. Reject `..` traversal and symlink escape.
-- The `/fs/<fs>` filesystem-root of any destination MUST already exist as a directory (a mounted NASty filesystem).
+- The `/fs/<fs>` filesystem-root of any destination MUST already exist as a directory (a mounted Atnas filesystem).
 - Restoring into a **non-empty** destination requires `allow_overwrite = true`; otherwise reject before starting the job.
 - rustic restore MUST NOT delete extra files (`RestoreOptions.delete = false`) — restore merges, never wipes unrelated data.
 - Restore is a tracked `BackupJob`, subject to the same one-non-terminal-job-per-profile guard as the other operations.
@@ -23,12 +23,12 @@
 
 ## File Structure
 
-- `engine/nasty-backup/src/jobs.rs` — **modify**: add `BackupJobKind::Restore`, a numeric `progress_fraction` field on `BackupJob`, and `JobRegistry::mark_progress`.
-- `engine/nasty-backup/src/restore.rs` — **create**: pure/near-pure restore helpers — destination validation (`validate_restore_dest`) and the coarse-progress plumbing (`RestoreProgress`, `RestoreProgressBars`).
-- `engine/nasty-backup/src/lib.rs` — **modify**: `mod restore;`, `make_repo_with_progress`, `RestoreSummary`, `BackupService::restore_inner`, `BackupService::start_restore`.
-- `engine/nasty-engine/src/router/backup.rs` — **modify**: add the `backup.restore` arm.
-- `engine/nasty-engine/src/registry/methods.rs` — **modify**: register `backup.restore`.
-- `engine/nasty-engine/src/registry/paths.rs` — **modify (test only)**: assert `backup.restore` translates to POST.
+- `engine/atnas-backup/src/jobs.rs` — **modify**: add `BackupJobKind::Restore`, a numeric `progress_fraction` field on `BackupJob`, and `JobRegistry::mark_progress`.
+- `engine/atnas-backup/src/restore.rs` — **create**: pure/near-pure restore helpers — destination validation (`validate_restore_dest`) and the coarse-progress plumbing (`RestoreProgress`, `RestoreProgressBars`).
+- `engine/atnas-backup/src/lib.rs` — **modify**: `mod restore;`, `make_repo_with_progress`, `RestoreSummary`, `BackupService::restore_inner`, `BackupService::start_restore`.
+- `engine/atnas-engine/src/router/backup.rs` — **modify**: add the `backup.restore` arm.
+- `engine/atnas-engine/src/registry/methods.rs` — **modify**: register `backup.restore`.
+- `engine/atnas-engine/src/registry/paths.rs` — **modify (test only)**: assert `backup.restore` translates to POST.
 - `webui/src/lib/types.ts` — **modify**: add `'restore'` to `BackupJobKind`, add `progress_fraction` to `BackupJob`.
 - `webui/src/routes/backups/+page.svelte` — **modify**: Restore action on snapshot rows, restore dialog, `startRestore`, progress bar in the active-job badge.
 
@@ -37,8 +37,8 @@
 ## Task 1: Restore job kind + numeric progress
 
 **Files:**
-- Modify: `engine/nasty-backup/src/jobs.rs`
-- Test: `engine/nasty-backup/src/jobs.rs` (`#[cfg(test)] mod tests`)
+- Modify: `engine/atnas-backup/src/jobs.rs`
+- Test: `engine/atnas-backup/src/jobs.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Consumes: existing `BackupJob`, `BackupJobKind`, `JobRegistry`.
@@ -49,7 +49,7 @@
 
 - [ ] **Step 1: Write the failing test for the new kind's label**
 
-Add to the `tests` module in `engine/nasty-backup/src/jobs.rs`:
+Add to the `tests` module in `engine/atnas-backup/src/jobs.rs`:
 
 ```rust
 #[test]
@@ -60,7 +60,7 @@ fn restore_kind_has_label() {
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `cargo test -p nasty-backup restore_kind_has_label`
+Run: `cargo test -p atnas-backup restore_kind_has_label`
 Expected: FAIL — `no variant named `Restore``.
 
 - [ ] **Step 3: Add the `Restore` variant and its label**
@@ -87,7 +87,7 @@ Also extend the enum's doc comment above it — after the `CheckRepo` sentence a
 
 - [ ] **Step 4: Run it to verify it passes**
 
-Run: `cargo test -p nasty-backup restore_kind_has_label`
+Run: `cargo test -p atnas-backup restore_kind_has_label`
 Expected: PASS
 
 - [ ] **Step 5: Write the failing test for `mark_progress`**
@@ -115,7 +115,7 @@ async fn mark_progress_sets_clamped_fraction() {
 
 - [ ] **Step 6: Run it to verify it fails**
 
-Run: `cargo test -p nasty-backup mark_progress_sets_clamped_fraction`
+Run: `cargo test -p atnas-backup mark_progress_sets_clamped_fraction`
 Expected: FAIL — no field `progress_fraction`, no method `mark_progress`.
 
 - [ ] **Step 7: Add the `progress_fraction` field**
@@ -149,14 +149,14 @@ After `mark_running`:
 
 - [ ] **Step 9: Run the whole crate's tests**
 
-Run (from `engine/`): `cargo test -p nasty-backup`
+Run (from `engine/`): `cargo test -p atnas-backup`
 Expected: PASS (all, including the two new tests).
 
 - [ ] **Step 10: Commit**
 
 ```bash
 cd engine && cargo fmt
-git add nasty-backup/src/jobs.rs
+git add atnas-backup/src/jobs.rs
 git commit -m "backup: add Restore job kind and numeric progress_fraction"
 ```
 
@@ -165,9 +165,9 @@ git commit -m "backup: add Restore job kind and numeric progress_fraction"
 ## Task 2: Destination validation (pure)
 
 **Files:**
-- Create: `engine/nasty-backup/src/restore.rs`
-- Modify: `engine/nasty-backup/src/lib.rs` (add `pub mod restore;` next to the other `pub mod` lines)
-- Test: `engine/nasty-backup/src/restore.rs` (`#[cfg(test)] mod tests`)
+- Create: `engine/atnas-backup/src/restore.rs`
+- Modify: `engine/atnas-backup/src/lib.rs` (add `pub mod restore;` next to the other `pub mod` lines)
+- Test: `engine/atnas-backup/src/restore.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Produces:
@@ -183,7 +183,7 @@ git commit -m "backup: add Restore job kind and numeric progress_fraction"
 
 - [ ] **Step 1: Write failing tests**
 
-Create `engine/nasty-backup/src/restore.rs` with:
+Create `engine/atnas-backup/src/restore.rs` with:
 
 ```rust
 //! Restore helpers: destination validation (jail every restore under
@@ -199,7 +199,7 @@ use thiserror::Error;
 pub enum RestoreDestError {
     #[error("destination must be an absolute path")]
     NotAbsolute,
-    #[error("destination must be inside a NASty filesystem under /fs")]
+    #[error("destination must be inside a Atnas filesystem under /fs")]
     OutsideRoot,
     #[error("target filesystem does not exist (expected a mounted filesystem under /fs)")]
     FsRootMissing,
@@ -313,16 +313,16 @@ mod tests {
 }
 ```
 
-Add `pub mod restore;` to `engine/nasty-backup/src/lib.rs` (with the existing `pub mod jobs;` / `pub mod scheduler;` lines).
+Add `pub mod restore;` to `engine/atnas-backup/src/lib.rs` (with the existing `pub mod jobs;` / `pub mod scheduler;` lines).
 
-Confirm `tempfile` is a dev-dependency of `nasty-backup`:
+Confirm `tempfile` is a dev-dependency of `atnas-backup`:
 
-Run: `grep -n 'tempfile' engine/nasty-backup/Cargo.toml`
-Expected: a line under `[dev-dependencies]`. If absent, add `tempfile = "3"` under `[dev-dependencies]` in `engine/nasty-backup/Cargo.toml` (it is already used elsewhere in the workspace).
+Run: `grep -n 'tempfile' engine/atnas-backup/Cargo.toml`
+Expected: a line under `[dev-dependencies]`. If absent, add `tempfile = "3"` under `[dev-dependencies]` in `engine/atnas-backup/Cargo.toml` (it is already used elsewhere in the workspace).
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-backup restore::tests`
+Run (from `engine/`): `cargo test -p atnas-backup restore::tests`
 Expected: FAIL — `validate_restore_dest` panics with `not yet implemented`.
 
 - [ ] **Step 3: Implement `validate_restore_dest`**
@@ -397,14 +397,14 @@ pub fn validate_restore_dest(
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run (from `engine/`): `cargo test -p nasty-backup restore::tests`
+Run (from `engine/`): `cargo test -p atnas-backup restore::tests`
 Expected: PASS (all nine tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
 cd engine && cargo fmt
-git add nasty-backup/src/restore.rs nasty-backup/src/lib.rs nasty-backup/Cargo.toml
+git add atnas-backup/src/restore.rs atnas-backup/src/lib.rs atnas-backup/Cargo.toml
 git commit -m "backup: restore destination validation jailed under /fs"
 ```
 
@@ -413,8 +413,8 @@ git commit -m "backup: restore destination validation jailed under /fs"
 ## Task 3: Coarse restore progress plumbing
 
 **Files:**
-- Modify: `engine/nasty-backup/src/restore.rs`
-- Test: `engine/nasty-backup/src/restore.rs` (`#[cfg(test)] mod tests`)
+- Modify: `engine/atnas-backup/src/restore.rs`
+- Test: `engine/atnas-backup/src/restore.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Consumes: rustic_core's crate-root progress exports `rustic_core::{Progress, ProgressBars, ProgressType, RusticProgress}` (the `progress` module itself is `pub(crate)`; these types are re-exported at the crate root).
@@ -462,7 +462,7 @@ fn progress_non_bytes_is_hidden_and_ignored() {
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run (from `engine/`): `cargo test -p nasty-backup progress_bytes_tracks_fraction`
+Run (from `engine/`): `cargo test -p atnas-backup progress_bytes_tracks_fraction`
 Expected: FAIL — `RestoreProgress` / `RestoreProgressBars` not found.
 
 - [ ] **Step 3: Implement the progress types**
@@ -537,14 +537,14 @@ impl RusticProgress for BytesProgress {
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run (from `engine/`): `cargo test -p nasty-backup restore::tests`
+Run (from `engine/`): `cargo test -p atnas-backup restore::tests`
 Expected: PASS (the eleven restore tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
 cd engine && cargo fmt
-git add nasty-backup/src/restore.rs
+git add atnas-backup/src/restore.rs
 git commit -m "backup: coarse restore progress plumbing (bytes-only ProgressBars)"
 ```
 
@@ -553,8 +553,8 @@ git commit -m "backup: coarse restore progress plumbing (bytes-only ProgressBars
 ## Task 4: Restore execution + job wrapper
 
 **Files:**
-- Modify: `engine/nasty-backup/src/lib.rs`
-- Test: `engine/nasty-backup/src/lib.rs` (`#[cfg(test)] mod tests`) — pure surface only (see note).
+- Modify: `engine/atnas-backup/src/lib.rs`
+- Test: `engine/atnas-backup/src/lib.rs` (`#[cfg(test)] mod tests`) — pure surface only (see note).
 
 **Interfaces:**
 - Consumes: `restore::{validate_restore_dest, RestoreProgress, RestoreProgressBars, RestoreDestError}`; `jobs::{BackupJob, BackupJobKind}`; existing `make_repo`, `creds`, `resolve_profile_password`, `profile.resolve_runtime()`.
@@ -782,21 +782,21 @@ After `start_check_repo`:
 
 Run (from `engine/`):
 ```
-cargo build -p nasty-backup
-cargo test -p nasty-backup
+cargo build -p atnas-backup
+cargo test -p atnas-backup
 ```
 Expected: build succeeds; all tests pass. If `restore_inner` fails to compile on `plan.stats.files.restore` / `plan.restore_size`, fix per the Step 4 note (read the real field names from the crate source) and re-run.
 
 - [ ] **Step 7: Full verification**
 
-Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-backup`
+Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-backup`
 Expected: clean.
 
 - [ ] **Step 8: Commit**
 
 ```bash
 cd engine && cargo fmt
-git add nasty-backup/src/lib.rs
+git add atnas-backup/src/lib.rs
 git commit -m "backup: whole-snapshot restore execution + job wrapper with progress"
 ```
 
@@ -805,9 +805,9 @@ git commit -m "backup: whole-snapshot restore execution + job wrapper with progr
 ## Task 5: Engine router + method registry
 
 **Files:**
-- Modify: `engine/nasty-engine/src/router/backup.rs`
-- Modify: `engine/nasty-engine/src/registry/methods.rs`
-- Modify (test only): `engine/nasty-engine/src/registry/paths.rs`
+- Modify: `engine/atnas-engine/src/router/backup.rs`
+- Modify: `engine/atnas-engine/src/registry/methods.rs`
+- Modify (test only): `engine/atnas-engine/src/registry/paths.rs`
 
 **Interfaces:**
 - Consumes: `BackupService::start_restore` (Task 4), the router helpers `parse_params`, `ok`, `err`.
@@ -815,7 +815,7 @@ git commit -m "backup: whole-snapshot restore execution + job wrapper with progr
 
 - [ ] **Step 1: Add the router arm**
 
-In `engine/nasty-engine/src/router/backup.rs`, add a `RestoreParams` struct and an arm. Put the struct just below the `use` lines:
+In `engine/atnas-engine/src/router/backup.rs`, add a `RestoreParams` struct and an arm. Put the struct just below the `use` lines:
 
 ```rust
 #[derive(Deserialize)]
@@ -846,7 +846,7 @@ Add the arm alongside the other `backup.*` arms (e.g. after `"backup.snapshots"`
 
 - [ ] **Step 2: Register the method**
 
-In `engine/nasty-engine/src/registry/methods.rs`, after the `backup.snapshots` `Method { ... }` block, add:
+In `engine/atnas-engine/src/registry/methods.rs`, after the `backup.snapshots` `Method { ... }` block, add:
 
 ```rust
                 Method {
@@ -863,13 +863,13 @@ In `engine/nasty-engine/src/registry/methods.rs`, after the `backup.snapshots` `
                             "allow_overwrite": { "type": "boolean", "description": "Permit restoring into a non-empty destination (default false)." }
                         }
                     })),
-                    result: Some(gen_schema::<nasty_backup::jobs::BackupJob>(generator)),
+                    result: Some(gen_schema::<atnas_backup::jobs::BackupJob>(generator)),
                 },
 ```
 
 - [ ] **Step 3: Add the verb-translation test**
 
-In `engine/nasty-engine/src/registry/paths.rs`, in the test that asserts POST-defaulting methods (next to `assert_eq!(translate("backup.run").0, HttpVerb::Post);`), add:
+In `engine/atnas-engine/src/registry/paths.rs`, in the test that asserts POST-defaulting methods (next to `assert_eq!(translate("backup.run").0, HttpVerb::Post);`), add:
 
 ```rust
         assert_eq!(translate("backup.restore").0, HttpVerb::Post);
@@ -879,8 +879,8 @@ In `engine/nasty-engine/src/registry/paths.rs`, in the test that asserts POST-de
 
 Run (from `engine/`):
 ```
-cargo build -p nasty-engine
-cargo test -p nasty-engine registry
+cargo build -p atnas-engine
+cargo test -p atnas-engine registry
 ```
 Expected: build succeeds; registry tests (including the new POST assertion and any "every method has an arm / every arm has a method" consistency test) pass.
 
@@ -895,7 +895,7 @@ Expected: clean across the workspace.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-engine/src/router/backup.rs nasty-engine/src/registry/methods.rs nasty-engine/src/registry/paths.rs
+git add atnas-engine/src/router/backup.rs atnas-engine/src/registry/methods.rs atnas-engine/src/registry/paths.rs
 git commit -m "backup: wire backup.restore RPC (router arm + method registry)"
 ```
 

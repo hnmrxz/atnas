@@ -125,14 +125,14 @@ describe('the wallpaper', () => {
 
 	it('is written to the shared key while the owner is unknown, and to the owner key after', () => {
 		desktopPreferences.setWallpaper('mesh');
-		expect(localStorage.getItem('nasty:desktop_prefs:v1')).toContain('mesh');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1')).toContain('mesh');
 
 		desktopPreferences.setOwner('admin');
 		// The shared document was ADOPTED by the owner's key (first login in a browser).
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('mesh');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('mesh');
 
 		desktopPreferences.setWallpaper('grid');
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('grid');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('grid');
 	});
 
 	it('does not copy one account\'s document onto the shared key when the session ends', () => {
@@ -141,7 +141,7 @@ describe('the wallpaper', () => {
 		desktopPreferences.setOwner(null);
 		// The shared document is a separate, untouched one; `admin`'s stays under
 		// its own key and comes back when that account signs in again.
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('dusk');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('dusk');
 		desktopPreferences.setOwner('admin');
 		expect(renderDesktop(ADMIN)).toMatch(/data-desktop-wallpaper="dusk"/);
 	});

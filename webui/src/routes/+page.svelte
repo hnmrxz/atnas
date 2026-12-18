@@ -180,7 +180,7 @@ import { uniqueKeys } from '$lib/list-keys';
 	let customizeButton = $state<HTMLButtonElement | null>(null);
 	let editDoneButton = $state<HTMLButtonElement | null>(null);
 	// First-run checklist dismissal. Same mechanism as the layout's dismissible
-	// banners: a `nasty:*` localStorage key holding '1', read once on mount.
+	// banners: a `atnas:*` localStorage key holding '1', read once on mount.
 	const firstRunStorage = typeof localStorage !== 'undefined' ? localStorage : null;
 	let firstRunDismissed = $state(readFirstRunDismissed(firstRunStorage));
 	async function dismissFirstRunChecklist() {

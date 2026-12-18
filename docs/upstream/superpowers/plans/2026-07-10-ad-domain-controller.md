@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let a NASty box host an Active Directory domain (Samba AD DC, single-DC, SAMBA_INTERNAL DNS) provisioned and managed from the WebUI — the second half of issue #20.
+**Goal:** Let a Atnas box host an Active Directory domain (Samba AD DC, single-DC, SAMBA_INTERNAL DNS) provisioned and managed from the WebUI — the second half of issue #20.
 
-**Architecture:** A new `dc.rs` module in `nasty-system` (sibling to member mode's `domain.rs`, which stays untouched except a mutual-exclusion check and two helper visibility bumps) owns provision/demote/status, user/group/computer management, and domain backup. The DC runs as a nix-defined, engine-toggled `samba-dc.service` with an engine-owned config (`--configfile=/etc/samba/smb.dc.conf`) that includes the existing share chain, so the DC's integrated smbd serves the box's shares. systemd `Conflicts=` swaps member-mode daemons out atomically. The firewall gains a `dc` service-rule set (and its first ranged service port). WebUI: the Settings "Directory" card becomes three-state with a `DcPanel` component.
+**Architecture:** A new `dc.rs` module in `atnas-system` (sibling to member mode's `domain.rs`, which stays untouched except a mutual-exclusion check and two helper visibility bumps) owns provision/demote/status, user/group/computer management, and domain backup. The DC runs as a nix-defined, engine-toggled `samba-dc.service` with an engine-owned config (`--configfile=/etc/samba/smb.dc.conf`) that includes the existing share chain, so the DC's integrated smbd serves the box's shares. systemd `Conflicts=` swaps member-mode daemons out atomically. The firewall gains a `dc` service-rule set (and its first ranged service port). WebUI: the Settings "Directory" card becomes three-state with a `DcPanel` component.
 
-**Tech Stack:** Rust (`nasty-system`, `nasty-engine`), Samba (`samba-tool`, `samba` AD DC daemon), NixOS module + VM test, Svelte 5.
+**Tech Stack:** Rust (`atnas-system`, `atnas-engine`), Samba (`samba-tool`, `samba` AD DC daemon), NixOS module + VM test, Svelte 5.
 
 ## Global Constraints
 
@@ -17,9 +17,9 @@
 - **`dc.backup` destination is jailed under `/fs`** (canonicalize + prefix check; must not exist or be an empty dir).
 - **Demote destroys the domain**: typed-realm confirmation required; a final backup parachute is taken into `/fs` first when a filesystem exists.
 - **Service switchover via `Conflicts=`**: `samba-dc.service` conflicts with `samba-smbd`/`samba-nmbd`/`samba-winbindd`. It is NOT `wantedBy` anything — the engine starts it (provision + boot-restore phase `dc.restore`).
-- **One samba build**: nasty.nix's `sambaAds` becomes the DC-capable superset (`enableLDAP = true; enableDomainController = true;` + `python3Packages.cryptography` on `pythonPath`).
+- **One samba build**: atnas.nix's `sambaAds` becomes the DC-capable superset (`enableLDAP = true; enableDomainController = true;` + `python3Packages.cryptography` on `pythonPath`).
 - **Roles:** `dc.status` = `Any`; every other `dc.*` method = `Admin`. `dc.user.list`, `dc.group.list`, `dc.computer.list` MUST be added to the `is_read_only` carve-out in `router/mod.rs` (their `.list` suffix would otherwise leak them to ReadOnly sessions — same trap `domain.user.list` already documents).
-- **Static-IP precondition (amended from spec, approved):** hard-fail only when NASty's own network config (`networking.json`) manages interfaces and none is `Static` (all-DHCP → error naming the Network page); when NASty has no opinion (no managed interfaces — externally configured box, CI VM), provision proceeds and the response carries a **warning**.
+- **Static-IP precondition (amended from spec, approved):** hard-fail only when Atnas's own network config (`networking.json`) manages interfaces and none is `Static` (all-DHCP → error naming the Network page); when Atnas has no opinion (no managed interfaces — externally configured box, CI VM), provision proceeds and the response carries a **warning**.
 - Firewall `dc` port set: tcp+udp 53, 88, 464; tcp 135, 139, 389, 445, 636, 3268, 3269; udp 137, 138; tcp range 49152–65535. **No NTP port** (the box does not serve time).
 - Verification before every Rust commit (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test`. WebUI (from `webui/`): `npm run check && npm test`. Nix changes are gated by the Integration workflow (VM tests), not local builds.
 - No new Rust dependencies (so no nix derivation input changes for the engine build).
@@ -28,14 +28,14 @@
 
 ## File Structure
 
-- `engine/nasty-system/src/firewall.rs` — **modify**: `PortSpec.to: Option<u16>` (additive), ranged render + ranged `service_port_conflict`, `dc_ports()`, `open_dc()`/`close_dc()`.
-- `engine/nasty-system/src/domain.rs` — **modify (minimal)**: `run_cmd`/`run_cmd_stdin` become `pub(crate)`; `join()` gains the "not while hosting" check.
-- `engine/nasty-system/src/dc.rs` — **create**: everything DC — types, persistence, validation, renders, provision/demote/status/backup, users/groups/computers.
-- `engine/nasty-system/src/lib.rs` — **modify**: `pub mod dc;`.
-- `engine/nasty-engine/src/main.rs` — **modify**: `AppState.dc`, `dc.restore` boot phase.
-- `engine/nasty-engine/src/router/dc.rs` — **create**: `dc.*` arms. `router/mod.rs` — **modify**: chain the new router, extend the `is_read_only` carve-out + its test.
-- `engine/nasty-engine/src/registry/methods.rs` — **modify**: `dc.*` entries.
-- `nixos/modules/nasty.nix` — **modify**: DC-capable samba build, `samba-dc.service`.
+- `engine/atnas-system/src/firewall.rs` — **modify**: `PortSpec.to: Option<u16>` (additive), ranged render + ranged `service_port_conflict`, `dc_ports()`, `open_dc()`/`close_dc()`.
+- `engine/atnas-system/src/domain.rs` — **modify (minimal)**: `run_cmd`/`run_cmd_stdin` become `pub(crate)`; `join()` gains the "not while hosting" check.
+- `engine/atnas-system/src/dc.rs` — **create**: everything DC — types, persistence, validation, renders, provision/demote/status/backup, users/groups/computers.
+- `engine/atnas-system/src/lib.rs` — **modify**: `pub mod dc;`.
+- `engine/atnas-engine/src/main.rs` — **modify**: `AppState.dc`, `dc.restore` boot phase.
+- `engine/atnas-engine/src/router/dc.rs` — **create**: `dc.*` arms. `router/mod.rs` — **modify**: chain the new router, extend the `is_read_only` carve-out + its test.
+- `engine/atnas-engine/src/registry/methods.rs` — **modify**: `dc.*` entries.
+- `nixos/modules/atnas.nix` — **modify**: DC-capable samba build, `samba-dc.service`.
 - `webui/src/lib/types.ts`, `webui/src/lib/dc.svelte.ts` (**create**), `webui/src/lib/directory/DcPanel.svelte` (**create**), `webui/src/routes/settings/+page.svelte`, `webui/src/routes/firewall/+page.svelte` — WebUI.
 - `nixos/tests/ad-dc.nix` — **create**; `flake.nix` + `.github/workflows/integration.yml` — **modify**: register the check.
 
@@ -44,8 +44,8 @@
 ## Task 1: Firewall — ranged PortSpec + the `dc` service rule
 
 **Files:**
-- Modify: `engine/nasty-system/src/firewall.rs`
-- Test: `engine/nasty-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
+- Modify: `engine/atnas-system/src/firewall.rs`
+- Test: `engine/atnas-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Consumes: existing `PortSpec`, `render_ruleset`, `service_port_conflict`, `open_rdma`/`close_rdma` (the shape to mirror).
@@ -124,7 +124,7 @@ fn dc_ports_cover_ad_services() {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-system firewall::tests::render_emits_ranged firewall::tests::service_conflict_matches_ranged firewall::tests::dc_ports_cover`
+Run (from `engine/`): `cargo test -p atnas-system firewall::tests::render_emits_ranged firewall::tests::service_conflict_matches_ranged firewall::tests::dc_ports_cover`
 Expected: FAIL — no field `to`, no `dc_ports`.
 
 - [ ] **Step 3: Add `to` to `PortSpec` and fix every constructor**
@@ -202,7 +202,7 @@ In `impl FirewallService`, after `close_rdma`, add `open_dc`/`close_dc` — copy
 
 - [ ] **Step 6: Run the tests + full crate**
 
-Run (from `engine/`): `cargo test -p nasty-system`
+Run (from `engine/`): `cargo test -p atnas-system`
 Expected: new tests PASS; all existing firewall tests (renders, custom rules, validation) still pass — single-port behavior is unchanged because `to: None` renders exactly as before.
 
 - [ ] **Step 7: Full verification + commit**
@@ -211,7 +211,7 @@ Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targe
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/firewall.rs
+git add atnas-system/src/firewall.rs
 git commit -m "firewall: ranged service ports + dc rule set (#20)"
 ```
 
@@ -220,24 +220,24 @@ git commit -m "firewall: ranged service ports + dc rule set (#20)"
 ## Task 2: dc.rs — types, persistence, validation, renders, command hygiene
 
 **Files:**
-- Create: `engine/nasty-system/src/dc.rs`
-- Modify: `engine/nasty-system/src/lib.rs` (add `pub mod dc;`)
-- Modify: `engine/nasty-system/src/domain.rs` (visibility: `run_cmd` and `run_cmd_stdin` become `pub(crate) async fn`; doc comments unchanged)
-- Test: `engine/nasty-system/src/dc.rs` (`#[cfg(test)] mod tests`)
+- Create: `engine/atnas-system/src/dc.rs`
+- Modify: `engine/atnas-system/src/lib.rs` (add `pub mod dc;`)
+- Modify: `engine/atnas-system/src/domain.rs` (visibility: `run_cmd` and `run_cmd_stdin` become `pub(crate) async fn`; doc comments unchanged)
+- Test: `engine/atnas-system/src/dc.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Consumes: `domain::{validate_realm, derive_workgroup}` (already `pub`), `domain::{run_cmd, run_cmd_stdin}` (made `pub(crate)` here), `network::NetworkConfig`/`IpMethod` (already `pub`).
 - Produces (Tasks 3–5 rely on these exact names):
   - `pub const DC_CONF_PATH: &str = "/etc/samba/smb.dc.conf";`
-  - `pub const DC_STATE_PATH: &str = "/var/lib/nasty/dc.json";`
-  - `pub const DC_RESOLVED_DROPIN_PATH: &str = "/run/systemd/resolved.conf.d/nasty-dc.conf";`
+  - `pub const DC_STATE_PATH: &str = "/var/lib/atnas/dc.json";`
+  - `pub const DC_RESOLVED_DROPIN_PATH: &str = "/run/systemd/resolved.conf.d/atnas-dc.conf";`
   - `pub enum DcError { Validation(String), Precondition(String), CommandFailed(String), NotHosting, AlreadyHosting, Io(std::io::Error) }` (thiserror, operator-facing messages).
   - `pub struct DcConfig { pub realm: String, pub workgroup: String, pub dns_forwarder: String }` (Serialize/Deserialize/Clone/Debug/JsonSchema).
   - `pub struct ProvisionRequest { pub realm: String, pub admin_password: String, pub dns_forwarder: Option<String> }`, `pub struct DemoteRequest { pub realm_confirmation: String }` (Deserialize/JsonSchema; passwords redacted from Debug or Debug not derived).
   - `pub struct DcStatus { pub hosting: bool, pub realm: Option<String>, pub workgroup: Option<String>, pub dns_forwarder: Option<String>, pub service_healthy: bool }` (Serialize/JsonSchema).
   - `pub fn render_dc_resolved_dropin() -> String`
   - `pub fn insert_into_global(conf: &str, extra: &str) -> String`
-  - `pub fn nasty_global_additions(dns_forwarder: &str) -> String`
+  - `pub fn atnas_global_additions(dns_forwarder: &str) -> String`
   - `pub enum StaticIpCheck { Pass, Warn(String), Fail(String) }` + `pub fn static_ip_check(cfg: Option<&crate::network::NetworkConfig>) -> StaticIpCheck`
   - `pub fn validate_backup_dest(dest: &Path, root: &Path) -> Result<PathBuf, DcError>`
   - `fn samba_tool_args<'a>(sub: &[&'a str]) -> Vec<&'a str>` — prefixes every call with the subcommand and appends `["--configfile", DC_CONF_PATH]`.
@@ -245,7 +245,7 @@ git commit -m "firewall: ranged service ports + dc rule set (#20)"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `engine/nasty-system/src/dc.rs` with the module doc, the constants/types above as stubs where needed, and this test module (the tests define the contracts; implement to satisfy them):
+Create `engine/atnas-system/src/dc.rs` with the module doc, the constants/types above as stubs where needed, and this test module (the tests define the contracts; implement to satisfy them):
 
 ```rust
 #[cfg(test)]
@@ -256,9 +256,9 @@ mod tests {
     #[test]
     fn insert_into_global_lands_inside_global_section() {
         let conf = "# Global parameters\n[global]\n\tdns forwarder = 127.0.0.53\n\trealm = AD.EXAMPLE.COM\n\n[sysvol]\n\tpath = /var/lib/samba/sysvol\n\n[netlogon]\n\tpath = /var/lib/samba/sysvol/ad.example.com/scripts\n";
-        let out = insert_into_global(conf, "\tinclude = /etc/samba/smb.nasty.conf\n");
+        let out = insert_into_global(conf, "\tinclude = /etc/samba/smb.atnas.conf\n");
         let global_pos = out.find("[global]").unwrap();
-        let include_pos = out.find("include = /etc/samba/smb.nasty.conf").unwrap();
+        let include_pos = out.find("include = /etc/samba/smb.atnas.conf").unwrap();
         let sysvol_pos = out.find("[sysvol]").unwrap();
         assert!(global_pos < include_pos && include_pos < sysvol_pos, "got:\n{out}");
         // Original content preserved
@@ -266,9 +266,9 @@ mod tests {
     }
 
     #[test]
-    fn nasty_global_additions_carry_include_and_forwarder() {
-        let extra = nasty_global_additions("192.168.1.1");
-        assert!(extra.contains("include = /etc/samba/smb.nasty.conf"));
+    fn atnas_global_additions_carry_include_and_forwarder() {
+        let extra = atnas_global_additions("192.168.1.1");
+        assert!(extra.contains("include = /etc/samba/smb.atnas.conf"));
         assert!(extra.contains("dns forwarder = 192.168.1.1"));
     }
 
@@ -361,11 +361,11 @@ mod tests {
 }
 ```
 
-Notes for the implementer: `tempfile` is already a dev-dependency of `nasty-backup`, not necessarily of `nasty-system` — check `grep tempfile engine/nasty-system/Cargo.toml` and add `tempfile = "3"` under `[dev-dependencies]` if absent. The test helper builds `InterfaceConfig` through serde on purpose — only `name` and `method` matter and every other field is `#[serde(default)]`; if deserialization fails because some field lacks a default, construct the struct literally instead and note it.
+Notes for the implementer: `tempfile` is already a dev-dependency of `atnas-backup`, not necessarily of `atnas-system` — check `grep tempfile engine/atnas-system/Cargo.toml` and add `tempfile = "3"` under `[dev-dependencies]` if absent. The test helper builds `InterfaceConfig` through serde on purpose — only `name` and `method` matter and every other field is `#[serde(default)]`; if deserialization fails because some field lacks a default, construct the struct literally instead and note it.
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-system dc::tests`
+Run (from `engine/`): `cargo test -p atnas-system dc::tests`
 Expected: FAIL — none of the functions exist yet.
 
 - [ ] **Step 3: Implement the module core**
@@ -375,11 +375,11 @@ The full implementation (top of `dc.rs`, above the tests):
 ```rust
 //! Active Directory Domain Controller role (#20, second half).
 //!
-//! NASty *hosts* a domain: `samba-tool domain provision` with the
+//! Atnas *hosts* a domain: `samba-tool domain provision` with the
 //! SAMBA_INTERNAL DNS backend, run against an engine-owned config
 //! (`smb.dc.conf`) so the nix-managed /etc/samba/smb.conf is never
 //! touched. The DC's integrated smbd serves the box's shares via the
-//! existing `smb.nasty.conf` include chain. Exactly one DC per domain;
+//! existing `smb.atnas.conf` include chain. Exactly one DC per domain;
 //! mutual exclusion with member mode (`domain.rs`) both ways.
 //!
 //! Credential rule (same as member join): secrets NEVER ride argv —
@@ -395,13 +395,13 @@ use tracing::{info, warn};
 use crate::domain::{run_cmd, run_cmd_stdin};
 
 pub const DC_CONF_PATH: &str = "/etc/samba/smb.dc.conf";
-pub const DC_STATE_PATH: &str = "/var/lib/nasty/dc.json";
-pub const DC_RESOLVED_DROPIN_PATH: &str = "/run/systemd/resolved.conf.d/nasty-dc.conf";
+pub const DC_STATE_PATH: &str = "/var/lib/atnas/dc.json";
+pub const DC_RESOLVED_DROPIN_PATH: &str = "/run/systemd/resolved.conf.d/atnas-dc.conf";
 /// Root every domain-backup destination must resolve under.
 const FS_ROOT: &str = "/fs";
-/// NASty's own network config — consulted (read-only) by the static-IP
+/// Atnas's own network config — consulted (read-only) by the static-IP
 /// precondition. Path mirrors `network.rs`'s private `JSON_PATH`.
-const NETWORKING_JSON_PATH: &str = "/var/lib/nasty/networking.json";
+const NETWORKING_JSON_PATH: &str = "/var/lib/atnas/networking.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum DcError {
@@ -471,7 +471,7 @@ pub struct DcStatus {
 /// so resolved must release the stub listener and the box resolves
 /// through samba (which forwards non-domain queries upstream).
 pub fn render_dc_resolved_dropin() -> String {
-    "# Managed by NASty — this box hosts an AD domain; samba's internal\n\
+    "# Managed by Atnas — this box hosts an AD domain; samba's internal\n\
      # DNS owns port 53. Removed at demote.\n\
      [Resolve]\n\
      DNS=127.0.0.1\n\
@@ -479,12 +479,12 @@ pub fn render_dc_resolved_dropin() -> String {
         .to_string()
 }
 
-/// The [global] lines NASty adds to the provision-generated smb.dc.conf:
+/// The [global] lines Atnas adds to the provision-generated smb.dc.conf:
 /// the share include chain and the upstream DNS forwarder.
-pub fn nasty_global_additions(dns_forwarder: &str) -> String {
+pub fn atnas_global_additions(dns_forwarder: &str) -> String {
     format!(
-        "\t# NASty-managed additions (share include chain + upstream DNS)\n\
-         \tinclude = /etc/samba/smb.nasty.conf\n\
+        "\t# Atnas-managed additions (share include chain + upstream DNS)\n\
+         \tinclude = /etc/samba/smb.atnas.conf\n\
          \tdns forwarder = {dns_forwarder}\n"
     )
 }
@@ -509,8 +509,8 @@ pub fn insert_into_global(conf: &str, extra: &str) -> String {
     out
 }
 
-/// Static-IP precondition (spec-amended): Fail only when NASty's own
-/// network config manages interfaces and none is Static; Warn when NASty
+/// Static-IP precondition (spec-amended): Fail only when Atnas's own
+/// network config manages interfaces and none is Static; Warn when Atnas
 /// has no opinion (externally managed box / fresh VM); Pass when at least
 /// one managed interface is Static.
 #[derive(Debug)]
@@ -523,12 +523,12 @@ pub enum StaticIpCheck {
 pub fn static_ip_check(cfg: Option<&crate::network::NetworkConfig>) -> StaticIpCheck {
     let Some(cfg) = cfg else {
         return StaticIpCheck::Warn(
-            "NASty does not manage this box's network config — make sure the DC's IP address is static (a DHCP-addressed DC breaks the domain when the lease changes)".into(),
+            "Atnas does not manage this box's network config — make sure the DC's IP address is static (a DHCP-addressed DC breaks the domain when the lease changes)".into(),
         );
     };
     if cfg.interfaces.is_empty() {
         return StaticIpCheck::Warn(
-            "NASty does not manage this box's network config — make sure the DC's IP address is static (a DHCP-addressed DC breaks the domain when the lease changes)".into(),
+            "Atnas does not manage this box's network config — make sure the DC's IP address is static (a DHCP-addressed DC breaks the domain when the lease changes)".into(),
         );
     }
     if cfg
@@ -539,7 +539,7 @@ pub fn static_ip_check(cfg: Option<&crate::network::NetworkConfig>) -> StaticIpC
         return StaticIpCheck::Pass;
     }
     StaticIpCheck::Fail(
-        "a domain controller needs a static IP address, but every NASty-managed interface uses DHCP — set a static address on the Network page first".into(),
+        "a domain controller needs a static IP address, but every Atnas-managed interface uses DHCP — set a static address on the Network page first".into(),
     )
 }
 
@@ -547,8 +547,8 @@ pub fn static_ip_check(cfg: Option<&crate::network::NetworkConfig>) -> StaticIpC
 /// tests). Must be absolute, resolve under root after canonicalizing the
 /// existing prefix, and be either absent or an empty directory —
 /// `samba-tool domain backup` requires an empty target dir. Local sibling
-/// of nasty-backup's restore jail; duplicated across the crate boundary
-/// on purpose (nasty-system must not depend on nasty-backup).
+/// of atnas-backup's restore jail; duplicated across the crate boundary
+/// on purpose (atnas-system must not depend on atnas-backup).
 pub fn validate_backup_dest(dest: &Path, root: &Path) -> Result<PathBuf, DcError> {
     if !dest.is_absolute() {
         return Err(DcError::Validation("destination must be an absolute path".into()));
@@ -576,7 +576,7 @@ pub fn validate_backup_dest(dest: &Path, root: &Path) -> Result<PathBuf, DcError
     let canonical_root = root.canonicalize().map_err(DcError::Io)?;
     if !resolved.starts_with(&canonical_root) || resolved == canonical_root {
         return Err(DcError::Validation(
-            "destination must be inside a NASty filesystem under /fs".into(),
+            "destination must be inside a Atnas filesystem under /fs".into(),
         ));
     }
     if resolved.is_dir() {
@@ -697,7 +697,7 @@ Note: `provision_args`/`setpassword_args`/`user_create_args`/`samba_tool`/`samba
 
 - [ ] **Step 4: Run to verify the tests pass**
 
-Run (from `engine/`): `cargo test -p nasty-system dc::tests`
+Run (from `engine/`): `cargo test -p atnas-system dc::tests`
 Expected: PASS (all six).
 
 - [ ] **Step 5: Full verification + commit**
@@ -706,7 +706,7 @@ Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targe
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/dc.rs nasty-system/src/lib.rs nasty-system/src/domain.rs nasty-system/Cargo.toml
+git add atnas-system/src/dc.rs atnas-system/src/lib.rs atnas-system/src/domain.rs atnas-system/Cargo.toml
 git commit -m "dc: types, persistence, validation, renders, samba-tool argv hygiene (#20)"
 ```
 
@@ -715,9 +715,9 @@ git commit -m "dc: types, persistence, validation, renders, samba-tool argv hygi
 ## Task 3: dc.rs — provision / demote / status / backup lifecycle
 
 **Files:**
-- Modify: `engine/nasty-system/src/dc.rs`
-- Modify: `engine/nasty-system/src/domain.rs` (join gains the hosting check)
-- Test: `engine/nasty-system/src/dc.rs` (one new pure test), plus compile/clippy/suite — the lifecycle itself is VM-test territory (Task 8), same convention as member join.
+- Modify: `engine/atnas-system/src/dc.rs`
+- Modify: `engine/atnas-system/src/domain.rs` (join gains the hosting check)
+- Test: `engine/atnas-system/src/dc.rs` (one new pure test), plus compile/clippy/suite — the lifecycle itself is VM-test territory (Task 8), same convention as member join.
 
 **Interfaces:**
 - Consumes: everything Task 2 produced; `domain::{validate_realm, derive_workgroup}`; `DomainService::load_config`.
@@ -741,7 +741,7 @@ git commit -m "dc: types, persistence, validation, renders, samba-tool argv hygi
     }
 ```
 
-Run (from `engine/`): `cargo test -p nasty-system dc::tests::find_backup_tarball` — Expected: FAIL (missing fn).
+Run (from `engine/`): `cargo test -p atnas-system dc::tests::find_backup_tarball` — Expected: FAIL (missing fn).
 
 - [ ] **Step 2: Implement the lifecycle**
 
@@ -752,7 +752,7 @@ Add to `dc.rs` (inside `impl DcService`, plus the free helpers). Complete code:
     /// operator-facing warnings (e.g. externally-managed network config).
     ///
     /// Sequence: preflight → samba-tool provision (throwaway --adminpass,
-    /// engine-owned smb.dc.conf) → insert NASty [global] additions → set the
+    /// engine-owned smb.dc.conf) → insert Atnas [global] additions → set the
     /// real Administrator password via stdin → resolved drop-in (release
     /// :53) → start samba-dc.service → persist dc.json. Any failure after
     /// provision unwinds through the demote teardown (minus the backup).
@@ -797,9 +797,9 @@ Add to `dc.rs` (inside `impl DcService`, plus the free helpers). Complete code:
 
         // Everything past this point unwinds on failure.
         let result: Result<(), DcError> = async {
-            // NASty [global] additions inside the generated config.
+            // Atnas [global] additions inside the generated config.
             let conf = tokio::fs::read_to_string(DC_CONF_PATH).await?;
-            let conf = insert_into_global(&conf, &nasty_global_additions(&dns_forwarder));
+            let conf = insert_into_global(&conf, &atnas_global_additions(&dns_forwarder));
             tokio::fs::write(DC_CONF_PATH, conf).await?;
 
             // Real Administrator password — over stdin, twice (prompt +
@@ -1008,7 +1008,7 @@ fn find_backup_tarball(dir: &Path) -> Option<String> {
 }
 ```
 
-Check `nasty-system/Cargo.toml` has `uuid` and `chrono` (both confirmed present: `uuid.workspace = true`, `chrono` with `clock` feature). Remove any `#[allow(dead_code)]` Task 2 left on `samba_tool`/`samba_tool_stdin`.
+Check `atnas-system/Cargo.toml` has `uuid` and `chrono` (both confirmed present: `uuid.workspace = true`, `chrono` with `clock` feature). Remove any `#[allow(dead_code)]` Task 2 left on `samba_tool`/`samba_tool_stdin`.
 
 In `domain.rs`'s `join()`, at the top of the preflight (right after its existing validation begins), add:
 
@@ -1022,14 +1022,14 @@ In `domain.rs`'s `join()`, at the top of the preflight (right after its existing
 
 - [ ] **Step 3: Run tests + full verification**
 
-Run (from `engine/`): `cargo test -p nasty-system dc::tests` — all pass (including `find_backup_tarball_picks_the_tarball`).
+Run (from `engine/`): `cargo test -p atnas-system dc::tests` — all pass (including `find_backup_tarball_picks_the_tarball`).
 Then: `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test`
 
 - [ ] **Step 4: Commit**
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/dc.rs nasty-system/src/domain.rs
+git add atnas-system/src/dc.rs atnas-system/src/domain.rs
 git commit -m "dc: provision/demote/status/backup lifecycle with unwind (#20)"
 ```
 
@@ -1038,8 +1038,8 @@ git commit -m "dc: provision/demote/status/backup lifecycle with unwind (#20)"
 ## Task 4: dc.rs — users, groups, computers
 
 **Files:**
-- Modify: `engine/nasty-system/src/dc.rs`
-- Test: `engine/nasty-system/src/dc.rs`
+- Modify: `engine/atnas-system/src/dc.rs`
+- Test: `engine/atnas-system/src/dc.rs`
 
 **Interfaces:**
 - Consumes: `samba_tool`, `samba_tool_stdin`, `with_conf`, `user_create_args` (Task 2/3).
@@ -1086,7 +1086,7 @@ git commit -m "dc: provision/demote/status/backup lifecycle with unwind (#20)"
     }
 ```
 
-Run: `cargo test -p nasty-system dc::tests::parse_principal dc::tests::management_argv` — Expected: FAIL.
+Run: `cargo test -p atnas-system dc::tests::parse_principal dc::tests::management_argv` — Expected: FAIL.
 
 - [ ] **Step 2: Implement**
 
@@ -1230,11 +1230,11 @@ pub struct DcPrincipal {
 
 - [ ] **Step 3: Run tests + full verification, commit**
 
-`cargo test -p nasty-system dc::tests` → PASS; then the full three-step verification.
+`cargo test -p atnas-system dc::tests` → PASS; then the full three-step verification.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/dc.rs
+git add atnas-system/src/dc.rs
 git commit -m "dc: domain user/group/computer management via samba-tool (#20)"
 ```
 
@@ -1243,10 +1243,10 @@ git commit -m "dc: domain user/group/computer management via samba-tool (#20)"
 ## Task 5: Engine wiring — AppState, router, registry, carve-outs, boot restore
 
 **Files:**
-- Modify: `engine/nasty-engine/src/main.rs`
-- Create: `engine/nasty-engine/src/router/dc.rs`
-- Modify: `engine/nasty-engine/src/router/mod.rs` (chain router; extend `is_read_only` carve-out + test)
-- Modify: `engine/nasty-engine/src/registry/methods.rs`
+- Modify: `engine/atnas-engine/src/main.rs`
+- Create: `engine/atnas-engine/src/router/dc.rs`
+- Modify: `engine/atnas-engine/src/router/mod.rs` (chain router; extend `is_read_only` carve-out + test)
+- Modify: `engine/atnas-engine/src/registry/methods.rs`
 
 **Interfaces:**
 - Consumes: `DcService` + every Task 3/4 method; `FirewallService::{open_dc, close_dc}` (Task 1); router helpers (`ok`, `err`, `invalid`, `parse_params`, `require_str`).
@@ -1263,7 +1263,7 @@ In `router/mod.rs`'s existing tests (next to the `domain.user.list` assertions a
         assert!(is_read_only("dc.status")); // status is a safe read
 ```
 
-Run: `cargo test -p nasty-engine read_only` — Expected: FAIL (the three `.list` methods currently match the suffix heuristic).
+Run: `cargo test -p atnas-engine read_only` — Expected: FAIL (the three `.list` methods currently match the suffix heuristic).
 
 - [ ] **Step 2: Extend the carve-out**
 
@@ -1292,10 +1292,10 @@ Run the test again → PASS.
 In `main.rs`: add the field and constructor entry next to `domain` (lines ~82/~226):
 
 ```rust
-    pub dc: nasty_system::dc::DcService,
+    pub dc: atnas_system::dc::DcService,
 ```
 ```rust
-            dc: nasty_system::dc::DcService::new(),
+            dc: atnas_system::dc::DcService::new(),
 ```
 
 Register the phase name next to `"domain.restore"` (~line 248): add `"dc.restore",`.
@@ -1306,7 +1306,7 @@ Add the phase right after the existing `domain.restore` block (~line 373), same 
     // If this box hosts an AD domain, bring the DC back up: rewrite the
     // /run resolved drop-in (tmpfs — empty after reboot), start samba-dc
     // (Conflicts= swaps member-mode samba out), and open the DC firewall
-    // ports. Must run after the smb.nasty.conf reconcile above — the DC
+    // ports. Must run after the smb.atnas.conf reconcile above — the DC
     // config includes it.
     .run_phase("dc.restore", secs(30), {
         let state = state.clone();
@@ -1322,13 +1322,13 @@ Add the phase right after the existing `domain.restore` block (~line 373), same 
 
 - [ ] **Step 4: Router arms**
 
-Create `engine/nasty-engine/src/router/dc.rs`:
+Create `engine/atnas-engine/src/router/dc.rs`:
 
 ```rust
 //! RPC arms in the `dc.*` namespace (Active Directory Domain Controller
 //! role — this box HOSTS the domain). Member mode lives in domain.rs.
 
-use nasty_common::{Request, Response};
+use atnas_common::{Request, Response};
 use serde::Deserialize;
 
 use super::*;
@@ -1364,7 +1364,7 @@ pub(super) async fn try_route(
 ) -> Option<Response> {
     Some(match req.method.as_str() {
         "dc.status" => ok(req, state.dc.status().await),
-        "dc.provision" => match parse_params::<nasty_system::dc::ProvisionRequest>(req) {
+        "dc.provision" => match parse_params::<atnas_system::dc::ProvisionRequest>(req) {
             Ok(p) => match state.dc.provision(p).await {
                 Ok((status, warnings)) => {
                     // DC ports open only after a successful provision.
@@ -1375,7 +1375,7 @@ pub(super) async fn try_route(
             },
             Err(e) => invalid(req, e),
         },
-        "dc.demote" => match parse_params::<nasty_system::dc::DemoteRequest>(req) {
+        "dc.demote" => match parse_params::<atnas_system::dc::DemoteRequest>(req) {
             Ok(p) => match state.dc.demote(p).await {
                 Ok(()) => {
                     state.firewall.close_dc().await;
@@ -1480,12 +1480,12 @@ Register the module and chain it in `router/mod.rs`: add `mod dc;` next to `mod 
 
 - [ ] **Step 5: Registry entries**
 
-In `registry/methods.rs`, after the `domain.*` group, add the `dc.*` methods. `dc.status` → `role: MethodRole::Any`, `result: Some(gen_schema::<nasty_system::dc::DcStatus>(generator))`, `params: MethodParams::None`. All others → `role: MethodRole::Admin`:
+In `registry/methods.rs`, after the `domain.*` group, add the `dc.*` methods. `dc.status` → `role: MethodRole::Any`, `result: Some(gen_schema::<atnas_system::dc::DcStatus>(generator))`, `params: MethodParams::None`. All others → `role: MethodRole::Admin`:
 
-- `dc.provision`: `MethodParams::Schema(gen_schema::<nasty_system::dc::ProvisionRequest>(generator))`; desc: "Provision a brand-new Active Directory domain on this box (Samba AD DC, internal DNS). Exactly one DC per domain; refuses when the box is domain-joined. The Administrator password is set over stdin and never logged. Returns { status, warnings }."
-- `dc.demote`: `MethodParams::Schema(gen_schema::<nasty_system::dc::DemoteRequest>(generator))`; desc: "Demote the DC — DESTROYS the hosted domain (typed-realm confirmation required). Takes a final domain backup into /fs when a filesystem exists, then tears the role down."
+- `dc.provision`: `MethodParams::Schema(gen_schema::<atnas_system::dc::ProvisionRequest>(generator))`; desc: "Provision a brand-new Active Directory domain on this box (Samba AD DC, internal DNS). Exactly one DC per domain; refuses when the box is domain-joined. The Administrator password is set over stdin and never logged. Returns { status, warnings }."
+- `dc.demote`: `MethodParams::Schema(gen_schema::<atnas_system::dc::DemoteRequest>(generator))`; desc: "Demote the DC — DESTROYS the hosted domain (typed-realm confirmation required). Takes a final domain backup into /fs when a filesystem exists, then tears the role down."
 - `dc.backup`: `MethodParams::AdHoc(ad_hoc_one("dest", "Backup target directory; must resolve under /fs and be empty or absent."))`; desc: "Run `samba-tool domain backup offline` into a /fs-jailed directory and return the tarball path. Ship it offsite with a backup profile."
-- `dc.user.list` / `dc.group.list` / `dc.computer.list`: `MethodParams::None`, result `Some(gen_schema::<Vec<nasty_system::dc::DcPrincipal>>(generator))`; descs: "List domain users / groups / joined computers (Admin — enumerates the hosted directory)."
+- `dc.user.list` / `dc.group.list` / `dc.computer.list`: `MethodParams::None`, result `Some(gen_schema::<Vec<atnas_system::dc::DcPrincipal>>(generator))`; descs: "List domain users / groups / joined computers (Admin — enumerates the hosted directory)."
 - `dc.user.create`: AdHoc schema `{ name (req), password (req), given_name?, surname? }`; desc mentions password-over-stdin.
 - `dc.user.delete` / `dc.user.enable` / `dc.user.disable` / `dc.group.create` / `dc.group.delete`: `ad_hoc_one("name", ...)`.
 - `dc.user.set_password`: AdHoc `{ name (req), password (req) }`.
@@ -1497,24 +1497,24 @@ Follow the exact `Method { name, desc, role, params, result }` shape of the neig
 
 Run (from `engine/`):
 ```
-cargo build -p nasty-engine
-cargo test -p nasty-engine
+cargo build -p atnas-engine
+cargo test -p atnas-engine
 cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test
 ```
 Expected: registry no-collision + builds-without-panic pass; the new carve-out assertions pass; `operator_role_methods_are_operator_allowed` passes untouched (every new mutating method is Admin, correctly absent from `is_operator_allowed`).
 
 ```bash
 cd engine && cargo fmt
-git add nasty-engine/src/main.rs nasty-engine/src/router/dc.rs nasty-engine/src/router/mod.rs nasty-engine/src/registry/methods.rs
+git add atnas-engine/src/main.rs atnas-engine/src/router/dc.rs atnas-engine/src/router/mod.rs atnas-engine/src/registry/methods.rs
 git commit -m "dc: wire dc.* RPCs, boot restore phase, read-only carve-outs (#20)"
 ```
 
 ---
 
-## Task 6: nasty.nix — DC-capable samba + samba-dc.service
+## Task 6: atnas.nix — DC-capable samba + samba-dc.service
 
 **Files:**
-- Modify: `nixos/modules/nasty.nix`
+- Modify: `nixos/modules/atnas.nix`
 
 **Interfaces:**
 - Consumes: the existing `sambaAds` binding (line ~59) and the samba service wiring.
@@ -1555,11 +1555,11 @@ Next to the samba service configuration (`services.samba = mkIf cfg.smb.enable .
     # the member-mode daemons out atomically: starting samba-dc stops
     # smbd/nmbd/winbindd, stopping it lets them return under their normal
     # toggles. The AD DC `samba` daemon runs its own smbd internally
-    # (serving sysvol + the NASty shares via the include chain in
+    # (serving sysvol + the Atnas shares via the include chain in
     # /etc/samba/smb.dc.conf, which `dc.provision` generates — never the
     # nix-managed smb.conf).
     systemd.services.samba-dc = mkIf cfg.smb.enable {
-      description = "Samba Active Directory Domain Controller (NASty-managed)";
+      description = "Samba Active Directory Domain Controller (Atnas-managed)";
       # Lesson from the ad-member CI DC: without network-online ordering
       # the DC races the interface and provision-time DNS registration
       # fails in ways that look like samba bugs.
@@ -1585,7 +1585,7 @@ Next to the samba service configuration (`services.samba = mkIf cfg.smb.enable .
 `git diff` review: only the two blocks above changed; `sambaAds` name untouched elsewhere (engine PATH at ~1625, `services.samba.package`, `system.nssModules` all keep working).
 
 ```bash
-git add nixos/modules/nasty.nix
+git add nixos/modules/atnas.nix
 git commit -m "nixos: DC-capable samba build + engine-managed samba-dc unit (#20)"
 ```
 
@@ -1737,8 +1737,8 @@ In `webui/src/routes/settings/+page.svelte`'s Directory section (~line 940):
 	<!-- standalone: two paths -->
 	<!-- (1) existing join form, unchanged, under a subheading "Join an existing domain" -->
 	<!-- (2) new subheading "Host a new domain" with copy:
-	     "This NASty becomes the Active Directory domain controller —
-	      clients and other NASty boxes join the domain it hosts. One DC
+	     "This Atnas becomes the Active Directory domain controller —
+	      clients and other Atnas boxes join the domain it hosts. One DC
 	      per domain; back it up from this panel. Clients should use this
 	      box as their DNS server. Advanced administration (OUs, GPOs)
 	      works with Windows RSAT."
@@ -1772,7 +1772,7 @@ git commit -m "webui: three-state Directory card + DC panel (#20)"
 
 ---
 
-## Task 8: VM test — NASty DC + NASty member (the fleet money-shot)
+## Task 8: VM test — Atnas DC + Atnas member (the fleet money-shot)
 
 **Files:**
 - Create: `nixos/tests/ad-dc.nix`
@@ -1784,22 +1784,22 @@ git commit -m "webui: three-state Directory card + DC panel (#20)"
 
 **Test topology & flow (write the test to this contract):**
 
-- **Node `dcbox`** — full NASty appliance (same imports/`_module.args` as ad-member's `nasty` node). Test driver script (same websocket JSON-RPC pattern, own file like ad-member's):
+- **Node `dcbox`** — full Atnas appliance (same imports/`_module.args` as ad-member's `atnas` node). Test driver script (same websocket JSON-RPC pattern, own file like ad-member's):
   1. login → bearer;
-  2. `dc.provision { realm: "NASTYDC.LAN", admin_password: "Passw0rd.123" }` → expect `status.hosting == true` (a static-IP *warning* is expected — the VM's network is externally managed; assert warnings array may be non-empty but provision succeeded);
+  2. `dc.provision { realm: "ATNASDC.LAN", admin_password: "Passw0rd.123" }` → expect `status.hosting == true` (a static-IP *warning* is expected — the VM's network is externally managed; assert warnings array may be non-empty but provision succeeded);
   3. poll `dc.status` until `service_healthy == true` (timeout ~60s);
   4. `dc.user.create { name: "alice", password: "UserPass.123" }`;
   5. `dc.user.list` → contains `alice`;
   6. `dc.backup { dest: "/fs/<fs>/dc-backup" }` — only if the test harness sets up a filesystem (ad-member's does not; if no `/fs` in this harness, SKIP the backup step and leave a comment saying the jail is unit-tested and backup needs a pool — do not fabricate a pool just for this).
-- **Node `member`** — second full NASty appliance with `networking.nameservers` pointed at `dcbox`'s test IP (the DC owns DNS for the realm). Driver:
+- **Node `member`** — second full Atnas appliance with `networking.nameservers` pointed at `dcbox`'s test IP (the DC owns DNS for the realm). Driver:
   1. login → bearer;
-  2. `domain.join { realm: "NASTYDC.LAN", username: "Administrator", password: "Passw0rd.123" }` — the SHIPPED member flow, unchanged;
+  2. `domain.join { realm: "ATNASDC.LAN", username: "Administrator", password: "Passw0rd.123" }` — the SHIPPED member flow, unchanged;
   3. `domain.status` → joined + trust ok;
-  4. `wbinfo -i 'NASTYDC\alice'` resolves (uid in the idmap range);
-  5. from `dcbox`: `smbclient //member/<share-or-ipc> -U 'NASTYDC\alice%UserPass.123' -c 'exit'` succeeds (out-of-band auth exactly like ad-member's phase-2 check — crib it; IPC$ suffices if the harness creates no share).
-- Test driver ordering: `dcbox.wait_for_unit("nasty-engine")` → provision phase → `member.wait_for_unit(...)` → join phase → assertions. Reuse ad-member's timeout/retry idioms.
+  4. `wbinfo -i 'ATNASDC\alice'` resolves (uid in the idmap range);
+  5. from `dcbox`: `smbclient //member/<share-or-ipc> -U 'ATNASDC\alice%UserPass.123' -c 'exit'` succeeds (out-of-band auth exactly like ad-member's phase-2 check — crib it; IPC$ suffices if the harness creates no share).
+- Test driver ordering: `dcbox.wait_for_unit("atnas-engine")` → provision phase → `member.wait_for_unit(...)` → join phase → assertions. Reuse ad-member's timeout/retry idioms.
 
-- [ ] **Step 1: Write `nixos/tests/ad-dc.nix`** following the contract above, cribbing structure (nodes, driver script file, python test script) from `ad-member.nix`. The DC node does NOT use ad-member's throwaway `samba-dc` script-unit — it exercises the real `nasty.nix` `samba-dc.service` + engine provisioning path end to end.
+- [ ] **Step 1: Write `nixos/tests/ad-dc.nix`** following the contract above, cribbing structure (nodes, driver script file, python test script) from `ad-member.nix`. The DC node does NOT use ad-member's throwaway `samba-dc` script-unit — it exercises the real `atnas.nix` `samba-dc.service` + engine provisioning path end to end.
 
 - [ ] **Step 2: Register the check**
 
@@ -1807,7 +1807,7 @@ In `flake.nix` next to `ad-member` (~line 426):
 
 ```nix
       ad-dc = import ./nixos/tests/ad-dc.nix {
-        inherit pkgs nasty-engine nasty-webui nasty-bcachefs-tools;
+        inherit pkgs atnas-engine atnas-webui atnas-bcachefs-tools;
       };
 ```
 
@@ -1825,7 +1825,7 @@ Local (macOS) can't run the VM test; gate what's gateable: `nix --extra-experime
 
 ```bash
 git add nixos/tests/ad-dc.nix flake.nix .github/workflows/integration.yml
-git commit -m "tests: ad-dc VM test — NASty DC provisioned via RPC, NASty member joins it (#20)"
+git commit -m "tests: ad-dc VM test — Atnas DC provisioned via RPC, Atnas member joins it (#20)"
 ```
 
 Expected CI: `Engine` green (no Rust change in this task), `Integration` runs `ad-dc` + `ad-member` + the smokes. Iterate on CI failures the way the ad-member work did — the first live run WILL find something (Type=notify readiness, provision-vs-config-path behavior, getpass-over-stdin); each fix lands as its own commit on this branch. Two named fallbacks if the VM run disproves an assumption: (a) if `samba` never signals readiness, switch the unit to `Type=simple` + poll `samba-tool` reachability in `dc.status`; (b) if `samba-tool domain provision -s <path>` refuses to write the config at the `-s` path, provision with `--targetdir` into a scratch dir and move the generated smb.conf to `DC_CONF_PATH`.

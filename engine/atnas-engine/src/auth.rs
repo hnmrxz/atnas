@@ -1729,7 +1729,7 @@ pub enum AuthError {
 /// Append a structured event to the audit log (JSONL, append-only).
 ///
 /// The on-disk file is rotated externally by logrotate (configured in
-/// nixos/modules/nasty.nix with `copytruncate` so the engine's open handle
+/// nixos/modules/atnas.nix with `copytruncate` so the engine's open handle
 /// keeps appending). We do not rotate from inside the engine; doing so used
 /// to rename the file out from under logrotate, leaving rotated history
 /// orphaned and overwritten on the next cycle.

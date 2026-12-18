@@ -5,7 +5,7 @@ Date: 2026-09-07
 ## Scope
 
 Static review of all 329 methods registered in
-`engine/nasty-engine/src/registry/methods.rs`:
+`engine/atnas-engine/src/registry/methods.rs`:
 
 - 125 `Any`
 - 80 `Operator`
@@ -28,9 +28,9 @@ whose interactive login is unscoped.
 
 References:
 
-- `engine/nasty-engine/src/router/mod.rs:443`
-- `engine/nasty-engine/src/auth.rs:704`
-- `engine/nasty-engine/src/auth.rs:884`
+- `engine/atnas-engine/src/router/mod.rs:443`
+- `engine/atnas-engine/src/auth.rs:704`
+- `engine/atnas-engine/src/auth.rs:884`
 
 These operations must require an unscoped Admin session.
 
@@ -49,8 +49,8 @@ scrub/fsck, and reconciliation controls.
 
 References:
 
-- `engine/nasty-engine/src/router/fs.rs:74-475`
-- `engine/nasty-engine/src/router/fs.rs:226`
+- `engine/atnas-engine/src/router/fs.rs:74-475`
+- `engine/atnas-engine/src/router/fs.rs:226`
 
 Filesystem-addressed operations must enforce the configured filesystem scope.
 Global raw-device operations must require root-equivalent access.
@@ -65,8 +65,8 @@ settings API responses while preserving configured/unconfigured markers.
 The `Any` method returns the unsanitized settings structure, including OIDC and
 DNS credential fields.
 
-- `engine/nasty-engine/src/router/system.rs:560`
-- `engine/nasty-system/src/settings.rs:285-350`
+- `engine/atnas-engine/src/router/system.rs:560`
+- `engine/atnas-system/src/settings.rs:285-350`
 
 ### App read methods expose secrets to ReadOnly users
 
@@ -77,12 +77,12 @@ unscoped Admin-only.
 `apps.config` returns environment values, `apps.inspect` returns raw Docker
 inspect data, and `apps.compose.get` returns the stack `.env` file.
 
-- `engine/nasty-engine/src/registry/methods.rs:2909-2913`
-- `engine/nasty-engine/src/registry/methods.rs:2955-2961`
-- `engine/nasty-engine/src/registry/methods.rs:3116-3122`
-- `engine/nasty-apps/src/lib.rs:4047-4057`
-- `engine/nasty-apps/src/lib.rs:4135-4181`
-- `engine/nasty-apps/src/lib.rs:4744-4759`
+- `engine/atnas-engine/src/registry/methods.rs:2909-2913`
+- `engine/atnas-engine/src/registry/methods.rs:2955-2961`
+- `engine/atnas-engine/src/registry/methods.rs:3116-3122`
+- `engine/atnas-apps/src/lib.rs:4047-4057`
+- `engine/atnas-apps/src/lib.rs:4135-4181`
+- `engine/atnas-apps/src/lib.rs:4744-4759`
 
 ### `system.logs` exposes journals to ReadOnly users
 
@@ -92,8 +92,8 @@ reads, matching the existing live-stream authorization boundary.
 The RPC is `Any`, while the equivalent live stream requires root-equivalent
 access because journals can leak secrets, addresses, and audit details.
 
-- `engine/nasty-engine/src/router/system.rs:258-301`
-- `engine/nasty-engine/src/log_stream.rs:102-123`
+- `engine/atnas-engine/src/router/system.rs:258-301`
+- `engine/atnas-engine/src/log_stream.rs:102-123`
 
 ### `firmware.update` is Operator-level
 
@@ -102,8 +102,8 @@ Status: fixed by requiring an unscoped Admin session before invoking fwupd.
 The method performs a host firmware flash through `fwupdmgr update ... -y` and
 should require an unscoped Admin.
 
-- `engine/nasty-engine/src/registry/methods.rs:2138-2146`
-- `engine/nasty-system/src/firmware.rs:203-228`
+- `engine/atnas-engine/src/registry/methods.rs:2138-2146`
+- `engine/atnas-system/src/firmware.rs:203-228`
 
 ### Generic protocol toggles control system safety services
 
@@ -114,9 +114,9 @@ control SSH, NUT, watchdog, SMART, Avahi, and the backup REST server. System
 service payloads now require an unscoped Admin, while share-protocol payloads
 remain available to unscoped Operators and Admins.
 
-- `engine/nasty-engine/src/registry/methods.rs:447-464`
-- `engine/nasty-engine/src/router/service.rs:14-38`
-- `engine/nasty-system/src/protocol.rs:16-54`
+- `engine/atnas-engine/src/registry/methods.rs:447-464`
+- `engine/atnas-engine/src/router/service.rs:14-38`
+- `engine/atnas-system/src/protocol.rs:16-54`
 
 ### Scoped Operator tokens can mutate global SMB identities
 
@@ -127,8 +127,8 @@ The Operator allowlist permits user deletion, password reset, and group
 membership changes. These handlers now reject filesystem- and owner-scoped API
 tokens before processing the mutation.
 
-- `engine/nasty-engine/src/router/mod.rs:100-110`
-- `engine/nasty-engine/src/router/smb.rs:14-37`
+- `engine/atnas-engine/src/router/mod.rs:100-110`
+- `engine/atnas-engine/src/router/smb.rs:14-37`
 
 ### `apps.update` does not authorize the existing app
 
@@ -139,8 +139,8 @@ The handler validates only replacement paths. A scoped Operator can replace an
 app it does not own, and the backend removes the existing container before
 reinstalling it.
 
-- `engine/nasty-engine/src/router/apps.rs:204-227`
-- `engine/nasty-apps/src/lib.rs:3498-3532`
+- `engine/atnas-engine/src/router/apps.rs:204-227`
+- `engine/atnas-apps/src/lib.rs:3498-3532`
 
 ### Scoped Admin can control the global backup REST server
 
@@ -150,7 +150,7 @@ credentials and before changing the global REST server storage path.
 `service.rest_server.configure`, `service.rest_server.credentials`, and
 `service.rest_server.rotate_credentials` lack unscoped Admin checks.
 
-- `engine/nasty-engine/src/router/service.rs:285-367`
+- `engine/atnas-engine/src/router/service.rs:285-367`
 
 ## Medium
 
@@ -166,17 +166,17 @@ Broader host telemetry and adjacent storage reads remain open, including global
 system statistics, disk health, TLS host status, update build-directory mounts,
 and the shared VM image inventory.
 
-- `engine/nasty-engine/src/router/share.rs:530-539`
-- `engine/nasty-engine/src/router/share.rs:607-616`
-- `engine/nasty-engine/src/router/share.rs:709-718`
-- `engine/nasty-engine/src/router/share.rs:1054-1063`
-- `engine/nasty-engine/src/router/backup.rs:27-44`
-- `engine/nasty-engine/src/router/backup.rs:81-88`
-- `engine/nasty-engine/src/router/fs.rs:64-85`
-- `engine/nasty-engine/src/router/bcachefs.rs:14-35`
-- `engine/nasty-engine/src/router/subvolume.rs:14-30`
-- `engine/nasty-engine/src/router/alerts.rs:14-29`
-- `engine/nasty-engine/src/router/system.rs:985-994`
+- `engine/atnas-engine/src/router/share.rs:530-539`
+- `engine/atnas-engine/src/router/share.rs:607-616`
+- `engine/atnas-engine/src/router/share.rs:709-718`
+- `engine/atnas-engine/src/router/share.rs:1054-1063`
+- `engine/atnas-engine/src/router/backup.rs:27-44`
+- `engine/atnas-engine/src/router/backup.rs:81-88`
+- `engine/atnas-engine/src/router/fs.rs:64-85`
+- `engine/atnas-engine/src/router/bcachefs.rs:14-35`
+- `engine/atnas-engine/src/router/subvolume.rs:14-30`
+- `engine/atnas-engine/src/router/alerts.rs:14-29`
+- `engine/atnas-engine/src/router/system.rs:985-994`
 
 ### Notification webhook credentials are incompletely redacted
 
@@ -188,10 +188,10 @@ WebUI hides the notification controls when the session lacks that access.
 arbitrary headers can themselves contain credentials. The same root-equivalent
 boundary now covers global configuration mutation and outbound test delivery.
 
-- `engine/nasty-system/src/notifications.rs:57-71`
-- `engine/nasty-system/src/notifications.rs:167-214`
-- `engine/nasty-engine/src/router/notifications.rs:14-34`
-- `engine/nasty-engine/src/registry/methods.rs:2066-2092`
+- `engine/atnas-system/src/notifications.rs:57-71`
+- `engine/atnas-system/src/notifications.rs:167-214`
+- `engine/atnas-engine/src/router/notifications.rs:14-34`
+- `engine/atnas-engine/src/registry/methods.rs:2066-2092`
 - `webui/src/routes/settings/+page.svelte:290-297`
 - `webui/src/routes/settings/+page.svelte:821-832`
 
@@ -200,8 +200,8 @@ boundary now covers global configuration mutation and outbound test delivery.
 Status: fixed by requiring an unscoped Admin before reading the global audit
 log. `audit.mine` remains available as the self-scoped alternative.
 
-- `engine/nasty-engine/src/router/audit.rs:13-49`
-- `engine/nasty-engine/src/registry/methods.rs:1324-1341`
+- `engine/atnas-engine/src/router/audit.rs:13-49`
+- `engine/atnas-engine/src/registry/methods.rs:1324-1341`
 
 ### `apps.fix_volume_perms` can recursively chown broad host paths
 
@@ -209,10 +209,10 @@ Status: fixed by requiring an unscoped Admin before parsing the request. The
 service also requires an existing canonical non-symlink target and invokes
 `chown` with no-dereference and preserve-root safeguards.
 
-- `engine/nasty-engine/src/router/apps.rs:22-26`
-- `engine/nasty-engine/src/router/apps.rs:122-129`
-- `engine/nasty-apps/src/lib.rs:839-868`
-- `engine/nasty-apps/src/lib.rs:5294-5324`
+- `engine/atnas-engine/src/router/apps.rs:22-26`
+- `engine/atnas-engine/src/router/apps.rs:122-129`
+- `engine/atnas-apps/src/lib.rs:839-868`
+- `engine/atnas-apps/src/lib.rs:5294-5324`
 
 ### `firmware.check` is not a pure read
 
@@ -220,8 +220,8 @@ Status: fixed by requiring an unscoped Admin for the host-wide LVFS metadata
 refresh. Other management roles retain access to the pure `firmware.devices`
 inventory.
 
-- `engine/nasty-system/src/firmware.rs:133-174`
-- `engine/nasty-engine/src/router/system.rs:803-820`
+- `engine/atnas-system/src/firmware.rs:133-174`
+- `engine/atnas-engine/src/router/system.rs:803-820`
 
 ## Over-Restricted
 

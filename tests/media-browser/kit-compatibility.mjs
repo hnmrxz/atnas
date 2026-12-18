@@ -81,9 +81,9 @@ async function scenario(name, role, run) {
     )).then(parts => errors.push(parts.join(' '))).catch(() => errors.push(message.text())));
   });
   await context.addInitScript(() => {
-    localStorage.setItem('nasty:ssh_password_auth_dismissed', '1');
-    localStorage.setItem('nasty:system_recovery_backup_dismissed:v1', '1');
-    localStorage.setItem('nasty:dashboard:v7', JSON.stringify({ version: 7, preset: 'custom', hiddenPresetTabs: [],
+    localStorage.setItem('atnas:ssh_password_auth_dismissed', '1');
+    localStorage.setItem('atnas:system_recovery_backup_dismissed:v1', '1');
+    localStorage.setItem('atnas:dashboard:v7', JSON.stringify({ version: 7, preset: 'custom', hiddenPresetTabs: [],
       activeViewId: 'browser', customViews: [{ id: 'browser', name: 'Browser qualification', density: 'comfortable',
         widgets: ['history', 'network', 'disk_io'].map((id, index) => ({ id, visible: true, width: 'full',
           presentation: 'standard', column: 0, row: index * 10, priority: index })) }] }));

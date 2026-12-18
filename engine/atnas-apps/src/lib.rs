@@ -6,7 +6,7 @@
 //! - **Compose**: multi-container apps from a user-provided docker-compose.yml
 //!   — managed via the `docker compose` CLI.
 //!
-//! Simple apps are labeled with `nasty.managed=true` for identification.
+//! Simple apps are labeled with `atnas.managed=true` for identification.
 //! Compose apps are discovered by scanning `/var/lib/atnas/apps/` for
 //! docker-compose.yml files and using Docker's `com.docker.compose.project` label.
 
@@ -58,27 +58,27 @@ const REGISTRY_CREDENTIALS_PATH: &str = "/var/lib/atnas/apps-registry-credential
 const COMPOSE_TRANSACTION_FILE: &str = ".atnas-deployment-transaction.json";
 static APP_MANIFEST_MUTATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-// Docker label keys keep the pre-rebrand `nasty.` spelling on purpose:
+// Docker label keys keep the pre-rebrand `atnas.` spelling on purpose:
 // they are persisted in Docker's own metadata on every container and
 // network this engine created, and they are the *only* ownership marker
 // used to recognise (and prune) its own objects. Renaming a key would
 // silently make every existing managed object look foreign.
 /// Label applied to all ATNAS-managed containers.
-const LABEL_MANAGED: &str = "nasty.managed";
+const LABEL_MANAGED: &str = "atnas.managed";
 /// Label storing the app name.
-const LABEL_APP_NAME: &str = "nasty.app.name";
+const LABEL_APP_NAME: &str = "atnas.app.name";
 /// Label storing the app kind: "simple" or "compose".
-const LABEL_APP_KIND: &str = "nasty.app.kind";
+const LABEL_APP_KIND: &str = "atnas.app.kind";
 /// Label set to "true" when the app was deployed with allow_unsafe.
-const LABEL_APP_UNSAFE: &str = "nasty.app.unsafe";
+const LABEL_APP_UNSAFE: &str = "atnas.app.unsafe";
 /// Label marking an ATNAS-managed Docker network (value "true").
-const LABEL_NET_MANAGED: &str = "nasty.managed";
+const LABEL_NET_MANAGED: &str = "atnas.managed";
 /// Label storing a managed network's parent host interface.
-const LABEL_NET_PARENT: &str = "nasty.net.parent";
+const LABEL_NET_PARENT: &str = "atnas.net.parent";
 /// Label on a container recording the managed network it's attached to.
-const LABEL_APP_NETWORK: &str = "nasty.app.network";
+const LABEL_APP_NETWORK: &str = "atnas.app.network";
 /// Label on a container recording its static IP on the managed network.
-const LABEL_APP_NETWORK_IP: &str = "nasty.app.network_ip";
+const LABEL_APP_NETWORK_IP: &str = "atnas.app.network_ip";
 
 // ── Errors ──────────────────────────────────────────────────────
 
@@ -189,7 +189,7 @@ impl StoredRegistryCredential {
     }
 
     fn secret_name(&self) -> String {
-        format!("nasty.apps.registry.{}.secret", self.id)
+        format!("atnas.apps.registry.{}.secret", self.id)
     }
 }
 
@@ -3575,7 +3575,7 @@ impl AppsService {
             )));
         }
         let id = uuid::Uuid::new_v4().to_string();
-        let secret_name = format!("nasty.apps.registry.{id}.secret");
+        let secret_name = format!("atnas.apps.registry.{id}.secret");
         let secret_encrypted = atnas_common::secrets::encrypt(&secret_name, &request.secret)
             .await
             .map_err(|error| {
@@ -3823,7 +3823,7 @@ impl AppsService {
         let transaction = ComposeDeploymentTransaction {
             previous_compose: read_optional(project_dir.join("docker-compose.yml")).await?,
             previous_env: read_optional(project_dir.join(".env")).await?,
-            previous_meta: read_optional(project_dir.join(".nasty-meta.json")).await?,
+            previous_meta: read_optional(project_dir.join(".atnas-meta.json")).await?,
             previous_registry_credential_ids: load_registry_credential_ids_strict(app_name).await?,
             previous_images,
         };
@@ -3854,14 +3854,14 @@ impl AppsService {
     pub async fn sync_compose_deployment_files(&self, app_name: &str) -> Result<(), AppsError> {
         validate_app_name(app_name)?;
         let project_dir = Path::new(COMPOSE_DIR).join(app_name);
-        // `.nasty-meta.json` keeps its pre-rebrand file name: it sits in
+        // `.atnas-meta.json` keeps its pre-rebrand file name: it sits in
         // every existing app's compose directory and records the
         // allow-unsafe flag, so renaming the file would make an already
         // deployed unsafe app look sandboxed on its next deploy.
         for path in [
             project_dir.join("docker-compose.yml"),
             project_dir.join(".env"),
-            project_dir.join(".nasty-meta.json"),
+            project_dir.join(".atnas-meta.json"),
             Path::new(COMPOSE_DIR).join(format!("{app_name}.json")),
         ] {
             if path.exists() {
@@ -3934,7 +3934,7 @@ impl AppsService {
 
         let compose_path = project_dir.join("docker-compose.yml");
         let env_path = project_dir.join(".env");
-        let meta_path = project_dir.join(".nasty-meta.json");
+        let meta_path = project_dir.join(".atnas-meta.json");
         let had_previous_compose = transaction.previous_compose.is_some();
         if reconcile_docker && !had_previous_compose {
             self.remove_compose_project_runtime(app_name).await?;
@@ -5671,7 +5671,7 @@ impl AppsService {
                     } else {
                         format!("{} images", images.len())
                     };
-                    let unsafe_mode = tokio::fs::read_to_string(path.join(".nasty-meta.json"))
+                    let unsafe_mode = tokio::fs::read_to_string(path.join(".atnas-meta.json"))
                         .await
                         .ok()
                         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
@@ -5953,7 +5953,7 @@ impl AppsService {
                     "exited".to_string()
                 };
 
-                let unsafe_mode = tokio::fs::read_to_string(entry.path().join(".nasty-meta.json"))
+                let unsafe_mode = tokio::fs::read_to_string(entry.path().join(".atnas-meta.json"))
                     .await
                     .ok()
                     .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
@@ -7774,7 +7774,7 @@ impl AppsService {
         // TriggeredBy=docker.socket, so a client connecting to the socket
         // can socket-activate dockerd behind our back — that path is
         // backstopped by `ConditionPathIsDirectory=/var/lib/docker` on
-        // docker.service (nixos/modules/nasty.nix), which skips the unit
+        // docker.service (nixos/modules/atnas.nix), which skips the unit
         // cleanly when the symlink dangles. This log line is the operator-
         // facing half: it explains *why* (filesystem not mounted/unlocked).
         if let Err(target) = docker_data_root_status(Path::new("/var/lib/docker")) {
@@ -8404,13 +8404,13 @@ where
     matches!(tokio::time::timeout(limit, operation).await, Ok(Ok(_)))
 }
 
-/// Container name for simple apps: `nasty-<name>`.
+/// Container name for simple apps: `atnas-<name>`.
 ///
 /// The prefix stays pre-rebrand because it names a live Docker container:
 /// renaming it would make the engine look for a container that does not
 /// exist, leaving the old one running unmanaged next to a fresh one.
 fn container_name(app_name: &str) -> String {
-    format!("nasty-{app_name}")
+    format!("atnas-{app_name}")
 }
 
 async fn run_cmd(cmd: &str, args: &[&str]) -> Result<(), AppsError> {
@@ -10938,7 +10938,7 @@ services:
         // hostname from the match block and obtain a cert via the
         // operator's existing ACME config.
         assert!(validate_subdomain("jellyfin.example.com").is_ok());
-        assert!(validate_subdomain("vault.nasty.local").is_ok());
+        assert!(validate_subdomain("vault.atnas.local").is_ok());
         assert!(validate_subdomain("grafana-prod.lab.example.com").is_ok());
         assert!(validate_subdomain("a.b").is_ok());
     }

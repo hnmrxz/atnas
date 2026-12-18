@@ -1,6 +1,6 @@
 # System recovery: boot-disk replacement
 
-Tracking: [#997](https://github.com/nasty-project/nasty/issues/997).
+Tracking: [#997](https://github.com/atnas-project/atnas/issues/997).
 
 **Status: foundation, not a supported system-restore command or completed
 runbook.** Existing backup restore extracts snapshots into managed storage;
@@ -21,7 +21,7 @@ Even on the same machine, changed firmware/PCR state can prevent TPM unsealing.
 
 ## Preparation operators can do today
 
-1. Create a **NASty System Recovery** backup and check that it succeeds.
+1. Create a **Atnas System Recovery** backup and check that it succeeds.
    A selected source list alone does not establish a consistent, complete or
    decryptable snapshot. Keep the backup outside the OS disk's failure domain.
 2. Keep the repository address, password, remote access credentials and any
@@ -30,7 +30,7 @@ Even on the same machine, changed firmware/PCR state can prevent TPM unsealing.
    that very file. Keep filesystem recovery passphrases/keys separately too.
 3. Back up app data and VM disk images separately. Use the Directory panel's
    transaction-safe backup for a hosted AD domain and back up its output.
-4. Record the installed NASty version, management access requirements and
+4. Record the installed Atnas version, management access requirements and
    pool UUIDs. Treat the inventory and all recovery material as sensitive.
 
 After OS disk failure, install only to the intended replacement boot disk.
@@ -46,13 +46,13 @@ Its coverage is **not** equivalent to recovering every service or identity.
 
 | Material | Current preset | Recovery treatment required |
 | --- | --- | --- |
-| `/var/lib/nasty/auth.json` | Included | Management users/password hashes/passkeys; distinct from Unix/Samba users. Preserve a verified fresh recovery administrator until restored login works; do not restore active sessions. |
-| `/var/lib/nasty/settings.json`, notifications, backup profiles and other settings | Included | Version/schema validation and credential-decryption checks; apply selected categories, not a directory overlay. |
-| `/var/lib/nasty/keys` | Included | Highly sensitive pool-key material; may include TPM-bound blobs. Never assume it can be decrypted after reinstall. |
-| `/var/lib/nasty/fs-state.json`, mount/share/block-export state | Included | Reconcile pool UUIDs and subvolume IDs against surviving storage; reject missing, duplicate or ambiguous identities. No path/name-only adoption, formatting or automatic repair. |
-| `/var/lib/nasty/vms`, app definitions | Included | Definitions do not recover external VM disks, app data, Docker named volumes or images. Autostart must remain inhibited until reviewed dependencies are available. |
-| `/var/lib/nasty/apps-data` fallback | Included if present within the selected directory | Can hold application data when no pool was configured; identify explicitly, do not confuse with ordinary `/fs` appdata. Live application/database consistency is not guaranteed. |
-| Networking/firewall/listener/Tailscale state under `/var/lib/nasty` | Included | Preserve fresh management access and routing by default. Old interface names, addresses, route acceptance and listeners require explicit review. Tailscale identity must not run concurrently on two machines. |
+| `/var/lib/atnas/auth.json` | Included | Management users/password hashes/passkeys; distinct from Unix/Samba users. Preserve a verified fresh recovery administrator until restored login works; do not restore active sessions. |
+| `/var/lib/atnas/settings.json`, notifications, backup profiles and other settings | Included | Version/schema validation and credential-decryption checks; apply selected categories, not a directory overlay. |
+| `/var/lib/atnas/keys` | Included | Highly sensitive pool-key material; may include TPM-bound blobs. Never assume it can be decrypted after reinstall. |
+| `/var/lib/atnas/fs-state.json`, mount/share/block-export state | Included | Reconcile pool UUIDs and subvolume IDs against surviving storage; reject missing, duplicate or ambiguous identities. No path/name-only adoption, formatting or automatic repair. |
+| `/var/lib/atnas/vms`, app definitions | Included | Definitions do not recover external VM disks, app data, Docker named volumes or images. Autostart must remain inhibited until reviewed dependencies are available. |
+| `/var/lib/atnas/apps-data` fallback | Included if present within the selected directory | Can hold application data when no pool was configured; identify explicitly, do not confuse with ordinary `/fs` appdata. Live application/database consistency is not guaranteed. |
+| Networking/firewall/listener/Tailscale state under `/var/lib/atnas` | Included | Preserve fresh management access and routing by default. Old interface names, addresses, route acceptance and listeners require explicit review. Tailscale identity must not run concurrently on two machines. |
 | Maintenance flags, pending network rollback, enrollment progress, jobs, update scripts, metrics and diagnostics | May be included | Operational/transient state is not a set of instructions to replay. Classify it; never resume interrupted mutation/enrollment/update jobs automatically. |
 | `/etc/nixos` | Included | Keep fresh hardware/boot/ESP configuration. Treat custom Nix and old wrappers as executable input, not trusted settings. Do not evaluate or activate backed-up Nix during inspection. |
 | `/var/lib/caddy` | Included | TLS private keys and local CA identity; validate ownership and planned names before enabling listeners. Paths configured outside this directory need separate coverage. |
@@ -64,9 +64,9 @@ Its coverage is **not** equivalent to recovering every service or identity.
 | AD member trust/keytab and hosted Samba AD databases | Not covered completely | Domain JSON is not the trust database. Review rejoin for member mode; use transaction-safe domain backup and a separate restore procedure for hosted AD. |
 | `/fs` datasets, VM disks and appdata | Not included just by selecting system recovery | Retain surviving pools or restore separate data backups. Do not create replacement pools over surviving disks. |
 
-Source anchors: `engine/nasty-engine/src/auth.rs`, `main.rs`,
-`engine/nasty-common/src/secrets.rs`, `engine/nasty-storage/src/filesystem.rs`,
-`engine/nasty-sharing/src/smb.rs`, and `engine/nasty-system/src/{domain,dc}.rs`.
+Source anchors: `engine/atnas-engine/src/auth.rs`, `main.rs`,
+`engine/atnas-common/src/secrets.rs`, `engine/atnas-storage/src/filesystem.rs`,
+`engine/atnas-sharing/src/smb.rs`, and `engine/atnas-system/src/{domain,dc}.rs`.
 This is an initial code inventory; unlisted/custom state must be reported as
 unclassified, not silently treated as safe to import.
 
@@ -123,7 +123,7 @@ unclassified, not silently treated as safe to import.
   an SSH access file outside the preset was not recovered.
 
 **This is backup-material qualification, not an appliance restore test.** It
-uses the rustic CLI, not NASty's backup RPCs, has no running NASty engine and no
+uses the rustic CLI, not Atnas's backup RPCs, has no running Atnas engine and no
 surviving data pool, and does not prove state import, authenticated login,
 Samba identity recovery, TPM unsealing or restart safety. The original VM is
 shut down cleanly; this is not a power-loss/backup-consistency test. No private
@@ -133,7 +133,7 @@ test keys or restored trees become Nix outputs or production artifacts.
 
 ### Private staging CLI (inspection only)
 
-`nasty-recovery` is packaged on appliances independently of the engine. It
+`atnas-recovery` is packaged on appliances independently of the engine. It
 can retrieve an explicit encrypted-repository snapshot, or accept an
 **already-extracted**, administrator-controlled tree whose top level contains
 `etc/` and `var/`. It is not an implemented setup workflow. Never extract an
@@ -165,14 +165,14 @@ directory in `/run` for these independently supplied credentials. Do not put
 them in the Nix store or a diagnostics bundle.
 
 ```console
-sudo nasty-recovery snapshots --options-file /run/recovery-options.json
-sudo nasty-recovery retrieve --options-file /run/recovery-options.json --snapshot <full_snapshot_id>
-sudo nasty-recovery inspect <stage_id>
+sudo atnas-recovery snapshots --options-file /run/recovery-options.json
+sudo atnas-recovery retrieve --options-file /run/recovery-options.json --snapshot <full_snapshot_id>
+sudo atnas-recovery inspect <stage_id>
 ```
 
 `snapshots` runs the same isolated rustic child (`snapshots --json`) and prints
 only each snapshot's full ID, time, hostname and `missing_recovery_paths`: the
-required recovery categories (NASty state, system configuration, TLS identity,
+required recovery categories (Atnas state, system configuration, TLS identity,
 host credential key, source machine identity) whose paths no source path of
 that snapshot covers. Tags, labels, source paths and other repository metadata
 are not echoed; malformed times/hostnames are reported as `null`. It creates
@@ -228,13 +228,13 @@ but still always says `import_supported: false`.
 With that tree available in a private directory on the fresh OS disk:
 
 ```console
-sudo nasty-recovery stage --source /var/lib/recovery-input
-sudo nasty-recovery inspect <stage_id>
+sudo atnas-recovery stage --source /var/lib/recovery-input
+sudo atnas-recovery inspect <stage_id>
 ```
 
 Use the generated 32-character `stage_id` from the first JSON response.
 `stage` copies, never moves or applies, into
-`/var/lib/nasty-recovery/<stage_id>/tree`. The workspace must be on the root
+`/var/lib/atnas-recovery/<stage_id>/tree`. The workspace must be on the root
 filesystem, root-owned and mode 0700; the tool refuses unsafe existing
 permissions instead of changing them. Copies use directories 0700/files 0600,
 not backed-up ownership, modes, ACLs or executable permissions. Consequently
@@ -258,7 +258,7 @@ failed staging may occupy space. This is not a disk-space reservation.
 
 `inspect` performs no intentional writes and reports fixed category names,
 presence, bounded JSON-object checks, source machine-ID syntax and the
-relationship of the saved version label to `/etc/nasty-version`. It does not
+relationship of the saved version label to `/etc/atnas-version`. It does not
 print backed-up paths, usernames, addresses, version strings, key material or
 JSON values. Output still reveals coverage, sizes and a local stage ID; review
 it before sharing. A matching version label does **not** prove schema or
@@ -305,7 +305,7 @@ This still does not qualify a production-state importer or power-loss recovery.
    loss. The current bounded retrieval remains inspection-only.
 3. Add the durable recovery boot gate and a controlled apply procedure; test
    every interruption boundary before connecting it to the setup UI.
-4. Upgrade the VM scenario to real NASty backup RPC → lost OS disk → fresh
+4. Upgrade the VM scenario to real Atnas backup RPC → lost OS disk → fresh
    installation → import, with a surviving bcachefs disk and independent client.
    Verify login/secrets/identity, unchanged data hashes/ownership, no premature
    mount/export/autostart, missing keys, wrong/duplicate pools, and interrupted

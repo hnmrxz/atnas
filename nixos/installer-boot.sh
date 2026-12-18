@@ -4,7 +4,7 @@
 atnas_detect_boot_mode() {
   # ATNAS_EFI_DIR is the test hook; the pre-rebrand spelling is still exported by
   # nixos/tests/installer-boot.sh and by older callers, so accept both.
-  local efi_dir=${ATNAS_EFI_DIR:-${NASTY_EFI_DIR:-/sys/firmware/efi}}
+  local efi_dir=${ATNAS_EFI_DIR:-${ATNAS_EFI_DIR:-/sys/firmware/efi}}
   if [ -d "$efi_dir" ]; then
     printf '%s\n' uefi
   else
@@ -148,8 +148,8 @@ EOF
 }
 
 # ── Pre-rebrand helper name ────────────────────────────────────────────────
-# .github/workflows/ci.yml sources this file and calls `nasty_partition_disk`
+# .github/workflows/ci.yml sources this file and calls `atnas_partition_disk`
 # (the "Check both boot partition layouts" job). .github is outside this
 # change, so the old name forwards to the renamed helper until that workflow is
 # updated; it is the only externally-called helper in this file.
-nasty_partition_disk() { atnas_partition_disk "$@"; }
+atnas_partition_disk() { atnas_partition_disk "$@"; }

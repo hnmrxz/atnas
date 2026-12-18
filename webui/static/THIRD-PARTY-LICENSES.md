@@ -1,7 +1,7 @@
 # Third-Party Licenses
 
-NASty is licensed under GPL-3.0-only. This document lists the licenses of
-third-party components used by NASty.
+Atnas is licensed under GPL-3.0-only. This document lists the licenses of
+third-party components used by Atnas.
 
 All dependencies use licenses compatible with GPL-3.0.
 

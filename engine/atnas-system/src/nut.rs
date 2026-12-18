@@ -12,7 +12,7 @@ const NUT_CONF_DIR: &str = "/var/lib/atnas/nut";
 /// `systemd-creds` AEAD name binding the encrypted remote password to
 /// this host + field. There's a single NUT config (no per-profile id),
 /// so a constant name suffices.
-const REMOTE_PASSWORD_NAME: &str = "nasty.nut.remote_password";
+const REMOTE_PASSWORD_NAME: &str = "atnas.nut.remote_password";
 
 /// Placeholder substituted for the remote password in RPC responses.
 /// An update carrying this value back is treated as "keep existing"

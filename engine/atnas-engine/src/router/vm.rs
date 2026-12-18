@@ -34,15 +34,15 @@ pub(crate) struct VmDiskCandidate {
 }
 
 fn csi_consumer(properties: &std::collections::HashMap<String, String>) -> Option<String> {
-    if !properties.keys().any(|key| key.starts_with("nasty-csi:")) {
+    if !properties.keys().any(|key| key.starts_with("atnas-csi:")) {
         return None;
     }
     let namespace = properties
-        .get("nasty-csi:pvc_namespace")
+        .get("atnas-csi:pvc_namespace")
         .map(String::as_str)
         .unwrap_or("?");
     let name = properties
-        .get("nasty-csi:pvc_name")
+        .get("atnas-csi:pvc_name")
         .map(String::as_str)
         .unwrap_or("?");
     Some(format!(
@@ -764,11 +764,11 @@ mod tests {
     fn csi_reservation_reports_pvc_even_without_an_active_export() {
         let mut properties = std::collections::HashMap::new();
         assert!(csi_consumer(&properties).is_none());
-        properties.insert("nasty-csi:managed_by".into(), "nasty-csi".into());
-        properties.insert("nasty-csi:pvc_namespace".into(), "lab".into());
-        properties.insert("nasty-csi:pvc_name".into(), "database".into());
+        properties.insert("atnas-csi:managed_by".into(), "atnas-csi".into());
+        properties.insert("atnas-csi:pvc_namespace".into(), "lab".into());
+        properties.insert("atnas-csi:pvc_name".into(), "database".into());
         assert!(csi_consumer(&properties).unwrap().contains("lab/database"));
-        properties.remove("nasty-csi:pvc_name");
+        properties.remove("atnas-csi:pvc_name");
         assert!(csi_consumer(&properties).is_some());
     }
 

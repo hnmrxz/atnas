@@ -4,7 +4,7 @@
 
 | 路径 | 是什么 | 维护规则 |
 |---|---|---|
-| `docs/upstream/` | **导入的上游工程档案**（来自 NASty） | **只读**，逐字保留。不要改写、不要删除 |
+| `docs/upstream/` | **导入的上游工程档案**（来自 Atnas） | **只读**，逐字保留。不要改写、不要删除 |
 | 本目录（`docs/` 其它位置） | ATNAS 文档与生成物 | 可自由新增与修改 |
 
 ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不在这个目录里。
@@ -27,10 +27,10 @@ ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不�
 它是导入代码时一并带过来的上游工程记录，**不是我们的文档，也不是待办清单**：
 
 - 24 份顶层工程文档，另有 `adr/`、`plans/`、`superpowers/plans/` 下 6 份设计与实施记录
-  （合计 30 份 Markdown），再加 7 张上游旧 UI 截图（`screenshots/`，NASty 品牌）
+  （合计 30 份 Markdown），再加 7 张上游旧 UI 截图（`screenshots/`，Atnas 品牌）
 - 内容包括 `api-role-review.md`（上游对 RPC 方法的授权评审）、
   `engineering-improvement-roadmap.md`（48 项路线图台账）、`operations-control-center.md`
-  （任务中心设计）、以及 `CHANGELOG-NASty.md`（上游历史变更日志）
+  （任务中心设计）、以及 `CHANGELOG-Atnas.md`（上游历史变更日志）
 
 保留它的三个理由：
 

@@ -16,7 +16,7 @@ const VERSION_PATH: &str = "/var/lib/atnas/version";
 /// on `/tmp` → tmpfs → root). When set, scripts run with
 /// `NIX_REMOTE=local` and `--option build-dir <path>` so the daemon is
 /// bypassed and the sandbox spills onto the configured path. The
-/// hard-won lesson from `nasty.fenski.pl` (`#293`-class disks): the
+/// hard-won lesson from `atnas.fenski.pl` (`#293`-class disks): the
 /// option only takes effect in single-user mode; the daemon ignores
 /// client-side `--option build-dir`.
 const UPDATE_BUILD_DIR_PATH: &str = "/var/lib/atnas/update-build-dir";
@@ -26,7 +26,7 @@ const VERSION_PATH_FALLBACK: &str = "/etc/atnas-version";
 /// module (`environment.etc`), so a generation built before the rename still
 /// only has this file; reading it keeps the version display correct instead of
 /// falling through to "dev" on the first boot after the rebrand.
-const LEGACY_VERSION_PATH_FALLBACK: &str = "/etc/nasty-version";
+const LEGACY_VERSION_PATH_FALLBACK: &str = "/etc/atnas-version";
 const UPDATE_UNIT: &str = "atnas-update";
 const NIXOS_FLAKE_DIR: &str = "/etc/nixos";
 /// Per-box opt-in Secure Boot overlay written by the SB enrollment
@@ -39,12 +39,12 @@ const SECURE_BOOT_OVERLAY_PATH: &str = "/etc/nixos/secure-boot.nix";
 const UPDATE_WEBUI_CHANGED: &str = "/var/lib/atnas/update-webui-changed";
 const UPDATE_TRANSACTION_MARKER: &str = "/run/atnas-wrapper-update-in-progress";
 const RELEASE_CHANNEL_PATH: &str = "/var/lib/atnas/release-channel";
-// ATNAS ships its own update source. These were `nasty-project` / `nasty`, which
-// meant every WebUI "Update" pulled upstream NASty and replaced the ATNAS
+// ATNAS ships its own update source. These were `atnas-project` / `atnas`, which
+// meant every WebUI "Update" pulled upstream Atnas and replaced the ATNAS
 // changes with it (atnas/REBRAND.md A1).
 //
 // Per-box override does not need a code change: the source is resolved from the
-// wrapper flake's `nasty` input (`owner` / `repo` / `ref` in flake.lock) by
+// wrapper flake's `atnas` input (`owner` / `repo` / `ref` in flake.lock) by
 // `atnas_input_source`, and these constants are only the fallback when that
 // input cannot be read.
 const DEFAULT_ATNAS_OWNER: &str = "hnmrxz";
@@ -52,17 +52,17 @@ const DEFAULT_ATNAS_REPO: &str = "atnas";
 const DEFAULT_ATNAS_REF: &str = "main";
 /// Top-level wrapper-flake inputs the operator can edit via the
 /// Update page's Upstream section. nixpkgs is intentionally absent
-/// — it's declared as `nixpkgs.follows = "nasty/nixpkgs"` in the
+/// — it's declared as `nixpkgs.follows = "atnas/nixpkgs"` in the
 /// canonical wrapper shape, so there's no meaningful URL or update
 /// flag for it; editing it would be silently ignored. Showing it
 /// would only invite false expectations. Same reasoning applies to
 /// the engine's `version_info` payload: returning a row for nixpkgs
 /// would imply operator agency that doesn't exist.
-// The wrapper flake's input is still named `nasty` (see flake.nix); renaming
+// The wrapper flake's input is still named `atnas` (see flake.nix); renaming
 // it is a separate two-step migration because the system flake pins it by
 // that name. Everything the engine *does* with the input (paths, identifiers)
 // uses the rebranded names.
-const VERSION_INPUT_NAMES: [&str; 3] = ["bcachefs-tools", "tailscale-nixpkgs", "nasty"];
+const VERSION_INPUT_NAMES: [&str; 3] = ["bcachefs-tools", "tailscale-nixpkgs", "atnas"];
 const SYSTEM_FLAKE_TEMPLATE_PATH: &str = "nixos/system-flake/flake.nix.template";
 
 /// Snapshot of the wrapper-flake template this engine binary was
@@ -77,7 +77,7 @@ const SYSTEM_FLAKE_TEMPLATE_PATH: &str = "nixos/system-flake/flake.nix.template"
 const EMBEDDED_WRAPPER_TEMPLATE: &str =
     include_str!("../../../nixos/system-flake/flake.nix.template");
 
-/// nasty's own `flake.nix`, embedded at engine build time. Used to
+/// atnas's own `flake.nix`, embedded at engine build time. Used to
 /// resolve the default `bcachefs-tools` ref for fresh installs and
 /// migrations: the canonical pin lives in `bcachefs-tools.url = ...`
 /// here, and the engine reads it back via `parse_flake_input_urls`
@@ -103,7 +103,7 @@ struct GitHubRelease {
 // ── Release channels ────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-/// Release channel. The `Nasty` variant and its `"nasty"` wire value keep
+/// Release channel. The `Atnas` variant and its `"atnas"` wire value keep
 /// their pre-rebrand names: the selection is persisted in
 /// `/var/lib/atnas/release-channel` and published in the WebUI API, so a
 /// rename would reset every box to the default channel.
@@ -114,7 +114,7 @@ pub enum ReleaseChannel {
     /// Pre-release branch. New features, occasional heartburn.
     Spicy,
     /// Latest main branch. Bleeding edge — you asked for it.
-    Nasty,
+    Atnas,
 }
 
 impl ReleaseChannel {
@@ -123,7 +123,7 @@ impl ReleaseChannel {
         match self {
             Self::Mild => "main",  // uses published GitHub releases
             Self::Spicy => "main", // uses s* tags on main
-            Self::Nasty => "main", // HEAD of main
+            Self::Atnas => "main", // HEAD of main
         }
     }
 
@@ -131,7 +131,7 @@ impl ReleaseChannel {
     pub fn tag_pattern(&self) -> Option<&'static str> {
         match self {
             Self::Spicy => Some("s*"),
-            Self::Mild | Self::Nasty => None,
+            Self::Mild | Self::Atnas => None,
         }
     }
 
@@ -150,7 +150,7 @@ impl ReleaseChannel {
         match self {
             Self::Mild => "Mild",
             Self::Spicy => "Spicy",
-            Self::Nasty => "Nasty",
+            Self::Atnas => "Atnas",
         }
     }
 }
@@ -160,7 +160,7 @@ impl std::fmt::Display for ReleaseChannel {
         match self {
             Self::Mild => write!(f, "mild"),
             Self::Spicy => write!(f, "spicy"),
-            Self::Nasty => write!(f, "nasty"),
+            Self::Atnas => write!(f, "atnas"),
         }
     }
 }
@@ -171,7 +171,7 @@ impl std::str::FromStr for ReleaseChannel {
         match s.trim().to_lowercase().as_str() {
             "mild" => Ok(Self::Mild),
             "spicy" => Ok(Self::Spicy),
-            "nasty" => Ok(Self::Nasty),
+            "atnas" => Ok(Self::Atnas),
             other => Err(format!("unknown channel: {other}")),
         }
     }
@@ -182,7 +182,7 @@ pub async fn read_channel() -> ReleaseChannel {
         .await
         .ok()
         .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(ReleaseChannel::Nasty)
+        .unwrap_or(ReleaseChannel::Atnas)
 }
 
 async fn write_channel(channel: ReleaseChannel) -> Result<(), std::io::Error> {
@@ -275,7 +275,7 @@ fn resolve_build_dir(stored: &str) -> String {
     let trimmed = stored.trim();
     if trimmed.contains("/.atnas-nix-build") || trimmed.ends_with("/.atnas-nix-build") {
         trimmed.to_string()
-    } else if let Some(pool) = trimmed.strip_suffix("/.nasty-nix-build") {
+    } else if let Some(pool) = trimmed.strip_suffix("/.atnas-nix-build") {
         // A setting saved before the rebrand names the old spillover directory.
         // Rewrite it to the canonical one rather than nesting the new dir
         // inside the stale path.
@@ -347,7 +347,7 @@ fn render_wrapper_transaction_script(
 set -Eeuo pipefail
 export PATH="/run/current-system/sw/bin:$PATH"
 
-# Serialize new update transactions against nasty-cleanup. Older update units
+# Serialize new update transactions against atnas-cleanup. Older update units
 # are additionally guarded by cleanup's systemd/recovery-state checks.
 exec 9>/run/lock/atnas-update.lock
 if ! flock -n 9; then
@@ -358,7 +358,7 @@ fi
 STORE_FREE_KIB=$(df -Pk /nix/store | awk 'NR == 2 { print $4 }')
 if ! [[ "$STORE_FREE_KIB" =~ ^[0-9]+$ ]] || [ "$STORE_FREE_KIB" -lt 4194304 ]; then
     echo "==> Not enough free space on the /nix/store filesystem (minimum headroom: 4 GiB)." >&2
-    echo "==> Run nasty-cleanup, inspect retained GC roots, or enlarge the OS/store filesystem." >&2
+    echo "==> Run atnas-cleanup, inspect retained GC roots, or enlarge the OS/store filesystem." >&2
     echo "==> Build-space override only moves temporary workspace; it does not move /nix/store." >&2
     exit 1
 fi
@@ -412,7 +412,7 @@ check_esp_space() {
     [[ "$free_kib" =~ ^[0-9]+$ ]] || free_kib=0
     if [ "$free_kib" -lt "$need_kib" ]; then
         echo "==> Not enough free space on $ESP: the new kernel and initrd need $((need_kib / 1024)) MiB, $((free_kib / 1024)) MiB available." >&2
-        echo "==> Run nasty-cleanup all to remove older generations and their boot files, then retry." >&2
+        echo "==> Run atnas-cleanup all to remove older generations and their boot files, then retry." >&2
         return 1
     fi
 }
@@ -651,12 +651,12 @@ cd "$STAGE"
 @UPDATE_STEPS@
 
 echo "==> Building staged system..."
-@BD_ENV@nix build "$STAGE#nixosConfigurations.nasty.config.system.build.toplevel" --out-link "$RESULT_LINK"@BD_OPT@
+@BD_ENV@nix build "$STAGE#nixosConfigurations.atnas.config.system.build.toplevel" --out-link "$RESULT_LINK"@BD_OPT@
 RESULT=$(readlink -f "$RESULT_LINK")
 test -x "$RESULT/bin/switch-to-configuration"
 cmp -s "$STAGE/flake.nix" "$RESULT/etc/atnas-system-flake/flake.nix"
 cmp -s "$STAGE/flake.lock" "$RESULT/etc/atnas-system-flake/flake.lock"
-EXPECTED_COMMIT=$(jq -r '.nodes["nasty"].locked.rev // empty' "$STAGE/flake.lock")
+EXPECTED_COMMIT=$(jq -r '.nodes["atnas"].locked.rev // empty' "$STAGE/flake.lock")
 if [ -n "$EXPECTED_COMMIT" ]; then
     EXPECTED_COMMIT="${EXPECTED_COMMIT:0:7}"
     test "${#EXPECTED_COMMIT}" -eq 7
@@ -834,7 +834,7 @@ pub struct UpdateBuildDirConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct VersionInputInfo {
-    /// Flake input name (e.g. `bcachefs-tools`, `nasty`).
+    /// Flake input name (e.g. `bcachefs-tools`, `atnas`).
     pub name: String,
     /// Exact `input.url` string from `/etc/nixos/flake.nix`.
     pub url: String,
@@ -859,13 +859,13 @@ pub struct VersionInfo {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct VersionTaggedReleaseStatus {
-    /// Exact current `nasty.url` string from `/etc/nixos/flake.nix`.
+    /// Exact current `atnas.url` string from `/etc/nixos/flake.nix`.
     pub current_url: String,
     /// Latest official ATNAS release tag available upstream.
     pub latest_tag: String,
     /// Standard shorthand URL for the latest official tagged release.
     pub latest_url: String,
-    /// True when `nasty.url` already matches the newest official tagged release.
+    /// True when `atnas.url` already matches the newest official tagged release.
     pub current_is_latest_standard_url: bool,
 }
 
@@ -927,12 +927,12 @@ pub struct UpdateInfo {
     /// GitHub is misbehaving — previously the failure mode was
     /// indistinguishable from "no check has ever run".
     pub error: Option<String>,
-    /// Snapshot of each tracked flake input (`nasty`, `nixpkgs`,
+    /// Snapshot of each tracked flake input (`atnas`, `nixpkgs`,
     /// `bcachefs-tools`) — name, URL, locked rev. Embedded here so the
     /// Version page can render all three pinned components in the
     /// summary card without making a second RPC. None when the
     /// engine can't read the local flake (parse error, fresh install
-    /// pre-bootstrap, etc); the UI falls back to the nasty rev alone
+    /// pre-bootstrap, etc); the UI falls back to the atnas rev alone
     /// in that case.
     pub inputs: Option<Vec<VersionInputInfo>>,
 }
@@ -998,15 +998,15 @@ pub struct Generation {
     pub kernel_version: String,
     /// Engine version baked into this generation (from /etc/atnas-version).
     ///
-    /// The wire key is still `nasty_version`: it is what the WebUI and any
+    /// The wire key is still `atnas_version`: it is what the WebUI and any
     /// other `update.generations` consumer reads today, and dropping it would
     /// blank that column for every client that has not migrated yet.
     /// [`Self::atnas_version_alias`] publishes the rebranded spelling next to
     /// it, so both work during the transition.
-    #[serde(rename = "nasty_version")]
+    #[serde(rename = "atnas_version")]
     pub atnas_version: Option<String>,
     /// Rebranded spelling of [`Self::atnas_version`], emitted alongside the
-    /// legacy `nasty_version` key.
+    /// legacy `atnas_version` key.
     #[serde(rename = "atnas_version")]
     pub atnas_version_alias: Option<String>,
     /// Whether this is the currently activated generation.
@@ -1061,19 +1061,19 @@ impl UpdateService {
     /// Read the exact upstream input URLs and locked revs from the live
     /// `/etc/nixos` flake on the installed system.
     ///
-    /// Only the inputs the operator can edit are returned: `nasty`,
+    /// Only the inputs the operator can edit are returned: `atnas`,
     /// `bcachefs-tools`, and `tailscale-nixpkgs`. System nixpkgs is excluded — it always follows
-    /// nasty (canonical 0.0.9 shape), so there's no operator-facing
+    /// atnas (canonical 0.0.9 shape), so there's no operator-facing
     /// choice to surface; including it would imply agency that
     /// doesn't exist.
     ///
     /// Inputs the wrapper *owns* a `.url` for (the steady state for
-    /// both `nasty` and `bcachefs-tools` after migration) are
+    /// both `atnas` and `bcachefs-tools` after migration) are
     /// reported with their literal URL. During the transient window
     /// where a post-#308 wrapper hasn't yet been migrated to canonical
     /// shape, `bcachefs-tools` may still be a follows declaration —
     /// in that case it's reported with a synthetic
-    /// `follows:nasty/bcachefs-tools` marker. `rev` always comes from
+    /// `follows:atnas/bcachefs-tools` marker. `rev` always comes from
     /// `flake.lock`, which carries resolved revs for followed inputs
     /// too.
     pub async fn version_info(&self) -> Result<VersionInfo, UpdateError> {
@@ -1084,17 +1084,17 @@ impl UpdateService {
         for name in VERSION_INPUT_NAMES {
             let url = match urls.get(name) {
                 Some(u) => u.clone(),
-                None if *name == *"nasty" => {
-                    // `nasty.url` is the one input the wrapper must
+                None if *name == *"atnas" => {
+                    // `atnas.url` is the one input the wrapper must
                     // own — there's nothing to follow it from.
                     return Err(UpdateError::CommandFailed(format!(
-                        "missing nasty.url in {NIXOS_FLAKE_DIR}/flake.nix"
+                        "missing atnas.url in {NIXOS_FLAKE_DIR}/flake.nix"
                     )));
                 }
                 None if *name == *"tailscale-nixpkgs" => {
                     embedded_default_input_url("tailscale-nixpkgs")?
                 }
-                None => format!("follows:nasty/{name}"),
+                None => format!("follows:atnas/{name}"),
             };
             let entry = lock_entries.get(name).cloned().unwrap_or_default();
             inputs.push(VersionInputInfo {
@@ -1109,13 +1109,13 @@ impl UpdateService {
     }
 
     /// Return the latest official tagged release and whether the current
-    /// `nasty.url` already matches its standard GitHub shorthand form.
+    /// `atnas.url` already matches its standard GitHub shorthand form.
     pub async fn version_tagged_release_status(
         &self,
     ) -> Result<VersionTaggedReleaseStatus, UpdateError> {
         let urls = read_flake_input_urls().await?;
-        let current_url = urls.get("nasty").cloned().ok_or_else(|| {
-            UpdateError::CommandFailed(format!("missing nasty.url in {NIXOS_FLAKE_DIR}/flake.nix"))
+        let current_url = urls.get("atnas").cloned().ok_or_else(|| {
+            UpdateError::CommandFailed(format!("missing atnas.url in {NIXOS_FLAKE_DIR}/flake.nix"))
         })?;
         let latest_tag = latest_official_atnas_release_tag().await?;
         let latest_url = official_atnas_release_url(&latest_tag);
@@ -1193,7 +1193,7 @@ impl UpdateService {
         .await?;
         // Pin the bcachefs-tools rev that the target release was tested
         // with — overriding whatever the operator had pinned locally.
-        // Release = atomic bundle of (nasty, bcachefs-tools); switching
+        // Release = atomic bundle of (atnas, bcachefs-tools); switching
         // to a release means accepting the tested combination. Reads
         // the target release's flake.lock from GitHub, falls back to
         // the engine's embedded default if the fetch / parse misses
@@ -1218,7 +1218,7 @@ impl UpdateService {
             current_flake.clone()
         };
         let mut replacements = HashMap::from([
-            (String::from("nasty"), release_status.latest_url.clone()),
+            (String::from("atnas"), release_status.latest_url.clone()),
             (
                 String::from("bcachefs-tools"),
                 format!("github:koverstreet/bcachefs-tools/{bcachefs_ref}"),
@@ -1240,9 +1240,9 @@ impl UpdateService {
         let bd = build_dir_fragments(read_update_build_dir().await.as_deref());
         let script = render_wrapper_transaction_script(
             &next_flake,
-            // Only refresh nasty here; a tagged ATNAS release must not
+            // Only refresh atnas here; a tagged ATNAS release must not
             // silently turn into a whole-distribution update.
-            "nix flake update nasty",
+            "nix flake update atnas",
             &format!("echo \"{}\" > {VERSION_PATH}", release_status.latest_tag),
             &bd,
         );
@@ -1396,7 +1396,7 @@ impl UpdateService {
         let atnas_input = &context.atnas_input;
 
         // Mild follows only published stable GitHub releases. Spicy follows s*
-        // tags, while Nasty tracks the wrapper flake's configured branch/ref.
+        // tags, while Atnas tracks the wrapper flake's configured branch/ref.
         //
         // We collect every failure into `lookup_error` so the UI can
         // surface *why* the check came back empty instead of just
@@ -1404,7 +1404,7 @@ impl UpdateService {
         // sentinel string "unknown" (the previous behaviour) was
         // indistinguishable from "this is a fresh box and check has
         // never run", which is exactly the silent-failure mode the
-        // operator on nasty.0f.ee couldn't see through.
+        // operator on atnas.0f.ee couldn't see through.
         let mut lookup_error: Option<String> = None;
         let latest = match channel {
             ReleaseChannel::Mild | ReleaseChannel::Spicy => {
@@ -1425,7 +1425,7 @@ impl UpdateService {
                     }
                 }
             }
-            ReleaseChannel::Nasty => match check_via_github_api_branch(
+            ReleaseChannel::Atnas => match check_via_github_api_branch(
                 &atnas_input.owner,
                 &atnas_input.repo,
                 &atnas_input.tracked_ref,
@@ -1525,9 +1525,9 @@ impl UpdateService {
 
         // Build the update script:
         // 1. Update the local wrapper flake inputs (channel-specific:
-        //    Mild/Spicy pin nasty to a release tag, Nasty refreshes
-        //    nasty only — followed nixpkgs + bcachefs-tools move
-        //    transitively via nasty's lock)
+        //    Mild/Spicy pin atnas to a release tag, Atnas refreshes
+        //    atnas only — followed nixpkgs + bcachefs-tools move
+        //    transitively via atnas's lock)
         // 2. Rebuild from local flake (which keeps hardware-configuration.nix)
         let channel = read_channel().await;
         let token = read_github_token().await;
@@ -1554,14 +1554,14 @@ impl UpdateService {
                 (
                     format!(
                         "echo \"==> Pinning ATNAS to release {latest_tag}...\"\n\
-                         nix flake lock --override-input nasty \"{}\"",
+                         nix flake lock --override-input atnas \"{}\"",
                         atnas_input.github_input(&latest_tag)
                     ),
                     format!("echo \"{latest_tag}\" > {VERSION_PATH}"),
                 )
             }
-            ReleaseChannel::Nasty => (
-                // Only refresh the `nasty` input. We used to also pull
+            ReleaseChannel::Atnas => (
+                // Only refresh the `atnas` input. We used to also pull
                 // fresh nixpkgs and bcachefs-tools here so main-tracking
                 // users would get the weekly nixpkgs bump, but that
                 // turned a "ship the latest ATNAS commits" click into
@@ -1572,12 +1572,12 @@ impl UpdateService {
                 // page (system.version.switch RPC); for everyone else
                 // a small ATNAS bump now means a small ATNAS bump.
                 format!(
-                    "echo \"==> Updating nasty input ({})...\"\n\
-                     nix flake update nasty",
+                    "echo \"==> Updating atnas input ({})...\"\n\
+                     nix flake update atnas",
                     atnas_input.tracked_ref
                 ),
                 format!(
-                    "ATNAS_REV=$(jq -r '.nodes[\"nasty\"].locked.rev // empty' flake.lock 2>/dev/null || true)\n\
+                    "ATNAS_REV=$(jq -r '.nodes[\"atnas\"].locked.rev // empty' flake.lock 2>/dev/null || true)\n\
                      [ -n \"$ATNAS_REV\" ] && echo \"${{ATNAS_REV:0:7}}\" > {VERSION_PATH}"
                 ),
             ),
@@ -1609,7 +1609,7 @@ impl UpdateService {
         let mut requested = HashMap::new();
         for input in req.inputs {
             // nixpkgs is deliberately excluded from VERSION_INPUT_NAMES
-            // — the wrapper declares `nixpkgs.follows = "nasty/nixpkgs"`
+            // — the wrapper declares `nixpkgs.follows = "atnas/nixpkgs"`
             // for cachix-coverage reasons, so editing its URL or
             // toggling its update flag here would be inert. Reject
             // the request rather than silently dropping the entry so
@@ -1617,7 +1617,7 @@ impl UpdateService {
             // not to send nixpkgs in the canonical 0.0.9 UI.)
             if input.name == "nixpkgs" {
                 return Err(UpdateError::CommandFailed(
-                    "nixpkgs is not an editable input — it follows nasty's lock for cachix \
+                    "nixpkgs is not an editable input — it follows atnas's lock for cachix \
                      coverage. Remove the nixpkgs entry from this version_switch request."
                         .into(),
                 ));
@@ -1677,17 +1677,17 @@ impl UpdateService {
         atnas_common::cmd::try_run("systemctl", &["stop", UPDATE_UNIT]).await;
 
         let requested_atnas_url = requested
-            .get("nasty")
+            .get("atnas")
             .map(|input| input.url.clone())
-            .ok_or_else(|| UpdateError::CommandFailed("missing request entry for nasty".into()))?;
+            .ok_or_else(|| UpdateError::CommandFailed("missing request entry for atnas".into()))?;
         // Whether we rebootstrap (re-render the wrapper flake from the
-        // upstream template) depends on whether the user's nasty URL
+        // upstream template) depends on whether the user's atnas URL
         // points at a canonical ref in hnmrxz/atnas. For any
         // canonical ref we fetch the template from that ref and compare
         // wrapper-flake content hashes; on drift, re-render with the
-        // operator's chosen nasty + bcachefs-tools refs as inputs.
+        // operator's chosen atnas + bcachefs-tools refs as inputs.
         // nixpkgs isn't an input the operator controls — it follows
-        // nasty's lock unconditionally, see the template comment for
+        // atnas's lock unconditionally, see the template comment for
         // the cachix-coverage rationale.
         let rewritten_flake = match parse_official_atnas_ref(&requested_atnas_url) {
             Some((atnas_ref, _is_release_tag)) => {
@@ -1714,7 +1714,7 @@ impl UpdateService {
                     current_flake.clone()
                 };
                 // Preserve operator-owned package pins across rebootstrap.
-                // They must survive unrelated template changes and nasty
+                // They must survive unrelated template changes and atnas
                 // release switches even when their URLs did not change.
                 let mut flake_replacements: HashMap<String, String> = url_changes
                     .iter()
@@ -1758,7 +1758,7 @@ impl UpdateService {
             &rewritten_flake,
             &update_steps,
             &format!(
-                "ATNAS_REV=$(jq -r '.nodes[\"nasty\"].locked.rev // empty' flake.lock 2>/dev/null || true)\n\
+                "ATNAS_REV=$(jq -r '.nodes[\"atnas\"].locked.rev // empty' flake.lock 2>/dev/null || true)\n\
                  [ -n \"$ATNAS_REV\" ] && echo \"${{ATNAS_REV:0:7}}\" > {VERSION_PATH}"
             ),
             &bd,
@@ -1845,7 +1845,7 @@ impl UpdateService {
     /// The helper persists the boot flag before scheduling the reboot. It
     /// refuses unsafe state paths and leaves the flag intact on reboot failure.
     pub async fn enter_maintenance(&self) -> Result<(), UpdateError> {
-        let output = tokio::process::Command::new("nasty-maintenance")
+        let output = tokio::process::Command::new("atnas-maintenance")
             .arg("enter")
             .output()
             .await
@@ -1907,11 +1907,11 @@ impl UpdateService {
         let mut generations = Vec::new();
         for g in nix_gens {
             // Read the engine version from this generation's profile. Older
-            // (pre-rebrand) generations baked it in as `nasty-version`, so
+            // (pre-rebrand) generations baked it in as `atnas-version`, so
             // look for both names — the new one first.
             let profile_link = format!("/nix/var/nix/profiles/system-{}-link", g.generation);
             let mut atnas_version = None;
-            for name in ["/etc/atnas-version", "/etc/nasty-version"] {
+            for name in ["/etc/atnas-version", "/etc/atnas-version"] {
                 let profile_path = format!("{profile_link}{name}");
                 atnas_version = tokio::fs::read_to_string(&profile_path)
                     .await
@@ -2259,8 +2259,8 @@ async fn check_latest_channel_release(
             )
             .await
         }
-        ReleaseChannel::Nasty => Err(UpdateError::CommandFailed(
-            "Nasty channel tracks a branch, not a release".into(),
+        ReleaseChannel::Atnas => Err(UpdateError::CommandFailed(
+            "Atnas channel tracks a branch, not a release".into(),
         )),
     }
 }
@@ -2290,7 +2290,7 @@ pub async fn bootstrap_system_flake_from_template_path(
 }
 
 /// Render a fresh-install wrapper flake from `template`, then inject the
-/// canonical bcachefs-tools ref read from nasty's own `flake.nix`
+/// canonical bcachefs-tools ref read from atnas's own `flake.nix`
 /// (`embedded_default_bcachefs_tools_ref`) so the install inherits
 /// exactly the version the running system ships — single source of
 /// truth, no second pin to keep in sync.
@@ -2346,11 +2346,11 @@ pub async fn bootstrap_system_flake_from_template(
 
 /// The default `bcachefs-tools` ref to use when bootstrapping a
 /// fresh wrapper or when no explicit ref is available — extracted
-/// from the embedded copy of nasty's own `flake.nix` so it always
+/// from the embedded copy of atnas's own `flake.nix` so it always
 /// matches what the engine binary was built against. This is the
 /// "canonical bundled" rev: every release tag of atnas has its own
 /// embedded flake.nix and thus its own default; fresh installs land
-/// on the rev nasty's CI tested with.
+/// on the rev atnas's CI tested with.
 ///
 /// Returns `Err` if the embedded flake.nix doesn't parse or doesn't
 /// declare a `bcachefs-tools.url` — both of which should be caught
@@ -2400,7 +2400,7 @@ fn render_system_flake_template(
     render_system_flake_template_with_ref(template, &atnas_tag, local_system)
 }
 
-/// Render the wrapper-flake template with the nasty ref passed
+/// Render the wrapper-flake template with the atnas ref passed
 /// verbatim. Branch refs like `main` aren't semver — the tag-path
 /// `render_system_flake_template` would reject them — but they're
 /// valid GitHub refs and we want main-trackers to be able to
@@ -2408,7 +2408,7 @@ fn render_system_flake_template(
 ///
 /// **Backwards-compat invariant** (the v0.0.8-strand lesson): the
 /// only placeholders this renderer substitutes are the three below
-/// — `@NASTY_VERSION@`, `@LOCAL_SYSTEM@`, `@WRAPPER_FLAKE_VERSION@`.
+/// — `@ATNAS_VERSION@`, `@LOCAL_SYSTEM@`, `@WRAPPER_FLAKE_VERSION@`.
 /// Older engines (notably v0.0.8) substitute the same three and
 /// silently no-op on anything else, leaving any unknown `@FOO@`
 /// literal in the wrapper they write to disk. So the canonical
@@ -2421,9 +2421,9 @@ fn render_system_flake_template_with_ref(
     atnas_ref: &str,
     local_system: &str,
 ) -> Result<String, UpdateError> {
-    if !template.contains("@NASTY_VERSION@") {
+    if !template.contains("@ATNAS_VERSION@") {
         return Err(UpdateError::CommandFailed(
-            "system flake template is missing @NASTY_VERSION@ placeholder".into(),
+            "system flake template is missing @ATNAS_VERSION@ placeholder".into(),
         ));
     }
     if !template.contains("@LOCAL_SYSTEM@") {
@@ -2438,13 +2438,13 @@ fn render_system_flake_template_with_ref(
     }
     if atnas_ref.is_empty() {
         return Err(UpdateError::CommandFailed(
-            "nasty ref must not be empty".into(),
+            "atnas ref must not be empty".into(),
         ));
     }
     let wrapper_version = wrapper_flake_content_hash(template);
 
     let rendered = template
-        .replace("@NASTY_VERSION@", atnas_ref)
+        .replace("@ATNAS_VERSION@", atnas_ref)
         .replace("@LOCAL_SYSTEM@", local_system)
         .replace("@WRAPPER_FLAKE_VERSION@", &wrapper_version);
 
@@ -2452,12 +2452,12 @@ fn render_system_flake_template_with_ref(
 }
 
 /// Whether the wrapper is in the canonical 0.0.9 shape:
-/// `nixpkgs.follows = "nasty/nixpkgs"` (no `.url`) AND
+/// `nixpkgs.follows = "atnas/nixpkgs"` (no `.url`) AND
 /// `bcachefs-tools.url = "..."` (no top-level `.follows`) AND
 /// `bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs"` AND
-/// `nasty.inputs.bcachefs-tools.follows = "bcachefs-tools"` AND
+/// `atnas.inputs.bcachefs-tools.follows = "bcachefs-tools"` AND
 /// `tailscale-nixpkgs.url = "..."` AND
-/// `nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs"` AND lanzaboote's
+/// `atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs"` AND lanzaboote's
 /// presence matches the SB overlay's presence (declared iff
 /// `secure-boot.nix` exists on disk, since lanzaboote is engine-
 /// injected per-box at enrollment).
@@ -2484,11 +2484,11 @@ fn wrapper_is_canonical_shape(content: &str, overlay_present: bool) -> bool {
     if !urls.contains_key("bcachefs-tools") {
         return false;
     }
-    // The system consumes nasty.packages.<system>.bcachefs-tools, so nasty's
+    // The system consumes atnas.packages.<system>.bcachefs-tools, so atnas's
     // nested source must follow the operator-owned wrapper pin.
     if !has_flake_string_attr(
         content,
-        "nasty.inputs.bcachefs-tools.follows",
+        "atnas.inputs.bcachefs-tools.follows",
         "bcachefs-tools",
     ) {
         return false;
@@ -2499,7 +2499,7 @@ fn wrapper_is_canonical_shape(content: &str, overlay_present: bool) -> bool {
     if !urls.contains_key("tailscale-nixpkgs")
         || !has_flake_string_attr(
             content,
-            "nasty.inputs.tailscale-nixpkgs.follows",
+            "atnas.inputs.tailscale-nixpkgs.follows",
             "tailscale-nixpkgs",
         )
     {
@@ -2549,7 +2549,7 @@ fn has_flake_string_attr(content: &str, attr: &str, expected: &str) -> bool {
 
 /// Re-render the wrapper-flake into the canonical 0.0.9 shape by
 /// reusing the embedded template. Preserves the operator's chosen
-/// `nasty`, `bcachefs-tools`, and Tailscale package refs. No-op when the wrapper is
+/// `atnas`, `bcachefs-tools`, and Tailscale package refs. No-op when the wrapper is
 /// already canonical.
 ///
 /// `bcachefs-tools` ref resolution priority:
@@ -2561,7 +2561,7 @@ fn has_flake_string_attr(content: &str, attr: &str, expected: &str) -> bool {
 ///      no `.url` in flake.nix, but Nix wrote the resolved ref on
 ///      the followed node).
 ///   3. Engine's embedded default (fresh / lockless boxes — falls
-///      back to whatever nasty's bundled flake.nix declares for
+///      back to whatever atnas's bundled flake.nix declares for
 ///      this engine binary).
 ///
 /// Caller is responsible for writing the result to disk and
@@ -2569,7 +2569,7 @@ fn has_flake_string_attr(content: &str, attr: &str, expected: &str) -> bool {
 /// `nixos-rebuild`'s implicit lock refresh) to settle the new
 /// resolution.
 ///
-/// Fails when the wrapper's `nasty.url` is a non-canonical (fork)
+/// Fails when the wrapper's `atnas.url` is a non-canonical (fork)
 /// URL we can't parse a ref out of — in that case the operator is
 /// running an unusual setup we shouldn't second-guess; they can
 /// migrate by hand.
@@ -2583,12 +2583,12 @@ async fn migrate_wrapper_to_canonical_shape(
     }
     let urls = parse_flake_input_urls(current_content)?;
     let atnas_url = &urls
-        .get("nasty")
-        .ok_or_else(|| UpdateError::CommandFailed("wrapper has no nasty.url to migrate".into()))?
+        .get("atnas")
+        .ok_or_else(|| UpdateError::CommandFailed("wrapper has no atnas.url to migrate".into()))?
         .url;
     let (atnas_ref, _is_tag) = parse_official_atnas_ref(atnas_url).ok_or_else(|| {
         UpdateError::CommandFailed(format!(
-            "wrapper's nasty.url ({atnas_url}) is not a canonical \
+            "wrapper's atnas.url ({atnas_url}) is not a canonical \
              github:hnmrxz/atnas/<ref> URL — refusing to migrate \
              automatically. Edit /etc/nixos/flake.nix by hand if you \
              want the canonical-shape inputs."
@@ -2662,13 +2662,13 @@ async fn migrate_wrapper_to_canonical_shape(
 
 /// Lanzaboote input lines as injected into the wrapper-flake
 /// `inputs` block by `add_lanzaboote_input_to_wrapper`. Pinned to
-/// `v1.2.0` here (same rev nasty's own flake.nix pins) so the lock
+/// `v1.2.0` here (same rev atnas's own flake.nix pins) so the lock
 /// stays consistent across atnas/wrapper. The `.inputs.nixpkgs.follows`
-/// keeps lanzaboote on nasty's pinned nixpkgs so cachix substitution
+/// keeps lanzaboote on atnas's pinned nixpkgs so cachix substitution
 /// hits.
 const LANZABOOTE_INPUT_BLOCK: &str = "\
     lanzaboote.url = \"github:nix-community/lanzaboote/v1.2.0\";\n\
-    lanzaboote.inputs.nixpkgs.follows = \"nasty/nixpkgs\";\n";
+    lanzaboote.inputs.nixpkgs.follows = \"atnas/nixpkgs\";\n";
 
 /// Inject lanzaboote as a top-level flake input into the wrapper at
 /// `wrapper_path`. Called by the SecureBoot enrollment ceremony when
@@ -2846,7 +2846,7 @@ async fn check_wrapper_template_drift(owner: &str, repo: &str, git_ref: &str) ->
 ///
 /// The line carrying `@WRAPPER_FLAKE_VERSION@` is excluded from the
 /// hash — otherwise the hash would depend on itself, which would
-/// always change after substitution. Excluded too: the `@NASTY_VERSION@`
+/// always change after substitution. Excluded too: the `@ATNAS_VERSION@`
 /// and `@LOCAL_SYSTEM@` placeholders are NOT stripped because they get
 /// substituted *consistently* on both upstream and local renders
 /// (so two installs of the same release tag hash to the same value;
@@ -2973,7 +2973,7 @@ async fn fetch_github_text_file(
         .map_err(|e| UpdateError::CommandFailed(format!("GitHub file is not valid UTF-8: {e}")))
 }
 
-/// Fetch the bcachefs-tools ref pinned by nasty at the given canonical
+/// Fetch the bcachefs-tools ref pinned by atnas at the given canonical
 /// release ref. Reads the project's `flake.lock` from GitHub at that
 /// ref and pulls `nodes["bcachefs-tools"].original.ref` out of it
 /// (the tag string the maintainer pinned, e.g. `v1.38.3`).
@@ -2981,7 +2981,7 @@ async fn fetch_github_text_file(
 /// Returns the engine's embedded default on any failure — network,
 /// parse, missing node — because switching to a release shouldn't
 /// fail just because the bcachefs-rev lookup hit a snag. The embedded
-/// default is the rev THIS engine binary's nasty pinned at build
+/// default is the rev THIS engine binary's atnas pinned at build
 /// time, which is usually close enough to what the target release
 /// pins (most release-to-release bcachefs changes are small or none).
 /// Warns to the journal when falling back so a degraded result is
@@ -3249,7 +3249,7 @@ async fn read_current_version() -> String {
     "dev".to_string()
 }
 
-/// Read the locked `nasty` input rev from the wrapper-flake
+/// Read the locked `atnas` input rev from the wrapper-flake
 /// snapshot baked into the currently-booted NixOS generation.
 /// Returns the short (7-char) SHA, or None if the snapshot path
 /// doesn't exist (older systems pre-`recover-generation-flake`).
@@ -3257,7 +3257,7 @@ async fn read_booted_atnas_rev() -> Option<String> {
     let lock_path = "/run/booted-system/etc/atnas-system-flake/flake.lock";
     let content = tokio::fs::read_to_string(lock_path).await.ok()?;
     let v: serde_json::Value = serde_json::from_str(&content).ok()?;
-    let rev = v["nodes"]["nasty"]["locked"]["rev"].as_str()?;
+    let rev = v["nodes"]["atnas"]["locked"]["rev"].as_str()?;
     Some(rev[..rev.len().min(7)].to_string())
 }
 
@@ -3288,7 +3288,7 @@ async fn is_reboot_required() -> bool {
 
 /// Source-repo auth token for self-update fetches and git operations.
 ///
-/// Returns `None`: the Nasty source repo is public, so update checks
+/// Returns `None`: the Atnas source repo is public, so update checks
 /// (latest-tag lookup, flake.lock fetch) and the nixos-rebuild git ops all
 /// run unauthenticated. Kept as the single chokepoint so re-introducing
 /// source auth (a private mirror / enterprise build) is a one-function
@@ -3329,10 +3329,10 @@ async fn save_generation_labels(
 
 /// Parse every top-level `<input>.url = "..."` assignment out of a
 /// flake.nix-style file. Name-agnostic: returns all URL declarations
-/// (nasty, nixpkgs, bcachefs-tools, forks, whatever) so callers can
+/// (atnas, nixpkgs, bcachefs-tools, forks, whatever) so callers can
 /// decide which ones they care about. Pure parser — no presence
 /// invariants imposed here; the wrapper-specific async wrapper
-/// `read_flake_input_urls` enforces `nasty.url` must exist on the
+/// `read_flake_input_urls` enforces `atnas.url` must exist on the
 /// operator's `/etc/nixos/flake.nix`.
 fn parse_flake_input_urls(content: &str) -> Result<HashMap<String, ParsedFlakeInput>, UpdateError> {
     let parsed = rnix::Root::parse(content);
@@ -3361,7 +3361,7 @@ fn parse_flake_input_urls(content: &str) -> Result<HashMap<String, ParsedFlakeIn
             .filter(|c| !c.is_whitespace())
             .collect::<String>();
         // Match exactly `<name>.url` where <name> is a single attribute
-        // segment (no nested paths like `nasty.inputs.nixpkgs.follows`).
+        // segment (no nested paths like `atnas.inputs.nixpkgs.follows`).
         // Splitting on '.' and requiring exactly two parts ending in
         // "url" enforces the top-level shape we care about.
         let parts: Vec<&str> = normalized_path.split('.').collect();
@@ -3546,15 +3546,15 @@ async fn read_flake_input_urls() -> Result<HashMap<String, String>, UpdateError>
 
 fn flake_input_urls(content: &str) -> Result<HashMap<String, String>, UpdateError> {
     let urls = parse_flake_input_urls(content)?;
-    // `nasty.url` is the one input the wrapper *must* own — it's what
+    // `atnas.url` is the one input the wrapper *must* own — it's what
     // pins the release the operator is tracking. Other inputs may be
     // declared as `<input>.follows = "atnas/<input>"` (no `.url`),
     // which is fine and expected for nixpkgs in canonical 0.0.9
     // shape. Callers handle that explicitly by checking the returned
     // map for presence of each name they care about.
-    if !urls.contains_key("nasty") {
+    if !urls.contains_key("atnas") {
         return Err(UpdateError::CommandFailed(format!(
-            "missing nasty.url in {NIXOS_FLAKE_DIR}/flake.nix"
+            "missing atnas.url in {NIXOS_FLAKE_DIR}/flake.nix"
         )));
     }
     Ok(urls
@@ -3627,7 +3627,7 @@ async fn read_atnas_input_source() -> AtnasInputSource {
             };
         }
     };
-    let node = &v["nodes"]["nasty"];
+    let node = &v["nodes"]["atnas"];
     let owner = node["original"]["owner"]
         .as_str()
         .or_else(|| node["locked"]["owner"].as_str())
@@ -3703,7 +3703,7 @@ async fn read_locked_atnas_version() -> Option<String> {
     let path = format!("{NIXOS_FLAKE_DIR}/flake.lock");
     let content = tokio::fs::read_to_string(&path).await.ok()?;
     let v: serde_json::Value = serde_json::from_str(&content).ok()?;
-    let node = &v["nodes"]["nasty"];
+    let node = &v["nodes"]["atnas"];
     let rev = node["locked"]["rev"].as_str()?;
     Some(rev[..rev.len().min(7)].to_string())
 }
@@ -3742,7 +3742,7 @@ mod tests {
 
     #[test]
     fn default_update_source_is_atnas_not_upstream() {
-        // A1: the updater used to default to the upstream NASty repo, so
+        // A1: the updater used to default to the upstream Atnas repo, so
         // pressing "Update" in the WebUI pulled upstream over the ATNAS tree.
         assert_eq!(super::DEFAULT_ATNAS_OWNER, "hnmrxz");
         assert_eq!(super::DEFAULT_ATNAS_REPO, "atnas");
@@ -3753,7 +3753,7 @@ mod tests {
         // The needle is assembled with concat! so this assertion's own source
         // text cannot match itself.
         let src = include_str!("update.rs");
-        let needle = concat!("nasty", "-project/nasty");
+        let needle = concat!("atnas", "-project/atnas");
         assert!(
             !src.contains(needle),
             "the upstream update source is back in update.rs"
@@ -4026,7 +4026,7 @@ mod tests {
     fn reads_wrapper_flake_version_returns_raw_string() {
         let flake = r#"
 {
-  outputs = { self, nixpkgs, nasty, ... }: {
+  outputs = { self, nixpkgs, atnas, ... }: {
     wrapperFlakeVersion = "sha256-abc123";
   };
 }
@@ -4041,7 +4041,7 @@ mod tests {
     fn ignores_unparseable_wrapper_flake_source() {
         let broken_flake = r#"
 {
-  outputs = { self, nixpkgs, nasty, ... }: {
+  outputs = { self, nixpkgs, atnas, ... }: {
     wrapperFlakeVersion = "v0.1"
 "#;
         assert_eq!(
@@ -4087,7 +4087,7 @@ body = true;
     fn rebootstrap_when_local_hash_differs_from_upstream() {
         let upstream = r#"
 {
-  outputs = { self, nixpkgs, nasty, ... }: {
+  outputs = { self, nixpkgs, atnas, ... }: {
     foo = 1;
     wrapperFlakeVersion = "@WRAPPER_FLAKE_VERSION@";
   };
@@ -4097,7 +4097,7 @@ body = true;
         let local_matching = format!(
             r#"
 {{
-  outputs = {{ self, nixpkgs, nasty, ... }}: {{
+  outputs = {{ self, nixpkgs, atnas, ... }}: {{
     foo = 1;
     wrapperFlakeVersion = "{expected}";
   }};
@@ -4106,7 +4106,7 @@ body = true;
         );
         let local_stale = r#"
 {
-  outputs = { self, nixpkgs, nasty, ... }: {
+  outputs = { self, nixpkgs, atnas, ... }: {
     foo = 1;
     wrapperFlakeVersion = "sha256-deadbeef";
   };
@@ -4114,7 +4114,7 @@ body = true;
 "#;
         let local_missing = r#"
 {
-  outputs = { self, nixpkgs, nasty, ... }: {
+  outputs = { self, nixpkgs, atnas, ... }: {
     foo = 1;
   };
 }
@@ -4145,15 +4145,15 @@ body = true;
     fn renders_system_flake_template() {
         let template = r#"
 inputs = {
-  nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
+  atnas.url = "github:hnmrxz/atnas/@ATNAS_VERSION@";
   bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
 };
 wrapperFlakeVersion = "@WRAPPER_FLAKE_VERSION@";
 "#
         .to_string()
             + r#"
-outputs = { nixpkgs, nasty, ... }: {
-  nixosConfigurations.nasty = nixpkgs.lib.nixosSystem { system = "@LOCAL_SYSTEM@"; };
+outputs = { nixpkgs, atnas, ... }: {
+  nixosConfigurations.atnas = nixpkgs.lib.nixosSystem { system = "@LOCAL_SYSTEM@"; };
 };
 "#;
         let rendered = super::render_system_flake_template(&template, "0.0.3", "x86_64-linux")
@@ -4181,7 +4181,7 @@ outputs = { nixpkgs, nasty, ... }: {
         tokio::fs::write(&custom_path, custom)
             .await
             .expect("write operator custom config");
-        let boot_path = dir.path().join("nasty-installer-boot.nix");
+        let boot_path = dir.path().join("atnas-installer-boot.nix");
         let boot = "{ lib, ... }: { boot.loader.systemd-boot.enable = lib.mkForce false; }\n";
         tokio::fs::write(&boot_path, boot)
             .await
@@ -4206,7 +4206,7 @@ outputs = { nixpkgs, nasty, ... }: {
             .await
             .expect("read rendered wrapper");
         assert!(wrapper.contains("builtins.pathExists ./custom.nix"));
-        assert!(wrapper.contains("builtins.pathExists ./nasty-installer-boot.nix"));
+        assert!(wrapper.contains("builtins.pathExists ./atnas-installer-boot.nix"));
         assert!(wrapper.contains("nixpkgs.lib.optional"));
         assert!(wrapper.contains("./custom.nix;"));
     }
@@ -4214,7 +4214,7 @@ outputs = { nixpkgs, nasty, ... }: {
     #[test]
     fn bootstrap_wrapper_inherits_canonical_bcachefs_ref() {
         // A fresh install must pin the bcachefs-tools the running system
-        // ships, inherited from nasty's flake.nix — not whatever stale
+        // ships, inherited from atnas's flake.nix — not whatever stale
         // ref the template happens to hardcode. Give the template a
         // deliberately-wrong ref and assert render_bootstrap_wrapper
         // overrides it to the canonical embedded one. Guards against the
@@ -4223,13 +4223,13 @@ outputs = { nixpkgs, nasty, ... }: {
         // literal, keeps this correct across future bumps.)
         let template = r#"{
   inputs = {
-    nixpkgs.follows = "nasty/nixpkgs";
-    nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
+    nixpkgs.follows = "atnas/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/@ATNAS_VERSION@";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v9.9.9-stale";
   };
   wrapperFlakeVersion = "@WRAPPER_FLAKE_VERSION@";
-  outputs = { self, nixpkgs, nasty, ... }: {
-    nixosConfigurations.nasty = nixpkgs.lib.nixosSystem { system = "@LOCAL_SYSTEM@"; };
+  outputs = { self, nixpkgs, atnas, ... }: {
+    nixosConfigurations.atnas = nixpkgs.lib.nixosSystem { system = "@LOCAL_SYSTEM@"; };
   };
 }"#;
         let canonical =
@@ -4248,7 +4248,7 @@ outputs = { nixpkgs, nasty, ... }: {
 
     #[test]
     fn render_fails_without_wrapper_placeholder() {
-        let template = "inputs = {\n  nasty.url = \"github:hnmrxz/atnas/@NASTY_VERSION@\";\n  bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/v1.38.3\";\n};\nsystem = \"@LOCAL_SYSTEM@\";\n";
+        let template = "inputs = {\n  atnas.url = \"github:hnmrxz/atnas/@ATNAS_VERSION@\";\n  bcachefs-tools.url = \"github:koverstreet/bcachefs-tools/v1.38.3\";\n};\nsystem = \"@LOCAL_SYSTEM@\";\n";
         let err = super::render_system_flake_template(template, "0.0.3", "x86_64-linux")
             .expect_err("placeholder enforcement");
         assert!(format!("{err:?}").contains("@WRAPPER_FLAKE_VERSION@"));
@@ -4345,18 +4345,18 @@ outputs = { nixpkgs, nasty, ... }: {
 
     #[test]
     fn wrapper_is_canonical_shape_accepts_canonical() {
-        // The canonical shape: nasty.url, nixpkgs.follows, an operator-owned
-        // bcachefs-tools.url, and nasty's nested bcachefs input following it.
+        // The canonical shape: atnas.url, nixpkgs.follows, an operator-owned
+        // bcachefs-tools.url, and atnas's nested bcachefs input following it.
         // No SB overlay on disk means no lanzaboote.
         let canonical = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert!(super::wrapper_is_canonical_shape(canonical, false));
@@ -4366,11 +4366,11 @@ outputs = { nixpkgs, nasty, ... }: {
     fn wrapper_is_canonical_shape_rejects_missing_tailscale_pin() {
         let old_shape = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.15";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.15";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.39.0";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(old_shape, false));
@@ -4382,15 +4382,15 @@ outputs = { nixpkgs, nasty, ... }: {
         // into the wrapper inputs. Both halves match → canonical.
         let enrolled = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
     lanzaboote.url = "github:nix-community/lanzaboote/v1.0.0";
-    lanzaboote.inputs.nixpkgs.follows = "nasty/nixpkgs";
+    lanzaboote.inputs.nixpkgs.follows = "atnas/nixpkgs";
   };
 }"#;
         assert!(super::wrapper_is_canonical_shape(enrolled, true));
@@ -4403,13 +4403,13 @@ outputs = { nixpkgs, nasty, ... }: {
         // carry it forward).
         let drift = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
     lanzaboote.url = "github:nix-community/lanzaboote/v1.0.0";
   };
 }"#;
@@ -4422,13 +4422,13 @@ outputs = { nixpkgs, nasty, ... }: {
         // Migration should re-inject lanzaboote.
         let drift = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(drift, true));
@@ -4442,7 +4442,7 @@ outputs = { nixpkgs, nasty, ... }: {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
-    nasty.url = "github:hnmrxz/atnas/main";
+    atnas.url = "github:hnmrxz/atnas/main";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(legacy, false));
@@ -4452,11 +4452,11 @@ outputs = { nixpkgs, nasty, ... }: {
     fn wrapper_is_canonical_shape_rejects_ineffective_bcachefs_pin() {
         let old_shape = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.14";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.14";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.8";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(old_shape, false));
@@ -4469,11 +4469,11 @@ outputs = { nixpkgs, nasty, ... }: {
         // a known-good rev across atnas bumps.
         let follows_both = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
-    bcachefs-tools.follows = "nasty/bcachefs-tools";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
+    bcachefs-tools.follows = "atnas/bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(follows_both, false));
@@ -4507,20 +4507,20 @@ outputs = { nixpkgs, nasty, ... }: {
     fn inject_lanzaboote_input_adds_both_lines_before_closing_brace() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         let out = super::inject_lanzaboote_input(wrapper).expect("inject");
         assert!(out.contains("lanzaboote.url = \"github:nix-community/lanzaboote/v1.2.0\""));
-        assert!(out.contains("lanzaboote.inputs.nixpkgs.follows = \"nasty/nixpkgs\""));
+        assert!(out.contains("lanzaboote.inputs.nixpkgs.follows = \"atnas/nixpkgs\""));
         // Pre-existing inputs must still be there.
-        assert!(out.contains("nasty.url = \"github:hnmrxz/atnas/v0.0.9\""));
+        assert!(out.contains("atnas.url = \"github:hnmrxz/atnas/v0.0.9\""));
         assert!(out.contains("bcachefs-tools.url ="));
     }
 
@@ -4528,19 +4528,19 @@ outputs = { nixpkgs, nasty, ... }: {
     fn strip_lanzaboote_input_removes_url_and_follows_lines() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     lanzaboote.url = "github:nix-community/lanzaboote/v1.0.0";
-    lanzaboote.inputs.nixpkgs.follows = "nasty/nixpkgs";
+    lanzaboote.inputs.nixpkgs.follows = "atnas/nixpkgs";
   };
 }"#;
         let out = super::strip_lanzaboote_input(wrapper);
         assert!(!out.contains("lanzaboote.url"));
         assert!(!out.contains("lanzaboote.inputs"));
-        assert!(out.contains("nasty.url"));
+        assert!(out.contains("atnas.url"));
         assert!(out.contains("bcachefs-tools.url"));
     }
 
@@ -4548,13 +4548,13 @@ outputs = { nixpkgs, nasty, ... }: {
     fn strip_lanzaboote_input_is_idempotent_on_clean_wrapper() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert_eq!(super::strip_lanzaboote_input(wrapper), wrapper);
@@ -4564,13 +4564,13 @@ outputs = { nixpkgs, nasty, ... }: {
     fn inject_then_strip_lanzaboote_returns_original_content() {
         let wrapper = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         let injected = super::inject_lanzaboote_input(wrapper).expect("inject");
@@ -4585,13 +4585,13 @@ outputs = { nixpkgs, nasty, ... }: {
         // lanzaboote) is non-canonical under overlay-present.
         let pre = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         assert!(!super::wrapper_is_canonical_shape(pre, true));
@@ -4604,7 +4604,7 @@ outputs = { nixpkgs, nasty, ... }: {
         // Legacy/pre-#304 wrapper that had its OWN bcachefs.url pinned
         // to a specific rev — possibly the operator's preferred
         // version, possibly just the original install default. Either
-        // way, the migration must NOT silently swap to nasty's
+        // way, the migration must NOT silently swap to atnas's
         // bundled default; preserve what the operator had.
         let legacy = r#"{
   description = "ATNAS local system configuration";
@@ -4612,15 +4612,15 @@ outputs = { nixpkgs, nasty, ... }: {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.37.2";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/custom-tailscale-pin";
-    nasty.url = "github:hnmrxz/atnas/main";
-    nasty.inputs.nixpkgs.follows = "nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/main";
+    atnas.inputs.nixpkgs.follows = "nixpkgs";
   };
   outputs = { ... }: {};
 }"#;
         let migrated = super::migrate_wrapper_to_canonical_shape(legacy, "x86_64-linux", false)
             .await
             .expect("migration succeeds");
-        // The operator's chosen nasty ref survives:
+        // The operator's chosen atnas ref survives:
         assert!(migrated.contains("github:hnmrxz/atnas/main"));
         // The legacy nixpkgs.url is gone (replaced by follows) but the
         // legacy bcachefs.url ref is preserved exactly.
@@ -4637,15 +4637,15 @@ outputs = { nixpkgs, nasty, ... }: {
             "operator's bcachefs pin must survive the migration"
         );
         // Follows is in place for nixpkgs:
-        assert!(migrated.contains(r#"nixpkgs.follows = "nasty/nixpkgs""#));
-        assert!(migrated.contains(r#"nasty.inputs.bcachefs-tools.follows = "bcachefs-tools""#));
+        assert!(migrated.contains(r#"nixpkgs.follows = "atnas/nixpkgs""#));
+        assert!(migrated.contains(r#"atnas.inputs.bcachefs-tools.follows = "bcachefs-tools""#));
         assert!(migrated.contains(r#"bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs""#));
         assert!(
             migrated
                 .contains(r#"tailscale-nixpkgs.url = "github:NixOS/nixpkgs/custom-tailscale-pin""#)
         );
         assert!(
-            migrated.contains(r#"nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs""#)
+            migrated.contains(r#"atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs""#)
         );
     }
 
@@ -4653,13 +4653,13 @@ outputs = { nixpkgs, nasty, ... }: {
     async fn migrate_wrapper_is_a_noop_for_canonical_shape() {
         let canonical = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
   };
 }"#;
         let out = super::migrate_wrapper_to_canonical_shape(canonical, "x86_64-linux", false)
@@ -4676,8 +4676,8 @@ outputs = { nixpkgs, nasty, ... }: {
         // stack on a wrapper-shape migration.
         let bare = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
   };
 }"#;
@@ -4700,8 +4700,8 @@ outputs = { nixpkgs, nasty, ... }: {
         // gets cleaned up.
         let drift = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
     lanzaboote.url = "github:nix-community/lanzaboote/v1.0.0";
   };
@@ -4726,7 +4726,7 @@ outputs = { nixpkgs, nasty, ... }: {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.3";
-    nasty.url = "github:my-fork/atnas/main";
+    atnas.url = "github:my-fork/atnas/main";
   };
 }"#;
         let err = super::migrate_wrapper_to_canonical_shape(fork, "x86_64-linux", false)
@@ -4741,7 +4741,7 @@ outputs = { nixpkgs, nasty, ... }: {
 
     #[test]
     fn embedded_default_bcachefs_tools_ref_parses_from_atnas_flake() {
-        // The engine's embedded copy of nasty's flake.nix MUST declare
+        // The engine's embedded copy of atnas's flake.nix MUST declare
         // a parseable `bcachefs-tools.url`. If a maintainer ever
         // accidentally converts it to a follows declaration, this
         // test fires before binaries ship.
@@ -4817,7 +4817,7 @@ proc /proc proc rw 0 0\n\
         // rewritten to the canonical one instead of nesting the new dir inside
         // the stale path.
         assert_eq!(
-            super::resolve_build_dir("/fs/first/.nasty-nix-build"),
+            super::resolve_build_dir("/fs/first/.atnas-nix-build"),
             "/fs/first/.atnas-nix-build"
         );
     }
@@ -4851,8 +4851,8 @@ proc /proc proc rw 0 0\n\
 
     fn rendered_transaction() -> String {
         super::render_wrapper_transaction_script(
-            "{ inputs.nasty.url = \"github:hnmrxz/atnas/main\"; }\n",
-            "nix flake update nasty",
+            "{ inputs.atnas.url = \"github:hnmrxz/atnas/main\"; }\n",
+            "nix flake update atnas",
             "echo success",
             &super::build_dir_fragments(None),
         )
@@ -4923,7 +4923,7 @@ proc /proc proc rw 0 0\n\
     #[test]
     fn wrapper_transaction_keeps_live_pair_unchanged_until_update_and_build_succeed() {
         let script = rendered_transaction();
-        let update = script.find("nix flake update nasty").unwrap();
+        let update = script.find("nix flake update atnas").unwrap();
         let build = script
             .find("nix build \"$STAGE#nixosConfigurations")
             .unwrap();
@@ -5090,7 +5090,7 @@ proc /proc proc rw 0 0\n\
         assert!(!short.status.success());
         let error = String::from_utf8_lossy(&short.stderr);
         assert!(error.contains("Not enough free space on"), "{error}");
-        assert!(error.contains("nasty-cleanup all"), "{error}");
+        assert!(error.contains("atnas-cleanup all"), "{error}");
         assert!(
             run_esp_helpers(&dir, "1029", "check_esp_space \"$1\"")
                 .status
@@ -5231,7 +5231,7 @@ proc /proc proc rw 0 0\n\
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.2";
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.url = "github:hnmrxz/atnas/v0.0.5";
+    atnas.url = "github:hnmrxz/atnas/v0.0.5";
   };
   outputs = { self, nixpkgs, ... }: {};
 }"#
@@ -5253,7 +5253,7 @@ proc /proc proc rw 0 0\n\
             Some("github:NixOS/nixpkgs/nixos-unstable")
         );
         assert_eq!(
-            parsed.get("nasty").map(|p| p.url.as_str()),
+            parsed.get("atnas").map(|p| p.url.as_str()),
             Some("github:hnmrxz/atnas/v0.0.5")
         );
     }
@@ -5262,11 +5262,11 @@ proc /proc proc rw 0 0\n\
     fn parse_flake_input_urls_is_pure_no_required_input() {
         // The parser is name-agnostic: it picks up whatever top-level
         // `<input>.url = "..."` declarations are present, and that's
-        // it. "nasty must exist" is a wrapper-specific invariant
+        // it. "atnas must exist" is a wrapper-specific invariant
         // enforced one level up in `read_flake_input_urls` (the async
         // wrapper that's only called against `/etc/nixos/flake.nix`).
-        // Decoupling means the same parser can run against nasty's
-        // own flake.nix (which has no `nasty.url`) for the
+        // Decoupling means the same parser can run against atnas's
+        // own flake.nix (which has no `atnas.url`) for the
         // embedded-default-ref lookup.
         let no_atnas = r#"{
   inputs = {
@@ -5274,7 +5274,7 @@ proc /proc proc rw 0 0\n\
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.38.2";
   };
 }"#;
-        let parsed = parse_flake_input_urls(no_atnas).expect("parser doesn't require nasty");
+        let parsed = parse_flake_input_urls(no_atnas).expect("parser doesn't require atnas");
         assert!(
             parsed.contains_key("nixpkgs"),
             "parser should still pick up other inputs"
@@ -5284,28 +5284,28 @@ proc /proc proc rw 0 0\n\
             "parser should still pick up other inputs"
         );
         assert!(
-            !parsed.contains_key("nasty"),
+            !parsed.contains_key("atnas"),
             "parser shouldn't fabricate inputs that aren't declared"
         );
     }
 
     /// The current wrapper-flake shape (post wrapper-follows refactor)
-    /// declares only `nasty.url`; nixpkgs and bcachefs-tools come in
+    /// declares only `atnas.url`; nixpkgs and bcachefs-tools come in
     /// via `follows`. The parser must accept that shape — returning
-    /// just the nasty entry, no error.
+    /// just the atnas entry, no error.
     #[test]
     fn parse_flake_input_urls_accepts_follows_only_wrapper() {
         let follows_shape = r#"{
   inputs = {
-    nasty.url = "github:hnmrxz/atnas/v0.0.9";
-    nixpkgs.follows = "nasty/nixpkgs";
-    bcachefs-tools.follows = "nasty/bcachefs-tools";
+    atnas.url = "github:hnmrxz/atnas/v0.0.9";
+    nixpkgs.follows = "atnas/nixpkgs";
+    bcachefs-tools.follows = "atnas/bcachefs-tools";
   };
 }"#;
         let parsed = parse_flake_input_urls(follows_shape).expect("follows-shape parses");
-        assert_eq!(parsed.len(), 1, "only nasty.url is present");
+        assert_eq!(parsed.len(), 1, "only atnas.url is present");
         assert_eq!(
-            parsed.get("nasty").map(|p| p.url.as_str()),
+            parsed.get("atnas").map(|p| p.url.as_str()),
             Some("github:hnmrxz/atnas/v0.0.9")
         );
         assert!(!parsed.contains_key("nixpkgs"));
@@ -5316,7 +5316,7 @@ proc /proc proc rw 0 0\n\
     fn rewrite_flake_input_urls_replaces_only_the_targeted_input() {
         let mut replacements = HashMap::new();
         replacements.insert(
-            "nasty".to_string(),
+            "atnas".to_string(),
             "github:hnmrxz/atnas/v0.0.6".to_string(),
         );
         let rewritten = rewrite_flake_input_urls(sample_flake(), &replacements).expect("rewrite");

@@ -672,7 +672,7 @@ async fn main() -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!("firewall RDMA reconciliation failed: {e}"))?;
     }
 
-    // Rebuild the smb.nasty.conf include chain before anything AD-related
+    // Rebuild the smb.atnas.conf include chain before anything AD-related
     // runs. tmpfiles ships that file empty and only a share mutation ever
     // rewrote it, so fresh and upgraded boxes carried no
     // `include = /etc/samba/atnas-domain.conf` — the domain join below (and
@@ -685,10 +685,10 @@ async fn main() -> anyhow::Result<()> {
             async move {
                 match state.smb.ensure_config_scaffolding().await {
                     Ok(()) => {
-                        tracing::info!("Rebuilt /etc/samba/smb.nasty.conf include chain at boot");
+                        tracing::info!("Rebuilt /etc/samba/smb.atnas.conf include chain at boot");
                     }
                     Err(e) => {
-                        tracing::warn!("Failed to rebuild smb.nasty.conf include chain: {e}");
+                        tracing::warn!("Failed to rebuild smb.atnas.conf include chain: {e}");
                     }
                 }
             }
@@ -713,7 +713,7 @@ async fn main() -> anyhow::Result<()> {
     // If this box hosts an AD domain, bring the DC back up: rewrite the
     // /run resolved drop-in (tmpfs — empty after reboot) and start
     // samba-dc (Conflicts= swaps member-mode samba out). Must run after
-    // the smb.nasty.conf reconcile above — the DC config includes it.
+    // the smb.atnas.conf reconcile above — the DC config includes it.
     // The DC firewall was installed before service restoration above, so the
     // listener never starts ahead of its rule.
     state
@@ -907,7 +907,7 @@ async fn main() -> anyhow::Result<()> {
     // Input from the NixOS unit. The pre-rebrand spelling is still
     // accepted so an un-renamed generation keeps its configured value.
     let webui_enabled = std::env::var("ATNAS_WEBUI_ENABLED")
-        .or_else(|_| std::env::var("NASTY_WEBUI_ENABLED"))
+        .or_else(|_| std::env::var("ATNAS_WEBUI_ENABLED"))
         .map(|v| v != "false")
         .unwrap_or(true);
     if webui_enabled {
@@ -2245,7 +2245,7 @@ const SESSION_COOKIE: &str = "atnas_session";
 /// still be holding one; it is *accepted* for authentication but never set, and
 /// it is removed by logout. Delete this constant (and its uses in
 /// `parse_session_cookie` / `build_session_clear_cookies`) after two releases.
-const LEGACY_SESSION_COOKIE: &str = "nasty_session";
+const LEGACY_SESSION_COOKIE: &str = "atnas_session";
 
 /// Pull the session token from (in priority order):
 ///   1. The httpOnly `atnas_session` cookie set by /api/login (browser flow).
@@ -2272,12 +2272,12 @@ pub(crate) fn token_from_headers(headers: &axum::http::HeaderMap) -> Option<Stri
 /// segment rather than throwing — that matches how cookie parsers in stdlib
 /// implementations behave.
 ///
-/// Both the current (`atnas_session`) and the pre-rebrand (`nasty_session`)
+/// Both the current (`atnas_session`) and the pre-rebrand (`atnas_session`)
 /// names are accepted. The current name wins when both are present, regardless
 /// of header order. An explicitly empty current-name cookie (which is what a
 /// cleared/expired cookie looks like on the wire) means "no session" and does
 /// NOT fall back to the legacy name — otherwise logging out would be undone by
-/// a leftover `nasty_session` cookie.
+/// a leftover `atnas_session` cookie.
 fn parse_session_cookie(header: &str) -> Option<String> {
     let mut legacy = None;
     for part in header.split(';') {
@@ -7193,7 +7193,7 @@ fn build_session_cookie(token: &str) -> String {
 
 /// Clear both the current and the pre-rebrand cookie name. Clearing only the
 /// current name would leave a browser that logged in before the rename holding
-/// a `nasty_session` cookie that this build still accepts.
+/// a `atnas_session` cookie that this build still accepts.
 fn build_session_clear_cookies() -> [String; 2] {
     [
         format!("{SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"),
@@ -8868,7 +8868,7 @@ mod session_cookie_tests {
         parse_session_cookie,
     };
 
-    // Issue #12 item 5: the cookie is `atnas_session` now; `nasty_session` is
+    // Issue #12 item 5: the cookie is `atnas_session` now; `atnas_session` is
     // still accepted so an existing browser is not silently logged out, and it
     // is removed on logout.
 
@@ -8876,20 +8876,20 @@ mod session_cookie_tests {
     fn new_login_sets_the_new_cookie_name() {
         let raw = build_session_cookie("tok-123");
         assert!(raw.starts_with("atnas_session=tok-123"), "got: {raw}");
-        assert!(!raw.contains("nasty_session"), "got: {raw}");
+        assert!(!raw.contains("atnas_session"), "got: {raw}");
         assert_eq!(SESSION_COOKIE, "atnas_session");
     }
 
     #[test]
     fn pre_rebrand_cookie_name_is_still_accepted() {
-        assert_eq!(LEGACY_SESSION_COOKIE, "nasty_session");
+        assert_eq!(LEGACY_SESSION_COOKIE, "atnas_session");
         assert_eq!(
-            parse_session_cookie("nasty_session=tok-old"),
+            parse_session_cookie("atnas_session=tok-old"),
             Some("tok-old".to_string())
         );
         // Surrounded by unrelated cookies, and with a space after the `;`.
         assert_eq!(
-            parse_session_cookie("a=1; nasty_session=tok-old; b=2"),
+            parse_session_cookie("a=1; atnas_session=tok-old; b=2"),
             Some("tok-old".to_string())
         );
     }
@@ -8897,13 +8897,13 @@ mod session_cookie_tests {
     #[test]
     fn new_cookie_name_wins_when_both_are_present() {
         assert_eq!(
-            parse_session_cookie("atnas_session=tok-new; nasty_session=tok-old"),
+            parse_session_cookie("atnas_session=tok-new; atnas_session=tok-old"),
             Some("tok-new".to_string())
         );
         // Header order must not matter: the current name is preferred, not the
         // first segment that happens to parse.
         assert_eq!(
-            parse_session_cookie("nasty_session=tok-old; atnas_session=tok-new"),
+            parse_session_cookie("atnas_session=tok-old; atnas_session=tok-new"),
             Some("tok-new".to_string())
         );
     }
@@ -8913,12 +8913,12 @@ mod session_cookie_tests {
         assert_eq!(parse_session_cookie(""), None);
         assert_eq!(parse_session_cookie("other=1"), None);
         assert_eq!(
-            parse_session_cookie("nasty_session="),
+            parse_session_cookie("atnas_session="),
             None,
             "an empty legacy value is not a session"
         );
         assert_eq!(
-            parse_session_cookie("atnas_session=; nasty_session=tok-old"),
+            parse_session_cookie("atnas_session=; atnas_session=tok-old"),
             None,
             "a cleared current-name cookie must not fall back to the legacy name \
              (that would undo logout)"
@@ -8933,7 +8933,7 @@ mod session_cookie_tests {
             "got: {cleared:?}"
         );
         assert!(
-            cleared.iter().any(|c| c.starts_with("nasty_session=;")),
+            cleared.iter().any(|c| c.starts_with("atnas_session=;")),
             "got: {cleared:?}"
         );
         assert!(cleared.iter().all(|c| c.contains("Max-Age=0")));

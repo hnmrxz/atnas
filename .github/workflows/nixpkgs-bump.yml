@@ -66,7 +66,7 @@ jobs:
         # alias points at, and surface a delta in the PR title/body.
         #
         # `linuxPackages` is what `boot.kernelPackages` defaults to when
-        # nothing in NASty overrides it (and we don't override). It's
+        # nothing in Atnas overrides it (and we don't override). It's
         # an alias maintained inside nixpkgs that tracks the channel's
         # default LTS, so this auto-follows when the default rolls from
         # one LTS line to the next — no need to come back and bump a

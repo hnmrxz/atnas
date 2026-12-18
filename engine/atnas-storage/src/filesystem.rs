@@ -5747,7 +5747,7 @@ impl FilesystemService {
     }
 
     /// Enable or disable copygc on a mounted filesystem via sysfs.
-    /// Pausing copygc (`enabled=false`) is the same lever nasty-top's
+    /// Pausing copygc (`enabled=false`) is the same lever atnas-top's
     /// advisor pulls on write-stalls. (#553)
     pub async fn set_copygc_enabled(
         &self,

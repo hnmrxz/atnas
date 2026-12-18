@@ -13,4 +13,4 @@ export const SECURE_BOOT_RECOVERY_SOURCE = {
 	label: 'Secure Boot private signing keys',
 } as const;
 
-export const RECOVERY_BACKUP_CHANGED_EVENT = 'nasty:recovery-backup-changed';
+export const RECOVERY_BACKUP_CHANGED_EVENT = 'atnas:recovery-backup-changed';

@@ -39,7 +39,7 @@ describe('inline disk creation validation', () => {
 describe('disk usage presentation', () => {
 	it('leads with the PVC namespace/name and deduplicates compact usage categories', () => {
 		const item = candidate('pvc-long-uuid', ['Kubernetes CSI volume (PVC db/postgres-3); reserved even when not mounted', "iSCSI target 'long-iqn'", "iSCSI target 'another-iqn'"]);
-		item.subvolume.properties = { 'nasty-csi:pvc_name': 'postgres-3', 'nasty-csi:pvc_namespace': 'db' };
+		item.subvolume.properties = { 'atnas-csi:pvc_name': 'postgres-3', 'atnas-csi:pvc_namespace': 'db' };
 		expect(diskUsagePresentation(item)).toEqual({ name: 'db/postgres-3', categories: ['Kubernetes', 'iSCSI'] });
 		expect(item.subvolume.name).toBe('pvc-long-uuid');
 		expect(item.consumers).toHaveLength(3);
@@ -48,7 +48,7 @@ describe('disk usage presentation', () => {
 	it('falls back to the real volume name without inventing workload names', () => {
 		const item = candidate('data', ['Unknown consumer']);
 		expect(diskUsagePresentation(item)).toEqual({ name: 'tank/data', categories: ['Other usage'] });
-		item.subvolume.properties = { 'nasty-csi:pvc_name': 'partial-metadata' };
+		item.subvolume.properties = { 'atnas-csi:pvc_name': 'partial-metadata' };
 		expect(diskUsagePresentation(item).name).toBe('tank/data');
 	});
 	it('recognizes VM, NVMe-oF, and local mount usage without displaying identifiers as badges', () => {

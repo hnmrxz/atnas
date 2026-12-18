@@ -9,7 +9,7 @@
  *
  * ## Keys
  *
- * `nasty:desktop_prefs:v1` (shared) or `nasty:desktop_prefs:v1:<owner>` when an
+ * `atnas:desktop_prefs:v1` (shared) or `atnas:desktop_prefs:v1:<owner>` when an
  * owner is known. The owner is the signed-in account, read from the shell's
  * `SETUP_SESSION_CONTEXT` (`DesktopShell` wires it), so two accounts that share a
  * browser keep their own wallpaper, dock order, shortcuts and folders.

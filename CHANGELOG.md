@@ -4,8 +4,8 @@
 
 - 版本号沿用 `engine/Cargo.toml` 的 workspace 版本；发布 tag 形如 `v0.1.4`，且**必须指向
   被构建的那个 commit**（安装器会把输入钉在 tag 上）
-- 上游 NASty 的历史日志归档在
-  [docs/upstream/CHANGELOG-NASty.md](docs/upstream/CHANGELOG-NASty.md)（保留原样，不改写）
+- 上游 Atnas 的历史日志归档在
+  [docs/upstream/CHANGELOG-Atnas.md](docs/upstream/CHANGELOG-Atnas.md)（保留原样，不改写）
 - 里程碑式的工程记录（基线锁定、风险册、相位判定、事故复盘）在
   [atnas/](atnas/README.md)，不在本文件
 
@@ -38,7 +38,7 @@ tag `v0.1.4` → `39ec5563`。资产：`atnas-installer-x86_64.iso` 1,401,028,60
 
 三个真缺陷，外加一个把镜像挡住不让发布的构建缺陷：
 
-1. **安装器指向一个不存在的 tag** —— `nasty.url` 渲染成 `…/v<版本>`，而仓库当时没有任何 tag，
+1. **安装器指向一个不存在的 tag** —— `atnas.url` 渲染成 `…/v<版本>`，而仓库当时没有任何 tag，
    任何人安装都会在解析 release 时 422。现在 tag 由版本推导、构建前校验它存在且指向被构建的
    commit，否则**拒绝出 ISO**
 2. **窗口可以挂到 Dock 下方** —— `clampBounds` 不约束底边，缩放把手与低处按钮点不到
@@ -85,21 +85,21 @@ ATNAS 的第一个发布。
 - **可下载的安装介质**：`v0.1.2` tag + 安装器 ISO。镜像超过 2 GiB，因此以
   `.part-01/.part-02` 分片发布（0.1.3 起不再需要）
 - **自动更新源改指 ATNAS**：`hnmrxz/atnas`；release 与 commits 的 API URL、wrapper 模板、
-  `nasty-sync` 正则一并改完，并加了一个 `include_str!` 源码守卫防回归
+  `atnas-sync` 正则一并改完，并加了一个 `include_str!` 源码守卫防回归
 - **遥测默认关闭并移除上游端点**：端点是编译期 `ATNAS_TELEMETRY_URL`，未设置时为空，
   发送函数直接返回——即使把设置打开也发不出去
 - **访问控制与审计的四个高危问题修复**：`system.ssh.*` 纳入 root 等价门（scoped Admin token
   曾可写 `/root/.ssh/authorized_keys`）、root 操作审计留下可取证指纹、交互会话不再明文落盘、
   变更审计的通用可取证性
-- **`x-nasty-access` 发布**：每个 RPC 方法都带机器可读的访问级别（当前 **402/402** 方法带
-  `x-nasty-role` 与 `x-nasty-access`），并有集合级守卫测试防止清单漂移
-- **真机部署**：`192.168.118.128` 从上游 NASty 切到本仓库代码，`images/` 换成实机截图
+- **`x-atnas-access` 发布**：每个 RPC 方法都带机器可读的访问级别（当前 **402/402** 方法带
+  `x-atnas-role` 与 `x-atnas-access`），并有集合级守卫测试防止清单漂移
+- **真机部署**：`192.168.118.128` 从上游 Atnas 切到本仓库代码，`images/` 换成实机截图
 
 ## 0.1.0、0.1.1 与基线
 
-- **基线**：NASty `897e3a78`（2026-12-07，GPL-3.0）作为初始资料导入；历史归一为单一初始提交，
+- **基线**：Atnas `897e3a78`（2026-12-07，GPL-3.0）作为初始资料导入；历史归一为单一初始提交，
   移除上游与镜像远端，不再与上游同步
 - **0.1.0 / 0.1.1**：仓库内部的版本号，**没有对外发布**（没有 tag、没有介质、没有发布说明）。
   对外可见的版本从 **0.1.2** 开始
 
-更早的历史见 [docs/upstream/CHANGELOG-NASty.md](docs/upstream/CHANGELOG-NASty.md)。
+更早的历史见 [docs/upstream/CHANGELOG-Atnas.md](docs/upstream/CHANGELOG-Atnas.md)。
