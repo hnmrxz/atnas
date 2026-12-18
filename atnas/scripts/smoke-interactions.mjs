@@ -490,7 +490,7 @@ try {
 	ctx.baseline.hasSetupWizard = Object.prototype.hasOwnProperty.call(settings ?? {}, 'setup_wizard');
 	ctx.baseline.setupWizard = settings?.setup_wizard ?? null;
 	ctx.baseline.locale = await session.evalJs(`localStorage.getItem('atnas:locale')`);
-	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('nasty-theme')`);
+	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('atnas-theme')`);
 	ctx.baseline.lang = await session.evalJs('document.documentElement.lang');
 
 	const root = await api(session, 'GET', '/api/files/browse?path=');
@@ -767,8 +767,14 @@ try {
 
 	// ── flow: file context menu ────────────────────────────────────────
 	await runFlow('files-menu', 'right-click and Shift+F10 open role="menu"', async (flow) => {
-		if (!ctx.filesDir) return flow.skip('no mounted filesystem on this appliance');
-		if (!ctx.probeName) return flow.skip('the probe file could not be created through the files API');
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
 
 		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
 		await shellReady(session);
@@ -843,10 +849,52 @@ try {
 		await waitFor(session, `!${MENU}`, { timeoutMs: 4000 }).catch(() => {});
 	});
 
+	// ── flow: list/grid toggle through the actual toolbar ─────────────
+	await runFlow('files-view-toggle', 'the Files toolbar switches list and grid views', async (flow) => {
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
+		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
+		await shellReady(session);
+		const listed = await waitFor(session, `!!${rowExpression(ctx.probeName)}`, { timeoutMs: 15000 })
+			.then(() => true)
+			.catch(() => false);
+		flow.check('the directory opens in list view with the probe row', listed);
+		flow.check(
+			'the list view exposes the grid toggle',
+			(await session.evalJs(`!!document.querySelector('button[aria-label="Grid view"]')`)) === true
+		);
+		await click(session, `document.querySelector('button[aria-label="Grid view"]')`, 'the Grid view button');
+		const gridShown = await waitFor(
+			session,
+			`!!document.querySelector('[role="group"][aria-label="File grid"]')`,
+			{ timeoutMs: 5000 }
+		)
+			.then(() => true)
+			.catch(() => false);
+		flow.check('clicking Grid renders the file grid', gridShown);
+		await click(session, `document.querySelector('button[aria-label="List view"]')`, 'the List view button');
+		const listShown = await waitFor(session, `!!${rowExpression(ctx.probeName)}`, { timeoutMs: 5000 })
+			.then(() => true)
+			.catch(() => false);
+		flow.check('clicking List returns to the row table', listShown);
+	});
+
 	// ── flow: delete + undo ────────────────────────────────────────────
 	await runFlow('delete-undo', 'delete through the page, then press Restore', async (flow) => {
-		if (!ctx.filesDir) return flow.skip('no mounted filesystem on this appliance');
-		if (!ctx.probeName) return flow.skip('the probe file could not be created through the files API');
+		if (!ctx.filesDir) {
+			flow.check('a filesystem fixture is reachable under /fs', false, 'no directory under /fs');
+			return;
+		}
+		if (!ctx.probeName) {
+			flow.check('the probe file was created through the files API', false, 'upload/create failed');
+			return;
+		}
 
 		await navigate(session, `/files?path=/fs/${ctx.filesDir}`);
 		await shellReady(session);
@@ -1072,7 +1120,7 @@ try {
 		flow.check('the account menu toggles the theme', toggled, `was dark=${wasDark}`);
 		flow.check(
 			'the theme choice is persisted for the browser',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === (wasDark ? 'light' : 'dark')
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === (wasDark ? 'light' : 'dark')
 		);
 
 		// Toggle back; the storage key itself is restored to its exact original
@@ -1303,8 +1351,8 @@ try {
 		await session.evalJs(`(() => {
 			if (${js(ctx.baseline.locale)} === null) localStorage.removeItem('atnas:locale');
 			else localStorage.setItem('atnas:locale', ${js(ctx.baseline.locale)});
-			if (${js(ctx.baseline.theme)} === null) localStorage.removeItem('nasty-theme');
-			else localStorage.setItem('nasty-theme', ${js(ctx.baseline.theme)});
+			if (${js(ctx.baseline.theme)} === null) localStorage.removeItem('atnas-theme');
+			else localStorage.setItem('atnas-theme', ${js(ctx.baseline.theme)});
 		})()`);
 		await navigate(session, '/');
 		await shellReady(session);
@@ -1372,7 +1420,7 @@ try {
 		);
 		flow.check(
 			'cleanup: the theme is back to its original value',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === ctx.baseline.theme
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === ctx.baseline.theme
 		);
 		flow.check(
 			'cleanup: <html lang> is back to its original value',

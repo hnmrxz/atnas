@@ -4,7 +4,7 @@
 //! SAMBA_INTERNAL DNS backend, run against an engine-owned config
 //! (`smb.dc.conf`) so the nix-managed /etc/samba/smb.conf is never
 //! touched. The DC's integrated smbd serves the box's shares via the
-//! existing `smb.nasty.conf` include chain. Exactly one DC per domain;
+//! existing `smb.atnas.conf` include chain. Exactly one DC per domain;
 //! mutual exclusion with member mode (`domain.rs`) both ways.
 //!
 //! Credential rule (same as member join): secrets NEVER ride argv —
@@ -118,7 +118,7 @@ pub fn render_dc_resolved_dropin() -> String {
 pub fn atnas_global_additions(dns_forwarder: &str) -> String {
     format!(
         "\t# ATNAS-managed additions (share include chain + upstream DNS)\n\
-         \tinclude = /etc/samba/smb.nasty.conf\n\
+         \tinclude = /etc/samba/smb.atnas.conf\n\
          \tdns forwarder = {dns_forwarder}\n"
     )
 }
@@ -428,7 +428,7 @@ pub(crate) fn group_members_args(op: &str, group: &str, member: &str) -> Vec<Str
 const RESOLVED_DROPIN_DIR: &str = "/run/systemd/resolved.conf.d";
 
 /// Write a resolved drop-in readable by the sandboxed `systemd-resolve`
-/// user. The engine service's `UMask=0077` (nixos/modules/nasty.nix)
+/// user. The engine service's `UMask=0077` (nixos/modules/atnas.nix)
 /// makes a plain `create_dir_all`/`write` produce root-only modes;
 /// resolved then silently IGNORES the whole directory ("Failed to chase
 /// and open directory '/run/systemd/resolved.conf.d', ignoring:
@@ -898,9 +898,9 @@ mod tests {
     #[test]
     fn insert_into_global_lands_inside_global_section() {
         let conf = "# Global parameters\n[global]\n\tdns forwarder = 127.0.0.53\n\trealm = AD.EXAMPLE.COM\n\n[sysvol]\n\tpath = /var/lib/samba/sysvol\n\n[netlogon]\n\tpath = /var/lib/samba/sysvol/ad.example.com/scripts\n";
-        let out = insert_into_global(conf, "\tinclude = /etc/samba/smb.nasty.conf\n");
+        let out = insert_into_global(conf, "\tinclude = /etc/samba/smb.atnas.conf\n");
         let global_pos = out.find("[global]").unwrap();
-        let include_pos = out.find("include = /etc/samba/smb.nasty.conf").unwrap();
+        let include_pos = out.find("include = /etc/samba/smb.atnas.conf").unwrap();
         let sysvol_pos = out.find("[sysvol]").unwrap();
         assert!(
             global_pos < include_pos && include_pos < sysvol_pos,
@@ -913,7 +913,7 @@ mod tests {
     #[test]
     fn atnas_global_additions_carry_include_and_forwarder() {
         let extra = atnas_global_additions("192.168.1.1");
-        assert!(extra.contains("include = /etc/samba/smb.nasty.conf"));
+        assert!(extra.contains("include = /etc/samba/smb.atnas.conf"));
         assert!(extra.contains("dns forwarder = 192.168.1.1"));
     }
 

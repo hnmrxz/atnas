@@ -172,7 +172,7 @@ in
   image.baseName = lib.mkForce "atnas";
   # The volume label is what `file` prints, what the desktop shows for the
   # mounted USB stick, and what stage-1 matches to find the medium. It used to
-  # be the pre-rebrand NASTY_INSTALLER, i.e. the old name on the most visible surface of
+  # be the pre-rebrand ATNAS_INSTALLER, i.e. the old name on the most visible surface of
   # the product.
   isoImage.volumeID = "ATNAS_INSTALLER";
   # `distroName` already supplies the "ATNAS " prefix and
@@ -270,7 +270,7 @@ in
         exit 1
       fi
 
-      unset ATNAS_EFI_DIR NASTY_EFI_DIR
+      unset ATNAS_EFI_DIR ATNAS_EFI_DIR
       source ${./installer-boot.sh}
       case "$(uname -m)" in
         x86_64) INSTALL_SYSTEM=x86_64-linux ;;
@@ -452,7 +452,7 @@ in
         --dest-dir /mnt/etc/nixos \
         --template-file /etc/atnas-system-flake-template \
         --system "$LOCAL_SYSTEM" >/dev/null
-      install -m 0644 "$BOOT_MODULE_TMP" /mnt/etc/nixos/nasty-installer-boot.nix
+      install -m 0644 "$BOOT_MODULE_TMP" /mnt/etc/nixos/atnas-installer-boot.nix
 
       echo "==> Generating hardware configuration..."
       nixos-generate-config --root /mnt --dir /tmp/hw-config
@@ -476,7 +476,7 @@ in
 
       # nixos-generate-config writes a 3-line header telling the user to edit
       # /etc/nixos/configuration.nix — a file the ATNAS appliance has no copy of
-      # (the system config lives in the `nasty` flake input; local overrides
+      # (the system config lives in the `atnas` flake input; local overrides
       # belong in /etc/nixos/custom.nix). Left as-is it sends
       # NixOS-literate operators chasing a missing file (issue #575). Replace it
       # with a header that describes the actual flake-based layout.
@@ -488,13 +488,13 @@ in
             '#' \
             '# ATNAS is a flake-based appliance: there is NO /etc/nixos/configuration.nix,' \
             '# so NixOS guides that say "edit configuration.nix" do not map here.' \
-            '#   * System config lives in the `nasty` flake input' \
+            '#   * System config lives in the `atnas` flake input' \
             '#     (github:hnmrxz/atnas), imported by /etc/nixos/flake.nix.' \
             '#   * Network, TLS, shares, apps and the upstream ref are managed by the' \
             '#     ATNAS engine / WebUI — not by hand-editing .nix files.' \
             '#   * Put extra NixOS options, packages, and units in /etc/nixos/custom.nix.' \
             '#     ATNAS imports that file when present and never overwrites it.' \
-            '#   * To track a different nasty/bcachefs ref, use the WebUI Upstream section.'
+            '#   * To track a different atnas/bcachefs ref, use the WebUI Upstream section.'
           tail -n +4 /tmp/hw-config/hardware-configuration.nix
         } > /tmp/hw-config/hardware-configuration.nix.atnas \
           && mv /tmp/hw-config/hardware-configuration.nix.atnas /tmp/hw-config/hardware-configuration.nix
@@ -557,7 +557,7 @@ in
       # seed lock to start from (flake.nix bundles only flake.nix
       # itself, no flake.lock — see installerSystemFlake), so this
       # pass builds the whole transitive lock graph from upstream:
-      # the nasty flake input + nixpkgs + bcachefs-tools. Network-bound; the install
+      # the atnas flake input + nixpkgs + bcachefs-tools. Network-bound; the install
       # already needs network for binary cache substitution.
       #
       # Without this explicit pass, nixos-install would do the same
@@ -570,12 +570,19 @@ in
       # nix's lock-shape invariants. Letting nix build the lock at
       # install time eliminates the whole class.
       echo "==> Locking wrapper flake inputs..."
+      # The generated wrapper keeps the legacy `atnas` input key internally so
+      # existing engines/updaters can still resolve it (see flake.nix /
+      # update.rs compatibility notes). The installer is operator-facing,
+      # though: rewrite that internal key in nix's progress output so the
+      # install screen shows ATNAS-branded input names only. pipefail is set
+      # at the top of this script, so a failed lock still immediately fails
+      # the install.
       nix --extra-experimental-features 'nix-command flakes' \
-        flake lock /mnt/etc/nixos
+        flake lock /mnt/etc/nixos 2>&1 | sed 's/atnas/atnas/g'
 
       echo "==> Recording installed ATNAS version..."
-      ATNAS_REF=$(jq -r '.nodes["nasty"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
-      ATNAS_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
+      ATNAS_REF=$(jq -r '.nodes["atnas"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
+      ATNAS_REV=$(jq -r '.nodes["atnas"].locked.rev // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
       case "$ATNAS_REF" in
         v*|s*) echo "$ATNAS_REF" > /mnt/var/lib/atnas/version ;;
         *) [ -n "$ATNAS_REV" ] && echo "''${ATNAS_REV:0:7}" > /mnt/var/lib/atnas/version || true ;;
@@ -583,7 +590,7 @@ in
 
       echo "==> Installing ATNAS..."
       echo "    (this may take a while on first install)"
-      nixos-install --flake /mnt/etc/nixos#atnas --no-root-passwd
+      nixos-install --flake /mnt/etc/nixos#atnas --no-root-passwd 2>&1 | sed 's/atnas/atnas/g'
 
       # Detect IP address to show in post-install message
       ATNAS_IP=$(${pkgs.iproute2}/bin/ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[^ ]+' || echo "<ip>")

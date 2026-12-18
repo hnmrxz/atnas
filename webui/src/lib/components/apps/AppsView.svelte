@@ -35,6 +35,7 @@
 	import { confirm } from '$lib/confirm.svelte';
 	import { requiredFieldCls } from '$lib/utils';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import {
 		APP_HOST_CONTEXT,
 		routeHost,
@@ -97,6 +98,11 @@
 	} from '$lib/app-provisioning';
 	import TemplateGallery from './TemplateGallery.svelte';
 	import DeployActivity from './DeployActivity.svelte';
+	import InstalledAppsPanel from './InstalledAppsPanel.svelte';
+	import TemplateWizardSteps from './TemplateWizardSteps.svelte';
+	import AppsCatalogToolbar from './AppsCatalogToolbar.svelte';
+	import AppsCataloguePanel from './AppsCataloguePanel.svelte';
+	import AppsRuntimePanel from './AppsRuntimePanel.svelte';
 	import { deployOnly, summarize, type DeployJob } from '$lib/app-deploy-activity';
 	import AppDetailDrawer from './AppDetailDrawer.svelte';
 	import type {
@@ -306,7 +312,7 @@
 			.replace(/>/g, '&gt;')
 			.replace(/"/g, '&quot;');
 		return escaped
-			.replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)\s*:/g, '<span class="text-purple-400">$1</span>:')
+			.replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)\s*:/g, '<span class="text-[var(--tone-plum-ink)]">$1</span>:')
 			.replace(/:\s*(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)/g, ': <span class="text-success-foreground">$1</span>')
 			.replace(/:\s*(true|false)/g, ': <span class="text-warning-foreground">$1</span>')
 			.replace(/:\s*(\d+\.?\d*)/g, ': <span class="text-info-foreground">$1</span>')
@@ -2023,7 +2029,7 @@
 		newIngressPort = getIngress(name)?.host_port ?? null;
 		checkComposePortConflicts();
 		// Pre-fill the unsafe flag from the live apps list — compose apps store
-		// it in .nasty-meta.json next to the yaml; the engine surfaces it on App.
+		// it in .atnas-meta.json next to the yaml; the engine surfaces it on App.
 		composeAllowUnsafe = apps.find((a) => a.name === name)?.unsafe_mode ?? false;
 		return true;
 	}
@@ -2193,11 +2199,22 @@
 
 	// ── Installed strip ──────────────────────────────────────
 	const strip = $derived(installedStrip(apps, view.search));
-	const stripRows = $derived.by(() =>
+	// R88 (v3.1 P1): state filter for installed apps — real `app.status` only.
+	type InstalledState = 'all' | 'running' | 'stopped';
+	let installedState = $state<InstalledState>('all');
+	const stripRowsAll = $derived.by(() =>
 		strip.shown
 			.map((name) => apps.find((a) => a.name === name))
 			.filter((app): app is App => app !== undefined)
 	);
+	const stripRows = $derived(
+		installedState === 'all'
+			? stripRowsAll
+			: installedState === 'running'
+				? stripRowsAll.filter((app) => app.status === 'running')
+				: stripRowsAll.filter((app) => app.status !== 'running')
+	);
+	const stripRunning = $derived(stripRowsAll.filter((app) => app.status === 'running').length);
 
 	// ── Drawer data ──────────────────────────────────────────
 	/** `apps.config` for the app in the drawer (bind sources live there). */
@@ -2858,9 +2875,9 @@
 		{#if deploying}
 			<span class="h-3 w-3 animate-spin rounded-full border-2 border-muted border-t-green-400"></span>
 		{:else if deployError}
-			<span class="h-3 w-3 rounded-full bg-red-500"></span>
+			<span class="h-3 w-3 rounded-full bg-destructive"></span>
 		{:else}
-			<span class="h-3 w-3 rounded-full bg-green-500"></span>
+			<span class="h-3 w-3 rounded-full bg-success"></span>
 		{/if}
 		<span class="text-sm font-semibold">
 			{deploying ? i18n.t('apps.deploying') : deployError ? i18n.t('apps.deployFailed') : i18n.t('apps.deployComplete')}
@@ -2887,44 +2904,15 @@
 	content and its search box right after it opens). `view.tab` starts on
 	`catalogue` in both modes, so the search is reachable without switching.
 -->
-{#snippet appCentreToolbar()}
-	<div class="mb-4 flex flex-wrap items-center gap-2">
-		<Button size="sm" onclick={openInstallWizard}>{i18n.t('apps.installApp')}</Button>
-		<div class="seg" role="group" aria-label={i18n.t('apps.viewSwitch')}>
-			<Button
-				size="sm"
-				variant="ghost"
-				class="seg-item"
-				aria-pressed={view.tab === 'catalogue'}
-				onclick={() => (view.tab = 'catalogue')}
-			>{i18n.t('apps.tabCatalogue')}</Button>
-			<Button
-				size="sm"
-				variant="ghost"
-				class="seg-item"
-				aria-pressed={view.tab === 'runtime'}
-				onclick={() => (view.tab = 'runtime')}
-			>{i18n.t('apps.tabRuntime')}</Button>
-		</div>
-		{#if view.tab === 'catalogue'}
-			<!-- The catalogue's filter. Offered whenever the catalogue is the active
-			     tab: it narrows the installed strip AND marks the gallery, and an app
-			     centre whose own search is missing is a control the operator cannot
-			     reach. It used to appear only above three apps, which made it a
-			     function of the data instead of a function of the tab. -->
-			<Input
-				type="search"
-				class="h-8 w-52"
-				aria-label={i18n.t('apps.searchInstalled')}
-				placeholder={i18n.t('apps.filterPlaceholder')}
-				value={view.search}
-				oninput={(event) => (view.search = event.currentTarget.value)}
-			/>
-		{/if}
-	</div>
-{/snippet}
-
-{@render appCentreToolbar()}
+<!-- v3.4 (R167): the App Center toolbar is AppsCatalogToolbar.svelte (presentational);
+     AppsView stays the owner of view.tab / view.search, the install wizard and all RPC. -->
+<AppsCatalogToolbar
+	tab={view.tab}
+	search={view.search}
+	oninstall={() => openInstallWizard()}
+	ontab={(tab) => (view.tab = tab)}
+	onsearch={(value) => (view.search = value)}
+/>
 
 {#if loading}
 	<!--
@@ -3059,385 +3047,60 @@
 	{/if}
 
 	{#if view.tab === 'catalogue'}
-		<!-- Installed apps, pinned above the catalogue: what you HAVE first. -->
-		<section class="mb-6" aria-labelledby="installed-heading">
-			<div class="mb-2 flex items-center justify-between gap-3">
-				<h3 id="installed-heading" class="text-[0.9375rem] font-semibold tracking-tight">{i18n.t('apps.installedApps')}</h3>
-				{#if strip.total > 0}
-					<span class="meta">
-						{i18n.t('apps.installedCount', { count: strip.total })}
-					</span>
-				{/if}
-			</div>
-			{#if strip.total === 0}
-				<div class="empty">
-					<p class="empty-title">{i18n.t('apps.noAppsInstalled')}</p>
-					<p class="empty-text mt-1">{i18n.t('apps.installedHint')}</p>
-				</div>
-			{:else if strip.shown.length === 0}
-				<div class="flex items-center gap-2 rounded-md border border-border px-4 py-3">
-					<p class="flex-1 text-sm text-muted-foreground">{i18n.t('apps.searchNoMatch', { query: view.search.trim() })}</p>
-					<Button size="xs" variant="outline" onclick={() => (view.search = '')}>{i18n.t('apps.templates.searchClear')}</Button>
-				</div>
-			{:else}
-				<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-					{#each stripRows as app (app.name)}
-						{@const stats = appStats[app.name]}
-						{@const lockedFs = lockedFsByApp.get(app.name)}
-						<li class="min-w-0" id={appCardId(app.name)}>
-							<Button
-								variant="ghost"
-								class="surface h-auto w-full flex-col items-stretch gap-2 whitespace-normal px-3 py-2.5 text-left hover:bg-accent/40"
-								onclick={() => openAppDrawer(app.name)}
-							>
-								<span class="flex items-center gap-2">
-									<AppIcon {app} size={28} />
-									<span class="min-w-0 flex-1 truncate text-sm font-semibold">{app.name}</span>
-									<Badge variant={app.status === 'running' ? 'default' : 'secondary'}>{app.status}</Badge>
-								</span>
-								<span class="flex flex-wrap items-center gap-1">
-									<Badge variant="outline">{app.kind}</Badge>
-									{#if app.unsafe_mode}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
-											{i18n.t('apps.unsafeBadge')}
-										</Badge>
-									{/if}
-									{#if lockedFs}
-										<Badge class="border-amber-500/40 bg-amber-500/15 text-warning-foreground" variant="outline">
-											<Lock size={10} aria-hidden="true" />
-											{i18n.t('apps.onFs', { fs: lockedFs })}
-										</Badge>
-									{/if}
-								</span>
-								<span class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-									<span class="font-mono">
-										{#if stats}
-											CPU {formatFixed(stats.cpu_percent, 1)}% · {formatBytes(stats.memory_bytes)}
-										{:else}
-											CPU —
-										{/if}
-									</span>
-									<span class="min-w-0 truncate font-mono" title={app.image}>{app.image}</span>
-								</span>
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<!-- Deploy activity: the engine's job registry, not a local spinner, so a
-		     deploy that failed after the tab closed is still one row away. -->
-		<DeployActivity jobs={deployJobs} onOpenApp={(name) => void openAppDrawer(name)} />
-
-		<!-- The catalogue itself: the official template gallery, grouped by
-		     category. The SEARCH is the toolbar's (one box for the whole
-		     catalogue), so the gallery is a controlled filter here and does not
-		     draw a second field: typing a template's name narrows these cards,
-		     which is what "the app centre's search" means. -->
-		<TemplateGallery
-			templates={templateList}
-			library={templateState}
-			reason={templateUnavailableReason}
-			query={view.search}
-			showSearch={false}
-			onPick={startInstallFromTemplate}
-			disabled={!status?.running}
-			installedApps={apps.map((app) => ({
-				name: app.name,
-				template_id: app.template_id ?? null,
-				template_version: app.template_version ?? null,
-				template_params: app.template_params ?? null
-			}))}
-			installRecords={templateInstallRecords}
+		<!-- v3.4 (R188-work): the catalogue tab content (installed strip, deploy
+		     activity, template gallery) is AppsCataloguePanel.svelte (presentational);
+		     app state, filtering, install/update/drawer flows and RPC stay in AppsView. -->
+		<AppsCataloguePanel
+			{strip}
+			{stripRows}
+			stripRowsAllCount={stripRowsAll.length}
+			{stripRunning}
+			bind:installedState
+			search={view.search}
+			{appStats}
+			{lockedFsByApp}
+			{appCardId}
+			onSearch={(value) => (view.search = value)}
+			onOpenApp={(name) => void openAppDrawer(name)}
+			{deployJobs}
+			{templateList}
+			{templateState}
+			{templateUnavailableReason}
+			{apps}
+			{templateInstallRecords}
+			{templateUpdating}
+			{templateUpdateErrors}
+			onPickTemplate={startInstallFromTemplate}
 			onRevealApp={openAppDrawer}
-			onUpdate={updateFromTemplate}
-			updating={templateUpdating}
-			updateErrors={templateUpdateErrors}
+			onUpdateFromTemplate={updateFromTemplate}
+			statusRunning={!!status?.running}
 		/>
 	{:else}
-		<!-- Runtime surface: every engine-wide capability the old page carried,
-		     kept but no longer stacked under the gallery. -->
-		<div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-			<Card>
-				<CardContent class="py-4">
-					<div class="mb-2 flex items-center justify-between">
-						<h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-							{i18n.t('apps.storage')}
-						</h4>
-						<Button
-							size="xs"
-							variant="ghost"
-							onclick={() => (showRuntimeDetails = !showRuntimeDetails)}
-						>
-							{showRuntimeDetails ? i18n.t('apps.hideDetails') : i18n.t('common.details')}
-						</Button>
-					</div>
-					<div class="space-y-1 text-sm">
-						<div class="flex justify-between gap-2">
-							<span class="text-muted-foreground">{i18n.t('apps.path')}</span>
-							<code class="text-xs">{status?.storage_path ?? i18n.t('apps.notConfigured')}</code>
-						</div>
-						<div class="flex justify-between gap-2">
-							<span class="text-muted-foreground">{i18n.t('apps.colStatus')}</span>
-							<span>{i18n.t(status?.storage_ok ? 'apps.ok' : 'apps.notAvailable')}</span>
-						</div>
-						{#if showRuntimeDetails}
-							<div class="flex justify-between gap-2">
-								<span class="text-muted-foreground">{i18n.t('apps.stablePath')}</span>
-								<code class="text-xs">/appdata</code>
-							</div>
-							<div class="flex justify-between gap-2">
-								<span class="text-muted-foreground">{i18n.t('apps.livesOn')}</span>
-								<code class="text-xs">{status?.appdata_path ?? i18n.t('apps.appdataNotSetUp')}</code>
-							</div>
-							{#if status?.appdata_path && !status.appdata_ok}
-								<p class="text-xs text-destructive-foreground">{i18n.t('apps.appdataUnresolved')}</p>
-							{/if}
-						{/if}
-					</div>
-				</CardContent>
-			</Card>
-
-			<Card>
-				<CardContent class="py-4">
-					<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-						{i18n.t('apps.maintenance')}
-					</h4>
-					<div class="flex flex-col gap-2">
-						<div><Button size="sm" variant="outline" onclick={pruneDocker}>{i18n.t('apps.cleanupUnusedImages')}</Button></div>
-						<div class="flex items-center gap-2 text-sm text-muted-foreground">
-							<span>{i18n.t('apps.manageIn')}</span>
-							<Button size="sm" onclick={() => goto('/services')}>{i18n.t('apps.services')}</Button>
-						</div>
-					</div>
-				</CardContent>
-			</Card>
-		</div>
-
-		<!-- Appdata relocation (#436) -->
-		<Card class="mt-3">
-			<CardContent class="py-4">
-				<h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-					{i18n.t('apps.appdata')}
-				</h4>
-				{#if appdataRelocate?.running}
-					<div class="rounded-md bg-secondary/50 px-2 py-1.5 text-xs">
-						<span class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-yellow-500"></span>
-						{i18n.t('apps.relocatingTo', {
-							fs: appdataRelocate.target_fs,
-							phase: appdataRelocate.phase.replace('_', ' ')
-						})}
-						{#if appdataRelocate.affected_apps.length}
-							<div class="mt-0.5 text-muted-foreground">
-								{i18n.t('apps.appsPaused', { names: appdataRelocate.affected_apps.join(', ') })}
-							</div>
-						{/if}
-					</div>
-				{:else}
-					{#if appdataRelocate?.phase === 'failed'}
-						<p class="text-xs text-destructive-foreground">
-							{i18n.t('apps.relocationFailed', { error: appdataRelocate.error ?? '' })}
-						</p>
-					{:else if appdataRelocate?.phase === 'done'}
-						<p class="text-xs text-green-600">
-							{i18n.t('apps.movedOldCopyLeft', { path: appdataRelocate.old_path ?? '' })}{#if appdataRelocate.error} {appdataRelocate.error}{/if}
-						</p>
-					{/if}
-					{#if status?.appdata_path}
-						{@const currentFs = status.appdata_path.match(/^\/fs\/([^/]+)\//)?.[1]}
-						{@const targets = filesystems.filter((f) => f.name !== currentFs)}
-						{#if targets.length > 0}
-							<div class="flex items-center gap-2">
-								<select
-									bind:value={appdataTargetFs}
-									class="h-8 flex-1 rounded-md border border-input bg-transparent px-2 text-xs"
-								>
-									<option value="">{i18n.t('apps.moveToFilesystem')}</option>
-									{#each targets as f (f.name)}<option value={f.name}>{f.name}</option>{/each}
-								</select>
-								<Button size="sm" variant="outline" disabled={!appdataTargetFs} onclick={relocateAppdata}>
-									{i18n.t('apps.relocate')}
-								</Button>
-							</div>
-						{/if}
-					{/if}
-					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('apps.appdataBindHint')}</p>
-				{/if}
-			</CardContent>
-		</Card>
-
-		<!-- Compose startup order (#437) -->
-		{#if composeStacks.length > 0}
-			<div class="mt-4">
-				<h3 class="mb-1 text-base font-semibold">{i18n.t('apps.composeStartupOrder')}</h3>
-				<p class="mb-2 max-w-3xl text-xs text-muted-foreground">{i18n.t('apps.composeStartupHelp')}</p>
-				<table class="w-full max-w-3xl text-sm">
-					<thead>
-						<tr>
-							<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">
-								{i18n.t('apps.colManaged')}
-							</th>
-							<th class="border-b-2 border-border p-2 text-left text-xs uppercase text-muted-foreground">
-								{i18n.t('apps.colStack')}
-							</th>
-							<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">
-								{i18n.t('apps.colOrder')}
-							</th>
-							<th class="border-b-2 border-border p-2 text-right text-xs uppercase text-muted-foreground">
-								{i18n.t('apps.colDelay')}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each composeStacks.map((a) => startupOf(a.name)).sort((x, y) => (x.managed === y.managed ? x.order - y.order || x.name.localeCompare(y.name) : x.managed ? -1 : 1)) as e (e.name)}
-							<tr class="border-b border-border {e.managed ? '' : 'text-muted-foreground'}">
-								<td class="p-2">
-									<input
-										type="checkbox"
-										class="h-4 w-4"
-										checked={e.managed}
-										disabled={startupBusy === e.name}
-										onchange={(ev) => setComposeStartup(e.name, (ev.target as HTMLInputElement).checked, e.order, e.delay_secs)}
-									/>
-								</td>
-								<td class="p-2 font-medium">{e.name}</td>
-								<td class="p-2 text-right">
-									<input
-										type="number"
-										min="0"
-										class="h-8 w-20 rounded-md border border-input bg-transparent px-2 text-right text-sm disabled:opacity-50"
-										value={e.order}
-										disabled={!e.managed || startupBusy === e.name}
-										onchange={(ev) => setComposeStartup(e.name, true, Number((ev.target as HTMLInputElement).value), e.delay_secs)}
-									/>
-								</td>
-								<td class="p-2 text-right">
-									<input
-										type="number"
-										min="0"
-										max="300"
-										class="h-8 w-20 rounded-md border border-input bg-transparent px-2 text-right text-sm disabled:opacity-50"
-										value={e.delay_secs}
-										disabled={!e.managed || startupBusy === e.name}
-										onchange={(ev) => setComposeStartup(e.name, true, e.order, Number((ev.target as HTMLInputElement).value))}
-									/>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-
-		<!-- Docker networks (#435 / #438) -->
-		{#if status?.running}
-			<div class="mt-6">
-				<div class="flex items-center justify-between">
-					<h3 class="text-base font-semibold">{i18n.t('apps.networks')}</h3>
-					<Button size="xs" variant="outline" onclick={() => openNetCreate()}>{i18n.t('apps.createNetwork')}</Button>
-				</div>
-				{#if appNetworks.length === 0}
-					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('apps.noManagedNetworks')}</p>
-				{:else}
-					<table class="mt-2 w-full text-sm">
-						<thead>
-							<tr class="text-left text-xs uppercase text-muted-foreground">
-								<th class="p-2">{i18n.t('apps.colName')}</th>
-								<th class="p-2">{i18n.t('apps.colDriver')}</th>
-								<th class="p-2">{i18n.t('apps.colParent')}</th>
-								<th class="p-2">{i18n.t('apps.colSubnet')}</th>
-								<th class="p-2">{i18n.t('apps.colAttached')}</th>
-								<th class="p-2"></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each appNetworks as n (n.name)}
-								<tr class="border-t border-border/40">
-									<td class="p-2 font-mono">
-										{n.name}{#if !n.exists}
-											<span class="text-warning-foreground" title={i18n.t('apps.missingFromDockerTitle')}>
-												{i18n.t('apps.missingFromDocker')}
-											</span>
-										{/if}
-									</td>
-									<td class="p-2">{n.driver}</td>
-									<td class="p-2 font-mono">{n.parent ?? '—'}{#if n.vlan}.{n.vlan}{/if}</td>
-									<td class="p-2 font-mono">{n.subnet ?? '—'}</td>
-									<td class="p-2">{n.attached_apps.length > 0 ? n.attached_apps.join(', ') : '—'}</td>
-									<td class="p-2 text-right">
-										<div class="flex items-center justify-end gap-2">
-											{#if !n.managed}
-												<span class="text-xs text-muted-foreground" title={i18n.t('apps.externalTitle')}>
-													{i18n.t('apps.external')}
-												</span>
-											{/if}
-											{#if n.name !== 'bridge'}
-												<Button
-													size="xs"
-													variant="ghost"
-													disabled={n.attached_apps.length > 0}
-													title={n.attached_apps.length > 0 ? i18n.t('apps.detachAllFirst') : i18n.t('apps.removeNetwork')}
-													onclick={() => removeNetwork(n)}
-												>{i18n.t('common.remove')}</Button>
-											{/if}
-										</div>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-		{/if}
-
-		<!-- Named registry credentials are Admin-only. -->
-		{#if canManageRegistryCredentials}
-			<div class="mt-6">
-				<div class="mb-2 flex items-center justify-between">
-					<div>
-						<h3 class="text-base font-semibold">{i18n.t('apps.registryLoginsTitle')}</h3>
-						<p class="text-xs text-muted-foreground">{i18n.t('apps.registryLoginsHelp')}</p>
-					</div>
-					<Button size="sm" variant="outline" onclick={() => openRegistryCredentialForm()}>
-						{i18n.t('apps.addLogin')}
-					</Button>
-				</div>
-				{#if registryCredentials.length === 0}
-					<p class="text-sm text-muted-foreground">{i18n.t('apps.noRegistries')}</p>
-				{:else}
-					<div class="max-w-3xl overflow-x-auto">
-						<table class="w-full min-w-[560px] text-sm">
-							<thead>
-								<tr class="text-left text-xs uppercase text-muted-foreground">
-									<th class="p-2">{i18n.t('apps.colLabel')}</th>
-									<th class="p-2">{i18n.t('apps.colRegistry')}</th>
-									<th class="p-2">{i18n.t('apps.colUsername')}</th>
-									<th class="p-2"></th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each registryCredentials as credential (credential.id)}
-									<tr class="border-t border-border/40">
-										<td class="p-2 font-medium">{credential.label}</td>
-										<td class="p-2 font-mono">{credential.registry}</td>
-										<td class="p-2">{credential.username}</td>
-										<td class="p-2 text-right">
-											<Button size="xs" variant="ghost" onclick={() => openRegistryCredentialForm(credential)}>
-												{i18n.t('apps.edit')}
-											</Button>
-											<Button size="xs" variant="ghost" onclick={() => removeRegistryCredential(credential)}>
-												{i18n.t('common.remove')}
-											</Button>
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</div>
-				{/if}
-			</div>
-		{/if}
+		<!-- v3.4 (R188-work): the Runtime tab content (storage/maintenance summary,
+		     appdata relocation, Compose startup order, networks, registry credentials)
+		     is AppsRuntimePanel.svelte (presentational); state, requests and RPC stay
+		     owned by AppsView. -->
+		<AppsRuntimePanel
+			{status}
+			bind:showRuntimeDetails
+			{filesystems}
+			{appdataRelocate}
+			bind:appdataTargetFs
+			{composeStacks}
+			{startupOf}
+			{startupBusy}
+			{appNetworks}
+			{canManageRegistryCredentials}
+			{registryCredentials}
+			onPruneDocker={() => void pruneDocker()}
+			onManageServices={() => goto('/services')}
+			onRelocateAppdata={() => void relocateAppdata()}
+			onSetComposeStartup={(name, managed, order, delaySecs) => void setComposeStartup(name, managed, order, delaySecs)}
+			onOpenNetCreate={openNetCreate}
+			onRemoveNetwork={(network) => void removeNetwork(network)}
+			onOpenRegistryCredentialForm={openRegistryCredentialForm}
+			onRemoveRegistryCredential={(credential) => void removeRegistryCredential(credential)}
+		/>
 	{/if}
 
 	<!-- The app detail DRAWER: the "navigate away" replacement. -->
@@ -3490,16 +3153,9 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<!-- Step rail: where you are, and that there are exactly four steps. -->
-		<ol class="flex flex-wrap gap-1.5" aria-label={i18n.t('apps.wizard.stepsLabel')}>
-			{#each wizardStepList as step, index (step)}
-				<li>
-					<Badge variant={index <= wizardIndex ? 'default' : 'outline'}>
-						{index + 1}. {i18n.t(wizardStepLabelKey(step))}
-					</Badge>
-				</li>
-			{/each}
-		</ol>
+		<!-- v3.4 (R163): the step rail is its own presentational component;
+     the wizard state machine (wizardStepList / wizardIndex / label keys) stays in AppsView. -->
+<TemplateWizardSteps steps={wizardStepList} currentIndex={wizardIndex} labelKey={wizardStepLabelKey} />
 
 		{#if wizard.step === 'source'}
 			<div class="space-y-3">
@@ -3888,10 +3544,10 @@
 							lang="yaml"
 							errorLines={composeErrorLines}
 							oninput={checkComposeConflicts}
-							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-amber-500/50 rounded-md' : ''}"
+							class="mt-1 h-80 {composeContentMissing ? 'ring-1 ring-warning/50 rounded-md' : ''}"
 						/>
 						{#if composeLint && !composeLint.valid}
-							<div class="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+							<div class="mt-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-1 font-medium">{i18n.t('apps.composeInvalid')}</p>
 								{#each composeLint.diagnostics as d}
 									<div class="font-mono">
@@ -3903,7 +3559,7 @@
 								{/each}
 							</div>
 						{:else if composeLint?.valid && composeLint.schema_checked && composeContent.trim()}
-							<p class="mt-1 text-xs text-green-600">{i18n.t('apps.composeValid')}</p>
+							<p class="mt-1 text-xs text-success-foreground">{i18n.t('apps.composeValid')}</p>
 						{/if}
 					</div>
 					<div>
@@ -4160,7 +3816,7 @@
 									<Input
 										bind:value={port.host_port}
 										placeholder={String(port.container_port)}
-										class="h-8 text-xs {hasConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+										class="h-8 text-xs {hasConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 										oninput={() => checkPortConflicts(editingApp ?? undefined)}
 									/>
 									<div class="flex items-center gap-1">
@@ -4187,7 +3843,7 @@
 								</div>
 							{/each}
 							{#if portConflicts.length > 0}
-								<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+								<div class="mt-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 									{#each portConflicts as c (c.port)}
 										{@const isAuto = newPorts.some((p) => !p.host_port && p.container_port === c.port)}
 										<div>
@@ -4208,7 +3864,7 @@
 							<Button size="xs" variant="outline" onclick={addEnv}>{i18n.t('apps.add')}</Button>
 						</div>
 						{#if subpathRecipe}
-							<div class="mt-1 flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1.5 text-xs">
+							<div class="mt-1 flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-2 py-1.5 text-xs">
 								<span class="text-info-foreground">
 									{i18n.t('apps.subpathSupported', { path: newName || '<name>' })}
 								</span>
@@ -4304,7 +3960,7 @@
 								bind:value={newSubdomain}
 								oninput={scheduleNewSubdomainConflictCheck}
 								placeholder={i18n.t('apps.example.subdomain')}
-								class="mt-1 h-8 text-xs {newSubdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+								class="mt-1 h-8 text-xs {newSubdomainConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 							/>
 							{#if newSubdomainConflict}
 								<p class="mt-1 text-xs text-warning-foreground">⚠ {newSubdomainConflict}</p>
@@ -4443,7 +4099,7 @@
 						</dd>
 					</dl>
 					{#if portConflicts.length > 0}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+						<div class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.portConflicts')}</p>
 							{#each portConflicts as c (c.port)}
 								{@const alt = c.port < 1000 ? c.port + 8000 : c.port + 1}
@@ -4455,7 +4111,7 @@
 						</div>
 					{/if}
 					{#if deviceMissing.length > 0}
-						<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+						<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 							<p class="mb-1 font-medium">{i18n.t('apps.missingDevices')}</p>
 							{#each deviceMissing as d (d.path)}
 								{@const lineNo = composeDeviceLineMap.get(d.path)}
@@ -4474,7 +4130,7 @@
 						{@const fsMissing = volumeMismatches.filter((m) => m.filesystem_missing)}
 						{@const ownerMismatches = volumeMismatches.filter((m) => !m.filesystem_missing)}
 						{#if fsMissing.length > 0}
-							<div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-destructive-foreground">
+							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindFsMissing')}</p>
 								{#each fsMissing as m (m.host_path)}
 									{@const fsName = m.host_path.replace(/^\/fs\//, '').split('/')[0]}
@@ -4485,7 +4141,7 @@
 							</div>
 						{/if}
 						{#if ownerMismatches.length > 0}
-							<div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+							<div class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 								<p class="mb-2 font-medium">{i18n.t('apps.bindPermMismatch')}</p>
 								{#each aggregateOwnerMismatches(ownerMismatches) as group (group.parent.host_path)}
 									{@const m = group.parent}
@@ -4747,7 +4403,7 @@
 					bind:value={subdomainDialog.value}
 					oninput={scheduleSubdomainConflictCheck}
 					placeholder={i18n.t('apps.example.subdomain')}
-					class="mt-1 {subdomainConflict ? 'border-amber-500 ring-1 ring-amber-500/50' : ''}"
+					class="mt-1 {subdomainConflict ? 'border-warning ring-1 ring-warning/50' : ''}"
 				/>
 				{#if subdomainConflict}
 					<p class="mt-1 text-xs text-warning-foreground">⚠ {subdomainConflict}</p>

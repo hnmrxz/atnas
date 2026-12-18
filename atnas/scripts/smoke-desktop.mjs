@@ -82,43 +82,42 @@
 //
 // ## A1.1 — the desktop ENTRY story (A23–A30, appended)
 //
-// R2 proved the window model and R2.1 the phone/tablet presentations. Neither
-// proved the thing between them: that `/desktop` is the ordinary workplace and
-// `/` is an **explicit, reversible mode**. These eight flows close that, and each
-// one drives real input and then reads the shell's own `data-shell-mode` marker
-// plus the chrome that must agree with it:
+// R2 proved the window model and R2.1 the phone/tablet presentations. R123
+// rewrote A23–A28 / A30 for the single-desk product: the classic console (its
+// sidebar, its mobile drawer and the account-menu desktop ↔ classic switch) was
+// removed, so a management route only ever renders one shell. These flows keep
+// the original acceptance duties — entry points, a way back to the desk, reload
+// persistence, browser history, deep links, the role matrix and the phone's own
+// chrome — and assert them against the product that exists now. A29 is unchanged.
 //
-//   A23 mode-switch-menu     the account menu switches desktop ↔ classic; each
-//                            mode renders its own chrome (sidebar present in
-//                            classic, absent — with no dead drawer trigger — on
-//                            the desktop), and the switch is a history entry
-//   A24 mode-switch-status-bar  the desktop status bar is the SECOND switch; the
-//                            open workspace survives the round trip; present at
-//                            820px too
-//   A25 mode-persistence     a reload keeps the chosen mode; the landing decision
-//                            is login-only, so `/` never bounces to the desktop
-//   A26 mode-history         browser back/forward walk the switch as real history
-//                            entries (`Page` domain: Alt+Left does not reach the
-//                            browser's shortcut through CDP — verified)
-//   A27 deep-links           `?path=` stays on `/files` in classic mode, `?app=`
-//                            opens a seeded window in desktop mode, `?file=` is
-//                            read as a seed and an absent entry does not blank the
-//                            page
-//   A28 role-policy          the application list reaches settings/users/storage;
-//                            readonly keeps its policy in BOTH modes (no admin
-//                            entry in the desktop list or the classic sidebar, and
-//                            `/logs` still denied)
-//   A29 session-expiry       a server-side revocation drops the UI to sign-in with
-//                            no window and no persisted set, and re-authenticating
-//                            lands on the DESKTOP
-//   A30 phone-no-sidebar     375px: no classic sidebar and no drawer trigger on the
-//                            desktop; the switch is the app switcher's entry, and
-//                            the classic phone shell keeps its drawer
+//   A23 single-desk-shell    one management shell: `data-shell-mode="desktop"`,
+//                            no `#app-sidebar`, no drawer trigger, no classic
+//                            status-bar entry and no `a[data-shell-mode]` link in
+//                            the account menu; dock/taskbar/launcher remain
+//   A24 desk-return          every management route reached directly has exactly
+//                            one visible top-bar home link to /desktop (also 820px)
+//   A25 desk-reload          a reload keeps the route, its query, the login
+//                            session and the persisted window set
+//   A26 desk-history         browser back/forward walk real page navigation
+//                            (launcher → /settings → back → forward) in one shell
+//   A27 deep-links           `?path=` stays on `/files`, `?app=` opens a seeded
+//                            window on the desk, `?file=` is read as a seed and an
+//                            absent entry does not blank the page
+//   A28 role-policy          admin's launcher reaches settings/users/storage and
+//                            admin-only pages; readonly's launcher exposes none of
+//                            them, may open allowed pages, returns via the home
+//                            link, and `/logs` is still denied on direct navigation
+//   A29 session-expiry       unchanged: a server-side revocation drops the UI to
+//                            sign-in with no window and no persisted set, and
+//                            re-authenticating lands on the DESKTOP
+//   A30 phone-single-shell   375px: the four-entry bottom bar (首页/照片/文件/更多)
+//                            and the touch window switcher; no sidebar, no drawer
+//                            trigger and no classic marker anywhere
 //
-// The mode marker contract these read: `div[data-shell-mode]` = the mode THIS
-// document is in; `a[data-shell-mode="<mode>"]` = the account-menu link that
-// switches to `<mode>`. Two meanings, one attribute name, so every selector here
-// carries the element type.
+// The marker these read: `div[data-shell-mode]` is always `desktop` on a
+// management route; there are no `a[data-shell-mode]` links any more (asserted
+// absent). Selectors still carry the element type so "the document's mode" and
+// "the way to the other mode" can never answer for each other.
 //
 // ## Contract under test (read from webui/src/lib on the R2 branch, not invented)
 //
@@ -145,8 +144,8 @@
 //                    modal (the AppDetailDrawer composes Dialog.Content with
 //                    `right-0 top-0 h-dvh`), which is what that component does.
 //   files rows       `[data-file-index]` inside `[data-window-body]`
-//   persistence      `nasty:desktop_windows:v2[:<owner>]` (v1 accepted: an older
-//                    build persists `nasty:desktop_windows:v1`)
+//   persistence      `atnas:desktop_windows:v2[:<owner>]` (v1 accepted: an older
+//                    build persists `atnas:desktop_windows:v1`)
 //
 // Anything this gate needs that the build does not publish is REPORTED as a
 // missing contract in the failure text — that list is the useful part of an early
@@ -314,7 +313,7 @@ const S = {
 	drawer: '[data-slot="drawer-content"], [data-drawer-side]',
 	fileRow: '[data-file-index]',
 	newFolderInput: '[data-files-new-folder-input], input[id^="files-new-folder-name"], [data-slot="dialog-content"] input[type="text"]',
-	storage: /^nasty:desktop_windows/
+	storage: /^atnas:desktop_windows/
 };
 
 /**
@@ -346,7 +345,14 @@ const WINDOWABLE = [
 	'backups',
 	'logs',
 	'photos',
-	'downloads'
+	'downloads',
+	// v3.3 (R142): settings/users/sharing/disks joined the windowable registry.
+	'settings',
+	'users',
+	'sharing',
+	'disks',
+	// v3.3 (R143): terminal is windowable now (xterm loads on demand).
+	'terminal'
 ];
 
 const ROUTE_FOR = {
@@ -359,6 +365,8 @@ const ROUTE_FOR = {
 	backups: '/backups',
 	photos: '/photos',
 	downloads: '/downloads',
+	sharing: '/sharing',
+	disks: '/disks',
 	settings: '/settings',
 	users: '/users',
 	terminal: '/terminal',
@@ -404,14 +412,14 @@ const ASSERTIONS = [
 	// thing between them: the desktop is the ordinary workplace, the classic
 	// console is an explicit and reversible mode, and neither mode grows chrome
 	// that belongs to the other.
-	['A23', 'mode-switch-menu', 'the account menu switches desktop ↔ classic; each mode renders its own chrome'],
-	['A24', 'mode-switch-status-bar', 'the status bar is the second switch; the open workspace survives the round trip'],
-	['A25', 'mode-persistence', 'a reload keeps the chosen mode and never bounces to the other one'],
-	['A26', 'mode-history', 'back/forward walk the switch as real history entries'],
-	['A27', 'deep-links', '?path= / ?app= / ?file= land in the mode their route belongs to, verbatim'],
-	['A28', 'role-policy', 'admin vs readonly: app entries reach settings/users/storage; readonly keeps its policy in both modes'],
+	['A23', 'single-desk-shell', 'one management shell: the desk is the only chrome; no classic switch, sidebar or drawer trigger survives'],
+	['A24', 'desk-return', 'a management route reached by deep link has one visible way back to the desk (PC and tablet)'],
+	['A25', 'desk-reload', 'a reload keeps the route, its parameters, the login session and the open workspace'],
+	['A26', 'desk-history', 'browser back/forward walk real page navigation inside the one shell'],
+	['A27', 'deep-links', '?path= / ?app= / ?file= keep their route and parameters in the single shell'],
+	['A28', 'role-policy', 'admin vs readonly: unified entries and policy hold in the single shell, including direct-route denial'],
 	['A29', 'session-expiry', 'an expired session drops to the login screen, and re-authenticating lands on the desktop'],
-	['A30', 'phone-no-sidebar', '375px: no classic sidebar or drawer trigger on the desktop; the switcher is the way out']
+	['A30', 'phone-single-shell', '375px: the phone keeps its own four-entry bottom bar and window switcher; no stale sidebar or drawer exists']
 ];
 
 // ── flow bookkeeping (same shape as the interaction gate) ───────────────
@@ -488,7 +496,7 @@ function assertionForFlow(flowName) {
 const FLOW_VIEWPORT = { width: 1440, height: 900 };
 
 /** Both persisted desktop documents: the window set (C6) and personalization. */
-const DESKTOP_STORAGE = /^nasty:desktop_(windows|prefs)/;
+const DESKTOP_STORAGE = /^atnas:desktop_(windows|prefs)/;
 
 /**
  * Keep the run's tab visible.
@@ -1052,7 +1060,7 @@ async function snapshot(session) {
 		const storage = {};
 		try {
 			for (const key of Object.keys(localStorage)) {
-				if (/^nasty:desktop_windows/.test(key)) storage[key] = localStorage.getItem(key);
+				if (/^atnas:desktop_windows/.test(key)) storage[key] = localStorage.getItem(key);
 			}
 		} catch { /* storage unavailable */ }
 		return JSON.stringify({
@@ -1318,14 +1326,14 @@ async function resetDesktop(session) {
 	await closeAllWindows(session);
 	await session.evalJs(`(() => {
 		for (const key of Object.keys(localStorage)) {
-			if (/^nasty:desktop_windows/.test(key)) localStorage.removeItem(key);
+			if (/^atnas:desktop_windows/.test(key)) localStorage.removeItem(key);
 		}
 		return true;
 	})()`);
 	await closeAllWindows(session);
 	await session.evalJs(`(() => {
 		for (const key of Object.keys(localStorage)) {
-			if (/^nasty:desktop_windows/.test(key)) localStorage.removeItem(key);
+			if (/^atnas:desktop_windows/.test(key)) localStorage.removeItem(key);
 		}
 		return true;
 	})()`);
@@ -2112,7 +2120,7 @@ try {
 	ctx.baseline.users = users.ok ? users.value : null;
 	ctx.baseline.sessions = sessions.ok ? sessions.value : null;
 	ctx.baseline.locale = await session.evalJs(`localStorage.getItem('atnas:locale')`);
-	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('nasty-theme')`);
+	ctx.baseline.theme = await session.evalJs(`localStorage.getItem('atnas-theme')`);
 	ctx.baseline.lang = await session.evalJs('document.documentElement.lang');
 	if (ctx.filesDir) {
 		ctx.baseline.listing = (await apiListing(session, ctx.filesDir)).names;
@@ -2197,9 +2205,9 @@ if (!setupError) {
 		flow.check('the dock is visible', !!state.dockRect && state.dockRect.h > 0, JSON.stringify(state.dockRect));
 		flow.check('the dock has at least one app', state.dockItems.length > 0, `${state.dockItems.length} items`);
 		flow.check(
-			'the icon grid is visible on the desk',
-			state.gridItems.length > 0 && state.gridItems[0].rect.w > 0 && state.gridItems[0].rect.h > 0,
-			`${state.gridItems.length} grid items`
+			'the desk has no second app-icon grid (v2.1: the dock is the only app entry)',
+			state.gridItems.length === 0,
+			`${state.gridItems.length} non-dock app entries`
 		);
 		flow.check('the taskbar is visible', !!state.taskbarRect && state.taskbarRect.h > 0, JSON.stringify(state.taskbarRect));
 		flow.check(
@@ -4249,7 +4257,7 @@ if (!setupError) {
 		flow.check(
 			'the window set is persisted while signed in (C6)',
 			persistedKeys.length > 0 && persistedKeys.some((key) => (open.storage[key] ?? '').length > 2),
-			`keys ${JSON.stringify(persistedKeys)} (missing contract: nasty:desktop_windows:v2[:<owner>])`
+			`keys ${JSON.stringify(persistedKeys)} (missing contract: atnas:desktop_windows:v2[:<owner>])`
 		);
 
 		// Real sign-out: open the account menu, click its Sign Out entry.
@@ -4562,8 +4570,8 @@ if (!setupError) {
 		const pc = await snapshot(session);
 		flow.check('the viewport is exactly 1440 CSS pixels', pc.innerW === 1440, `innerWidth ${pc.innerW}`);
 		flow.check(
-			'the desktop shows its grid, dock and taskbar at 1440px',
-			pc.gridItems.length > 0 && pc.dockItems.length > 0 && !!pc.taskbarRect,
+			'the desktop shows its workbench, dock and taskbar at 1440px (no icon grid)',
+			pc.gridItems.length === 0 && pc.dockItems.length > 0 && !!pc.taskbarRect,
 			`grid ${pc.gridItems.length}, dock ${pc.dockItems.length}, taskbar ${!!pc.taskbarRect}`
 		);
 		flow.check(
@@ -4668,7 +4676,7 @@ if (!setupError) {
 	const storedInstances = (session) =>
 		session.evalJs(`(() => {
 			for (const key of Object.keys(localStorage)) {
-				if (!/^nasty:desktop_windows/.test(key)) continue;
+				if (!/^atnas:desktop_windows/.test(key)) continue;
 				try {
 					const parsed = JSON.parse(localStorage.getItem(key));
 					return Array.isArray(parsed) ? parsed.length : 0;
@@ -4773,13 +4781,13 @@ if (!setupError) {
 				);
 
 				// A second app REPLACES the view; both stay in the store's stack.
-				await touchTap(session, `${S.dock} [data-desktop-app="filesystems"]`);
+				await touchTap(session, `${S.dock} [data-desktop-app="photos"]`);
 				await waitForPainted(session, 1).catch(() => {});
 				const secondApp = await paintedApp(session);
 				const stack = await storedInstances(session);
 				flow.check(
 					`${width}px: opening a second app shows only that app (one picture, a stack of two)`,
-					secondApp === 'filesystems' && stack === 2,
+					secondApp === 'photos' && stack === 2,
 					`painted ${secondApp}, stack ${stack}`
 				);
 
@@ -4925,8 +4933,8 @@ if (!setupError) {
 				`scrollWidth ${state.docScrollW}`
 			);
 			flow.check(
-				'820px: the desktop desktop is kept (icon grid, dock and taskbar all reachable)',
-				state.gridItems.length > 0 && state.hasDock && state.hasTaskbar,
+				'820px: the desktop layout is kept (workbench, dock and taskbar reachable; no icon grid)',
+				state.gridItems.length === 0 && state.hasDock && state.hasTaskbar,
 				`grid ${state.gridItems.length}, dock ${state.hasDock}, taskbar ${state.hasTaskbar}`
 			);
 
@@ -4994,20 +5002,21 @@ if (!setupError) {
 		}
 	);
 
-	// ── A23–A30: the desktop ENTRY story (A1.1) ─────────────────────────
+	// ── A23–A30: the single-desk shell story (R123–R128 rewrite) ─────────
 	//
-	// R2 proved the window model; R2.1 proved the phone/tablet presentations. The
-	// flows below prove the thing between them — that `/desktop` is the ordinary
-	// workplace and `/` is an explicit, reversible mode: the two ways to switch,
-	// the two ways a choice must survive (reload, back/forward), deep links, role
-	// policy, session expiry, and the phone's own chrome. Every assertion drives
-	// real input (a pointer click on a real link, a real reload, the browser's own
-	// history stack) and then reads the SHELL's mode marker plus the chrome that
-	// must agree with it — never a variable that "should" have changed.
+	// The classic console (sidebar + mobile drawer + account-menu desktop ↔
+	// classic switch) was removed by the single-desk architecture. These flows
+	// keep the ORIGINAL acceptance duties of A23–A28 / A30 — real entry points,
+	// a way back to the desk, reload persistence, browser history, deep links,
+	// the role matrix and the phone's own chrome — and assert them against the
+	// product that exists now: one management shell (`data-shell-mode="desktop"`
+	// on every management route), no `a[data-shell-mode]` links, no `#app-sidebar`
+	// and no `[aria-controls="app-sidebar"]` trigger. A29 (session-expiry) is
+	// unchanged. Every assertion drives real input and reads the DOM afterwards.
 
 	await runFlow(
-		'mode-switch-menu',
-		'A23 — the account menu switches desktop ↔ classic; each mode renders its own chrome',
+		'single-desk-shell',
+		'A23 — one management shell: the desk is the only chrome; no classic switch, sidebar or drawer trigger survives',
 		async (flow) => {
 			await ensureRole('admin');
 			const ready = await resetDesktop(session);
@@ -5016,102 +5025,165 @@ if (!setupError) {
 				return;
 			}
 
-			const desktop = await safeShellChrome(session);
+			const desk = await safeShellChrome(session);
 			flow.check(
-				'the shell publishes its mode: /desktop is a "desktop" document',
-				desktop.mode === 'desktop',
-				`data-shell-mode ${desktop.mode ?? 'MISSING'} (missing contract: div[data-shell-mode])`
+				'the shell publishes one mode: /desktop is a "desktop" document',
+				desk.mode === 'desktop',
+				`data-shell-mode ${desk.mode ?? 'MISSING'} (missing contract: div[data-shell-mode])`
 			);
 			flow.check(
 				'the desktop renders no classic sidebar',
-				desktop.sidebar === null,
-				`#app-sidebar ${JSON.stringify(desktop.sidebar)}`
+				desk.sidebar === null,
+				`#app-sidebar ${JSON.stringify(desk.sidebar)}`
 			);
 			flow.check(
-				'the desktop renders no classic sidebar TRIGGER (a control with nothing to open)',
-				desktop.drawerTriggers === 0,
-				`${desktop.drawerTriggers} [aria-controls="app-sidebar"] control(s)`
+				'the desktop renders no drawer trigger (a control with nothing to open)',
+				desk.drawerTriggers === 0,
+				`${desk.drawerTriggers} [aria-controls="app-sidebar"] control(s)`
 			);
 			flow.check(
-				'the desktop keeps its dock, taskbar and application list',
-				desktop.dock === true && desktop.taskbar === true && desktop.launcherTrigger === true,
-				`dock ${desktop.dock}, taskbar ${desktop.taskbar}, launcher ${desktop.launcherTrigger}`
+				'the desktop keeps its dock, taskbar and unified application entry',
+				desk.dock === true && desk.taskbar === true && desk.launcherTrigger === true,
+				`dock ${desk.dock}, taskbar ${desk.taskbar}, launcher ${desk.launcherTrigger}`
 			);
 			flow.check(
-				'the desktop status bar carries the classic-console entry as a link',
-				!!desktop.classicEntry && desktop.classicEntry.href === '/' && desktop.classicEntry.inTopbar === true,
-				JSON.stringify(desktop.classicEntry)
+				'the desktop status bar carries no classic-console entry',
+				desk.classicEntry === null,
+				JSON.stringify(desk.classicEntry)
+			);
+			flow.check(
+				'no mode-switch link exists anywhere in the shell',
+				desk.menuLinks.length === 0,
+				JSON.stringify(desk.menuLinks)
 			);
 
 			const outOpened = await openAccountMenu(session);
 			flow.check('the account menu opens with a real pointer', outOpened === true);
 			if (!outOpened) return;
 			const outMenu = await safeShellChrome(session);
-			const outLink = outMenu.menuLinks.find((link) => link.mode === 'classic');
 			flow.check(
-				'the account menu offers the classic console as a real link',
-				!!outLink && outLink.href === '/',
+				'the account menu offers no desktop/classic switch links',
+				outMenu.menuLinks.length === 0,
 				JSON.stringify(outMenu.menuLinks)
 			);
+			const accountActions = Number(
+				await session.evalJs(`document.querySelectorAll('#topbar-profile-menu button').length`)
+			);
+			flow.check(
+				'the account menu still carries its real actions (the menu is not empty)',
+				accountActions > 0,
+				`${accountActions} button(s)`
+			);
+			await session.evalJs(`document.querySelector('#topbar-profile-trigger')?.click()`);
+			await sleep(250);
 
-			const switched = await switchModeViaMenu(session, 'classic');
-			flow.check('the classic link lands on the classic console', switched.ok === true, switched.detail);
-			if (!switched.ok) return;
-			const classic = switched.after;
-			flow.check(
-				'the classic shell publishes its own mode',
-				classic.mode === 'classic',
-				`data-shell-mode ${classic.mode ?? 'MISSING'} at ${classic.path}`
-			);
-			flow.check(
-				'the classic shell renders the sidebar in flow',
-				!!classic.sidebar && classic.sidebar.w > 0 && classic.sidebar.x === 0,
-				JSON.stringify(classic.sidebar)
-			);
-			flow.check(
-				'the classic shell renders the sidebar trigger as well',
-				classic.drawerTriggers === 1,
-				`${classic.drawerTriggers} trigger(s)`
-			);
-			flow.check(
-				'the classic shell renders its navigation tree',
-				classic.sidebarLinks > 5,
-				`${classic.sidebarLinks} link(s) inside #app-sidebar`
-			);
-			flow.check(
-				'the desktop surface is gone in classic mode',
-				classic.desktopRoot === false && classic.dock === false && classic.classicEntry === null,
-				`desktop ${classic.desktopRoot}, dock ${classic.dock}, status-bar entry ${JSON.stringify(classic.classicEntry)}`
-			);
-			flow.check(
-				'switching modes is a history entry, not a transient flip',
-				classic.historyLength === switched.before.historyLength + 1,
-				`history ${switched.before.historyLength} -> ${classic.historyLength}`
-			);
-
-			const back = await switchModeViaMenu(session, 'desktop');
-			flow.check('the classic account menu offers the desktop as a real link', back.ok === true, back.detail);
-			if (!back.ok) return;
-			flow.check(
-				'the desktop link returns to the desktop',
-				back.after.mode === 'desktop' && back.after.path === '/desktop',
-				`${back.after.path}, mode ${back.after.mode}`
-			);
-			flow.check(
-				'the desktop chrome is back and the sidebar is gone again',
-				back.after.sidebar === null &&
-					back.after.dock === true &&
-					back.after.drawerTriggers === 0 &&
-					back.after.desktopRoot === true,
-				`sidebar ${JSON.stringify(back.after.sidebar)}, dock ${back.after.dock}, triggers ${back.after.drawerTriggers}`
-			);
-			await session.shot('desktop-mode-account-menu');
+			// The launcher is the unified application entry point for every role.
+			const opened = await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger');
+			const launcherOpen = opened
+				? await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 })
+						.then(() => true)
+						.catch(() => false)
+				: false;
+			flow.check('the unified application entry opens with a real pointer', launcherOpen === true);
+			if (launcherOpen) {
+				const count = Number(
+					await session.evalJs(`document.querySelectorAll(${js(S.launcher)} + ' [data-desktop-app]').length`)
+				);
+				flow.check('the application list offers entries to open', count > 0, `${count} entr(ies)`);
+				await clickMaybe(
+					session,
+					buttonByText(`document.querySelector(${js(S.launcher)}) ?? document`, '^(Close|关闭|Close the application list)$'),
+					'the launcher close button'
+				);
+				await waitFor(session, `!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(
+					() => {}
+				);
+			}
+			await session.shot('desktop-single-shell');
 		}
 	);
 
 	await runFlow(
-		'mode-switch-status-bar',
-		'A24 — the status bar is the second switch; the open workspace survives the round trip',
+		'desk-return',
+		'A24 — a management route reached by deep link has exactly one visible way back to the desk (PC and tablet)',
+		async (flow) => {
+			await ensureRole('admin');
+			await navigate(session, '/filesystems');
+			const loaded = await waitFor(session, `!!document.querySelector('[data-desktop-home-link]')`, {
+				timeoutMs: 20000,
+				intervalMs: 100
+			})
+				.then(() => true)
+				.catch(() => false);
+			flow.check('a management route renders the home link', loaded === true);
+			if (!loaded) return;
+			const page = await safeShellChrome(session);
+			flow.check(
+				'a management route still runs in the one desktop shell (no desktop root, no classic sidebar)',
+				page.path === '/filesystems' && page.mode === 'desktop' && page.desktopRoot === false && page.sidebar === null,
+				`${page.path}, mode ${page.mode}, desktop ${page.desktopRoot}, sidebar ${JSON.stringify(page.sidebar)}`
+			);
+			flow.check(
+				'that route renders no drawer trigger either',
+				page.drawerTriggers === 0,
+				`${page.drawerTriggers} trigger(s)`
+			);
+			const link = await session
+				.evalJs(
+					`(() => {
+						const els = [...document.querySelectorAll('[data-desktop-home-link]')];
+						const el = els[0];
+						if (!el) return 'null';
+						return JSON.stringify({ count: els.length, tag: el.tagName, href: el.getAttribute('href'), inTopbar: !!el.closest('header') });
+					})()`
+				)
+				.then((raw) => (raw === 'null' ? null : JSON.parse(raw)));
+			flow.check(
+				'exactly one home link exists, as a real top-bar link to /desktop',
+				!!link && link.count === 1 && link.href === '/desktop' && link.inTopbar === true,
+				JSON.stringify(link)
+			);
+			if (!link) return;
+			await click(session, q('[data-desktop-home-link]'), 'the back-to-desk link');
+			const landed = await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, {
+				timeoutMs: 15000,
+				intervalMs: 80
+			})
+				.then(() => true)
+				.catch(() => false);
+			const back = await safeShellChrome(session);
+			flow.check(
+				'the link really lands on the desk',
+				landed === true && back.path === '/desktop' && back.desktopRoot === true && back.mode === 'desktop',
+				`landed ${landed}, ${back.path}, desktop ${back.desktopRoot}, mode ${back.mode}`
+			);
+
+			// The same single way back exists at tablet width.
+			await setViewport(session, { width: 820, height: 1180, mobile: false });
+			await waitFor(session, `innerWidth === 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
+			await navigate(session, '/filesystems');
+			await waitFor(session, `!!document.querySelector('[data-desktop-home-link]')`, { timeoutMs: 20000, intervalMs: 100 })
+				.catch(() => {});
+			const tablet = await session.evalJs(
+				`(() => { const els = [...document.querySelectorAll('[data-desktop-home-link]')]; const el = els[0]; return JSON.stringify({ count: els.length, href: el?.getAttribute('href'), w: el ? Math.round(el.getBoundingClientRect().width) : 0 }); })()`
+			).then(JSON.parse);
+			flow.check(
+				'820px: the same single visible way back to the desk exists',
+				tablet.count === 1 && tablet.href === '/desktop' && tablet.w > 0,
+				JSON.stringify(tablet)
+			);
+			await session.shot('desktop-desk-return');
+			await clearViewport(session);
+			await waitFor(session, `innerWidth > 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
+			await navigate(session, '/desktop');
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 })
+				.catch(() => {});
+		}
+	);
+
+	await runFlow(
+		'desk-reload',
+		'A25 — a reload keeps the route, its parameters, the login session and the open workspace',
 		async (flow) => {
 			await ensureRole('admin');
 			const ready = await resetDesktop(session);
@@ -5120,168 +5192,203 @@ if (!setupError) {
 				return;
 			}
 			const windowId = await openWindow(session, 'filesystems');
-			flow.check('a window is open before the switch', !!windowId, 'the dock click opened no window');
-			const before = await safeShellChrome(session);
-			flow.check(
-				'the classic entry sits in the desktop status bar, as an anchor to /',
-				!!before.classicEntry &&
-					before.classicEntry.tag === 'A' &&
-					before.classicEntry.href === '/' &&
-					before.classicEntry.inTopbar === true,
-				JSON.stringify(before.classicEntry)
-			);
+			flow.check('a window is open before the reload', !!windowId, 'the dock click opened no window');
 
-			await click(session, q('[data-desktop-classic-mode]'), 'the desktop status bar classic button');
-			const landed = await waitFor(session, `location.pathname === '/'`, { timeoutMs: 15000, intervalMs: 80 })
-				.then(() => true)
-				.catch(() => false);
-			flow.check('a real click on the status bar entry reaches the classic console', landed === true);
-			const classic = await safeShellChrome(session);
-			flow.check(
-				'that click puts the shell in classic mode, with its sidebar',
-				classic.mode === 'classic' && !!classic.sidebar && classic.sidebar.w > 0,
-				`mode ${classic.mode}, sidebar ${JSON.stringify(classic.sidebar)}`
-			);
-			flow.check(
-				'the desktop paints no window in classic mode (the workspace is not half-shown)',
-				classic.windows === 0 && classic.desktopRoot === false,
-				`windows ${classic.windows}, desktop ${classic.desktopRoot}`
-			);
-
-			const back = await switchModeViaMenu(session, 'desktop');
-			flow.check('the desktop is reachable again from the classic account menu', back.ok === true, back.detail);
-			if (back.ok) {
-				const restored = await safeShellChrome(session);
-				flow.check(
-					'the workspace survived the round trip: the same window is open again',
-					!!windowId && restored.windowIds.includes(windowId),
-					`windows [${restored.windowIds.join(', ')}] vs ${windowId}`
-				);
-			}
-
-			// The status bar is rendered at tablet width too, and the switch with it.
-			await setViewport(session, { width: 820, height: 1180, mobile: false });
-			await waitFor(session, `innerWidth === 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
-			await navigate(session, '/desktop');
-			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 })
-				.catch(() => {});
-			const tablet = await safeShellChrome(session);
-			flow.check(
-				'820px: the mode switch is present too (the status bar is not a PC-only affordance)',
-				tablet.mode === 'desktop' && !!tablet.topbar && !!tablet.classicEntry,
-				`mode ${tablet.mode}, topbar ${JSON.stringify(tablet.topbar)}, entry ${JSON.stringify(tablet.classicEntry)}`
-			);
-			await session.shot('desktop-mode-status-bar');
-			await clearViewport(session);
-			await waitFor(session, `innerWidth > 820`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
-		}
-	);
-
-	await runFlow(
-		'mode-persistence',
-		'A25 — a reload keeps the chosen mode and never bounces to the other one',
-		async (flow) => {
-			await ensureRole('admin');
-
-			// 1. classic: a reload of `/` must stay the classic dashboard.
-			await navigate(session, '/');
-			const classicLoaded = await waitForMode(session, 'classic');
-			flow.check('a direct load of / is the classic console', classicLoaded.ok === true, classicLoaded.detail);
-			if (!classicLoaded.ok) return;
-			flow.check(
-				'... with its sidebar, at /',
-				classicLoaded.chrome.path === '/' && !!classicLoaded.chrome.sidebar,
-				`${classicLoaded.chrome.path}, sidebar ${JSON.stringify(classicLoaded.chrome.sidebar)}`
-			);
 			await reloadDocument(session);
-			const classicAfter = await waitForMode(session, 'classic');
-			flow.check(
-				'reloading the classic console keeps the classic console (the landing is login-only)',
-				classicAfter.ok === true && classicAfter.chrome.path === '/' && !!classicAfter.chrome.sidebar,
-				classicAfter.detail
-			);
-			flow.check('the classic reload did not ask for a login again', classicAfter.chrome?.loginVisible === false);
-
-			// 2. desktop: a reload of `/desktop` must stay the desktop.
-			const switched = await switchModeViaMenu(session, 'desktop');
-			if (!switched.ok) {
-				flow.check('the desktop is reachable, so it can be reloaded', false, switched.detail);
-				return;
+			let after = await waitForMode(session, 'desktop');
+			// v3.3 (R157): the mode marker can appear a tick before the desktop root mounts
+			// after a reload — wait for the root, then re-read the same chrome snapshot.
+			if (after.ok) {
+				await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 15000, intervalMs: 100 }).catch(() => {});
+				after = { ...after, chrome: await safeShellChrome(session) };
 			}
-			await reloadDocument(session);
-			const desktopAfter = await waitForMode(session, 'desktop');
 			flow.check(
-				'reloading the desktop keeps the desktop',
-				desktopAfter.ok === true && desktopAfter.chrome.path === '/desktop' && desktopAfter.chrome.desktopRoot === true,
-				desktopAfter.detail
+				'reloading /desktop stays on the desktop, signed in',
+				after.ok === true &&
+					after.chrome.path === '/desktop' &&
+					after.chrome.desktopRoot === true &&
+					after.chrome.loginVisible === false,
+				after.detail
 			);
 			flow.check(
 				'the reloaded desktop still renders no classic sidebar or trigger',
-				desktopAfter.chrome?.sidebar === null && desktopAfter.chrome?.drawerTriggers === 0,
-				`sidebar ${JSON.stringify(desktopAfter.chrome?.sidebar)}, triggers ${desktopAfter.chrome?.drawerTriggers}`
+				after.chrome?.sidebar === null && after.chrome?.drawerTriggers === 0 && after.chrome?.mode === 'desktop',
+				`sidebar ${JSON.stringify(after.chrome?.sidebar)}, triggers ${after.chrome?.drawerTriggers}, mode ${after.chrome?.mode}`
 			);
-			flow.check('the desktop reload did not ask for a login again', desktopAfter.chrome?.loginVisible === false);
-			await session.shot('desktop-mode-reload');
+			const restored = await waitFor(
+				session,
+				`[...document.querySelectorAll('[data-window-id]')].some((el) => el.getAttribute('data-window-id') === ${js(windowId ?? '')})`,
+				{ timeoutMs: 10000, intervalMs: 120 }
+			)
+				.then(() => true)
+				.catch(() => false);
+			flow.check('the workspace survives the reload: the same window is restored', restored === true);
+
+			// A seeded deep link keeps its query verbatim across a reload.
+			const dir = ctx.filesDir ? `/fs/${ctx.filesDir}` : '/fs';
+			await navigate(session, `/desktop?app=files&path=${encodeURIComponent(dir)}`);
+			await waitFor(session, `!!document.querySelector('[data-window-id]')`, { timeoutMs: 20000, intervalMs: 120 }).catch(
+				() => {}
+			);
+			const seeded = await safeShellChrome(session);
+			flow.check(
+				'a seeded desktop link carries its parameters before the reload',
+				seeded.path === '/desktop' && seeded.search.includes('app=files') && seeded.search.includes('path='),
+				`${seeded.path}${seeded.search}`
+			);
+			await reloadDocument(session);
+			const afterDeep = await waitForMode(session, 'desktop');
+			flow.check(
+				'reloading that URL keeps the same path, parameters and session',
+				afterDeep.ok === true &&
+					afterDeep.chrome.path === '/desktop' &&
+					afterDeep.chrome.search === seeded.search &&
+					afterDeep.chrome.loginVisible === false,
+				`${afterDeep.chrome?.path ?? 'unreadable'}${afterDeep.chrome?.search ?? ''} vs ${seeded.search}`
+			);
+
+			// A classic route reached directly keeps its own path across a reload.
+			await navigate(session, `/files?path=${encodeURIComponent(dir)}&file=atnas-r3-reload-absent`);
+			await waitFor(session, `location.pathname === '/files' && document.querySelectorAll('[data-file-index]').length > 0`, {
+				timeoutMs: 20000,
+				intervalMs: 150
+			}).catch(() => {});
+			const routeBefore = await safeShellChrome(session);
+			await reloadDocument(session);
+			await waitForMode(session, 'desktop');
+			await waitFor(session, `location.pathname === '/files' && document.querySelectorAll('[data-file-index]').length > 0`, {
+				timeoutMs: 20000,
+				intervalMs: 150
+			}).catch(() => {});
+			const routeAfter = await safeShellChrome(session);
+			flow.check(
+				'reloading a deep-linked route keeps its path and parameters',
+				routeAfter.path === '/files' && routeAfter.search === routeBefore.search && routeAfter.loginVisible === false,
+				`${routeAfter.path}${routeAfter.search} vs ${routeBefore.search}`
+			);
+			await session.shot('desktop-desk-reload');
+			await navigate(session, '/desktop');
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 }).catch(
+				() => {}
+			);
 		}
 	);
 
 	await runFlow(
-		'mode-history',
-		'A26 — back/forward walk the mode switch as real history entries',
+		'desk-history',
+		'A26 — browser back/forward walk real page navigation inside the one shell',
 		async (flow) => {
 			await ensureRole('admin');
 			await navigate(session, '/desktop');
-			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 })
-				.catch(() => {});
+			const ready = await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, {
+				timeoutMs: 20000,
+				intervalMs: 100
+			})
+				.then(() => true)
+				.catch(() => false);
+			flow.check('the walk starts on the desktop', ready === true);
+			if (!ready) return;
 			const started = await safeShellChrome(session);
-			flow.check('the walk starts on the desktop', started.mode === 'desktop', `mode ${started.mode}`);
+			flow.check('the starting document is in the desktop mode', started.mode === 'desktop', `mode ${started.mode}`);
 
-			const switched = await switchModeViaMenu(session, 'classic');
-			flow.check(
-				'the classic console is one history entry away',
-				switched.ok === true && switched.after.mode === 'classic',
-				switched.detail
+			// v3.3 (R142): settings/users/sharing/disks are windowable now — clicking
+			// them in the launcher opens a window. "Storage" is still route-only, so
+			// the history walk uses it to prove real page navigation in one shell.
+			const opened = await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger');
+			if (!opened) {
+				flow.check('the launcher opens', false);
+				return;
+			}
+			await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(
+				() => {}
 			);
-			if (!switched.ok) return;
+			await click(
+				session,
+				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="storage"]')`,
+				'the storage entry in the application list'
+			);
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			const storagePage = await safeShellChrome(session);
+			flow.check(
+				'the launcher navigates to /storage in the same single shell (no sidebar, no extra window)',
+				storagePage.path === '/storage' &&
+					storagePage.mode === 'desktop' &&
+					storagePage.sidebar === null &&
+					storagePage.drawerTriggers === 0 &&
+					storagePage.windows === 0,
+				`${storagePage.path}, mode ${storagePage.mode}, sidebar ${JSON.stringify(storagePage.sidebar)}, triggers ${storagePage.drawerTriggers}, windows ${storagePage.windows}`
+			);
 
 			const back = await historyStep(session, -1);
 			flow.check('the browser history has an entry to go back to', !!back, 'no previous history entry');
-			await waitFor(session, `location.pathname === '/desktop'`, { timeoutMs: 15000, intervalMs: 80 }).catch(
-				() => {}
-			);
+			await waitFor(session, `location.pathname === '/desktop'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
 			const afterBack = await safeShellChrome(session);
 			flow.check(
 				'back returns to the DESKTOP, not merely to a URL',
-				afterBack.path === '/desktop' && afterBack.mode === 'desktop' && afterBack.desktopRoot === true,
-				`${afterBack.path}, mode ${afterBack.mode}, desktop ${afterBack.desktopRoot}`
+				afterBack.path === '/desktop' && afterBack.desktopRoot === true && afterBack.mode === 'desktop',
+				`${afterBack.path}, desktop ${afterBack.desktopRoot}, mode ${afterBack.mode}`
 			);
 			flow.check(
-				'back restores the desktop chrome (no sidebar, no trigger)',
-				afterBack.sidebar === null && afterBack.drawerTriggers === 0,
-				`sidebar ${JSON.stringify(afterBack.sidebar)}, triggers ${afterBack.drawerTriggers}`
+				'back restores the desktop chrome (no sidebar, no drawer trigger, no mode links)',
+				afterBack.sidebar === null && afterBack.drawerTriggers === 0 && afterBack.menuLinks.length === 0,
+				`sidebar ${JSON.stringify(afterBack.sidebar)}, triggers ${afterBack.drawerTriggers}, links ${JSON.stringify(afterBack.menuLinks)}`
 			);
 
 			const forward = await historyStep(session, 1);
 			flow.check('the browser history has an entry to go forward to', !!forward, 'no forward history entry');
-			await waitFor(session, `location.pathname === '/'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
 			const afterForward = await safeShellChrome(session);
 			flow.check(
-				'forward returns to the CLASSIC console with its sidebar',
-				afterForward.path === '/' && afterForward.mode === 'classic' && !!afterForward.sidebar,
-				`${afterForward.path}, mode ${afterForward.mode}, sidebar ${!!afterForward.sidebar}`
+				'forward returns to the STORAGE route, still in the single shell',
+				afterForward.path === '/storage' &&
+					afterForward.mode === 'desktop' &&
+					afterForward.desktopRoot === false &&
+					afterForward.sidebar === null,
+				`${afterForward.path}, mode ${afterForward.mode}, desktop ${afterForward.desktopRoot}, sidebar ${JSON.stringify(afterForward.sidebar)}`
 			);
 			flow.check(
-				'neither history step asked for a sign-in (the session outlives a mode switch)',
+				'neither history step asked for a sign-in (the session outlives navigation)',
 				afterBack.loginVisible === false && afterForward.loginVisible === false
 			);
-			await session.shot('desktop-mode-history');
-			await switchModeViaMenu(session, 'desktop');
+			// v3.3 (R142): a newly windowable page (settings) opens as a WINDOW from the launcher.
+			await navigate(session, '/desktop');
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 }).catch(() => {});
+			await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger (windowable check)');
+			await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(() => {});
+			await click(session, `document.querySelector(${js(S.launcher)} + ' [data-desktop-app="settings"]')`, 'the windowable settings entry');
+			const windowOpened = await waitFor(session, `[...document.querySelectorAll('[data-window-id]')].some((el) => el.getAttribute('data-window-page') === 'settings' || el.getAttribute('data-window-app') === 'settings')`, { timeoutMs: 15000, intervalMs: 100 }).then(() => true).catch(() => false);
+			const withSettings = await safeShellChrome(session);
+			flow.check(
+				'v3.3 (R142): the launcher opens the windowable settings page as a desktop window',
+				windowOpened === true && withSettings.path === '/desktop' && withSettings.windows >= 1 && withSettings.sidebar === null,
+				`opened ${windowOpened}, path ${withSettings.path}, windows ${withSettings.windows}`
+			);
+			// v3.3 (R143): the terminal page is windowable now — its xterm loads on demand,
+			// so the window must really mount a terminal (not an empty frame).
+			await closeAllWindows(session);
+			await sleep(400);
+			await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger (terminal check)');
+			await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 }).catch(() => {});
+			await click(session, `document.querySelector(${js(S.launcher)} + ' [data-desktop-app="terminal"]')`, 'the terminal entry in the application list');
+			const termMounted = await waitFor(session, `(() => { const w = document.querySelector('[data-window-id][data-window-page="terminal"]'); return !!w && !!w.querySelector('.xterm'); })()`, { timeoutMs: 20000, intervalMs: 150 }).then(() => true).catch(() => false);
+			const withTerm = await safeShellChrome(session);
+			flow.check(
+				'v3.3 (R143): the windowed terminal mounts xterm on demand (lazy import works in a window)',
+				termMounted === true && withTerm.path === '/desktop' && withTerm.windows >= 1,
+				`mounted ${termMounted}, path ${withTerm.path}, windows ${withTerm.windows}`
+			);
+			await closeAllWindows(session);
+			await session.shot('desktop-history');
+			await navigate(session, '/desktop');
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 }).catch(
+				() => {}
+			);
 		}
 	);
 
 	await runFlow(
 		'deep-links',
-		'A27 — ?path= / ?app= / ?file= land in the mode their route belongs to, verbatim',
+		'A27 — ?path= / ?app= / ?file= keep their route and parameters in the single shell',
 		async (flow) => {
 			await ensureRole('admin');
 			if (!ctx.filesDir) {
@@ -5297,7 +5404,7 @@ if (!setupError) {
 			const dir = `/fs/${ctx.filesDir}`;
 			const child = listing.names.find((name) => !name.startsWith('.')) ?? listing.names[0] ?? null;
 
-			// 1. ?path= on its OWN route: the classic console, the named directory.
+			// 1. ?path= on its own route: the route stays, the named directory is shown.
 			await navigate(session, `/files?path=${encodeURIComponent(dir)}`);
 			await waitFor(session, `location.pathname === '/files'`, { timeoutMs: 20000, intervalMs: 100 }).catch(
 				() => {}
@@ -5313,9 +5420,13 @@ if (!setupError) {
 				`${files.path}${files.search}`
 			);
 			flow.check(
-				'... and lands in the CLASSIC mode, with the sidebar',
-				files.mode === 'classic' && !!files.sidebar && files.desktopRoot === false,
-				`mode ${files.mode}, sidebar ${!!files.sidebar}, desktop ${files.desktopRoot}`
+				'... and renders in the single shell: desktop mode, no sidebar, no desktop root',
+				files.mode === 'desktop' && files.sidebar === null && files.desktopRoot === false && files.drawerTriggers === 0,
+				`mode ${files.mode}, sidebar ${JSON.stringify(files.sidebar)}, desktop ${files.desktopRoot}, triggers ${files.drawerTriggers}`
+			);
+			flow.check(
+				'... with the one visible home link back to the desk',
+				(await session.evalJs(`document.querySelectorAll('[data-desktop-home-link]').length`)) === 1
 			);
 			const rows = await session
 				.evalJs(
@@ -5341,13 +5452,13 @@ if (!setupError) {
 			const deep = await safeShellChrome(session);
 			flow.check(
 				'a ?app= deep link stays on /desktop and keeps its parameters',
-				deep.path === '/desktop' && deep.search.includes('app=files'),
+				deep.path === '/desktop' && deep.search.includes('app=files') && deep.search.includes('path='),
 				`${deep.path}${deep.search}`
 			);
 			flow.check(
-				'... and lands in the DESKTOP mode, with no classic sidebar',
+				'... and lands on the desk: desktop mode, desktop root, no classic sidebar',
 				deep.mode === 'desktop' && deep.sidebar === null && deep.desktopRoot === true,
-				`mode ${deep.mode}, sidebar ${!!deep.sidebar}, desktop ${deep.desktopRoot}`
+				`mode ${deep.mode}, sidebar ${JSON.stringify(deep.sidebar)}, desktop ${deep.desktopRoot}`
 			);
 			const seeded = await snapshot(session);
 			flow.check(
@@ -5373,9 +5484,13 @@ if (!setupError) {
 			}).catch(() => {});
 			const withFile = await safeShellChrome(session);
 			flow.check(
-				'a ?file= seed keeps the route, the mode and its parameters',
-				withFile.path === '/files' && withFile.mode === 'classic' && withFile.search.includes('file='),
-				`${withFile.path}${withFile.search}, mode ${withFile.mode}`
+				'a ?file= seed keeps the route, the single-shell mode and its parameters',
+				withFile.path === '/files' &&
+					withFile.mode === 'desktop' &&
+					withFile.sidebar === null &&
+					withFile.search.includes('file=') &&
+					withFile.search.includes('path='),
+				`${withFile.path}${withFile.search}, mode ${withFile.mode}, sidebar ${JSON.stringify(withFile.sidebar)}`
 			);
 			const fileRows = Number(await session.evalJs(`document.querySelectorAll('[data-file-index]').length`));
 			flow.check(
@@ -5385,15 +5500,15 @@ if (!setupError) {
 			);
 			flow.note(
 				'no previewable file exists on this appliance, so the ?file= PREVIEW half is not exercised; ' +
-					'the mode, route and seed behaviour is.'
+					'the route, mode and seed behaviour is.'
 			);
-			await session.shot('desktop-mode-deep-links');
+			await session.shot('desktop-deep-links');
 		}
 	);
 
 	await runFlow(
 		'role-policy',
-		'A28 — admin vs readonly: app entries reach settings/users/storage; readonly keeps its policy in both modes',
+		'A28 — admin vs readonly: unified entries and policy hold in the single shell, including direct-route denial',
 		async (flow) => {
 			await ensureRole('admin');
 			const ready = await resetDesktop(session);
@@ -5402,8 +5517,8 @@ if (!setupError) {
 				return;
 			}
 
-			// The launcher is the desktop's application entry point: the product must
-			// be reachable from it, not only from the classic sidebar.
+			// The launcher is the unified application entry point: the product must
+			// be reachable from it for an administrator.
 			const opened = await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger');
 			const launcherOpen = opened
 				? await waitFor(session, `!!document.querySelector(${js(S.launcher)})`, { timeoutMs: 6000, intervalMs: 80 })
@@ -5417,19 +5532,33 @@ if (!setupError) {
 					`JSON.stringify([...document.querySelectorAll(${js(S.launcher)} + ' [data-desktop-app]')].map((el) => ({
 						id: el.getAttribute('data-desktop-app'),
 						tag: el.tagName,
-						href: el.getAttribute('href'),
-						classicRoute: el.hasAttribute('data-desktop-classic-route')
+						href: el.getAttribute('href')
 					})))`
 				)
 				.then((raw) => JSON.parse(raw));
-			for (const pageId of ['settings', 'users', 'storage']) {
+			// v3.3 (R142): settings/users/sharing/disks are windowable now (BUTTON entries
+			// that open a window); a page the registry cannot host stays a real <a> link.
+			for (const pageId of ['settings', 'users', 'sharing', 'disks']) {
 				const entry = entries.find((row) => row.id === pageId);
 				flow.check(
-					`the desktop's application list offers "${pageId}" as a real entry`,
+					`the admin's application list offers "${pageId}" as a windowable entry`,
+					!!entry && entry.tag === 'BUTTON',
+					JSON.stringify(entry ?? null)
+				);
+			}
+			{
+				const entry = entries.find((row) => row.id === 'storage');
+				flow.check(
+					'the admin\'s application list offers "storage" (not windowable) as a real link entry',
 					!!entry && entry.tag === 'A' && !!entry.href,
 					JSON.stringify(entry ?? null)
 				);
 			}
+			flow.check(
+				'the admin application list also lists admin-only pages (so the readonly check below is not vacuous)',
+				entries.some((row) => ADMIN_ONLY_PAGES.includes(row.id)),
+				entries.map((row) => row.id).join(', ')
+			);
 			flow.check(
 				'the application list still windowables the pages the registry knows',
 				entries.some((row) => row.id === 'filesystems' && row.tag === 'BUTTON'),
@@ -5438,37 +5567,41 @@ if (!setupError) {
 
 			await click(
 				session,
-				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="settings"]')`,
-				'the settings entry in the application list'
+				`document.querySelector(${js(S.launcher)} + ' [data-desktop-app="storage"]')`,
+				'the storage entry in the application list'
 			);
-			await waitFor(session, `location.pathname === '/settings'`, { timeoutMs: 15000, intervalMs: 80 }).catch(
+			await waitFor(session, `location.pathname === '/storage'`, { timeoutMs: 15000, intervalMs: 80 }).catch(
 				() => {}
 			);
-			const settings = await safeShellChrome(session);
+			const storagePage = await safeShellChrome(session);
 			flow.check(
-				'an app the registry cannot host opens in the classic console, not in a broken window',
-				settings.path === '/settings' && settings.mode === 'classic' && !!settings.sidebar && settings.windows === 0,
-				`${settings.path}, mode ${settings.mode}, sidebar ${!!settings.sidebar}, windows ${settings.windows}`
+				'an app the registry cannot host opens as its own route in the single shell, not in a broken window',
+				storagePage.path === '/storage' &&
+					storagePage.mode === 'desktop' &&
+					storagePage.sidebar === null &&
+					storagePage.desktopRoot === false &&
+					storagePage.windows === 0,
+				`${storagePage.path}, mode ${storagePage.mode}, sidebar ${JSON.stringify(storagePage.sidebar)}, desktop ${storagePage.desktopRoot}, windows ${storagePage.windows}`
 			);
 			flow.check(
-				'the classic shell does not render a denial for a page this role may open',
+				'the shell does not render a denial for a page this role may open',
 				(await session.evalJs(
 					`(() => { const h1 = document.querySelector('main h1'); return !h1 || !/^(Access denied|拒绝访问)$/.test(h1.textContent.trim()); })()`
 				)) === true
 			);
-			const adminNav = await session
-				.evalJs(`JSON.stringify([...document.querySelectorAll('#app-sidebar a[href]')].map((a) => a.getAttribute('href')))`)
-				.then((raw) => JSON.parse(raw));
 			flow.check(
-				'the admin classic sidebar lists the admin-only pages (so the readonly check below is not vacuous)',
-				adminNav.includes('/logs'),
-				adminNav.slice(0, 24).join(', ')
+				'a management route still offers the one home link back to the desk',
+				(await session.evalJs(`document.querySelectorAll('[data-desktop-home-link]').length`)) === 1
 			);
 
-			const back = await switchModeViaMenu(session, 'desktop');
-			flow.check('the desktop is one click away from the classic console', back.ok === true, back.detail);
+			const back = await clickMaybe(session, q('[data-desktop-home-link]'), 'the back-to-desk link');
+			flow.check('the desktop is one click away from a management route', back === true);
+			await waitFor(session, `location.pathname === '/desktop'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 15000, intervalMs: 80 }).catch(
+				() => {}
+			);
 
-			// ── readonly: the desktop, its policy, and the same round trip ──
+			// ── readonly: the desktop, its policy, and the way back ──
 			if (!ctx.readonlyCreated && !args['readonly-user']) {
 				flow.check(
 					'a readonly account is available for the policy check',
@@ -5485,9 +5618,9 @@ if (!setupError) {
 			}
 			const ro = await safeShellChrome(session);
 			flow.check(
-				'readonly gets the desktop, in desktop mode, with no classic sidebar',
-				ro.mode === 'desktop' && ro.desktopRoot === true && ro.sidebar === null,
-				`mode ${ro.mode}, desktop ${ro.desktopRoot}, sidebar ${!!ro.sidebar}`
+				'readonly gets the desktop, in desktop mode, with no classic sidebar or drawer trigger',
+				ro.mode === 'desktop' && ro.desktopRoot === true && ro.sidebar === null && ro.drawerTriggers === 0,
+				`mode ${ro.mode}, desktop ${ro.desktopRoot}, sidebar ${JSON.stringify(ro.sidebar)}, triggers ${ro.drawerTriggers}`
 			);
 			const roLauncherOpened = await clickMaybe(session, q(S.launcherTrigger), 'the launcher trigger (readonly)');
 			if (roLauncherOpened) {
@@ -5506,9 +5639,11 @@ if (!setupError) {
 				roEntries.length > 3,
 				`${roEntries.length} entries`
 			);
-			// Close it before switching modes: the launcher is an overlay above the
-			// top bar's menus, so leaving it open would cover the account menu — the
-			// click would land on the launcher's list, not on the mode link.
+			flow.check(
+				'the readonly shell shows no mode-switch links and no sidebar either',
+				ro.menuLinks.length === 0 && ro.sidebar === null,
+				`links ${JSON.stringify(ro.menuLinks)}, sidebar ${JSON.stringify(ro.sidebar)}`
+			);
 			await clickMaybe(
 				session,
 				buttonByText(`document.querySelector(${js(S.launcher)}) ?? document`, '^(Close|关闭|Close the application list)$'),
@@ -5518,33 +5653,40 @@ if (!setupError) {
 				() => {}
 			);
 
-			const roSwitch = await switchModeViaMenu(session, 'classic');
+			// A page the readonly role MAY open is reachable in the same shell, with
+			// real content (not a denial) — and the one home link brings it back.
+			await navigate(session, '/filesystems');
+			await waitFor(session, `!!document.querySelector('[data-desktop-home-link]')`, { timeoutMs: 20000, intervalMs: 100 })
+				.catch(() => {});
+			const roPage = await safeShellChrome(session);
 			flow.check(
-				'readonly may leave for the classic console (the switch is not admin-only)',
-				roSwitch.ok === true,
-				roSwitch.detail
+				'readonly reaches a page its role may open in the same single shell (no sidebar, no desktop root)',
+				roPage.path === '/filesystems' &&
+					roPage.mode === 'desktop' &&
+					roPage.sidebar === null &&
+					roPage.desktopRoot === false,
+				`${roPage.path}, mode ${roPage.mode}, sidebar ${JSON.stringify(roPage.sidebar)}, desktop ${roPage.desktopRoot}`
 			);
-			if (!roSwitch.ok) return;
-			const roClassic = roSwitch.after;
-			flow.check(
-				'readonly reaches the classic shell in classic mode, with its sidebar',
-				roClassic.mode === 'classic' && !!roClassic.sidebar,
-				`mode ${roClassic.mode}, sidebar ${!!roClassic.sidebar}`
-			);
-			const roNav = await session
-				.evalJs(`JSON.stringify([...document.querySelectorAll('#app-sidebar a[href]')].map((a) => a.getAttribute('href')))`)
-				.then((raw) => JSON.parse(raw));
-			const adminOnlyHrefs = ADMIN_ONLY_PAGES.map(pageId => ROUTE_FOR[pageId]).filter(Boolean);
-			flow.check(
-				'the readonly classic sidebar exposes no admin-only page (the policy survives the switch)',
-				roNav.every((href) => !adminOnlyHrefs.some((admin) => href === admin || href.startsWith(`${admin}/`))),
-				roNav.join(', ')
+			const roDeniedHere = await session.evalJs(
+				`(() => { const h1 = document.querySelector('main h1'); return !!h1 && /^(Access denied|拒绝访问)$/.test(h1.textContent.trim()); })()`
 			);
 			flow.check(
-				'the readonly classic sidebar still lists the pages it may open',
-				roNav.length > 3,
-				`${roNav.length} link(s)`
+				'the filesystems page is not an access-denial for readonly',
+				roDeniedHere === false
 			);
+			await click(session, q('[data-desktop-home-link]'), 'the back-to-desk link (readonly)');
+			await waitFor(session, `location.pathname === '/desktop'`, { timeoutMs: 15000, intervalMs: 80 }).catch(() => {});
+			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 })
+				.catch(() => {});
+			const roBack = await safeShellChrome(session);
+			flow.check(
+				'readonly returns to the DESKTOP through the same home link, still with no classic sidebar',
+				roBack.path === '/desktop' && roBack.desktopRoot === true && roBack.mode === 'desktop' && roBack.sidebar === null,
+				`${roBack.path}, desktop ${roBack.desktopRoot}, mode ${roBack.mode}, sidebar ${JSON.stringify(roBack.sidebar)}`
+			);
+
+			// Direct-route denial: typing an admin-only URL still lands on the
+			// shell's own access-denied page (the policy does not depend on the menu).
 			await navigate(session, ROUTE_FOR.logs);
 			const denied = await waitFor(
 				session,
@@ -5556,17 +5698,17 @@ if (!setupError) {
 			)
 				.then(() => true)
 				.catch(() => false);
-			flow.check('readonly is still denied the admin page directly, from classic mode', denied === true);
+			flow.check('readonly is still denied the admin page directly, in the single shell', denied === true);
 			await navigate(session, '/desktop');
 			await waitFor(session, `!!document.querySelector('[data-desktop-root]')`, { timeoutMs: 20000, intervalMs: 100 })
 				.catch(() => {});
-			const roBack = await safeShellChrome(session);
+			const roEnd = await safeShellChrome(session);
 			flow.check(
 				'readonly lands on the DESKTOP again, still with no classic sidebar',
-				roBack.path === '/desktop' && roBack.mode === 'desktop' && roBack.sidebar === null,
-				`${roBack.path}, mode ${roBack.mode}, sidebar ${!!roBack.sidebar}`
+				roEnd.path === '/desktop' && roEnd.mode === 'desktop' && roEnd.sidebar === null,
+				`${roEnd.path}, mode ${roEnd.mode}, sidebar ${JSON.stringify(roEnd.sidebar)}`
 			);
-			await session.shot('desktop-mode-role-policy');
+			await session.shot('desktop-role-policy');
 			await ensureRole('admin');
 		}
 	);
@@ -5627,7 +5769,7 @@ if (!setupError) {
 					`(() => {
 						const keys = [];
 						for (const key of Object.keys(localStorage)) {
-							if (/^nasty:desktop_windows/.test(key)) keys.push(key + '=' + (localStorage.getItem(key) || '').slice(0, 30));
+							if (/^atnas:desktop_windows/.test(key)) keys.push(key + '=' + (localStorage.getItem(key) || '').slice(0, 30));
 						}
 						return JSON.stringify(keys);
 					})()`
@@ -5673,8 +5815,8 @@ if (!setupError) {
 	);
 
 	await runFlow(
-		'phone-no-sidebar',
-		'A30 — 375px: no classic sidebar on the desktop; the switcher is the way out',
+		'phone-single-shell',
+		'A30 — 375px: the phone keeps its own four-entry bottom bar and window switcher; no stale sidebar or drawer exists',
 		async (flow) => {
 			await ensureRole('admin');
 			await enableTouch(session);
@@ -5689,7 +5831,7 @@ if (!setupError) {
 			const phone = await safeShellChrome(session);
 			const state = await snapshot(session);
 			flow.check(
-				'375px: the desktop is in desktop mode',
+				'375px: the desktop is in the single desktop mode',
 				phone.mode === 'desktop' && phone.desktopRoot === true,
 				`mode ${phone.mode}, desktop ${phone.desktopRoot}`
 			);
@@ -5703,80 +5845,95 @@ if (!setupError) {
 				phone.drawerTriggers === 0,
 				`${phone.drawerTriggers} [aria-controls="app-sidebar"] control(s)`
 			);
+			const home = await session.evalJs(`!!document.querySelector('[data-phone-home]')`);
 			flow.check(
 				'375px: the desktop keeps its own phone chrome (home grid, bottom bar, no taskbar)',
-				(await session.evalJs(`!!document.querySelector('[data-phone-home]')`)) === true &&
-					phone.dock === true &&
-					phone.taskbar === false,
-				`home ${await session.evalJs(`!!document.querySelector('[data-phone-home]')`)}, dock ${phone.dock}, taskbar ${phone.taskbar}`
+				home === true && phone.dock === true && phone.taskbar === false,
+				`home ${home}, dock ${phone.dock}, taskbar ${phone.taskbar}`
 			);
 			flow.check(
 				'375px: no horizontal page overflow',
 				state.docScrollW <= state.innerW && state.docScrollLeft === 0,
 				`scrollWidth ${state.docScrollW} > innerWidth ${state.innerW}`
 			);
-
-			// The phone has no status bar, so the app switcher carries the way out —
-			// and it must carry the SAME marker the status bar carries.
-			const openedSwitcher = await touchTap(session, '[data-phone-switcher-trigger]');
-			const sheetShown = await waitFor(
-				session,
-				`!!document.querySelector('[data-slot="drawer-content"] [data-desktop-classic-mode]')`,
-				{ timeoutMs: 8000, intervalMs: 80 }
-			)
-				.then(() => true)
-				.catch(() => false);
 			flow.check(
-				'375px: the app switcher carries the classic-console entry',
-				openedSwitcher === true && sheetShown === true,
-				`tap ${openedSwitcher}, entry ${sheetShown}`
+				'375px: no classic marker exists on the phone (no mode link, sidebar or drawer trigger)',
+				(await session.evalJs(
+					`document.querySelectorAll('[data-desktop-classic-mode], a[data-shell-mode], #app-sidebar, [aria-controls="app-sidebar"]').length`
+				)) === 0
 			);
-			const phoneEntry = await session
+
+			// The phone's own bar: 首页 / 照片 / 文件 tabs + the "更多" launcher entry.
+			const bar = await session
 				.evalJs(
-					`(() => {
-						const el = document.querySelector('[data-slot="drawer-content"] [data-desktop-classic-mode]');
-						return el ? JSON.stringify({ tag: el.tagName, href: el.getAttribute('href') }) : 'null';
-					})()`
+					`JSON.stringify({
+						tabs: [...document.querySelectorAll('[data-phone-nav-item]')].map((el) => el.getAttribute('data-phone-nav-item')),
+						launcher: !!document.querySelector('[data-phone-launcher]'),
+						switcher: !!document.querySelector('[data-phone-switcher-trigger]')
+					})`
 				)
-				.then((raw) => (raw === 'null' ? null : JSON.parse(raw)));
+				.then((raw) => JSON.parse(raw));
 			flow.check(
-				'375px: the entry is a real link to the classic console',
-				!!phoneEntry && phoneEntry.tag === 'A' && phoneEntry.href === '/',
-				JSON.stringify(phoneEntry)
+				'375px: the bottom bar carries its four entries (首页 / 照片 / 文件 / 更多)',
+				JSON.stringify(bar.tabs) === JSON.stringify(['dashboard', 'photos', 'files']) &&
+					bar.launcher === true &&
+					bar.switcher === true,
+				JSON.stringify(bar)
 			);
 
-			await touchTap(session, '[data-slot="drawer-content"] [data-desktop-classic-mode]');
-			const left = await waitFor(session, `location.pathname === '/'`, { timeoutMs: 15000, intervalMs: 80 })
-				.then(() => true)
-				.catch(() => false);
-			const classicPhone = await safeShellChrome(session);
-			flow.check(
-				'375px: the switcher entry really reaches the classic console',
-				left === true && classicPhone.mode === 'classic',
-				`left ${left}, path ${classicPhone.path}, mode ${classicPhone.mode}`
-			);
-			flow.check(
-				'375px: the classic console brings its sidebar (off-canvas) and its trigger back',
-				!!classicPhone.sidebar && classicPhone.sidebar.x < 0 && classicPhone.drawerTriggers === 1,
-				`sidebar ${JSON.stringify(classicPhone.sidebar)}, triggers ${classicPhone.drawerTriggers}`
-			);
-			await touchTap(session, 'header [aria-controls="app-sidebar"]');
-			const slid = await waitFor(
+			// The window switcher: real touch opens it, it lists the running stack,
+			// carries no classic entry and closes by its own control.
+			await touchTap(session, '[data-phone-switcher-trigger]');
+			const sheetOpen = await waitFor(
 				session,
-				`(() => {
-					const el = document.querySelector('#app-sidebar');
-					if (!el) return false;
-					return Math.round(el.getBoundingClientRect().x) === 0;
-				})()`,
+				`!!document.querySelector('[data-slot="drawer-content"][data-drawer-side="bottom"]')`,
 				{ timeoutMs: 8000, intervalMs: 80 }
 			)
 				.then(() => true)
 				.catch(() => false);
+			flow.check('375px: the window switcher opens by touch as a bottom sheet', sheetOpen === true);
+			if (!sheetOpen) {
+				await clearViewport(session);
+				await session.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+				return;
+			}
+			const sheet = await session
+				.evalJs(
+					`JSON.stringify({
+						close: !!document.querySelector('[data-slot="drawer-content"] [data-drawer-close]'),
+						classic: document.querySelectorAll('[data-slot="drawer-content"] [data-desktop-classic-mode], [data-slot="drawer-content"] a[data-shell-mode]').length
+					})`
+				)
+				.then((raw) => JSON.parse(raw));
 			flow.check(
-				'375px: the classic drawer still opens by touch (the removal was scoped to the desktop)',
-				slid === true
+				'375px: the switcher sheet carries its own close control and no classic-console entry',
+				sheet.close === true && sheet.classic === 0,
+				JSON.stringify(sheet)
 			);
-			await session.shot('phone-classic-drawer');
+			await touchTap(session, '[data-slot="drawer-content"] [data-drawer-close]');
+			const sheetClosed = await waitFor(session, `!document.querySelector('[data-slot="drawer-content"]')`, {
+				timeoutMs: 6000,
+				intervalMs: 80
+			})
+				.then(() => true)
+				.catch(() => false);
+			flow.check('375px: the switcher sheet closes by touch', sheetClosed === true);
+
+			// The dashboard tab opens the overview window on the phone.
+			await touchTap(session, '[data-phone-nav-item="dashboard"]');
+			const opened = await waitFor(session, `document.querySelectorAll('[data-window-id]').length > 0`, {
+				timeoutMs: 8000,
+				intervalMs: 100
+			})
+				.then(() => true)
+				.catch(() => false);
+			const phoneAfter = await safeShellChrome(session);
+			flow.check(
+				'375px: a bottom-bar tab opens its app as a full-screen window in the same shell',
+				opened === true && phoneAfter.windows > 0 && phoneAfter.sidebar === null && phoneAfter.mode === 'desktop',
+				`opened ${opened}, windows ${phoneAfter.windows}, sidebar ${JSON.stringify(phoneAfter.sidebar)}, mode ${phoneAfter.mode}`
+			);
+			await session.shot('phone-single-shell');
 			await clearViewport(session);
 			await session.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
 			await waitFor(session, `innerWidth > 375`, { timeoutMs: 6000, intervalMs: 50 }).catch(() => {});
@@ -5898,7 +6055,7 @@ if (!setupError) {
 		);
 		flow.check(
 			'cleanup: the theme preference is unchanged',
-			(await session.evalJs(`localStorage.getItem('nasty-theme')`)) === ctx.baseline.theme
+			(await session.evalJs(`localStorage.getItem('atnas-theme')`)) === ctx.baseline.theme
 		);
 		flow.check(
 			'cleanup: <html lang> is back at its baseline value',

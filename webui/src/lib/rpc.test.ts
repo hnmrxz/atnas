@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { isReconnectAuthError, NastyClient } from './rpc';
+import { isReconnectAuthError, AtnasClient } from './rpc';
 import { buildDiagnosticExport, clearClientTimings, type DiagnosticReport } from './performance-diagnostics';
 
 // ── Mock WebSocket ──────────────────────────────────────────────────
@@ -62,8 +62,8 @@ class MockWebSocket {
 	}
 }
 
-async function connectAuthed(): Promise<NastyClient> {
-	const client = new NastyClient('ws://localhost/api');
+async function connectAuthed(): Promise<AtnasClient> {
+	const client = new AtnasClient('ws://localhost/api');
 	const promise = client.connect();
 	const mock = mockInstances[mockInstances.length - 1];
 	mock.open();
@@ -92,7 +92,7 @@ describe('auth handshake', () => {
 	});
 
 	test('connect resolves with AuthResult on success', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		const mock = mockInstances[0];
 		mock.open();
@@ -104,7 +104,7 @@ describe('auth handshake', () => {
 	});
 
 	test('concurrent connect calls share one socket and handshake', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const first = client.connect();
 		const second = client.connect();
 		expect(second).toBe(first);
@@ -118,7 +118,7 @@ describe('auth handshake', () => {
 	});
 
 	test('connect rejects when server returns an error', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		const mock = mockInstances[0];
 		mock.open();
@@ -128,7 +128,7 @@ describe('auth handshake', () => {
 	});
 
 	test('connect rejects on unexpected first message', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		const mock = mockInstances[0];
 		mock.open();
@@ -137,14 +137,14 @@ describe('auth handshake', () => {
 	});
 
 	test('connect rejects when WebSocket onerror fires before auth', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		mockInstances[0].fireError();
 		await expect(promise).rejects.toThrow(/WebSocket connection failed/);
 	});
 
 	test('connect rejects when the socket closes before auth', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		mockInstances[0].fireClose();
 		await expect(promise).rejects.toThrow(/closed before authentication/);
@@ -152,7 +152,7 @@ describe('auth handshake', () => {
 
 	test('disconnect rejects an in-progress auth handshake', async () => {
 		closeFiresEvent = false;
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		const promise = client.connect();
 		client.disconnect();
 		await expect(promise).rejects.toThrow(/closed before authentication/);
@@ -236,7 +236,7 @@ describe('request/response correlation', () => {
 	});
 
 	test('call before authentication rejects', async () => {
-		const client = new NastyClient('ws://localhost/api');
+		const client = new AtnasClient('ws://localhost/api');
 		await expect(client.call('anything')).rejects.toThrow(/Not connected or not authenticated/);
 	});
 });
@@ -351,7 +351,7 @@ describe('connection lifecycle', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });
@@ -384,7 +384,7 @@ describe('connection lifecycle', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });
@@ -415,7 +415,7 @@ describe('connection lifecycle', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });
@@ -459,7 +459,7 @@ describe('connection lifecycle', () => {
 	test('reconnect is scheduled on drop and onReconnect fires on re-auth', async () => {
 		vi.useFakeTimers();
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });
@@ -498,7 +498,7 @@ describe('connection lifecycle', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });
@@ -542,7 +542,7 @@ describe('connection lifecycle', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 		try {
-			const client = new NastyClient('ws://localhost/api');
+			const client = new AtnasClient('ws://localhost/api');
 			const initial = client.connect();
 			mockInstances[0].open();
 			mockInstances[0].receive({ authenticated: true, username: 'admin', role: 'admin' });

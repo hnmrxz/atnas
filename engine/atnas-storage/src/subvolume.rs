@@ -54,27 +54,27 @@ const XATTR_NS: &str = "user.";
 
 /// Reserved xattr keys for ATNAS-internal subvolume metadata.
 ///
-/// The *values* deliberately keep the pre-rebrand `nasty.` spelling:
+/// The *values* deliberately keep the pre-rebrand `atnas.` spelling:
 /// they live on every bcachefs subvolume this engine has ever written to,
 /// and a renamed key would orphan the volume type / size / owner metadata
 /// written by earlier releases (the volume would read back as an
 /// unmanaged directory). Rename the values only together with an on-disk
 /// migration that rewrites them per subvolume.
-const XATTR_ATNAS_TYPE: &str = "user.nasty.type";
-const XATTR_ATNAS_VOLSIZE: &str = "user.nasty.volsize";
-const XATTR_ATNAS_COMPRESSION: &str = "user.nasty.compression";
-const XATTR_ATNAS_COMMENT: &str = "user.nasty.comment";
-const XATTR_ATNAS_OWNER: &str = "user.nasty.owner";
-const XATTR_ATNAS_DIRECT_IO: &str = "user.nasty.direct_io";
-const XATTR_ATNAS_BLOCK_FILESYSTEM: &str = "trusted.nasty.block_filesystem";
-const XATTR_ATNAS_BLOCK_FILESYSTEM_UUID: &str = "trusted.nasty.block_filesystem_uuid";
-const XATTR_ATNAS_PROVISIONING_STATE: &str = "trusted.nasty.provisioning_state";
-const XATTR_ATNAS_CLONE_SOURCE: &str = "trusted.nasty.clone_source";
+const XATTR_ATNAS_TYPE: &str = "user.atnas.type";
+const XATTR_ATNAS_VOLSIZE: &str = "user.atnas.volsize";
+const XATTR_ATNAS_COMPRESSION: &str = "user.atnas.compression";
+const XATTR_ATNAS_COMMENT: &str = "user.atnas.comment";
+const XATTR_ATNAS_OWNER: &str = "user.atnas.owner";
+const XATTR_ATNAS_DIRECT_IO: &str = "user.atnas.direct_io";
+const XATTR_ATNAS_BLOCK_FILESYSTEM: &str = "trusted.atnas.block_filesystem";
+const XATTR_ATNAS_BLOCK_FILESYSTEM_UUID: &str = "trusted.atnas.block_filesystem_uuid";
+const XATTR_ATNAS_PROVISIONING_STATE: &str = "trusted.atnas.provisioning_state";
+const XATTR_ATNAS_CLONE_SOURCE: &str = "trusted.atnas.clone_source";
 
-/// Logical key prefix that maps to the reserved `nasty.*` xattrs (see the
+/// Logical key prefix that maps to the reserved `atnas.*` xattrs (see the
 /// comment on them above for why the value stays pre-rebrand).
 /// Excluded from the user-visible `properties` map.
-const ATNAS_XATTR_KEY_PREFIX: &str = "nasty.";
+const ATNAS_XATTR_KEY_PREFIX: &str = "atnas.";
 
 #[derive(Debug, Error)]
 pub enum SubvolumeError {
@@ -468,7 +468,7 @@ pub struct Subvolume {
     /// Token name that created this subvolume; None for subvolumes created by human users.
     pub owner: Option<String>,
     /// Arbitrary key-value metadata stored as POSIX xattrs (user.* namespace).
-    /// Used by nasty-csi to track CSI volume metadata without sidecar files.
+    /// Used by atnas-csi to track CSI volume metadata without sidecar files.
     #[serde(default)]
     pub properties: HashMap<String, String>,
     /// Parent subvolume name if this is a clone (from bcachefs snapshot_parent).
@@ -539,8 +539,8 @@ struct SubvolumeAttrs {
 }
 
 /// Read all xattrs from a subvolume in one pass.
-/// Splits results into internal metadata (`user.nasty.*`) and user-visible properties
-/// (`user.nasty-csi:*` etc), avoiding duplicate enumeration.
+/// Splits results into internal metadata (`user.atnas.*`) and user-visible properties
+/// (`user.atnas-csi:*` etc), avoiding duplicate enumeration.
 const BCACHEFS_EFFECTIVE_NS: &str = "bcachefs_effective.";
 const BCACHEFS_NS: &str = "bcachefs.";
 
@@ -582,7 +582,7 @@ fn read_all_xattrs(path: &Path) -> SubvolumeAttrs {
         }
     }
 
-    let subvolume_type = match meta_raw.get("nasty.type").map(|s| s.as_str()) {
+    let subvolume_type = match meta_raw.get("atnas.type").map(|s| s.as_str()) {
         Some("block") => SubvolumeType::Block,
         Some("filesystem") => SubvolumeType::Filesystem,
         _ => {
@@ -597,12 +597,12 @@ fn read_all_xattrs(path: &Path) -> SubvolumeAttrs {
     SubvolumeAttrs {
         meta: SubvolumeMeta {
             subvolume_type,
-            volsize_bytes: meta_raw.get("nasty.volsize").and_then(|s| s.parse().ok()),
-            compression: meta_raw.remove("nasty.compression"),
-            comments: meta_raw.remove("nasty.comment"),
-            owner: meta_raw.remove("nasty.owner"),
+            volsize_bytes: meta_raw.get("atnas.volsize").and_then(|s| s.parse().ok()),
+            compression: meta_raw.remove("atnas.compression"),
+            comments: meta_raw.remove("atnas.comment"),
+            owner: meta_raw.remove("atnas.owner"),
             direct_io: meta_raw
-                .get("nasty.direct_io")
+                .get("atnas.direct_io")
                 .map(|s| s == "true")
                 .unwrap_or(false),
             block_filesystem: read_string_xattr(path, XATTR_ATNAS_BLOCK_FILESYSTEM).and_then(
@@ -621,7 +621,7 @@ fn read_all_xattrs(path: &Path) -> SubvolumeAttrs {
     }
 }
 
-/// Read only ATNAS-internal metadata from the reserved `user.nasty.*` xattrs.
+/// Read only ATNAS-internal metadata from the reserved `user.atnas.*` xattrs.
 /// Used by code paths that don't need user-visible properties.
 fn read_meta_xattrs(path: &Path) -> SubvolumeMeta {
     let get = |key: &str| read_string_xattr(path, key);
@@ -668,7 +668,7 @@ struct MetaXattrs<'a> {
     block_filesystem_uuid: Option<&'a str>,
 }
 
-/// Write ATNAS-internal metadata as reserved `user.nasty.*` xattrs.
+/// Write ATNAS-internal metadata as reserved `user.atnas.*` xattrs.
 fn write_meta_xattrs(path: &str, meta: MetaXattrs<'_>) -> Result<(), SubvolumeError> {
     let type_str = match meta.subvolume_type {
         SubvolumeType::Filesystem => "filesystem",
@@ -1260,16 +1260,16 @@ impl SubvolumeService {
             tokio::join!(query_project_usages(&mount_point), build_losetup_map());
 
         // List all subvolumes except snapshots (@) and internal `.atnas/*`
-        // directories. The pre-rebrand `.nasty/*` name is skipped too: pools
+        // directories. The pre-rebrand `.atnas/*` name is skipped too: pools
         // created before the rename still carry it, and those directories are
         // engine bookkeeping, not user subvolumes.
         for name in info.subvol_paths.iter().filter(|p| {
             !p.is_empty()
                 && !p.contains('@')
                 && !p.starts_with(".atnas/")
-                && !p.starts_with(".nasty/")
+                && !p.starts_with(".atnas/")
                 && *p != ".atnas"
-                && *p != ".nasty"
+                && *p != ".atnas"
         }) {
             let path_str = subvol_path(&mount_point, name);
             let path = Path::new(&path_str);
@@ -2987,7 +2987,7 @@ async fn set_project_quota(mount_point: &str, dir_path: &str, projid: u32, bytes
     // The name is registered in /etc/projid and passed to `setproject`; a
     // bcachefs project is an on-disk identity (numeric id in the superblock),
     // so a renamed entry would collide with the existing one for the same id.
-    let proj_name = format!("nasty-{projid}");
+    let proj_name = format!("atnas-{projid}");
     register_project(&proj_name, projid);
 
     match current_project_id(dir_path) {
@@ -3064,7 +3064,7 @@ async fn set_project_quota_limit(
         })?;
     write_project_quota_limit(&device, projid, quota_kib_from_bytes(bytes)).map_err(|e| {
         SubvolumeError::CommandFailed(format!(
-            "quotactl failed for project nasty-{projid} on {mount_point} ({device}): {e}"
+            "quotactl failed for project atnas-{projid} on {mount_point} ({device}): {e}"
         ))
     })
 }

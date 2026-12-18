@@ -45,8 +45,8 @@
 	}
 
 	function barColor(percent: number): string {
-		if (percent > 90) return 'bg-red-500';
-		if (percent > 75) return 'bg-amber-500';
+		if (percent > 90) return 'bg-destructive';
+		if (percent > 75) return 'bg-warning';
 		return 'bg-primary';
 	}
 
@@ -87,7 +87,7 @@
 				{#if stats.cpu.temp_c != null}<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><div class="h-full rounded-full bg-primary" style="width: {cpuTemperatureScale()}%"></div></div>{/if}
 				<div class="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
 					<span class="min-w-0 truncate">{stats.cpu.freq_mhz != null ? (stats.cpu.freq_mhz >= 1000 ? formatFixed(stats.cpu.freq_mhz / 1000, 1) + ' GHz' : stats.cpu.freq_mhz + ' MHz') : ''}{stats.cpu.governor ? ` - ${stats.cpu.governor}` : ''}</span>
-					{#if stats.cpu.temp_c != null}<span class="shrink-0 text-[0.6rem] uppercase">{cpuTemperatureScaleLabel()}</span>{/if}
+					{#if stats.cpu.temp_c != null}<span class="shrink-0 text-xs uppercase">{cpuTemperatureScaleLabel()}</span>{/if}
 				</div>
 			{:else}
 				<div class="mt-1 text-2xl font-bold text-muted-foreground">{i18n.t('dashboard.summary.unavailable')}</div>

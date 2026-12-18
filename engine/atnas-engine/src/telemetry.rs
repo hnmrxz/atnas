@@ -10,7 +10,7 @@ use crate::AppState;
 
 /// ATNAS ships **no** telemetry endpoint.
 ///
-/// The upstream default pointed at the NASty project's own collector, which
+/// The upstream default pointed at the Atnas project's own collector, which
 /// meant an ATNAS box would quietly deliver its usage data to a third party —
 /// data its operators never agreed to receive.
 ///
@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn no_upstream_collector_is_baked_into_this_module() {
-        // ATNAS must never report to the NASty project's collector. This guards
+        // ATNAS must never report to the Atnas project's collector. This guards
         // the whole file rather than just TELEMETRY_URL, so a future edit that
         // pastes the upstream host back in fails here.
         //
@@ -257,11 +257,11 @@ mod tests {
         // text does not contain them (it would otherwise match itself).
         let src = include_str!("telemetry.rs");
         assert!(
-            !src.contains(concat!("nasty", "-telemetry")),
+            !src.contains(concat!("atnas", "-telemetry")),
             "the upstream telemetry host is back in telemetry.rs"
         );
         assert!(
-            !src.contains(concat!("nasty-project", ".workers.dev")),
+            !src.contains(concat!("atnas-project", ".workers.dev")),
             "the upstream telemetry endpoint is back in telemetry.rs"
         );
         assert!(

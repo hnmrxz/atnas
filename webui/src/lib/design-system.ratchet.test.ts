@@ -170,7 +170,9 @@ describe('design system ratchet', () => {
 			// <RouteHeading>, which owns the one <h1>. Both spellings satisfy the rule.
 			const missing = pages.filter((p) => {
 				const code = readFileSync(p, 'utf8');
-				return !/<h1/.test(code) && !/RouteHeading/.test(code);
+				// v3.3 (R138): <PageHeader> is the ONE page header (D5) and owns the <h1> in
+			// route mode; a page that delegates its heading to it satisfies the rule too.
+			return !/<h1/.test(code) && !/RouteHeading/.test(code) && !/<PageHeader/.test(code);
 			});
 			expect(pages.length, 'route page count changed unexpectedly').toBeGreaterThanOrEqual(29);
 			// Was a ceiling of 25 until 2026-12-13: every route page now carries a

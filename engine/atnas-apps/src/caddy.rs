@@ -31,7 +31,7 @@ const ADMIN_URL: &str = "http://127.0.0.1:2019";
 /// route list is left alone — that's the static Caddyfile content.
 const ROUTE_ID_PREFIX: &str = "atnas-app-";
 
-/// Leaf-cert lifetime for the internal-CA fallback (`nasty.local`).
+/// Leaf-cert lifetime for the internal-CA fallback (`atnas.local`).
 /// Caddy duration string format; passed through into the
 /// `automation.policies[].issuers[].lifetime` JSON field. See
 /// `build_tls_automation_json` for the full rationale.
@@ -461,7 +461,7 @@ impl CaddyApi {
     }
 
     /// Replace Caddy's `apps.tls.automation.policies` array with the
-    /// caller's managed-host set + the always-present `nasty.local`
+    /// caller's managed-host set + the always-present `atnas.local`
     /// internal-CA fallback. Empty `policies` ⇒ only the fallback is
     /// pushed; ACME-off boxes still serve a working cert for IP and
     /// unknown-SNI traffic via the `tls internal` site in the
@@ -470,7 +470,7 @@ impl CaddyApi {
     /// One policy per managed host, all sharing the same ACME issuer.
     /// Per-host policies keep failures isolated and make the
     /// `cert_info_for_host` view map one-to-one onto Caddy's storage.
-    /// The `nasty.local` fallback is appended last so SNI matching
+    /// The `atnas.local` fallback is appended last so SNI matching
     /// hits managed hosts first.
     ///
     /// HTTP verb is PATCH: Caddy admin API uses PUT and POST with
@@ -514,7 +514,7 @@ impl CaddyApi {
         let automate: Vec<&str> = policies
             .iter()
             .map(|p| p.host.as_str())
-            .chain(std::iter::once("nasty.local"))
+            .chain(std::iter::once("atnas.local"))
             .chain(extra_internal_subjects.iter().map(String::as_str))
             .collect();
         let automation = build_tls_automation_json(policies, issuer, extra_internal_subjects);
@@ -550,10 +550,10 @@ impl CaddyApi {
         }
 
         if policies.is_empty() {
-            info!("caddy: TLS automation set to fallback-only (nasty.local internal CA)");
+            info!("caddy: TLS automation set to fallback-only (atnas.local internal CA)");
         } else {
             info!(
-                "caddy: set TLS automation for {} managed host(s): {} (+ nasty.local fallback)",
+                "caddy: set TLS automation for {} managed host(s): {} (+ atnas.local fallback)",
                 policies.len(),
                 policies
                     .iter()
@@ -623,14 +623,14 @@ fn build_route_json(route: &AppRoute) -> Value {
 
 /// Build the JSON body for `PATCH /config/apps/tls/automation`. One
 /// policy per managed host (using the shared ACME issuer), plus a
-/// trailing `nasty.local` policy that uses Caddy's internal CA — that
+/// trailing `atnas.local` policy that uses Caddy's internal CA — that
 /// last entry mirrors what `tls internal` in the Caddyfile creates,
 /// and we always include it so a PATCH that replaces the whole policy
 /// list doesn't accidentally orphan the IP / unknown-SNI fallback
 /// cert.
 ///
 /// Order matters: managed hosts first, so Caddy's SNI matching hits
-/// them before falling through to nasty.local.
+/// them before falling through to atnas.local.
 /// Caddy's current `apps.tls` with only `automation` and
 /// `certificates.automate` replaced; everything else (notably
 /// `certificates.load_files` from an operator-supplied cert) is kept.
@@ -662,15 +662,15 @@ fn build_tls_automation_json(
             })
         })
         .collect();
-    // Subjects on the internal-CA fallback: `nasty.local` is always
-    // there (the Caddyfile's `default_sni nasty.local` substitutes it
+    // Subjects on the internal-CA fallback: `atnas.local` is always
+    // there (the Caddyfile's `default_sni atnas.local` substitutes it
     // for SNI-less or unknown-SNI connections, and the cert needs a
     // matching subject), plus every local IP the caller hands in.
     // Adding IPs as SANs lets `https://10.x.x.x` and `https://[fd00::1]`
     // skip the CN-mismatch warning — only the "self-signed CA"
     // warning remains, and that goes away once the operator imports
     // Caddy's root via the existing "download CA root" button.
-    let mut fallback_subjects = vec![Value::String("nasty.local".into())];
+    let mut fallback_subjects = vec![Value::String("atnas.local".into())];
     for s in extra_internal_subjects {
         fallback_subjects.push(Value::String(s.clone()));
     }
@@ -678,7 +678,7 @@ fn build_tls_automation_json(
         "subjects": fallback_subjects,
         // `lifetime` overrides Caddy's 12-hour default for internal-CA
         // leaf certs. The short default means Caddy re-issues the
-        // `nasty.local` leaf any time the box is rebooted after more
+        // `atnas.local` leaf any time the box is rebooted after more
         // than ~8 hours of downtime (Caddy renews at ~2/3 lifetime),
         // which gives the new leaf a fresh SHA-256 fingerprint and
         // invalidates whatever browser exception the operator had
@@ -701,7 +701,7 @@ fn build_tls_automation_json(
         // rejects the long-form `tls { issuer internal { lifetime ... } }`
         // when it duplicates a hostname covered by an
         // auto-generated policy (the site-address-derived one for
-        // `nasty.local`) — "hostname appears in more than one
+        // `atnas.local`) — "hostname appears in more than one
         // automation policy". The short-form `tls internal` in the
         // Caddyfile folds into the auto-generated policy; this
         // admin-API PATCH then replaces it with the lifetime-bearing
@@ -1046,11 +1046,11 @@ mod tests {
             },
         });
         let automation = serde_json::json!({ "policies": [] });
-        let merged = super::merge_tls_app(current, automation.clone(), &["nasty.local"]);
+        let merged = super::merge_tls_app(current, automation.clone(), &["atnas.local"]);
         assert_eq!(merged["automation"], automation);
         assert_eq!(
             merged["certificates"]["automate"],
-            serde_json::json!(["nasty.local"])
+            serde_json::json!(["atnas.local"])
         );
         assert_eq!(
             merged["certificates"]["load_files"][0]["certificate"],
@@ -1058,10 +1058,10 @@ mod tests {
         );
 
         // No existing tls app (Caddy returns null): just our two keys.
-        let fresh = super::merge_tls_app(serde_json::Value::Null, automation, &["nasty.local"]);
+        let fresh = super::merge_tls_app(serde_json::Value::Null, automation, &["atnas.local"]);
         assert_eq!(
             fresh["certificates"],
-            serde_json::json!({ "automate": ["nasty.local"] })
+            serde_json::json!({ "automate": ["atnas.local"] })
         );
     }
 
@@ -1242,7 +1242,7 @@ mod tests {
     #[test]
     fn tls_automation_empty_policies_yields_fallback_only() {
         // The "ACME off" PATCH body. We still emit the trailing
-        // nasty.local internal-CA policy so the IP / unknown-SNI
+        // atnas.local internal-CA policy so the IP / unknown-SNI
         // fallback keeps working — without it, PATCHing an empty
         // policies array would orphan the cert that `tls internal` in
         // the Caddyfile depends on.
@@ -1258,7 +1258,7 @@ mod tests {
         );
         let policies = body["policies"].as_array().unwrap();
         assert_eq!(policies.len(), 1);
-        assert_eq!(policies[0]["subjects"][0], "nasty.local");
+        assert_eq!(policies[0]["subjects"][0], "atnas.local");
         assert_eq!(policies[0]["issuers"][0]["module"], "internal");
     }
 
@@ -1270,7 +1270,7 @@ mod tests {
         // exception. This admin-API field is the only place we can
         // set it (the Caddyfile's long-form `tls { issuer internal
         // { lifetime ... } }` is rejected because it duplicates the
-        // auto-generated automation policy for nasty.local).
+        // auto-generated automation policy for atnas.local).
         let body = build_tls_automation_json(&[], &TlsIssuer::default(), &[]);
         let fallback = &body["policies"][0];
         assert_eq!(fallback["issuers"][0]["module"], "internal");
@@ -1280,9 +1280,9 @@ mod tests {
     #[test]
     fn tls_automation_extra_subjects_attach_to_internal_policy() {
         // Local IPs flow into the internal-CA fallback policy's
-        // `subjects` array alongside `nasty.local`, so the cert
+        // `subjects` array alongside `atnas.local`, so the cert
         // Caddy auto-issues covers direct-IP access without a
-        // CN-mismatch warning. Order: nasty.local first (default_sni
+        // CN-mismatch warning. Order: atnas.local first (default_sni
         // target — keep it as the policy's leading subject), IPs
         // after.
         let body = build_tls_automation_json(
@@ -1299,7 +1299,7 @@ mod tests {
         assert_eq!(policies.len(), 1);
         let subjects = policies[0]["subjects"].as_array().unwrap();
         assert_eq!(subjects.len(), 3);
-        assert_eq!(subjects[0], "nasty.local");
+        assert_eq!(subjects[0], "atnas.local");
         assert_eq!(subjects[1], "10.10.10.67");
         assert_eq!(subjects[2], "fd00::1");
         assert_eq!(policies[0]["issuers"][0]["module"], "internal");
@@ -1328,9 +1328,9 @@ mod tests {
         // Managed-host policy: subjects = [host] only.
         assert_eq!(policies[0]["subjects"][0], "nas.example.com");
         assert_eq!(policies[0]["subjects"].as_array().unwrap().len(), 1);
-        // Internal fallback: nasty.local + IP.
+        // Internal fallback: atnas.local + IP.
         let fallback = policies[1]["subjects"].as_array().unwrap();
-        assert_eq!(fallback[0], "nasty.local");
+        assert_eq!(fallback[0], "atnas.local");
         assert_eq!(fallback[1], "10.10.10.67");
     }
 
@@ -1356,7 +1356,7 @@ mod tests {
         let policies = body["policies"].as_array().unwrap();
         assert_eq!(policies.len(), 2);
         assert_eq!(policies[0]["subjects"][0], "nas.example.com");
-        assert_eq!(policies[1]["subjects"][0], "nasty.local");
+        assert_eq!(policies[1]["subjects"][0], "atnas.local");
     }
 
     #[test]
@@ -1533,7 +1533,7 @@ mod tests {
     fn tls_automation_one_policy_per_host() {
         // Per-host policies isolate failures and match `cert_info_for_host`'s
         // one-cert-per-hostname assumption. Two managed subjects in →
-        // two managed policies out + the nasty.local fallback, not one
+        // two managed policies out + the atnas.local fallback, not one
         // combined-SAN policy.
         let body = build_tls_automation_json(
             &[
@@ -1556,7 +1556,7 @@ mod tests {
         assert_eq!(policies.len(), 3);
         assert_eq!(policies[0]["subjects"][0], "a.example");
         assert_eq!(policies[1]["subjects"][0], "b.example");
-        assert_eq!(policies[2]["subjects"][0], "nasty.local");
+        assert_eq!(policies[2]["subjects"][0], "atnas.local");
     }
 
     #[test]

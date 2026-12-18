@@ -100,7 +100,7 @@
 			<a href="/vms" class="min-w-0 {density === 'compact' ? 'p-3' : 'p-4'} outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={vmAriaLabel()}>
 				<div class="flex min-w-0 items-center justify-between gap-2">
 					<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.compute.vms')}</div>
-					{#if freshnessLabel(vmFreshness)}<div class="shrink-0 text-[0.68rem] font-semibold {freshnessClass(vmFreshness)}" role={vmFreshness === 'refreshing' || vmFreshness === 'stale' || vmFreshness === 'unavailable' ? 'status' : undefined}>{freshnessLabel(vmFreshness)}</div>{/if}
+					{#if freshnessLabel(vmFreshness)}<div class="shrink-0 text-xs font-semibold {freshnessClass(vmFreshness)}" role={vmFreshness === 'refreshing' || vmFreshness === 'stale' || vmFreshness === 'unavailable' ? 'status' : undefined}>{freshnessLabel(vmFreshness)}</div>{/if}
 				</div>
 				{#if vms}
 					<div class="mt-2 text-2xl font-bold tabular-nums">{runningVms.length} <span class="text-base font-medium text-muted-foreground">/ {vms.length}</span></div>
@@ -115,7 +115,7 @@
 			<a href="/apps" class="min-w-0 {density === 'compact' ? 'p-3' : 'p-4'} outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={i18n.t('dashboard.compute.dockerAria', { label: dockerLabel(), detail: `${dockerDetail()}${freshnessDescription(containerFreshness)}` })}>
 				<div class="flex min-w-0 items-center justify-between gap-2">
 					<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{i18n.t('dashboard.compute.docker')}</div>
-					{#if freshnessLabel(containerFreshness)}<div class="shrink-0 text-[0.68rem] font-semibold {freshnessClass(containerFreshness)}" role={containerFreshness === 'refreshing' || containerFreshness === 'stale' || containerFreshness === 'unavailable' ? 'status' : undefined}>{freshnessLabel(containerFreshness)}</div>{/if}
+					{#if freshnessLabel(containerFreshness)}<div class="shrink-0 text-xs font-semibold {freshnessClass(containerFreshness)}" role={containerFreshness === 'refreshing' || containerFreshness === 'stale' || containerFreshness === 'unavailable' ? 'status' : undefined}>{freshnessLabel(containerFreshness)}</div>{/if}
 				</div>
 				<div class="mt-2 truncate text-2xl font-bold tabular-nums {dockerClass()}" title={dockerLabel()}>{dockerLabel()}</div>
 				<div class="mt-2 text-xs text-muted-foreground">{dockerDetail()}</div>

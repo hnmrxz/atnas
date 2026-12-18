@@ -1142,7 +1142,7 @@ export interface FirmwareConstraints {
 	sb_blocks_apply_reason: string;
 }
 
-export type ReleaseChannel = 'mild' | 'spicy' | 'nasty';
+export type ReleaseChannel = 'mild' | 'spicy' | 'atnas';
 
 export interface UpdateInfo {
 	current_version: string;
@@ -1224,7 +1224,7 @@ export interface Generation {
 	date: string;
 	nixos_version: string;
 	kernel_version: string;
-	nasty_version: string | null;
+	atnas_version: string | null;
 	current: boolean;
 	booted: boolean;
 	label: string | null;
@@ -1884,7 +1884,7 @@ export interface NotificationChannel {
 	url?: string;
 	headers?: Record<string, string>;
 	/** Optional HMAC-SHA256 signing key. When set, every webhook POST
-	 * carries an `X-NASty-Signature: sha256=<hex>` header. Receivers
+	 * carries an `X-Atnas-Signature: sha256=<hex>` header. Receivers
 	 * verify by recomputing HMAC-SHA256 of the raw body with the same
 	 * key — proves the request actually came from ATNAS. */
 	secret?: string;

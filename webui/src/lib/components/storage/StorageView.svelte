@@ -1149,7 +1149,8 @@
 					subvolumes: [],
 					children: [],
 					capacity: null,
-					serverGuarded: true
+					serverGuarded: true,
+					redundancy: null
 				};
 		if (!await confirmDangerous(
 			i18n.t('filesystems.destroyConfirmTitle', { name }),
@@ -1913,7 +1914,7 @@
 
 	function classColor(cls: string): string {
 		switch (cls) {
-			case 'nvme': return 'bg-violet-950 text-violet-300';
+			case 'nvme': return 'bg-chart-5/15 text-chart-5';
 			case 'ssd':  return 'bg-info/15 text-info-foreground';
 			case 'mmc':  return 'bg-warning/15 text-warning-foreground';
 			case 'hdd':  return 'bg-success/15 text-success-foreground';
@@ -2075,12 +2076,12 @@
 												<input type="checkbox" checked={selectedPaths.includes(dev.path)}
 													onchange={() => toggleDevice(dev.path)} class="h-4 w-4 shrink-0" />
 												<span class="font-mono text-xs shrink-0">{diskPath}</span>
-												<span class="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-success-foreground">{i18n.t('filesystems.freeSpace')}</span>
+												<span class="rounded bg-success/15 px-1.5 py-0.5 text-xs font-semibold uppercase text-success-foreground">{i18n.t('filesystems.freeSpace')}</span>
 												<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 												<span class="text-xs text-muted-foreground">{i18n.t('filesystems.newPartitionHint')}</span>
 											</div>
 											{#if dev.model || dev.vendor || dev.transport || dev.serial}
-												<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+												<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
 													{#if dev.model}<span>{dev.model}</span>{/if}
 													{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 													{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
@@ -2109,18 +2110,18 @@
 											<input type="checkbox" checked={selectedPaths.includes(dev.path)}
 												onchange={() => toggleDevice(dev.path)} class="h-4 w-4 shrink-0" />
 											<span class="font-mono text-xs shrink-0">{dev.path}</span>
-											<span class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">
+											<span class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">
 												{dev.device_class}
 											</span>
 											<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
 											{#if diskNeedsPreparation(dev)}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-warning-foreground">{i18n.t('filesystems.needsPreparationBadge')}</span>
+												<span class="rounded border border-warning/40 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.needsPreparationBadge')}</span>
 											{:else if dev.fs_type}
-												<span class="rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-warning-foreground">{i18n.t('filesystems.hasSignaturesBadge')}</span>
+												<span class="rounded border border-warning/40 px-1.5 py-0.5 text-xs text-warning-foreground">{i18n.t('filesystems.hasSignaturesBadge')}</span>
 											{/if}
 										</div>
 										{#if dev.model || dev.vendor || dev.transport || dev.serial}
-											<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+											<div class="ml-7 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
 												{#if dev.model}<span>{dev.model}</span>{/if}
 												{#if dev.vendor && dev.vendor !== dev.model}<span class="opacity-70">{dev.vendor}</span>{/if}
 												{#if dev.transport}<span class="uppercase opacity-70">{dev.transport}</span>{/if}
@@ -2161,7 +2162,7 @@
 									</div>
 									<span class="font-semibold text-sm">{profile.name}</span>
 									{#if profile.recommended && profile.available}
-										<span class="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary uppercase">{i18n.t('filesystems.recommended')}</span>
+										<span class="rounded bg-primary/20 px-1.5 py-0.5 text-xs font-semibold text-primary uppercase">{i18n.t('filesystems.recommended')}</span>
 									{/if}
 								</div>
 							</div>
@@ -2174,32 +2175,32 @@
 										<div class="flex flex-wrap gap-2">
 											{#each selectedDeviceObjects() as dev}
 												<div class="flex items-center gap-1.5 rounded border border-border px-2 py-1">
-													<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
-													<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
+													<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+													<span class="font-mono text-xs text-muted-foreground">{dev.path}</span>
 												</div>
 											{/each}
 										</div>
 									{:else if profile.id === 'write_cache'}
 										<div class="flex items-start gap-6">
 											<div>
-												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.fastWritesMetadata')}</div>
+												<div class="mb-1 text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.fastWritesMetadata')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class !== 'hdd') as dev}
 														<div class="flex items-center gap-1.5 rounded border border-info/50 bg-info/30 px-2 py-1">
-															<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
-															<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
+															<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+															<span class="font-mono text-xs text-muted-foreground">{dev.path}</span>
 														</div>
 													{/each}
 												</div>
 											</div>
 											<div class="mt-4 text-muted-foreground">→</div>
 											<div>
-												<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.slowColdData')}</div>
+												<div class="mb-1 text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('filesystems.slowColdData')}</div>
 												<div class="flex flex-col gap-1">
 													{#each selectedDeviceObjects().filter(d => d.device_class === 'hdd') as dev}
 														<div class="flex items-center gap-1.5 rounded border border-warning/50 bg-warning/30 px-2 py-1">
-															<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
-															<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
+															<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+															<span class="font-mono text-xs text-muted-foreground">{dev.path}</span>
 														</div>
 													{/each}
 												</div>
@@ -2207,18 +2208,18 @@
 										</div>
 									{:else if profile.id === 'full_tiering'}
 										<div class="flex items-start gap-4">
-											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-violet-800/50 bg-violet-950/30'],
+											{#each [['nvme', i18n.t('filesystems.writesMetadata'), 'border-chart-5/40 bg-chart-5/15'],
 											         ['ssd', i18n.t('filesystems.readCache'), 'border-info/50 bg-info/30'],
 											         ['hdd', i18n.t('filesystems.coldStorage'), 'border-warning/50 bg-warning/30']] as [cls, role, colors]}
 												{@const devs = selectedDeviceObjects().filter(d => d.device_class === cls)}
 												{#if devs.length > 0}
 													<div>
-														<div class="mb-1 text-[10px] text-muted-foreground uppercase tracking-wide">{role}</div>
+														<div class="mb-1 text-xs text-muted-foreground uppercase tracking-wide">{role}</div>
 														<div class="flex flex-col gap-1">
 															{#each devs as dev}
 																<div class="flex items-center gap-1.5 rounded border {colors} px-2 py-1">
-																	<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(cls)}">{cls}</span>
-																	<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
+																	<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(cls)}">{cls}</span>
+																	<span class="font-mono text-xs text-muted-foreground">{dev.path}</span>
 																</div>
 															{/each}
 														</div>
@@ -2230,20 +2231,20 @@
 									<div class="flex flex-wrap gap-2">
 										{#each selectedDeviceObjects() as dev}
 											<div class="flex items-center gap-1.5 rounded border border-border px-2 py-1">
-												<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
-												<span class="font-mono text-[10px] text-muted-foreground">{dev.path}</span>
+												<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+												<span class="font-mono text-xs text-muted-foreground">{dev.path}</span>
 											</div>
 										{/each}
 									</div>
 								{:else if profile.id === 'manual'}
 									<div class="space-y-3">
 										<div>
-											<div class="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.deviceLabels')}</div>
+											<div class="mb-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.deviceLabels')}</div>
 											<div class="space-y-1.5">
 												{#each selectedDeviceObjects() as dev}
 													<div class="flex items-center gap-2">
-														<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
-														<span class="w-28 font-mono text-[10px] text-muted-foreground shrink-0">{dev.path}</span>
+														<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+														<span class="w-28 font-mono text-xs text-muted-foreground shrink-0">{dev.path}</span>
 														<input
 															type="text"
 															value={manualLabels[dev.path] ?? ''}
@@ -2257,19 +2258,19 @@
 										</div>
 										<div class="grid grid-cols-2 gap-2">
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.foregroundTarget')}</div>
+												<div class="mb-1 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.foregroundTarget')}</div>
 												<input type="text" bind:value={manualFgTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.metadataTarget')}</div>
+												<div class="mb-1 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.metadataTarget')}</div>
 												<input type="text" bind:value={manualMetaTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundTarget')}</div>
+												<div class="mb-1 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundTarget')}</div>
 												<input type="text" bind:value={manualBgTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 											<div>
-												<div class="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.promoteTarget')}</div>
+												<div class="mb-1 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.promoteTarget')}</div>
 												<input type="text" bind:value={manualPromoteTarget} placeholder={i18n.t('filesystems.labelOrEmpty')} class="h-7 w-full rounded border border-input bg-transparent px-2 text-xs" />
 											</div>
 										</div>
@@ -2296,10 +2297,10 @@
 						{#each selectedDeviceObjects() as dev}
 							<span class="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs">
 								{#if dev.dev_type === 'free'}
-									<span class="rounded bg-success/15 px-1 py-0.5 text-[10px] font-semibold uppercase text-success-foreground">{i18n.t('filesystems.free')}</span>
+									<span class="rounded bg-success/15 px-1 py-0.5 text-xs font-semibold uppercase text-success-foreground">{i18n.t('filesystems.free')}</span>
 									<span class="font-mono">{dev.path.replace(':free', '')} {i18n.t('filesystems.newPartition')}</span>
 								{:else}
-									<span class="rounded px-1 py-0.5 text-[10px] font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
+									<span class="rounded px-1 py-0.5 text-xs font-semibold uppercase {classColor(dev.device_class)}">{dev.device_class}</span>
 									<span class="font-mono">{dev.path}</span>
 								{/if}
 								{#if profile.device_labels[dev.path]}
@@ -2420,7 +2421,7 @@
 							<span class="text-muted-foreground">{i18n.t('filesystems.estimatedUsable')}</span>
 							<span class="font-mono font-semibold">~{formatBytes(usable)}</span>
 						</div>
-						<p class="mt-2 text-[11px] text-muted-foreground">
+						<p class="mt-2 text-xs text-muted-foreground">
 							{i18n.t('filesystems.estimateNote')}
 						</p>
 					</div>
@@ -2604,7 +2605,7 @@
 {/if}
 
 {#if fsListError && !loading && (filesystems.length > 0 || unavailableFilesystems.length > 0)}
-	<p class="mb-4 rounded-md border border-amber-700/50 bg-warning/20 px-3 py-2 text-sm text-warning-foreground" role="status">
+	<p class="mb-4 rounded-md border border-warning/50 bg-warning/20 px-3 py-2 text-sm text-warning-foreground" role="status">
 		{i18n.t('filesystems.lastKnownState', { error: fsListError ?? '' })}
 	</p>
 {/if}
@@ -2680,6 +2681,39 @@
 			</CardContent>
 		</Card>
 	{/each}
+
+	{#if filesystems.length > 0}
+		<section
+			class="mb-4 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--raised-shadow)]"
+			data-storage-topology
+			aria-labelledby="storage-topology-title"
+		>
+			<h3 id="storage-topology-title" class="text-sm font-semibold">{i18n.t('filesystems.topologyTitle')}</h3>
+			<ul class="mt-2 space-y-2">
+				{#each filesystems as fs (fs.uuid)}
+					<li class="flex flex-wrap items-center gap-2 text-sm">
+						<span class="rounded-md bg-secondary px-2 py-0.5 font-medium">{fs.name}</span>
+						<span aria-hidden="true" class="text-muted-foreground">←</span>
+						{#each fs.devices as dev (dev.path)}
+							{@const health = diskHealth.find((d) => d.device === dev.path)}
+							<span class="inline-flex items-center gap-1 rounded-md border border-border/70 px-2 py-0.5 text-xs">
+								<span class="font-mono">{dev.path.replace('/dev/', '')}</span>
+								{#if health}
+									<span class={health.health_passed ? 'text-success-foreground' : 'text-destructive-foreground'}
+										>{health.health_passed ? i18n.t('filesystems.topologyHealthy') : i18n.t('filesystems.topologyAttention')}</span
+									>
+								{/if}
+							</span>
+						{/each}
+						{#if fs.mount_point}
+							<span aria-hidden="true" class="text-muted-foreground">→</span>
+							<span class="font-mono text-xs text-muted-foreground">{fs.mount_point}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#each filesystems as fs (fs.uuid)}
 		<Card class="mb-4">
@@ -2797,10 +2831,10 @@
 								onclick={() => rawErrShown = rawErrShown === fs.name ? null : fs.name}>
 								{rawErrShown === fs.name ? i18n.t('filesystems.hideBcachefsOutput') : i18n.t('filesystems.showBcachefsOutput')}
 							</button>
-							<span class="ml-auto text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.attempted', { ago: humanAgo(e.attempted_at) })}</span>
+							<span class="ml-auto text-xs text-muted-foreground">{i18n.t('filesystems.attempted', { ago: humanAgo(e.attempted_at) })}</span>
 						</div>
 						{#if rawErrShown === fs.name}
-							<pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[0.7rem] font-mono">{e.raw}</pre>
+							<pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs font-mono">{e.raw}</pre>
 						{/if}
 					</div>
 				{/if}
@@ -2814,7 +2848,7 @@
 							<span class="text-xs {fsckChip(fsck).cls}">· {fsckChip(fsck).label}</span>
 							{#if fsck?.running && fsck.progress_percent != null}
 								<div class="ml-1 h-1.5 w-24 overflow-hidden rounded-full bg-secondary">
-									<div class="h-full rounded-full bg-blue-400" style="width: {fsck.progress_percent}%"></div>
+									<div class="h-full rounded-full bg-info" style="width: {fsck.progress_percent}%"></div>
 								</div>
 							{/if}
 							<div class="ml-auto flex gap-2">
@@ -2833,7 +2867,7 @@
 							</div>
 						</div>
 						{#if locked}
-							<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.lockedBeforeCheck')}</p>
+							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('filesystems.lockedBeforeCheck')}</p>
 						{/if}
 						{#if fsck?.last_output}
 							<button type="button" class="mt-2 text-xs text-muted-foreground underline underline-offset-2"
@@ -2841,7 +2875,7 @@
 								{fsckOutputShown === fs.name ? i18n.t('filesystems.hideOutput') : i18n.t('filesystems.showOutput')}
 							</button>
 							{#if fsckOutputShown === fs.name}
-								<pre class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[0.7rem] font-mono">{fsck.last_output}</pre>
+								<pre class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs font-mono">{fsck.last_output}</pre>
 							{/if}
 						{/if}
 					</div>
@@ -2885,7 +2919,7 @@
 					<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
 						<!-- Compression -->
 						<fieldset class="rounded-md border border-border p-3">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.compression')}</legend>
+							<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.compression')}</legend>
 							<div class="grid grid-cols-2 gap-3">
 								<div>
 									<label for="edit-compression-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.foreground')}</label>
@@ -2919,7 +2953,7 @@
 						</fieldset>
 						<!-- Data Protection (basic) -->
 						<fieldset class="rounded-md border border-border p-3">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataProtection')}</legend>
+							<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataProtection')}</legend>
 							<div>
 								<label for="edit-data-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.dataReplicas')}</label>
 								<input id="edit-data-replicas-{fs.name}" type="number" min="1" max="4" bind:value={editDataReplicas} class="h-8 w-32 rounded-md border border-input bg-transparent px-2 text-sm" />
@@ -2931,7 +2965,7 @@
 						</fieldset>
 						<!-- Data Targets (#434): route each data class to a device-label tier -->
 						<fieldset class="rounded-md border border-border p-3 sm:col-span-2">
-							<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataTargets')}</legend>
+							<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.dataTargets')}</legend>
 							{#if targetOptions(fs).length === 0}
 								<p class="text-xs text-muted-foreground">{i18n.t('filesystems.noLabelsBefore')}<span class="font-mono">ssd.fast</span>{i18n.t('filesystems.noLabelsMiddle')}<span class="font-mono">hdd.bulk</span>{i18n.t('filesystems.noLabelsAfter')}</p>
 							{:else}
@@ -2966,7 +3000,7 @@
 										</select>
 									</div>
 								</div>
-								<p class="mt-1.5 text-[0.6rem] text-muted-foreground">{i18n.t('filesystems.targetsNoteBefore')}<strong>{i18n.t('filesystems.targetsNoteGroup')}</strong>{i18n.t('filesystems.targetsNoteMiddle')}<span class="font-mono">hdd</span>{i18n.t('filesystems.targetsNoteAfter')}</p>
+								<p class="mt-1.5 text-xs text-muted-foreground">{i18n.t('filesystems.targetsNoteBefore')}<strong>{i18n.t('filesystems.targetsNoteGroup')}</strong>{i18n.t('filesystems.targetsNoteMiddle')}<span class="font-mono">hdd</span>{i18n.t('filesystems.targetsNoteAfter')}</p>
 							{/if}
 						</fieldset>
 					</div>
@@ -2984,7 +3018,7 @@
 							<div class="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2">
 								<!-- Checksums + Metadata Replicas -->
 								<fieldset class="rounded-md border border-border p-3">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.checksumsMetadata')}</legend>
+									<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.checksumsMetadata')}</legend>
 									<div>
 										<label for="edit-meta-replicas-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.metadataReplicas')}</label>
 										<input id="edit-meta-replicas-{fs.name}" type="number" min="1" max="4" bind:value={editMetadataReplicas} class="h-8 w-32 rounded-md border border-input bg-transparent px-2 text-sm" />
@@ -3012,7 +3046,7 @@
 								</fieldset>
 								<!-- Background Mover -->
 								<fieldset class="rounded-md border border-border p-3">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundMover')}</legend>
+									<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.backgroundMover')}</legend>
 									<div class="grid grid-cols-2 gap-3">
 										<div>
 											<label for="edit-move-ios-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.iosInFlight')}</label>
@@ -3026,7 +3060,7 @@
 								</fieldset>
 								<!-- Mount Options -->
 								<fieldset class="rounded-md border border-border p-3 sm:col-span-2">
-									<legend class="px-1.5 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.mountOptions')}</legend>
+									<legend class="px-1.5 text-xs uppercase tracking-wide text-muted-foreground">{i18n.t('filesystems.mountOptions')}</legend>
 									<div>
 										<label for="edit-vu-{fs.name}" class="mb-1 block text-xs text-muted-foreground">{i18n.t('filesystems.versionUpgrade')}</label>
 										<select id="edit-vu-{fs.name}" bind:value={editVersionUpgrade} class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm">
@@ -3055,11 +3089,11 @@
 									</div>
 									<div class="mt-2 max-w-xs">
 										<div>
-											<Label class="text-[0.65rem]">{i18n.t('filesystems.journalFlushDelay')}</Label>
+											<Label class="text-xs">{i18n.t('filesystems.journalFlushDelay')}</Label>
 											<Input type="number" bind:value={editJournalFlushDelay} placeholder="1000" class="mt-0.5 h-7 text-xs" />
 										</div>
 									</div>
-									<p class="mt-1.5 text-[0.6rem] text-muted-foreground">{i18n.t('filesystems.remountNote')}</p>
+									<p class="mt-1.5 text-xs text-muted-foreground">{i18n.t('filesystems.remountNote')}</p>
 								</fieldset>
 							</div>
 						{/if}
@@ -3090,12 +3124,12 @@
 									{#if fs.options.encrypted}
 										Yes
 										{#if fs.options.locked}
-											<Badge variant="destructive" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.locked')}</Badge>
+											<Badge variant="destructive" class="ml-1 text-xs">{i18n.t('filesystems.locked')}</Badge>
 										{:else}
-											<Badge variant="default" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.unlocked')}</Badge>
+											<Badge variant="default" class="ml-1 text-xs">{i18n.t('filesystems.unlocked')}</Badge>
 										{/if}
 										{#if fs.options.key_stored}
-											<Badge variant="secondary" class="ml-1 text-[0.6rem]">{i18n.t('filesystems.autoUnlock')}</Badge>
+											<Badge variant="secondary" class="ml-1 text-xs">{i18n.t('filesystems.autoUnlock')}</Badge>
 										{/if}
 									{:else}
 										No
@@ -3113,7 +3147,7 @@
 
 							<!-- Targets -->
 							<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs self-start">
-								<span class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground col-span-2 mb-1">{i18n.t('filesystems.dataTargets')}</span>
+								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground col-span-2 mb-1">{i18n.t('filesystems.dataTargets')}</span>
 								<span class="text-muted-foreground">{i18n.t('filesystems.foreground')}</span>
 								<span>{fs.options.foreground_target ?? '—'}</span>
 								<span class="text-muted-foreground">{i18n.t('filesystems.background')}</span>
@@ -3166,10 +3200,10 @@
 										<td class="p-2 font-mono text-xs">
 											{dev.path}
 											{#if dev.durability !== null && dev.durability !== undefined && dev.durability !== 1}
-												<span class="ml-1 rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">durability={dev.durability}</span>
+												<span class="ml-1 rounded bg-secondary px-1 py-0.5 text-xs text-muted-foreground">durability={dev.durability}</span>
 											{/if}
 											{#if dev.discard}
-												<span class="ml-1 rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">discard</span>
+												<span class="ml-1 rounded bg-secondary px-1 py-0.5 text-xs text-muted-foreground">discard</span>
 											{/if}
 										</td>
 										<td class="p-2 text-xs">
@@ -3368,17 +3402,17 @@
 													<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
 														<span class="font-mono">{dev.path}</span>
 														<span class="text-muted-foreground">{formatBytes(dev.size_bytes)}</span>
-														<span class="rounded bg-secondary px-1 py-0.5 text-[10px] uppercase text-muted-foreground">{dev.device_class}</span>
-														{#if dev.dev_type === 'part'}<span class="rounded bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground">{i18n.t('filesystems.part')}</span>{/if}
+														<span class="rounded bg-secondary px-1 py-0.5 text-xs uppercase text-muted-foreground">{dev.device_class}</span>
+														{#if dev.dev_type === 'part'}<span class="rounded bg-secondary px-1 py-0.5 text-xs text-muted-foreground">{i18n.t('filesystems.part')}</span>{/if}
 														{#if kind === 'offline_member'}
-															<span class="rounded bg-info/15 px-1.5 py-0.5 text-[10px] text-info-foreground" title={i18n.t('filesystems.offlineMemberTitle')}>{i18n.t('filesystems.offlineMember')}</span>
+															<span class="rounded bg-info/15 px-1.5 py-0.5 text-xs text-info-foreground" title={i18n.t('filesystems.offlineMemberTitle')}>{i18n.t('filesystems.offlineMember')}</span>
 														{:else if kind === 'former_member'}
-															<span class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning-foreground" title={i18n.t('filesystems.formerMemberTitle')}>{i18n.t('filesystems.formerMember')}</span>
+															<span class="rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning-foreground" title={i18n.t('filesystems.formerMemberTitle')}>{i18n.t('filesystems.formerMember')}</span>
 														{:else if dev.fs_type}
-															<span class="rounded bg-warning/15 px-1 py-0.5 text-[10px] text-warning-foreground" title={i18n.t('filesystems.hasFilesystemTitle')}>{dev.fs_type}</span>
+															<span class="rounded bg-warning/15 px-1 py-0.5 text-xs text-warning-foreground" title={i18n.t('filesystems.hasFilesystemTitle')}>{dev.fs_type}</span>
 														{/if}
 													</span>
-													<span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.7rem] text-muted-foreground">
+													<span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
 														{#if dev.model}<span class="font-mono">{dev.model}</span>{/if}
 														{#if dev.serial}<span class="font-mono">SN {dev.serial}</span>{/if}
 														{#if smart}
@@ -3401,7 +3435,7 @@
 											<div>
 												<Label for={sid('add-dev-label')}>{i18n.t('filesystems.labelOptional')}</Label>
 												<Input id={sid('add-dev-label')} bind:value={addDeviceLabel} placeholder={i18n.t('filesystems.labelExamplePlaceholder')} class="mt-1" />
-												<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.labelTieringNote')}</p>
+												<p class="mt-1 text-xs text-muted-foreground">{i18n.t('filesystems.labelTieringNote')}</p>
 											</div>
 											<div>
 												<Label for={sid('add-dev-durability')}>{i18n.t('filesystems.durability')}</Label>
@@ -3410,7 +3444,7 @@
 													<option value="0">{i18n.t('filesystems.durabilityCache')}</option>
 													<option value="2">{i18n.t('filesystems.durabilityRaid')}</option>
 												</select>
-												<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('filesystems.durabilityNote')}</p>
+												<p class="mt-1 text-xs text-muted-foreground">{i18n.t('filesystems.durabilityNote')}</p>
 											</div>
 										</div>
 									{/if}

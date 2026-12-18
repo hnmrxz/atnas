@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	let licenseText = $state('');
 	let thirdPartyText = $state('');
 
@@ -16,7 +17,7 @@
 </script>
 
 <div class="mx-auto max-w-4xl space-y-8 p-6">
-	<h1 class="text-xl font-semibold">{i18n.t('licenses.title')}</h1>
+	<PageHeader title={i18n.t('licenses.title')} />
 
 	<section>
 		<h2 class="mb-3 text-base font-semibold">{i18n.t('licenses.atnasLicense')}</h2>

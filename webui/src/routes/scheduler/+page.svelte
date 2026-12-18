@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	/**
 	 * General task scheduler — the WebUI half of `router/scheduler.rs`.
 	 *
@@ -241,30 +242,23 @@
 </script>
 
 <div class="mx-auto max-w-5xl space-y-6 p-4 sm:p-6" aria-busy={loading}>
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-		<div>
-			<h1 class="flex items-center gap-2 text-2xl font-semibold">
-				<CalendarClock class="h-6 w-6" aria-hidden="true" />
-				{i18n.t('nav.scheduler')}
-			</h1>
-			<p class="mt-1 text-sm text-muted-foreground">{i18n.t('scheduler.subtitle')}</p>
-			<p class="mt-1 font-mono text-xs text-muted-foreground">{i18n.t('scheduler.grammarShort')}</p>
-		</div>
-		<div class="flex shrink-0 items-center gap-2">
-			{#if loading}
+	<PageHeader title={i18n.t('nav.scheduler')} subtitle={i18n.t('scheduler.subtitle')}>
+			{#snippet actions()}
+				{#if loading}
 				<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
 				<span class="sr-only">{i18n.t('scheduler.loading')}</span>
-			{/if}
-			<Button variant="outline" disabled={loading} onclick={() => void load()}>
+				{/if}
+				<Button variant="outline" disabled={loading} onclick={() => void load()}>
 				<RefreshCw class="h-4 w-4" aria-hidden="true" />
 				{i18n.t('scheduler.refresh')}
-			</Button>
-			<Button disabled={!canMutate || saving} onclick={openCreate}>
+				</Button>
+				<Button disabled={!canMutate || saving} onclick={openCreate}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
 				{i18n.t('scheduler.newTask')}
-			</Button>
-		</div>
-	</div>
+				</Button>
+			{/snippet}
+		</PageHeader>
+		<p class="font-mono text-xs text-muted-foreground">{i18n.t('scheduler.grammarShort')}</p>
 
 	{#if denial}
 		<p class="text-xs text-muted-foreground" role="status">{denial}</p>

@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	let routes: CaddyRouteSummary[] = $state([]);
@@ -62,15 +63,15 @@
 	});
 
 	function sourceBadge(source: string): { class: string; label: string } {
-		if (source === 'engine-app') return { class: 'bg-blue-500/15 text-info-foreground border-blue-500/30', label: i18n.t('ingress.sourceEngine') };
+		if (source === 'engine-app') return { class: 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] border-transparent', label: i18n.t('ingress.sourceEngine') };
 		return { class: 'bg-muted text-muted-foreground border-border', label: i18n.t('ingress.sourceStatic') };
 	}
 
 	function matchKindBadge(kind: string): { class: string; label: string } {
 		switch (kind) {
-			case 'host':      return { class: 'bg-emerald-500/15 text-success-foreground border-emerald-500/30', label: i18n.t('ingress.matchHost') };
-			case 'path':      return { class: 'bg-amber-500/15 text-warning-foreground border-amber-500/30', label: i18n.t('ingress.matchPath') };
-			case 'catch_all': return { class: 'bg-slate-800 text-slate-300 border-slate-600', label: i18n.t('ingress.matchCatchAll') };
+			case 'host':      return { class: 'bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)] border-transparent', label: i18n.t('ingress.matchHost') };
+			case 'path':      return { class: 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)] border-transparent', label: i18n.t('ingress.matchPath') };
+			case 'catch_all': return { class: 'bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)] border-transparent', label: i18n.t('ingress.matchCatchAll') };
 			default:          return { class: 'bg-muted text-muted-foreground border-border', label: kind };
 		}
 	}
@@ -82,19 +83,19 @@
 	 * colour alone. */
 	function certBadge(c: import('$lib/types').HostCert): { class: string; label: string; title: string } {
 		const d = c.expires_in_days;
-		let cls = 'bg-emerald-500/15 text-success-foreground border-emerald-500/30';
+		let cls = 'bg-success/15 text-success-foreground border-success/30';
 		let label = i18n.t('ingress.certValid');
 		if (d === null || d === undefined) {
 			cls = 'bg-muted text-muted-foreground border-border';
 			label = i18n.t('ingress.certLabel');
 		} else if (d < 0) {
-			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
+			cls = 'bg-destructive/15 text-destructive-foreground border-destructive/30';
 			label = i18n.t('ingress.certExpired');
 		} else if (d <= 7) {
-			cls = 'bg-red-500/15 text-destructive-foreground border-red-500/30';
+			cls = 'bg-destructive/15 text-destructive-foreground border-destructive/30';
 			label = i18n.t('ingress.certDays', { days: d });
 		} else if (d <= 30) {
-			cls = 'bg-amber-500/15 text-warning-foreground border-amber-500/30';
+			cls = 'bg-warning/15 text-warning-foreground border-warning/30';
 			label = i18n.t('ingress.certDays', { days: d });
 		} else {
 			label = i18n.t('ingress.certDays', { days: d });
@@ -106,15 +107,12 @@
 		return { class: cls, label, title: parts.join('\n') };
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.ingress')}</h1>
-
+<PageHeader title={i18n.t('nav.ingress')} />
 
 <svelte:head><title>{i18n.t('nav.ingress')} · ATNAS</title></svelte:head>
 
 <div class="mb-4">
-	<p class="mt-1 text-sm text-muted-foreground">
+	<p class="text-sm text-muted-foreground">
 		{i18n.t('ingress.subtitleLead')}<a href="/apps" class="text-info-foreground underline decoration-1 underline-offset-2 hover:text-info-foreground">{i18n.t('ingress.subtitleLink')}</a>{i18n.t('ingress.subtitleTail')}
 	</p>
 </div>
@@ -124,7 +122,7 @@
 {:else if error}
 	<div class="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm">
 		<div class="font-medium text-destructive-foreground">{i18n.t('ingress.loadError')}</div>
-		<div class="mt-1 text-xs text-muted-foreground font-mono">{error}</div>
+		<div class="mt-1 text-xs text-destructive-foreground font-mono">{error}</div>
 		<Button class="mt-3" size="sm" onclick={refresh}>{i18n.t('common.retry')}</Button>
 	</div>
 {:else if routes.length === 0}
@@ -155,7 +153,7 @@
 							{@const mb = matchKindBadge(r.match_kind)}
 							<tr class="border-t border-border">
 								<td class="p-2">
-									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.65rem] {mb.class}">{mb.label}</span>
+									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs {mb.class}">{mb.label}</span>
 								</td>
 								<td class="p-2 font-mono text-xs break-all">
 									<!-- Make the value clickable when it resolves to a real URL.
@@ -181,7 +179,7 @@
 								<td class="p-2 whitespace-nowrap">
 									{#if r.cert}
 										{@const cb = certBadge(r.cert)}
-										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] cursor-help {cb.class}" title={cb.title}>{cb.label}</span>
+										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs cursor-help {cb.class}" title={cb.title}>{cb.label}</span>
 									{:else if r.match_kind === "host"}
 										<!-- Host route with no cert on disk yet — issuance is
 										     eager (engine pushes automation on ingress set) but
@@ -190,13 +188,13 @@
 										     live state per host (issuing / failed / active) with
 										     the last log message; we just point there from the
 										     tooltip rather than duplicating the polling logic. -->
-										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] bg-muted text-muted-foreground border-border" title={i18n.t('ingress.pendingCertTitle')}>{i18n.t('ingress.pending')}</span>
+										<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs bg-muted text-muted-foreground border-border" title={i18n.t('ingress.pendingCertTitle')}>{i18n.t('ingress.pending')}</span>
 									{:else}
 										<span class="text-muted-foreground">—</span>
 									{/if}
 								</td>
 								<td class="p-2">
-									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.65rem] {sb.class}">{sb.label}</span>
+									<span class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs {sb.class}">{sb.label}</span>
 								</td>
 								<td class="p-2 text-xs">
 									{#if r.app_name}

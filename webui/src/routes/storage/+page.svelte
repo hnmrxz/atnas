@@ -1,4 +1,6 @@
 <script lang="ts">
+	import PageHeader from '$lib/components/ui/page-header.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	/**
 	 * Storage Analyzer — where the space went on one filesystem.
 	 *
@@ -226,19 +228,8 @@
 </script>
 
 <div class="mx-auto max-w-5xl space-y-6 p-4 sm:p-6" aria-busy={loading || starting}>
-	<div>
-		<h1 class="flex items-center gap-2 text-2xl font-semibold">
-			<ChartPie class="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-			{t('nav.storage')}
-		</h1>
-		<p class="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-			<span>{t('storage.subtitle')}</span>
-			{#if loading}
-				<RefreshCw class="h-4 w-4 animate-spin" aria-hidden="true" />
-				<span class="sr-only">{t('storage.loading')}</span>
-			{/if}
-		</p>
-	</div>
+	<PageHeader title={t('nav.storage')} subtitle={t('storage.subtitle')} />
+	{#if loading}<span class="sr-only">{t('storage.loading')}</span>{/if}
 
 	{#if loadError}
 		<Card>
@@ -249,12 +240,7 @@
 	{/if}
 
 	{#if !loading && mounted.length === 0}
-		<Card>
-			<CardContent class="flex flex-col items-center py-10 text-center text-sm text-muted-foreground">
-				<span class="font-medium">{t('storage.noFilesystems')}</span>
-				<span class="mt-1">{t('storage.noFilesystemsHint')}</span>
-			</CardContent>
-		</Card>
+		<EmptyState title={t('storage.noFilesystems')} body={t('storage.noFilesystemsHint')} />
 	{:else if mounted.length > 0}
 		<Card>
 			<CardContent class="space-y-5 pt-6">

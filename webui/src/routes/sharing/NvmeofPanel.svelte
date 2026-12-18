@@ -109,7 +109,7 @@
 						{i18n.t(subsys.namespaces.length !== 1 ? 'sharing.nvmeof.namespaceMany' : 'sharing.nvmeof.namespaceOne', { count: subsys.namespaces.length })}
 						&middot; {i18n.t(subsys.ports.length !== 1 ? 'sharing.nvmeof.portMany' : 'sharing.nvmeof.portOne', { count: subsys.ports.length })}
 						&middot; {subsys.allow_any_host ? i18n.t('sharing.nvmeof.anyHost') : i18n.t(subsys.allowed_hosts.length !== 1 ? 'sharing.nvmeof.allowedHostMany' : 'sharing.nvmeof.allowedHostOne', { count: subsys.allowed_hosts.length })}
-						{#if subsys.namespaces.some(ns => ns.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
+						{#if subsys.namespaces.some(ns => ns.backing_volume_unresolved)}<Badge variant="secondary" class="ml-2 border-warning/50 text-warning-foreground">{i18n.t('sharing.panel.repairRequired')}</Badge>{/if}
 					</td>
 					<td class="p-3" onclick={(e) => e.stopPropagation()}>
 						<div class="flex gap-2">
@@ -137,10 +137,10 @@
 													<div class="text-sm">
 														<span class="font-mono text-xs font-semibold">NSID {ns.nsid}</span>
 														<span class="ml-2 text-muted-foreground">{ns.device_path}</span>
-														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-[0.6rem]">{ns.enabled ? i18n.t('sharing.nvmeof.active') : i18n.t('sharing.nvmeof.off')}</Badge>
+														<Badge variant={ns.enabled ? 'default' : 'secondary'} class="ml-2 text-xs">{ns.enabled ? i18n.t('sharing.nvmeof.active') : i18n.t('sharing.nvmeof.off')}</Badge>
 													</div>
 													{#if ns.backing_volume_unresolved}
-														<Badge variant="secondary" class="border-amber-500/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
+														<Badge variant="secondary" class="border-warning/50 text-warning-foreground">{i18n.t('sharing.panel.backingUnresolved')}</Badge>
 														{#if isAdmin}<Button variant="outline" size="xs" onclick={() => startRepairNamespace(subsys.id, ns.nsid)}>{i18n.t('sharing.panel.reconnect')}</Button>{/if}
 													{/if}
 													<Button variant="destructive" size="xs" onclick={() => nvmeRemoveNamespace(subsys.id, ns.nsid)}>{i18n.t('common.remove')}</Button>
@@ -222,7 +222,7 @@
 												<Button size="xs" variant="ghost" onclick={() => { nvme.addPortSubsys = ''; addPortTried = false; }}>{i18n.t('common.cancel')}</Button>
 											</div>
 											{#if !nvme.addPortAddr && addPortTried}
-												<p class="mt-1 text-[0.7rem] text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
+												<p class="mt-1 text-xs text-warning-foreground">{i18n.t('sharing.panel.listenAddressRequired')}</p>
 											{/if}
 										</div>
 									{:else}

@@ -151,6 +151,12 @@
 	const SEARCH_DEBOUNCE_MS = 150;
 
 	let category = $state('all');
+	// v3 (R76): the App Center's state chips. "Recommended" has no source in the
+	// template payload (no recommended flag, no usage data) so it is not offered —
+	// an empty fake tab would be a lie. Installed / Updatable are PROVEN from the
+	// same derivations the cards already use.
+	type CenterState = 'all' | 'installed' | 'updatable';
+	let centerState = $state<CenterState>('all');
 
 	/**
 	 * The seed, read through a function on purpose: `initialQuery` is documented
@@ -216,8 +222,20 @@
 		return map;
 	});
 	const visible = $derived(filterTemplatesByCategory(matching, category));
+	const stateCounts = $derived({
+		all: visible.length,
+		installed: visible.filter((template) => installedByTemplate.has(template.id)).length,
+		updatable: visible.filter((template) => updatableByTemplate.has(template.id)).length
+	});
+	const stateVisible = $derived(
+		centerState === 'all'
+			? visible
+			: centerState === 'installed'
+				? visible.filter((template) => installedByTemplate.has(template.id))
+				: visible.filter((template) => updatableByTemplate.has(template.id))
+	);
 	const groups = $derived(
-		groupTemplatesByCategory(visible, i18n.locale, {
+		groupTemplatesByCategory(stateVisible, i18n.locale, {
 			isInstalled: (template) => installedByTemplate.has(template.id),
 		}),
 	);
@@ -349,12 +367,26 @@
 				</div>
 			{/if}
 
-			{#if visible.length === 0}
+			<div class="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={i18n.t('apps.templates.stateLabel')}>
+				<Button size="xs" variant="ghost" class="seg-item" aria-pressed={centerState === 'all'} onclick={() => (centerState = 'all')}>
+					{i18n.t('apps.templates.stateAll')} ({stateCounts.all})
+				</Button>
+				<Button size="xs" variant="ghost" class="seg-item" aria-pressed={centerState === 'installed'} onclick={() => (centerState = 'installed')}>
+					{i18n.t('apps.templates.stateInstalled')} ({stateCounts.installed})
+				</Button>
+				<Button size="xs" variant="ghost" class="seg-item" aria-pressed={centerState === 'updatable'} onclick={() => (centerState = 'updatable')}>
+					{i18n.t('apps.templates.stateUpdatable')} ({stateCounts.updatable})
+				</Button>
+			</div>
+
+			{#if stateVisible.length === 0}
 				<div class="rounded-md border border-border p-4">
 					<p class="font-medium">
 						{activeQuery
 							? i18n.t('apps.templates.noMatchTitle', { query: activeQuery })
-							: i18n.t('apps.templates.emptyCategoryTitle')}
+							: centerState !== 'all'
+								? i18n.t('apps.templates.stateEmptyTitle')
+								: i18n.t('apps.templates.emptyCategoryTitle')}
 					</p>
 					<p class="mt-1 text-sm text-muted-foreground">{i18n.t('apps.templates.noMatchBody')}</p>
 					<div class="mt-3 flex flex-wrap gap-2">
@@ -364,6 +396,11 @@
 						{#if category !== 'all'}
 							<Button size="xs" variant="outline" onclick={() => (category = 'all')}>
 								{i18n.t('apps.templates.allCategories')}
+							</Button>
+						{/if}
+						{#if centerState !== 'all'}
+							<Button size="xs" variant="outline" onclick={() => (centerState = 'all')}>
+								{i18n.t('apps.templates.stateAll')}
 							</Button>
 						{/if}
 					</div>

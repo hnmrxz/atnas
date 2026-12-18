@@ -51,14 +51,20 @@
 	 * `{windows}` stays a prop (not read from the store here) because "close all"
 	 * is the bar's action, while the LIST of windows is the dock's.
 	 */
-	let { windows, onlauncher, oncloseall, dock }: {
+	let { windows, onlauncher, oncloseall, dock, autohide = false }: {
 		/** Open windows, bottom → top (used for "close all" only; the dock lists them). */
 		windows: DesktopWindow[];
 		onlauncher: () => void;
 		oncloseall: () => void;
 		/** The dock itself, rendered inside the bar so there is one bottom strip. */
 		dock: Snippet;
+		/** v3 R56 review A2: computed by the host — only a FOCUSED maximized window in floating desktop layout. */
+		autohide?: boolean;
 	} = $props();
+
+	// v3 (A2): the host decides. Auto-hide only applies while the FOCUSED window is
+	// maximized in the floating desktop layout — never on the tiled tablet (touch
+	// has no hover) and never when focus moved to a normal window.
 </script>
 
 <div
@@ -66,7 +72,8 @@
 	aria-label={i18n.t('desktop.taskbarLabel')}
 	role="group"
 	oncontextmenu={(event) => event.stopPropagation()}
-	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border/70 bg-background/85 px-2 py-1 backdrop-blur"
+	data-desktop-taskbar-autohide={autohide ? 'true' : 'false'}
+	class="{Z.dock} flex shrink-0 items-center gap-1.5 border-t border-border/70 bg-background/70 px-2 py-1 backdrop-blur-xl transition-transform {autohide ? 'translate-y-[calc(100%-10px)] hover:translate-y-0 focus-within:translate-y-0' : ''}"
 >
 	<Button
 		data-desktop-launcher-trigger

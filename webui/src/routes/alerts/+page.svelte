@@ -18,6 +18,7 @@
 	import type { alertRuleEditPatch } from '$lib/alert-rule-edit';
 	import { diskTypeLabels } from '$lib/alert-rule-edit';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	let rules: AlertRule[] = $state([]);
 	let activeAlerts: ActiveAlert[] = $state([]);
@@ -239,11 +240,7 @@
 		await refresh();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.alerts')}</h1>
-
-
+<PageHeader title={i18n.t('nav.alerts')} />
 
 {#if activeAlerts.length > 0}
 	<div class="mb-6">
@@ -255,11 +252,11 @@
 			<div class="mb-2 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm {
 				alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/15 text-destructive-foreground' : 'border-warning/15 bg-warning/15 text-warning-foreground'
 			}">
-				<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
+				<span class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase {
 					alert.severity === 'critical' ? 'bg-destructive/15 text-destructive-foreground' : 'bg-warning/15 text-warning-foreground'
 				}">{severityLabels[alert.severity]}</span>
 				<span class="flex-1">{alert.message}</span>
-				<span class="font-mono text-xs opacity-70">{alert.source}</span>
+				<span class="font-mono text-xs">{alert.source}</span>
 				{#if canAcknowledge}
 					<Button
 						variant="secondary"
@@ -357,7 +354,8 @@
 {#if loading}
 	<p class="text-muted-foreground">{i18n.t('alerts.loading')}</p>
 {:else}
-	<table class="w-full text-sm">
+	<div class="overflow-x-auto">
+	<table class="w-full min-w-[760px] text-sm [&_th]:whitespace-nowrap">
 		<thead>
 			<tr>
 				<SortTh label={i18n.t('alerts.colName')} active={ruleSortKey === 'name'} dir={ruleSortDir} onclick={() => toggleRuleSort('name')} />
@@ -380,7 +378,7 @@
 							: rule.threshold}
 					</td>
 					<td class="p-3">
-						<span class="rounded px-1.5 py-0.5 text-[0.7rem] font-semibold uppercase {
+						<span class="rounded px-1.5 py-0.5 text-xs font-semibold uppercase {
 							rule.severity === 'critical' ? 'bg-destructive/15 text-destructive-foreground' : 'bg-warning/15 text-warning-foreground'
 						}">{severityLabels[rule.severity]}</span>
 					</td>
@@ -406,4 +404,5 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 {/if}

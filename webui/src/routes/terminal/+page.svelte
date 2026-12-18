@@ -1,8 +1,5 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { Terminal } from '@xterm/xterm';
-	import { FitAddon } from '@xterm/addon-fit';
-	import { WebLinksAddon } from '@xterm/addon-web-links';
 	import { Button } from '$lib/components/ui/button';
 	import { Maximize2, Minimize2 } from '@lucide/svelte';
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
@@ -11,11 +8,23 @@
 	import { translateRestError } from '$lib/i18n/restMessages';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
-	import type { IDisposable } from '@xterm/xterm';
+	// v3.3 (R143): xterm is loaded on demand (dynamic import) so the route can be
+	// registered as a windowable page without pulling xterm into the node test
+	// imports of appRegistry.
+	import type { IDisposable, Terminal as XTerm } from '@xterm/xterm';
+	import type { FitAddon as XFitAddon } from '@xterm/addon-fit';
+
+	let xtermMods: { Terminal: typeof import('@xterm/xterm').Terminal; FitAddon: typeof import('@xterm/addon-fit').FitAddon; WebLinksAddon: typeof import('@xterm/addon-web-links').WebLinksAddon } | null = null;
+	async function loadXterm() {
+		if (xtermMods) return xtermMods;
+		const [t, f, w] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit'), import('@xterm/addon-web-links')]);
+		xtermMods = { Terminal: t.Terminal, FitAddon: f.FitAddon, WebLinksAddon: w.WebLinksAddon };
+		return xtermMods;
+	}
 
 	let terminalEl: HTMLDivElement;
-	let term: Terminal | null = null;
-	let fitAddon: FitAddon | null = null;
+	let term: XTerm | null = null;
+	let fitAddon: XFitAddon | null = null;
 	let ws: WebSocket | null = null;
 	let status = $state<'connecting' | 'connected' | 'disconnected'>('connecting');
 
@@ -26,7 +35,7 @@
 
 	// Persistent shells (#1085). A `?cmd=` link runs in a one-off shell so it
 	// never types into a job running in a persistent one.
-	const SHELL_KEY = 'nasty-terminal-shell';
+	const SHELL_KEY = 'atnas-terminal-shell';
 	const oneOff = new URLSearchParams(window.location.search).has('cmd');
 	let shells = $state<number[]>([]);
 	let maxShells = $state(4);
@@ -88,58 +97,64 @@
 	}
 
 	onMount(() => {
-		term = new Terminal({
-			cursorBlink: true,
-			fontSize: 14,
-			fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
-			theme: {
-				background: '#0f1117',
-				foreground: '#e0e0e0',
-				cursor: '#e0e0e0',
-				selectionBackground: '#2563eb55',
-				black: '#0f1117',
-				red: '#dc2626',
-				green: '#4ade80',
-				yellow: '#f59e0b',
-				blue: '#2563eb',
-				magenta: '#a855f7',
-				cyan: '#22d3ee',
-				white: '#e0e0e0',
-				brightBlack: '#4b5563',
-				brightRed: '#f87171',
-				brightGreen: '#86efac',
-				brightYellow: '#fcd34d',
-				brightBlue: '#60a5fa',
-				brightMagenta: '#c084fc',
-				brightCyan: '#67e8f9',
-				brightWhite: '#ffffff',
-			},
-		});
-
-		fitAddon = new FitAddon();
-		term.loadAddon(fitAddon);
-		term.loadAddon(new WebLinksAddon());
-
-		term.open(terminalEl);
-		fitAddon.fit();
-
-		if (oneOff) {
-			connect();
-		} else {
-			// An engine without persistent shells has no list: open a one-off shell.
-			void loadShells().then((supported) => {
-				current = supported ? pickShell(shells, rememberedShell()) : null;
-				connect();
+		let disposed = false;
+		let resizeObserver: ResizeObserver | null = null;
+		void (async () => {
+			const mod = await loadXterm();
+			if (disposed) return;
+			term = new mod.Terminal({
+				cursorBlink: true,
+				fontSize: 14,
+				fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
+				theme: {
+					background: '#0f1117',
+					foreground: '#e0e0e0',
+					cursor: '#e0e0e0',
+					selectionBackground: '#2563eb55',
+					black: '#0f1117',
+					red: '#dc2626',
+					green: '#4ade80',
+					yellow: '#f59e0b',
+					blue: '#2563eb',
+					magenta: '#a855f7',
+					cyan: '#22d3ee',
+					white: '#e0e0e0',
+					brightBlack: '#4b5563',
+					brightRed: '#f87171',
+					brightGreen: '#86efac',
+					brightYellow: '#fcd34d',
+					brightBlue: '#60a5fa',
+					brightMagenta: '#c084fc',
+					brightCyan: '#67e8f9',
+					brightWhite: '#ffffff',
+				},
 			});
-		}
 
-		const resizeObserver = new ResizeObserver(() => {
-			fitAddon?.fit();
-		});
-		resizeObserver.observe(terminalEl);
+			fitAddon = new mod.FitAddon();
+			term.loadAddon(fitAddon);
+			term.loadAddon(new mod.WebLinksAddon());
 
+			term.open(terminalEl);
+			fitAddon.fit();
+
+			if (oneOff) {
+				connect();
+			} else {
+				// An engine without persistent shells has no list: open a one-off shell.
+				void loadShells().then((supported) => {
+					current = supported ? pickShell(shells, rememberedShell()) : null;
+					connect();
+				});
+			}
+
+			resizeObserver = new ResizeObserver(() => {
+				fitAddon?.fit();
+			});
+			resizeObserver.observe(terminalEl);
+		})();
 		return () => {
-			resizeObserver.disconnect();
+			disposed = true;
+			resizeObserver?.disconnect();
 		};
 	});
 
@@ -155,7 +170,7 @@
 	});
 
 	function connect() {
-		// Cookie auth: the WS upgrade carries `nasty_session` automatically;
+		// Cookie auth: the WS upgrade carries `atnas_session` automatically;
 		// the first message just supplies terminal size.
 		const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 		ws = new WebSocket(`${proto}//${window.location.host}/ws/terminal`);

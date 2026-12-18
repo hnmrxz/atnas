@@ -25,10 +25,13 @@
    *   type       page 20 · section 15 · body 14 · meta/label 12 (never < 12)
    *   density    32px controls, 40px table rows, 16px card padding
    */
-  --radius: 0.625rem;
-  --radius-control: 0.5rem;
-  --radius-surface: 0.75rem;
-  --radius-overlay: 0.625rem;
+  /* v2 «档案台» geometry: controls 6, surfaces 8, overlays 8, windows 10.
+   * Shrunk from 10/8/12/10 — the old radii were "rounded by default" and read
+   * as consumer-app bubbles on an instrument (02-controls.md §1). */
+  --radius: 0.5rem;
+  --radius-control: 0.375rem;
+  --radius-surface: 0.5rem;
+  --radius-overlay: 0.5rem;
 
   /* Status tones. Four semantic pairs instead of the ~90 ad-hoc
    * `bg-amber-500/10 text-amber-400` combinations that were inlined in the
@@ -46,10 +49,12 @@
   --info-border: oklch(0.623 0.188 259.815 / 35%);
   --info-foreground: oklch(0.424 0.199 265.638);
 
-  /* The one card shadow. Flat by default, a touch deeper in dark mode where a
-   * border alone does not separate a surface from a near-black page. */
-  --surface-shadow: 0 1px 2px 0 oklch(0 0 0 / 5%);
-  --raised-shadow: 0 4px 12px -2px oklch(0 0 0 / 8%), 0 1px 2px 0 oklch(0 0 0 / 4%);
+  /* v2 («档案台»): shadow belongs to the RAISED layer only — menus, dialogs,
+   * windows. In-flow cards get a hairline and a surface step instead. A shadow
+   * under every card is exactly what made the old console read as a stack of
+   * floating tiles (00-direction.md §2A). */
+  --surface-shadow: none;
+  --raised-shadow: 0 2px 6px rgba(28, 25, 23, 0.06), 0 24px 52px -24px rgba(28, 25, 23, 0.32);
 
   /* ── Desktop surface layers ───────────────────────────────────────────────
    * The desktop used to paint every surface with the same three shadcn tokens
@@ -59,63 +64,68 @@
    * one per depth, so "what is in front" is a colour decision instead of a
    * border guess (docs/ui-design-system.md §2).
    */
-  --layer-desktop: oklch(0.975 0.005 255);
+  --layer-desktop: oklch(0.93 0.004 264);
   --layer-window: oklch(1 0 0);
-  --layer-window-titlebar: oklch(0.972 0.004 255);
-  --layer-card: oklch(0.995 0.002 255);
+  --layer-window-titlebar: oklch(0.968 0.003 264);
+  --layer-card: oklch(1 0 0);
   --layer-popover: oklch(1 0 0);
-  --window-border: oklch(0.9 0.006 255);
-  --window-border-active: oklch(0.62 0.19 259);
-  --elevation-window: 0 8px 24px -12px oklch(0 0 0 / 0.35);
-  --elevation-window-active: 0 24px 60px -18px oklch(0 0 0 / 0.5);
+  --window-border: oklch(0.885 0.006 264);
+  --window-border-active: var(--ring);
+  --elevation-window: 0 1px 2px rgba(28, 25, 23, 0.05), 0 10px 24px -16px rgba(28, 25, 23, 0.22);
+  --elevation-window-active: 0 2px 8px rgba(28, 25, 23, 0.10), 0 42px 80px -30px rgba(28, 25, 23, 0.45);
   /* Desktop wallpaper palette. Dedicated tokens rather than chart colours: the
    * chart palette is chosen for legibility of thin lines, not for a 1500px wash,
    * and it swaps to warm hues in dark mode where a desktop wants to stay cool. */
-  --wallpaper-a: oklch(0.66 0.13 255);
-  --wallpaper-b: oklch(0.7 0.1 195);
-  --wallpaper-c: oklch(0.72 0.1 305);
-  --wallpaper-base: oklch(0.975 0.008 255);
-  --wallpaper-base-2: oklch(0.94 0.015 258);
+  --wallpaper-a: oklch(0.80 0.10 250);
+  --wallpaper-b: oklch(0.80 0.10 300);
+  --wallpaper-c: oklch(0.84 0.09 350);
+  --wallpaper-base: oklch(0.93 0.03 250);
+  --wallpaper-base-2: oklch(0.90 0.04 300);
   /* A 6%-alpha grain. Two jobs: it is what a wallpaper looks like up close, and
    * it dithers the 8-bit banding that made the old gradient read as pale blobs. */
   --wallpaper-grain: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.06'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23g)'/%3E%3C/svg%3E");
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
+  /* v2 palette («paper»). Warm neutral instead of pure white: a document surface
+   * that is oklch(1 0 0) on a oklch(0.958 0.003 264) recess, so a card edge is a brightness step
+   * rather than a 1px outline nobody can see (01-tokens.md §1.1). */
+  --background: oklch(0.962 0.003 264.5);
+  --foreground: oklch(0.24 0.004 264);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
+  --card-foreground: oklch(0.24 0.004 264);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  /* WCAG AA: 0.552 measured 4.39:1 on --muted (a failing pair axe reported on all 29 routes); 0.50 gives 5.47:1 on --muted and 6.02:1 on white. */
-  --muted-foreground: oklch(0.47 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.24 0.004 264);
+  --primary: oklch(0.505 0.17 257);
+  --primary-foreground: oklch(0.985 0.001 264);
+  --secondary: oklch(0.952 0.004 264);
+  --secondary-foreground: oklch(0.24 0.004 264);
+  --muted: oklch(0.952 0.004 264);
+  /* 6c6253 keeps 5.98:1 on oklch(1 0 0) and 5.16:1 on --muted; the old 0.47 neutral
+   * measured 6.02:1 but was the only cool grey left in a warm palette. */
+  --muted-foreground: oklch(0.502 0.008 264);
+  --accent: oklch(0.93 0.005 264);
+  --accent-foreground: oklch(0.24 0.004 264);
   /* 0.577 measured ~4.3:1 as text on a 15% destructive tint; 0.53 keeps white-on-red buttons above 5.5:1 and the tinted text above 5:1. */
   --destructive: oklch(0.53 0.23 27.5);
   /* Ink for destructive text on tinted surfaces (badges inside alerts sit on two
    * translucent layers, so the darker -foreground variant still measured under
    * 4.5:1 there). */
   --destructive-foreground: oklch(0.42 0.19 27.5);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
+  --border: oklch(0.90 0.006 264);
+  --input: oklch(0.86 0.006 264);
+  /* v3: macOS system blue accent (focus ring / selected / data accent). */
+  --ring: oklch(0.505 0.17 257);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067);
+  --sidebar: oklch(0.958 0.003 264);
+  --sidebar-foreground: oklch(0.24 0.004 264);
+  --sidebar-primary: var(--ring);
+  --sidebar-primary-foreground: oklch(0.985 0.001 264);
+  --sidebar-accent: oklch(0.93 0.005 264);
+  --sidebar-accent-foreground: oklch(0.24 0.004 264);
+  --sidebar-border: oklch(0.90 0.006 264);
+  --sidebar-ring: var(--ring);
 
   /* ── Z-index scale ────────────────────────────────────────────────────────
    * Named layers, because a raw `z-50` is a number nobody can order against a
@@ -155,6 +165,25 @@
    *    i.e. the migration is order-preserving rather than a re-ordering.
    * ------------------------------------------------------------------------ */
   --z-base: 0;
+  /* Modal scrim. Ink-dark in BOTH themes: a scrim dims what is behind it, and a
+   * foreground-coloured veil in dark mode would do the opposite. Replaces the
+   * hard-coded `bg-black/60 backdrop-blur-sm` on the files/vms dialogs. */
+  --scrim: oklch(0.12 0.008 250 / 0.55);
+  /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for
+   * classification only — icon tiles, category chips. NOT for state.
+   * Each tone = a soft plate + an ink that clears 4.5:1 on that plate. */
+  --tone-patina-soft: oklch(0.94 0.035 197);
+  --tone-patina-ink: oklch(0.42 0.065 197);
+  --tone-ochre-soft: oklch(0.94 0.05 85);
+  --tone-ochre-ink: oklch(0.47 0.085 75);
+  --tone-clay-soft: oklch(0.94 0.032 40);
+  --tone-clay-ink: oklch(0.47 0.10 35);
+  --tone-sage-soft: oklch(0.94 0.04 140);
+  --tone-sage-ink: oklch(0.43 0.06 145);
+  --tone-indigo-soft: oklch(0.93 0.035 265);
+  --tone-indigo-ink: oklch(0.45 0.085 265);
+  --tone-plum-soft: oklch(0.94 0.03 320);
+  --tone-plum-ink: oklch(0.46 0.085 320);
   --z-window: 10;
   --z-dock: 30;
   --z-popover: 45;
@@ -174,41 +203,45 @@
    * backdrop blur stacked on top. The values below open the gap (page darker,
    * card lighter) and lift the border so a surface edge is legible in a photo
    * of a screen. */
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.972 0.002 285.823);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.972 0.002 285.823);
-  --primary: oklch(0.94 0.003 286.32);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.972 0.002 285.823);
-  --muted: oklch(0.268 0.006 286.033);
-  --muted-foreground: oklch(0.735 0.014 286.067);
-  --accent: oklch(0.283 0.007 286.033);
-  --accent-foreground: oklch(0.972 0.002 285.823);
+  /* v2 graphite: four surfaces spaced by ~4.5 L* (4.5 / 10.5 / 15 / 19.6).
+   * The old three greys sat within 13 L* and the only edge was a white 14%
+   * border — the "black line-art" the review named (01-tokens.md §1.1). */
+  --background: oklch(0.216 0.004 264);
+  --foreground: oklch(0.94 0.003 264);
+  --card: oklch(0.25 0.004 264);
+  --card-foreground: oklch(0.94 0.003 264);
+  --popover: oklch(0.285 0.004 264);
+  --popover-foreground: oklch(0.94 0.003 264);
+  --primary: oklch(0.7 0.14 252);
+  --primary-foreground: oklch(0.216 0.004 264);
+  --secondary: oklch(0.285 0.004 264);
+  --secondary-foreground: oklch(0.94 0.003 264);
+  --muted: oklch(0.285 0.004 264);
+  /* 6.4:1 on --card, 6.0:1 on --background. */
+  --muted-foreground: oklch(0.74 0.008 264);
+  --accent: oklch(0.31 0.004 264);
+  --accent-foreground: oklch(0.94 0.003 264);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.80 0.13 27);
-  --border: oklch(1 0 0 / 14%);
-  --input: oklch(1 0 0 / 18%);
-  --ring: oklch(0.62 0.014 286.067);
+  --border: oklch(0.33 0.005 264);
+  --input: oklch(0.39 0.005 264);
+  --ring: oklch(0.7 0.14 252);
 
   /* Same four layers, dark. The page is near-black, the window lifts off it, the
    * title bar lifts off the window and popovers lift off everything — the gaps
    * are deliberate: a dark theme that paints everything #151515 is the "black on
    * black" the review called out. */
-  --layer-desktop: oklch(0.175 0.008 265);
-  --layer-window: oklch(0.243 0.008 265);
-  --layer-window-titlebar: oklch(0.275 0.009 265);
-  --layer-card: oklch(0.263 0.008 265);
-  --layer-popover: oklch(0.288 0.009 265);
-  --window-border: oklch(0.34 0.012 265);
-  --window-border-active: oklch(0.66 0.17 259);
-  --elevation-window: 0 10px 28px -14px oklch(0 0 0 / 0.6);
-  --elevation-window-active: 0 28px 70px -20px oklch(0 0 0 / 0.75);
-  --surface-shadow: 0 1px 2px 0 oklch(0 0 0 / 40%);
-  --raised-shadow: 0 8px 24px -6px oklch(0 0 0 / 55%), 0 1px 2px 0 oklch(0 0 0 / 35%);
+  --layer-desktop: oklch(0.18 0.008 265);
+  --layer-window: oklch(0.267 0.005 264);
+  --layer-window-titlebar: oklch(0.25 0.004 264);
+  --layer-card: oklch(0.287 0.005 264);
+  --layer-popover: oklch(0.307 0.005 264);
+  --window-border: oklch(0.346 0.006 264);
+  --window-border-active: var(--ring);
+  --elevation-window: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 28px -18px rgba(0, 0, 0, 0.6);
+  --elevation-window-active: 0 2px 10px rgba(0, 0, 0, 0.6), 0 46px 88px -30px rgba(0, 0, 0, 0.85);
+  --surface-shadow: none;
+  --raised-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 28px 60px -26px rgba(0, 0, 0, 0.75);
   --warning: oklch(0.828 0.152 78.5);
   --warning-surface: oklch(0.828 0.152 78.5 / 12%);
   --warning-border: oklch(0.828 0.152 78.5 / 32%);
@@ -221,27 +254,56 @@
   --info-surface: oklch(0.707 0.145 258 / 12%);
   --info-border: oklch(0.707 0.145 258 / 32%);
   --info-foreground: oklch(0.84 0.09 255);
-  --wallpaper-a: oklch(0.42 0.12 258);
-  --wallpaper-b: oklch(0.38 0.08 200);
-  --wallpaper-c: oklch(0.4 0.09 300);
-  --wallpaper-base: oklch(0.2 0.018 258);
-  --wallpaper-base-2: oklch(0.155 0.015 260);
+  --wallpaper-a: oklch(0.42 0.12 255);
+  --wallpaper-b: oklch(0.36 0.12 300);
+  --wallpaper-c: oklch(0.42 0.11 350);
+  --wallpaper-base: oklch(0.19 0.04 265);
+  --wallpaper-base-2: oklch(0.17 0.04 300);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar: oklch(0.216 0.004 264);
+  --sidebar-foreground: oklch(0.94 0.003 264);
+  --sidebar-primary: var(--ring);
+  --sidebar-primary-foreground: oklch(0.216 0.004 264);
+  --sidebar-accent: oklch(0.285 0.004 264);
+  --sidebar-accent-foreground: oklch(0.94 0.003 264);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.552 0.016 285.938);
+  --sidebar-ring: var(--ring);
+  /* v2.1 category tones (goal: 丰富色彩). Six muted archive hues for
+   * classification only — icon tiles, category chips. NOT for state.
+   * Each tone = a soft plate + an ink that clears 4.5:1 on that plate. */
+  --tone-patina-soft: oklch(0.32 0.04 197);
+  --tone-patina-ink: oklch(0.82 0.075 197);
+  --tone-ochre-soft: oklch(0.32 0.04 85);
+  --tone-ochre-ink: oklch(0.84 0.09 85);
+  --tone-clay-soft: oklch(0.32 0.035 40);
+  --tone-clay-ink: oklch(0.82 0.085 45);
+  --tone-sage-soft: oklch(0.32 0.035 140);
+  --tone-sage-ink: oklch(0.82 0.07 145);
+  --tone-indigo-soft: oklch(0.32 0.04 265);
+  --tone-indigo-ink: oklch(0.82 0.07 265);
+  --tone-plum-soft: oklch(0.32 0.035 320);
+  --tone-plum-ink: oklch(0.82 0.07 320);
 }
 
 @theme inline {
+  /* v2 typography: a Chinese-first stack (PingFang / HarmonyOS Sans / Noto Sans
+   * SC) so CJK glyphs are not left to a Latin system font's fallback, which is
+   * where the old console's ragged 12–13px text came from (01-tokens.md §2). */
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Source Han Sans SC",
+    "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  /* Body text 14 → 13px, line-height held at 20px.
+   *
+   * `text-sm` is the body size of every page in this app, so this is the whole
+   * density decision in one line: 13/20 reads as an instrument, 14/20 as a
+   * marketing page. The pair is deliberately the same line box height, so no
+   * vertical rhythm moved when the glyphs shrank (01-tokens.md §2: density is
+   * row height, never a smaller body). */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -392,8 +454,11 @@
   }
 
   .page-title {
-    font-size: 1.25rem;
-    line-height: 1.2;
+    /* v2 h1: 22/28 (01-tokens.md §2). The 20px it replaces was the last size
+     * below the scale — a page title that was smaller than the body/heading
+     * step of the prototype. */
+    font-size: 1.375rem;
+    line-height: 1.27;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--foreground);
@@ -519,16 +584,18 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.5rem;
-    padding: 2.5rem 1.5rem;
+    gap: 0.375rem;
+    /* v2 §5.3: an empty state is a sentence + one action, not a 900×370
+     * monument. 28px of padding, not 40. */
+    padding: 1.75rem 1.25rem;
     color: var(--muted-foreground);
   }
 
   .empty-icon {
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2rem;
+    height: 2rem;
     margin-bottom: 0.25rem;
     border-radius: 999px;
     background-color: var(--muted);
@@ -555,39 +622,88 @@
     gap: 0.375rem;
   }
 
-  /* Inline notice (shell banners, page warnings). One tone vocabulary. */
+  /* Inline notice (shell banners, page warnings). One tone vocabulary.
+   *
+   * v2 «档案台»: a notice is a LINE, not a block. The tone is a 2px left rule
+   * plus the icon; the surface stays the page's own card colour and the text
+   * stays --foreground, so a warning cannot out-shout the data it sits above.
+   * The old `--warning-surface` fill made two 48px amber bars the heaviest
+   * element on every page (00-direction.md §5.1). */
   .notice {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
-    padding: 0.375rem 0.625rem 0.375rem 0.75rem;
+    gap: 0.5rem;
+    padding: 0.3125rem 0.5rem 0.3125rem 0.625rem;
     border: 1px solid var(--border);
-    border-left-width: 3px;
-    border-radius: var(--radius-control);
-    font-size: 0.8125rem;
-    line-height: 1.45;
+    border-left-width: 2px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    line-height: 1.5;
     background-color: var(--card);
+    color: var(--foreground);
   }
 
   .notice-warning {
-    border-color: var(--warning-border);
     border-left-color: var(--warning);
-    background-color: var(--warning-surface);
-    color: var(--warning-foreground);
   }
 
   .notice-info {
-    border-color: var(--info-border);
     border-left-color: var(--info);
-    background-color: var(--info-surface);
-    color: var(--info-foreground);
   }
 
   .notice-success {
-    border-color: var(--success-border);
     border-left-color: var(--success);
-    background-color: var(--success-surface);
-    color: var(--success-foreground);
+  }
+
+  /* The folded notice stack (`+layout.svelte`): one quiet line until opened. */
+  .notice-stack > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.25rem 0.125rem 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .notice-stack > summary::-webkit-details-marker {
+    display: none;
+  }
+  .notice-stack > summary:hover,
+  .notice-stack[open] > summary {
+    color: var(--foreground);
+  }
+
+  /* A generic folded note (v2). Same one-line-summary shape as the notice
+   * stack, for prose that answers a question but is not the page's content —
+   * e.g. the Photos implementation notes. */
+  .disclosure > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure > summary::before {
+    content: '›';
+    display: inline-block;
+    transition: transform 120ms ease-out;
+  }
+  .disclosure[open] > summary::before {
+    transform: rotate(90deg);
+  }
+  .disclosure > summary:hover,
+  .disclosure[open] > summary {
+    color: var(--foreground);
   }
 
   /* A metric card: label, value, one line of context. */
@@ -694,7 +810,7 @@
 /* ── Desktop wallpapers (R2.1-03) ───────────────────────────────────────────
  * Four built-in wallpapers, defined here and selected by the
  * `data-desktop-wallpaper` attribute that `DesktopShell.svelte` publishes from
- * the per-user preference document (`nasty:desktop_prefs:v1`).
+ * the per-user preference document (`atnas:desktop_prefs:v1`).
  *
  * Why CSS here instead of Tailwind classes in a component:
  *
@@ -715,6 +831,27 @@
   background-color: var(--wallpaper-base);
   background-repeat: no-repeat;
   background-size: cover;
+}
+
+/* v2 «档案台» default surface: NO gradient.
+ *
+ * The four options below paint light shows; this one paints a desk. A flat
+ * paper/graphite field plus the same 6% grain, so the desktop reads as a
+ * material the panels sit ON, and the only thing that varies across 1500px is
+ * the noise that a real surface has (00-direction.md §5.1: no decorative
+ * gradients). It is the default for a fresh desktop; the other four stay as
+ * user choices until the wallpaper set is reworked.
+ */
+[data-desktop-wallpaper='desk'] {
+  /* v3 (R65): macOS-like mesh of blue / purple / pink glows; light = pastel, dark = deep night. */
+  background-image:
+    var(--wallpaper-grain),
+    radial-gradient(110% 85% at 12% 6%, color-mix(in oklab, var(--wallpaper-a) 78%, transparent), transparent 60%),
+    radial-gradient(85% 75% at 92% 96%, color-mix(in oklab, var(--wallpaper-c) 62%, transparent), transparent 62%),
+    radial-gradient(95% 85% at 60% 30%, color-mix(in oklab, var(--wallpaper-b) 55%, transparent), transparent 60%),
+    linear-gradient(155deg, var(--wallpaper-base), var(--wallpaper-base-2));
+  background-size: 120px 120px, cover, cover, cover, cover;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
 /* The four wallpapers, rebuilt around two ideas:
@@ -912,4 +1049,126 @@
 html[data-visual-freeze] [data-visual-volatile],
 html[data-visual-freeze] .notice[data-shell-notice] {
   display: none !important;
+}
+
+
+/* R63 (v3, review R-4 follow-up): Windows High Contrast / forced-colors — the
+ * macOS traffic-light dots are background colours, which the forced palette
+ * drops. Keep the dot colours and give the dot an explicit system border so the
+ * control stays perceivable; the glyph colours follow ButtonText. */
+@media (forced-colors: active) {
+	[data-window-traffic-lights] button > span {
+		border: 1px solid ButtonText;
+		forced-color-adjust: none;
+	}
+	[data-window-traffic-lights] button svg {
+		color: ButtonText;
+	}
+}
+
+
+/* R85 (v3.1 P0) — transient-overlay material. The limited Liquid Glass used by
+ * the menu bar, taskbar and Dock is now one token for floating layers too:
+ * popovers, select lists, context menus, the notice panel and the command
+ * palette. Content cards/windows stay opaque. Falls back to the solid popover
+ * colour without backdrop-filter, in reduced-transparency, and in
+ * forced-colors (Windows High Contrast). */
+.v3-overlay {
+	background-color: color-mix(in oklab, var(--popover) 86%, transparent);
+	-webkit-backdrop-filter: blur(22px) saturate(1.5);
+	backdrop-filter: blur(22px) saturate(1.5);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.v3-overlay { background-color: var(--popover); }
+}
+@media (prefers-reduced-transparency: reduce) {
+	.v3-overlay { background-color: var(--popover); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+	.v3-overlay { background-color: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+
+/* v3.2 (R99) — the Dock's running-window rail may scroll itself when there are
+ * many windows, but it must never paint a browser scrollbar into the rail. */
+.dock-noscrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.dock-noscrollbar::-webkit-scrollbar { display: none; }
+
+/* v3.4 (R192) — responsive data tables.
+ * The container is the WINDOW, not the viewport: a narrow desktop window gets
+ * the same treatment as a phone even when the browser is wide. At medium
+ * widths low-priority columns drop out of the table; below 560px each row
+ * becomes a labelled card so no column has to be reached by side-scrolling.
+ * The <table>/<thead>/<tbody>/<th>/<td> elements stay in the DOM so screen
+ * readers and keyboard users keep the table semantics. */
+.rwd-table-wrap {
+  container: rwd-table / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.rwd-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+@container rwd-table (max-width: 720px) and (min-width: 561px) {
+  .rwd-table [data-priority='low'] {
+    display: none;
+  }
+}
+@container rwd-table (max-width: 560px) {
+  .rwd-table thead {
+    display: none;
+  }
+  .rwd-table,
+  .rwd-table tbody,
+  .rwd-table tr,
+  .rwd-table td {
+    display: block;
+    width: 100%;
+  }
+  .rwd-table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+  }
+  .rwd-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .rwd-table td::before {
+    content: attr(data-label);
+    flex: 0 0 38%;
+    text-align: left;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .rwd-table td[data-label='']::before {
+    display: none;
+  }
+  .rwd-table td > * {
+    min-width: 0;
+  }
+  .rwd-table td [data-slot='button'],
+  .rwd-table td button {
+    min-height: 2.25rem;
+  }
+  .rwd-table td [data-slot='button'] {
+    white-space: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rwd-table * {
+    scroll-behavior: auto;
+  }
 }

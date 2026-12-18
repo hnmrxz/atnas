@@ -18,7 +18,7 @@ ALIYUN_ACCESS_KEY_SECRET=your-access-key-secret
 ```
 
 For temporary STS credentials, also provide `ALIYUN_SECURITY_TOKEN`. Temporary
-credentials must remain valid for issuance and subsequent renewals; NASty does
+credentials must remain valid for issuance and subsequent renewals; Atnas does
 not automatically refresh them.
 
 Use a dedicated RAM identity rather than a primary-account access key. The
@@ -32,7 +32,7 @@ requires these AliDNS API actions:
 - `alidns:DeleteDomainRecord`
 
 Scope permissions to the required DNS resources where Aliyun supports it.
-NASty stores credentials encrypted at rest and passes them to Caddy through
+Atnas stores credentials encrypted at rest and passes them to Caddy through
 its credential environment file, not as literal secrets in the generated JSON.
 
 Use the staging option for an initial issuance test, then disable staging to

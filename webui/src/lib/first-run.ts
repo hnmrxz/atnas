@@ -38,8 +38,8 @@
 
 import type { UserRole } from './types';
 
-/** Same `nasty:` namespace and `'1'` encoding as the other dismissible banners. */
-export const FIRST_RUN_DISMISSED_KEY = 'nasty:first_run_checklist_dismissed:v1';
+/** Same `atnas:` namespace and `'1'` encoding as the other dismissible banners. */
+export const FIRST_RUN_DISMISSED_KEY = 'atnas:first_run_checklist_dismissed:v1';
 
 export type FirstRunStepId = 'filesystem' | 'share' | 'backup';
 
@@ -140,7 +140,7 @@ type WritableStorage = Pick<Storage, 'setItem'>;
 
 /**
  * Dismissal is persisted exactly like the other dismissible banners in
- * `+layout.svelte` (`nasty:*` key, `'1'` value). Reading and writing are wrapped
+ * `+layout.svelte` (`atnas:*` key, `'1'` value). Reading and writing are wrapped
  * because storage throws in private mode and a UI must still render.
  */
 export function readFirstRunDismissed(storage: ReadableStorage | null | undefined): boolean {

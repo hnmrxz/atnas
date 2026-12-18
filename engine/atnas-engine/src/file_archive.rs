@@ -727,9 +727,20 @@ pub async fn extract_zip(
         }
 
         let target = join_components(destination, &entry.components);
-        let (_parent_pin, pinned_target) = file_boundary::pin_parent(&target)
+        let (_parent_pin, _pinned_target) = file_boundary::pin_parent(&target)
             .map_err(|e| ArchiveError::io(&format!("open {}", target.display()), e))?;
-        let mut output = open_destination(&pinned_target, overwrite).await?;
+        let file_name = entry
+            .components
+            .last()
+            .expect("planned entry has a file name");
+        let entry_name = std::ffi::OsStr::new(file_name);
+        let opened = open_destination(&_parent_pin, entry_name, overwrite).await;
+        let mut output = match opened {
+            Ok(file) => file,
+            Err(e) => {
+                return Err(ArchiveError::io(&format!("create {}", target.display()), e));
+            }
+        };
 
         let mut entry_bytes = 0u64;
         loop {
@@ -777,21 +788,18 @@ pub async fn extract_zip(
 }
 
 /// Open a fresh destination file without following a symlink at the final
-/// component. `create_new` is what makes "never overwrite" true even against a
-/// file that appeared after planning.
-async fn open_destination(path: &Path, overwrite: bool) -> Result<tokio::fs::File, ArchiveError> {
-    let mut options = tokio::fs::OpenOptions::new();
-    options
-        .write(true)
-        .create(!overwrite)
-        .truncate(overwrite)
-        .create_new(!overwrite)
-        .mode(0o666)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
-    options
-        .open(path)
-        .await
-        .map_err(|e| ArchiveError::io(&format!("create {}", path.display()), e))
+/// component. This uses `openat` on the pinned parent descriptor rather than a
+/// `/proc/self/fd` path: the descriptor-relative call is the same no-escape
+/// guarantee and does not depend on resolving procfs magic links from the
+/// extraction task. `O_EXCL` is what makes "never overwrite" true even against
+/// a file that appeared after planning.
+async fn open_destination(
+    parent: &file_boundary::PinnedDirectory,
+    name: &std::ffi::OsStr,
+    overwrite: bool,
+) -> io::Result<tokio::fs::File> {
+    let file = parent.open_child_write(name, overwrite)?;
+    Ok(tokio::fs::File::from_std(file))
 }
 
 /// Create (or verify) every directory in `components` below `destination`,
@@ -808,18 +816,17 @@ fn ensure_directory(
             continue;
         }
         let path = join_components(destination, prefix);
-        let (_pin, pinned) = file_boundary::pin_parent(&path)
+        let (_pin, _pinned) = file_boundary::pin_parent(&path)
             .map_err(|e| ArchiveError::io(&format!("open {}", path.display()), e))?;
-        match std::fs::create_dir(&pinned) {
+        let name = prefix.last().expect("directory prefix is non-empty");
+        let child_name = std::ffi::OsStr::new(name);
+        match _pin.create_dir_child(child_name) {
             Ok(()) => {
                 // The mkdir handler opens up new directories for SMB/NFS: the
                 // engine runs as root, so a 0755 root-owned directory rejects
                 // every write from the sharing layer (#519). Extraction has the
                 // same problem, so the same fix.
-                use std::os::unix::fs::PermissionsExt;
-                if let Err(e) =
-                    std::fs::set_permissions(&pinned, std::fs::Permissions::from_mode(0o777))
-                {
+                if let Err(e) = _pin.chmod_dir_child(child_name, 0o777) {
                     tracing::warn!(
                         "chmod 0777 {} failed: {e} — SMB/NFS writes into the extracted folder may be denied",
                         path.display()
@@ -832,9 +839,9 @@ fn ensure_directory(
         // `symlink_metadata` does not follow the final component, so a symlink
         // that appeared where a directory must be is caught here instead of
         // being written through.
-        match std::fs::symlink_metadata(&pinned) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
+        match _pin.child_is_dir(child_name) {
+            Ok(true) => {}
+            Ok(false) => {
                 return Err(ArchiveError::entry(
                     prefix.join("/"),
                     "needs to be a directory, but the destination holds a file there",

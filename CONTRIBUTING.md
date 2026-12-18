@@ -1,6 +1,6 @@
 # 参与 ATNAS 贡献
 
-ATNAS 是独立项目，代码基础导入自 [NASty](https://github.com/nasty-project/nasty)
+ATNAS 是独立项目，代码基础导入自 [Atnas](https://github.com/atnas-project/atnas)
 （GPL-3.0-only），**不与上游同步**。欢迎一切形式的贡献，但请先读这一页——
 这里的纪律比一般开源项目严格，因为这台设备会持有别人的数据。
 
@@ -210,10 +210,10 @@ atnas/aN-<slug>     相位内工作分支，例如 atnas/a0.5-gate
 
 - **不要重写 `docs/upstream/`**。要表达 ATNAS 的立场，写新的 `atnas/` 文档
 - **不要机械全局替换仍然保留的旧名**。标识符主语已是 `atnas`，以下**有意保留**：
-  `nasty-*.service` unit 别名、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session`
-  cookie、`NASTY_*` 环境变量、`x-nasty-*` 请求头、localStorage 键（`nasty:*`、`nasty-theme`、
-  `nasty-debug`）、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `NASTY_*`、`nasty-csi:*` 子卷属性、
-  `X-NASty-Signature`、上游项目引用。改这些是破坏性变更，需要迁移方案，先开 issue
+  `atnas-*.service` unit 别名、`services.atnas` 选项别名、`#atnas` 配置名、`atnas_session`
+  cookie、`ATNAS_*` 环境变量、`x-atnas-*` 请求头、localStorage 键（`atnas:*`、`atnas-theme`、
+  `atnas-debug`）、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `ATNAS_*`、`atnas-csi:*` 子卷属性、
+  `X-Atnas-Signature`、上游项目引用。改这些是破坏性变更，需要迁移方案，先开 issue
 - **不要在未验证的情况下声称对标能力已达成**
 - **不要提交含真实密钥、指纹、主机名或业务数据的日志**
 - **不要把"不与上游同步"理解成"不看上游"**：每次看的结果写进

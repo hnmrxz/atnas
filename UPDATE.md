@@ -51,7 +51,7 @@ nft list ruleset > /root/drill-ruleset-before.nft
 |---|---|---|
 | **Mild** | `releases/latest` 里打标签的发布 | 稳定，推荐 |
 | **Spicy** | 预发布 tag（`s*`） | 较新特性 |
-| **Nasty** | `main` 最新 commit | 前沿，无保证 |
+| **Atnas** | `main` 最新 commit | 前沿，无保证 |
 
 > 发布通道的规划命名是 stable / beta / nightly，但命名切换属于代码改动、未实施。
 > 不要在文档或工单里混用两套名字。
@@ -88,9 +88,9 @@ sudo ATNAS_EXPECT=rolled-back bash atnas/scripts/upgrade-drill-verify.sh
 
 | 不要做 | 为什么 |
 |---|---|
-| 在远端会话里 `nft delete table inet atnas` 或 `inet nasty` | 删掉的可能正是当前生效的那张，连接立刻断 |
+| 在远端会话里 `nft delete table inet atnas` 或 `inet atnas` | 删掉的可能正是当前生效的那张，连接立刻断 |
 | 把 `nixos-rebuild switch --rollback` 当作"回滚完成" | 热切不清 nft 状态，两代 `policy drop` 链并存 |
-| 把 `/var/lib/atnas` 做成指向别处的软链（例如指回 `/var/lib/nasty`） | systemd 对软链上的 `StateDirectory=` 返回 238，引擎起不来，全端口被 drop |
+| 把 `/var/lib/atnas` 做成指向别处的软链（例如指回 `/var/lib/atnas`） | systemd 对软链上的 `StateDirectory=` 返回 238，引擎起不来，全端口被 drop |
 | 把 `/var/lib/atnas` 移到别处 | 数据从未移动；搬走它等于让引擎读到空目录 |
 
 最后一条的判断方法很简单：
@@ -110,13 +110,13 @@ journalctl -u nixos-upgrade -n 100
 journalctl -u atnas-engine -n 100
 ```
 
-> `journalctl -u nasty-engine` 返回 "No entries" 是正常的（journald 只按规范 unit 名匹配），
-> 排障请用 `atnas-engine`。`systemctl status nasty-engine` 能工作，是因为它是指向
+> `journalctl -u atnas-engine` 返回 "No entries" 是正常的（journald 只按规范 unit 名匹配），
+> 排障请用 `atnas-engine`。`systemctl status atnas-engine` 能工作，是因为它是指向
 > `atnas-engine` 的符号链接。
 
 ## 代码标识符
 
-配置名 `#atnas` 与 `#nasty` 都可用（同一个 `nixosSystem`）；`/var/lib/atnas` 是唯一真实状态
+配置名 `#atnas` 与 `#atnas` 都可用（同一个 `nixosSystem`）；`/var/lib/atnas` 是唯一真实状态
 路径。crate、二进制、unit、env 前缀都是 `atnas-*`；旧名只在回滚面保留并被接受：
-`nasty-*.service` unit 别名、`services.nasty` 选项别名、`nasty_session` cookie、`NASTY_*` 环境变量。
+`atnas-*.service` unit 别名、`services.atnas` 选项别名、`atnas_session` cookie、`ATNAS_*` 环境变量。
 完整清单与理由见 [HISTORY.md](atnas/HISTORY.md)。

@@ -47,7 +47,7 @@ const STATE_PATH: &str = "/var/lib/atnas/rest-server-credentials.json";
 const HTPASSWD_PATH: &str = "/var/lib/atnas/rest-server.htpasswd";
 const DEFAULT_USERNAME: &str = "atnas-backup";
 const PASSWORD_LEN: usize = 32;
-const SECRETS_NAME: &str = "nasty.rest_server.password";
+const SECRETS_NAME: &str = "atnas.rest_server.password";
 
 /// Single-flight lock so two concurrent "ensure exists" calls don't
 /// race and write the file twice (with different passwords). The

@@ -1,22 +1,22 @@
 # Firewall: User-Managed Port Rules
 
 Design for user-managed custom port rules on the Firewall page. Requested in
-[issue #620](https://github.com/nasty-project/nasty/issues/620) (from
-discussion #591): an operator was reduced to `nft add rule inet nasty input
+[issue #620](https://github.com/atnas-project/atnas/issues/620) (from
+discussion #591): an operator was reduced to `nft add rule inet atnas input
 tcp dport <port> accept` by hand — lost on every reboot, because the engine
-owns `table inet nasty` and rebuilds it atomically — since there was no
-supported way to open a port that isn't tied to a NASty service.
+owns `table inet atnas` and rebuilds it atomically — since there was no
+supported way to open a port that isn't tied to a Atnas service.
 
 ## Scope
 
 **In scope (v1):**
 - Open a **single TCP/UDP port or a contiguous range** on the host firewall,
-  persisted in engine state, rendered into `table inet nasty` alongside the
+  persisted in engine state, rendered into `table inet atnas` alongside the
   service rules, surviving reboots and rule rebuilds.
 - Same optional **source-CIDR and interface restrictions** the service rules
   already support.
 - A per-rule **enable/disable toggle** and a required human **label**.
-- Validation that **refuses** ports a NASty service owns and **warns** on
+- Validation that **refuses** ports a Atnas service owns and **warns** on
   ports a Docker app already publishes.
 
 **Out of scope (deferred):**
@@ -30,26 +30,26 @@ supported way to open a port that isn't tied to a NASty service.
 ## Where it matters (and where it doesn't)
 
 - **`network_mode: host` apps** and anything an operator runs directly on the
-  host outside NASty's service model — their ports bind on the host and land
+  host outside Atnas's service model — their ports bind on the host and land
   on the default-deny `input` chain, with no UI path to open them today.
-- **NASty-managed bridge apps do NOT need this.** Their persisted host ports
+- **Atnas-managed bridge apps do NOT need this.** Their persisted host ports
   are rendered into the forward allowlist automatically. Other inbound DNAT is
   dropped unless a custom rule explicitly permits the original host port.
 - The appliance firewall owns all original-direction inbound DNAT by original
-  destination port. NASty-managed app ports are allowed automatically; DNAT
+  destination port. Atnas-managed app ports are allowed automatically; DNAT
   created by another container or virtualization manager needs an explicit
   custom rule. Reply traffic and non-DNAT forwarding remain untouched.
 
 ## Principle: the engine owns the ruleset
 
 Custom rules are just another persisted input to the same atomic rebuild that
-already renders service rules. They never escape `table inet nasty`, are never
+already renders service rules. They never escape `table inet atnas`, are never
 hand-edited, and survive reboots because the engine re-materializes them on
 init — the exact property the hand-rolled `nft add rule` lacked.
 
 ## Data model
 
-A new `CustomRule` type in `engine/nasty-system/src/firewall.rs`:
+A new `CustomRule` type in `engine/atnas-system/src/firewall.rs`:
 
 | field | type | meaning |
 |-------|------|---------|
@@ -69,7 +69,7 @@ never use.
 
 ## Persistence
 
-A new `/var/lib/nasty/firewall-custom.json` holding the `Vec<CustomRule>`,
+A new `/var/lib/atnas/firewall-custom.json` holding the `Vec<CustomRule>`,
 loaded at engine init and held in the serialized `FirewallService` config,
 staged and atomically renamed on every successful live-policy mutation. No
 secrets are stored in the file.
@@ -82,7 +82,7 @@ secrets are stored in the file.
    matched by transport, is checked against every service rule currently in
    `state.rules`. That set already includes *disabled* protocols (init pushes
    a rule per protocol with `active=false`) and the live iSCSI/NVMe-oF portal
-   ports, so it is the full "what a NASty service owns" picture. Any
+   ports, so it is the full "what a Atnas service owns" picture. Any
    intersection is rejected with a message naming the owner — e.g. "tcp/445 is
    managed by SMB — enable SMB to open it." This check lives in the firewall
    module, which owns `state.rules`.
@@ -90,7 +90,7 @@ secrets are stored in the file.
    source + iface as an existing rule. Overlapping (non-identical) custom
    ranges are allowed — they are additive and harmless.
 4. **Docker-published overlap → allow + warn.** If the range intersects a host
-   port already allowed for a NASty app, the rule is still created but the
+   port already allowed for a Atnas app, the rule is still created but the
    response explains that it is redundant.
 
 ## Engine surface
@@ -106,7 +106,7 @@ state transaction used for service and forward rules:
 - `remove_custom_rule(id) -> Result<(), String>` — drop by id and commit the
   candidate transaction.
 
-RPC arms in `engine/nasty-engine/src/router/system.rs`, registered in
+RPC arms in `engine/atnas-engine/src/router/system.rs`, registered in
 `registry/methods.rs`:
 
 - `system.firewall.custom.add` — params `{ label, transport, from, to,

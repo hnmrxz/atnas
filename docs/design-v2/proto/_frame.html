@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><style>
+  html, body { margin: 0; background: #ffffff; }
+  iframe { width: 390px; height: 844px; border: 0; display: block; }
+</style></head>
+<body>
+<!-- 仅用于截图：给手机视图一个真实的 390px 视口（headless 窗口最小宽度 ~500px） -->
+<iframe id="f" title="preview"></iframe>
+<script>
+  var q = new URLSearchParams(location.search);
+  document.getElementById('f').src =
+    (q.get('p') || 'desktop.html') + '?theme=' + (q.get('theme') || 'dark');
+</script>
+</body>
+</html>

@@ -1,13 +1,13 @@
 # Active Directory Support
 
-Design for NASty's Active Directory integration, in two phases:
+Design for Atnas's Active Directory integration, in two phases:
 
-1. **Member join** (this document's main scope) — NASty joins an existing AD
+1. **Member join** (this document's main scope) — Atnas joins an existing AD
    domain; domain users and groups become usable in SMB share permissions.
-2. **Domain Controller role** (appendix) — NASty hosts the domain itself,
+2. **Domain Controller role** (appendix) — Atnas hosts the domain itself,
    replacing a Synology Directory Server / Windows Server DC.
 
-Requested in [issue #20](https://github.com/nasty-project/nasty/issues/20).
+Requested in [issue #20](https://github.com/atnas-project/atnas/issues/20).
 The reporter runs a Synology as their only DC, so full replacement needs
 phase 2 — but phase 1 is a hard prerequisite: the box's own file services
 consume domain identities the same way whether the domain lives on-box or
@@ -28,10 +28,10 @@ package.
 
 ### Components
 
-- **`nasty-system`: new `domain` module.** Owns join state, krb5 and winbind
-  configuration, preflight checks, and health. Lives in `nasty-system`
+- **`atnas-system`: new `domain` module.** Owns join state, krb5 and winbind
+  configuration, preflight checks, and health. Lives in `atnas-system`
   because it is system identity (krb5.conf, winbindd, NSS), not sharing;
-  `nasty-sharing::smb` and the WebUI consume it.
+  `atnas-sharing::smb` and the WebUI consume it.
 - **Engine methods** (registry naming follows `smb.user.list` precedent):
   - `domain.join` — realm, AD admin credential, optional OU, optional idmap
     base. Credential is used once for `net ads join` (passed via stdin,
@@ -41,7 +41,7 @@ package.
   - `domain.user.list` / `domain.group.list` — require a search prefix;
     query winbind on demand. No wholesale enumeration (large domains make
     `wbinfo -u` explode); the WebUI picker is search-driven.
-- **NixOS module (`nasty.nix`):**
+- **NixOS module (`atnas.nix`):**
   - Samba package built with `enableLDAP = true` (nixpkgs defaults to
     `--without-ldap --without-ads`; ADS member mode needs both). See Risks.
   - winbindd shipped and defined like smbd/nmbd: `wantedBy = []`, started by
@@ -78,7 +78,7 @@ TrueNAS and Synology behave.
 
 - The engine registry stays authoritative for **local users only**. Domain
   principals are a live external view via winbind; they are not editable in
-  NASty (passwords and group membership are AD's job).
+  Atnas (passwords and group membership are AD's job).
 - **UID mapping:** `idmap_rid` — algorithmic, stateless, stable across
   reboots, rejoins, and reinstalls. Default base 100000 (well above the
   local `SMB_USER_UID_MIN = 3000` range), configurable at join,
@@ -143,19 +143,19 @@ those land, recovery is the manual leave/join path.
   rollback or restored snapshot that resurrects an old `secrets.tdb`
   silently desyncs the box from the domain. **Resolved:** `/var/lib` is
   state on the root filesystem, untouched by `nixos-rebuild` generation
-  switches or rollbacks (`nixos/modules/nasty.nix:1128`). The root
+  switches or rollbacks (`nixos/modules/atnas.nix:1128`). The root
   filesystem itself is always plain ext4 on its own partition, created by
   the installer (`nixos/iso.nix:248,254,268`) and never registered with
-  `nasty-storage`'s `FilesystemService` — every NASty-managed bcachefs pool
-  mounts under `/fs/<name>` (`NASTY_MOUNT_BASE`,
-  `engine/nasty-storage/src/filesystem.rs:14`), and both subvolume rollback
-  (`engine/nasty-engine/src/subvol_rollback.rs`) and snapshots
-  (`engine/nasty-snapshot`) operate exclusively through that
+  `atnas-storage`'s `FilesystemService` — every Atnas-managed bcachefs pool
+  mounts under `/fs/<name>` (`ATNAS_MOUNT_BASE`,
+  `engine/atnas-storage/src/filesystem.rs:14`), and both subvolume rollback
+  (`engine/atnas-engine/src/subvol_rollback.rs`) and snapshots
+  (`engine/atnas-snapshot`) operate exclusively through that
   `SubvolumeService` registry. So no rollback or snapshot-restore path can
   reach `/var/lib/samba/private/secrets.tdb` at all — rotation stays on,
   and no config change is needed here. `domain.status` remains the safety
   net for the (now purely theoretical) broken-trust case. Two further restore
-  surfaces were checked and are also safe today: `nasty-backup` implements no
+  surfaces were checked and are also safe today: `atnas-backup` implements no
   restore path at all yet, and the file-level snapshot restore endpoint is
   jailed to `/fs` — if backup-restore functionality is ever added, revisit
   this conclusion.
@@ -196,7 +196,7 @@ brainstorming, recorded so the phase-2 spec starts from them.
 - **DC address:** static, user-chosen at provisioning (realm, NetBIOS
   domain, admin password, DC IP) — clients bootstrap DNS from it, so it
   must not drift.
-- **NASty's own file services join the hosted domain as a member** — which
+- **Atnas's own file services join the hosted domain as a member** — which
   is why phase 1 is a prerequisite.
 - **Opt-in:** per-box role; zero footprint (no container, interfaces,
   ports, or state) until enabled. Whether the container closure ships in
@@ -205,4 +205,4 @@ brainstorming, recorded so the phase-2 spec starts from them.
   and DHCP clients get pointed at the DC's DNS), backup/restore lifecycle
   (`samba-tool domain backup` wired into the backup story), Samba version
   upgrades of the domain database (`samba-tool dbcheck`), and whether
-  multi-DC (a second NASty as replica) is ever in scope.
+  multi-DC (a second Atnas as replica) is ever in scope.

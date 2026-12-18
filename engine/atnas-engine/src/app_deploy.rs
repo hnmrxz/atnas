@@ -1288,7 +1288,7 @@ struct AppMeta {
 }
 
 async fn write_app_meta(app_dir: &str, allow_unsafe: bool) -> Result<(), String> {
-    let path = format!("{app_dir}/.nasty-meta.json");
+    let path = format!("{app_dir}/.atnas-meta.json");
     if !allow_unsafe {
         // Don't keep stale "true" markers around when an admin redeploys
         // safely — the file's absence is the safe default.

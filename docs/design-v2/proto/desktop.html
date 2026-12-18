@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATNAS · 桌面工作区（v2.1 样机）</title>
+<link rel="stylesheet" href="atnas.css">
+<style>
+  /* 桌面空间主次：hero 55% + 两个次级 + 右列纵向活动流 */
+  .wall {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: 1.26fr 1fr;
+    gap: 16px;
+    padding: 28px 32px 96px;
+    height: 100%;
+  }
+  .wall > .hero  { grid-area: 1 / 1 / 2 / 8; }
+  .wall > .sec-a { grid-area: 2 / 1 / 3 / 5; }
+  .wall > .sec-b { grid-area: 2 / 5 / 3 / 8; }
+  .wall > .feed  { grid-area: 1 / 8 / 3 / 13; }
+
+  .photo-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px; height: 100%; }
+  .photo-row .ph { position: relative; overflow: hidden; min-height: 0; }
+  .photo-row img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-row .ph:last-child { border-radius: 0 0 var(--r-window) 0; }
+  .frow { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; color: var(--fg-2); }
+  .frow:hover { background: var(--bg-hover); }
+  .frow .i { color: var(--fg-3); }
+  .frow .nm { font-size: 13px; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frow .tm { margin-left: auto; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; flex: none; }
+  .feed .panel-bd { padding: 8px 12px 4px; overflow: auto; }
+
+  /* 手机：桌面隐喻退场（读数带 + 常用 + 最近 + 更多二级列表） */
+  @media (min-width: 641px) {
+    .m-hero, .m-grid, .m-strip, .m-more { display: none; }
+  }
+  @media (max-width: 640px) {
+    .wall { display: block; padding: 0; height: auto; }
+    .wall > * { margin-bottom: 8px; border-radius: 0; }
+    .hero-top { padding: 0 16px; height: 40px; }
+    .hero-body { display: block; padding: 0 16px 16px; }
+    .hero-right { margin-top: 16px; }
+    .hero-stats { gap: 24px; }
+    .bars { height: 96px; flex: none; margin-top: 12px; }
+    .feed .panel-bd { max-height: none; }
+    .photo-row { height: auto; }
+    .photo-row .ph { aspect-ratio: 4 / 3; }
+    .photo-row .ph:last-child { border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.8" cy="9.8" r="1.7"/><path d="M4 17l4.6-4.6 3.4 3.4 3-3L20 17.6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.3l1.7 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 13.5h17"/><circle cx="7" cy="15.7" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v6.1c0 3.6-2.9 6.7-7 8.3-4.1-1.6-7-4.7-7-8.3V6.1z"/><path d="M9.2 12.2l2 2 3.6-3.8"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5a2 2 0 0 1 2-2h2l1.4-2h6.2l1.4 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.6" r="3.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M10 9l5 3-5 3z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v10"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-4.5"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24"><circle cx="7" cy="6.5" r="2.2"/><circle cx="7" cy="17.5" r="2.2"/><circle cx="17" cy="12" r="2.2"/><path d="M7 8.7v6.6M9.2 6.9l5.6 4.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><path d="M4 7.5h16M4 12h16M4 16.5h16"/><circle cx="9" cy="7.5" r="1.9"/><circle cx="15" cy="12" r="1.9"/><circle cx="7.5" cy="16.5" r="1.9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6.5l5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h13"/><path d="M13 7l5 5-5 5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M4.2 7.5l1.7 1M18.1 15.5l1.7 1M4.2 16.5l1.7-1M18.1 8.5l1.7-1"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7L18.5 8v12.5h-12z"/><path d="M13 3.5V8h5.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M16 5v14M3.5 12h17"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><path d="M12 3.5l8 4.3v8.4l-8 4.3-8-4.3V7.8z"/><path d="M4 7.8l8 4.3 8-4.3M12 12.1V20"/></symbol>
+</svg>
+
+<div class="frame">
+
+  <!-- 菜单栏 = 纯状态条（选项 A：没有 per-app 菜单行）-->
+  <header class="menubar">
+    <div class="brandmark"><i class="mk"></i><span class="wm">ATNAS</span></div>
+    <span class="mb-ws">书房 · 主工作区</span>
+    <div class="mb-right">
+      <span class="readout"><i class="dot ok"></i>健康</span>
+      <span class="readout"><span class="k">池 first</span> <b>89.4</b> GiB 可用</span>
+      <span class="readout"><span class="k">CPU</span> <b>6%</b> <span class="k">·</span> <b>42</b>℃</span>
+      <span class="readout"><span class="k">↓</span> <b>12.4</b> MB/s</span>
+      <span class="clock">22:31 · 12月11日 周五</span>
+      <button class="mb-btn" aria-label="搜索（Ctrl K）"><svg class="i"><use href="#i-search"/></svg></button>
+      <button class="mb-btn" id="tg" aria-label="切换明暗"><svg class="i"><use href="#i-moon"/></svg></button>
+      <span class="avatar" title="admin · 管理员">A</span>
+    </div>
+  </header>
+
+  <header class="appbar">
+    <span class="brandmark"><i class="mk"></i><span class="wm">ATNAS</span></span>
+    <div class="rt">
+      <button class="mb-btn" aria-label="搜索"><svg class="i"><use href="#i-search"/></svg></button>
+      <span class="avatar">A</span>
+    </div>
+  </header>
+
+  <main class="workarea">
+
+    <!-- 手机：读数带（唯一大数字）+ 常用 + 最近 + 更多 -->
+    <div class="m-hero">
+      <div class="big"><b>89.4</b><span>GiB 可用 · 共 91.2 GiB</span></div>
+      <div class="meter thick" style="margin-top:12px"><i style="width:3px"></i><span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span></div>
+      <div class="sub"><span>健康</span><span>今日写入 18.6 GiB</span><span>42℃</span></div>
+    </div>
+    <div class="m-grid">
+      <a href="photos.html"><svg class="i"><use href="#i-photo"/></svg>照片</a>
+      <a href="files.html"><svg class="i"><use href="#i-folder"/></svg>文件</a>
+      <a href="#"><svg class="i"><use href="#i-shield"/></svg>备份</a>
+      <a href="#"><svg class="i"><use href="#i-cog"/></svg>设置</a>
+    </div>
+    <div class="m-strip">
+      <img src="img/p01.jpg" alt="IMG_2841"><img src="img/p02.jpg" alt="IMG_2842">
+      <img src="img/p03.jpg" alt="IMG_2843"><img src="img/p05.jpg" alt="IMG_2845">
+    </div>
+
+    <div class="wall">
+
+      <!-- HERO 55%：这台机器今天在做什么 -->
+      <section class="hero" aria-label="今天">
+        <div class="hero-top">
+          <span class="ttl">今天</span>
+          <span class="day">12月11日 周五 · 22:31</span>
+          <a class="linkbtn" href="#" style="margin-left:auto">全部任务<svg class="i i-12"><use href="#i-chev"/></svg></a>
+        </div>
+        <div class="hero-body">
+          <div class="hero-left">
+            <div class="hero-num"><b>18.6</b><span>GiB 今日写入</span></div>
+            <div class="hero-sub">备份 3 次<span class="dot"></span>照片 12 张<span class="dot"></span>校验修复 6 个数据块</div>
+            <div class="hero-stats">
+              <div><b class="num">3</b><span>备份完成</span></div>
+              <div><b class="num">12</b><span>照片导入</span></div>
+              <div><b class="num">6</b><span>数据块修复</span></div>
+              <div><b class="num">0</b><span>失败任务</span></div>
+            </div>
+            <div style="display:flex;align-items:baseline;gap:8px;margin-top:16px">
+              <span class="t-cap">近 7 天写入</span>
+              <span class="t-meta" style="margin-left:auto">峰值 12月07日 · 8.2 GiB</span>
+            </div>
+            <div class="bars" role="img" aria-label="近七天写入：2.4、0.6、8.2、1.1、0.3、1.2、18.6 GiB">
+              <div class="col"><span class="bar" style="height:13%"></span><span class="lb">05</span></div>
+              <div class="col"><span class="bar" style="height:4%"></span><span class="lb">06</span></div>
+              <div class="col"><span class="bar" style="height:44%"></span><span class="lb">07</span></div>
+              <div class="col"><span class="bar" style="height:7%"></span><span class="lb">08</span></div>
+              <div class="col"><span class="bar" style="height:3%"></span><span class="lb">09</span></div>
+              <div class="col"><span class="bar" style="height:8%"></span><span class="lb">10</span></div>
+              <div class="col today"><span class="bar" style="height:100%"></span><span class="lb">今天</span></div>
+            </div>
+          </div>
+          <div class="hero-right">
+            <div class="hd"><span class="t-cap">正在进行</span><span class="cnt t-meta">2</span></div>
+            <div class="task">
+              <div class="task-top"><span class="task-name">快照 · root@daily-2026-12-11</span><span class="task-pct">62%</span></div>
+              <div class="meter"><i style="width:62%"></i></div>
+              <div class="task-meta"><span>18.4 MB/s</span><span class="dot"></span><span>剩余 40 秒</span></div>
+            </div>
+            <div class="task">
+              <div class="task-top"><span class="task-name">校验 · 池 first</span><span class="task-pct">12%</span></div>
+              <div class="meter"><i style="width:12%;background:var(--warn)"></i></div>
+              <div class="task-meta"><span>已修复 6 个数据块</span><span class="dot"></span><span>剩余 2 小时 08 分</span></div>
+            </div>
+            <div class="task">
+              <div class="task-top"><span class="task-name">索引 · 照片 1,204 项</span><span class="task-pct">34%</span></div>
+              <div class="meter"><i style="width:34%"></i></div>
+              <div class="task-meta"><span>256 px 缩略图</span><span class="dot"></span><span>剩余 3 分钟</span></div>
+            </div>
+            <div class="kv" style="margin-top:auto">
+              <div class="kv-row"><span class="k">存储池</span><span class="v">first · bcachefs · 1 块盘</span></div>
+              <div class="kv-row"><span class="k">校验清洗</span><span class="v">12月07日 03:00</span></div>
+              <div class="kv-row"><span class="k">快照</span><span class="v">42 个 · 最近 2 小时前</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 次级 A：最近照片 -->
+      <section class="panel sec-a">
+        <div class="panel-hd"><span class="ttl">最近照片</span><span class="cnt">4,182</span>
+          <div class="rt"><a class="linkbtn" href="photos.html">打开<svg class="i i-12"><use href="#i-chev"/></svg></a></div>
+        </div>
+        <div class="panel-bd flush" style="flex:1">
+          <div class="photo-row">
+            <div class="ph"><img src="img/p01.jpg" alt="IMG_2841"></div>
+            <div class="ph"><img src="img/p02.jpg" alt="IMG_2842"></div>
+            <div class="ph"><img src="img/p03.jpg" alt="IMG_2843"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 次级 B：最近文件 -->
+      <section class="panel sec-b">
+        <div class="panel-hd"><span class="ttl">最近文件</span><span class="cnt">6</span></div>
+        <div class="panel-bd flush">
+          <div class="frow"><svg class="i"><use href="#i-folder"/></svg><span class="nm">2026-11 杭州</span><span class="tm">2 小时前</span></div>
+          <div class="frow"><svg class="i"><use href="#i-photo"/></svg><span class="nm">IMG_2841.HEIC</span><span class="tm">2 小时前</span></div>
+          <div class="frow"><svg class="i"><use href="#i-file"/></svg><span class="nm">流浪地球 3.mkv</span><span class="tm">昨天</span></div>
+          <div class="frow"><svg class="i"><use href="#i-file"/></svg><span class="nm">购房合同-2026.pdf</span><span class="tm">12月09日</span></div>
+          <div class="frow"><svg class="i"><use href="#i-film"/></svg><span class="nm">西湖日落.mp4</span><span class="tm">12月11日</span></div>
+          <div class="frow"><svg class="i"><use href="#i-file"/></svg><span class="nm">备份日志-1209.txt</span><span class="tm">12月09日</span></div>
+        </div>
+        <div class="panel-ft"><a class="linkbtn" href="files.html">打开文件<svg class="i i-12"><use href="#i-chev"/></svg></a></div>
+      </section>
+
+      <!-- 右列：纵向活动流 -->
+      <section class="panel feed">
+        <div class="panel-hd"><span class="ttl">活动</span><span class="cnt">今天 7 条</span>
+          <div class="rt"><a class="linkbtn" href="#">全部<svg class="i i-12"><use href="#i-chev"/></svg></a></div>
+        </div>
+        <div class="panel-bd">
+          <div class="stream">
+            <div class="ev"><span class="tm">22:28</span><span class="pip"></span><span class="bd"><div class="tt">照片 · 导入 12 张</div><div class="mt">来自 iPhone 15 Pro · 已按拍摄时间归入 2026年12月</div></span></div>
+            <div class="ev"><span class="tm">22:14</span><span class="pip ok"></span><span class="bd"><div class="tt">备份 · 家庭照片 完成</div><div class="mt">4.2 GiB · 用时 12 秒 · 目标 first:/snapshots/photo</div></span></div>
+            <div class="ev"><span class="tm">21:02</span><span class="pip warn"></span><span class="bd"><div class="tt">校验 · 池 first 修复 6 个数据块</div><div class="mt">副本已回填 · 无未修复错误</div></span></div>
+            <div class="ev"><span class="tm">18:20</span><span class="pip"></span><span class="bd"><div class="tt">文件 · 上传 西湖日落.mp4</div><div class="mt">1.2 GiB · /fs/photos/2026/12</div></span></div>
+            <div class="ev"><span class="tm">15:42</span><span class="pip"></span><span class="bd"><div class="tt">照片 · 新建相册「旅行」</div><div class="mt">已加入 318 张</div></span></div>
+            <div class="ev"><span class="tm">12:06</span><span class="pip plain"></span><span class="bd"><div class="tt">系统 · 快照 daily-2026-12-11 创建</div><div class="mt">保留 30 天 · 4.2 GiB</div></span></div>
+            <div class="ev"><span class="tm">09:31</span><span class="pip plain"></span><span class="bd"><div class="tt">登录 · MacBook Pro</div><div class="mt">192.168.1.23 · 会话保持</div></span></div>
+            <div class="ev"><span class="tm">08:14</span><span class="pip ok"></span><span class="bd"><div class="tt">备份 · 文档与配置 完成</div><div class="mt">1.1 GiB · 用时 3 秒 · 目标 S3 网易云 OSS</div></span></div>
+            <div class="ev"><span class="tm">07:02</span><span class="pip plain"></span><span class="bd"><div class="tt">系统 · 自动校验通过</div><div class="mt">池 first · 42 个数据块 · 无异常</div></span></div>
+            <div class="ev"><span class="tm">昨天</span><span class="pip plain"></span><span class="bd"><div class="tt">快照 · daily-2026-12-10 到期回收</div><div class="mt">保留 30 天已满 · 释放 4.1 GiB</div></span></div>
+            <div class="ev"><span class="tm">昨天</span><span class="pip"></span><span class="bd"><div class="tt">共享 · 新增访客链接</div><div class="mt">/fs/photos/2026/12 · 有效期 7 天</div></span></div>
+
+          </div>
+        </div>
+        <div class="panel-ft"><span>活动保留 90 天 · 仅管理员可见</span></div>
+      </section>
+
+    </div><!-- /wall -->
+
+    <!-- 手机：更多（二级列表） -->
+    <div class="m-more">
+      <div class="hd">更多</div>
+      <a class="row" href="#"><svg class="i"><use href="#i-gauge"/></svg>任务<span class="v">2 个进行中</span><svg class="i i-12" style="margin-left:8px"><use href="#i-chev"/></svg></a>
+      <a class="row" href="#"><svg class="i"><use href="#i-drive"/></svg>存储<span class="v">89.4 GiB 可用</span><svg class="i i-12" style="margin-left:8px"><use href="#i-chev"/></svg></a>
+      <a class="row" href="#"><svg class="i"><use href="#i-apps"/></svg>应用<span class="v">1 个运行</span><svg class="i i-12" style="margin-left:8px"><use href="#i-chev"/></svg></a>
+      <a class="row" href="#"><svg class="i"><use href="#i-user"/></svg>用户与权限<span class="v">4 个账号</span><svg class="i i-12" style="margin-left:8px"><use href="#i-chev"/></svg></a>
+      <a class="row" href="#"><svg class="i"><use href="#i-lock"/></svg>共享与远程<span class="v">SMB · 已开启</span><svg class="i i-12" style="margin-left:8px"><use href="#i-chev"/></svg></a>
+      <a class="row" href="#"><svg class="i"><use href="#i-cog"/></svg>设置<svg class="i i-12" style="margin-left:auto"><use href="#i-chev"/></svg></a>
+    </div>
+
+    <!-- Toast：右下、Dock 上方 16px -->
+    <div class="toast-stack" style="right:24px;bottom:100px">
+      <div class="toast ok" role="status">
+        <div style="flex:1">
+          <div class="ttl">快照已创建</div>
+          <div class="bd">root@daily-2026-12-11 · 4.2 GiB · 保留 30 天</div>
+          <div class="ac"><button class="btn sm">在快照中查看</button><button class="btn sm quiet">撤销</button></div>
+        </div>
+        <button class="iconbtn x" aria-label="关闭提示"><svg class="i i-14"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+
+    <!-- Dock：系统 5 项带标签 + 应用区纯图标（12 项形态） -->
+    <nav class="dock" aria-label="程序坞">
+      <button class="dock-item" aria-current="true"><svg class="i i-24"><use href="#i-grid"/></svg><span class="lbl">总览</span><i class="run"></i></button>
+      <a class="dock-item" href="photos.html"><svg class="i i-24"><use href="#i-photo"/></svg><span class="lbl">照片</span><i class="run"></i></a>
+      <a class="dock-item" href="files.html" data-open="true"><svg class="i i-24"><use href="#i-folder"/></svg><span class="lbl">文件</span><i class="run"></i></a>
+      <button class="dock-item"><svg class="i i-24"><use href="#i-drive"/></svg><span class="lbl">存储</span><i class="run"></i></button>
+      <button class="dock-item" data-open="true"><svg class="i i-24"><use href="#i-shield"/></svg><span class="lbl">备份</span><i class="run"></i></button>
+      <span class="dock-sep"></span>
+      <button class="dock-item ic" data-open="true"><svg class="i i-24"><use href="#i-git"/></svg><span class="lbl">Gitea</span><i class="run"></i></button>
+      <button class="dock-item ic is-hover"><svg class="i i-24"><use href="#i-camera"/></svg><span class="lbl">相册备份</span><i class="run"></i></button>
+      <button class="dock-item ic" data-open="true"><svg class="i i-24"><use href="#i-play"/></svg><span class="lbl">影音</span><i class="run"></i></button>
+      <button class="dock-item ic"><svg class="i i-24"><use href="#i-down"/></svg><span class="lbl">下载</span><i class="run"></i></button>
+      <button class="dock-item ic"><svg class="i i-24"><use href="#i-gauge"/></svg><span class="lbl">监控</span><i class="run"></i></button>
+      <span class="dock-sep"></span>
+      <button class="dock-item ic"><svg class="i i-24"><use href="#i-search"/></svg><span class="lbl">搜索</span><i class="run"></i></button>
+      <button class="dock-item ic"><svg class="i i-24"><use href="#i-cog"/></svg><span class="lbl">设置</span><i class="run"></i></button>
+    </nav>
+
+  </main>
+
+  <nav class="tabbar" aria-label="主导航">
+    <a class="tab" aria-selected="true" href="#"><svg class="i i-20"><use href="#i-grid"/></svg>首页</a>
+    <a class="tab" href="photos.html"><svg class="i i-20"><use href="#i-photo"/></svg>照片</a>
+    <a class="tab" href="files.html"><svg class="i i-20"><use href="#i-folder"/></svg>文件</a>
+    <a class="tab" href="#"><svg class="i i-20"><use href="#i-more"/></svg>更多</a>
+  </nav>
+</div>
+
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var saved = null;
+    try { saved = localStorage.getItem('atnas.theme'); } catch (e) {}
+    var theme = q.get('theme') || saved || 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    if (q.get('noborder') === '1') document.documentElement.setAttribute('data-noborder', '1');
+    var tg = document.getElementById('tg');
+    tg.querySelector('use').setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
+    tg.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      this.querySelector('use').setAttribute('href', next === 'dark' ? '#i-sun' : '#i-moon');
+      try { localStorage.setItem('atnas.theme', next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

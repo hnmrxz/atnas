@@ -125,7 +125,7 @@ impl NotificationConfig {
 
 /// `systemd-creds` AEAD name binding a channel secret to host + channel + field.
 fn secret_name(channel_id: &str, field: &str) -> String {
-    format!("nasty.notifications.{channel_id}.{field}")
+    format!("atnas.notifications.{channel_id}.{field}")
 }
 
 /// Seal one plaintext secret. Empty → `None` (nothing to seal). On
@@ -1334,7 +1334,7 @@ async fn send_telegram(
 /// `source`, `timestamp` fields are still here so existing consumers
 /// (Home Assistant automations, simple scripts that match on `subject`)
 /// keep working. The new `event_type`, `event_id`, `data`,
-/// `nasty_version`, `nasty_hostname` fields (keys kept pre-rebrand: they
+/// `atnas_version`, `atnas_hostname` fields (keys kept pre-rebrand: they
 /// are part of the webhook payload external receivers filter on) land
 /// alongside for
 /// consumers that want typed event data instead of regex-matching the
@@ -1343,18 +1343,18 @@ fn webhook_payload(event: &Event<'_>) -> String {
     let host = std::fs::read_to_string("/etc/hostname")
         .ok()
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "nasty".to_string());
+        .unwrap_or_else(|| "atnas".to_string());
     let payload = serde_json::json!({
         "subject": event.subject,
         "body": event.body,
         // Webhook payload contract: receivers match on this value, so it
         // keeps its pre-rebrand spelling.
-        "source": "nasty",
+        "source": "atnas",
         "timestamp": chrono::Utc::now().to_rfc3339(),
         "event_type": event.event_type,
         "event_id": event.event_id,
-        "nasty_version": env!("CARGO_PKG_VERSION"),
-        "nasty_hostname": host,
+        "atnas_version": env!("CARGO_PKG_VERSION"),
+        "atnas_hostname": host,
         "data": event.data,
     });
     payload.to_string()
@@ -1746,7 +1746,7 @@ mod tests {
         // Legacy keys for existing consumers.
         assert_eq!(parsed["subject"], "[ATNAS CRITICAL] disk failing");
         assert_eq!(parsed["body"], "Disk /dev/sda SMART health check FAILED");
-        assert_eq!(parsed["source"], "nasty");
+        assert_eq!(parsed["source"], "atnas");
         assert!(parsed["timestamp"].is_string());
 
         // New structured keys.
@@ -1754,8 +1754,8 @@ mod tests {
         assert_eq!(parsed["event_id"], "evt-deadbeef");
         assert_eq!(parsed["data"]["rule_id"], "smart-health");
         assert_eq!(parsed["data"]["severity"], "critical");
-        assert!(parsed["nasty_version"].is_string());
-        assert!(parsed["nasty_hostname"].is_string());
+        assert!(parsed["atnas_version"].is_string());
+        assert!(parsed["atnas_hostname"].is_string());
     }
 
     // `build()` constructs the transport without connecting, so these

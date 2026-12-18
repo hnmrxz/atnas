@@ -13,10 +13,10 @@
  *
  * ## What is persisted, and under which key
  *
- * `nasty:desktop_prefs:v1` — the same `nasty:` namespace the rest of the UI
- * preferences use (`nasty:dashboard:v7`, `nasty:desktop_windows:v2`,
- * `nasty:files_view`). When a caller knows the signed-in account it may pass an
- * OWNER, giving `nasty:desktop_prefs:v1:<owner>`; that is the same shape
+ * `atnas:desktop_prefs:v1` — the same `atnas:` namespace the rest of the UI
+ * preferences use (`atnas:dashboard:v7`, `atnas:desktop_windows:v2`,
+ * `atnas:files_view`). When a caller knows the signed-in account it may pass an
+ * OWNER, giving `atnas:desktop_prefs:v1:<owner>`; that is the same shape
  * `desktop.svelte.ts` uses for the window set (C6), so the two personalization
  * documents can be namespaced the same way by the same caller.
  *
@@ -49,11 +49,11 @@ import type { PageId } from './permissions';
 /** Bumped only when the shape changes incompatibly. */
 export const DESKTOP_PREFERENCES_VERSION = 1;
 
-/** Storage key prefix. Namespaced like every other `nasty:` UI preference. */
-export const DESKTOP_PREFERENCES_PREFIX = 'nasty:desktop_prefs:v1';
+/** Storage key prefix. Namespaced like every other `atnas:` UI preference. */
+export const DESKTOP_PREFERENCES_PREFIX = 'atnas:desktop_prefs:v1';
 
 /** Built-in wallpapers. CSS only: no binary asset, no external URL. */
-export type WallpaperId = 'aurora' | 'mesh' | 'grid' | 'dusk';
+export type WallpaperId = 'desk' | 'aurora' | 'mesh' | 'grid' | 'dusk';
 
 export interface WallpaperOption {
 	/** Persisted value and the `data-desktop-wallpaper` attribute value. */
@@ -71,14 +71,22 @@ export interface WallpaperOption {
  * inherits the light/dark tokens by construction instead of by maintenance.
  */
 export const WALLPAPERS: readonly WallpaperOption[] = [
+	{ id: 'desk', labelKey: 'desktop.wallpaper.desk' },
 	{ id: 'aurora', labelKey: 'desktop.wallpaper.aurora' },
 	{ id: 'mesh', labelKey: 'desktop.wallpaper.mesh' },
 	{ id: 'grid', labelKey: 'desktop.wallpaper.grid' },
 	{ id: 'dusk', labelKey: 'desktop.wallpaper.dusk' }
 ];
 
-/** A fresh desktop looks like the R2 desktop did: the subtle aurora wash. */
-export const DEFAULT_WALLPAPER: WallpaperId = 'aurora';
+/**
+ * A fresh desktop is the v2 «档案台» surface: flat paper/graphite + grain.
+ *
+ * It used to be `aurora`, the R2 wash. That wash is a decorative gradient, and
+ * `00-direction.md` §5.1 bans exactly that ("no gradient may stand in for
+ * hierarchy"). A stored preference of `aurora` is still honoured — this constant
+ * only decides what a desktop with no stored choice looks like.
+ */
+export const DEFAULT_WALLPAPER: WallpaperId = 'desk';
 
 /**
  * The dock's starter favourites: the five surfaces an operator opens daily.
@@ -174,7 +182,7 @@ export const FOLDER_ID_PATTERN = /^df:[1-9][0-9]{0,5}$/;
 const APP_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
 export function isWallpaperId(value: unknown): value is WallpaperId {
-	return value === 'aurora' || value === 'mesh' || value === 'grid' || value === 'dusk';
+	return WALLPAPERS.some((option) => option.id === value);
 }
 
 export function isAppIdShaped(value: unknown): value is string {

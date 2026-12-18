@@ -8,6 +8,7 @@
 	import { selectPrimaryTlsStatus, type AcmeStatus, type HostTlsStatus } from '$lib/tls-status';
 	import { TlsDnsProviderForm } from '$lib/tls-dns-provider.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 
 	const client = getClient();
@@ -217,11 +218,11 @@
 
 	function badgeForState(s: string): { label: string; cls: string } {
 		switch (s) {
-			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-green-500/15 text-success-foreground border-green-500/40' };
-			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
-			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-red-500/15 text-destructive-foreground border-red-500/40' };
-			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-yellow-500/15 text-warning-foreground border-yellow-500/40' };
-			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-red-500/15 text-destructive-foreground border-red-500/40' };
+			case 'active': return { label: i18n.t('tls.stateActive'), cls: 'bg-success/15 text-success-foreground border-success/40' };
+			case 'expiring': return { label: i18n.t('tls.stateExpiring'), cls: 'bg-warning/15 text-warning-foreground border-warning/40' };
+			case 'expired': return { label: i18n.t('tls.stateExpired'), cls: 'bg-destructive/15 text-destructive-foreground border-destructive/40' };
+			case 'issuing': return { label: i18n.t('tls.stateIssuing'), cls: 'bg-warning/15 text-warning-foreground border-warning/40' };
+			case 'failed': return { label: i18n.t('tls.stateFailed'), cls: 'bg-destructive/15 text-destructive-foreground border-destructive/40' };
 			default: return { label: i18n.t('tls.statePending'), cls: 'bg-muted text-muted-foreground border-border' };
 		}
 	}
@@ -286,10 +287,7 @@
 		savingTls = false;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.tls')}</h1>
-
+<PageHeader title={i18n.t('nav.tls')} />
 
 <div>
 	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('tls.subtitle')}</p>
@@ -457,7 +455,7 @@
 						<label for="tls-dns-creds" class="block text-xs text-muted-foreground">{i18n.t('tls.apiCredentials')}</label>
 						{#if dnsCredsStored && !dnsCredsClear}
 							<span class="flex items-center gap-2 text-xs">
-								<span class="text-green-600" title={i18n.t('tls.storedEncryptedTitle')}>{i18n.t('tls.storedEncrypted')}</span>
+								<span class="text-success-foreground" title={i18n.t('tls.storedEncryptedTitle')}>{i18n.t('tls.storedEncrypted')}</span>
 								<button type="button" class="text-muted-foreground underline hover:text-destructive-foreground" onclick={() => { dnsCredsClear = true; tlsChanged = true; }}>{i18n.t('tls.clear')}</button>
 							</span>
 						{:else if dnsCredsClear}
@@ -573,8 +571,8 @@
 			<p class="mt-2 text-xs text-muted-foreground">{i18n.t('tls.selfSignedHelp')}</p>
 		{:else if displayAcmeStatus.state === 'running'}
 			<div class="flex items-center gap-2 text-sm">
-				<span class="h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
-				<span class="text-yellow-500 font-medium">{i18n.t('tls.provisioning')}</span>
+				<span class="h-2 w-2 rounded-full bg-warning animate-pulse"></span>
+				<span class="text-warning-foreground font-medium">{i18n.t('tls.provisioning')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
 				<p class="mt-1 text-xs text-muted-foreground">{displayAcmeStatus.domain}</p>
@@ -583,7 +581,7 @@
 				<p class="text-xs text-muted-foreground whitespace-pre-wrap break-words">{displayAcmeStatus.message}</p>
 			</div>
 			<div class="mt-3 h-1 overflow-hidden rounded-full bg-secondary">
-				<div class="h-full w-1/3 bg-yellow-500 animate-[indeterminate_1.5s_ease-in-out_infinite]"></div>
+				<div class="h-full w-1/3 bg-warning animate-[indeterminate_1.5s_ease-in-out_infinite]"></div>
 			</div>
 			{#if displayAcmeStatus === acmeStatus}
 				<Button size="xs" variant="secondary" class="mt-3" onclick={async () => { if (deniedByRole()) return; await client.call('system.acme.reset'); acmeStatus = await client.call('system.acme.status'); }}>
@@ -592,7 +590,7 @@
 			{/if}
 		{:else if displayAcmeStatus.state === 'success'}
 			<div class="flex items-center gap-2 text-sm">
-				<span class="h-2 w-2 rounded-full bg-green-500"></span>
+				<span class="h-2 w-2 rounded-full bg-success"></span>
 				<span class="text-success-foreground font-medium">{i18n.t('tls.certActive')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
@@ -614,7 +612,7 @@
 			</div>
 		{:else if displayAcmeStatus.state === 'error'}
 			<div class="flex items-center gap-2 text-sm">
-				<span class="h-2 w-2 rounded-full bg-red-500"></span>
+				<span class="h-2 w-2 rounded-full bg-destructive"></span>
 				<span class="text-destructive-foreground font-medium">{i18n.t('tls.error')}</span>
 			</div>
 			{#if displayAcmeStatus.domain}
@@ -668,7 +666,7 @@
 								{/if}
 							</td>
 							<td class="py-2 pr-3">
-								<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[0.65rem] {badge.cls}">{badge.label}</span>
+								<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs {badge.cls}">{badge.label}</span>
 							</td>
 							<td class="py-2 pr-3 text-xs">
 								{#if h.expires}

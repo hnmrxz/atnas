@@ -602,8 +602,8 @@
 					{#if scrubRunning}
 						<div class="mb-3 space-y-2">
 							<div class="flex items-center gap-2">
-								<span class="inline-block h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
-								<span class="text-sm font-medium text-yellow-500">
+								<span class="inline-block h-2 w-2 rounded-full bg-warning animate-pulse"></span>
+								<span class="text-sm font-medium text-warning-foreground">
 									{scrubFull?.cancel_requested ? i18n.t('components.bcachefsDiagnostics.cancellingScrub') : i18n.t('components.bcachefsDiagnostics.scrubInProgress')}{#if scrubFull?.started_at} · {i18n.t('components.bcachefsDiagnostics.scrubStarted', { ago: formatScrubAgo(scrubFull.started_at) })}{/if}
 								</span>
 							</div>
@@ -611,7 +611,7 @@
 								<div class="space-y-1">
 									<div class="h-2 w-full overflow-hidden rounded-full bg-secondary">
 										<div
-											class="h-full rounded-full bg-yellow-500 transition-[width] duration-500"
+											class="h-full rounded-full bg-warning transition-[width] duration-500"
 											style="width: {Math.min(100, Math.max(0, scrubFull.progress_percent))}%"
 										></div>
 									</div>
@@ -626,7 +626,7 @@
 						{@const errorKind = scrubFull.last_error_kind}
 						{@const cls = outcome === 'ok' ? 'text-success-foreground' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'text-warning-foreground' : outcome === 'cancelled' ? 'text-muted-foreground' : 'text-destructive-foreground'}
 						<div class="mb-3 flex items-center gap-2 text-sm">
-							<span class="inline-block h-2 w-2 rounded-full {outcome === 'ok' ? 'bg-green-500' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'bg-amber-500' : outcome === 'cancelled' ? 'bg-muted-foreground' : 'bg-red-500'}"></span>
+							<span class="inline-block h-2 w-2 rounded-full {outcome === 'ok' ? 'bg-success' : outcome === 'errors' && errorKind !== 'uncorrected' ? 'bg-warning' : outcome === 'cancelled' ? 'bg-muted-foreground' : 'bg-destructive'}"></span>
 							<span class="font-medium {cls}">{i18n.t('components.bcachefsDiagnostics.lastScrub', { state: scrubOutcomeLabel(outcome, errorKind) })}</span>
 							<span class="text-muted-foreground">
 								· {formatScrubAgo(scrubFull.last_run_at)}{#if scrubFull.last_duration_secs} · {i18n.t('components.bcachefsDiagnostics.took', { duration: formatScrubDuration(scrubFull.last_duration_secs) })}{/if}
@@ -635,11 +635,11 @@
 					{/if}
 					{#if !scrubRunning && (scrubFull?.last_corrected_bytes != null || scrubFull?.last_uncorrected_bytes != null)}
 						<div class="mb-3 grid gap-2 sm:grid-cols-2">
-							<div class="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
+							<div class="rounded-md border border-warning/25 bg-warning/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
 								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.corrected')}</div>
 								<div class="font-mono text-sm {scrubFull.last_corrected_bytes ? 'text-warning-foreground' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_corrected_bytes ?? 0)}</div>
 							</div>
-							<div class="rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
+							<div class="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2" title={i18n.t('components.bcachefsDiagnostics.sumTitle')}>
 								<div class="text-xs text-muted-foreground">{i18n.t('components.bcachefsDiagnostics.uncorrected')}</div>
 								<div class="font-mono text-sm {scrubFull.last_uncorrected_bytes ? 'text-destructive-foreground' : 'text-muted-foreground'}">{formatBytes(scrubFull.last_uncorrected_bytes ?? 0)}</div>
 							</div>

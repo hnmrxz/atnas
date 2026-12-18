@@ -4,31 +4,31 @@
   inputs = {
     # Four inputs, split into two control regimes:
     #
-    # `nasty`, `bcachefs-tools`, and `tailscale-nixpkgs` are pinned in the wrapper, so
-    # the operator owns them — pick a nasty ref to track, pick a
+    # `atnas`, `bcachefs-tools`, and `tailscale-nixpkgs` are pinned in the wrapper, so
+    # the operator owns them — pick a atnas ref to track, pick a
     # bcachefs-tools tag to run. Each is editable by hand or via the
     # WebUI's Upstream advanced section.
     #
-    # `nixpkgs.follows = "nasty/nixpkgs"` is a deliberate exception.
+    # `nixpkgs.follows = "atnas/nixpkgs"` is a deliberate exception.
     # Every Rust package in the engine's binary closure is built against
     # the nixpkgs pinned at CI time, so a warm Nix cache can substitute
     # them by content hash. If the wrapper carried its own `nixpkgs.url`
     # and drifted from that pin, the substitution would miss and every
     # bump would recompile ~92 Rust crates locally on every box. Making
     # nixpkgs follow the engine input closes that hole. The upstream
-    # `nasty.cachix.org` cache is NOT trusted since 2026-12-13 (issue
+    # `atnas.cachix.org` cache is NOT trusted since 2026-12-13 (issue
     # #11); without an ATNAS-owned cache the closure is built locally.
     #
-    # bcachefs-tools doesn't have the same problem: nasty's binary
+    # bcachefs-tools doesn't have the same problem: atnas's binary
     # closure doesn't link it, it's used purely as a runtime CLI +
-    # kernel module. The wrapper owns the URL, while nasty's nested
+    # kernel module. The wrapper owns the URL, while atnas's nested
     # input follows that operator-owned pin. The cost of selecting a
     # different rev is rebuilding bcachefs-tools itself + the kernel
     # module — real, but a fair trade for the ability to stick with a
     # known-good version when an upstream rev regresses on hardware.
-    nasty.url = "github:hnmrxz/atnas/@NASTY_VERSION@";
-    nixpkgs.follows = "nasty/nixpkgs";
-    # bcachefs-tools defaults to the same rev nasty's CI is tested
+    atnas.url = "github:hnmrxz/atnas/@ATNAS_VERSION@";
+    nixpkgs.follows = "atnas/nixpkgs";
+    # bcachefs-tools defaults to the same rev atnas's CI is tested
     # against; operators retain the right to pin a different version
     # by editing this line (or via the WebUI's Upstream editor, which
     # calls `version_switch` → `rewrite_flake_input_urls` to mutate
@@ -60,7 +60,7 @@
     # removed safely.
     # FALLBACK ONLY — the engine normally overrides this. At render time
     # `bootstrap_system_flake_from_template` rewrites this line to the
-    # canonical bcachefs-tools ref read from nasty's own flake.nix
+    # canonical bcachefs-tools ref read from atnas's own flake.nix
     # (`embedded_default_bcachefs_tools_ref`), so a fresh install always
     # inherits exactly the version the running system ships — one source
     # of truth, no second pin to bump. This hardcoded value is used only
@@ -70,18 +70,18 @@
     # updated engines select their own bundled pin via the rewrite above.
     bcachefs-tools.url = "github:koverstreet/bcachefs-tools/v1.39.7";
     bcachefs-tools.inputs.nixpkgs.follows = "nixpkgs";
-    # `nasty.packages.<system>.bcachefs-tools` is the package wired into
-    # boot.bcachefs.package below. Override nasty's nested source with the
+    # `atnas.packages.<system>.bcachefs-tools` is the package wired into
+    # boot.bcachefs.package below. Override atnas's nested source with the
     # wrapper pin so changing the Version page actually changes both the
     # userspace tools and DKMS module that the appliance installs.
-    nasty.inputs.bcachefs-tools.follows = "bcachefs-tools";
+    atnas.inputs.bcachefs-tools.follows = "bcachefs-tools";
 
     # Tailscale cannot self-update on NixOS because its executable lives in
     # the immutable Nix store. Track only its package on an independent,
     # cached nixpkgs input so the Update page can advance Tailscale without
     # moving the appliance's system nixpkgs or waiting for a ATNAS release.
     tailscale-nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nasty.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
+    atnas.inputs.tailscale-nixpkgs.follows = "tailscale-nixpkgs";
 
     # NOTE: lanzaboote is intentionally NOT declared as a top-level
     # input here. Secure Boot is per-box opt-in: when the operator
@@ -93,7 +93,7 @@
     # lanzaboote-related lock entries.
   };
 
-  outputs = inputs @ { self, nixpkgs, nasty, ... }:
+  outputs = inputs @ { self, nixpkgs, atnas, ... }:
     let
       # lanzaboote is engine-injected when the operator enrolls in
       # Secure Boot (see comment in `inputs` above). Absent on every
@@ -105,14 +105,14 @@
       lanzaboote = inputs.lanzaboote or null;
 
       atnas-version =
-        (builtins.fromTOML (builtins.readFile "${nasty}/engine/Cargo.toml")).workspace.package.version;
+        (builtins.fromTOML (builtins.readFile "${atnas}/engine/Cargo.toml")).workspace.package.version;
 
       mkSystem = system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
           # Preserve the exact wrapper flake used for this build inside the
           # system closure so it remains readable via /run/current-system/etc.
-          atnasSystemFlakeSnapshot = pkgs.runCommand "nasty-system-flake-snapshot" {} ''
+          atnasSystemFlakeSnapshot = pkgs.runCommand "atnas-system-flake-snapshot" {} ''
             mkdir -p "$out"
             cp ${self}/flake.nix "$out/flake.nix"
             cp ${self}/flake.lock "$out/flake.lock"
@@ -120,24 +120,24 @@
         in nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = {
-            atnas-engine = nasty.packages.${system}.engine;
-            atnas-webui = nasty.packages.${system}.webui;
+            atnas-engine = atnas.packages.${system}.engine;
+            atnas-webui = atnas.packages.${system}.webui;
             atnas-version = atnas-version;
-            atnas-bcachefs-tools = nasty.packages.${system}.bcachefs-tools;
+            atnas-bcachefs-tools = atnas.packages.${system}.bcachefs-tools;
             atnas-tailscale = inputs.tailscale-nixpkgs.legacyPackages.${system}.tailscale;
             inherit atnasSystemFlakeSnapshot lanzaboote;
           };
           modules = [
-            "${nasty}/nixos/binary-cache.nix"
-            "${nasty}/nixos/modules/bcachefs.nix"
-            "${nasty}/nixos/modules/linuxquota.nix"
-            "${nasty}/nixos/modules/atnas.nix"
-            "${nasty}/nixos/appliance-base.nix"
+            "${atnas}/nixos/binary-cache.nix"
+            "${atnas}/nixos/modules/bcachefs.nix"
+            "${atnas}/nixos/modules/linuxquota.nix"
+            "${atnas}/nixos/modules/atnas.nix"
+            "${atnas}/nixos/appliance-base.nix"
             # Ship a regular, operator-editable example without importing it.
             # tmpfiles C copies only when absent, preserving local changes.
             ({ ... }: {
               systemd.tmpfiles.rules = [
-                "C /etc/nixos/custom.nix.example 0644 root root - ${nasty}/nixos/system-flake/custom.nix.example"
+                "C /etc/nixos/custom.nix.example 0644 root root - ${atnas}/nixos/system-flake/custom.nix.example"
               ];
             })
             # Machine-local overlay files live directly under /etc/nixos.
@@ -145,7 +145,7 @@
             ./networking.nix
           ]
           # Set by the installer to keep BIOS/UEFI choice stable across updates.
-          ++ nixpkgs.lib.optional (builtins.pathExists ./nasty-installer-boot.nix) ./nasty-installer-boot.nix
+          ++ nixpkgs.lib.optional (builtins.pathExists ./atnas-installer-boot.nix) ./atnas-installer-boot.nix
           ++ nixpkgs.lib.optional (builtins.pathExists ./passthrough.nix) ./passthrough.nix
           # VM guest-tools overlay — written by the engine when the
           # operator enables the heavy hypervisor integrations (VMware
@@ -207,14 +207,13 @@
         # `atnas` is the canonical name every command and doc uses
         # (`nixos-rebuild switch --flake /etc/nixos#atnas`).
         #
-        # `nasty` MUST stay: it is the output name already recorded on every
+        # `atnas` MUST stay: it is the output name already recorded on every
         # installed box (its rendered /etc/nixos/flake.lock and wrapper), so
-        # `--flake /etc/nixos#nasty` and the engine's update transaction would
+        # `--flake /etc/nixos#atnas` and the engine's update transaction would
         # stop resolving without it. Keep the alias for >= 2 releases after the
         # rename, then drop it.
         {
           atnas = sys;
-          nasty = sys;
         }
         // nixpkgs.lib.optionalAttrs (hostName != "" && hostName != "atnas") {
           "${hostName}" = sys;

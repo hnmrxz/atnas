@@ -5,7 +5,7 @@ beforeEach(() => {
 	// Each test starts from a known state. theme is a module-level singleton,
 	// so we explicitly set it rather than reload the module.
 	theme.set('dark');
-	localStorage.removeItem('nasty-theme');
+	localStorage.removeItem('atnas-theme');
 });
 
 describe('theme', () => {
@@ -32,14 +32,14 @@ describe('theme', () => {
 
 	test('set persists to localStorage', () => {
 		theme.set('light');
-		expect(localStorage.getItem('nasty-theme')).toBe('light');
+		expect(localStorage.getItem('atnas-theme')).toBe('light');
 		theme.set('dark');
-		expect(localStorage.getItem('nasty-theme')).toBe('dark');
+		expect(localStorage.getItem('atnas-theme')).toBe('dark');
 	});
 
 	test('toggle persists the new value to localStorage', () => {
 		theme.set('dark');
 		theme.toggle();
-		expect(localStorage.getItem('nasty-theme')).toBe('light');
+		expect(localStorage.getItem('atnas-theme')).toBe('light');
 	});
 });

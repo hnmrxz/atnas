@@ -174,6 +174,14 @@
 	);
 
 	/**
+	 * Window mode (`host.windowId !== null`) already wears the app's name on the
+	 * frame's title bar. Repeating it as a 20px page title inside the frame is
+	 * the "two title bars, two names" problem the v2 review named; the window
+	 * keeps one title, and the view demotes its own to a section label.
+	 */
+	const inWindow = $derived(host.windowId !== null);
+
+	/**
 	 * A per-instance id prefix for the two `<label for>` / `id` pairs below.
 	 * Fixed ids were fine for one mount and wrong for two: duplicate ids make
 	 * every `for=` point at the first instance's field. `$props.id()` is unique
@@ -791,7 +799,9 @@
 	-->
 	<div data-app-toolbar class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex min-w-0 items-center gap-2">
-			<h1 class="shrink-0 text-xl font-semibold">{i18n.t('photos.title')}</h1>
+			{#if !inWindow}
+				<h1 class="shrink-0 text-xl font-semibold">{i18n.t('photos.title')}</h1>
+			{/if}
 			<span
 				data-app-scope
 				class="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-muted-foreground"
@@ -824,8 +834,11 @@
 	</div>
 
 	<!-- One line of purpose under the toolbar rather than beside the title: at
-	     375px it would otherwise wrap under everything. -->
-	<p data-app-subtitle class="text-xs text-muted-foreground">{i18n.t('photos.subtitle')}</p>
+	     375px it would otherwise wrap under everything. In a window it is dropped:
+	     the frame's title bar is the "where am I" line there. -->
+	{#if !inWindow}
+		<p data-app-subtitle class="text-xs text-muted-foreground">{i18n.t('photos.subtitle')}</p>
+	{/if}
 
 	<!-- Curation controls. Two filters (everything / starred) and two modes
 	     (select for an album / manage albums). Each is a real button with
@@ -1048,16 +1061,6 @@
 		<p class="text-xs text-muted-foreground" role="status">
 			{i18n.t('photos.scanning', { dirs: dirsListed, images: images.length })}
 		</p>
-	{:else}
-		<p class="text-xs text-muted-foreground">
-			{i18n.t('photos.summary', {
-				dirs: dirsListed,
-				maxDirs: PHOTO_SCAN_BUDGET.maxDirs,
-				maxDepth: PHOTO_SCAN_BUDGET.maxDepth,
-				images: images.length,
-				maxImages: PHOTO_SCAN_BUDGET.maxImages
-			})}
-		</p>
 	{/if}
 
 	{#if captureLoading}
@@ -1120,9 +1123,17 @@
 				<p class="text-sm font-medium">{i18n.t('photos.error.title')}</p>
 			</div>
 			<p class="mt-1 break-words text-sm text-muted-foreground">{fatalError}</p>
-			<Button class="mt-3" size="sm" onclick={() => void runScan()}>
-				{i18n.t('common.retry')}
-			</Button>
+			<div class="mt-3 flex flex-wrap gap-2">
+				<Button size="sm" onclick={() => (view.pickerOpen = true)}>
+					{i18n.t('photos.chooseFolder')}
+				</Button>
+				<Button variant="secondary" size="sm" onclick={() => void runScan()}>
+					{i18n.t('common.retry')}
+				</Button>
+				<Button variant="ghost" size="sm" href="/filesystems">
+					{i18n.t('photos.error.openFilesystems')}
+				</Button>
+			</div>
 		</div>
 	{:else if loading && images.length === 0}
 		<p class="py-16 text-center text-sm text-muted-foreground" role="status">
@@ -1131,13 +1142,13 @@
 	{:else if images.length === 0}
 		<div
 			data-app-empty
-			class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 py-16 text-center">
-			<Images class="size-10 text-muted-foreground" />
+			class="flex flex-col items-center justify-center gap-2 py-12 text-center">
+			<Images class="size-6 text-muted-foreground" aria-hidden="true" />
 			<p class="text-sm font-medium">{i18n.t('photos.empty.title')}</p>
-			<p class="max-w-md text-sm text-muted-foreground">
+			<p class="max-w-[30rem] text-sm text-muted-foreground">
 				{i18n.t('photos.empty.body', { path: scopePath })}
 			</p>
-			<Button class="mt-2" size="sm" onclick={() => (view.pickerOpen = true)}>
+			<Button class="mt-1" size="sm" onclick={() => (view.pickerOpen = true)}>
 				{i18n.t('photos.chooseFolder')}
 			</Button>
 		</div>
@@ -1160,17 +1171,33 @@
 
 	</div>
 
-	<!-- The grouping rule, in the operator's words: which clock decides a month,
-	     and what happens to a photo — or a video — whose camera recorded nothing. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
-	<!-- Why a video tile has no picture, and which containers are offered: the
-	     limit is the browser's decoder, not the engine. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
-	<!-- The curation contract, stated where the operator can read it: albums are
-	     a list of paths for this account only, and a rename takes a photo out of
-	     its album rather than silently rewriting the album. -->
-	<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.pathNote')}</p>
+	<!--
+		The implementation notes, folded away.
+
+		These four paragraphs (which clock decides a month, why HEIC thumbnails are
+		not decoded, which containers the browser can play, what an album really
+		is) used to sit under the wall as body text — a README rendered into the
+		page (00-direction.md §1, row 5). They stay one click away because they
+		answer real questions; they are no longer the page's content.
+	-->
+	<details class="disclosure mt-2" data-photos-notes>
+		<summary>{i18n.t('photos.notes.summary')}</summary>
+		<div class="mt-2 space-y-1.5">
+			<p class="text-xs text-muted-foreground">
+				{i18n.t('photos.summary', {
+					dirs: dirsListed,
+					maxDirs: PHOTO_SCAN_BUDGET.maxDirs,
+					maxDepth: PHOTO_SCAN_BUDGET.maxDepth,
+					images: images.length,
+					maxImages: PHOTO_SCAN_BUDGET.maxImages
+				})}
+			</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.captureNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.thumbnailNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.videoNote')}</p>
+			<p class="text-xs text-muted-foreground">{i18n.t('photos.albums.pathNote')}</p>
+		</div>
+	</details>
 </div>
 
 <PathPicker

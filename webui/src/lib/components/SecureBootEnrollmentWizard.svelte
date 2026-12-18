@@ -213,11 +213,11 @@
 				<li><strong>{i18n.t('secureBoot.manualDisableLead')}</strong>{i18n.t('secureBoot.manualDisableBody')}</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualDropLead')}</strong>{i18n.t('secureBoot.manualDropTail')}
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/atnas/secure-boot-enrollment.json</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-xs leading-tight">rm /etc/nixos/secure-boot.nix /var/lib/atnas/secure-boot-enrollment.json</pre>
 				</li>
 				<li>
 					<strong>{i18n.t('secureBoot.manualRebuildLead')}</strong>
-					<pre class="mt-1 rounded bg-black/40 p-2 text-[10px] leading-tight">atnas-rebuild</pre>
+					<pre class="mt-1 rounded bg-black/40 p-2 text-xs leading-tight">atnas-rebuild</pre>
 					{i18n.t('secureBoot.manualRebuildBodyLead')}<code class="rounded bg-muted px-1">services.atnas.secureBoot.enable</code>{i18n.t('secureBoot.manualRebuildBodyTail')}
 				</li>
 				<li><strong>{i18n.t('secureBoot.manualRebindLead')}</strong>{i18n.t('secureBoot.manualRebindBodyLead')}<code class="rounded bg-muted px-1">.tpm</code>{i18n.t('secureBoot.manualRebindBodyMid')}<em>{i18n.t('secureBoot.rebindBind')}</em>{i18n.t('secureBoot.manualRebindBodyTail')}</li>
@@ -233,7 +233,7 @@
 				<div class="flex items-center gap-2">
 					<ShieldCheck size={18} class="text-muted-foreground" />
 					<h2 class="text-base font-semibold">{i18n.t('secureBoot.title')}</h2>
-					<span class="rounded bg-warning/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning-foreground">
+					<span class="rounded bg-warning/60 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-warning-foreground">
 						{i18n.t('secureBoot.badge')}
 					</span>
 				</div>
@@ -244,7 +244,7 @@
 				{/if}
 			</div>
 
-			<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+			<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 				<div class="flex items-start gap-2">
 					<AlertTriangle size={14} class="mt-0.5 shrink-0" />
 					<div>
@@ -311,7 +311,7 @@
 							{/if}
 						</div>
 						{#if showJournal && enrollment.rebuild.journal_tail.length > 0}
-							<pre class="mt-2 max-h-64 overflow-auto rounded border border-border bg-black/50 p-2 text-[10px] leading-tight text-muted-foreground">{enrollment.rebuild.journal_tail.join('\n')}</pre>
+							<pre class="mt-2 max-h-64 overflow-auto rounded border border-border bg-black/50 p-2 text-xs leading-tight text-muted-foreground">{enrollment.rebuild.journal_tail.join('\n')}</pre>
 						{/if}
 					</li>
 					<li class:opacity-50={!rebuildSucceeded}>
@@ -350,7 +350,7 @@
 					{/if}
 				</p>
 			{:else if enrollment.phase.kind === 'post_enrollment'}
-				<div class="mb-3 flex items-start gap-2 rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
+				<div class="mb-3 flex items-start gap-2 rounded border border-success/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mt-0.5 shrink-0" />
 					<div>
 						<strong>{i18n.t('secureBoot.enforcingLead')}</strong>{i18n.t('secureBoot.enforcingBody')}
@@ -386,7 +386,7 @@
 
 				{@render manualUnenroll()}
 			{:else if enrollment.phase.kind === 'complete'}
-				<div class="rounded border border-emerald-700/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
+				<div class="rounded border border-success/40 bg-success/40 px-3 py-2 text-xs text-success-foreground">
 					<ShieldCheck size={14} class="mr-1 inline" />
 					{i18n.t('secureBoot.completeOn', {
 						date: formatComponents(enrollment.phase.completed_at * 1000, {

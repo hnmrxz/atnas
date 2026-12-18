@@ -122,10 +122,10 @@ const PART_SUFFIX: &str = ".part";
 /// refused so a recycled file can never land where the engine's own bookkeeping
 /// (or a future purge) expects only its own entries. Matched on any path
 /// component below the mount.
-// `.nasty-trash` is the pre-rebrand recycle-bin directory name; it stays
+// `.atnas-trash` is the pre-rebrand recycle-bin directory name; it stays
 // reserved so files already recycled there are never served or purged as
 // ordinary content.
-const RESERVED_DIR_NAMES: [&str; 3] = [".trash", ".nasty-trash", ".recycle"];
+const RESERVED_DIR_NAMES: [&str; 3] = [".trash", ".atnas-trash", ".recycle"];
 
 /// A block subvolume is a directory holding its backing image (see `main.rs`).
 const BLOCK_FILE_NAME: &str = "vol.img";
@@ -1463,8 +1463,8 @@ mod tests {
             Some(".trash")
         );
         assert_eq!(
-            reserved_component(Path::new(".nasty-trash")).as_deref(),
-            Some(".nasty-trash")
+            reserved_component(Path::new(".atnas-trash")).as_deref(),
+            Some(".atnas-trash")
         );
         assert_eq!(
             reserved_component(Path::new("photos/.recycle")).as_deref(),

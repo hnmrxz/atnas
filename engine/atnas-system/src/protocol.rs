@@ -9,9 +9,9 @@ use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
 const STATE_PATH: &str = "/var/lib/atnas/protocols.json";
-/// Shared with `nixos/modules/nasty.nix`'s samba include; see the note in
+/// Shared with `nixos/modules/atnas.nix`'s samba include; see the note in
 /// `atnas-sharing`'s `SMB_CONF_PATH`.
-const SMB_ATNAS_CONF: &str = "/etc/samba/smb.nasty.conf";
+const SMB_ATNAS_CONF: &str = "/etc/samba/smb.atnas.conf";
 
 static PROTOCOL_STATE_LOCK: Mutex<()> = Mutex::const_new(());
 
@@ -633,7 +633,7 @@ async fn is_protocol_running(proto: Protocol) -> bool {
 /// Ensure prerequisites exist before starting a protocol's services.
 async fn prepare_protocol(proto: Protocol) -> Result<(), String> {
     if proto == Protocol::Smb {
-        // Samba config includes smb.nasty.conf — must exist or smbd fails to start
+        // Samba config includes smb.atnas.conf — must exist or smbd fails to start
         if !std::path::Path::new(SMB_ATNAS_CONF).exists() {
             let header = "# Managed by ATNAS — do not edit manually\n";
             if let Err(e) = tokio::fs::write(SMB_ATNAS_CONF, header).await {

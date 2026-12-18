@@ -187,8 +187,11 @@ describe('manifest.webmanifest', () => {
 		// shell boots dark unless the OS asks for light.
 		expect(manifest.theme_color).toBe(tokenHex(darkBlock, 'card'));
 		expect(manifest.background_color).toBe(tokenHex(darkBlock, 'background'));
-		expect(manifest.theme_color).toBe('#18181b');
-		expect(manifest.background_color).toBe('#09090b');
+		// v2 «档案台» graphite: --card / --background in the dark block above.
+		// Pinned as literals on purpose — a token drift that does not reach the
+		// manifest is what this pair catches.
+		expect(manifest.theme_color).toBe('#212224');
+		expect(manifest.background_color).toBe('#191a1c');
 	});
 
 	it('is linked from the shell template, together with the theme colour', () => {
@@ -253,7 +256,9 @@ describe('manifest icons', () => {
 		// Maskable art must live in the central 80% (the safe zone); the outer
 		// 10% band on every side may only be background. This is what stops a
 		// cropped logo from being shipped as "maskable".
-		const bg = [17, 26, 38]; // #111a26, the plate colour
+		// v3 (R84): the maskable plate is the dark --background token #191a1c; the
+		// icons were re-rendered from the v3 tile, so the pinned plate colour moves with it.
+		const bg = [25, 26, 28]; // #191a1c, the v3 dark --background token = the maskable plate
 		const bandX = Math.floor(png.width * 0.1);
 		const bandY = Math.floor(png.height * 0.1);
 		const violations: string[] = [];

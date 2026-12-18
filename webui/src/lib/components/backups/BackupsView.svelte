@@ -96,7 +96,18 @@
 	import PathPicker from '$lib/components/PathPicker.svelte';
 	import { CORE_RECOVERY_SOURCES, RECOVERY_BACKUP_CHANGED_EVENT, SECURE_BOOT_RECOVERY_SOURCE } from '$lib/recoveryBackup';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { Z } from '$lib/z';
+	import RestoreJobPanel from './RestoreJobPanel.svelte';
+	import RestoreDialog from './RestoreDialog.svelte';
+	import RunLogDialog from './RunLogDialog.svelte';
+	import SnapshotsDialog from './SnapshotsDialog.svelte';
+	import VerifyReportDialog from './VerifyReportDialog.svelte';
+	import BackupJobsBoard from './BackupJobsBoard.svelte';
+	import CreateBackupForm from './CreateBackupForm.svelte';
+	import EditBackupProfileForm from './EditBackupProfileForm.svelte';
+	import BrowseSnapshotDialog from './BrowseSnapshotDialog.svelte';
+	import BackupTimelines from './BackupTimelines.svelte';
 	import {
 		Activity,
 		ChevronDown,
@@ -1164,6 +1175,13 @@
 		} catch { /* ignore */ }
 	}
 
+	async function createSubvolumeFromPath(filesystem: string, name: string) {
+		await withToast(
+			() => client.call('subvolume.create', { filesystem, name }),
+			i18n.t('backups.subvolumeCreated', { name, fs: filesystem })
+		);
+	}
+
 	async function createProfile() {
 		if (!newName || !newSources || !newPassword) { createTried = true; return; }
 		createTried = false;
@@ -1477,17 +1495,17 @@
 		{/if}
 		{#if secretsStatus}
 			{#if secretsStatus.status === 'available' && secretsStatus.backend === 'tpm-and-host'}
-				<Badge variant="default" class="text-[0.65rem]"
+				<Badge variant="default" class="text-xs"
 					title={i18n.t('backups.secretsTpmTitle')}>
 					{i18n.t('backups.secretsTpm')}
 				</Badge>
 			{:else if secretsStatus.status === 'available' && secretsStatus.backend === 'host-only'}
-				<Badge variant="secondary" class="text-[0.65rem]"
+				<Badge variant="secondary" class="text-xs"
 					title={i18n.t('backups.secretsEncryptedTitle')}>
 					{i18n.t('backups.secretsEncrypted')}
 				</Badge>
 			{:else if secretsStatus.status === 'unavailable'}
-				<Badge variant="destructive" class="text-[0.65rem]"
+				<Badge variant="destructive" class="text-xs"
 					title={i18n.t('backups.secretsPlaintextTitle', { reason: secretsStatus.reason })}>
 					{i18n.t('backups.secretsPlaintext')}
 				</Badge>
@@ -1501,275 +1519,82 @@
 		{/if}
 	</div>
 
-	<!--
-		The engine job board. One card per job in `backup.jobs.list` — several
-		jobs at once, each with its own progress — not one badge per profile.
-		The hint states the invariant the panel relies on: this surface may
-		close at any time and the engine keeps working.
-	-->
-	<section class="space-y-2" aria-labelledby="bk-jobs-heading">
-		<div class="min-w-0">
-			<h2 id="bk-jobs-heading" class="text-[0.9375rem] font-semibold tracking-tight">{i18n.t('backups.jobsTitle')}</h2>
-			<p class="meta">{i18n.t('backups.jobsHint')}</p>
-		</div>
-		{#if jobCardsView.length === 0}
-			<p class="text-sm text-muted-foreground">{i18n.t('backups.jobsEmpty')}</p>
-		{:else}
-			<ul class="grid gap-3 md:grid-cols-2">
-				{#each jobCardsView as job (job.id)}
-					{@const percent = jobPercent(job)}
-					{@const jobProfile = profileFor(job.profile_id)}
-					{@const verdict = jobProfile ? verificationFor(jobProfile) : null}
-					{@const failure = job.state === 'failed' ? diagnoseFailure(job.error) : null}
-					{@const retry = job.state === 'failed' ? jobRetryKind(job.kind) : null}
-					{@const nextRun = nextRunFor(job.profile_id)}
-					<li>
-						<Card>
-							<CardContent class="space-y-2 pt-4 pb-4">
-								<div class="flex flex-wrap items-center gap-2">
-									<span class="font-semibold">{profileName(job.profile_id)}</span>
-									<Badge variant={job.state === 'failed' ? 'destructive' : job.state === 'succeeded' ? 'secondary' : 'outline'}>
-										{i18n.t(jobStateLabelKey(job.state))}
-									</Badge>
-									<span class="text-xs text-muted-foreground">{i18n.t(jobKindLabelKey(job.kind) ?? job.kind)}</span>
-								</div>
-								{#if isActiveJob(job)}
-									{#if percent !== null}
-										<div class="flex items-center gap-2">
-											<div class="bg-muted h-1.5 flex-1 overflow-hidden rounded" aria-hidden="true">
-												<div class="bg-primary h-full" style="width: {percent}%"></div>
-											</div>
-											<span class="text-xs text-muted-foreground">{i18n.t('backups.jobPercent', { percent })}</span>
-										</div>
-									{:else}
-										<p class="text-xs text-muted-foreground">{i18n.t('backups.jobWorking')}</p>
-									{/if}
-									{#if job.progress}
-										<pre class="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 font-mono text-xs text-muted-foreground">{job.progress}</pre>
-									{/if}
-								{/if}
-								<div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-									{#if job.started_at}<span>{i18n.t('backups.jobStarted', { time: formatRunTimestamp(job.started_at) })}</span>{/if}
-									{#if job.finished_at}<span>{i18n.t('backups.jobFinished', { time: formatRunTimestamp(job.finished_at) })}</span>{/if}
-									{#if nextRun}<span>{i18n.t('backups.jobNextRun', { time: formatScheduleTimestamp(nextRun) })}</span>{/if}
-								</div>
-								{#if verdict}
-									{@const jobVerdictBadge = verificationBadge(verdict.state)}
-									{#if jobVerdictBadge}
-										<div class="flex flex-wrap items-center gap-2 text-xs">
-											<Badge variant={jobVerdictBadge.variant} class={jobVerdictBadge.className} title={verdict.summary}>
-												{i18n.t(jobVerdictBadge.labelKey)}
-											</Badge>
-											<span class="text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verdict.verified_at) })}</span>
-										</div>
-									{/if}
-								{/if}
-								{#if failure}
-									<div class="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-										<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
-										<p class="text-xs text-muted-foreground">{i18n.t(failure.hintKey)}</p>
-										<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{failure.raw}</pre>
-										{#if retry}
-											<Button size="xs" variant="outline" onclick={() => retryFailure(job.profile_id, retry)}>{i18n.t('backups.retry')}</Button>
-										{/if}
-									</div>
-								{/if}
-							</CardContent>
-						</Card>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
+	<!-- v3.4 (R176-work): the engine job board is BackupJobsBoard.svelte (presentational);
+     BackupsView keeps ownership of engineJobs/polling/profiles/activeJobs, retryFailure and all RPC. -->
+<BackupJobsBoard
+	jobs={jobCardsView}
+	{profileName}
+	{profileFor}
+	{jobPercent}
+	{isActiveJob}
+	{jobStateLabelKey}
+	{jobKindLabelKey}
+	{nextRunFor}
+	{verificationFor}
+	{verificationBadge}
+	{diagnoseFailure}
+	{jobRetryKind}
+	{formatRunTimestamp}
+	{formatScheduleTimestamp}
+	onretry={(profileId, kind) => retryFailure(profileId, kind)}
+/>
 
-	{#if backupStatus?.running}
-		<div class="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-info-foreground">
-			<div class="h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent"></div>
+{#if backupStatus?.running}
+		<div class="flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-4 py-2 text-sm text-info-foreground">
+			<div class="h-3 w-3 animate-spin rounded-full border-2 border-info/40 border-t-transparent"></div>
 			{i18n.t('backups.inProgress')}
 		</div>
 	{/if}
 
+	<!-- v3.4 (R177-work): the create-profile configuration editor is
+	     CreateBackupForm.svelte (presentational); all form state, validation,
+	     reset and backup.profile.create RPC stay owned by BackupsView. -->
 	{#if showCreate}
-		<Card>
-			<CardContent class="pt-6 space-y-4">
-				<h3 class="text-lg font-semibold">{i18n.t('backups.newProfile')}</h3>
-
-				<div>
-					<Label for="bk-name">{i18n.t('backups.name')} {#if !newName && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
-					<Input id="bk-name" bind:value={newName} placeholder={i18n.t('backups.namePlaceholder')} class="mt-1 max-w-sm {requiredFieldCls(!newName, createTried)}" />
-				</div>
-
-				<div>
-					<Label>{i18n.t('backups.sources')} {#if !newSources && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
-					<div class="mt-1 space-y-1">
-						{#if isAdmin}
-							<!-- Recovery-sensitive host state is Admin-only. The backend
-							     enforces the same boundary for direct RPC callers. -->
-							{#each recoverySources as source}
-								<label class="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/30 {selectedSources.has(source.path) ? 'bg-muted/20' : ''}">
-									<input type="checkbox" checked={selectedSources.has(source.path)} onchange={() => toggleSource(source.path)} class="rounded border-input" />
-									<span class="font-mono text-xs">{source.path}</span>
-									<span class="text-xs text-muted-foreground">{recoverySourceLabel(source)}</span>
-								</label>
-							{/each}
-						{/if}
-						<!-- Whole-filesystem sources. Useful when the user wants
-						     everything under a pool without picking subvolumes
-						     individually. -->
-						{#each filesystems.filter(f => f.mounted) as fs}
-							{@const path = `/fs/${fs.name}`}
-							<label class="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/30 {selectedSources.has(path) ? 'bg-muted/20' : ''}">
-								<input type="checkbox" checked={selectedSources.has(path)} onchange={() => toggleSource(path)} class="rounded border-input" />
-								<span class="font-mono text-xs">{path}</span>
-								<span class="text-xs text-muted-foreground">{i18n.t('backups.wholeFilesystem')}</span>
-							</label>
-						{/each}
-						<!-- Subvolumes -->
-						{#each subvolumes as sv}
-							{@const path = `/fs/${sv.filesystem}/${sv.name}`}
-							<label class="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/30 {selectedSources.has(path) ? 'bg-muted/20' : ''}">
-								<input type="checkbox" checked={selectedSources.has(path)} onchange={() => toggleSource(path)} class="rounded border-input" />
-								<span class="font-mono text-xs">{path}</span>
-							</label>
-						{/each}
-					</div>
-					<div class="mt-2 flex gap-2">
-						<Input bind:value={newSources} placeholder={i18n.t(isAdmin ? 'backups.additionalPathsAdmin' : 'backups.additionalPaths')} class="font-mono text-xs" />
-						<Button variant="outline" size="sm" onclick={() => { createPickerOpen = true; }} title={i18n.t('backups.browseTitle')}>
-							<FolderOpen size={14} class="mr-1" /> {i18n.t('backups.browse')}
-						</Button>
-					</div>
-					{#if hasRecoverySource(newSources)}
-						<div class="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
-							{i18n.t('backups.recoveryWarning')}
-						</div>
-					{/if}
-				</div>
-
-				<div>
-					<Label>{i18n.t('backups.target')}</Label>
-					<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-						{#each ['local', 's3', 'sftp', 'rest', 'b2'] as t}
-							<button onclick={() => newTargetType = t as typeof newTargetType}
-								class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {newTargetType === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>{t.toUpperCase()}</button>
-						{/each}
-					</div>
-				</div>
-
-				{#if newTargetType === 'local'}
-					<div>
-						<Label for="bk-local-path">{i18n.t('backups.path')}</Label>
-						<div class="mt-1 flex gap-2">
-							<Input id="bk-local-path" bind:value={newLocalPath} placeholder="/fs/first/backups" class="font-mono" />
-							{#if newLocalPath && newLocalPath.match(/^\/fs\/\w+\//)}
-								{@const parts = newLocalPath.match(/^\/fs\/(\w+)\/(.+)/)}
-								{#if parts}
-									<Button size="sm" variant="secondary" onclick={async () => {
-										await withToast(
-											() => client.call('subvolume.create', { filesystem: parts[1], name: parts[2] }),
-											i18n.t('backups.subvolumeCreated', { name: parts[2], fs: parts[1] })
-										);
-									}}>{i18n.t('backups.createSubvolume')}</Button>
-								{/if}
-							{/if}
-						</div>
-						{#if filesystems.length > 0 && !newLocalPath}
-							<div class="mt-2 flex flex-wrap gap-2">
-								{#each filesystems.filter(f => f.mounted) as fs}
-									<Button size="xs" variant="secondary" onclick={() => newLocalPath = `/fs/${fs.name}/backups`}>
-										/fs/{fs.name}/backups
-									</Button>
-								{/each}
-							</div>
-						{/if}
-					</div>
-				{:else if newTargetType === 's3'}
-					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-s3-ep">{i18n.t('backups.endpoint')}</Label><Input id="bk-s3-ep" bind:value={newS3Endpoint} placeholder={i18n.t('backups.placeholderS3Endpoint')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-rg">{i18n.t('backups.region')}</Label><Input id="bk-s3-rg" bind:value={newS3Region} placeholder={i18n.t('backups.placeholderS3Region')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-bk">{i18n.t('backups.bucket')}</Label><Input id="bk-s3-bk" bind:value={newS3Bucket} placeholder={i18n.t('backups.placeholderS3Bucket')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-key">{i18n.t('backups.accessKey')}</Label><Input id="bk-s3-key" bind:value={newS3Key} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-s3-sec">{i18n.t('backups.secretKey')}</Label><Input id="bk-s3-sec" type="password" bind:value={newS3Secret} class="mt-1 font-mono" /></div>
-					</div>
-				{:else if newTargetType === 'sftp'}
-					<div class="grid grid-cols-4 gap-3">
-						<div><Label for="bk-sftp-h">{i18n.t('backups.host')}</Label><Input id="bk-sftp-h" bind:value={newSftpHost} placeholder={i18n.t('backups.placeholderSftpHost')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-port">{i18n.t('backups.port')}</Label><Input id="bk-sftp-port" type="number" bind:value={newSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-u">{i18n.t('backups.user')}</Label><Input id="bk-sftp-u" bind:value={newSftpUser} placeholder={i18n.t('backups.placeholderSftpUser')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-sftp-p">{i18n.t('backups.path')}</Label><Input id="bk-sftp-p" bind:value={newSftpPath} placeholder="/backups/atnas" class="mt-1 font-mono" /></div>
-					</div>
-				{:else if newTargetType === 'rest'}
-					<div>
-						<Label for="bk-rest">{i18n.t('backups.restUrl')}</Label>
-						<Input id="bk-rest" bind:value={newRestUrl} placeholder="https://rest-server:8000/atnas" class="mt-1 font-mono" />
-						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restUrlHelp')}</p>
-					</div>
-					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-rest-user">{i18n.t('backups.username')}</Label><Input id="bk-rest-user" bind:value={newRestUser} placeholder={i18n.t('backups.placeholderRestUser')} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-rest-pass">{i18n.t('backups.password')}</Label><Input id="bk-rest-pass" type="password" bind:value={newRestPassword} class="mt-1 font-mono" /></div>
-					</div>
-				{:else if newTargetType === 'b2'}
-					<div class="grid grid-cols-2 gap-3">
-						<div><Label for="bk-b2-bk">{i18n.t('backups.bucketName')}</Label><Input id="bk-b2-bk" bind:value={newB2Bucket} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-bkid">{i18n.t('backups.bucketId')}</Label><Input id="bk-b2-bkid" bind:value={newB2BucketId} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-id">{i18n.t('backups.applicationKeyId')}</Label><Input id="bk-b2-id" bind:value={newB2Id} class="mt-1 font-mono" /></div>
-						<div><Label for="bk-b2-key">{i18n.t('backups.applicationKey')}</Label><Input id="bk-b2-key" type="password" bind:value={newB2Key} class="mt-1 font-mono" /></div>
-					</div>
-					<p class="text-xs text-muted-foreground">{i18n.t('backups.b2Help')}</p>
-				{/if}
-
-				{#if newTargetType === 'rest' || newTargetType === 's3' || newTargetType === 'b2'}
-					<div>
-						<Label for="bk-cacert">{i18n.t('backups.trustedCa')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
-						<textarea id="bk-cacert" bind:value={newTrustedCacert}
-							placeholder={'-----BEGIN CERTIFICATE-----\nMIID…\n-----END CERTIFICATE-----'}
-							rows="5"
-							class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"></textarea>
-						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.trustedCaHelp')}</p>
-					</div>
-				{/if}
-
-				<div>
-					<Label for="bk-pass">{i18n.t('backups.encryptionPassword')} {#if !newPassword && createTried}<span class="text-xs font-normal text-warning-foreground">{i18n.t('backups.required')}</span>{/if}</Label>
-					<Input id="bk-pass" type="password" bind:value={newPassword} placeholder={i18n.t('backups.encryptionPasswordPlaceholder')} class="mt-1 {requiredFieldCls(!newPassword, createTried)}" />
-					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.encryptionPasswordHelp')}</p>
-				</div>
-
-				<div>
-					<Label>{i18n.t('backups.schedule')}</Label>
-					<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-						{#each [['hourly', 'backups.schedHourly'], ['daily', 'backups.schedDaily'], ['weekly', 'backups.schedWeekly'], ['custom', 'backups.schedCustom']] as [val, labelKey]}
-							<button onclick={() => applySchedulePreset(val as typeof schedulePreset)}
-								class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {schedulePreset === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-							>{i18n.t(labelKey)}</button>
-						{/each}
-					</div>
-					{#if schedulePreset === 'custom'}
-						<Input bind:value={newSchedule} placeholder={i18n.t('backups.schedulePlaceholder')} class="mt-2 max-w-md font-mono" />
-						<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.scheduleHelp')}</p>
-					{:else if newSchedule}
-						<p class="mt-2 text-xs text-muted-foreground font-mono">{newSchedule}</p>
-					{/if}
-				</div>
-
-				<div>
-					<Label>{i18n.t('backups.retention')}</Label>
-					<div class="mt-1 grid grid-cols-5 gap-3">
-						<div><label for="bk-kl" class="text-xs text-muted-foreground">{i18n.t('backups.keepLast')}</label><Input id="bk-kl" type="number" bind:value={newKeepLast} class="mt-1" /></div>
-						<div><label for="bk-kd" class="text-xs text-muted-foreground">{i18n.t('backups.keepDaily')}</label><Input id="bk-kd" type="number" bind:value={newKeepDaily} class="mt-1" /></div>
-						<div><label for="bk-kw" class="text-xs text-muted-foreground">{i18n.t('backups.keepWeekly')}</label><Input id="bk-kw" type="number" bind:value={newKeepWeekly} class="mt-1" /></div>
-						<div><label for="bk-km" class="text-xs text-muted-foreground">{i18n.t('backups.keepMonthly')}</label><Input id="bk-km" type="number" bind:value={newKeepMonthly} class="mt-1" /></div>
-						<div><label for="bk-ky" class="text-xs text-muted-foreground">{i18n.t('backups.keepYearly')}</label><Input id="bk-ky" type="number" bind:value={newKeepYearly} class="mt-1" /></div>
-					</div>
-				</div>
-
-				<!-- Stays enabled so clicking Create triggers the amber decoration
-				     on whichever required field is missing. The handler validates
-				     before calling the server. -->
-				<Button onclick={createProfile}>{i18n.t('common.create')}</Button>
-			</CardContent>
-		</Card>
+		<CreateBackupForm
+			bind:newName
+			bind:newSources
+			{createTried}
+			bind:newTargetType
+			bind:newLocalPath
+			bind:newS3Endpoint
+			bind:newS3Region
+			bind:newS3Bucket
+			bind:newS3Key
+			bind:newS3Secret
+			bind:newSftpHost
+			bind:newSftpUser
+			bind:newSftpPath
+			bind:newSftpPort
+			bind:newRestUrl
+			bind:newRestUser
+			bind:newRestPassword
+			bind:newB2Bucket
+			bind:newB2BucketId
+			bind:newB2Id
+			bind:newB2Key
+			bind:newTrustedCacert
+			bind:newPassword
+			bind:newSchedule
+			bind:newKeepLast
+			bind:newKeepDaily
+			bind:newKeepWeekly
+			bind:newKeepMonthly
+			bind:newKeepYearly
+			{schedulePreset}
+			{selectedSources}
+			{recoverySources}
+			{filesystems}
+			{subvolumes}
+			{isAdmin}
+			{requiredFieldCls}
+			{recoverySourceLabel}
+			{hasRecoverySource}
+			ontoggleSource={toggleSource}
+			onApplySchedulePreset={applySchedulePreset}
+			onBrowse={() => { createPickerOpen = true; }}
+			onCreateSubvolume={(filesystem, name) => void createSubvolumeFromPath(filesystem, name)}
+			oncreate={() => void createProfile()}
+		/>
 	{/if}
 
 	<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -1779,19 +1604,16 @@
 	{:else if profiles.length === 0 && !showCreate}
 		<!-- First-run empty state: what a backup profile is, why it matters, and
 		     the primary action. The toolbar button above stays for repeat use. -->
-		<Card>
+		<Card class="max-w-2xl">
 			<CardContent class="py-6">
-				<div class="empty">
-					<span class="empty-icon"><Archive size={20} aria-hidden="true" /></span>
-					<h2 class="empty-title">{i18n.t('onboarding.empty.backups.title')}</h2>
-					<p class="empty-text">{i18n.t('onboarding.empty.backups.body')}</p>
-					<p class="meta">{i18n.t('onboarding.empty.backups.hint')}</p>
-					{#if canOperateBackups}
-						<Button class="mt-2" onclick={() => { showCreate = true; loadSourceData(); }}>
-							{i18n.t('onboarding.empty.backups.action')}
-						</Button>
-					{/if}
-				</div>
+				<EmptyState
+					icon={Archive}
+					title={i18n.t('onboarding.empty.backups.title')}
+					body={i18n.t('onboarding.empty.backups.body')}
+					hint={i18n.t('onboarding.empty.backups.hint')}
+					actionLabel={canOperateBackups ? i18n.t('onboarding.empty.backups.action') : undefined}
+					onaction={canOperateBackups ? () => { showCreate = true; loadSourceData(); } : undefined}
+				/>
 			</CardContent>
 		</Card>
 	{:else}
@@ -1806,12 +1628,12 @@
 							<div>
 								<div class="flex items-center gap-2">
 									<span class="font-semibold">{profile.name}</span>
-									<Badge variant={profile.repo_initialized ? 'default' : 'secondary'} class="text-[0.6rem]">
+									<Badge variant={profile.repo_initialized ? 'default' : 'secondary'} class="text-xs">
 										{profile.repo_initialized ? i18n.t('backups.ready') : i18n.t('backups.notInitialized')}
 									</Badge>
 									{#if activeJobs[profile.id]}
 										{@const job = activeJobs[profile.id]}
-										<Badge variant="outline" class="text-[0.6rem] animate-pulse">
+										<Badge variant="outline" class="text-xs animate-pulse">
 											{job.kind === 'init_repo' ? i18n.t('backups.jobInitializing') : job.kind === 'run_backup' ? i18n.t('backups.jobBackingUp') : job.kind === 'restore' ? i18n.t('backups.jobRestoring') : job.kind === 'verify' ? i18n.t('backups.verifying') : i18n.t('backups.jobChecking')}
 										</Badge>
 										{#if (job.kind === 'restore' || job.kind === 'verify') && job.progress_fraction != null}
@@ -1822,14 +1644,14 @@
 									{/if}
 									{#if profileSchedule}
 										{@const scheduleEntry = scheduleEntries[profile.id]}
-										<Badge variant="outline" class="text-[0.6rem]">{describeSchedule(profileSchedule)}</Badge>
+										<Badge variant="outline" class="text-xs">{describeSchedule(profileSchedule)}</Badge>
 										{#if scheduleEntry?.next_run_at}
-											<span class="text-[0.6rem] text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
+											<span class="text-xs text-muted-foreground">{i18n.t('backups.nextRun', { time: formatScheduleTimestamp(scheduleEntry.next_run_at) })}</span>
 										{:else if scheduleEntry?.schedule_error}
-											<span class="text-[0.6rem] text-destructive-foreground">{i18n.t('backups.invalidSchedule')}</span>
+											<span class="text-xs text-destructive-foreground">{i18n.t('backups.invalidSchedule')}</span>
 										{/if}
 									{:else}
-										<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.manual')}</Badge>
+										<Badge variant="secondary" class="text-xs">{i18n.t('backups.manual')}</Badge>
 									{/if}
 								</div>
 								<div class="mt-1 text-xs text-muted-foreground font-mono">{targetSummary(profile.target)}</div>
@@ -1867,7 +1689,7 @@
 									{@const verifyBadge = verificationBadge(verification.state)}
 									{#if verifyBadge}
 										<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-											<Badge variant={verifyBadge.variant} class="text-[0.6rem] {verifyBadge.className}" title={verification.summary}>
+											<Badge variant={verifyBadge.variant} class="text-xs {verifyBadge.className}" title={verification.summary}>
 												{i18n.t(verifyBadge.labelKey)}
 											</Badge>
 											<span class="text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verification.verified_at) })}</span>
@@ -1916,153 +1738,52 @@
 				<Button size="xs" variant="secondary" onclick={() => startEdit(profile)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('backups.edit')}</Button>
 				<Button size="xs" variant="destructive" onclick={() => deleteProfile(profile.id)} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.delete')}</Button>
 								{:else if profileHasSystemSources(profile)}
-									<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('backups.adminRequired')}</Badge>
+									<Badge variant="secondary" class="text-xs">{i18n.t('backups.adminRequired')}</Badge>
 								{/if}
 							</div>
 						</div>
+						<!-- v3.4 (R178-work): the inline edit-profile editor is
+						     EditBackupProfileForm.svelte (presentational); startEdit/saveEdit,
+						     target-change detection and all RPC stay owned by BackupsView. -->
 						{#if editId === profile.id}
-							<div class="mt-4 border-t border-border pt-4 space-y-3">
-								<div class="grid grid-cols-2 gap-3">
-									<div>
-										<Label>{i18n.t('backups.name')}</Label>
-										<Input bind:value={editName} class="mt-1" />
-									</div>
-									<div>
-										<Label>{i18n.t('backups.sourcesCommaSep')}</Label>
-										<div class="mt-1 flex gap-2">
-											<Input bind:value={editSources} class="font-mono" />
-											<Button variant="outline" size="sm" onclick={() => { editPickerOpen = true; }} title={i18n.t('backups.browseTitle')}>
-												<FolderOpen size={14} />
-											</Button>
-										</div>
-									</div>
-								</div>
-
-								<div>
-									<Label>{i18n.t('backups.target')}</Label>
-									<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-										{#each ['local', 's3', 'sftp', 'rest', 'b2'] as t}
-											<button onclick={() => editTargetType = t as typeof editTargetType}
-												class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {editTargetType === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-											>{t.toUpperCase()}</button>
-										{/each}
-									</div>
-									{#if profile.repo_initialized}
-										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.repoInitializedNotice')}</p>
-									{/if}
-								</div>
-
-								{#if editTargetType === 'local'}
-									<div>
-										<Label for="ed-local-path">{i18n.t('backups.path')}</Label>
-										<Input id="ed-local-path" bind:value={editLocalPath} placeholder="/fs/first/backups" class="mt-1 font-mono" />
-									</div>
-								{:else if editTargetType === 's3'}
-									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-s3-ep">{i18n.t('backups.endpoint')}</Label><Input id="ed-s3-ep" bind:value={editS3Endpoint} placeholder={i18n.t('backups.placeholderS3Endpoint')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-rg">{i18n.t('backups.region')}</Label><Input id="ed-s3-rg" bind:value={editS3Region} placeholder={i18n.t('backups.placeholderS3Region')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-bk">{i18n.t('backups.bucket')}</Label><Input id="ed-s3-bk" bind:value={editS3Bucket} placeholder={i18n.t('backups.placeholderS3Bucket')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-s3-key">{i18n.t('backups.accessKey')}</Label><Input id="ed-s3-key" bind:value={editS3Key} class="mt-1 font-mono" /></div>
-										<div class="col-span-2">
-											<Label for="ed-s3-sec">{i18n.t('backups.secretKey')}</Label>
-											<Input id="ed-s3-sec" type="password" bind:value={editS3Secret} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
-										</div>
-									</div>
-								{:else if editTargetType === 'sftp'}
-									<div class="grid grid-cols-4 gap-3">
-										<div><Label for="ed-sftp-h">{i18n.t('backups.host')}</Label><Input id="ed-sftp-h" bind:value={editSftpHost} placeholder={i18n.t('backups.placeholderSftpHost')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-port">{i18n.t('backups.port')}</Label><Input id="ed-sftp-port" type="number" bind:value={editSftpPort} placeholder="22" class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-u">{i18n.t('backups.user')}</Label><Input id="ed-sftp-u" bind:value={editSftpUser} placeholder={i18n.t('backups.placeholderSftpUser')} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-sftp-p">{i18n.t('backups.path')}</Label><Input id="ed-sftp-p" bind:value={editSftpPath} placeholder="/backups/atnas" class="mt-1 font-mono" /></div>
-									</div>
-								{:else if editTargetType === 'rest'}
-									<div>
-										<Label for="ed-rest">{i18n.t('backups.restUrl')}</Label>
-										<Input id="ed-rest" bind:value={editRestUrl} placeholder="https://rest-server:8000/atnas" class="mt-1 font-mono" />
-									</div>
-									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-rest-user">{i18n.t('backups.username')}</Label><Input id="ed-rest-user" bind:value={editRestUser} placeholder={i18n.t('backups.placeholderRestUser')} class="mt-1 font-mono" /></div>
-										<div>
-											<Label for="ed-rest-pass">{i18n.t('backups.password')}</Label>
-											<Input id="ed-rest-pass" type="password" bind:value={editRestPassword} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
-										</div>
-									</div>
-								{:else if editTargetType === 'b2'}
-									<div class="grid grid-cols-2 gap-3">
-										<div><Label for="ed-b2-bk">{i18n.t('backups.bucketName')}</Label><Input id="ed-b2-bk" bind:value={editB2Bucket} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-b2-bkid">{i18n.t('backups.bucketId')}</Label><Input id="ed-b2-bkid" bind:value={editB2BucketId} class="mt-1 font-mono" /></div>
-										<div><Label for="ed-b2-id">{i18n.t('backups.applicationKeyId')}</Label><Input id="ed-b2-id" bind:value={editB2Id} class="mt-1 font-mono" /></div>
-										<div>
-											<Label for="ed-b2-key">{i18n.t('backups.applicationKey')}</Label>
-											<Input id="ed-b2-key" type="password" bind:value={editB2Key} placeholder={i18n.t('backups.keepExisting')} class="mt-1 font-mono" />
-										</div>
-									</div>
-									<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.b2EditHelp')}</p>
-								{/if}
-
-								{#if editTargetType === 'rest' || editTargetType === 's3' || editTargetType === 'b2'}
-									<div>
-										<Label for="ed-cacert">{i18n.t('backups.trustedCa')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
-										<textarea id="ed-cacert" bind:value={editTrustedCacert}
-											placeholder={'-----BEGIN CERTIFICATE-----\nMIID…\n-----END CERTIFICATE-----'}
-											rows="5"
-											class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"></textarea>
-										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.trustedCaEditHelp')}</p>
-									</div>
-								{/if}
-
-								<div>
-									<Label>{i18n.t('backups.schedule')}</Label>
-									<div class="mt-1 flex w-fit rounded-md border border-border text-xs">
-									{#each [['hourly', 'backups.schedHourly'], ['daily', 'backups.schedDaily'], ['weekly', 'backups.schedWeekly'], ['custom', 'backups.schedCustom']] as [val, labelKey]}
-											<button onclick={() => applyEditSchedulePreset(val as SchedulePreset)}
-												class="px-3 py-1.5 font-medium transition-colors first:rounded-l-md last:rounded-r-md {editSchedulePreset === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}"
-											>{i18n.t(labelKey)}</button>
-										{/each}
-									</div>
-									{#if editSchedulePreset === 'custom'}
-										<Input bind:value={editSchedule} placeholder={i18n.t('backups.schedulePlaceholder')} class="mt-2 max-w-md font-mono" />
-										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.scheduleHelp')}</p>
-									{:else if editSchedule}
-										<p class="mt-2 text-xs text-muted-foreground font-mono">{editSchedule}</p>
-									{/if}
-								</div>
-								<div>
-									<Label>{i18n.t('backups.encryptionPassword')}</Label>
-									<Input type="password" bind:value={editPassword} placeholder={i18n.t('backups.keepExisting')} class="mt-1 max-w-md" />
-								</div>
-								<div>
-									<Label>{i18n.t('backups.retention')}</Label>
-									<div class="mt-1 grid grid-cols-5 gap-3">
-										<div><label for="ed-kl" class="text-xs text-muted-foreground">{i18n.t('backups.keepLast')}</label><Input id="ed-kl" type="number" bind:value={editKeepLast} class="mt-1" /></div>
-										<div><label for="ed-kd" class="text-xs text-muted-foreground">{i18n.t('backups.keepDaily')}</label><Input id="ed-kd" type="number" bind:value={editKeepDaily} class="mt-1" /></div>
-										<div><label for="ed-kw" class="text-xs text-muted-foreground">{i18n.t('backups.keepWeekly')}</label><Input id="ed-kw" type="number" bind:value={editKeepWeekly} class="mt-1" /></div>
-										<div><label for="ed-km" class="text-xs text-muted-foreground">{i18n.t('backups.keepMonthly')}</label><Input id="ed-km" type="number" bind:value={editKeepMonthly} class="mt-1" /></div>
-										<div><label for="ed-ky" class="text-xs text-muted-foreground">{i18n.t('backups.keepYearly')}</label><Input id="ed-ky" type="number" bind:value={editKeepYearly} class="mt-1" /></div>
-									</div>
-								</div>
-								<div>
-									<Label for="ed-immutable">{i18n.t('backups.protection')}</Label>
-									<div class="mt-1 flex flex-wrap items-end gap-3">
-										<div>
-											<label for="ed-immutable" class="text-xs text-muted-foreground">{i18n.t('backups.protectionDays')}</label>
-											<Input id="ed-immutable" type="number" min="1" max="3650" bind:value={editImmutableDays} placeholder={i18n.t('backups.protectionKeep')} class="mt-1 w-32" />
-										</div>
-										<p class="text-xs text-muted-foreground">
-											{#if typeof profile.immutable_until === 'number' && profile.immutable_until * 1000 > Date.now()}
-												{i18n.t('backups.protectionActive', { when: formatDateTime(profile.immutable_until * 1000) })}
-											{:else}
-												{i18n.t('backups.protectionNone')}
-											{/if}
-										</p>
-									</div>
-									<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.protectionHint')}</p>
-								</div>
-								<div class="flex gap-2">
-									<Button size="sm" onclick={saveEdit} disabled={activeJobs[profile.id] !== undefined}>{i18n.t('common.save')}</Button>
-									<Button size="sm" variant="secondary" onclick={() => editId = null}>{i18n.t('common.cancel')}</Button>
-								</div>
-							</div>
+							<EditBackupProfileForm
+								{profile}
+								busy={activeJobs[profile.id] !== undefined}
+								bind:editName
+								bind:editSources
+								bind:editTargetType
+								bind:editLocalPath
+								bind:editS3Endpoint
+								bind:editS3Region
+								bind:editS3Bucket
+								bind:editS3Key
+								bind:editS3Secret
+								bind:editSftpHost
+								bind:editSftpUser
+								bind:editSftpPath
+								bind:editSftpPort
+								bind:editRestUrl
+								bind:editRestUser
+								bind:editRestPassword
+								bind:editB2Bucket
+								bind:editB2BucketId
+								bind:editB2Id
+								bind:editB2Key
+								bind:editTrustedCacert
+								{editSchedulePreset}
+								bind:editSchedule
+								bind:editPassword
+								bind:editKeepLast
+								bind:editKeepDaily
+								bind:editKeepWeekly
+								bind:editKeepMonthly
+								bind:editKeepYearly
+								bind:editImmutableDays
+								onBrowse={() => { editPickerOpen = true; }}
+								onApplyEditSchedulePreset={applyEditSchedulePreset}
+								onsave={() => void saveEdit()}
+								oncancel={() => editId = null}
+							/>
 						{/if}
 					</CardContent>
 				</Card>
@@ -2071,585 +1792,122 @@
 	{/if}
 		</div>
 
-		<!--
-			The two timelines. Both are derived from data this view already
-			reads: the persisted `last_run` + engine job registry for history,
-			and `backup.snapshots` for restore points. No new RPC, no second
-			scheduler.
-		-->
-		<aside class="space-y-4">
-			<Card>
-				<CardContent class="space-y-3 pt-4 pb-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 class="flex items-center gap-1.5 text-sm font-semibold">
-							<HistoryIcon size={14} aria-hidden="true" />
-							{i18n.t('backups.historySectionTitle')}
-						</h2>
-						<Button size="xs" variant="ghost" onclick={() => void refresh()}>{i18n.t('backups.refresh')}</Button>
-					</div>
-					{#if historyView.length === 0}
-						<p class="text-sm text-muted-foreground">{i18n.t('backups.historyEmpty')}</p>
-					{:else}
-						<ol class="relative space-y-3 border-l border-border pl-4">
-							{#each historyView.slice(0, historyLimit) as entry (entry.id)}
-								<li class="relative space-y-1">
-									<span
-										class="absolute -left-[1.32rem] top-1.5 h-2 w-2 rounded-full {entry.status === 'failed' ? 'bg-destructive' : entry.status === 'ok' ? 'bg-primary' : 'bg-muted-foreground'}"
-										aria-hidden="true"
-									></span>
-									<div class="flex flex-wrap items-center gap-2 text-xs">
-										<span class="font-medium">{jobKindLabelKey(entry.kind) ? i18n.t(jobKindLabelKey(entry.kind) as string) : entry.kind}</span>
-										<Badge variant={entry.status === 'failed' ? 'destructive' : entry.status === 'ok' ? 'secondary' : 'outline'}>
-											{i18n.t(`backups.historyStatus.${entry.status}`)}
-										</Badge>
-									</div>
-									<div class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-										<span>{entry.profileName}</span>
-										{#if entry.at > 0}<span>{formatUnixTimestamp(entry.at)}</span>{/if}
-										{#if entry.durationSecs != null}<span>{i18n.t('backups.historyDuration', { secs: entry.durationSecs })}</span>{/if}
-									</div>
-									{#if entry.message}
-										<p class="line-clamp-2 break-words text-xs text-muted-foreground">{entry.message}</p>
-									{/if}
-									{#if entry.snapshotId || entry.retry}
-										<div class="flex flex-wrap gap-2 pt-0.5">
-											{#if entry.snapshotId}
-												<Button size="xs" variant="outline" onclick={() => openBrowse(entry.profileId, entry.snapshotId as string)}>{i18n.t('backups.browse')}</Button>
-											{/if}
-											{#if entry.retry}
-												<Button size="xs" variant="outline" onclick={() => retryFailure(entry.profileId, entry.retry as RetryKind)}>{i18n.t('backups.retry')}</Button>
-											{/if}
-										</div>
-									{/if}
-								</li>
-							{/each}
-						</ol>
-						{#if historyView.length > historyLimit}
-							<Button size="xs" variant="ghost" onclick={() => (historyLimit += 8)}>{i18n.t('backups.showMore')}</Button>
-						{/if}
-					{/if}
-				</CardContent>
-			</Card>
-
-			<Card>
-				<CardContent class="space-y-3 pt-4 pb-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 class="flex items-center gap-1.5 text-sm font-semibold">
-							<HistoryIcon size={14} aria-hidden="true" />
-							{i18n.t('backups.restorePointsTitle')}
-						</h2>
-						<p class="meta">{i18n.t('backups.restorePointsHint')}</p>
-					</div>
-					{#if restorePointsView.length === 0}
-						<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>
-					{:else}
-						<ol class="relative space-y-3 border-l border-border pl-4">
-							{#each restorePointsView.slice(0, restorePointLimit) as point (point.id)}
-								<li class="relative space-y-1">
-									<span class="absolute -left-[1.32rem] top-1.5 h-2 w-2 rounded-full bg-primary" aria-hidden="true"></span>
-									<div class="flex flex-wrap items-center gap-2 text-xs">
-										<span class="font-medium">{point.profileName}</span>
-										<span class="text-muted-foreground">{formatRunTimestamp(point.time)}</span>
-									</div>
-									<div class="truncate font-mono text-xs text-muted-foreground" title={point.hostname}>{point.paths.join(', ')}</div>
-									<div class="flex flex-wrap gap-2 pt-0.5">
-										<Button size="xs" variant="secondary" onclick={() => openBrowse(point.profileId, point.snapshotId)}>{i18n.t('backups.browse')}</Button>
-										<Button size="xs" variant="outline" onclick={() => openRestore(point.profileId, point.snapshot)}>{i18n.t('backups.restore')}</Button>
-									</div>
-								</li>
-							{/each}
-						</ol>
-						{#if restorePointsView.length > restorePointLimit}
-							<Button size="xs" variant="ghost" onclick={() => (restorePointLimit += 6)}>{i18n.t('backups.showMore')}</Button>
-						{/if}
-					{/if}
-				</CardContent>
-			</Card>
-		</aside>
+		<!-- v3.4 (R187-work): the history and restore-point timelines are
+		     BackupTimelines.svelte (presentational); refresh, pagination limits,
+		     browse/restore/retry actions and all RPC stay owned by BackupsView. -->
+		<BackupTimelines
+			{historyView}
+			{historyLimit}
+			{restorePointsView}
+			{restorePointLimit}
+			{jobKindLabelKey}
+			{formatUnixTimestamp}
+			{formatRunTimestamp}
+			onRefresh={() => void refresh()}
+			onBrowseHistory={(profileId, snapshotId) => openBrowse(profileId, snapshotId)}
+			onRetry={(profileId, kind) => retryFailure(profileId, kind as RetryKind)}
+			onShowMoreHistory={() => (historyLimit += 8)}
+			onOpenRestore={(profileId, snapshot) => openRestore(profileId, snapshot)}
+			onBrowsePoint={(profileId, snapshotId) => openBrowse(profileId, snapshotId)}
+			onShowMoreRestorePoints={() => (restorePointLimit += 6)}
+		/>
 	</div>
 </div>
 
-<!-- Backup profile history modal -->
-<Dialog.Root open={viewRunLogProfile !== null} onOpenChange={(open) => { if (!open) closeRunLogs(); }}>
-	<Dialog.Content class="flex max-h-[75vh] w-[92vw] max-w-4xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.historyTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if viewRunLogProfile && activeJobs[viewRunLogProfile.id]?.kind === 'run_backup'}
-					{i18n.t('backups.historyInProgress', { name: viewRunLogProfile.name })}
-				{:else if viewRunLogProfile?.last_run}
-					{i18n.t('backups.historyFinished', {
+<!-- v3.4 (R171-work): the run-log history modal is RunLogDialog.svelte (presentational);
+     BackupsView keeps ownership of viewRunLogProfile/activeJobs/runLogLoading/runLogOutput and RPC. -->
+<RunLogDialog
+	open={viewRunLogProfile !== null}
+	description={viewRunLogProfile
+		? activeJobs[viewRunLogProfile.id]?.kind === 'run_backup'
+			? i18n.t('backups.historyInProgress', { name: viewRunLogProfile.name })
+			: viewRunLogProfile.last_run
+				? i18n.t('backups.historyFinished', {
 						name: viewRunLogProfile.name,
 						time: formatRunTimestamp(viewRunLogProfile.last_run.timestamp),
 						status: i18n.t(viewRunLogProfile.last_run.success ? 'backups.statusSucceeded' : 'backups.statusFailed'),
-						secs: viewRunLogProfile.last_run.duration_secs,
-					})}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="min-h-0 flex-1 overflow-auto p-4">
-			<div class="mb-3 flex justify-end">
-				<Button size="xs" variant="secondary" disabled={runLogLoading} onclick={loadRunLogs}>
-					{runLogLoading ? i18n.t('backups.loading') : i18n.t('backups.refresh')}
-				</Button>
-			</div>
-			{#if runLogLoading && !runLogOutput}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.loadingLogs')}</p>
-			{:else}
-				<pre class="min-h-32 whitespace-pre-wrap break-words rounded-md bg-black/40 p-4 font-mono text-xs leading-relaxed text-foreground">{runLogOutput}</pre>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+						secs: viewRunLogProfile.last_run.duration_secs
+					})
+				: ''
+		: ''}
+	busy={runLogLoading}
+	output={runLogOutput}
+	onclose={() => closeRunLogs()}
+	onrefresh={() => loadRunLogs()}
+/>
 
-<!-- Snapshots modal -->
-<Dialog.Root open={viewSnapshotsId !== null} onOpenChange={(open) => { if (!open) viewSnapshotsId = null; }}>
-	<Dialog.Content class="flex max-h-[70vh] w-[90vw] max-w-3xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.snapshots')}</Dialog.Title>
-		</Dialog.Header>
-		<div class="flex-1 overflow-auto p-4">
-			{#if snapshotsLoading}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.loading')}</p>
-			{:else if snapshots.length === 0}
-				<p class="text-sm text-muted-foreground">{i18n.t('backups.noSnapshots')}</p>
-			{:else}
-				<table class="w-full text-sm">
-					<thead>
-						<tr class="border-b border-border text-xs text-muted-foreground">
-							<th class="p-2 text-left">{i18n.t('backups.colId')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colTime')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colHost')}</th>
-							<th class="p-2 text-left">{i18n.t('backups.colPaths')}</th>
-							<th class="p-2 text-left"></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each snapshots as snap}
-							<tr class="border-b border-border/50">
-								<td class="p-2 font-mono text-xs">{snap.id.slice(0, 8)}</td>
-								<td class="p-2 text-xs">{snap.time.slice(0, 19).replace('T', ' ')}</td>
-								<td class="p-2 text-xs">{snap.hostname}</td>
-								<td class="p-2 text-xs text-muted-foreground">{snap.paths.join(', ')}</td>
-								<td class="p-2 text-right">
-									<Button
-										size="xs"
-										variant="secondary"
-										disabled={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined}
-										onclick={() => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }}
-									>
-										{i18n.t('backups.restore')}
-									</Button>
-									<Button
-										size="xs"
-										variant="outline"
-										onclick={() => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snap.id); }}
-									>
-										{i18n.t('backups.browse')}
-									</Button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- v3.4 (R173-work): the snapshots modal is SnapshotsDialog.svelte (presentational);
+     BackupsView keeps ownership of viewSnapshotsId/snapshots/snapshotsLoading/activeJobs, openRestore/openBrowse and RPC. -->
+<SnapshotsDialog
+	open={viewSnapshotsId !== null}
+	loading={snapshotsLoading}
+	{snapshots}
+	busy={viewSnapshotsId !== null && activeJobs[viewSnapshotsId] !== undefined}
+	onclose={() => (viewSnapshotsId = null)}
+	onrestore={(snap) => { if (viewSnapshotsId) openRestore(viewSnapshotsId, snap); }}
+	onbrowse={(snapId) => { if (viewSnapshotsId) openBrowse(viewSnapshotsId, snapId); }}
+/>
 
-<!-- Restore dialog -->
-<Dialog.Root open={restoreSnapshot !== null} onOpenChange={(open) => { if (!open) closeRestore(); }}>
-	<Dialog.Content class="max-w-[32rem]">
-		<Dialog.Header>
-			<Dialog.Title>{i18n.t('backups.restoreTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if restoreSnapshot}
-					{i18n.t('backups.restoreBody', {
-						id: restoreSnapshot.id.slice(0, 8),
-						time: restoreSnapshot.time.slice(0, 19).replace('T', ' '),
-					})}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
+<!-- v3.4 (R170): the restore dialog is RestoreDialog.svelte (presentational);
+     BackupsView keeps ownership of startRestore/closeRestore, the destination fields and RPC. -->
+<RestoreDialog
+	open={restoreSnapshot !== null}
+	snapshot={restoreSnapshot}
+	{filesystems}
+	bind:fs={restoreFs}
+	bind:subpath={restoreSubpath}
+	bind:allowOverwrite={restoreAllowOverwrite}
+	onclose={() => closeRestore()}
+	onstart={() => void startRestore()}
+/>
 
-		<div>
-			<Label for="restore-fs">{i18n.t('backups.destinationFilesystem')}</Label>
-			<select id="restore-fs" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" bind:value={restoreFs}>
-				{#each filesystems.filter(f => f.mounted) as fs}
-					<option value={fs.name}>{fs.name}</option>
-				{/each}
-			</select>
-		</div>
+<!-- v3.4 (R174-work): the verification report dialog is VerifyReportDialog.svelte
+     (presentational); BackupsView keeps viewVerifyProfile/verifyReports, the verification
+     helpers and every RPC. -->
+<VerifyReportDialog
+	open={viewVerifyProfile !== null}
+	profile={viewVerifyProfile}
+	record={viewVerifyProfile ? verificationFor(viewVerifyProfile) : null}
+	report={viewVerifyProfile ? (verifyReports[viewVerifyProfile.id] ?? null) : null}
+	badgeFor={verificationBadge}
+	formatTimestamp={formatRunTimestamp}
+	rowsFor={verificationDetailRows}
+	rowIsFailure={isFailureOutcome}
+	outcomeLabelKey={verificationOutcomeLabelKey}
+	onclose={() => (viewVerifyProfile = null)}
+/>
 
-		<div>
-			<Label for="restore-subpath">{i18n.t('backups.subfolder')} <span class="text-xs font-normal text-muted-foreground">{i18n.t('backups.optional')}</span></Label>
-			<Input id="restore-subpath" bind:value={restoreSubpath} placeholder={i18n.t('backups.placeholderRestoreSubpath')} class="mt-1 font-mono" />
-			<p class="mt-1 text-xs text-muted-foreground font-mono">
-				{i18n.t('backups.destinationPath', { path: `/fs/${restoreFs || '<fs>'}${restoreSubpath ? '/' + restoreSubpath.replace(/^\/+/, '') : ''}` })}
-			</p>
-		</div>
-
-		<label class="flex items-center gap-2 text-sm">
-			<input type="checkbox" bind:checked={restoreAllowOverwrite} class="rounded border-input" />
-			{i18n.t('backups.overwrite')}
-		</label>
-
-		<Dialog.Footer>
-			<Button variant="secondary" size="sm" onclick={closeRestore}>{i18n.t('common.cancel')}</Button>
-			<Button size="sm" disabled={!restoreFs} onclick={startRestore}>{i18n.t('backups.restore')}</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
-
-<!-- Backup verification report dialog -->
-<Dialog.Root open={viewVerifyProfile !== null} onOpenChange={(open) => { if (!open) viewVerifyProfile = null; }}>
-	<Dialog.Content class="flex max-h-[80vh] w-[92vw] max-w-3xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.verifyTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if viewVerifyProfile}
-					{viewVerifyProfile.name}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if viewVerifyProfile}
-			{@const verifyRecord = verificationFor(viewVerifyProfile)}
-			{@const verifyReport = verifyReports[viewVerifyProfile.id] ?? null}
-			<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
-				{#if verifyRecord}
-					{@const reportBadge = verificationBadge(verifyRecord.state)}
-					{#if reportBadge}
-						<div class="flex flex-wrap items-center gap-2">
-							<Badge variant={reportBadge.variant} class="text-[0.65rem] {reportBadge.className}">
-								{i18n.t(reportBadge.labelKey)}
-							</Badge>
-							<span class="text-xs text-muted-foreground">{i18n.t('backups.lastVerified', { time: formatRunTimestamp(verifyRecord.verified_at) })}</span>
-							{#if verifyRecord.snapshot_id}
-								<span class="font-mono text-xs text-muted-foreground">{i18n.t('backups.verifySnapshot', { id: verifyRecord.snapshot_id.slice(0, 8) })}</span>
-							{/if}
-						</div>
-						{#if reportBadge.loud}
-							<div class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive-foreground">
-								{i18n.t('backups.verifyFailureBanner')}
-							</div>
-						{/if}
-						<p class="break-words text-sm">{verifyRecord.summary}</p>
-						<p class="text-xs text-muted-foreground">
-							{i18n.t('backups.verifyCounts', {
-								sampled: verifyRecord.files_sampled,
-								total: verifyRecord.files_in_snapshot,
-								compared: verifyRecord.files_compared,
-								matched: verifyRecord.files_matched,
-								mismatched: verifyRecord.files_mismatched,
-							})}
-						</p>
-						{#if verifyReport}
-							<p class="text-xs text-muted-foreground">
-								{i18n.t('backups.verifyBounds', {
-									files: verifyReport.bounds.max_files,
-									bytes: formatBytes(verifyReport.bounds.max_bytes),
-									seconds: verifyReport.bounds.max_seconds,
-								})}
-							</p>
-							{#if verifyReport.sample}
-								<p class="text-xs text-muted-foreground">
-									{i18n.t('backups.verifySampleNote', {
-										files: verifyReport.bounds.max_files,
-										bytes: formatBytes(verifyReport.bounds.max_bytes),
-										seconds: verifyReport.bounds.max_seconds,
-									})}
-								</p>
-							{/if}
-							{#if verifyReport.files_source_changed > 0 || verifyReport.files_source_missing > 0 || verifyReport.files_unmapped > 0 || verifyReport.files_skipped_large > 0}
-								<p class="text-xs text-muted-foreground">
-									{i18n.t('backups.verifySkipped', {
-										changed: verifyReport.files_source_changed,
-										missing: verifyReport.files_source_missing,
-										unmapped: verifyReport.files_unmapped,
-										large: verifyReport.files_skipped_large,
-									})}
-								</p>
-							{/if}
-							{#if verifyReport.details.length > 0}
-								<div class="space-y-1">
-									<div class="text-xs font-semibold">{i18n.t('backups.verifyDetails')}</div>
-									{#each verificationDetailRows(verifyReport) as row}
-										<div class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs {isFailureOutcome(row.outcome) ? 'bg-destructive/10 text-destructive-foreground' : 'text-muted-foreground'}">
-											<span class="w-24 shrink-0 font-semibold">{i18n.t(verificationOutcomeLabelKey(row.outcome))}</span>
-											<span class="break-all font-mono">{row.path}</span>
-											<span class="break-words">{row.note}</span>
-										</div>
-									{/each}
-								</div>
-							{/if}
-						{/if}
-					{/if}
-				{:else}
-					<p class="text-sm text-muted-foreground">{i18n.t('backups.verifyNoReport')}</p>
-				{/if}
-			</div>
-		{/if}
-		<Dialog.Footer>
-			<Button variant="secondary" size="sm" onclick={() => viewVerifyProfile = null}>{i18n.t('common.close')}</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
-
-<!-- Browse-a-snapshot dialog: the tree, a multi-select, and a bounded restore -->
-<Dialog.Root open={browseProfileId !== null} onOpenChange={(open) => { if (!open) closeBrowse(); }}>
-	<Dialog.Content class="flex max-h-[88vh] w-[94vw] max-w-4xl flex-col gap-0 bg-card p-0">
-		<Dialog.Header class="border-b border-border px-4 py-3 pr-12">
-			<Dialog.Title class="text-sm">{i18n.t('backups.browseSnapshotTitle')}</Dialog.Title>
-			<Dialog.Description class="text-xs">
-				{#if browseListing}
-					{i18n.t('backups.browseSnapshotDescription', { snapshot: browseLabelView })}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="min-h-0 flex-1 space-y-3 overflow-auto p-4">
-			<div class="flex flex-wrap items-center gap-1 font-mono text-xs">
-				{#each browseTrailView as crumb, index (crumb.path)}
-					{#if index > 0}<span class="text-muted-foreground">/</span>{/if}
-					<Button
-						size="xs"
-						variant="ghost"
-						disabled={crumb.path === (browseListing?.path ?? '') || browseLoading}
-						onclick={() => void browsePath(crumb.path)}
-					>
-						{crumb.name}
-					</Button>
-				{/each}
-			</div>
-
-			<div class="flex flex-wrap items-center gap-2">
-				<Button
-					size="xs"
-					variant="outline"
-					disabled={!browseListing?.path || browseLoading}
-					onclick={() => { if (browseListing) void browsePath(browseUp(browseListing)); }}
-				>
-					<FolderOpen size={12} class="mr-1" /> {i18n.t('backups.browseUp')}
-				</Button>
-				{#if browseLoading}
-					<span class="text-xs text-muted-foreground">{i18n.t('backups.browseLoading')}</span>
-				{/if}
-				{#if browseListing?.truncated}
-					<span class="text-xs text-muted-foreground">{i18n.t('backups.browseTruncated')}</span>
-				{/if}
-			</div>
-
-			{#if browseError}
-				<p class="break-words text-sm text-destructive-foreground" role="alert">
-					{i18n.t('backups.browseError', { error: browseError })}
-				</p>
-			{/if}
-
-			<div class="max-h-72 overflow-y-auto rounded-md border border-border">
-				{#if browseRowsView.length === 0}
-					<p class="p-3 text-sm text-muted-foreground">{i18n.t('backups.browseEmpty')}</p>
-				{:else}
-					<ul>
-						{#each browseRowsView as row (row.path)}
-							<li class="flex items-center gap-2 border-b border-border/40 px-2 py-1 last:border-0">
-								<Button
-									size="xs"
-									variant={isSelected(browseSelected, row.path) ? 'default' : 'outline'}
-									class="shrink-0"
-									aria-pressed={isSelected(browseSelected, row.path)}
-									onclick={() => toggleBrowseSelection(row.path)}
-								>
-									{isSelected(browseSelected, row.path)
-										? i18n.t('backups.selectionSelected')
-										: i18n.t('backups.selectionSelect')}
-								</Button>
-								<Button
-									variant="ghost"
-									class="min-w-0 flex-1 justify-start"
-									aria-label={row.is_dir
-										? i18n.t('backups.browseOpenFolder', { name: row.name })
-										: i18n.t('backups.selectionSelect')}
-									onclick={() => activateBrowseRow(row)}
-								>
-									{#if row.is_dir}
-										<FolderOpen size={14} class="mr-2 shrink-0" aria-hidden="true" />
-									{/if}
-									<span class="truncate font-mono text-xs">{row.name}</span>
-									<span class="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">
-										{browseRowDetail(row, formatBytes, (seconds) =>
-											formatDateTime(new Date(seconds * 1000))
-										)}
-									</span>
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
-
-			<div class="flex flex-wrap items-center gap-2">
-				<span class="text-xs text-muted-foreground">
-					{i18n.t('backups.selectionCount', { count: selectionCount(browseSelected) })}
-				</span>
-				{#if browseSelected.length > 0}
-					<Button size="xs" variant="outline" onclick={() => (browseSelected = [])}>
-						{i18n.t('backups.clearSelection')}
-					</Button>
-				{/if}
-			</div>
-			{#if browseSelected.length > 0}
-				<ul class="flex flex-wrap gap-1">
-					{#each browseSelected as path (path)}
-						<li>
-							<Button
-								size="xs"
-								variant="secondary"
-								class="font-mono"
-								title={i18n.t('backups.selectionRemove')}
-								onclick={() => toggleBrowseSelection(path)}
-							>
-								{path}
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-
-			<div class="space-y-3 rounded-md border border-border p-3">
-				<div>
-					<Label for="browse-restore-destination">{i18n.t('backups.restoreDestinationLabel')}</Label>
-					<div class="mt-1 flex flex-col gap-2 sm:flex-row">
-						<Input
-							id="browse-restore-destination"
-							bind:value={browseDestination}
-							placeholder="/fs/tank/restored"
-							class="font-mono"
-							disabled={restoreBusy}
-							autocomplete="off"
-							spellcheck="false"
-						/>
-						<Button variant="outline" disabled={restoreBusy} onclick={() => (browsePickerOpen = true)}>
-							<FolderOpen size={14} class="mr-1" /> {i18n.t('backups.chooseDestination')}
-						</Button>
-					</div>
-					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restoreDestinationHint')}</p>
-					{#if browseTargetsView.length > 0 && browseDestination}
-						<ul class="mt-1 space-y-0.5">
-							{#each browseTargetsView as target (target.path)}
-								<li class="truncate font-mono text-xs text-muted-foreground">
-									{target.destination || target.path}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if browseDestinationProblemView}
-						<p class="mt-1 text-xs text-destructive-foreground" role="alert">{browseDestinationProblemView}</p>
-					{/if}
-					{#if browseCollision}
-						<p class="mt-1 text-xs text-destructive-foreground" role="alert">
-							{i18n.t('backups.restoreSelectionCollision')}
-						</p>
-					{/if}
-				</div>
-
-				<div>
-					<span class="text-sm font-medium">{i18n.t('backups.restoreOverwriteLegend')}</span>
-					<div class="mt-1 flex flex-wrap gap-2">
-						<Button
-							size="sm"
-							variant={browseOverwrite ? 'outline' : 'default'}
-							disabled={restoreBusy}
-							onclick={() => (browseOverwrite = false)}
-						>
-							{i18n.t('backups.overwriteKeep')}
-						</Button>
-						<Button
-							size="sm"
-							variant={browseOverwrite ? 'default' : 'outline'}
-							disabled={restoreBusy}
-							onclick={() => (browseOverwrite = true)}
-						>
-							{i18n.t('backups.overwriteReplace')}
-						</Button>
-					</div>
-					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('backups.restoreOverwriteHint')}</p>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2">
-					<Button disabled={!browseCanRestore} onclick={() => void startSelectiveRestore()}>
-						<RotateCcw size={14} class="mr-1" /> {i18n.t('backups.restoreSelected')}
-					</Button>
-					{#if browseSelected.length === 0}
-						<span class="text-xs text-muted-foreground">{i18n.t('backups.restoreNoSelection')}</span>
-					{/if}
-				</div>
-			</div>
-
-			{#if restoreJob && restoreJob.profile_id === browseProfileId}
-				<div class="space-y-2 rounded-md border border-border p-3">
-					<div class="flex flex-wrap items-center gap-2">
-						<Badge variant={restoreJob.state === 'failed' ? 'destructive' : 'secondary'}>
-							{i18n.t(restoreStateLabelKey(restoreJob.state))}
-						</Badge>
-						{#if isRestoreActive(restoreJob)}
-							<span class="text-xs text-muted-foreground">
-								{i18n.t('backups.restoreProgress', { percent: restorePercent(restoreJob) })}
-							</span>
-						{/if}
-					</div>
-					{#if isRestoreActive(restoreJob)}
-						<div class="bg-muted h-1.5 w-full overflow-hidden rounded">
-							<div class="bg-primary h-full" style="width: {restorePercent(restoreJob)}%"></div>
-						</div>
-					{/if}
-					{#if restoreJob.progress}
-						<pre class="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">{restoreJob.progress}</pre>
-					{/if}
-					{#if restoreError}
-						<p class="break-words text-sm text-destructive-foreground" role="status">{restoreError}</p>
-					{/if}
-				</div>
-			{/if}
-
-			{#if restoreReport && restoreJob?.profile_id === browseProfileId}
-				<div class="space-y-2 rounded-md border border-border p-3">
-					<h3 class="text-sm font-semibold">{i18n.t('backups.restoreReportTitle')}</h3>
-					<p class="break-words text-sm">{restoreReport.summary}</p>
-					<p class="text-xs text-muted-foreground">
-						{i18n.t('backups.restoreReportCounts', {
-							restored: restoreReport.files_restored,
-							planned: restoreReport.files_planned,
-							skipped: restoreReport.files_skipped,
-							failed: restoreReport.files_failed,
-						})}
-					</p>
-					{#if restoreReport.partial}
-						<p class="text-xs text-muted-foreground">
-							{i18n.t('backups.restoreReportPartial', { bound: restoreReport.stopped })}
-						</p>
-					{/if}
-					{#if restoreReport.items.length > 0}
-						<ul class="space-y-1">
-							{#each restoreReport.items as item (item.path)}
-								<li class="flex flex-wrap items-baseline gap-x-2 rounded px-2 py-1 text-xs">
-									<Badge variant={restoreItemBadgeVariant(item.state)}>
-										{i18n.t(restoreItemLabelKey(item.state))}
-									</Badge>
-									<span class="break-all font-mono">{item.path}</span>
-									<span class="break-words text-muted-foreground">{item.note}</span>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if restoreReport.files_failed === 0}
-						<a class="text-sm underline" href={filesLink(restoreReport.destination)}>
-							{i18n.t('backups.restoreOpenFiles')}
-						</a>
-					{/if}
-				</div>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- v3.4 (R186-work): the browse-a-snapshot dialog is BrowseSnapshotDialog.svelte
+     (presentational); listing/selection/destination state, browse requests,
+     selective-restore start and all RPC stay owned by BackupsView. -->
+<BrowseSnapshotDialog
+	open={browseProfileId !== null}
+	{browseListing}
+	{browseLoading}
+	{browseError}
+	{browseSelected}
+	bind:browseDestination
+	bind:browseOverwrite
+	bind:browsePickerOpen
+	{browseRowsView}
+	{browseTrailView}
+	{browseLabelView}
+	{browseTargetsView}
+	{browseDestinationProblemView}
+	{browseCollision}
+	{browseCanRestore}
+	{restoreBusy}
+	{restoreJob}
+	{restoreError}
+	{restoreReport}
+	{browseProfileId}
+	onClose={closeBrowse}
+	onBrowsePath={(path) => void browsePath(path)}
+	onToggleBrowseSelection={toggleBrowseSelection}
+	onActivateBrowseRow={activateBrowseRow}
+	onClearSelection={() => (browseSelected = [])}
+	onStartSelectiveRestore={() => void startSelectiveRestore()}
+/>
 
 <PathPicker
 	open={browsePickerOpen}
@@ -2672,122 +1930,27 @@
 	panel is the same C8-gated job poller as the board; hiding the panel does
 	not even stop that, because the panel's state is a display choice.
 -->
+<!-- v3.4 (R169): the floating restore workspace is RestoreJobPanel.svelte (presentational);
+     BackupsView keeps ownership of restoreJob/polling/retry/dismiss and every RPC. -->
 {#if restoreJob && !restorePanelHidden}
-	{#if restorePanelMinimised}
-		<div
-			class="fixed bottom-4 right-4 {Z.popover} flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg"
-			data-restore-progress="minimised"
-		>
-			<Activity size={14} aria-hidden="true" />
-			<span class="text-xs font-medium">{i18n.t('backups.restorePanelMinimised')}</span>
-			{#if isActiveJob(restoreJob)}
-				<span class="text-xs text-muted-foreground">{restorePercent(restoreJob)}%</span>
-			{/if}
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				aria-label={i18n.t('backups.restorePanelExpand')}
-				title={i18n.t('backups.restorePanelExpand')}
-				onclick={() => (restorePanelMinimised = false)}
-			>
-				<ChevronUp size={14} aria-hidden="true" />
-			</Button>
-		</div>
-	{:else}
-		<section
-			class="fixed bottom-4 right-4 w-[22rem] max-w-[calc(100vw-2rem)] {Z.popover} overflow-hidden rounded-lg border border-border bg-card shadow-xl"
-			aria-labelledby="bk-restore-panel-title"
-			data-restore-progress="expanded"
-		>
-			<header class="flex items-start justify-between gap-2 border-b border-border px-3 py-2">
-				<div class="min-w-0">
-					<h2 id="bk-restore-panel-title" class="text-sm font-semibold">{i18n.t('backups.restorePanelTitle')}</h2>
-					<p class="truncate text-xs text-muted-foreground">{profileName(restoreJob.profile_id)}</p>
-				</div>
-				<div class="flex shrink-0 gap-1">
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						aria-label={i18n.t('backups.restorePanelMinimise')}
-						title={i18n.t('backups.restorePanelMinimise')}
-						onclick={() => (restorePanelMinimised = true)}
-					>
-						<Minus size={14} aria-hidden="true" />
-					</Button>
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						aria-label={i18n.t('backups.restorePanelHide')}
-						title={i18n.t('backups.restorePanelHide')}
-						onclick={() => (restorePanelHidden = true)}
-					>
-						<EyeOff size={14} aria-hidden="true" />
-					</Button>
-					{#if !isActiveJob(restoreJob)}
-						<!-- Dismiss the finished panel's DISPLAY only. A running job has no
-						     close affordance at all: there is no cancel RPC, and a close
-						     that looked like one would be a lie. -->
-						<Button
-							size="icon-sm"
-							variant="ghost"
-							aria-label={i18n.t('backups.restorePanelDismiss')}
-							title={i18n.t('backups.restorePanelDismiss')}
-							onclick={dismissRestorePanel}
-						>
-							<X size={14} aria-hidden="true" />
-						</Button>
-					{/if}
-				</div>
-			</header>
-			<div class="max-h-[60vh] space-y-2 overflow-auto p-3">
-				<div class="flex flex-wrap items-center gap-2">
-					<Badge variant={restoreJob.state === 'failed' ? 'destructive' : restoreJob.state === 'succeeded' ? 'secondary' : 'outline'}>
-						{i18n.t(restoreStateLabelKey(restoreJob.state))}
-					</Badge>
-					{#if isActiveJob(restoreJob)}
-						<span class="text-xs text-muted-foreground">{i18n.t('backups.jobPercent', { percent: restorePercent(restoreJob) })}</span>
-					{/if}
-				</div>
-				{#if isActiveJob(restoreJob)}
-					<div class="bg-muted h-1.5 w-full overflow-hidden rounded" aria-hidden="true">
-						<div class="bg-primary h-full" style="width: {restorePercent(restoreJob)}%"></div>
-					</div>
-				{/if}
-				{#if restoreJob.progress}
-					<pre class="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 font-mono text-xs text-muted-foreground">{restoreJob.progress}</pre>
-				{/if}
-				{#if restoreError}
-					{@const panelFailure = diagnoseFailure(restoreError)}
-					<div class="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-						<div class="text-xs font-semibold text-destructive-foreground">{i18n.t('backups.failureTitle')}</div>
-						<p class="text-xs text-muted-foreground">{i18n.t(panelFailure.hintKey)}</p>
-						<pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{panelFailure.raw}</pre>
-						{#if restoreRequest}
-							<Button size="xs" variant="outline" onclick={() => void retryRestore()}>{i18n.t('backups.retry')}</Button>
-						{/if}
-					</div>
-				{/if}
-				{#if restoreReport}
-					<div class="space-y-1 rounded-md border border-border p-2">
-						<p class="text-xs font-medium">{i18n.t('backups.restoreReportTitle')}</p>
-						<p class="break-words text-xs text-muted-foreground">{restoreReport.summary}</p>
-						<p class="text-xs text-muted-foreground">
-							{i18n.t('backups.restoreReportCounts', {
-								restored: restoreReport.files_restored,
-								planned: restoreReport.files_planned,
-								skipped: restoreReport.files_skipped,
-								failed: restoreReport.files_failed,
-							})}
-						</p>
-						{#if restoreReport.files_failed === 0}
-							<a class="text-xs underline" href={filesLink(restoreReport.destination)}>{i18n.t('backups.restoreOpenFiles')}</a>
-						{/if}
-					</div>
-				{/if}
-			</div>
-			<p class="border-t border-border px-3 py-2 text-xs text-muted-foreground">{i18n.t('backups.restorePanelNote')}</p>
-		</section>
-	{/if}
+	<RestoreJobPanel
+		job={restoreJob}
+		minimised={restorePanelMinimised}
+		percent={restorePercent(restoreJob)}
+		profileName={profileName(restoreJob.profile_id)}
+		stateLabel={i18n.t(restoreStateLabelKey(restoreJob.state))}
+		active={isActiveJob(restoreJob)}
+		errorHint={restoreError ? i18n.t(diagnoseFailure(restoreError).hintKey) : ''}
+		errorRaw={restoreError ? diagnoseFailure(restoreError).raw : ''}
+		retryEnabled={!!restoreRequest}
+		report={restoreReport}
+		reportHref={restoreReport ? filesLink(restoreReport.destination) : ''}
+		onminimise={() => (restorePanelMinimised = true)}
+		onexpand={() => (restorePanelMinimised = false)}
+		onhide={() => (restorePanelHidden = true)}
+		ondismiss={() => dismissRestorePanel()}
+		onretry={() => void retryRestore()}
+	/>
 {/if}
 
 <!-- Path picker shared by the create form and per-profile edit form. Only one is ever open at a time. -->

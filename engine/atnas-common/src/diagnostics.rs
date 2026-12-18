@@ -161,7 +161,7 @@ pub fn command_stage(program: &str) -> &'static str {
         "docker" => "command.docker",
         "mount" => "command.mount",
         "umount" => "command.umount",
-        "nasty-maintenance" => "command.maintenance",
+        "atnas-maintenance" => "command.maintenance",
         _ => "command.other",
     }
 }

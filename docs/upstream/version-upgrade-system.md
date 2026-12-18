@@ -2,13 +2,13 @@
 
 ## Overview
 
-NASty now treats the installed `/etc/nixos` flake as the source of truth for system versioning.
+Atnas now treats the installed `/etc/nixos` flake as the source of truth for system versioning.
 
 The Version page is designed around three managed flake inputs:
 
 - `nixpkgs`
 - `bcachefs-tools`
-- `nasty`
+- `atnas`
 
 The system reads:
 
@@ -41,18 +41,18 @@ On page load it starts in:
 
 Then it checks the latest official tagged upstream release from:
 
-- `github:nasty-project/nasty`
+- `github:atnas-project/atnas`
 - tags matching `vX.Y.Z`
 
 Possible states:
 
 - `Already at newest tagged release`
-  - shown only when the current `nasty.url` is exactly the newest official shorthand URL
-  - example: `github:nasty-project/nasty/v0.0.2`
+  - shown only when the current `atnas.url` is exactly the newest official shorthand URL
+  - example: `github:atnas-project/atnas/v0.0.2`
 - `The newest tagged release is vX.Y.Z, click to switch`
-  - shown when the current `nasty.url` is still an official tagged upstream URL, but not the newest one
-- `You are using a custom build of nasty. Click to switch back to upstream release.`
-  - shown when the current `nasty.url` is not in the standard upstream tagged form
+  - shown when the current `atnas.url` is still an official tagged upstream URL, but not the newest one
+- `You are using a custom build of atnas. Click to switch back to upstream release.`
+  - shown when the current `atnas.url` is not in the standard upstream tagged form
   - this includes:
   - `main`
   - commit refs
@@ -71,7 +71,7 @@ instead of re-running release detection immediately.
 
 The panel also shows:
 
-- `Installed NASty`
+- `Installed Atnas`
 
 This value comes from the installed system version state, not from the latest upstream tag check.
 
@@ -92,7 +92,7 @@ When clicked:
 6. Then it updates:
    - `nixpkgs`
    - `bcachefs-tools`
-   - `nasty`
+   - `atnas`
 7. Then it runs `nixos-rebuild switch`.
 
 Important design point:
@@ -108,7 +108,7 @@ The user can edit the live URLs for:
 
 - `nixpkgs`
 - `bcachefs-tools`
-- `nasty`
+- `atnas`
 
 and choose which inputs to update.
 
@@ -138,7 +138,7 @@ The bootstrap logic lives in Rust now, not in shell templating.
 The template uses placeholders for:
 
 - the local system architecture
-- the tagged NASty release it should point at
+- the tagged Atnas release it should point at
 
 ## Wrapper schema version
 
@@ -146,7 +146,7 @@ The wrapper template now includes:
 
 - `wrapperFlakeVersion = "v0.1";`
 
-This is not the NASty product version.
+This is not the Atnas product version.
 It is the wrapper-flake schema version.
 
 It is used to decide whether a newer upstream template should replace the local wrapper structure.
@@ -184,11 +184,11 @@ This is specifically meant to recover from interrupted flake mutation, such as p
 
 ## Migration from older installs
 
-Older installed systems may have wrapper flakes that do not provide the newer `nastySystemFlakeSnapshot` special arg.
+Older installed systems may have wrapper flakes that do not provide the newer `atnasSystemFlakeSnapshot` special arg.
 
 To avoid breaking those systems:
 
-- the NASty NixOS module now tolerates that argument being absent
+- the Atnas NixOS module now tolerates that argument being absent
 - old wrappers can still evaluate and upgrade
 - they simply do not get generation-flake recovery until their wrapper is regenerated through the newer path
 
@@ -198,7 +198,7 @@ So migration is intended to be non-panicking and forward-compatible.
 
 The installer now bootstraps `/mnt/etc/nixos/flake.nix` using the Rust bootstrap path instead of shell substitution.
 
-The installer derives the default NASty tagged release internally from the built engine version.
+The installer derives the default Atnas tagged release internally from the built engine version.
 
 That means the installer is expected to be built from a tagged release and to produce a wrapper flake pointing at that tagged upstream release.
 
@@ -207,8 +207,8 @@ That means the installer is expected to be built from a tagged release and to pr
 The intended supported path is:
 
 1. install from a tagged-release ISO
-2. keep `nasty.url` on the standard form
-   - `github:nasty-project/nasty/vX.Y.Z`
+2. keep `atnas.url` on the standard form
+   - `github:atnas-project/atnas/vX.Y.Z`
 3. use the tagged-release panel and Upgrade button for normal release-to-release upgrades
 4. let the shipped wrapper template define the expected flake structure
 

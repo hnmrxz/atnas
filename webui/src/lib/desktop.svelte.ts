@@ -70,6 +70,7 @@
 
 import {
 	clampBounds,
+	clampMoveBounds,
 	defaultBounds,
 	isWindowBounds,
 	isWindowState,
@@ -136,8 +137,8 @@ export interface WindowMutationOptions {
 	persist?: boolean;
 }
 
-/** The storage key prefix. Namespaced like the other `nasty:*` UI preferences. */
-export const DESKTOP_STORAGE_PREFIX = 'nasty:desktop_windows:v2';
+/** The storage key prefix. Namespaced like the other `atnas:*` UI preferences. */
+export const DESKTOP_STORAGE_PREFIX = 'atnas:desktop_windows:v2';
 
 /**
  * Persistence key for one owner.
@@ -489,7 +490,15 @@ function createDesktopStore() {
 				return;
 			}
 			workspace = { ...next };
-			for (const win of windows) win.bounds = clampBounds(win.bounds, workspace);
+			for (const win of windows) {
+				// R57 (review P0.3): a workspace shrink/resize pulls EVERY window fully inside —
+				// clampBounds alone only guarantees 96px of title bar horizontally, so a
+				// window left hanging over the right edge would stay half off-screen.
+				const clamped = clampBounds(win.bounds, workspace);
+				const maxX = workspace.left + Math.max(0, workspace.width - clamped.w);
+				const x = Math.round(Math.min(Math.max(clamped.x, workspace.left), Math.max(workspace.left, maxX)));
+				win.bounds = { ...clamped, x };
+			}
 			persist();
 		},
 
@@ -603,7 +612,9 @@ function createDesktopStore() {
 		): void {
 			const win = find(windowId);
 			if (!win) return;
-			win.bounds = clampBounds({ ...win.bounds, x, y }, workspace);
+			// R55: a dragged window may hang over an edge, but keeps a usable slice
+			// of title bar + content on screen (stricter than the old 96px title strip).
+			win.bounds = clampMoveBounds({ ...win.bounds, x, y }, workspace);
 			if (options.persist !== false) persist();
 		},
 

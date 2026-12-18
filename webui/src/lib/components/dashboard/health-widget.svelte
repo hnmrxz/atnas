@@ -100,8 +100,8 @@
 	}
 
 	function tileClass(tone: TilePresentation['tone']): string {
-		if (tone === 'healthy') return 'border-emerald-500/30 bg-emerald-500/5';
-		if (tone === 'warning') return 'border-amber-500/40 bg-amber-500/5';
+		if (tone === 'healthy') return 'border-success/30 bg-success/5';
+		if (tone === 'warning') return 'border-warning/40 bg-warning/5';
 		return 'border-border';
 	}
 

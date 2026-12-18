@@ -75,11 +75,11 @@ pub fn load() -> Result<ListenerState, String> {
             // Defaults come from the NixOS unit's environment. The
             // pre-rebrand spellings are still accepted so a generation that
             // has not been renamed yet keeps its configured ports.
-            let https_port = env_compat("ATNAS_WEBUI_HTTPS_PORT", "NASTY_WEBUI_HTTPS_PORT")
+            let https_port = env_compat("ATNAS_WEBUI_HTTPS_PORT", "ATNAS_WEBUI_HTTPS_PORT")
                 .unwrap_or_else(|| "443".into())
                 .parse()
                 .map_err(|_| "Invalid default HTTPS port")?;
-            let http = env_compat("ATNAS_WEBUI_HTTP_PORT", "NASTY_WEBUI_HTTP_PORT")
+            let http = env_compat("ATNAS_WEBUI_HTTP_PORT", "ATNAS_WEBUI_HTTP_PORT")
                 .unwrap_or_else(|| "80".into());
             let http_port = if http == "disabled" {
                 None

@@ -48,6 +48,11 @@ import FilesystemsPage from '../routes/filesystems/+page.svelte';
 import LogsPage from '../routes/logs/+page.svelte';
 import PhotosPage from '../routes/photos/+page.svelte';
 import VmsPage from '../routes/vms/+page.svelte';
+import SettingsPage from '../routes/settings/+page.svelte';
+import UsersPage from '../routes/users/+page.svelte';
+import SharingPage from '../routes/sharing/+page.svelte';
+import DisksPage from '../routes/disks/+page.svelte';
+import TerminalPage from '../routes/terminal/+page.svelte';
 import { i18n } from './i18n/i18n.svelte';
 import type { AppInitial } from './components/desktop/context';
 import {
@@ -65,7 +70,7 @@ import { canOpenPage, pageIdForPath, type PageId } from './permissions';
  */
 export type DesktopPageId = Extract<
 	PageId,
-	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms'
+	'dashboard' | 'filesystems' | 'alerts' | 'logs' | 'files' | 'apps' | 'backups' | 'photos' | 'downloads' | 'vms' | 'settings' | 'users' | 'sharing' | 'disks' | 'terminal'
 >;
 
 /**
@@ -196,6 +201,14 @@ const APPS: Record<DesktopPageId, DesktopPageEntry> = {
 		titleKey: 'nav.vms',
 		instances: 'single'
 	})
+,
+	// v3.3 (R142): high-frequency management pages joined the windowable registry.
+	settings: withNavIcon({ pageId: 'settings', component: SettingsPage, titleKey: 'nav.settings', instances: 'single' }),
+	users: withNavIcon({ pageId: 'users', component: UsersPage, titleKey: 'nav.users', instances: 'single' }),
+	sharing: withNavIcon({ pageId: 'sharing', component: SharingPage, titleKey: 'nav.sharing', instances: 'single' }),
+	disks: withNavIcon({ pageId: 'disks', component: DisksPage, titleKey: 'nav.disks', instances: 'single' }),
+	// v3.3 (R143): terminal now lazily imports xterm, so it can be windowed too.
+	terminal: withNavIcon({ pageId: 'terminal', component: TerminalPage, titleKey: 'nav.terminal', instances: 'single' }),
 };
 
 /** Every registered page id, in registration order. */
@@ -297,14 +310,41 @@ export interface DockItem {
  * login screen but not for a window host, so `canOpenDesktopPage()` closes that
  * hole here: with no role, the dock is empty.
  */
+/**
+ * v3 (R73): the DSM 8-domain navigation grouping is not the dock order.
+ * The dock's starter order stays the one designed in R1 — dashboard,
+ * filesystems, files, photos, downloads, backups, alerts, vms, apps, logs —
+ * independent of where the Main Menu files each page. Items not listed here
+ * fall back to the role-filtered navigation order after it.
+ */
+const DOCK_PREFERENCE: readonly string[] = [
+	'dashboard',
+	'filesystems',
+	'files',
+	'photos',
+	'downloads',
+	'backups',
+	'alerts',
+	'vms',
+	'apps',
+	'logs'
+];
+
 export function deriveDockItems(context: NavigationContext): DockItem[] {
 	const capabilities = { kvmAvailable: context.kvmAvailable };
-	return flattenNavigation(resolveNavigation(context)).flatMap((item): DockItem[] => {
+	const items = flattenNavigation(resolveNavigation(context)).flatMap((item, order): (DockItem & { order: number })[] => {
 		const pageId = pageIdForPath(item.href);
 		if (!isDesktopPageId(pageId)) return [];
 		if (!canOpenDesktopPage(context.role, pageId, capabilities)) return [];
-		return [{ pageId, href: item.href, label: item.label, icon: item.icon }];
+		return [{ pageId, href: item.href, label: item.label, icon: item.icon, order }];
 	});
+	const rank = (item: DockItem & { order: number }): number => {
+		const preferred = DOCK_PREFERENCE.indexOf(item.pageId);
+		return preferred >= 0 ? preferred : DOCK_PREFERENCE.length + item.order;
+	};
+	return items
+		.sort((left, right) => rank(left) - rank(right))
+		.map(({ order: _order, ...item }) => item);
 }
 
 /**

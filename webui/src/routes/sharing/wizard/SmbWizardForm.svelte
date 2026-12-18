@@ -135,11 +135,11 @@
 		<p class="mt-1 mb-3 text-xs text-muted-foreground">{i18n.t('sharing.smb.leaveEmptyAllUsers')}</p>
 
 		{#if validUsers.length > 0}
-			<div class="mb-3 rounded-md border border-green-500/30 bg-green-500/5 p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-success-foreground/70">{i18n.t('sharing.smb.hasAccess')}</p>
+			<div class="mb-3 rounded-md border border-success/30 bg-success/5 p-3">
+				<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-success-foreground/70">{i18n.t('sharing.smb.hasAccess')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each validUsers as entry}
-						<span class="flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs">
+						<span class="flex items-center gap-1 rounded-md border border-success/30 bg-success/10 px-2 py-1 text-xs">
 							{entry}
 							<button class="ml-1 text-muted-foreground hover:text-destructive-foreground" onclick={() => { validUsers = validUsers.filter(u => u !== entry); }}>&times;</button>
 						</span>
@@ -150,7 +150,7 @@
 
 		{#if smb.systemUsers.some(u => !validUsers.includes(u.username)) || smb.groups.some(g => !validUsers.includes(`@${g.name}`))}
 			<div class="mb-3 rounded-md border border-border p-3">
-				<p class="mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.smb.clickToAdd')}</p>
+				<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('sharing.smb.clickToAdd')}</p>
 				<div class="flex flex-wrap gap-2">
 					{#each smb.systemUsers.filter(u => !validUsers.includes(u.username)) as user}
 						<Button size="xs" variant="secondary" onclick={() => { validUsers = [...validUsers, user.username]; }}>

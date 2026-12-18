@@ -75,23 +75,33 @@ describe('the whitelist (DESKTOP.md §4.1)', () => {
 			'/filesystems',
 			'filesystems/+page.svelte',
 			'../routes/+page.svelte',
-			'settings',
-			'terminal'
+			'storage'
 		]) {
 			expect(isDesktopPageId(value), `isDesktopPageId(${String(value)})`).toBe(false);
 		}
 	});
 
 	it('an unregistered id cannot be opened, even by an admin', () => {
-		// `settings` and `terminal` are REAL pages and `canOpenPage` allows them for
-		// an admin; the registry is what refuses them, because R2 does not window them.
-		expect(canOpenPage('admin', 'settings', { kvm: true })).toBe(true);
-		expect(canOpenDesktopPage('admin', 'settings', { kvmAvailable: true })).toBe(false);
-		expect(canOpenDesktopPage('admin', 'terminal', { kvmAvailable: true })).toBe(false);
+		// v3.3 (R142): settings/users/sharing/disks joined the windowable registry.
+		// `storage` is still a REAL page that `canOpenPage` allows for an admin and
+		// the registry is what refuses (not windowable). v3.3 (R143): terminal is in.
+		expect(canOpenPage('admin', 'storage', { kvm: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'storage', { kvmAvailable: true })).toBe(false);
 		expect(canOpenDesktopPage('admin', 'not-a-page', { kvmAvailable: true })).toBe(false);
-		// ... while the R2 apps are openable for an admin.
+		// ... while the R2 apps and the R142 additions are openable for an admin.
 		expect(canOpenDesktopPage('admin', 'files', { kvmAvailable: true })).toBe(true);
 		expect(canOpenDesktopPage('admin', 'apps', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'settings', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'users', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'sharing', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'disks', { kvmAvailable: true })).toBe(true);
+		// ... and the policy still gates the additions.
+		expect(canOpenDesktopPage('readonly', 'users', { kvmAvailable: true })).toBe(false);
+		expect(canOpenDesktopPage('readonly', 'settings', { kvmAvailable: true })).toBe(false);
+		expect(canOpenDesktopPage('readonly', 'sharing', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('readonly', 'disks', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('admin', 'terminal', { kvmAvailable: true })).toBe(true);
+		expect(canOpenDesktopPage('readonly', 'terminal', { kvmAvailable: true })).toBe(false);
 	});
 });
 
@@ -156,15 +166,39 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 	 * assertion is not the implementation restated.
 	 */
 	function expectedItems(context: NavigationContext): string[] {
-		return flattenNavigation(resolveNavigation(context))
+		// v3 (R73): the Main Menu is now grouped into the eight DSM domains, so the
+		// navigation's flat order no longer equals the dock's designed starter order.
+		// Membership still comes from the role/KVM-filtered navigation; the order is
+		// the dock's own stable preference list (dashboard → filesystems → files →
+		// photos → downloads → backups → alerts → vms → apps → logs).
+		const starterOrder = [
+			'/',
+			'/filesystems',
+			'/files',
+			'/photos',
+			'/downloads',
+			'/backups',
+			'/alerts',
+			'/vms',
+			'/apps',
+			'/logs'
+		];
+		const fromNavigation = flattenNavigation(resolveNavigation(context))
 			.filter((entry) => {
 				const pageId = entry.href === '/' ? 'dashboard' : entry.href.slice(1);
 				return (DESKTOP_PAGE_IDS as string[]).includes(pageId);
 			})
 			.map((entry) => entry.href);
+		// v3.3 (R142): pages outside the starter preference sort AFTER it, in navigation
+	// order — the same rank rule deriveDockItems uses.
+	const rank = (href: string): number => {
+		const preferred = starterOrder.indexOf(href);
+		return preferred >= 0 ? preferred : starterOrder.length + fromNavigation.indexOf(href);
+	};
+	return fromNavigation.sort((left, right) => rank(left) - rank(right));
 	}
 
-	it('equals resolveNavigation() for the same context, in the same order', () => {
+	it('covers exactly the registered pages resolveNavigation() offers, in the dock starter order', () => {
 		for (const role of ['admin', 'operator', 'readonly'] as const) {
 			for (const kvmAvailable of [true, false]) {
 				const context: NavigationContext = { kvmAvailable, role };
@@ -178,17 +212,22 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 
 	it('shows exactly the registered pages an admin may open', () => {
 		expect(deriveDockItems(KVM).map((item) => item.pageId)).toEqual([
-			'dashboard',
-			'filesystems',
-			'files',
-			'photos',
-			'downloads',
-			'backups',
-			'alerts',
-			'vms',
-			'apps',
-			'logs'
-		]);
+		'dashboard',
+		'filesystems',
+		'files',
+		'photos',
+		'downloads',
+		'backups',
+		'alerts',
+		'vms',
+		'apps',
+		'logs',
+		'sharing',
+		'disks',
+		'terminal',
+		'users',
+		'settings'
+	]);
 	});
 
 	it('drops the admin-only page from a readonly / operator dock', () => {
@@ -203,9 +242,13 @@ describe('dock derivation is the navigation (DESKTOP.md §4.3)', () => {
 				'backups',
 				'alerts',
 				'vms',
-				'apps'
+				'apps',
+				'sharing',
+				'disks'
 			]);
 			expect(items.some((item) => item.pageId === 'logs')).toBe(false);
+			expect(items.some((item) => item.pageId === 'settings' || item.pageId === 'users')).toBe(false);
+			expect(items.some((item) => item.pageId === 'disks' || item.pageId === 'sharing')).toBe(true);
 		}
 	});
 

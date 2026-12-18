@@ -226,7 +226,7 @@ fn default_macvlan_mode() -> String {
 /// the host shim on a macvlan Docker network, removed when the network is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MacvlanConfig {
-    /// Kernel interface name (e.g. `nasty-shim-lan`).
+    /// Kernel interface name (e.g. `atnas-shim-lan`).
     pub name: String,
     /// Parent interface/bridge the macvlan attaches to.
     pub parent: String,
@@ -1428,7 +1428,7 @@ async fn load_config() -> NetworkConfig {
 // ── Interface enumeration ──────────────────────────────────────
 
 /// Local IPs to include as additional SANs on the internal-CA cert
-/// (alongside the always-present `nasty.local`). Hitting the box at
+/// (alongside the always-present `atnas.local`). Hitting the box at
 /// `https://10.x.x.x` or `https://[fd00::1]` should not throw a
 /// CN-mismatch warning just because the user didn't type the .local
 /// name.

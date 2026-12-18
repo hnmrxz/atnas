@@ -180,7 +180,7 @@ pub enum BackupTarget {
         port: Option<u16>,
     },
     Rest {
-        /// Bare URL of the rest-server, e.g. `https://nasty.0f.ee:8000`.
+        /// Bare URL of the rest-server, e.g. `https://atnas.0f.ee:8000`.
         /// Credentials go in the separate username/password fields
         /// below — the WebUI used to make operators inline them as
         /// `https://user:pass@host` userinfo, which leaked the
@@ -256,7 +256,7 @@ impl BackupTarget {
             } => ResolvedTargetSecrets {
                 s3_secret_key: Some(
                     resolve_secret(
-                        &format!("nasty.backup.{target_id}.s3.secret_key"),
+                        &format!("atnas.backup.{target_id}.s3.secret_key"),
                         secret_key.as_deref(),
                         secret_key_encrypted.as_ref(),
                     )
@@ -271,7 +271,7 @@ impl BackupTarget {
             } => ResolvedTargetSecrets {
                 b2_account_key: Some(
                     resolve_secret(
-                        &format!("nasty.backup.{target_id}.b2.account_key"),
+                        &format!("atnas.backup.{target_id}.b2.account_key"),
                         account_key.as_deref(),
                         account_key_encrypted.as_ref(),
                     )
@@ -293,7 +293,7 @@ impl BackupTarget {
                 rest_password: if username.is_some() {
                     Some(
                         resolve_secret(
-                            &format!("nasty.backup.{target_id}.rest.password"),
+                            &format!("atnas.backup.{target_id}.rest.password"),
                             password.as_deref(),
                             password_encrypted.as_ref(),
                         )
@@ -582,7 +582,7 @@ async fn encrypt_target_secrets_in_place(target_id: &str, target: &mut BackupTar
             if secret_key_encrypted.is_none()
                 && let Some(plain) = secret_key.take()
             {
-                let name = format!("nasty.backup.{target_id}.s3.secret_key");
+                let name = format!("atnas.backup.{target_id}.s3.secret_key");
                 match secrets::encrypt(&name, &plain).await {
                     Ok(blob) => *secret_key_encrypted = Some(blob),
                     Err(e) => {
@@ -602,7 +602,7 @@ async fn encrypt_target_secrets_in_place(target_id: &str, target: &mut BackupTar
             if account_key_encrypted.is_none()
                 && let Some(plain) = account_key.take()
             {
-                let name = format!("nasty.backup.{target_id}.b2.account_key");
+                let name = format!("atnas.backup.{target_id}.b2.account_key");
                 match secrets::encrypt(&name, &plain).await {
                     Ok(blob) => *account_key_encrypted = Some(blob),
                     Err(e) => {
@@ -622,7 +622,7 @@ async fn encrypt_target_secrets_in_place(target_id: &str, target: &mut BackupTar
             if password_encrypted.is_none()
                 && let Some(plain) = password.take()
             {
-                let name = format!("nasty.backup.{target_id}.rest.password");
+                let name = format!("atnas.backup.{target_id}.rest.password");
                 match secrets::encrypt(&name, &plain).await {
                     Ok(blob) => *password_encrypted = Some(blob),
                     Err(e) => {
@@ -844,7 +844,7 @@ async fn resolve_profile_password(profile: &BackupProfile) -> Result<String, Bac
 }
 
 fn profile_password_name(profile_id: &str) -> String {
-    format!("nasty.backup.{profile_id}.password")
+    format!("atnas.backup.{profile_id}.password")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]

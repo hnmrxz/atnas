@@ -43,6 +43,9 @@ function codeOnly(source: string): string {
 
 const VIEW_RAW = read('lib', 'components', 'files', 'FilesView.svelte');
 const VIEW = codeOnly(VIEW_RAW);
+const ENTRY_RAW = read('lib', 'components', 'files', 'FilesEntryDialogs.svelte');
+const ENTRY = codeOnly(ENTRY_RAW);
+const ARCHIVE = codeOnly(read('lib', 'components', 'files', 'FilesArchiveDialogs.svelte'));
 const DIALOG = codeOnly(read('lib', 'components', 'files', 'FileDialog.svelte'));
 const DRAWER = codeOnly(read('lib', 'components', 'files', 'FilePropertiesDrawer.svelte'));
 const MENU = read('lib', 'components', 'FileContextMenu.svelte');
@@ -50,21 +53,25 @@ const MENU_RULES = read('lib', 'files-context-menu.ts');
 
 /** The New Folder dialog's markup, from its marker to the rename dialog's. */
 function newFolderBlock(): string {
-	const from = VIEW_RAW.indexOf('<!-- New folder modal');
-	const to = VIEW_RAW.indexOf('<!-- Rename modal');
+	const from = ENTRY_RAW.indexOf('<!-- New folder modal');
+	const to = ENTRY_RAW.indexOf('<!-- Rename modal');
 	expect(from, 'the New Folder dialog marker is missing').toBeGreaterThan(-1);
 	expect(to, 'the Rename dialog marker is missing').toBeGreaterThan(from);
-	return VIEW_RAW.slice(from, to);
+	return ENTRY_RAW.slice(from, to);
 }
 
 describe('A8: New Folder / Rename / Batch rename are MODALS', () => {
 	it('the view renders the three surfaces through the dialog composition', () => {
 		// Three call sites, each bound to its own state — not a second overlay.
-		const callSites = VIEW.match(/<FileDialog/g) ?? [];
+		const callSites = [...ENTRY.matchAll(/<FileDialog/g), ...ARCHIVE.matchAll(/<FileDialog/g)];
 		expect(callSites).toHaveLength(3);
-		for (const binding of ['bind:open={newFolderOpen}', 'bind:open={renameOpen}', 'bind:open={batchOpen}']) {
-			expect(VIEW, `the view does not bind ${binding}`).toContain(binding);
+		for (const binding of ['bind:open={newFolderOpen}', 'bind:open={renameOpen}']) {
+			expect(ENTRY, `the entry dialogs do not bind ${binding}`).toContain(binding);
 		}
+		expect(VIEW).toContain('bind:newFolderOpen');
+		expect(VIEW).toContain('bind:renameOpen');
+		expect(ARCHIVE, 'the archive dialogs do not bind bind:open={batchOpen}').toContain('bind:open={batchOpen}');
+		expect(VIEW).toContain('bind:batchOpen');
 	});
 
 	it('the inline new-folder field is gone, and its replacement has a real input', () => {
@@ -73,8 +80,8 @@ describe('A8: New Folder / Rename / Batch rename are MODALS', () => {
 		expect(VIEW).not.toContain('newFolderField');
 		// The field now lives INSIDE the dialog, through the <Input> primitive (no
 		// new native <input>: the ratchet has no headroom for one).
-		expect(VIEW).toContain('data-files-new-folder-input');
-		expect(VIEW).toContain('files-new-folder-name-{instanceId}');
+		expect(ENTRY).toContain('data-files-new-folder-input');
+		expect(ENTRY).toContain('files-new-folder-name-{instanceId}');
 		// The dialog is what A8 looks for: the primitive's own slot + role.
 		expect(DIALOG).toContain('data-slot="dialog-content"');
 		expect(DIALOG).toContain('DialogPrimitive.Content');
@@ -87,7 +94,7 @@ describe('A8: New Folder / Rename / Batch rename are MODALS', () => {
 		expect(block).toContain("{i18n.t('files.batchRename.problem.empty')}");
 		expect(block).toContain("{i18n.t('common.create')}");
 		expect(block).toContain('autofocus');
-		expect(VIEW).toContain("{i18n.t('files.renameUnchanged')}");
+		expect(ENTRY).toContain("{i18n.t('files.renameUnchanged')}");
 	});
 
 	it('the dialog derives its own dismiss-stack id per instance', () => {
@@ -160,12 +167,16 @@ describe('A12/A13/A14: Escape, focus and the unsaved guard', () => {
 	});
 
 	it('every close path asks the shared guard (the guard is not hand-rolled)', () => {
-		for (const surface of ['newFolderGuard', 'renameGuard', 'batchRenameGuard']) {
+		for (const surface of ['newFolderGuard', 'renameGuard']) {
 			expect(VIEW, `${surface} is not created`).toContain(`${surface} = createUnsavedGuard(`);
-			expect(VIEW, `${surface} is not consulted on close`).toContain(
-				`onBeforeClose={() => ${surface}.confirmClose()}`
-			);
 		}
+		expect(VIEW, 'newFolderGuard is not passed to the entry dialogs').toContain('onBeforeCloseNewFolder={() => newFolderGuard.confirmClose()}');
+		expect(VIEW, 'renameGuard is not passed to the entry dialogs').toContain('onBeforeCloseRename={() => renameGuard.confirmClose()}');
+		expect(ENTRY, 'newFolderGuard callback is not consulted on close').toContain('onBeforeClose={onBeforeCloseNewFolder}');
+		expect(ENTRY, 'renameGuard callback is not consulted on close').toContain('onBeforeClose={onBeforeCloseRename}');
+		expect(VIEW, 'batchRenameGuard is not created').toContain('batchRenameGuard = createUnsavedGuard(');
+		expect(ARCHIVE, 'batchRenameGuard is not consulted on close').toContain('onBeforeClose={onBeforeCloseBatch}');
+		expect(VIEW, 'batchRenameGuard is not passed as the batch close guard').toContain('onBeforeCloseBatch={() => batchRenameGuard.confirmClose()}');
 		expect(VIEW).toContain("from '$lib/unsaved-guard.svelte'");
 		// Unmount must drop the `<id>:confirm` registration, or Escape dies.
 		expect(VIEW).toContain('newFolderGuard.dispose()');

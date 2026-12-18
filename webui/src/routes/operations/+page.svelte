@@ -24,6 +24,7 @@
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { formatDateTime } from '$lib/format';
 
 	let operations: Operation[] = $state([]);
@@ -225,8 +226,9 @@
 </script>
 
 <div class="mx-auto max-w-4xl p-4 sm:p-6" aria-busy={loading}>
-	<h1 class="sr-only">{i18n.t('nav.operations')}</h1>
-	<LiveRegion message={operationAnnouncement} />
+	<PageHeader title={i18n.t('nav.operations')} />
+
+<LiveRegion message={operationAnnouncement} />
 	<p class="mb-6 flex items-center gap-2 text-muted-foreground">
 		<span>{i18n.t('operations.subtitle')}</span>
 		{#if loading}
@@ -297,7 +299,7 @@
 											percent: Math.round(op.progress_percent)
 										})}
 										trackClass="mt-1 h-1.5 w-full overflow-hidden rounded bg-muted"
-										barClass="bg-amber-500"
+										barClass="bg-warning"
 									/>
 								{/if}
 							</div>

@@ -17,7 +17,7 @@ function initialIscsiState() {
 		targets: [] as IscsiTarget[],
 		loading: true,
 		protocol: null as ProtocolStatus | null,
-		iqnPrefix: 'iqn.2137-04.storage.nasty',
+		iqnPrefix: 'iqn.2137-04.storage.atnas',
 		blockSubvolumes: [] as Subvolume[],
 		expanded: {} as Record<string, boolean>,
 		addLunTarget: '',

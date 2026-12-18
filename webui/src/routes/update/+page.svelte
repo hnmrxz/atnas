@@ -33,6 +33,7 @@
 	} from '$lib/update-progress';
 	import { getReleaseUpdateSnapshot, invalidateReleaseUpdateCheck, publishReleaseUpdate, RELEASE_UPDATE_CHANGED_EVENT, requestReleaseUpdateCheck, type ReleaseUpdateChangedDetail } from '$lib/release-update';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	type Tab = 'version' | 'generations' | 'firmware';
 	type VersionRow = {
@@ -49,7 +50,7 @@
 	 * Pick the user-friendlier label for a flake input's pinned
 	 * version. Prefer the tag (`v1.38.3`) over the 12-char rev SHA
 	 * (`ff765d6b9dea`) when the lock has one; fall back to the rev
-	 * otherwise, then to em-dash. The tag is what nasty's flake.lock
+	 * otherwise, then to em-dash. The tag is what atnas's flake.lock
 	 * records under `nodes[<name>].original.ref` — present whenever
 	 * the input was declared as a ref string rather than a raw commit
 	 * hash, which is the common case.
@@ -67,7 +68,7 @@
 		| ({ kind: 'ready' } & VersionTaggedReleaseStatus);
 
 	const client = getClient();
-	const VERSION_PAGE_ACTION_KEY = 'nasty.version-page.action';
+	const VERSION_PAGE_ACTION_KEY = 'atnas.version-page.action';
 	const initialReleaseUpdate = getReleaseUpdateSnapshot();
 
 	let activeTab: Tab = $state(
@@ -170,9 +171,9 @@
 			return !isOfficialTaggedReleaseUrl(taggedReleaseBanner.current_url);
 		}
 		// Fall back to version rows while banner is loading/switching
-		const nastyRow = versionRows.find(r => r.name === 'nasty');
-		if (nastyRow) {
-			return !isOfficialTaggedReleaseUrl(nastyRow.url);
+		const atnasRow = versionRows.find(r => r.name === 'atnas');
+		if (atnasRow) {
+			return !isOfficialTaggedReleaseUrl(atnasRow.url);
 		}
 		return false;
 	});
@@ -253,7 +254,8 @@
 		switch (name) {
 			case 'bcachefs-tools': return 'bcachefs-tools';
 			case 'tailscale-nixpkgs': return i18n.t('update.labelTailscale');
-			case 'nasty': return 'nasty';
+			// v3: the wrapper flake's input key is still `atnas` (engine/flake identifier); show the product name.
+		case 'atnas': return 'ATNAS';
 			// Input names are flake identifiers, not copy.
 			default: return name;
 		}
@@ -261,12 +263,12 @@
 
 	/**
 	 * Pull the human-meaningful ref out of a `github:owner/repo/ref` URL.
-	 * For bcachefs-tools this lands on a tag (`v1.38.3`); for nasty and
+	 * For bcachefs-tools this lands on a tag (`v1.38.3`); for atnas and
 	 * the Tailscale package source it is usually a tracked branch;
 	 * either a tag or branch depending on channel. Fallback: the
 	 * trailing path segment, or the raw URL if we can't parse it (e.g.
 	 * git+https forks). nixpkgs isn't surfaced by the engine in
-	 * canonical 0.0.9 shape (it always follows nasty), so it's not
+	 * canonical 0.0.9 shape (it always follows atnas), so it's not
 	 * something this helper has to render.
 	 */
 	function trackingRef(url: string | null | undefined): string {
@@ -294,10 +296,10 @@
 
 	function isOfficialTaggedReleaseUrl(url: string): boolean {
 		// ATNAS's engine pins the wrapper input to github:hnmrxz/atnas (see
-		// DEFAULT_NASTY_OWNER/REPO in engine/atnas-system/src/update.rs). The
+		// DEFAULT_ATNAS_OWNER/REPO in engine/atnas-system/src/update.rs). The
 		// pre-rebrand upstream slug stays accepted because a wrapper rendered
 		// before the rebrand still points there.
-		return /^github:(hnmrxz\/atnas|nasty-project\/nasty)\/v\d+\.\d+\.\d+$/.test(url.trim());
+		return /^github:(hnmrxz\/atnas|atnas-project\/atnas)\/v\d+\.\d+\.\d+$/.test(url.trim());
 	}
 
 	function setTab(tab: Tab) {
@@ -731,10 +733,7 @@
 		await loadFirmware();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.update')}</h1>
-
+<PageHeader title={i18n.t('nav.update')} />
 
 {#if loading}
 	<p class="text-muted-foreground">{i18n.t('update.loading')}</p>
@@ -762,7 +761,7 @@
 
 	{#if activeTab === 'version'}
 		{#if info?.last_attempt === 'failed' && status?.state !== 'running'}
-			<Card class="mb-4 border-amber-500/50 bg-amber-500/5">
+			<Card class="mb-4 border-warning/50 bg-warning/5">
 				<CardContent class="py-3">
 					<div class="flex items-start gap-3 text-sm">
 						<span class="mt-0.5 text-warning-foreground">⚠</span>
@@ -779,7 +778,7 @@
 			</Card>
 		{/if}
 		{#if checkInfo?.error}
-			<Card class="mb-4 border-amber-500/50 bg-amber-500/5">
+			<Card class="mb-4 border-warning/50 bg-warning/5">
 				<CardContent class="py-3">
 					<div class="flex items-start gap-3 text-sm">
 						<span class="mt-0.5 text-warning-foreground">⚠</span>
@@ -804,7 +803,7 @@
 				<div class="rounded-lg border border-border/60 text-sm">
 					<div class="grid grid-cols-1 lg:grid-cols-2">
 						<!-- Left: Current build / updates -->
-						<div class="{isDevBuild ? 'bg-blue-500/5' : 'bg-muted/10'}">
+						<div class="{isDevBuild ? 'bg-primary/5' : 'bg-muted/10'}">
 							<div class="flex items-center gap-2 border-b border-border/30 px-4 py-2">
 								<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{isDevBuild ? i18n.t('update.developmentBuild') : i18n.t('update.currentVersion')}</span>
 								{#if isDevBuild}
@@ -815,7 +814,7 @@
 							<div class="px-4 py-3">
 								<table class="w-full text-sm">
 									<thead>
-										<tr class="text-left text-[0.65rem] uppercase tracking-wide text-muted-foreground">
+										<tr class="text-left text-xs uppercase tracking-wide text-muted-foreground">
 											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colInput')}</th>
 											<th class="pb-1 pr-4 font-medium">{i18n.t('update.colLocked')}</th>
 											<th class="pb-1 font-medium">{i18n.t('update.colTracking')}</th>
@@ -828,7 +827,7 @@
 													<td class="pr-4 align-top text-muted-foreground">{versionLabel(input.name)}</td>
 													<td class="pr-4 align-top font-mono font-semibold">{pinnedLabel(input.tag ?? null, input.rev)}</td>
 													<td class="align-top font-mono">
-														{#if input.name === 'nasty'}
+														{#if input.name === 'atnas'}
 															{#if !isDevBuild && taggedReleaseBanner.kind === 'ready'}
 																{#if taggedReleaseBanner.current_is_latest_standard_url}
 																	{taggedReleaseBanner.latest_tag} <span class="text-xs text-muted-foreground">{i18n.t('update.upToDate')}</span>
@@ -850,7 +849,7 @@
 											{/each}
 										{:else}
 											<tr>
-												<td class="pr-4 text-muted-foreground">nasty</td>
+												<td class="pr-4 text-muted-foreground">atnas</td>
 												<td class="pr-4 font-mono font-semibold">{info?.current_version ?? '—'}</td>
 												<td class="font-mono text-muted-foreground">—</td>
 											</tr>
@@ -863,7 +862,7 @@
 											{checking ? i18n.t('update.checking') : i18n.t('update.checkForUpdates')}
 										</Button>
 										{#if checkInfo?.update_available}
-											<Button size="sm" class="border-amber-500/70 hover:border-amber-400 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]" onclick={upgradeDevBuild} disabled={startingDevUpgrade || status?.state === 'running'}>
+											<Button size="sm" class="border-warning/70 hover:border-warning" onclick={upgradeDevBuild} disabled={startingDevUpgrade || status?.state === 'running'}>
 												{startingDevUpgrade ? i18n.t('update.starting') : i18n.t('update.upgrade')}
 											</Button>
 										{/if}
@@ -874,7 +873,7 @@
 											</Button>
 										{/if}
 									{:else if taggedReleaseBanner.kind === 'ready' && !taggedReleaseBanner.current_is_latest_standard_url}
-										<Button size="sm" class="border-amber-500/70 hover:border-amber-400 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]" onclick={upgradeTaggedRelease} disabled={startingUpgrade || status?.state === 'running'}>
+										<Button size="sm" class="border-warning/70 hover:border-warning" onclick={upgradeTaggedRelease} disabled={startingUpgrade || status?.state === 'running'}>
 											{startingUpgrade ? i18n.t('update.starting') : i18n.t('update.upgrade')}
 										</Button>
 									{/if}
@@ -1065,17 +1064,17 @@
 							<div class="flex items-center gap-0">
 								<div class="flex flex-col items-center gap-1">
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
-										done   ? 'border-blue-500 bg-blue-500 text-white' :
-										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-destructive-foreground' :
+										done   ? 'border-primary bg-primary text-primary-foreground' :
+										active ? 'border-primary/60 bg-transparent text-primary animate-pulse' :
+										failed ? 'border-destructive bg-transparent text-destructive-foreground' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground' : failed ? 'text-destructive-foreground' : 'text-muted-foreground'}">{phaseLabel(phase.label)}</span>
 								</div>
 								{#if i < phases.length - 1}
-									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
+									<div class="mx-1 mb-3.5 h-px w-12 {currentPhase > i ? 'bg-primary' : 'bg-border'}"></div>
 								{/if}
 							</div>
 						{/each}
@@ -1095,7 +1094,8 @@
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
-							<pre bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable log region: keyboard focusable, axe scrollable-region-focusable) -->
+							<pre role="region" aria-label={i18n.t('update.outputLabel')} tabindex="0" bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
 						{/if}
 					{/if}
 
@@ -1174,18 +1174,18 @@
 							</thead>
 							<tbody>
 								{#each filteredGenerations as gen}
-									<tr class="border-b border-border/50 {gen.current ? 'bg-blue-500/5' : ''} {gen.booted && !gen.current ? 'bg-amber-500/5' : ''}">
+									<tr class="border-b border-border/50 {gen.current ? 'bg-primary/5' : ''} {gen.booted && !gen.current ? 'bg-warning/5' : ''}">
 										<td class="py-2.5 pr-4 font-mono font-semibold">{gen.generation}</td>
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.date}</td>
-										<td class="py-2.5 pr-4 font-mono text-xs">{gen.nasty_version ?? '—'}</td>
+										<td class="py-2.5 pr-4 font-mono text-xs">{gen.atnas_version ?? '—'}</td>
 										<td class="py-2.5 pr-4 font-mono text-xs">{gen.kernel_version}</td>
 										<td class="py-2.5 pr-4">
 											{#if gen.current && gen.booted}
-												<span class="rounded-md border border-green-700 bg-success/15 px-2 py-0.5 text-xs font-medium text-success-foreground">{i18n.t('update.genActiveBooted')}</span>
+												<span class="rounded-md border border-success/50 bg-success/15 px-2 py-0.5 text-xs font-medium text-success-foreground">{i18n.t('update.genActiveBooted')}</span>
 											{:else if gen.current}
-												<span class="rounded-md border border-blue-700 bg-info/15 px-2 py-0.5 text-xs font-medium text-info-foreground">{i18n.t('update.genActive')}</span>
+												<span class="rounded-md border border-info/50 bg-info/15 px-2 py-0.5 text-xs font-medium text-info-foreground">{i18n.t('update.genActive')}</span>
 											{:else if gen.booted}
-												<span class="rounded-md border border-amber-700 bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-foreground">{i18n.t('update.genBooted')}</span>
+												<span class="rounded-md border border-warning/50 bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-foreground">{i18n.t('update.genBooted')}</span>
 											{/if}
 										</td>
 										<td class="py-2.5 pr-4">
@@ -1267,17 +1267,17 @@
 							<div class="flex items-center gap-0">
 								<div class="flex flex-col items-center gap-1">
 									<div class="flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-all {
-										done   ? 'border-blue-500 bg-blue-500 text-white' :
-										active ? 'border-blue-400 bg-transparent text-info-foreground animate-pulse' :
-										failed ? 'border-red-700 bg-transparent text-destructive-foreground' :
+										done   ? 'border-primary bg-primary text-primary-foreground' :
+										active ? 'border-primary/60 bg-transparent text-primary animate-pulse' :
+										failed ? 'border-destructive bg-transparent text-destructive-foreground' :
 										         'border-border bg-transparent text-muted-foreground'
 									}">
 										{#if done}✓{:else if active}…{:else if failed}✕{:else}{i + 1}{/if}
 									</div>
-									<span class="text-[0.65rem] font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground/70' : failed ? 'text-destructive-foreground/70' : 'text-muted-foreground'}">{phase.label}</span>
+									<span class="text-xs font-medium {done ? 'text-info-foreground' : active ? 'text-info-foreground' : failed ? 'text-destructive-foreground' : 'text-muted-foreground'}">{phase.label}</span>
 								</div>
 								{#if i < genPhases.length - 1}
-									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-blue-500' : 'bg-border'}"></div>
+									<div class="mx-1 mb-3.5 h-px w-12 {genCurrentPhase > i ? 'bg-primary' : 'bg-border'}"></div>
 								{/if}
 							</div>
 						{/each}
@@ -1297,7 +1297,8 @@
 							</button>
 						{/if}
 						{#if status.state === 'running' || !logCollapsed}
-							<pre bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable log region: keyboard focusable, axe scrollable-region-focusable) -->
+							<pre role="region" aria-label={i18n.t('update.outputLabel')} tabindex="0" bind:this={logEl} class="mt-3 max-h-64 overflow-auto rounded bg-secondary p-3 text-xs leading-relaxed">{formatLog(status.log)}</pre>
 						{/if}
 					{/if}
 				</CardContent>
@@ -1330,7 +1331,7 @@
 							 lanzaboote#591). Listing + check still work, so
 							 the table renders normally; only the Apply button
 							 is replaced with a tooltip explaining why. -->
-						<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+						<div class="mb-4 rounded border border-warning/50 bg-warning/15 px-3 py-2 text-xs text-warning-foreground">
 							<strong>{i18n.t('update.firmwareBlocked')}</strong>
 							<div class="mt-1">{firmwareConstraints.sb_blocks_apply_reason}</div>
 						</div>

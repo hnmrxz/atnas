@@ -6,8 +6,8 @@ export type VmDiskCandidate = { subvolume: Subvolume; consumers: string[] };
 export function diskUsagePresentation(candidate: VmDiskCandidate): { name: string; categories: string[] } {
 	const { subvolume, consumers } = candidate;
 	const properties = subvolume.properties ?? {};
-	const pvc = properties['nasty-csi:pvc_name'];
-	const namespace = properties['nasty-csi:pvc_namespace'];
+	const pvc = properties['atnas-csi:pvc_name'];
+	const namespace = properties['atnas-csi:pvc_namespace'];
 	const categories = [...new Set(consumers.map(consumer => {
 		if (consumer.startsWith('Kubernetes CSI volume')) return 'Kubernetes';
 		if (consumer.startsWith('iSCSI target')) return 'iSCSI';

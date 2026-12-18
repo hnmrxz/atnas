@@ -19,6 +19,7 @@
 	import { rebootState } from '$lib/reboot.svelte';
 	import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import SecureBootEnrollmentWizard from '$lib/components/SecureBootEnrollmentWizard.svelte';
 	import SensorsCard from '$lib/components/SensorsCard.svelte';
 	import type { SensorsReport } from '$lib/sensors';
@@ -311,10 +312,7 @@
 	onMount(load);
 	onDestroy(stopGuestPoll);
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.hardware')}</h1>
-
+<PageHeader title={i18n.t('nav.hardware')} />
 
 <div class="mb-4 flex items-center justify-between">
 	<div>
@@ -609,7 +607,7 @@
 					</div>
 
 					{#if (building || failed) && guestTools.log_tail}
-						<pre class="mt-3 max-h-48 overflow-auto rounded border border-border bg-muted/30 p-2 text-[11px] leading-snug text-muted-foreground whitespace-pre-wrap">{guestTools.log_tail}</pre>
+						<pre class="mt-3 max-h-48 overflow-auto rounded border border-border bg-muted/30 p-2 text-xs leading-snug text-muted-foreground whitespace-pre-wrap">{guestTools.log_tail}</pre>
 					{/if}
 				{/if}
 			</CardContent>
@@ -630,7 +628,7 @@
 				</div>
 
 				{#if !sbReadiness.ready && sbReadiness.blocker}
-					<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+					<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 						<strong>{i18n.t('hardware.sbBlocker')}</strong> {sbReadiness.blocker}
 					</div>
 				{/if}
@@ -779,7 +777,7 @@
 						<table class="w-full text-sm">
 							<thead>
 								<tr
-									class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground"
+									class="text-left text-xs uppercase tracking-wide text-muted-foreground"
 								>
 									<th class="pb-2 font-medium">{i18n.t('hardware.colSlot')}</th>
 									<th class="pb-2 font-medium">{i18n.t('hardware.colSize')}</th>
@@ -836,7 +834,7 @@
 
 	{#if dirty}
 		<div
-			class="mb-3 flex items-center gap-3 rounded-lg border border-amber-700 bg-warning/40 px-4 py-2.5 text-sm"
+			class="mb-3 flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/40 px-4 py-2.5 text-sm"
 		>
 			<span class="font-medium text-warning-foreground">{pendingDelta >= 0 ? '+' : ''}{i18n.t(pendingDelta === 1 ? 'hardware.changeOne' : 'hardware.changeMany', { count: pendingDelta })}</span>
 			<span class="text-xs text-warning-foreground/80">
@@ -892,7 +890,7 @@
 							)}</span
 						>
 						{#if passthrough}
-							<Badge variant="default" class="ml-1 text-[0.6rem]"
+							<Badge variant="default" class="ml-1 text-xs"
 								>{i18n.t('hardware.passthrough')}</Badge
 							>
 						{/if}
@@ -908,7 +906,7 @@
 						<div class="border-t border-border bg-muted/20 px-4 py-3">
 							<table class="w-full text-sm">
 								<thead>
-									<tr class="text-left text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+									<tr class="text-left text-xs uppercase tracking-wide text-muted-foreground">
 										<th class="pb-2 font-medium">BDF</th>
 										<th class="pb-2 font-medium">{i18n.t('hardware.colClass')}</th>
 										<th class="pb-2 font-medium">{i18n.t('hardware.colDevice')}</th>
@@ -931,7 +929,7 @@
 												>{device.vendor_id}:{device.device_id}</td
 											>
 											<td class="py-2 pr-3">
-												<Badge variant={driverBadgeVariant(device.driver)} class="text-[0.65rem]">
+												<Badge variant={driverBadgeVariant(device.driver)} class="text-xs">
 													{device.driver ?? i18n.t('hardware.unbound')}
 												</Badge>
 											</td>

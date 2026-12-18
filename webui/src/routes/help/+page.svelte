@@ -2,6 +2,7 @@
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { CircleHelp } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	/**
 	 * Glossary entries carry catalog KEYS, never resolved text. This array is
@@ -149,17 +150,10 @@
 		expandedId = expandedId === id ? null : id;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.help')}</h1>
-
+<PageHeader title={i18n.t('nav.help')} subtitle={i18n.t('help.subtitle')} />
 
 <div class="space-y-6">
-	<div>
-		<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('help.subtitle')}</p>
-	</div>
-
-	{#each sections as section}
+{#each sections as section}
 		<div>
 			<h2 class="mb-3 text-lg font-semibold">{i18n.t(section.titleKey)}</h2>
 			<div class="space-y-1.5">

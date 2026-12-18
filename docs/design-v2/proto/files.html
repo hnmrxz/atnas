@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATNAS · 文件（v2 样机）</title>
+<link rel="stylesheet" href="atnas.css">
+<style>
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .scrollbody { flex: 1; min-height: 0; overflow: auto; }
+  .toolrow2 {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
+    border-bottom: 1px solid var(--line-hair); background: var(--bg-surface); flex: none;
+    font-size: 12px; color: var(--fg-3);
+  }
+  .crumb { flex: 1; min-width: 0; }
+  .rowline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg-1); min-width: 0; }
+  .rowline .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inlinebar { display: inline-block; vertical-align: middle; height: 3px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; width: 96px; }
+  .inlinebar > i { display: block; height: 100%; background: var(--brand); }
+  .upmeta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+  .ctxp { position: absolute; }
+  @media (max-width: 640px) {
+    .toolrow2 { height: 36px; padding: 0 12px; }
+    .scrollbody { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.5-4.5 3.5 3.5 3-3L20 17.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.2l1.8 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7L18.5 8v12.5h-12z"/><path d="M13 3.5V8h5.5"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M16 5v14M3.5 12h17"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7L18.5 8v12.5h-12z"/><path d="M9 12h6M9 15.5h6"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 13.5h17"/><circle cx="7" cy="15.6" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l1 12.5h9L17.5 7"/><path d="M10.5 10.5v6M13.5 10.5v6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M8 7.5L12 3.5l4 4"/><path d="M5.5 13v6.5h13V13"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v10"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M7.5 13.5L12 9l4.5 4.5"/><path d="M4.5 4.5h15"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H6"/><path d="M11 7l-5 5 5 5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h13"/><path d="M13 7l5 5-5 5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6.5l5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V7"/><path d="M7 12l5-5 5 5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-8.5"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.9l1.9 1.1M17.2 15l1.9 1.1M4.9 16.1l1.9-1.1M17.2 9l1.9-1.1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M4.2 7.5l1.7 1M18.1 15.5l1.7 1M4.2 16.5l1.7-1M18.1 8.5l1.7-1"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v6.1c0 3.6-2.9 6.7-7 8.3-4.1-1.6-7-4.7-7-8.3V6.1z"/><path d="M9.2 12.2l2 2 3.6-3.8"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5l4-4"/><path d="M8.5 15.5l-1.5 1.5a3 3 0 0 0 4.2 4.2l1.6-1.6"/><path d="M15.5 8.5L17 7a3 3 0 0 0-4.2-4.2L11.2 4.4"/></symbol>
+</svg>
+
+<div class="frame">
+
+  <header class="menubar">
+    <div class="brandmark"><i class="mk"></i><span class="wm">ATNAS</span></div>
+    <span class="mb-ws">书房 · 主工作区</span>
+    <div class="mb-right">
+      <div class="readout-bar">
+        <span class="readout"><i class="dot ok"></i>健康</span>
+        <span class="readout"><span class="k">池 first</span> <b>89.4</b> GiB 可用</span>
+        <span class="readout"><span class="k">上传</span> <b>2</b> 个</span>
+      </div>
+      <span class="clock">22:31 · 12月11日 周五</span>
+      <button class="mb-btn" aria-label="搜索"><svg class="i"><use href="#i-search"/></svg></button>
+      <button class="mb-btn" id="tg" aria-label="切换明暗"><svg class="i"><use href="#i-moon"/></svg></button>
+      <span class="avatar" title="admin · 管理员">A</span>
+    </div>
+  </header>
+
+  <header class="appbar">
+    <button class="mb-btn" aria-label="返回"><svg class="i"><use href="#i-left"/></svg></button>
+    <span class="page-ttl">2026-11 杭州</span>
+    <div class="rt">
+      <button class="mb-btn" aria-label="搜索"><svg class="i"><use href="#i-search"/></svg></button>
+      <button class="mb-btn" aria-label="更多"><svg class="i"><use href="#i-more"/></svg></button>
+    </div>
+  </header>
+
+  <div class="mobile-chips">
+    <button class="chip" aria-selected="true">/fs</button>
+    <button class="chip">共享文件夹 4</button>
+    <button class="chip">最近 12</button>
+    <button class="chip">收藏 3</button>
+    <button class="chip">回收站 8</button>
+  </div>
+
+  <main class="workarea">
+
+    <section class="window full active" aria-label="文件">
+      <div class="win-bar">
+        <svg class="i app-ico"><use href="#i-folder"/></svg>
+        <div class="win-crumb">
+          <button class="seg-i">/fs</button>
+          <span class="sep"><svg class="i i-12"><use href="#i-chev"/></svg></span>
+          <button class="seg-i">家庭照片</button>
+          <span class="sep"><svg class="i i-12"><use href="#i-chev"/></svg></span>
+          <span class="cur">2026-11 杭州</span>
+        </div>
+        <div class="win-ctl">
+          <button aria-label="最小化"><svg class="i i-14"><use href="#i-min"/></svg></button>
+          <button aria-label="最大化"><svg class="i i-14"><use href="#i-max"/></svg></button>
+          <button class="close" aria-label="关闭"><svg class="i i-14"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+
+      <div class="win-body">
+
+        <aside class="rail">
+          <div class="rail-sec"><span class="t-cap">位置</span></div>
+          <button class="rail-item" aria-current="true"><svg class="i"><use href="#i-folder"/></svg>主目录<span class="n">/fs</span></button>
+          <button class="rail-item"><svg class="i"><use href="#i-link"/></svg>共享文件夹<span class="n">4</span></button>
+          <button class="rail-item"><svg class="i"><use href="#i-clock"/></svg>最近<span class="n">12</span></button>
+          <button class="rail-item"><svg class="i"><use href="#i-star"/></svg>收藏<span class="n">3</span></button>
+          <button class="rail-item"><svg class="i"><use href="#i-trash"/></svg>回收站<span class="n">8</span></button>
+          <div class="rail-div"></div>
+          <div class="rail-sec"><span class="t-cap">存储池</span></div>
+          <button class="rail-item"><svg class="i"><use href="#i-drive"/></svg>first<span class="n">89.4 GiB</span></button>
+          <button class="rail-item" aria-disabled="true"><svg class="i"><use href="#i-drive"/></svg>备份卷<span class="n">未挂载</span></button>
+          <div class="rail-foot">
+            <div class="t-meta">/fs 可写 · 快照 42 个</div>
+            <div class="meter" style="margin:6px 0 4px"><i style="width:2px"></i></div>
+            <div class="t-meta">已用 451.6 MiB / 91.2 GiB</div>
+          </div>
+        </aside>
+
+        <div class="col">
+
+          <div class="page-head">
+            <div class="txt">
+              <h1 class="t-display">2026-11 杭州</h1>
+              <div class="meta">11 项 · 共 12.4 GiB · 3 项正在上传 · 池 first 可用 89.4 GiB</div>
+            </div>
+            <div class="ac">
+              <div class="seg desk-only" role="tablist" aria-label="视图">
+                <button class="seg-item" role="tab" aria-selected="true"><svg class="i i-12"><use href="#i-list"/></svg>列表</button>
+                <button class="seg-item" role="tab"><svg class="i i-12"><use href="#i-grid"/></svg>网格</button>
+              </div>
+              <button class="btn sm desk-only">新建文件夹</button>
+              <button class="btn primary"><svg class="i i-14"><use href="#i-upload"/></svg>上传</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="grp desk-only">
+              <button class="iconbtn" aria-label="后退"><svg class="i"><use href="#i-left"/></svg></button>
+              <button class="iconbtn" aria-label="前进" disabled style="opacity:.4"><svg class="i"><use href="#i-right"/></svg></button>
+            </div>
+            <div class="field desk-only" style="width:240px">
+              <svg class="i"><use href="#i-search"/></svg>
+              <input class="input" placeholder="在此文件夹中搜索">
+            </div>
+            <span class="t-meta desk-only" style="margin-left:auto">按修改时间倒序 · 显示隐藏项 关</span>
+          </div>
+
+          <div class="scrollbody">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:40%">名称 <span style="color:var(--fg-2)">↑</span></th>
+                  <th style="width:12%">类型</th>
+                  <th class="right" style="width:12%">大小</th>
+                  <th class="right" style="width:24%">修改时间</th>
+                  <th style="width:88px"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr aria-selected="true">
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-photo"/></svg><span class="cellstack"><span class="nm">IMG_2841.HEIC</span><span class="s only-phone">6.2 MB · 12月11日 15:42</span></span></span></td>
+                  <td class="desk-col">图像</td>
+                  <td class="right desk-col">6.2 MB</td>
+                  <td class="right desk-col">12月11日 15:42</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="下载"><svg class="i i-14"><use href="#i-down"/></svg></button><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr class="is-hover">
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-photo"/></svg><span class="cellstack"><span class="nm">IMG_2842.HEIC</span><span class="s only-phone">6.1 MB · 12月11日 15:42</span></span></span></td>
+                  <td class="desk-col">图像</td>
+                  <td class="right desk-col">6.1 MB</td>
+                  <td class="right desk-col">12月11日 15:42</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="下载"><svg class="i i-14"><use href="#i-down"/></svg></button><button class="iconbtn" aria-label="重命名"><svg class="i i-14"><use href="#i-file"/></svg></button><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-photo"/></svg><span class="cellstack"><span class="nm">IMG_2843.HEIC</span><span class="s only-phone">6.4 MB · 12月11日 15:43</span></span></span></td>
+                  <td class="desk-col">图像</td>
+                  <td class="right desk-col">6.4 MB</td>
+                  <td class="right desk-col">12月11日 15:43</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-film"/></svg><span class="cellstack"><span class="nm">西湖日落.mp4</span><span class="s only-phone">1.2 GiB · 12月11日 18:20</span></span></span></td>
+                  <td class="desk-col">视频 · 01:42</td>
+                  <td class="right desk-col">1.2 GiB</td>
+                  <td class="right desk-col">12月11日 18:20</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-photo"/></svg><span class="cellstack"><span class="nm">全家福-已修.jpg</span><span class="s only-phone">3.8 MB · 12月11日 16:02</span></span></span></td>
+                  <td class="desk-col">图像</td>
+                  <td class="right desk-col">3.8 MB</td>
+                  <td class="right desk-col">12月11日 16:02</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-doc"/></svg><span class="cellstack"><span class="nm">民宿订单.pdf</span><span class="s only-phone">248 KB · 12月09日 21:14</span></span></span></td>
+                  <td class="desk-col">PDF 文档</td>
+                  <td class="right desk-col">248 KB</td>
+                  <td class="right desk-col">12月09日 21:14</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-file"/></svg><span class="cellstack"><span class="nm">行程.md</span><span class="s only-phone">4 KB · 12月09日 21:20</span></span></span></td>
+                  <td class="desk-col">Markdown</td>
+                  <td class="right desk-col">4 KB</td>
+                  <td class="right desk-col">12月09日 21:20</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--brand)"><use href="#i-up"/></svg><span class="cellstack"><span class="nm">DSC_0912.ARW</span><span class="s only-phone">上传中 78% · 4.6 MB/s</span></span></span></td>
+                  <td class="desk-col"><span class="upmeta">上传中 78%</span></td>
+                  <td class="right desk-col"><span class="inlinebar"><i style="width:78%"></i></span></td>
+                  <td class="right desk-col">4.6 MB/s · 剩余 12 秒</td>
+                  <td class="right"><span class="rowact" style="opacity:1"><button class="iconbtn" aria-label="暂停"><svg class="i i-14"><use href="#i-min"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline" style="color:var(--fg-3)"><svg class="i" style="color:var(--fg-3)"><use href="#i-clock"/></svg><span class="cellstack"><span class="nm">DSC_0913.ARW</span><span class="s only-phone">排队中 · 等待上一个</span></span></span></td>
+                  <td class="desk-col"><span style="color:var(--fg-3)">排队中</span></td>
+                  <td class="right desk-col"><span class="inlinebar"><i style="width:2px"></i></span></td>
+                  <td class="right desk-col">队列第 2 位</td>
+                  <td class="right"><span class="rowact" style="opacity:1"><button class="iconbtn" aria-label="取消"><svg class="i i-14"><use href="#i-x"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-folder"/></svg><span class="cellstack"><span class="nm">素材</span><span class="s only-phone">文件夹 · 12月08日</span></span></span></td>
+                  <td class="desk-col">文件夹</td>
+                  <td class="right desk-col">—</td>
+                  <td class="right desk-col">12月08日 10:12</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+                <tr>
+                  <td class="name"><span class="rowline"><svg class="i" style="color:var(--fg-3)"><use href="#i-file"/></svg><span class="cellstack"><span class="nm">Thumbs.db</span><span class="s only-phone">12 KB · 12月08日 10:13</span></span></span></td>
+                  <td class="desk-col">系统文件</td>
+                  <td class="right desk-col">12 KB</td>
+                  <td class="right desk-col">12月08日 10:13</td>
+                  <td class="right"><span class="rowact"><button class="iconbtn" aria-label="更多"><svg class="i i-14"><use href="#i-more"/></svg></button></span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="t-meta" style="padding:12px 20px 20px">松手即上传到「2026-11 杭州」 · 支持拖入文件夹，保留原目录结构</div>
+          </div>
+
+          <!-- 右键菜单（真实菜单语义：role=menu + 快捷键列） -->
+          <div class="menu ctxp desk-only" role="menu" aria-label="文件操作" style="left:1004px;top:330px">
+            <button class="menu-item is-hover" role="menuitem"><svg class="i"><use href="#i-photo"/></svg>打开<span class="sc">Enter</span></button>
+            <button class="menu-item" role="menuitem"><svg class="i"><use href="#i-down"/></svg>下载<span class="sc">Ctrl D</span></button>
+            <button class="menu-item" role="menuitem"><svg class="i"><use href="#i-file"/></svg>重命名<span class="sc">F2</span></button>
+            <button class="menu-item" role="menuitem"><svg class="i"><use href="#i-link"/></svg>复制链接<span class="sc">Ctrl L</span></button>
+            <button class="menu-item" role="menuitem"><svg class="i"><use href="#i-share"/></svg>共享…</button>
+            <div class="menu-sep"></div>
+            <button class="menu-item danger" role="menuitem"><svg class="i"><use href="#i-trash"/></svg>移到回收站<span class="sc">Del</span></button>
+          </div>
+
+          <div class="selbar">
+            <span class="cnt">已选 1 项</span>
+            <span class="sep"></span>
+            <button class="sbtn"><svg class="i i-14"><use href="#i-down"/></svg>下载</button>
+            <button class="sbtn" aria-disabled="true" title="目标存储池「备份卷」未挂载"><svg class="i i-14"><use href="#i-folder"/></svg>移动</button>
+            <button class="sbtn"><svg class="i i-14"><use href="#i-share"/></svg>共享</button>
+            <button class="sbtn"><svg class="i i-14"><use href="#i-trash"/></svg>删除</button>
+            <span class="hint desk-only">目标「备份卷」未挂载，移动不可用</span>
+            <span class="spacer"></span>
+            <button class="sbtn">取消选择</button>
+          </div>
+        </div>
+
+      </div><!-- /win-body -->
+    </section>
+
+    <!-- 传输：一个小窗口压在最大化窗口之上（z 轴 + 错误态） -->
+    <section class="window active is-hover desk-only" style="right:24px;bottom:72px;width:392px;height:284px" aria-label="传输任务">
+      <div class="win-bar">
+        <svg class="i app-ico"><use href="#i-up"/></svg>
+        <span class="win-title">传输</span>
+        <span class="win-sub">2 个进行中 · 1 个失败</span>
+        <div class="win-ctl">
+          <button aria-label="最小化"><svg class="i i-14"><use href="#i-min"/></svg></button>
+          <button class="close" aria-label="关闭"><svg class="i i-14"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+      <div style="flex:1;min-height:0;overflow:auto;padding:8px">
+        <div class="xfer">
+          <span class="fi"><svg class="i"><use href="#i-photo"/></svg></span>
+          <span class="body">
+            <span class="nm">DSC_0912.ARW</span>
+            <span class="bar"><i style="width:78%"></i></span>
+            <span class="meta">78% · 4.6 MB/s · 剩余 12 秒</span>
+          </span>
+        </div>
+        <div class="xfer">
+          <span class="fi"><svg class="i"><use href="#i-photo"/></svg></span>
+          <span class="body">
+            <span class="nm">DSC_0913.ARW</span>
+            <span class="bar"><i style="width:2px"></i></span>
+            <span class="meta">排队中 · 队列第 2 位</span>
+          </span>
+        </div>
+        <div class="xfer bad">
+          <span class="fi" style="color:var(--danger)"><svg class="i"><use href="#i-x"/></svg></span>
+          <span class="body">
+            <span class="nm">家庭照片-备份.zip</span>
+            <span class="bar"><i style="width:34%"></i></span>
+            <span class="meta" style="color:var(--danger)">失败 · 目标「备份卷」未挂载</span>
+          </span>
+          <button class="btn sm">重试</button>
+        </div>
+      </div>
+      <div class="panel-ft" style="border-top:1px solid var(--line-hair);background:var(--bg-sunken)">
+        <span>今日已上传 1.2 GiB · 队列 2</span>
+        <a class="linkbtn" href="#" style="margin-left:auto">全部暂停</a>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" aria-label="主导航">
+    <a class="tab" href="desktop.html"><svg class="i i-20"><use href="#i-grid"/></svg>首页</a>
+    <a class="tab" href="photos.html"><svg class="i i-20"><use href="#i-photo"/></svg>照片</a>
+    <a class="tab" aria-selected="true" href="#"><svg class="i i-20"><use href="#i-folder"/></svg>文件</a>
+    <a class="tab" href="#"><svg class="i i-20"><use href="#i-more"/></svg>更多</a>
+  </nav>
+</div>
+
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var saved = null;
+    try { saved = localStorage.getItem('atnas.theme'); } catch (e) {}
+    var theme = q.get('theme') || saved || 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    var tg = document.getElementById('tg');
+    tg.querySelector('use').setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
+    tg.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      this.querySelector('use').setAttribute('href', next === 'dark' ? '#i-sun' : '#i-moon');
+      try { localStorage.setItem('atnas.theme', next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

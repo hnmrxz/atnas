@@ -41,11 +41,23 @@
 	import { Trash2, Plus } from '@lucide/svelte';
 	import { startRegistration } from '@simplewebauthn/browser';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
+	import UserDetailDrawer from '$lib/components/users/UserDetailDrawer.svelte';
 	import { formatDate, formatDateTime } from '$lib/format';
 
 	let activeTab: 'users' | 'tokens' | 'sso' | 'sessions' = $state('users');
 
 	let users: UserInfo[] = $state([]);
+	let detailUser: UserInfo | null = $state(null);
+	let deletingUser: string | null = $state(null);
+	const detailUserView = $derived(
+		detailUser ? (users.find((user) => user.username === detailUser?.username) ?? detailUser) : null
+	);
+	const detailCanDelete = $derived(
+		detailUserView
+			? !(detailUserView.role === 'admin' && users.filter((user) => user.role === 'admin').length === 1)
+			: false
+	);
 
 	// ── Column sorting (main users table) ───────────────────────────────
 	type UserSortKey = 'username' | 'role';
@@ -425,13 +437,26 @@
 		}
 	}
 
+	function openUserDetail(user: UserInfo) {
+		detailUser = user;
+		if (isAdmin) void loadSessions();
+	}
+
 	async function deleteUser(username: string) {
 		if (!await confirm(i18n.t('users.confirm.deleteUserTitle', { username: username }), i18n.t('users.confirm.deleteUserBody'))) return;
-		await withToast(
-			() => client.call('auth.delete_user', { username }),
-			i18n.t('users.toast.userDeleted', { username: username })
-		);
-		await refresh();
+		deletingUser = username;
+		try {
+			await withToast(
+				() => client.call('auth.delete_user', { username }),
+				i18n.t('users.toast.userDeleted', { username: username })
+			);
+			await refresh();
+			if (detailUser?.username === username && !users.some((user) => user.username === username)) {
+				detailUser = null;
+			}
+		} finally {
+			deletingUser = null;
+		}
 	}
 
 	async function changePassword() {
@@ -667,47 +692,85 @@
 		await loadSessions();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.users')}</h1>
+<PageHeader title={i18n.t('nav.users')} />
 
+<UserDetailDrawer
+	open={detailUser !== null}
+	user={detailUserView}
+	canDelete={detailCanDelete}
+	deletingBusy={deletingUser !== null}
+	resettingKeys={webauthnResetting !== null && webauthnResetting === detailUserView?.username}
+	canManageSessions={isAdmin}
+	sessions={loginSessions}
+	sessionsLoading={sessionsLoading}
+	sessionsError={sessionsError}
+	sessionsLoaded={sessionsLoaded}
+	onClose={() => (detailUser = null)}
+	onChangePassword={(user) => {
+		pwUser = user.username;
+		pwNew = '';
+		pwConfirm = '';
+	}}
+	onResetKeys={(user) => void webauthnResetForUser(user)}
+	onDeleteUser={(user) => void deleteUser(user.username)}
+	onRevokeSession={(session) => void revokeSession(session)}
+/>
 
-
-<!-- Tab bar -->
-<div class="mb-6 flex border-b border-border">
-	<button
-		onclick={() => activeTab = 'users'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'users'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.users')}</button>
-	<button
-		onclick={() => activeTab = 'tokens'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'tokens'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.tokens')}</button>
-	<button
-		onclick={() => activeTab = 'sso'}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'sso'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('users.tab.sso')}</button>
-	{#if isAdmin}
-		<!-- A fourth native markup button would raise the design-system
-		     ratchet's native-control ceiling, so this tab is the <Button>
-		     primitive styled to sit in the same bar. -->
-		<Button
-			variant="ghost"
-			size="sm"
-			class="h-auto rounded-none px-4 py-2 text-sm {activeTab === 'sessions'
-				? 'border-b-2 border-primary text-foreground'
-				: 'text-muted-foreground hover:text-foreground'}"
-			onclick={() => { activeTab = 'sessions'; void loadSessions(); }}
-		>{i18n.t('users.tab.sessions')}</Button>
-	{/if}
-</div>
-
+<!-- v3.3 (R150): DSM-style secondary rail on the left, the active panel on the right.
+	The four tabs keep their ids/labels/permission gate (sessions is admin-only); only the
+	layout changed. All four are the Button primitive (native-control ratchet). -->
+<div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start" data-users-workspace>
+	<nav aria-label={i18n.t('nav.users')} class="h-fit rounded-xl border border-border/70 bg-card p-2 shadow-[var(--raised-shadow)] max-md:overflow-x-auto">
+		<ul class="flex gap-1 md:flex-col md:gap-0.5">
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'users'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'users' ? 'page' : undefined}
+					onclick={() => { activeTab = 'users' }}
+				>{i18n.t('users.tab.users')}</Button>
+			</li>
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'tokens'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'tokens' ? 'page' : undefined}
+					onclick={() => { activeTab = 'tokens' }}
+				>{i18n.t('users.tab.tokens')}</Button>
+			</li>
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'sso'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'sso' ? 'page' : undefined}
+					onclick={() => { activeTab = 'sso' }}
+				>{i18n.t('users.tab.sso')}</Button>
+			</li>
+			{#if isAdmin}
+			<li>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-auto w-full justify-start rounded-lg px-2.5 py-1.5 text-left text-sm {activeTab === 'sessions'
+						? 'bg-accent font-medium text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+					aria-current={activeTab === 'sessions' ? 'page' : undefined}
+					onclick={() => { activeTab = 'sessions'; void loadSessions(); }}
+				>{i18n.t('users.tab.sessions')}</Button>
+			</li>
+			{/if}
+		</ul>
+	</nav>
+	<div class="min-w-0">
 {#if activeTab === 'users'}
 
 <h2 class="mb-3 text-xl font-semibold">{i18n.t('users.webuiUsers.title')}</h2>
@@ -783,32 +846,31 @@
 {:else if users.length === 0}
 	<p class="text-muted-foreground">{i18n.t('users.emptyUsers')}</p>
 {:else}
-	<div class="mb-10 overflow-x-auto">
-	<table class="w-full text-sm">
+	<div class="mb-10 rwd-table-wrap">
+	<table class="w-full text-sm rwd-table">
 		<thead>
 			<tr>
 				<SortTh label={i18n.t('login.username')} active={userSortKey === 'username'} dir={userSortDir} onclick={() => toggleUserSort('username')} />
 				<SortTh label={i18n.t('users.role')} active={userSortKey === 'role'} dir={userSortDir} onclick={() => toggleUserSort('role')} />
-				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.filePrincipal')}</th>
+				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.filePrincipal')}</th>
 				<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each sortedUsers as user}
 				<tr class="border-b border-border">
-					<td class="p-3"><strong>{user.username}</strong></td>
-					<td class="p-3">
-						<Badge variant="secondary" class={
-							user.role === 'admin' ? 'bg-info/15 text-info-foreground' :
-							user.role === 'operator' ? 'bg-warning/15 text-warning-foreground' :
-							user.role === 'user' ? 'bg-success/15 text-success-foreground' : ''
-						}>
+					<td class="p-3" data-label={i18n.t('login.username')}><strong>{user.username}</strong></td>
+					<td class="p-3" data-label={i18n.t('users.role')}>
+						<Badge variant="secondary" class={user.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : user.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : user.role === 'user' ? 'bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)]' : ''}>
 							{user.role === 'admin' ? i18n.t('users.role.admin') : user.role === 'operator' ? i18n.t('users.role.operator') : user.role === 'user' ? i18n.t('users.role.user') : i18n.t('users.role.readonly')}
 						</Badge>
 					</td>
-					<td class="p-3 font-mono text-xs text-muted-foreground">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
-					<td class="p-3">
+					<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.filePrincipal')} data-priority="low">{user.role === 'user' ? (user.file_principal ?? i18n.t('users.missing')) : '-'}</td>
+					<td class="p-3" data-label={i18n.t('users.actions')}>
 						<div class="flex gap-2">
+							<Button variant="secondary" size="xs" onclick={() => openUserDetail(user)}>
+								{i18n.t('common.details')}
+							</Button>
 							<Button variant="secondary" size="xs" onclick={() => { pwUser = user.username; pwNew = ''; pwConfirm = ''; }}>
 								{i18n.t('users.changePassword')}
 							</Button>
@@ -862,7 +924,7 @@
 			<h3 class="mb-4 text-lg font-semibold">{i18n.t('users.systemUsers.newTitle')}</h3>
 			<div class="mb-4">
 				<Label for="sys-username">{i18n.t('login.username')}</Label>
-				<Input id="sys-username" bind:value={newSysUsername} placeholder="nasty-csi" autocomplete="off" class="mt-1" />
+				<Input id="sys-username" bind:value={newSysUsername} placeholder="atnas-csi" autocomplete="off" class="mt-1" />
 			</div>
 			<div class="mb-4">
 				<Label for="sys-password">{i18n.t('login.password')}</Label>
@@ -924,7 +986,7 @@
 						<td class="p-3">
 							<Badge variant="secondary" class="bg-info/15 text-info-foreground">SMB</Badge>
 							{#each userGroups as g}
-								<Badge variant="secondary" class="ml-1 text-[0.6rem]">@{g.name}</Badge>
+								<Badge variant="secondary" class="ml-1 text-xs">@{g.name}</Badge>
 							{/each}
 						</td>
 						<td class="p-3" onclick={(e) => e.stopPropagation()}>
@@ -943,7 +1005,7 @@
 								<div class="mt-1 flex flex-wrap gap-2">
 									{#each groups as group}
 										{@const isMember = group.members.includes(user.username)}
-										<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border px-2 py-1 transition-colors {isMember ? 'border-blue-500/40 bg-blue-500/10' : 'border-border hover:bg-muted/30'}">
+										<label class="flex items-center gap-1.5 text-sm cursor-pointer rounded border px-2 py-1 transition-colors {isMember ? 'border-info/40 bg-info/10' : 'border-border hover:bg-muted/30'}">
 											<input type="checkbox" class="rounded border-input"
 												checked={isMember}
 												disabled={!canMutateSmbIdentities}
@@ -1054,7 +1116,7 @@
 					<td class="p-3">
 						{#if group.members.length > 0}
 							{#each group.members as member}
-								<Badge variant="secondary" class="mr-1 text-[0.6rem]">{member}</Badge>
+								<Badge variant="secondary" class="mr-1 text-xs">{member}</Badge>
 							{/each}
 						{:else}
 							<span class="text-xs text-muted-foreground">{i18n.t('users.groups.noMembers')}</span>
@@ -1195,45 +1257,44 @@
 	{#if apiTokens.length === 0}
 		<p class="mb-10 text-sm text-muted-foreground">{i18n.t('users.tokens.empty')}</p>
 	{:else}
-		<table class="mb-10 w-full text-sm">
+		<div class="mb-10 rwd-table-wrap">
+		<table class="w-full text-sm rwd-table">
 			<thead>
 				<tr>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.name')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.role')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.filesystem')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.created')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.filesystem')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.created')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.expires')}</th>
-					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground">{i18n.t('users.tokens.allowedIps')}</th>
+					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground" data-priority="low">{i18n.t('users.tokens.allowedIps')}</th>
 					<th class="border-b-2 border-border p-3 text-left text-xs uppercase text-muted-foreground w-px whitespace-nowrap">{i18n.t('users.actions')}</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#each apiTokens as token}
 					<tr class="border-b border-border">
-						<td class="p-3 font-mono text-xs">{token.name}</td>
-						<td class="p-3">
-							<Badge variant="secondary" class={
-								token.role === 'admin' ? 'bg-info/15 text-info-foreground' :
-								token.role === 'operator' ? 'bg-warning/15 text-warning-foreground' : ''
-							}>
+						<td class="p-3 font-mono text-xs" data-label={i18n.t('users.tokens.name')}>{token.name}</td>
+						<td class="p-3" data-label={i18n.t('users.role')}>
+							<Badge variant="secondary" class={token.role === 'admin' ? 'bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)]' : token.role === 'operator' ? 'bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)]' : ''}>
 								{token.role === 'admin' ? i18n.t('users.role.admin') : token.role === 'operator' ? i18n.t('users.role.operator') : i18n.t('users.role.readonly')}
 							</Badge>
 						</td>
-						<td class="p-3 font-mono text-xs text-muted-foreground">{token.filesystem ?? '—'}</td>
-						<td class="p-3 text-xs text-muted-foreground">{formatDate(token.created_at * 1000)}</td>
-						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive-foreground' : 'text-muted-foreground'}">
+						<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.tokens.filesystem')} data-priority="low">{token.filesystem ?? '—'}</td>
+						<td class="p-3 text-xs text-muted-foreground" data-label={i18n.t('users.tokens.created')} data-priority="low">{formatDate(token.created_at * 1000)}</td>
+						<td class="p-3 text-xs {token.expires_at && token.expires_at * 1000 < Date.now() ? 'text-destructive-foreground' : 'text-muted-foreground'}" data-label={i18n.t('users.tokens.expires')}>
 							{token.expires_at ? formatDate(token.expires_at * 1000) : '—'}
 						</td>
-						<td class="p-3 font-mono text-xs text-muted-foreground">
+						<td class="p-3 font-mono text-xs text-muted-foreground" data-label={i18n.t('users.tokens.allowedIps')} data-priority="low">
 							{token.allowed_ips?.length ? token.allowed_ips.join(', ') : i18n.t('users.tokens.anyIp')}
 						</td>
-						<td class="p-3">
+						<td class="p-3" data-label={i18n.t('users.actions')}>
 							<Button variant="destructive" size="xs" onclick={() => deleteToken(token.id, token.name)}>{i18n.t('users.tokens.revoke')}</Button>
 						</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{/if}
 {/if}
 
@@ -1266,7 +1327,7 @@
 </p>
 
 {#if !webauthnBrowserSupported}
-	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+	<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 		{i18n.t('users.webauthn.browserUnsupported')}
 	</div>
 {:else if webauthnOriginBlocker}
@@ -1275,7 +1336,7 @@
 		 plain http://, hostname ≠ rp_id). Surface the real cause
 		 inline so the operator switches origins instead of typing
 		 a label and hitting a cryptic toast. -->
-	<div class="mb-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+	<div class="mb-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 		<strong>{i18n.t('users.webauthn.originBlocked')}</strong>
 		<div class="mt-1">{webauthnOriginBlocker}</div>
 	</div>
@@ -1309,7 +1370,7 @@
 				 context: the fallback-factor refusal, label-too-long,
 				 in-flight cap, etc. Toast wouldn't give them room to be
 				 useful. -->
-			<div class="mt-3 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+			<div class="mt-3 rounded border border-warning/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
 				{webauthnRegisterError}
 			</div>
 		{/if}
@@ -1603,3 +1664,5 @@
 		</div>
 	{/if}
 {/if}
+	</div>
+</div>

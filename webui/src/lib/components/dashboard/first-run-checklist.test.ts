@@ -111,7 +111,7 @@ describe('dashboard wiring', () => {
 		expect(page).toContain('hasBackupSchedule={scheduleEntries === null ? null : scheduleEntries.length > 0}');
 	});
 
-	test('dismissal is persisted through the shared nasty: key helper', () => {
+	test('dismissal is persisted through the shared atnas: key helper', () => {
 		expect(page).toContain('writeFirstRunDismissed(firstRunStorage)');
 		expect(page).toContain('readFirstRunDismissed(firstRunStorage)');
 	});

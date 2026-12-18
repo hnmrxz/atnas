@@ -9,7 +9,7 @@ name: Build ATNAS installer ISO
 #                 actually made it onto the release.
 #
 # Why the tag is derived instead of typed in: the installer renders
-# `nasty.url = "github:hnmrxz/atnas/v<engine/Cargo.toml version>"` into the
+# `atnas.url = "github:hnmrxz/atnas/v<engine/Cargo.toml version>"` into the
 # wrapper flake it writes on the target. If that tag does not exist, a *fresh
 # install* dies at the release-resolution step with
 #   No commit found for SHA: vX.Y.Z   (GitHub API 422)
@@ -65,7 +65,7 @@ jobs:
 
           if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "::error::tag ${TAG} does not exist. The installer this ISO ships pins"
-            echo "::error::nasty.url=github:hnmrxz/atnas/${TAG}, so an untagged build would"
+            echo "::error::atnas.url=github:hnmrxz/atnas/${TAG}, so an untagged build would"
             echo "::error::produce an ISO that cannot install anything (HTTP 422)."
             echo "::error::Tag the commit being built and dispatch again: git tag -a ${TAG} <sha> && git push origin ${TAG}"
             exit 1
@@ -244,7 +244,7 @@ jobs:
           # menu configs, the volume label (checked above) and anything else
           # stored as text on the medium. Store paths and binaries inside the
           # squashfs are internal identifiers and out of scope.
-          if sudo grep -rIl -i 'nasty' /mnt/iso --exclude=nix-store.squashfs > /tmp/brand-hits.txt 2>/dev/null; then
+          if sudo grep -rIl -i 'atnas' /mnt/iso --exclude=nix-store.squashfs > /tmp/brand-hits.txt 2>/dev/null; then
             echo "::error::legacy product name found in ISO text surfaces:"
             cat /tmp/brand-hits.txt
             exit 1
@@ -454,7 +454,7 @@ jobs:
           - The boot menu and console identify the medium as `ATNAS`.
           - Installing needs internet: the target fetches this release from GitHub
             and nixpkgs artifacts from Nix's default cache; the ATNAS packages
-            themselves are built on the target. The upstream `nasty.cachix.org`
+            themselves are built on the target. The upstream `atnas.cachix.org`
             cache is NOT trusted (see nixos/binary-cache.nix and issue #11).
           - The installed system tracks `github:hnmrxz/atnas/@TAG@` — the tag this
             ISO was built from, deliberately **not** `main`.

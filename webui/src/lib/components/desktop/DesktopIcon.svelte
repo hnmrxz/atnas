@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import type { DockItem } from '$lib/appRegistry';
+import { pageGlyphTone } from '$lib/desktop-tones';
 	import { desktop } from '$lib/desktop.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { APP_DRAG_TYPE, setDragPayload } from './drag';
@@ -64,10 +65,13 @@
 	class="h-auto w-full flex-col gap-2 rounded-lg border border-transparent px-1 py-2 text-muted-foreground hover:border-border/60 hover:bg-accent/70 hover:text-foreground active:bg-accent focus-visible:border-ring"
 >
 	<span
-		class="relative flex size-11 items-center justify-center rounded-[0.875rem] bg-gradient-to-br from-primary/15 to-primary/5 text-foreground ring-1 ring-inset ring-border/60 transition-transform group-hover:scale-[1.03]"
+		class="relative flex size-10 items-center justify-center"
 		aria-hidden="true"
 	>
-		<Icon size={22} />
+		<!-- v2 icon weight: 1.6 on a 22px glyph. Lucide's default 2 at this size
+		     reads as a wireframe; the thinner stroke is what makes a desktop glyph
+		     look drawn rather than drafted (02-controls.md §Icons). -->
+		<Icon size={22} strokeWidth={1.6} class={pageGlyphTone(item.pageId)} />
 		{#if running}
 			<span data-desktop-app-dot class="absolute -bottom-0.5 size-1.5 rounded-full bg-primary ring-2 ring-card"></span>
 		{/if}

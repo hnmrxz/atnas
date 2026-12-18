@@ -1,7 +1,7 @@
-# Jellyfin on NASty
+# Jellyfin on Atnas
 
-Jellyfin runs on NASty as a Docker Compose app. No NixOS configuration is
-required. The setup below keeps Jellyfin's database on NASty's relocatable
+Jellyfin runs on Atnas as a Docker Compose app. No NixOS configuration is
+required. The setup below keeps Jellyfin's database on Atnas's relocatable
 appdata storage and gives it read-only access to the media library.
 
 This guide starts with CPU transcoding and direct play. Hardware acceleration
@@ -12,9 +12,9 @@ host device.
 
 You need:
 
-- A mounted NASty filesystem containing your media.
+- A mounted Atnas filesystem containing your media.
 - Apps enabled on a mounted filesystem.
-- The media path as NASty sees it, for example `/fs/tank/media`.
+- The media path as Atnas sees it, for example `/fs/tank/media`.
 
 If Apps are not enabled, open **Apps**, click **Install App**, select a storage
 filesystem, and click **Enable Apps**. Enabling Apps creates the stable
@@ -57,7 +57,7 @@ services:
 Leave **Allow unsafe** off. It is not needed for CPU transcoding or direct
 play. The deployment validates the Compose file, creates the appdata
 directories, pulls the official Jellyfin image, and opens the published app
-ports in NASty's firewall.
+ports in Atnas's firewall.
 
 Port `7359/UDP` enables Jellyfin client discovery on many local networks. It is
 optional; remove that line if clients will always be configured with the
@@ -65,30 +65,30 @@ server address manually.
 
 ## Open and configure Jellyfin
 
-Open `http://NASTY_IP:8096` from another computer on the LAN, or click the
+Open `http://ATNAS_IP:8096` from another computer on the LAN, or click the
 `:8096` link in the Jellyfin row on the **Apps** page.
 
 Complete Jellyfin's setup wizard. When adding a library, select `/media`.
 Jellyfin can scan and stream the files but cannot modify or delete them because
 the media mount is read-only. Jellyfin's database, artwork, logs, and cache are
 stored under `/appdata/jellyfin`. Leave Jellyfin's automatic port mapping
-disabled; NASty already controls how the service is exposed.
+disabled; Atnas already controls how the service is exposed.
 
 ### HTTPS and a subdomain
 
-Jellyfin should not use NASty's default `/apps/jellyfin/` path-prefix address;
+Jellyfin should not use Atnas's default `/apps/jellyfin/` path-prefix address;
 Jellyfin emits absolute paths and expects to be served from a URL root. Use
 either the direct `:8096` address or a subdomain:
 
-1. Create DNS for a name such as `jellyfin.example.com` pointing to NASty.
+1. Create DNS for a name such as `jellyfin.example.com` pointing to Atnas.
 2. On the **Apps** page, open Jellyfin's `...` menu and select **Subdomain...**.
 3. Enter the fully qualified hostname, keep port `8096` as the upstream, and
    click **Save**.
 4. Open `https://jellyfin.example.com`.
 
-NASty's Caddy service provides the reverse proxy and uses the appliance's
+Atnas's Caddy service provides the reverse proxy and uses the appliance's
 existing TLS/ACME configuration. For remote access without exposing a public
-service, use NASty's Tailscale support and connect to port `8096` over the
+service, use Atnas's Tailscale support and connect to port `8096` over the
 tailnet. Do not forward an unencrypted port `8096` directly to the internet.
 
 If auto-discovered clients receive the wrong address, add the public server
@@ -128,7 +128,7 @@ hardware acceleration only when Jellyfin must transcode media for a client.
 
 ### Intel or AMD `/dev/dri`
 
-If the NASty host has `/dev/dri`, add this to the Jellyfin service:
+If the Atnas host has `/dev/dri`, add this to the Jellyfin service:
 
 ```yaml
     devices:
@@ -146,12 +146,12 @@ transcode and check the Jellyfin logs; successful direct play does not prove
 that hardware transcoding works.
 
 NVIDIA acceleration is not covered by this recipe. It also requires compatible
-host drivers and the NVIDIA Container Toolkit, which NASty does not currently
+host drivers and the NVIDIA Container Toolkit, which Atnas does not currently
 configure as part of Apps.
 
 ### DLNA
 
-Jellyfin's DLNA server requires host networking. NASty treats host networking
+Jellyfin's DLNA server requires host networking. Atnas treats host networking
 as unsafe, and it does not combine cleanly with the normal published-port and
 reverse-proxy workflow. Prefer native Jellyfin clients or configure clients
 manually. Enable host networking only if DLNA is a firm requirement and you
@@ -160,7 +160,7 @@ understand the reduced isolation.
 ## Updates
 
 The `10.11` image tag follows Jellyfin `10.11.x` patch releases but does not
-change to a new minor release automatically. NASty never updates this app in
+change to a new minor release automatically. Atnas never updates this app in
 the background.
 
 To install a new `10.11.x` image:
@@ -168,7 +168,7 @@ To install a new `10.11.x` image:
 1. Back up `/appdata/jellyfin` as described below.
 2. Open Jellyfin's `...` menu on the **Apps** page.
 3. Select **Pull image**.
-4. Wait for NASty to pull the image and recreate the container.
+4. Wait for Atnas to pull the image and recreate the container.
 5. Open Jellyfin and verify the server version and library playback.
 
 For a new Jellyfin minor release, read Jellyfin's release notes first. Then use
@@ -182,8 +182,8 @@ The configuration and Compose definition are separate:
 
 - `/appdata/jellyfin` contains the Jellyfin database, settings, artwork, and
   cache.
-- `/var/lib/nasty/apps/jellyfin` contains NASty's Compose definition and is
-  included in a NASty system-recovery backup.
+- `/var/lib/atnas/apps/jellyfin` contains Atnas's Compose definition and is
+  included in a Atnas system-recovery backup.
 - The media remains in the `/fs/...` paths selected above.
 
 For a consistent Jellyfin database backup:
@@ -218,18 +218,18 @@ Change only the host side of the mapping, for example:
       - "8097:8096/tcp"
 ```
 
-Then use `http://NASTY_IP:8097`. If using a subdomain, select host port `8097`
+Then use `http://ATNAS_IP:8097`. If using a subdomain, select host port `8097`
 as its upstream.
 
 ### The direct URL works but the subdomain does not
 
-Confirm that the hostname resolves to NASty, the subdomain is configured on
+Confirm that the hostname resolves to Atnas, the subdomain is configured on
 the Jellyfin app, and port `8096` is selected as the reverse-proxy upstream.
 Do not use the `/apps/jellyfin/` path-prefix URL.
 
 ### Media is missing in Jellyfin
 
-Confirm that the Compose source path exists in NASty's file browser and that
+Confirm that the Compose source path exists in Atnas's file browser and that
 the corresponding filesystem is mounted. Container paths are different from
 host paths: a source such as `/fs/tank/media` appears as `/media` inside
 Jellyfin.

@@ -64,10 +64,10 @@ class RecoveryTests(unittest.TestCase):
 
     def test_snapshot_taken_before_the_state_rename_is_still_inspected(self):
         # Snapshots from a pre-rename box store the same state under
-        # var/lib/nasty; recovery must not report them as missing or unreadable.
-        self.put("var/lib/nasty/auth.json", json.dumps({"users": [{"password_hash": "h"}]}))
-        self.put("var/lib/nasty/settings.json", "{}")
-        self.put("var/lib/nasty/version", "v0.1.1")
+        # var/lib/atnas; recovery must not report them as missing or unreadable.
+        self.put("var/lib/atnas/auth.json", json.dumps({"users": [{"password_hash": "h"}]}))
+        self.put("var/lib/atnas/settings.json", "{}")
+        self.put("var/lib/atnas/version", "v0.1.1")
         self.put("etc/machine-id", "b" * 32)
         self.put("var/lib/caddy/key", "k")
         self.put("var/lib/systemd/credential.secret", "s")

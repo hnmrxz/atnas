@@ -10,6 +10,7 @@
 	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
 	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+	import DesktopOverview from '$lib/components/desktop/DesktopOverview.svelte';
 	import DesktopShell from '$lib/components/desktop/DesktopShell.svelte';
 	import DesktopWorkspace from '$lib/components/desktop/DesktopWorkspace.svelte';
 	import PhoneDockBar from '$lib/components/desktop/PhoneDockBar.svelte';
@@ -307,7 +308,13 @@
 	 * (C5: persist on pointerup).
 	 */
 	function applyBounds(windowId: string, bounds: WindowBounds, persist: boolean): void {
-		desktop.resizeWindow(windowId, bounds.w, bounds.h, { persist: false });
+		// R55 review A1: only resize when the size actually changed. resizeWindow
+		// re-clamps x/y with clampBounds (full inside) and would undo the hanging
+		// move clamp; on a pure move we call moveWindow alone.
+		const current = desktop.window(windowId);
+		if (current && (current.bounds.w !== bounds.w || current.bounds.h !== bounds.h)) {
+			desktop.resizeWindow(windowId, bounds.w, bounds.h, { persist: false });
+		}
 		desktop.moveWindow(windowId, bounds.x, bounds.y, { persist });
 	}
 
@@ -435,9 +442,7 @@
 									</li>
 								{/each}
 							</ul>
-							<p class="mt-3 px-1 text-xs leading-relaxed text-muted-foreground">
-								{i18n.t('desktop.phone.homeHint')}
-							</p>
+							<div class="mt-4" data-phone-overview><DesktopOverview /></div>
 						{/if}
 					</div>
 				{/if}

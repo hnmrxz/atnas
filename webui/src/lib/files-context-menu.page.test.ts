@@ -28,8 +28,10 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://atnas.test/files') }
 // The documented behaviour lives in the view (the route file is a two-line
 // adapter), so the structural guards read the view's source.
 const PAGE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesView.svelte');
+const LISTING_FILE = join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte');
 const MENU = join(process.cwd(), 'src', 'lib', 'components', 'FileContextMenu.svelte');
 const source = readFileSync(PAGE, 'utf8');
+const listing = readFileSync(LISTING_FILE, 'utf8');
 const menuSource = readFileSync(MENU, 'utf8');
 
 beforeEach(() => {
@@ -58,7 +60,8 @@ describe('files page: mounts with the menu closed, both locales', () => {
 
 describe('files page: the context menu is wired to both views', () => {
 	it('opens from a right-click on a list row', () => {
-		expect(source).toContain('oncontextmenu={(e) => onRowContextMenu(e, entry)}');
+		expect(listing).toContain('oncontextmenu={(e) => onRowContextMenu(e, entry)}');
+		expect(source).toContain('onRowContextMenu={onRowContextMenu}');
 		expect(source).toContain('function onRowContextMenu(');
 	});
 
@@ -68,13 +71,16 @@ describe('files page: the context menu is wired to both views', () => {
 		// keydown through the keyboard-navigation handler first, which leaves
 		// the context-menu keys to `onRowMenuKey` (the first line of that
 		// handler), so the wiring is still asserted here.
-		expect(source).toContain('onRowMenuKey(e, entry)');
+		expect(listing).toContain('onRowMenuKey(e, entry)');
+		expect(source).toContain('onRowMenuKey={onRowMenuKey}');
 		expect(source).toContain('isContextMenuKey(event.key, event.shiftKey)');
 	});
 
 	it('passes the grid the same two handlers', () => {
-		expect(source).toContain('onContextMenu={onGridContextMenu}');
-		expect(source).toContain('onMenuKey={onGridMenuKey}');
+		expect(listing).toContain('onContextMenu={onGridContextMenu}');
+		expect(listing).toContain('onMenuKey={onGridMenuKey}');
+		expect(source).toContain('onGridContextMenu={onGridContextMenu}');
+		expect(source).toContain('onGridMenuKey={onGridMenuKey}');
 		const grid = readFileSync(
 			join(process.cwd(), 'src', 'lib', 'components', 'FilesGrid.svelte'),
 			'utf8'
@@ -90,13 +96,13 @@ describe('files page: the context menu is wired to both views', () => {
 		// Folder as permanent, keyboard-reachable controls, so a second menu there
 		// would make the same gesture mean two different things a few pixels
 		// apart. The test fails if a handler is ever attached to the region.
-		const region = source.slice(
-			source.indexOf('<div\n\tclass="surface relative min-h-24"'),
+		const region = listing.slice(
+			listing.indexOf('<div\n\tclass="surface relative min-h-24"'),
 			// The table opening tag now carries the grid roles on following
 			// lines, so the anchor is the tag itself rather than the old
 			// single-line form. The region under test (the listing wrapper and
 			// its drop overlay/empty states) is unchanged.
-			source.indexOf('<table')
+			listing.indexOf('<table')
 		);
 		expect(region.length, 'listing region not found').toBeGreaterThan(500);
 		expect(region).not.toContain('oncontextmenu');

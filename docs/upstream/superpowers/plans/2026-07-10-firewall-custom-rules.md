@@ -2,16 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let an operator open a TCP/UDP port or contiguous range on the host firewall from the Firewall page — persisted, rendered into `table inet nasty` alongside the service rules, surviving reboots.
+**Goal:** Let an operator open a TCP/UDP port or contiguous range on the host firewall from the Firewall page — persisted, rendered into `table inet atnas` alongside the service rules, surviving reboots.
 
-**Architecture:** A new persisted `CustomRule` type in `nasty-system`'s firewall module, materialized into the existing atomic nftables rebuild via its own render block; Admin-role `system.firewall.custom.{add,update,remove}` RPCs with server-side validation (refuse service-owned ports, warn on Docker-published overlap, sanitize all interpolated input); a Custom-rules section on the WebUI Firewall page.
+**Architecture:** A new persisted `CustomRule` type in `atnas-system`'s firewall module, materialized into the existing atomic nftables rebuild via its own render block; Admin-role `system.firewall.custom.{add,update,remove}` RPCs with server-side validation (refuse service-owned ports, warn on Docker-published overlap, sanitize all interpolated input); a Custom-rules section on the WebUI Firewall page.
 
-**Tech Stack:** Rust (`nasty-system`, `nasty-engine`), nftables (`nft`), tokio, `uuid`, Svelte 5 (`webui`).
+**Tech Stack:** Rust (`atnas-system`, `atnas-engine`), nftables (`nft`), tokio, `uuid`, Svelte 5 (`webui`).
 
 ## Global Constraints
 
 - A custom rule is **one port or one contiguous range** (`from ≤ to`, `1 ≤ from`, `to ≤ 65535`), single transport (TCP or UDP). No port sets / disjoint ranges in v1.
-- **Refuse** a custom rule whose `[from,to]` interval intersects (same transport) any port a NASty service owns — checked against live `state.rules`, which already contains disabled protocols and iSCSI/NVMe-oF portal ports. Error names the owner.
+- **Refuse** a custom rule whose `[from,to]` interval intersects (same transport) any port a Atnas service owns — checked against live `state.rules`, which already contains disabled protocols and iSCSI/NVMe-oF portal ports. Error names the owner.
 - **Refuse** an exact-duplicate custom rule (same transport + from + to + source + iface); **allow** overlapping (non-identical) custom ranges.
 - **Allow + warn** when a custom rule overlaps a Docker-published host port — computed at the router layer (which has `apps.list`); the firewall module stays Docker-agnostic.
 - All interpolated fields are sanitized before reaching the nft ruleset: `source` must be a valid IP or CIDR, `iface` must match `^[A-Za-z0-9._@-]+$` (≤ 15 chars, Linux `IFNAMSIZ`), `label` must be non-empty, ≤ 64 chars, and free of control characters. The nft comment uses the opaque `id`, never the free-text label.
@@ -25,9 +25,9 @@
 
 ## File Structure
 
-- `engine/nasty-system/src/firewall.rs` — **modify**: add `CustomRule` + `CustomRuleInput`, persistence (`firewall-custom.json`), a `custom` mutex on `FirewallService`, extract a pure `render_ruleset`, add the custom render block, thread `custom` through `apply_nftables` and every caller, add validation helpers and the three CRUD methods, extend `FirewallStatus`.
-- `engine/nasty-engine/src/router/system.rs` — **modify**: `system.firewall.custom.{add,update,remove}` arms + the Docker-overlap warning helper.
-- `engine/nasty-engine/src/registry/methods.rs` — **modify**: register the three methods (Admin).
+- `engine/atnas-system/src/firewall.rs` — **modify**: add `CustomRule` + `CustomRuleInput`, persistence (`firewall-custom.json`), a `custom` mutex on `FirewallService`, extract a pure `render_ruleset`, add the custom render block, thread `custom` through `apply_nftables` and every caller, add validation helpers and the three CRUD methods, extend `FirewallStatus`.
+- `engine/atnas-engine/src/router/system.rs` — **modify**: `system.firewall.custom.{add,update,remove}` arms + the Docker-overlap warning helper.
+- `engine/atnas-engine/src/registry/methods.rs` — **modify**: register the three methods (Admin).
 - `webui/src/lib/types.ts` — **modify**: `CustomRule` interface + `FirewallStatus.custom_rules`.
 - `webui/src/routes/firewall/+page.svelte` — **modify**: Custom port rules section (list, add form, toggle, delete, warnings, guidance copy).
 
@@ -36,8 +36,8 @@
 ## Task 1: CustomRule type, persistence, and nft rendering
 
 **Files:**
-- Modify: `engine/nasty-system/src/firewall.rs`
-- Test: `engine/nasty-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
+- Modify: `engine/atnas-system/src/firewall.rs`
+- Test: `engine/atnas-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Produces:
@@ -49,7 +49,7 @@
 
 - [ ] **Step 1: Write failing tests for rendering**
 
-Add to the `tests` module in `engine/nasty-system/src/firewall.rs`:
+Add to the `tests` module in `engine/atnas-system/src/firewall.rs`:
 
 ```rust
 #[test]
@@ -109,7 +109,7 @@ fn render_omits_disabled_custom() {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-system firewall::tests::render`
+Run (from `engine/`): `cargo test -p atnas-system firewall::tests::render`
 Expected: FAIL — `CustomRule` and `render_ruleset` don't exist.
 
 - [ ] **Step 3: Add the `CustomRule` type and persistence**
@@ -119,8 +119,8 @@ After the `FirewallRule` struct, add:
 ```rust
 /// A user-managed firewall port rule (issue #620). Opens a single TCP/UDP
 /// port or a contiguous range on the host `input` chain, independent of
-/// NASty's service model. Persisted to `firewall-custom.json` and rendered
-/// into `table inet nasty` alongside the service rules.
+/// Atnas's service model. Persisted to `firewall-custom.json` and rendered
+/// into `table inet atnas` alongside the service rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CustomRule {
     /// Engine-generated opaque id (UUID). Stable across label edits; used as
@@ -140,7 +140,7 @@ pub struct CustomRule {
     pub enabled: bool,
 }
 
-const CUSTOM_PATH: &str = "/var/lib/nasty/firewall-custom.json";
+const CUSTOM_PATH: &str = "/var/lib/atnas/firewall-custom.json";
 
 /// Load persisted custom rules; empty on missing/corrupt file (same
 /// tolerance as `FirewallRestrictions::load`).
@@ -199,7 +199,7 @@ async fn apply_nftables(state: &FirewallState, custom: &[CustomRule]) -> Result<
 
     // Apply atomically: flush + load  (unchanged below)
     let flush = Command::new("nft")
-        .args(["delete", "table", "inet", "nasty"])
+        .args(["delete", "table", "inet", "atnas"])
         .output()
         .await;
     if let Ok(o) = &flush
@@ -211,7 +211,7 @@ async fn apply_nftables(state: &FirewallState, custom: &[CustomRule]) -> Result<
         }
     }
 
-    let tmp = "/tmp/nasty-firewall.nft";
+    let tmp = "/tmp/atnas-firewall.nft";
     tokio::fs::write(tmp, &rules)
         .await
         .map_err(|e| format!("write {tmp}: {e}"))?;
@@ -231,11 +231,11 @@ async fn apply_nftables(state: &FirewallState, custom: &[CustomRule]) -> Result<
     Ok(())
 }
 
-/// Build the full `table inet nasty` ruleset text from the service rules and
+/// Build the full `table inet atnas` ruleset text from the service rules and
 /// the custom rules. Pure — no I/O — so it can be unit-tested.
 pub fn render_ruleset(state: &FirewallState, custom: &[CustomRule]) -> String {
     let mut rules = String::new();
-    rules.push_str("table inet nasty {\n");
+    rules.push_str("table inet atnas {\n");
     rules.push_str("    chain input {\n");
     rules.push_str("        type filter hook input priority 0; policy drop;\n");
     rules.push_str("        ct state established,related accept\n");
@@ -349,10 +349,10 @@ In `status()`, lock `custom` (after `state` and `restrictions`) and fill it:
 
 Run (from `engine/`):
 ```
-cargo test -p nasty-system firewall::tests::render
-cargo test -p nasty-system
+cargo test -p atnas-system firewall::tests::render
+cargo test -p atnas-system
 ```
-Expected: the three new render tests pass; all existing `nasty-system` tests still pass (the `apply_nftables` signature change compiles across callers).
+Expected: the three new render tests pass; all existing `atnas-system` tests still pass (the `apply_nftables` signature change compiles across callers).
 
 - [ ] **Step 9: Full verification + commit**
 
@@ -361,7 +361,7 @@ Expected: clean.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/firewall.rs
+git add atnas-system/src/firewall.rs
 git commit -m "firewall: CustomRule type, persistence, and nft rendering"
 ```
 
@@ -370,8 +370,8 @@ git commit -m "firewall: CustomRule type, persistence, and nft rendering"
 ## Task 2: Validation + CRUD methods
 
 **Files:**
-- Modify: `engine/nasty-system/src/firewall.rs`
-- Test: `engine/nasty-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
+- Modify: `engine/atnas-system/src/firewall.rs`
+- Test: `engine/atnas-system/src/firewall.rs` (`#[cfg(test)] mod tests`)
 
 **Interfaces:**
 - Consumes: `CustomRule`, `FirewallState`, `Transport`, `render_ruleset`/`apply_nftables` (Task 1).
@@ -463,7 +463,7 @@ fn service_conflict_detects_owned_ports() {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-system firewall::tests::validate firewall::tests::service_conflict`
+Run (from `engine/`): `cargo test -p atnas-system firewall::tests::validate firewall::tests::service_conflict`
 Expected: FAIL — `CustomRuleInput`, `validate_custom_input`, `service_port_conflict` don't exist.
 
 - [ ] **Step 3: Add `CustomRuleInput`, `default_true`, and the pure validators**
@@ -578,7 +578,7 @@ Note: `Transport` needs `PartialEq` (it already derives `PartialEq, Eq`). `Firew
 
 - [ ] **Step 4: Run the validator tests to verify they pass**
 
-Run (from `engine/`): `cargo test -p nasty-system firewall::tests::validate firewall::tests::service_conflict`
+Run (from `engine/`): `cargo test -p atnas-system firewall::tests::validate firewall::tests::service_conflict`
 Expected: PASS.
 
 - [ ] **Step 5: Add the three CRUD methods to `FirewallService`**
@@ -704,12 +704,12 @@ fn same_rule(r: &CustomRule, input: &CustomRuleInput) -> bool {
 
 - [ ] **Step 6: Full verification + commit**
 
-Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p nasty-system`
+Run (from `engine/`): `cargo fmt --check && cargo clippy --workspace --all-targets --no-deps -- -D warnings && cargo test -p atnas-system`
 Expected: clean; all validator tests pass.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-system/src/firewall.rs
+git add atnas-system/src/firewall.rs
 git commit -m "firewall: custom-rule validation and add/update/remove"
 ```
 
@@ -718,9 +718,9 @@ git commit -m "firewall: custom-rule validation and add/update/remove"
 ## Task 3: Router arms + registry + Docker-overlap warning
 
 **Files:**
-- Modify: `engine/nasty-engine/src/router/system.rs`
-- Modify: `engine/nasty-engine/src/registry/methods.rs`
-- Test: `engine/nasty-engine/src/router/system.rs` (`#[cfg(test)] mod tests`) — for the pure warning helper.
+- Modify: `engine/atnas-engine/src/router/system.rs`
+- Modify: `engine/atnas-engine/src/registry/methods.rs`
+- Test: `engine/atnas-engine/src/router/system.rs` (`#[cfg(test)] mod tests`) — for the pure warning helper.
 
 **Interfaces:**
 - Consumes: `FirewallService::{add_custom_rule, update_custom_rule, remove_custom_rule}` and `CustomRuleInput`/`CustomRule` (Task 2); `PublishedAppPort` (existing); router helpers `parse_params`, `ok`, `err`, `require_str`.
@@ -728,13 +728,13 @@ git commit -m "firewall: custom-rule validation and add/update/remove"
 
 - [ ] **Step 1: Write a failing test for the warning helper**
 
-Add to a `#[cfg(test)] mod tests` at the bottom of `engine/nasty-engine/src/router/system.rs` (create the module if absent):
+Add to a `#[cfg(test)] mod tests` at the bottom of `engine/atnas-engine/src/router/system.rs` (create the module if absent):
 
 ```rust
 #[cfg(test)]
 mod tests {
     use super::docker_overlap_warnings;
-    use nasty_system::firewall::{CustomRule, PublishedAppPort, Transport};
+    use atnas_system::firewall::{CustomRule, PublishedAppPort, Transport};
 
     fn rule(from: u16, to: u16, transport: Transport) -> CustomRule {
         CustomRule {
@@ -784,22 +784,22 @@ mod tests {
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run (from `engine/`): `cargo test -p nasty-engine docker_overlap`
+Run (from `engine/`): `cargo test -p atnas-engine docker_overlap`
 Expected: FAIL — `docker_overlap_warnings` doesn't exist.
 
 - [ ] **Step 3: Add the warning helper**
 
-Add near the other helpers in `engine/nasty-engine/src/router/system.rs` (module-level `pub(crate) fn` so the test can reach it):
+Add near the other helpers in `engine/atnas-engine/src/router/system.rs` (module-level `pub(crate) fn` so the test can reach it):
 
 ```rust
 /// Warnings (never errors) for a custom rule that overlaps a Docker-published
 /// host port. Bridge apps publish past the firewall, so the rule is redundant
 /// — surfaced so the operator doesn't think the port was closed.
 pub(crate) fn docker_overlap_warnings(
-    rule: &nasty_system::firewall::CustomRule,
-    published: &[nasty_system::firewall::PublishedAppPort],
+    rule: &atnas_system::firewall::CustomRule,
+    published: &[atnas_system::firewall::PublishedAppPort],
 ) -> Vec<String> {
-    use nasty_system::firewall::Transport;
+    use atnas_system::firewall::Transport;
     let proto = match rule.transport {
         Transport::Tcp => "tcp",
         Transport::Udp => "udp",
@@ -819,7 +819,7 @@ pub(crate) fn docker_overlap_warnings(
 
 - [ ] **Step 4: Run to verify the helper tests pass**
 
-Run (from `engine/`): `cargo test -p nasty-engine docker_overlap`
+Run (from `engine/`): `cargo test -p atnas-engine docker_overlap`
 Expected: PASS.
 
 - [ ] **Step 5: Add the router arms**
@@ -831,19 +831,19 @@ First add a params struct near the top of `system.rs` (next to other `Deserializ
 struct CustomRuleUpdateParams {
     id: String,
     #[serde(flatten)]
-    input: nasty_system::firewall::CustomRuleInput,
+    input: atnas_system::firewall::CustomRuleInput,
 }
 ```
 
 Add a small helper to gather current published ports (mirrors the `system.firewall.status` arm) so `add`/`update` can compute warnings:
 
 ```rust
-async fn published_ports(state: &AppState) -> Vec<nasty_system::firewall::PublishedAppPort> {
+async fn published_ports(state: &AppState) -> Vec<atnas_system::firewall::PublishedAppPort> {
     match state.apps.list().await {
         Ok(apps) => apps
             .iter()
             .flat_map(|app| {
-                app.ports.iter().map(move |p| nasty_system::firewall::PublishedAppPort {
+                app.ports.iter().map(move |p| atnas_system::firewall::PublishedAppPort {
                     app: app.name.clone(),
                     host_port: p.host_port,
                     container_port: p.container_port,
@@ -860,7 +860,7 @@ Add the three arms alongside `system.firewall.restrict`:
 
 ```rust
         "system.firewall.custom.add" => {
-            match parse_params::<nasty_system::firewall::CustomRuleInput>(req) {
+            match parse_params::<atnas_system::firewall::CustomRuleInput>(req) {
                 Ok(input) => match state.firewall.add_custom_rule(input).await {
                     Ok(rule) => {
                         let warnings = docker_overlap_warnings(&rule, &published_ports(state).await);
@@ -894,14 +894,14 @@ Note: confirm `parse_params`, `ok`, `err`, `require_str` are in scope in `system
 
 - [ ] **Step 6: Register the three methods (Admin)**
 
-In `engine/nasty-engine/src/registry/methods.rs`, after the `system.firewall.restrict` entry, add:
+In `engine/atnas-engine/src/registry/methods.rs`, after the `system.firewall.restrict` entry, add:
 
 ```rust
                 Method {
                     name: "system.firewall.custom.add",
-                    desc: "Open a user-managed TCP/UDP port or contiguous range on the host firewall (issue #620). Rejects ports a NASty service owns; returns { rule, warnings } where warnings flag overlap with a Docker-published port (allowed but redundant).",
+                    desc: "Open a user-managed TCP/UDP port or contiguous range on the host firewall (issue #620). Rejects ports a Atnas service owns; returns { rule, warnings } where warnings flag overlap with a Docker-published port (allowed but redundant).",
                     role: MethodRole::Admin,
-                    params: MethodParams::Schema(gen_schema::<nasty_system::firewall::CustomRuleInput>(generator)),
+                    params: MethodParams::Schema(gen_schema::<atnas_system::firewall::CustomRuleInput>(generator)),
                     result: None,
                 },
                 Method {
@@ -939,8 +939,8 @@ Confirm `ad_hoc_one` and `gen_schema` are already used in this file (they are, b
 
 Run (from `engine/`):
 ```
-cargo build -p nasty-engine
-cargo test -p nasty-engine
+cargo build -p atnas-engine
+cargo test -p atnas-engine
 ```
 Expected: builds; registry tests (translation/no-collision, builds-without-panic) pass. `system.firewall.custom.*` default to POST verb via the suffix translator (no `.get`/`.list` suffix) — no paths.rs change needed. The registry-role↔allowlist guard test (`operator_role_methods_are_operator_allowed`) is unaffected: these are Admin-role.
 
@@ -951,7 +951,7 @@ Expected: clean.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-engine/src/router/system.rs nasty-engine/src/registry/methods.rs
+git add atnas-engine/src/router/system.rs atnas-engine/src/registry/methods.rs
 git commit -m "firewall: wire system.firewall.custom.* RPCs with Docker-overlap warnings"
 ```
 
@@ -1188,7 +1188,7 @@ git commit -m "webui: custom port rules section on the Firewall page"
 ## Self-Review
 
 **Spec coverage** (checked against `docs/upstream/firewall-custom-rules.md`):
-- Single port or contiguous range, persisted, rendered into `table inet nasty` → Task 1.
+- Single port or contiguous range, persisted, rendered into `table inet atnas` → Task 1.
 - Source/interface restrictions → carried on `CustomRule`, rendered in Task 1, validated in Task 2.
 - Enable/disable toggle + required label → `enabled`/`label` fields (Task 1), toggle via update (Tasks 2–4).
 - Refuse service-owned ports (active + inactive + portal, transport-matched) → `service_port_conflict` (Task 2).

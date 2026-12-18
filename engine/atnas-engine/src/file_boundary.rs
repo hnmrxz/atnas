@@ -108,6 +108,117 @@ impl PinnedDirectory {
     pub fn join(&self, name: &OsStr) -> std::path::PathBuf {
         self.path.join(name)
     }
+
+    /// Create a directory directly beneath this pinned directory with
+    /// `mkdirat`, without going through the `/proc/self/fd` magic link. The
+    /// archive extractor runs in a background task; resolving the proc path
+    /// there was observed to fail with ENOENT even while this descriptor was
+    /// alive. `mkdirat` uses the stable descriptor itself and keeps the same
+    /// no-symlink-traversal guarantee.
+    #[cfg(target_os = "linux")]
+    pub fn create_dir_child(&self, name: &OsStr) -> io::Result<()> {
+        let name = c_string(name)?;
+        let rc = unsafe { libc::mkdirat(self._fd.as_raw_fd(), name.as_ptr(), 0o777) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// Change the mode of a direct child directory via a fresh `openat` on the
+    /// pinned descriptor, then `fchmod` the opened child (never a symlink).
+    #[cfg(target_os = "linux")]
+    pub fn chmod_dir_child(&self, name: &OsStr, mode: u32) -> io::Result<()> {
+        let name = c_string(name)?;
+        let fd = unsafe {
+            libc::openat(
+                self._fd.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let rc = unsafe { libc::fchmod(fd, mode) };
+        let error = if rc == 0 {
+            None
+        } else {
+            Some(io::Error::last_os_error())
+        };
+        unsafe { libc::close(fd) };
+        match error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether a direct child is a directory, without following a symlink at
+    /// that final name. Returns Err(NotFound) when the child is absent.
+    #[cfg(target_os = "linux")]
+    pub fn child_is_dir(&self, name: &OsStr) -> io::Result<bool> {
+        let name = c_string(name)?;
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::fstatat(
+                self._fd.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((stat.st_mode & libc::S_IFMT) == libc::S_IFDIR)
+    }
+
+    /// Create one destination file directly beneath this pinned directory.
+    /// `O_EXCL` preserves "never overwrite" even against a file that appeared
+    /// after extraction planning; `O_NOFOLLOW` refuses a symlink at the name.
+    #[cfg(target_os = "linux")]
+    pub fn open_child_write(&self, name: &OsStr, overwrite: bool) -> io::Result<File> {
+        let name = c_string(name)?;
+        let mut flags = libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+        if overwrite {
+            flags |= libc::O_TRUNC;
+        } else {
+            flags |= libc::O_EXCL;
+        }
+        let fd = unsafe { libc::openat(self._fd.as_raw_fd(), name.as_ptr(), flags, 0o666) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn create_dir_child(&self, name: &OsStr) -> io::Result<()> {
+        std::fs::create_dir(self.path.join(name))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn chmod_dir_child(&self, name: &OsStr, mode: u32) -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(self.path.join(name), std::fs::Permissions::from_mode(mode))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn child_is_dir(&self, name: &OsStr) -> io::Result<bool> {
+        Ok(std::fs::symlink_metadata(self.path.join(name))?.is_dir())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn open_child_write(&self, name: &OsStr, overwrite: bool) -> io::Result<File> {
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(overwrite)
+            .create_new(!overwrite)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(self.path.join(name))
+    }
 }
 
 /// Pin an absolute, already-canonical directory. Fails if any component is

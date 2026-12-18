@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
 	import { onMount } from 'svelte';
 	import { mediaPreviewKind } from '$lib/public-share';
 	import { formatBytes } from '$lib/format';
@@ -401,13 +401,13 @@
 		{#if hasPlayed || kind === 'audio'}
 			<div class="flex shrink-0 items-center gap-2 bg-black/90 px-3 py-2 text-xs sm:gap-3" aria-label={i18n.t('components.mediaPreview.controlsAria')}>
 				<button type="button" aria-label={audioBuffering ? i18n.t('components.mediaPreview.cancelBuffering') : paused ? i18n.t('components.mediaPreview.play') : i18n.t('components.mediaPreview.pause')} disabled={audioLoading} onclick={() => void togglePlayback()} class="shrink-0 rounded p-1 hover:bg-white/20">{#if paused && !audioBuffering}<Play size={20} />{:else}<Pause size={20} />{/if}</button>
-				<input type="range" aria-label={i18n.t('components.mediaPreview.seekAria')} min="0" max={Math.max(duration, 1)} step="0.1" value={position} disabled={!duration} oninput={event => seek(event.currentTarget.valueAsNumber)} class="min-w-0 flex-1 accent-sky-400" />
+				<input type="range" aria-label={i18n.t('components.mediaPreview.seekAria')} min="0" max={Math.max(duration, 1)} step="0.1" value={position} disabled={!duration} oninput={event => seek(event.currentTarget.valueAsNumber)} class="min-w-0 flex-1 accent-info" />
 				<span class="shrink-0 tabular-nums">{timeLabel(position)}<span class="hidden sm:inline"> / {timeLabel(duration)}</span></span>
 				<select aria-label={i18n.t('components.mediaPreview.speedAria')} value={playbackRate} onchange={event => { if (player) player.playbackRate = Number(event.currentTarget.value); }} class="w-12 shrink-0 rounded bg-black text-white">
 					{#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as rate}<option value={rate}>{rate}×</option>{/each}
 				</select>
 				<button type="button" aria-label={soundMuted ? i18n.t('components.mediaPreview.unmute') : i18n.t('components.mediaPreview.mute')} onclick={toggleMute} class="shrink-0 rounded p-1 hover:bg-white/20">{#if soundMuted || audioVolume === 0}<VolumeX size={20} />{:else}<Volume2 size={20} />{/if}</button>
-				<input type="range" aria-label={i18n.t('components.mediaPreview.volumeAria')} min="0" max="1" step="0.01" value={audioVolume} oninput={event => setVolume(event.currentTarget.valueAsNumber)} class="w-12 shrink-0 accent-sky-400 sm:w-20" />
+				<input type="range" aria-label={i18n.t('components.mediaPreview.volumeAria')} min="0" max="1" step="0.01" value={audioVolume} oninput={event => setVolume(event.currentTarget.valueAsNumber)} class="w-12 shrink-0 accent-info sm:w-20" />
 				{#if kind === 'video'}<button type="button" aria-label={fullscreen ? i18n.t('components.mediaPreview.exitFullscreen') : i18n.t('components.mediaPreview.enterFullscreen')} onclick={() => void toggleFullscreen()} class="shrink-0 rounded p-1 hover:bg-white/20">{#if fullscreen}<Minimize size={20} />{:else}<Maximize size={20} />{/if}</button>{/if}
 			</div>
 		{/if}

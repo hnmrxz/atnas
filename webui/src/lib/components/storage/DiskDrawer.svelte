@@ -53,9 +53,15 @@
 	/** The eight attributes worth reading first; SMART tables are ~30 rows. */
 	const ATTRIBUTES = [5, 187, 188, 194, 196, 197, 198, 199];
 
-	const shownAttributes = $derived(
-		(health?.attributes ?? []).filter((attribute) => ATTRIBUTES.includes(attribute.id)).slice(0, 8)
+	let showAllAttributes = $state(false);
+	const allAttributes = $derived(health?.attributes ?? []);
+	const keyAttributes = $derived(
+		allAttributes.filter((attribute) => ATTRIBUTES.includes(attribute.id)).slice(0, 8)
 	);
+	const shownAttributes = $derived(
+		showAllAttributes ? allAttributes : keyAttributes
+	);
+	const hasMoreAttributes = $derived(allAttributes.length > keyAttributes.length);
 
 	const removable = $derived(
 		row !== null && row.role === 'member' && row.state !== 'evacuating' && poolName !== null
@@ -94,26 +100,30 @@
 			<dt class="text-muted-foreground">{i18n.t('filesystems.serial')}</dt>
 			<dd class="font-mono text-xs">{row.serial ?? health?.serial ?? i18n.t('filesystems.unknownValue')}</dd>
 
-			{#if health}
-				<dt class="text-muted-foreground">{i18n.t('filesystems.firmware')}</dt>
-				<dd class="font-mono text-xs">{health.firmware || i18n.t('filesystems.unknownValue')}</dd>
+			<dt class="text-muted-foreground">{i18n.t('filesystems.firmware')}</dt>
+			<dd class="font-mono text-xs">{health ? (health.firmware || i18n.t('filesystems.unknownValue')) : i18n.t('filesystems.notReported')}</dd>
 
-				<dt class="text-muted-foreground">{i18n.t('filesystems.smartStatus')}</dt>
-				<dd>
+			<dt class="text-muted-foreground">{i18n.t('filesystems.smartStatus')}</dt>
+			<dd>
+				{#if health}
 					<Badge variant={health.health_passed ? 'secondary' : 'destructive'}>
 						{health.smart_status || (health.health_passed ? i18n.t('filesystems.healthPassed') : i18n.t('filesystems.healthFailing'))}
 					</Badge>
-				</dd>
+				{:else}
+					<Badge variant="outline">{i18n.t('filesystems.smartUnavailable')}</Badge>
+				{/if}
+			</dd>
 
-				<dt class="text-muted-foreground">{i18n.t('filesystems.temperature')}</dt>
-				<dd>
-					{#if health.temperature_c !== null}
-						{i18n.t('filesystems.temperatureValue', { temp: health.temperature_c })}
-					{:else}
-						{i18n.t('filesystems.unknownValue')}
-					{/if}
-				</dd>
+			<dt class="text-muted-foreground">{i18n.t('filesystems.temperature')}</dt>
+			<dd>
+				{#if health && health.temperature_c !== null}
+					{i18n.t('filesystems.temperatureValue', { temp: health.temperature_c })}
+				{:else}
+					{i18n.t('filesystems.temperatureUnavailable')}
+				{/if}
+			</dd>
 
+			{#if health}
 				{#if health.power_on_hours !== null}
 					<dt class="text-muted-foreground">{i18n.t('filesystems.powerOnHours')}</dt>
 					<dd>{i18n.t('filesystems.powerOnHoursValue', { hours: health.power_on_hours })}</dd>
@@ -121,9 +131,18 @@
 			{/if}
 		</dl>
 
-		{#if shownAttributes.length > 0}
+		{#if allAttributes.length > 0}
 			<div class="mt-4">
-				<h3 class="mb-2 text-sm font-medium">{i18n.t('filesystems.smartAttributes')}</h3>
+				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+					<h3 class="text-sm font-medium">{i18n.t('filesystems.smartAttributes')}</h3>
+					{#if hasMoreAttributes}
+						<Button size="xs" variant="ghost" onclick={() => (showAllAttributes = !showAllAttributes)}>
+							{showAllAttributes
+								? i18n.t('filesystems.showKeySmart')
+								: i18n.t('filesystems.showAllSmart', { count: allAttributes.length })}
+						</Button>
+					{/if}
+				</div>
 				<ul class="space-y-1 text-xs" data-storage-smart>
 					{#each shownAttributes as attribute (attribute.id)}
 						<li class="grid grid-cols-[1.6fr_0.6fr_0.6fr_0.6fr] gap-2 border-b border-border py-1">
@@ -136,6 +155,13 @@
 						</li>
 					{/each}
 				</ul>
+			</div>
+		{:else}
+			<div class="mt-4">
+				<h3 class="mb-2 text-sm font-medium">{i18n.t('filesystems.smartAttributes')}</h3>
+				<p class="text-xs text-muted-foreground" data-storage-smart-unavailable>
+					{i18n.t('filesystems.smartAttributesUnavailable')}
+				</p>
 			</div>
 		{/if}
 

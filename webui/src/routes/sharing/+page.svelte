@@ -22,6 +22,7 @@
 	import ShareAccessPanel from './ShareAccessPanel.svelte';
 	import IscsiPanel from './IscsiPanel.svelte';
 	import NvmeofPanel from './NvmeofPanel.svelte';
+	import SharedPathsPanel from './SharedPathsPanel.svelte';
 	import NfsWizardForm from './wizard/NfsWizardForm.svelte';
 	import SmbWizardForm from './wizard/SmbWizardForm.svelte';
 	import IscsiWizardForm from './wizard/IscsiWizardForm.svelte';
@@ -55,14 +56,15 @@
 	} from '$lib/sharing/nvmeof.svelte';
 	import { domainRefresh } from '$lib/domain.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	// Guest shares are public web links (managed in their own panel), a peer
 	// of the network protocols but with no create-wizard / protocol service.
 	// 'access' is the cross-protocol permissions matrix: a view over the shares
 	// the other tabs create, not a protocol, so it has no wizard either.
-	type Tab = 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest' | 'access';
+	type Tab = 'paths' | 'nfs' | 'smb' | 'iscsi' | 'nvmeof' | 'guest' | 'access';
 	// The protocols that DO use the cross-protocol create wizard.
-	type ShareProto = Exclude<Tab, 'guest' | 'access'>;
+	type ShareProto = Exclude<Tab, 'paths' | 'guest' | 'access'>;
 
 	// ── Share creation wizard ────────────────────────────
 	let shareWizardStep: 0 | 1 | 2 | 3 | 4 = $state(0);
@@ -150,7 +152,7 @@
 		shareWizardStep = 1;
 		// The wizard is protocol-only (its button is hidden on the guest and
 		// access-matrix tabs); guard keeps the types honest and is a no-op there.
-		if (activeTab !== 'guest' && activeTab !== 'access') shareProtocol = activeTab;
+		if (activeTab !== 'paths' && activeTab !== 'guest' && activeTab !== 'access') shareProtocol = activeTab;
 		shareSubvolume = '';
 		shareNfsHost = ''; shareNfsOptions = 'rw,sync,no_subtree_check';
 		shareSmbName = ''; shareSmbGuestOk = false; shareSmbReadOnly = false; shareSmbValidUsers = [];
@@ -249,6 +251,7 @@
 	// ── Tab state ────────────────────────────────────────
 	// Labels run through i18n, so the derived re-evaluates on a locale switch.
 	const TABS: { key: Tab; label: string; hash: string }[] = $derived([
+		{ key: 'paths',  label: i18n.t('sharing.paths.tab'), hash: '#paths' },
 		{ key: 'smb',    label: 'SMB',          hash: '#smb' },
 		{ key: 'nfs',    label: 'NFS',          hash: '#nfs' },
 		{ key: 'iscsi',  label: 'iSCSI',        hash: '#iscsi' },
@@ -258,18 +261,19 @@
 	]);
 
 	function tabFromHash(): Tab {
-		if (typeof window === 'undefined') return 'smb';
+		if (typeof window === 'undefined') return 'paths';
 		const h = window.location.hash.replace('#', '');
 		if (TABS.some(t => t.key === h)) return h as Tab;
-		return 'smb';
+		return 'paths';
 	}
 
 	let activeTab: Tab = $state(tabFromHash());
 
 	function switchTab(tab: Tab) {
 		activeTab = tab;
-		if (tab === 'guest' || tab === 'access') {
-			// Neither tab has a create-wizard; cancel any in-progress one.
+		if (tab === 'paths' || tab === 'guest' || tab === 'access') {
+			// The overview has its own create entry; cancel any in-progress
+			// protocol-specific wizard when moving there.
 			shareWizardStep = 0;
 		} else if (shareWizardStep > 0) {
 			// Sync wizard protocol with active tab.
@@ -289,7 +293,7 @@
 	const totalShares = $derived(nfs.shares.length + smb.shares.length + iscsi.targets.length + nvme.subsystems.length);
 	const shareListsLoading = $derived(nfs.loading || smb.loading || iscsi.loading || nvme.loading);
 	const showShareEmptyState = $derived(
-		activeTab !== 'guest' && activeTab !== 'access' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
+		activeTab !== 'paths' && activeTab !== 'guest' && activeTab !== 'access' && shareWizardStep === 0 && !shareListsLoading && totalShares === 0
 	);
 
 	// ── NFS state ──
@@ -385,10 +389,7 @@
 
 	onDestroy(() => client.offEvent(handleEvent));
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.sharing')}</h1>
-
+<PageHeader title={i18n.t('nav.sharing')} />
 
 {#if shareWizardStep !== 0}
 	<Card class="mb-6 max-w-2xl">
@@ -410,6 +411,14 @@
 						{/if}
 					</div>
 				{/each}
+				<Button
+					variant="ghost"
+					size="xs"
+					class="ml-auto"
+					onclick={() => { shareWizardStep = 0; }}
+				>
+					{i18n.t('common.cancel')}
+				</Button>
 			</div>
 
 			<!-- Step 1: Protocol -->
@@ -425,7 +434,7 @@
 				</select>
 			</div>
 			{#if selectedProto && !selectedProto.enabled}
-				<div class="mb-4 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
+				<div class="mb-4 flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5">
 					<AlertTriangle size={16} class="shrink-0 text-warning-foreground" />
 					<span class="flex-1 text-sm">{i18n.t('sharing.serviceNotEnabled', { name: selectedProto.display_name })}</span>
 					<Button size="xs" onclick={async () => { await toggleProtocol(shareProtocol === 'nvmeof' ? 'nvmeof' : shareProtocol, false); await ({ nfs: nfsLoadProtocol, smb: smbLoadProtocol, iscsi: iscsiLoadProtocol, nvmeof: nvmeLoadProtocol })[shareProtocol](); }} disabled={!canMutateShareProtocols} title={canMutateShareProtocols ? i18n.t('sharing.enableService', { name: selectedProto.display_name }) : i18n.t('sharing.enableNeedsUnscoped')}>
@@ -591,22 +600,22 @@
 {/if}
 
 <!-- Tab bar with inline status -->
-<div class="mb-6 flex items-center border-b border-border">
+<div class="mb-6 flex flex-wrap items-center border-b border-border">
 	{#each TABS as tab}
-		{@const proto = ({ nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
-		{@const count = ({ nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
+		{@const proto = ({ paths: undefined, nfs: nfs.protocol, smb: smb.protocol, iscsi: iscsi.protocol, nvmeof: nvme.protocol, guest: undefined, access: undefined })[tab.key]}
+		{@const count = ({ paths: 0, nfs: nfs.shares.length, smb: smb.shares.length, iscsi: iscsi.targets.length, nvmeof: nvme.subsystems.length, guest: 0, access: 0 })[tab.key]}
 		<button
 			onclick={() => switchTab(tab.key)}
-			class="flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors {activeTab === tab.key
+			class="flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors sm:px-4 {activeTab === tab.key
 				? 'border-b-2 border-primary text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
 		>
 			{tab.label}
 			{#if proto}
-				<span class="inline-block h-1.5 w-1.5 rounded-full {proto.running ? 'bg-green-500' : 'bg-muted-foreground/40'}"></span>
+				<span class="inline-block h-1.5 w-1.5 rounded-full {proto.running ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
 			{/if}
 			{#if count > 0}
-				<span class="text-[0.65rem] text-muted-foreground">{count}</span>
+				<span class="text-xs text-muted-foreground">{count}</span>
 			{/if}
 		</button>
 	{/each}
@@ -630,19 +639,16 @@
 	</Card>
 {/if}
 
-<!-- Create Share button + wizard (protocol shares only; guest shares are
-     created from the Files page and the access matrix is a view, so neither
-     has a wizard here). -->
-{#if activeTab !== 'guest' && activeTab !== 'access'}
-	<div class="mb-4">
-		<Button size="sm" onclick={() => shareWizardStep === 0 ? openShareWizard() : (shareWizardStep = 0)}>
-			{shareWizardStep !== 0 ? i18n.t('common.cancel') : i18n.t('sharing.createShare')}
-		</Button>
-	</div>
-{/if}
+<!-- ════════════════════════════════════════════════════ Shared paths ════════════════════════════════════════════════════ -->
+{#if activeTab === 'paths'}
+	<SharedPathsPanel
+		{isAdmin}
+		onopen={(tab) => switchTab(tab)}
+		oncreate={() => { if (isAdmin) openShareWizard(); }}
+	/>
 
 <!-- ════════════════════════════════════════════════════ NFS ════════════════════════════════════════════════════ -->
-{#if activeTab === 'nfs'}
+{:else if activeTab === 'nfs'}
 	<NfsPanel />
 
 
@@ -684,10 +690,10 @@
 				<div class="flex items-center gap-2">
 					<span class="text-sm font-semibold">{i18n.t('sharing.rdmaTransports')}</span>
 					{#each rdma.status.devices as d (d.name)}
-						<Badge variant="outline" class="text-[0.65rem]">{d.name} · {d.link_layer}{d.netdevs.length ? ` · ${d.netdevs.join(', ')}` : ''}</Badge>
+						<Badge variant="outline" class="text-xs">{d.name} · {d.link_layer}{d.netdevs.length ? ` · ${d.netdevs.join(', ')}` : ''}</Badge>
 					{/each}
 					{#if rdma.status.enabled && rdma.status.nfs_rdma_active}
-						<Badge variant="secondary" class="text-[0.65rem]">{i18n.t('sharing.nfsListenerActive')}</Badge>
+						<Badge variant="secondary" class="text-xs">{i18n.t('sharing.nfsListenerActive')}</Badge>
 					{/if}
 				</div>
 				<p class="mt-1 text-xs text-muted-foreground">

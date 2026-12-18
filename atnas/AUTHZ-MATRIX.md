@@ -11,7 +11,7 @@ counts that had already drifted from reality (RISK-REGISTER R2). The engine emit
 `x-atnas-role` per method, so the matrix is a build artefact, not a document.
 
 The published names are `x-atnas-role` / `x-atnas-access`. The engine also accepts
-the pre-rebrand `x-nasty-role` / `x-nasty-access` on input, and this generator falls
+the pre-rebrand `x-atnas-role` / `x-atnas-access` on input, and this generator falls
 back to them, so an OpenAPI document captured before the rename still produces this
 matrix.
 
@@ -443,8 +443,8 @@ _None found by the heuristic._
 | `system.secure_boot.enrollment.abort` | `admin` | POST | Abort an in-progress Secure Boot enrollment by removing the lanzaboote overlay and lock en |
 | `system.secure_boot.enrollment.begin` | `admin` | POST | Start the Secure Boot enrollment ceremony by writing the lanzaboote Nix overlay and lockin |
 | `system.secure_boot.enrollment.complete` | `admin` | POST | Mark the Secure Boot enrollment ceremony done (only valid from PostEnrollment phase). |
-| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `nasty-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
-| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `nasty-rebuild` unit snapsho |
+| `system.secure_boot.enrollment.rebuild` | `admin` | POST | Trigger `atnas-rebuild` via systemd-run to apply the enrollment overlay the wizard wrote. |
+| `system.secure_boot.enrollment.status` | `any` | GET | Return the combined persistent enrollment state plus the live `atnas-rebuild` unit snapsho |
 | `system.secure_boot.readiness` | `any` | GET | Compute the Secure Boot readiness checklist (UEFI/TPM/ESP space/lanzaboote-in-flake/sbctl  |
 | `system.sensors` | `any` | GET | Return the machine's live hardware sensors read from the kernel's `/sys/class/hwmon` tree: |
 | `system.sessions.list` | `admin` | GET | List every active login session: username, role, creation time, expiry, and the client IP  |
@@ -480,7 +480,7 @@ _None found by the heuristic._
 | `system.update.version` | `any` | GET | Return current version and latest available version. |
 | `system.version.get` | `any` | GET | Return exact input URLs from `/etc/nixos/flake.nix` and locked revs from `/etc/nixos/flake |
 | `system.version.switch` | `admin` | POST | Update selected flake inputs on the installed system and rebuild only if `flake.lock` chan |
-| `system.version.tagged_release_notice` | `any` | GET | Return the latest official tagged release and whether the current `nasty.url` already matc |
+| `system.version.tagged_release_notice` | `any` | GET | Return the latest official tagged release and whether the current `atnas.url` already matc |
 | `system.version.upgrade_tagged_release` | `admin` | POST | Bootstrap a new wrapper `flake.nix` from the latest official tagged release template and s |
 | `system.watchdog.config.get` | `any` | GET | Return the persisted load, memory, and IPv4 ping watchdog configuration. |
 | `system.watchdog.config.update` | `admin` | PUT | Validate and apply a partial watchdog configuration update. Active checks can reboot the a |

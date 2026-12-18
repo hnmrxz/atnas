@@ -145,7 +145,7 @@ async fn handle_terminal(
     // Set both spellings: the shell rc files that look for this marker
     // live in the NixOS module and may not have been renamed yet.
     cmd.env("ATNAS_WEBUI_TERMINAL", "1");
-    cmd.env("NASTY_WEBUI_TERMINAL", "1");
+    cmd.env("ATNAS_WEBUI_TERMINAL", "1");
 
     let mut child = match pair.slave.spawn_command(cmd) {
         Ok(c) => c,
@@ -441,7 +441,7 @@ async fn ensure_shell(username: &str, n: u8) -> Result<String, String> {
             "--setenv=TERM=xterm-256color",
             "--setenv=HOME=/root",
             "--setenv=ATNAS_WEBUI_TERMINAL=1",
-            "--setenv=NASTY_WEBUI_TERMINAL=1",
+            "--setenv=ATNAS_WEBUI_TERMINAL=1",
         ])
         .arg(format!("--setenv=ATNAS_SHELL={n}"))
         .arg(format!("--setenv=PATH={path}"))

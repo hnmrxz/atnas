@@ -1,6 +1,6 @@
 # ATNAS
 
-**单 Web UI 管理一切的 NAS 系统** —— 基于 [NASty](https://github.com/nasty-project/nasty) 基线 `897e3a78` 分叉（GPL-3.0）。
+**单 Web UI 管理一切的 NAS 系统** —— 基于 [Atnas](https://github.com/atnas-project/atnas) 基线 `897e3a78` 分叉（GPL-3.0）。
 
 对标 Proxmox VE（虚拟化/直通）、Synology DSM（数据保护）、fnOS（易用性）、ZimaOS（界面与容器体验）。
 
@@ -88,12 +88,12 @@
 ```
 origin    hnmrxz/atnas    ← 唯一仓库（独立项目）
                 ↑ 导入
-来源      nasty-project/nasty @ 897e3a78   ← GPL-3.0 代码基础，仅作初期资料
+来源      atnas-project/atnas @ 897e3a78   ← GPL-3.0 代码基础，仅作初期资料
 ```
 
 ATNAS 是独立项目，**不与上游同步**；历史已归一为单一初始提交。
 
-代码库中的标识符已统一到 `atnas`（crate/二进制名、`/var/lib/atnas`、`ATNAS_*` 环境变量）。以下**有意保留** `nasty`，不是遗漏，因为改名会分别造成设备离线、掉盘、密码永久不可解密、丢归属、丢客户端持久状态：`nasty-*.service` unit 别名（回滚安全）、`services.nasty` 选项别名、`#nasty` 配置名、`nasty_session` cookie、`NASTY_*` 环境变量（仍是输入）、`x-nasty-*` 请求头（引擎同时读）、NM profile 前缀、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `NASTY_ROOT`/`NASTY_EFI`、`systemd-creds` 密钥名、xattr 与 AD 组、`nasty-csi:*` 子卷属性、localStorage 键、`X-NASty-Signature`、上游项目引用。完整清单与每条的理由见 [`HISTORY.md`](HISTORY.md) §7。
+代码库中的标识符已统一到 `atnas`（crate/二进制名、`/var/lib/atnas`、`ATNAS_*` 环境变量）。以下**有意保留** `atnas`，不是遗漏，因为改名会分别造成设备离线、掉盘、密码永久不可解密、丢归属、丢客户端持久状态：`atnas-*.service` unit 别名（回滚安全）、`services.atnas` 选项别名、`#atnas` 配置名、`atnas_session` cookie、`ATNAS_*` 环境变量（仍是输入）、`x-atnas-*` 请求头（引擎同时读）、NM profile 前缀、iSCSI IQN / NVMe-oF NQN 前缀、磁盘标签 `ATNAS_ROOT`/`ATNAS_EFI`、`systemd-creds` 密钥名、xattr 与 AD 组、`atnas-csi:*` 子卷属性、localStorage 键、`X-Atnas-Signature`、上游项目引用。完整清单与每条的理由见 [`HISTORY.md`](HISTORY.md) §7。
 
 安装与构建见仓库根的 [`INSTALL.md`](../INSTALL.md)，变更日志见 [`CHANGELOG.md`](../CHANGELOG.md)。
 
@@ -101,4 +101,4 @@ ATNAS 是独立项目，**不与上游同步**；历史已归一为单一初始�
 
 ## 许可证
 
-GPL-3.0-only，继承自上游 NASty。第三方许可见 [`THIRD-PARTY-LICENSES.md`](../THIRD-PARTY-LICENSES.md)。
+GPL-3.0-only，继承自上游 Atnas。第三方许可见 [`THIRD-PARTY-LICENSES.md`](../THIRD-PARTY-LICENSES.md)。

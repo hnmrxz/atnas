@@ -1,8 +1,8 @@
-import { NastyClient } from './rpc';
+import { AtnasClient } from './rpc';
 import { translateRpcError } from './i18n/engineMessages';
 
 /** Singleton RPC client shared across all pages */
-let instance: NastyClient | null = null;
+let instance: AtnasClient | null = null;
 const sessionResetHandlers = new Set<() => void>();
 let sessionGeneration = 0;
 
@@ -18,7 +18,7 @@ let sessionGeneration = 0;
  * message (user data, a dynamic "filesystem not found: tank", a client-synthesized
  * "Request timed out") keeps its original text byte for byte.
  */
-class EngineMessageClient extends NastyClient {
+class EngineMessageClient extends AtnasClient {
 	override async call<T = unknown>(method: string, params?: unknown, timeoutMs?: number): Promise<T> {
 		try {
 			return await super.call<T>(method, params, timeoutMs);
@@ -28,7 +28,7 @@ class EngineMessageClient extends NastyClient {
 	}
 }
 
-export function getClient(): NastyClient {
+export function getClient(): AtnasClient {
 	if (!instance) {
 		const wsProto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 		const host = typeof window !== 'undefined' ? window.location.host : 'localhost';

@@ -11,12 +11,12 @@
 -->
 <script lang="ts">
 	import { LayoutGrid } from '@lucide/svelte';
+import { Button } from '$lib/components/ui/button';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
+		import DesktopAppList from '$lib/components/desktop/DesktopAppList.svelte';
 	import DesktopDock from '$lib/components/desktop/DesktopDock.svelte';
-	import DesktopIcon from '$lib/components/desktop/DesktopIcon.svelte';
-	import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+		import DesktopNoticeCenter from '$lib/components/desktop/DesktopNoticeCenter.svelte';
+	import DesktopOverview from '$lib/components/desktop/DesktopOverview.svelte';
 	import DesktopTaskbar from '$lib/components/desktop/DesktopTaskbar.svelte';
 	import WindowFrame from '$lib/components/desktop/WindowFrame.svelte';
 	import { acceptDrop, APP_DRAG_TYPE, setDragPayload } from '$lib/components/desktop/drag';
@@ -73,6 +73,12 @@
 		windowsLayer?: HTMLDivElement | undefined;
 	} = $props();
 
+// v3 (A2): auto-hide only while the FOCUSED window is maximized in the floating
+// desktop layout — never in the tiled tablet layout (no hover; dock is the only switcher).
+const taskbarAutohide = $derived(
+  !tiled && windows.some((win) => win.state === 'maximized' && desktop.isWindowFocused(win.windowId))
+);
+
 </script>
 
 		<div class="relative flex min-h-0 flex-1 flex-col">
@@ -98,7 +104,7 @@
 					href="/operations"
 					data-desktop-status
 					data-visual-volatile
-					class="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+					class="flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-xs leading-none text-muted-foreground no-underline transition-colors hover:text-foreground"
 				>
 					<span class="h-2 w-2 shrink-0 rounded-full {statusDot}" aria-hidden="true"></span>
 					<span class="truncate">{shellStatus?.headline ?? i18n.t('nav.operations')}</span>
@@ -108,7 +114,7 @@
 						href="/alerts"
 						data-desktop-problems
 						data-visual-volatile
-						class="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-xs leading-none text-muted-foreground no-underline backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+						class="px-1 py-0.5 text-xs leading-none text-muted-foreground no-underline transition-colors hover:text-foreground"
 					>
 						{i18n.t('status.counts', {
 							critical: shellStatus.critical_count,
@@ -122,66 +128,45 @@
 			</div>
 
 			<!--
-				The icon area: EVERY windowable app this role may open, in the operator's
-				own order, laid out as a desktop icon area — a column of five that grows
-				rightwards — instead of one long row pinned to the top-left corner.
-
-				Arranging is a real gesture (drop tile A on tile B) and a real preference
-				(`dockOrder`), not a hidden capability: the hint line above the tiles says
-				so, and the tiles carry `cursor-grab`. Dropping a tile on the desktop-items
-				strip above pins it instead — same payload, different drop target.
-
-				It is also the empty state of the desk: with nothing open the surface is
-				the grid, and the icon area is what the operator clicks through.
+				The desk surface (v2.1). It used to hold an icon column of every pinned app,
+				a second copy of the Dock's five favourites. That duplication is gone: the Dock
+				is the only app entry on desktop/tablet widths (the phone home keeps its grid),
+				and with no window open this surface is the NAS workbench (DesktopOverview).
 			-->
 			<div
 				class="min-h-0 flex-1 overflow-auto px-3 pb-3 pt-1"
 				data-desktop-icon-area
 			>
-				<div class="mb-2 w-fit max-w-full space-y-0.5 px-1">
-					<h2 class="text-xs font-medium text-foreground/80">{i18n.t('desktop.gridLabel')}</h2>
-					<p data-desktop-arrange-hint class="text-xs text-muted-foreground">
-						{i18n.t('desktop.arrangeHint')}
-					</p>
-				</div>
+							{#if windows.length === 0}
+				<!-- v2.1: no app icon column here. The Dock is the single launcher; the desk is the workbench. -->
 				{#if gridItems.length === 0}
 					<!--
 						Two different empty states, because they mean different things:
-						"this role may open nothing" is a permissions fact, while "you
-						have pinned nothing" is an invitation. The second one is what a
-						fresh install shows now that the icon area lists PINNED apps
-						instead of every app (docs/ui-design-system.md §2, D2).
+						"this role may open nothing" is a permissions fact, while "you have pinned nothing"
+						is an invitation. (docs/ui-design-system.md §2, D2)
 					-->
-					<div data-desktop-empty class="m-4 space-y-2">
-						{#if noPinned}
-							<p data-desktop-pin-empty class="text-sm font-medium text-foreground">{i18n.t('desktop.pinEmpty.title')}</p>
-							<p class="text-sm text-muted-foreground">{i18n.t('desktop.pinEmpty.body')}</p>
-							<Button variant="outline" size="sm" onclick={() => (launcherOpen = true)}>
-								{i18n.t('desktop.pinEmpty.action')}
-							</Button>
-						{:else}
-							<p class="text-sm text-muted-foreground">{i18n.t('desktop.noApps')}</p>
-						{/if}
+					<div data-desktop-empty class="mx-auto max-w-xl">
+				<!-- v3.3 (R153): both desk empty states use the ONE EmptyState (D4). -->
+				{#if noPinned}
+					<div data-desktop-pin-empty>
+						<EmptyState
+							icon={LayoutGrid}
+							title={i18n.t('desktop.pinEmpty.title')}
+							body={i18n.t('desktop.pinEmpty.body')}
+							actionLabel={i18n.t('desktop.pinEmpty.action')}
+							onaction={() => (launcherOpen = true)}
+						/>
 					</div>
 				{:else}
-					<ul
-						class="grid w-fit grid-flow-col grid-rows-5 auto-cols-[5.5rem] content-start justify-start gap-x-2 gap-y-1.5"
-					>
-						{#each gridItems as item (item.pageId)}
-							<li
-								class="min-w-0 cursor-grab active:cursor-grabbing"
-								data-desktop-grid-item={item.pageId}
-								draggable="true"
-								ondragstart={(event) => setDragPayload(event, APP_DRAG_TYPE, item.pageId as string)}
-								ondragover={acceptDrop}
-								ondrop={(event) => reorderIconTo(item.pageId as string, event)}
-							>
-								<DesktopIcon {item} onopen={openPage} />
-							</li>
-						{/each}
-					</ul>
+					<EmptyState title={i18n.t('desktop.noApps')} />
 				{/if}
 			</div>
+				{:else}
+					<div class="mx-auto w-full max-w-[1600px]">
+						<DesktopOverview />
+					</div>
+				{/if}
+			{/if}			</div>
 
 			<!--
 				The empty-desk hint. It is the workspace's empty state, not a caption on
@@ -192,7 +177,7 @@
 			{#if windows.length === 0 && gridItems.length > 0}
 				<div
 					data-desktop-workspace-hint
-					class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-6"
+					class="hidden"
 				>
 					<EmptyState
 						icon={LayoutGrid}
@@ -233,7 +218,7 @@
 			<div
 				data-desktop-windows
 				bind:this={windowsLayer}
-				class="pointer-events-none absolute inset-0"
+				class="pointer-events-none absolute inset-x-0 bottom-0 top-9"
 			>
 				{#each paintedWindows as win, index (win.windowId)}
 					<WindowFrame
@@ -294,6 +279,7 @@
 		-->
 		<DesktopTaskbar
 			{windows}
+			autohide={taskbarAutohide}
 			onlauncher={() => (launcherOpen = !launcherOpen)}
 			oncloseall={() => desktop.closeAllWindows()}
 		>

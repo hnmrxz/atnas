@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	let units: string[] = $state([]);
@@ -25,6 +26,18 @@
 
 	// Client-side search
 	let searchQuery = $state('');
+
+	// v3.4 (R193): client-side KEYWORD filter (text scan of journalctl lines).
+	// journalctl's text output carries no structured severity here, so this is
+	// deliberately not called an error level; the labels say "keyword" too.
+	type KeywordFilter = 'all' | 'err' | 'warn' | 'info';
+	let keywordFilter = $state<KeywordFilter>('all');
+	function keywordClassOf(line: string): 'err' | 'warn' | 'info' {
+		const l = line.toLowerCase();
+		if (/\b(error|err|crit|emerg|alert|fatal|panic|failed|failure)\b/.test(l)) return 'err';
+		if (/\bwarn(ing)?\b/.test(l)) return 'warn';
+		return 'info';
+	}
 
 	// Follow mode
 	let following = $state(false);
@@ -144,22 +157,28 @@
 	});
 
 	const filteredContent = $derived.by(() => {
-		if (!searchQuery.trim() || !displayContent) return displayContent;
-		const q = searchQuery.toLowerCase();
-		return displayContent
-			.split('\n')
-			.filter(line => line.toLowerCase().includes(q))
-			.join('\n');
+		let out = displayContent;
+		if (loadError) return out;
+		if (searchQuery.trim() && out) {
+			const q = searchQuery.toLowerCase();
+			out = out.split('\n').filter((line) => line.toLowerCase().includes(q)).join('\n');
+		}
+		if (keywordFilter !== 'all' && out) {
+			out = out.split('\n').filter((line) => keywordClassOf(line) === keywordFilter).join('\n');
+		}
+		return out;
 	});
+	const filteredOut = $derived(
+		!loadError && displayContent.length > 0 && filteredContent.length === 0
+	);
+	const hasActiveFilter = $derived(!!searchQuery.trim() || keywordFilter !== 'all');
+
+	function clearLogFilters() {
+		searchQuery = '';
+		keywordFilter = 'all';
+	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.logs')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('logs.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.logs')} subtitle={i18n.t('logs.subtitle')} />
 
 <div class="mt-4 flex flex-wrap items-center gap-2">
 	<select
@@ -223,12 +242,32 @@
 				{i18n.t(matchCount === 1 ? 'logs.matchOne' : 'logs.matchMany', { count: matchCount })}
 			</span>
 		{/if}
+		<div class="ml-auto flex items-center gap-1" role="group" aria-label={i18n.t('logs.levelLabel')} title={i18n.t('logs.keywordFilterNote')}>
+			{#each [['all', 'logs.levelAll'], ['err', 'logs.levelError'], ['warn', 'logs.levelWarn'], ['info', 'logs.levelInfo']] as const as [value, key]}
+				<Button
+					size="xs"
+					variant={keywordFilter === value ? 'secondary' : 'ghost'}
+					aria-pressed={keywordFilter === value}
+					onclick={() => (keywordFilter = value as KeywordFilter)}>{i18n.t(key)}</Button
+				>
+			{/each}
+		</div>
 	</div>
+	<p class="mt-1 text-xs text-muted-foreground">{i18n.t('logs.keywordFilterNote')}</p>
 
-	<pre
-		bind:this={logEl}
-		class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-success-foreground font-mono whitespace-pre-wrap"
-	>{filteredContent}</pre>
+	{#if filteredOut}
+		<div class="mt-2 rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground" role="status" data-logs-filtered-empty>
+			<span>{i18n.t('logs.noMatch')}</span>
+			{#if hasActiveFilter}
+				<Button size="xs" variant="secondary" class="ml-2" onclick={clearLogFilters}>{i18n.t('logs.clearFilters')}</Button>
+			{/if}
+		</div>
+	{:else}
+		<pre
+			bind:this={logEl}
+			class="mt-2 max-h-[calc(100vh-260px)] overflow-auto rounded-lg bg-[#0f1117] p-3 text-xs text-success-foreground font-mono whitespace-pre-wrap"
+		>{filteredContent}</pre>
+	{/if}
 {:else}
 	<p class="mt-4 text-sm text-muted-foreground">{i18n.t('logs.empty')}</p>
 {/if}

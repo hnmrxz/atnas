@@ -314,7 +314,7 @@ export const en: Catalog = {
 	'help.api.term': 'API',
 	'help.api.summary': 'Application Programming Interface — how software talks to ATNAS.',
 	'help.api.detail':
-		'ATNAS\'s engine exposes JSON-RPC 2.0 over WebSocket at wss://<host>/ws and the same registered methods through REST under /api/v1. Use the atnas_session cookie (or the pre-rebrand nasty_session, which is still accepted) or a Bearer token to authenticate. Interactive REST documentation is available at /api/docs.',
+		'ATNAS\'s engine exposes JSON-RPC 2.0 over WebSocket at wss://<host>/ws and the same registered methods through REST under /api/v1. Use the atnas_session cookie (or the pre-rebrand atnas_session, which is still accepted) or a Bearer token to authenticate. Interactive REST documentation is available at /api/docs.',
 
 	'help.sso.term': 'SSO / OIDC',
 	'help.sso.summary': 'Sign in to ATNAS with an external identity provider.',
@@ -364,7 +364,7 @@ export const en: Catalog = {
 	'help.lanzaboote.term': 'lanzaboote',
 	'help.lanzaboote.summary': 'The NixOS-native Secure Boot toolchain.',
 	'help.lanzaboote.detail':
-		'lanzaboote (https://github.com/nix-community/lanzaboote) replaces systemd-boot\'s normal install with a flow that signs every kernel + initrd + UKI for the firmware to verify. ATNAS pins lanzaboote v1.0.0 as a flake input and ships sbctl alongside as the read-only inspector. Pin and key management live entirely inside the ATNAS install — operators don\'t pick a lanzaboote rev (the protocol with sd-stub and the install-hook contract are nasty-test-matrix dependent). See the experimental Secure Boot enrollment wizard on the Hardware page.',
+		'lanzaboote (https://github.com/nix-community/lanzaboote) replaces systemd-boot\'s normal install with a flow that signs every kernel + initrd + UKI for the firmware to verify. ATNAS pins lanzaboote v1.0.0 as a flake input and ships sbctl alongside as the read-only inspector. Pin and key management live entirely inside the ATNAS install — operators don\'t pick a lanzaboote rev (the protocol with sd-stub and the install-hook contract are atnas-test-matrix dependent). See the experimental Secure Boot enrollment wizard on the Hardware page.',
 
 	'help.sbctl.term': 'sbctl',
 	'help.sbctl.summary':
@@ -847,7 +847,7 @@ export const zhCN: Catalog = {
 	'help.api.term': 'API',
 	'help.api.summary': '应用程序编程接口 —— 软件与 ATNAS 通信的方式。',
 	'help.api.detail':
-		'ATNAS 引擎在 wss://<host>/ws 上通过 WebSocket 提供 JSON-RPC 2.0，并在 /api/v1 下以 REST 形式提供同一批已注册方法。使用 atnas_session Cookie（仍接受旧名 nasty_session）或 Bearer 令牌认证。交互式 REST 文档位于 /api/docs。',
+		'ATNAS 引擎在 wss://<host>/ws 上通过 WebSocket 提供 JSON-RPC 2.0，并在 /api/v1 下以 REST 形式提供同一批已注册方法。使用 atnas_session Cookie（仍接受旧名 atnas_session）或 Bearer 令牌认证。交互式 REST 文档位于 /api/docs。',
 
 	'help.sso.term': 'SSO / OIDC',
 	'help.sso.summary': '使用外部身份提供方登录 ATNAS。',
@@ -892,7 +892,7 @@ export const zhCN: Catalog = {
 	'help.lanzaboote.term': 'lanzaboote',
 	'help.lanzaboote.summary': 'NixOS 原生的安全启动工具链。',
 	'help.lanzaboote.detail':
-		'lanzaboote（https://github.com/nix-community/lanzaboote）用一套签名流程取代 systemd-boot 的常规安装方式 —— 它会为每个内核 + initrd + UKI 签名，供固件校验。ATNAS 把 lanzaboote v1.0.0 固定为 flake 输入，并同时附带 sbctl 作为只读检查器。固定的版本与密钥管理完全在 ATNAS 安装内部完成 —— 运维人员不需要挑选 lanzaboote 版本（与 sd-stub 的协议以及安装钩子契约都依赖 nasty 测试矩阵）。参见「硬件」页面上实验性的安全启动注册向导。',
+		'lanzaboote（https://github.com/nix-community/lanzaboote）用一套签名流程取代 systemd-boot 的常规安装方式 —— 它会为每个内核 + initrd + UKI 签名，供固件校验。ATNAS 把 lanzaboote v1.0.0 固定为 flake 输入，并同时附带 sbctl 作为只读检查器。固定的版本与密钥管理完全在 ATNAS 安装内部完成 —— 运维人员不需要挑选 lanzaboote 版本（与 sd-stub 的协议以及安装钩子契约都依赖 atnas 测试矩阵）。参见「硬件」页面上实验性的安全启动注册向导。',
 
 	'help.sbctl.term': 'sbctl',
 	'help.sbctl.summary': '用于检查安全启动状态的命令行工具 —— 密钥、签名、注册状态。',

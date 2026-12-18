@@ -1,10 +1,10 @@
-# Active Directory: NASty as the Domain Controller
+# Active Directory: Atnas as the Domain Controller
 
-Design for hosting an AD domain on a NASty box — the second half of
-[issue #20](https://github.com/nasty-project/nasty/issues/20). The first
-half, member mode (NASty joins an *existing* domain), shipped in #627 and is
+Design for hosting an AD domain on a Atnas box — the second half of
+[issue #20](https://github.com/atnas-project/atnas/issues/20). The first
+half, member mode (Atnas joins an *existing* domain), shipped in #627 and is
 documented in `docs/upstream/active-directory-support.md`. This feature is the
-inverse: NASty *is* the domain, replacing a Synology Directory Server or a
+inverse: Atnas *is* the domain, replacing a Synology Directory Server or a
 Windows Server DC. The #20 reporter runs a Synology as his only DC today —
 that is the setup this replaces.
 
@@ -22,7 +22,7 @@ differentiator.
 - **Exactly one DC per domain.** v1 never joins an existing domain as an
   additional DC.
 - The DC **serves the box's file shares** through its own integrated smbd —
-  the existing `smb.nasty.conf` include chain rides along unchanged, and
+  the existing `smb.atnas.conf` include chain rides along unchanged, and
   share ACLs reference the AD users/groups the box hosts.
 - Domain user/group/computer management in the WebUI (the Synology-DS-sized
   surface): users (list/create/delete/set password/enable/disable), groups
@@ -51,14 +51,14 @@ differentiator.
 ## Fleet story (costs nothing, worth stating)
 
 Member mode is already validated against a Samba AD DC — the CI member test
-joins one. So the moment this ships, one NASty hosts the domain and every
-other NASty joins it with existing, shipped code. A NASty-only fleet with
+joins one. So the moment this ships, one Atnas hosts the domain and every
+other Atnas joins it with existing, shipped code. A Atnas-only fleet with
 centralized identity, no Windows Server anywhere. The v1 VM test proves
 exactly this pairing.
 
 ## Architecture
 
-A new `engine/nasty-system/src/dc.rs` (`DcService`), sibling to member
+A new `engine/atnas-system/src/dc.rs` (`DcService`), sibling to member
 mode's `domain.rs` — Approach B from the brainstorm. `domain.rs` (freshly
 validated against a real DC) is not restructured; it only gains the inverse
 mutual-exclusion check. Shared logic (`validate_realm`, `derive_workgroup`,
@@ -67,7 +67,7 @@ exports it — not duplicated.
 
 ### Packaging: one samba build
 
-nasty.nix's `sambaAds` (`enableLDAP = true`) becomes the DC-capable superset
+atnas.nix's `sambaAds` (`enableLDAP = true`) becomes the DC-capable superset
 (`enableLDAP = true; enableDomainController = true;` plus the
 `python3Packages.cryptography` pythonPath addition the CI DC build already
 carries for samba-tool's provision path — check whether the pinned nixpkgs
@@ -85,7 +85,7 @@ cargo builds.
    - not joined to a domain as a member (probes member mode's persisted
      config; `domain.join` gains the mirror check against `dc.json`);
    - **static IP** — the interface carrying the box's primary address (the
-     one clients reach the DC on) must be statically configured in NASty's
+     one clients reach the DC on) must be statically configured in Atnas's
      network config; a DHCP-addressed DC is a time bomb. The error names
      the Network page as the fix;
    - port 53 must be freeable (resolved's stub listener is ours to move;
@@ -97,8 +97,8 @@ cargo builds.
    never touched — on NixOS it is a store symlink and must stay one. The
    workgroup is derived from the realm (`derive_workgroup`).
 3. **Shares include:** after provision, the engine appends the existing
-   NASty include chain (`include = /etc/samba/smb.nasty.conf`) plus
-   NASty-required globals to `smb.dc.conf`, so the DC's integrated smbd
+   Atnas include chain (`include = /etc/samba/smb.atnas.conf`) plus
+   Atnas-required globals to `smb.dc.conf`, so the DC's integrated smbd
    serves sysvol/netlogon *and* the box's shares — decision (a) from the
    brainstorm, the pragmatic single-box pattern. Samba upstream's
    "don't file-serve from a DC" caveat is documented, not hidden. Note:
@@ -116,14 +116,14 @@ cargo builds.
    points the box's own resolution at `127.0.0.1` (the samba DNS).
    `dns forwarder = <upstream>` in `smb.dc.conf` keeps external resolution
    working — operator-suppliable, defaulting to the box's current upstream
-   resolvers. Clients then use the NASty DC as their DNS for the AD zone.
+   resolvers. Clients then use the Atnas DC as their DNS for the AD zone.
 6. **Service switchover — systemd `Conflicts=`:** a new `samba-dc.service`
-   in nasty.nix (present on every box, disabled by default, engine-toggled —
+   in atnas.nix (present on every box, disabled by default, engine-toggled —
    per-box opt-in as always) runs `samba --foreground
    --configfile=/etc/samba/smb.dc.conf` and declares `Conflicts=` +
    `After=` against `samba-smbd`/`samba-nmbd`/`samba-winbindd`, so starting
    the DC atomically stops the member-mode daemons and stopping it lets
-   them return. The engine records the role in `/var/lib/nasty/dc.json` and
+   them return. The engine records the role in `/var/lib/atnas/dc.json` and
    its boot-restore phase re-establishes it after reboot.
 7. **Firewall:** a `dc` service-rule set in the firewall module (same shape
    as `rdma_ports()`): tcp+udp 53, 88, 464; tcp 135, 139, 389, 445, 636,
@@ -193,7 +193,7 @@ message explains.
 
 ## RPC / registry
 
-`dc.*` namespace in a new `engine/nasty-engine/src/router/dc.rs`:
+`dc.*` namespace in a new `engine/atnas-engine/src/router/dc.rs`:
 `dc.status` (role `Any`); **everything else `Admin`** — hosting identity
 infrastructure is above Operator's pay grade, matching
 `system.firewall.restrict`'s posture. Admin methods are enforced by
@@ -207,7 +207,7 @@ test doesn't apply).
 The Domain page becomes three-state:
 
 - **Standalone:** two cards — "Join an existing domain" (existing member
-  flow) and "Host a new domain," with an honest blurb: this NASty becomes
+  flow) and "Host a new domain," with an honest blurb: this Atnas becomes
   the domain controller; one DC per domain; back it up; clients should use
   it as DNS.
 - **Member:** the existing member UI, untouched.
@@ -242,12 +242,12 @@ Password fields follow the existing conventions (never echoed back;
   `samba-tool` command line ever contains a secret (directly testable);
   backup-dest jail (reuse the #635 test shapes); demote confirmation
   matching.
-- **VM test — the money shot** (`nixos/tests/ad-dc.nix`): NASty box A
+- **VM test — the money shot** (`nixos/tests/ad-dc.nix`): Atnas box A
   provisions a domain via the RPC path the WebUI uses; creates a user;
-  NASty box B **joins that domain with the shipped member flow**, resolves
+  Atnas box B **joins that domain with the shipped member flow**, resolves
   the user through winbind, authenticates over SMB against B, writes a file
   owned by the domain user. One test proves the whole fleet story —
-  NASty DC + NASty member, no Windows anywhere. Harness cribbed from
+  Atnas DC + Atnas member, no Windows anywhere. Harness cribbed from
   `ad-member.nix` (whose throwaway DC this feature effectively
   productizes). Wired into the Integration workflow's path filter.
 - **Real-world:** a Windows client joined to the hosted domain + RSAT

@@ -657,6 +657,9 @@ export const en: Catalog = {
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': 'Share link ready',
+	'files.share.qrAlt': 'QR code for the guest share link',
+	'files.share.qrHint': 'Scan to open this one-time link on another device.',
+	'files.share.qrUnavailable': 'This link is too long to show as a QR code here; copy it instead.',
 	'files.share.copyNow':
 		"Copy it now — for security it can't be shown again. Manage or revoke it later under ",
 	'files.share.copyNowTail': '.',
@@ -947,10 +950,12 @@ export const en: Catalog = {
 	'photos.scanning': 'Scanning… {dirs} folders read, {images} photos and videos so far',
 	'photos.summary':
 		'Scanned {dirs} folders (limit {maxDirs}), {maxDepth} levels deep: {images} photos and videos (limit {maxImages}).',
+	'photos.notes.summary': 'About this view',
 	'photos.empty.title': 'No photos or videos here',
 	'photos.empty.body':
 		'No photos or videos were found under {path} within the limits above. Pick another folder, or upload photos from the Files page.',
 	'photos.error.title': 'The scan could not start',
+	'photos.error.openFilesystems': 'Open Filesystems',
 	'photos.error.listFailed': 'The engine refused to list this folder',
 	'photos.error.partial': '{count} folders could not be read: {message}',
 	'photos.imageUnsupported': 'This HEIC/HEIF image cannot be decoded for display. Its capture date and size are still readable - download it to view.',
@@ -1694,6 +1699,9 @@ export const zhCN: Catalog = {
 
 	// ── files › guest share dialog ──
 	'files.share.linkReady': '分享链接已生成',
+	'files.share.qrAlt': '访客分享链接二维码',
+	'files.share.qrHint': '扫码即可在另一台设备打开此一次性链接。',
+	'files.share.qrUnavailable': '链接过长，无法在此生成二维码，请改用复制。',
 	'files.share.copyNow': '请立即复制 —— 出于安全考虑，之后无法再次显示。稍后可在',
 	'files.share.copyNowTail': '中管理或撤销。',
 	'files.share.guestShares': '访客分享',
@@ -1956,9 +1964,11 @@ export const zhCN: Catalog = {
 	'photos.scanning': '正在扫描… 已读取 {dirs} 个文件夹，找到 {images} 个照片和视频',
 	'photos.summary':
 		'共读取 {dirs} 个文件夹（上限 {maxDirs} 个），最多向下 {maxDepth} 层：找到 {images} 个照片和视频（上限 {maxImages} 个）。',
+	'photos.notes.summary': '关于这个视图',
 	'photos.empty.title': '这里还没有照片或视频',
 	'photos.empty.body': '在上面的扫描范围内，{path} 下没有找到照片或视频。可以换一个文件夹，或到“文件”页面上传照片。',
 	'photos.error.title': '扫描未能开始',
+	'photos.error.openFilesystems': '打开文件系统',
 	'photos.error.listFailed': '引擎拒绝列出这个文件夹',
 	'photos.error.partial': '有 {count} 个文件夹无法读取：{message}',
 	'photos.imageUnsupported': 'HEIC/HEIF 图片无法在此解码显示。它的拍摄时间与尺寸仍可读取，请下载后查看。',

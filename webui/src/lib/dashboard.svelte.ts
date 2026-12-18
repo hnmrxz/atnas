@@ -1,12 +1,12 @@
 import { i18n } from './i18n/i18n.svelte';
 
-export const DASHBOARD_PREFERENCES_KEY = 'nasty:dashboard:v7';
-export const LEGACY_DASHBOARD_V6_PREFERENCES_KEY = 'nasty:dashboard:v6';
-export const LEGACY_DASHBOARD_V5_PREFERENCES_KEY = 'nasty:dashboard:v5';
-export const LEGACY_DASHBOARD_V4_PREFERENCES_KEY = 'nasty:dashboard:v4';
-export const LEGACY_DASHBOARD_V3_PREFERENCES_KEY = 'nasty:dashboard:v3';
-export const LEGACY_DASHBOARD_V2_PREFERENCES_KEY = 'nasty:dashboard:v2';
-export const LEGACY_DASHBOARD_PREFERENCES_KEY = 'nasty:dashboard:v1';
+export const DASHBOARD_PREFERENCES_KEY = 'atnas:dashboard:v7';
+export const LEGACY_DASHBOARD_V6_PREFERENCES_KEY = 'atnas:dashboard:v6';
+export const LEGACY_DASHBOARD_V5_PREFERENCES_KEY = 'atnas:dashboard:v5';
+export const LEGACY_DASHBOARD_V4_PREFERENCES_KEY = 'atnas:dashboard:v4';
+export const LEGACY_DASHBOARD_V3_PREFERENCES_KEY = 'atnas:dashboard:v3';
+export const LEGACY_DASHBOARD_V2_PREFERENCES_KEY = 'atnas:dashboard:v2';
+export const LEGACY_DASHBOARD_PREFERENCES_KEY = 'atnas:dashboard:v1';
 export const DASHBOARD_PREFERENCES_VERSION = 7;
 export const DASHBOARD_VIEW_NAME_MAX_LENGTH = 40;
 export const DASHBOARD_GRID_COLUMNS = 12;

@@ -1,9 +1,9 @@
 # Network Architecture (proposed)
 
 > Status: design proposal. Not implemented. Read alongside the current
-> `engine/nasty-system/src/network.rs` to see what exists today.
+> `engine/atnas-system/src/network.rs` to see what exists today.
 
-This document proposes a long-term direction for how NASty manages the host
+This document proposes a long-term direction for how Atnas manages the host
 network. It's motivated by issue #74 (bridge over the management iface
 dropped connectivity) and the six follow-up PRs (#75, #76, #77, #80, #85,
 #90), which fixed the immediate symptoms but left the underlying model
@@ -13,7 +13,7 @@ binding — without a similar firefighting series each time.
 
 ## What's wrong with today's model
 
-The current network code in `nasty-system/src/network.rs` has three
+The current network code in `atnas-system/src/network.rs` has three
 properties that won't scale:
 
 1. **Dual-layer apply.** Runtime changes go through `ip` commands;
@@ -48,7 +48,7 @@ properties that won't scale:
    comprehensive plan calls for — we stand to tear down a Docker bridge or
    a libvirt tap unless the model knows not to.
 
-The combination is the source of the bug class: NASty thinks the network
+The combination is the source of the bug class: Atnas thinks the network
 is its own; the network in fact has multiple owners; persistence and
 runtime are two layers that have to be kept in sync by hand.
 
@@ -61,11 +61,11 @@ every fix in #74's follow-up chain has had a "...but on reboot" caveat.
 
 **Explicit ownership boundary.** Every link in the kernel falls into one
 of three buckets:
-- **NASty-owned** — appears in our state. We create, modify, can destroy.
+- **Atnas-owned** — appears in our state. We create, modify, can destroy.
 - **External** — created by another service (Docker, libvirt, wg, ts).
   We *observe* (UI lists it, classify_risk knows it exists) but apply
   *never* touches it.
-- **Foreign physical** — a NIC on the box that NASty hasn't claimed yet.
+- **Foreign physical** — a NIC on the box that Atnas hasn't claimed yet.
   UI presents it as "available," apply leaves it alone until claimed.
 
 **Layered model, validated as a graph.** Separate the L2 topology (links
@@ -123,7 +123,7 @@ struct Route { table: u32, dst: Cidr, via: Option<IpAddr>, dev: String, metric: 
 struct Rule  { selector: RuleSelector, table: u32 }   // policy routing
 
 // L4: firewall + per-service binding (eventually).
-struct FirewallRule { ... }    // already exists in nasty-system
+struct FirewallRule { ... }    // already exists in atnas-system
 struct ServiceBinding { service: String, dev: String }  // future
 
 struct NetworkConfig {
@@ -167,8 +167,8 @@ Three options were considered:
 | DHCP / SLAAC / IPv6 RA | Built-in | Built-in | Reimplement or shell to dhcpcd |
 | Maturity on NixOS | First-class (`networking.useNetworkd`) | First-class (`networking.networkmanager.enable`) | N/A |
 
-The stronger choice for NASty is **NetworkManager**, primarily because
-NASty's usage pattern doesn't match networkd's design center.
+The stronger choice for Atnas is **NetworkManager**, primarily because
+Atnas's usage pattern doesn't match networkd's design center.
 
 The Arch/NixOS wiki framing of when to use networkd is explicit:
 
@@ -176,7 +176,7 @@ The Arch/NixOS wiki framing of when to use networkd is explicit:
 > that doesn't change much during its lifetime, that does not require
 > varying profiles for a single interface.
 
-NASty's whole shape is the opposite: configuration *does* change via the
+Atnas's whole shape is the opposite: configuration *does* change via the
 WebUI, and a single iface naturally takes on multiple profiles over its
 lifetime ("eth0 is plain DHCP today; tomorrow it's a bridge member;
 next month it's a bond member"). NetworkManager's "connection" abstraction
@@ -193,7 +193,7 @@ existing concerns:
   We can subscribe to live changes for the WebUI's network status panel
   without polling.
 - **`unmanaged-devices` is the ownership boundary.** We tell NM via
-  `/etc/NetworkManager/conf.d/10-nasty.conf`:
+  `/etc/NetworkManager/conf.d/10-atnas.conf`:
   ```
   [keyfile]
   unmanaged-devices=interface-name:docker*;interface-name:br-*;interface-name:veth*;interface-name:vnet*;interface-name:tailscale*;interface-name:wg*;interface-name:cni*
@@ -206,7 +206,7 @@ existing concerns:
 The tradeoffs of picking NM over networkd:
 
 - **Heavier daemon.** ~30MB resident vs networkd's near-zero. Negligible
-  on the kind of hardware NASty runs on.
+  on the kind of hardware Atnas runs on.
 - **DBus dependency.** Already present on any systemd-based system; not
   a new install footprint.
 - **Slightly more API surface to learn for contributors.** Mitigated by
@@ -223,7 +223,7 @@ What NM also gets us for free that we'd otherwise build:
 - Connectivity check (`NetworkManager.conf` `connectivity-check-uri`).
   Natural source for the WebUI's "internet reachable" indicator.
 
-The NASty NixOS module's networking responsibilities shrink to:
+The Atnas NixOS module's networking responsibilities shrink to:
 
 ```nix
 networking.networkmanager.enable = true;
@@ -237,15 +237,15 @@ networking.interfaces = lib.mkForce {};
 ```
 
 Plus a tmpfile rule to ensure `/etc/NetworkManager/system-connections/`
-is owned and groomed by NASty — connections we wrote get a known prefix
-(`nasty-*`) so an audit is `nmcli connection show | grep ^nasty-`.
+is owned and groomed by Atnas — connections we wrote get a known prefix
+(`atnas-*`) so an audit is `nmcli connection show | grep ^atnas-`.
 
 ## Proposed apply pipeline: three-state reconciliation
 
 ```
-desired   = parse NetworkConfig from /var/lib/nasty/networking.json
+desired   = parse NetworkConfig from /var/lib/atnas/networking.json
 live      = LiveTopology::snapshot()          (existing, plus NM device state)
-owned     = NM connections with prefix "nasty-"
+owned     = NM connections with prefix "atnas-"
 plan      = Plan::compute(desired, owned)     (extends PR2)
 plan.execute()                                 (DBus calls to NM)
 ```
@@ -253,7 +253,7 @@ plan.execute()                                 (DBus calls to NM)
 Key changes vs. today:
 
 - `owned` is a precise set: NM connections we authored, identified by
-  the `nasty-*` prefix in their connection ID. Everything else (Docker,
+  the `atnas-*` prefix in their connection ID. Everything else (Docker,
   libvirt, wg, ts, plus any user-created NM connection) is external.
 - `plan.execute()` is a sequence of DBus calls — `AddConnection`,
   `Update`, `Activate`, `Delete` — instead of `ip` shell-outs. Same Plan
@@ -270,7 +270,7 @@ something live" — DBus *is* the apply, and persistence happens for free.
 ## Migration path
 
 Existing installs have:
-- `/var/lib/nasty/networking.json` (NASty-managed state, current shape)
+- `/var/lib/atnas/networking.json` (Atnas-managed state, current shape)
 - `/etc/nixos/networking.nix` (generated, current shape)
 - A NixOS-built system using `networking.bridges.*` etc.
 
@@ -279,10 +279,10 @@ Migration runs once on engine startup, gated by a marker file:
 1. Parse `networking.json` from the current shape.
 2. Convert to the new layered shape in memory (split L2 / L3).
 3. Generate NM connection keyfiles in
-   `/etc/NetworkManager/system-connections/nasty-<name>.nmconnection`
+   `/etc/NetworkManager/system-connections/atnas-<name>.nmconnection`
    from the new shape, with mode `0600`.
-4. Generate a NASty-owned dropin
-   `/etc/NetworkManager/conf.d/10-nasty.conf` with the
+4. Generate a Atnas-owned dropin
+   `/etc/NetworkManager/conf.d/10-atnas.conf` with the
    `unmanaged-devices` list.
 5. Write the new-shape `networking.json` back to disk.
 6. Stop generating `/etc/nixos/networking.nix` (replace with a stub
@@ -291,7 +291,7 @@ Migration runs once on engine startup, gated by a marker file:
    disable the legacy `networking.bridges/bonds/vlans/interfaces`. This
    is the *only* time we run a rebuild for network purposes after
    migration.
-8. Touch `/var/lib/nasty/.network-migrated-v2`.
+8. Touch `/var/lib/atnas/.network-migrated-v2`.
 
 The one-shot rebuild in step 7 is itself a risky-network-change — it
 flips the active networking backend. It runs inside the equivalent of
@@ -310,7 +310,7 @@ the size of one of the #74 follow-up PRs.
 **Phase 1 — Layered data model (no behavior change).**
 Add the new `Link` / `Address` / `Route` / `Rule` types alongside the
 current ones. Add bidirectional converters. Persist the new shape in
-parallel under `/var/lib/nasty/networking-v2.json`. Validate-as-a-graph
+parallel under `/var/lib/atnas/networking-v2.json`. Validate-as-a-graph
 runs on the new shape and rejects bad input at the API boundary. The
 existing apply path still wins.
 
@@ -345,23 +345,23 @@ feature the model exists to support.
 
 ## What this does *not* solve
 
-- **Docker network creation from NASty.** We don't manage Docker's
+- **Docker network creation from Atnas.** We don't manage Docker's
   networking. We just stop touching it. Letting users create a Docker
   network from the WebUI would be a separate Docker-API integration,
   not a networking model change.
-- **libvirt bridge integration.** Same. NASty's VM module already lets
+- **libvirt bridge integration.** Same. Atnas's VM module already lets
   users attach a VM to a bridge by name; making the WebUI surface
   available bridges with a clear "VM-attach safe" hint is a UI
   improvement, not a model change.
 - **WireGuard / Tailscale management.** Both are already managed by
-  separate NASty modules. They become external from the network
+  separate Atnas modules. They become external from the network
   layer's perspective; the existing modules continue to manage them.
 - **L4 service binding via cgroups / netns.** Network namespaces and
   cgroup-based egress rules are a much bigger feature. The proposed
   model has room for them (a `ServiceBinding` type) but they're not
   in any of the five phases.
 - **High availability / VRRP.** Out of scope. If it ever comes up,
-  `keepalived` lives outside NASty's owned set.
+  `keepalived` lives outside Atnas's owned set.
 
 ## Risks
 

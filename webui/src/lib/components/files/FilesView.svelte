@@ -1,4 +1,13 @@
 <script lang="ts">
+	import FilesToolbar from './FilesToolbar.svelte';
+	import FilesSelectionBar from './FilesSelectionBar.svelte';
+	import FilesListing from './FilesListing.svelte';
+	import FilesArchiveDialogs from './FilesArchiveDialogs.svelte';
+	import FilesEntryDialogs from './FilesEntryDialogs.svelte';
+	import FilesPermissionsDialog from './FilesPermissionsDialog.svelte';
+	import FilesPreviewDialog from './FilesPreviewDialog.svelte';
+	import FilesBulkConfirmDialogs from './FilesBulkConfirmDialogs.svelte';
+	import FilesTrashDialogs from './FilesTrashDialogs.svelte';
 	/**
 	 * The files manager — ONE implementation, mounted two ways (DESKTOP.md R2
 	 * C4/C8).
@@ -42,7 +51,7 @@
 	} from '$lib/files-view-state';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck } from '@lucide/svelte';
+	import { FolderOpen, File, ArrowUp, Upload, FolderPlus, Trash2, Image, Film, Music, FileText, Download, Pencil, Copy, FolderInput, Share2, Check, RotateCcw, Calculator, Loader2, HardDrive, CircleAlert, CircleSlash, Clock, LayoutGrid, List as ListIcon, Search, SearchX, X, Archive, PackageOpen, ShieldCheck, Square, SquareCheck, ChevronRight } from '@lucide/svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import SortTh from '$lib/components/SortTh.svelte';
 	import PathPicker from '$lib/components/PathPicker.svelte';
@@ -1129,7 +1138,7 @@
 		}
 	}
 
-	const DISMISSED_JOBS_KEY = 'nasty.files.dismissedCopyJobs';
+	const DISMISSED_JOBS_KEY = 'atnas.files.dismissedCopyJobs';
 	let fileJobs: Job[] = $state([]);
 	// Jobs started or seen running here; they stay listed when they succeed.
 	let watchedJobs: string[] = $state([]);
@@ -3296,154 +3305,34 @@
      copies is what pushed "New Folder" past the right edge at 375px
      (UI-BENCHMARK "375px 下仍未解决的细节"). From `lg` up every action renders
      exactly as before. -->
-<div class="mb-4 flex items-center justify-between gap-2 sm:gap-4">
-	<nav
-		class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm font-mono"
-		aria-label={i18n.t('files.breadcrumbs')}>
-		<button class="shrink-0 text-muted-foreground hover:text-foreground transition-colors" onclick={() => browse('')}>
-			/fs
-		</button>
-		{#if breadcrumbNav.collapsedCount > 0}
-			<!-- Truncation, not scrolling: the hidden ancestors are one Up press
-			     away, and the current directory always stays visible. -->
-			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
-			<span class="shrink-0 text-muted-foreground" aria-hidden="true">…</span>
-			<span class="sr-only">{i18n.t('files.breadcrumbsHidden', { count: breadcrumbNav.collapsedCount })}</span>
-		{/if}
-		{#each breadcrumbNav.visible as crumb}
-			<span class="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
-			<button
-				class="min-w-0 truncate text-muted-foreground hover:text-foreground transition-colors"
-				title={crumb.label}
-				onclick={() => browse(crumb.path)}>
-				{crumb.label}
-			</button>
-		{/each}
-	</nav>
-	<div class="flex shrink-0 items-center gap-2">
-		<!-- List / grid toggle. `aria-pressed` makes each button a real toggle
-		     control in the accessibility tree; the text label is dropped on the
-		     narrowest screens to keep the row from overflowing, but the
-		     aria-label always names the target view. -->
-		<div
-			class="flex items-center rounded-md border border-border bg-card p-0.5"
-			role="group"
-			aria-label={i18n.t('files.view.label')}>
-			<Button
-				variant={view.viewMode === 'list' ? 'secondary' : 'ghost'}
-				size="sm"
-				class="gap-1 px-1.5"
-				aria-pressed={view.viewMode === 'list'}
-				aria-label={i18n.t('files.view.listAria')}
-				onclick={() => setViewMode('list')}>
-				<ListIcon class="size-3.5" />
-				<span class="hidden sm:inline">{i18n.t('files.view.list')}</span>
-			</Button>
-			<Button
-				variant={view.viewMode === 'grid' ? 'secondary' : 'ghost'}
-				size="sm"
-				class="gap-1 px-1.5"
-				aria-pressed={view.viewMode === 'grid'}
-				aria-label={i18n.t('files.view.gridAria')}
-				onclick={() => setViewMode('grid')}>
-				<LayoutGrid class="size-3.5" />
-				<span class="hidden sm:inline">{i18n.t('files.view.grid')}</span>
-			</Button>
-		</div>
-		{#if toolbar.up}
-			<Button variant="outline" size="sm" onclick={goUp}>
-				<ArrowUp size={14} class="mr-1" /> {i18n.t('files.up')}
-			</Button>
-		{/if}
-		<!-- The recycle bin is a page-level view, not a folder: it is reachable
-		     from anywhere, including the top level where deletions land in one
-		     bin per filesystem. External drives are read-only (nothing is ever
-		     deleted into a bin there), so the entry point is not offered. -->
-		{#if !inExternal}
-			<Button
-				variant="outline"
-				size="sm"
-				class="gap-1"
-				aria-label={i18n.t('files.trash.open')}
-				title={i18n.t('files.trash.open')}
-				onclick={openTrash}>
-				<Trash2 class="size-3.5" />
-				<span class="hidden sm:inline">{i18n.t('files.trash.open')}</span>
-			</Button>
-		{/if}
-		{#if toolbar.upload}
-			<Button variant="outline" size="sm" onclick={triggerUpload} disabled={uploading}>
-				<Upload size={14} class="mr-1" /> {i18n.t('files.upload')}
-			</Button>
-			<span class="hidden text-xs text-muted-foreground lg:inline">{i18n.t('files.drop.hint')}</span>
-		{/if}
-		{#if toolbar.newFolder}
-			<!-- `data-files-new-folder` is the acceptance gate's preferred hook
-			     (smoke-desktop A8); the visible label stays the fallback. -->
-			<Button variant="outline" size="sm" data-files-new-folder onclick={openNewFolder}>
-				<FolderPlus size={14} class="mr-1" /> {i18n.t('files.newFolder')}
-			</Button>
-		{/if}
-		{#if toolbar.showHidden}
-			<label class="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-				<input type="checkbox" bind:checked={view.showHidden} class="h-3.5 w-3.5" />
-				{i18n.t('files.showHidden')}
-			</label>
-		{/if}
-	</div>
-</div>
-
-<!-- Name search. It gets its own row rather than a slot in the toolbar: the
-     toolbar is already at its 375px budget, and a search that replaces the
-     listing needs room for its own status line. -->
-<div class="mb-4 flex flex-wrap items-center gap-2">
-	<div class="relative min-w-0 flex-1 sm:max-w-md">
-		<Search size={14} class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-		<Input
-			value={view.searchQuery}
-			class="pl-8"
-			type="search"
-			autocomplete="off"
-			spellcheck="false"
-			aria-label={i18n.t('files.search.label')}
-			placeholder={i18n.t('files.search.placeholder')}
-			oninput={onSearchInput}
-			onkeydown={(event) => { if (event.key === 'Escape') clearSearch(); }} />
-	</div>
-	{#if searching}
-		<Button variant="ghost" size="sm" class="gap-1" onclick={clearSearch}>
-			<X class="size-3.5" /> {i18n.t('files.search.clear')}
-		</Button>
-	{/if}
-	{#if searchBusy}
-		<span class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-			<Loader2 size={13} class="animate-spin" /> {i18n.t('files.search.busy')}
-		</span>
-	{:else if searching && !searchError}
-		<span class="text-xs text-muted-foreground" role="status">
-			{visibleEntries.length === 1
-				? i18n.t('files.search.resultsOne')
-				: i18n.t('files.search.resultsMany', { count: visibleEntries.length })}
-		</span>
-	{/if}
-</div>
-
-{#if searching && searchTruncated}
-	<div class="mb-4 flex items-start gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" role="status">
-		<CircleAlert size={14} class="mt-0.5 shrink-0" />
-		<span>{i18n.t('files.search.truncated', { count: visibleEntries.length, scanned: searchScanned })}</span>
-	</div>
-{/if}
-
-{#if searching && searchError}
-	<div class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">
-		{searchError}
-	</div>
-{/if}
+<!-- v3.4 (R164): the toolbar + search row is FilesToolbar.svelte (presentational);
+     FilesView keeps ownership of the listing, breadcrumbs, search scheduling and RPC. -->
+<FilesToolbar
+	breadcrumbNav={breadcrumbNav}
+	{view}
+	{toolbar}
+	{searching}
+	{searchBusy}
+	{searchError}
+	{uploading}
+	{inExternal}
+	{searchTruncated}
+	{searchScanned}
+	visibleCount={visibleEntries.length}
+	onbrowse={(path) => browse(path)}
+	onviewmode={(mode) => setViewMode(mode)}
+	onup={() => goUp()}
+	ontrash={() => openTrash()}
+	onupload={() => triggerUpload()}
+	onnewfolder={() => openNewFolder()}
+	onshowhidden={(value) => (view.showHidden = value)}
+	onsearchinput={onSearchInput}
+	onclearsearch={() => clearSearch()}
+/>
 
 <!-- Bulk action bar (visible only when at least one row is selected) -->
 {#if inSnapshot}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info-foreground">
 		<RotateCcw size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.snapshot.lead')}<span class="font-medium">{i18n.t('files.snapshot.badge')}</span>{i18n.t('files.snapshot.mid')}
@@ -3453,7 +3342,7 @@
 {/if}
 
 {#if inExternal}
-	<div class="mb-3 flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-info-foreground">
+	<div class="mb-3 flex items-start gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info-foreground">
 		<HardDrive size={16} class="mt-0.5 shrink-0" />
 		<span>
 			{i18n.t('files.external.lead')}<span class="font-medium">{i18n.t('files.external.badge')}</span>{i18n.t('files.external.mid')}
@@ -3462,54 +3351,24 @@
 	</div>
 {/if}
 
-{#if view.selection.selected.size > 0 && !isRoot}
-	<div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-		<span class="text-sm font-medium">{i18n.t('files.selectedCount', { count: view.selection.selected.size })}</span>
-		<div class="ml-auto flex items-center gap-2">
-			{#if inExternal}
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-			{:else if inSnapshot}
-				<Button size="sm" onclick={() => restoreConfirm = true} disabled={bulkActionRunning}>
-					<RotateCcw size={14} class="mr-1" /> {i18n.t('files.restore')}
-				</Button>
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-			{:else}
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'copy')} disabled={bulkActionRunning}>
-					<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}
-				</Button>
-				<Button size="sm" variant="outline" onclick={() => openPicker(selectedEntries(), 'move')} disabled={bulkActionRunning}>
-					<FolderInput size={14} class="mr-1" /> {i18n.t('files.move')}
-				</Button>
-				<!-- Compress writes into the folder being viewed, so it is offered
-				     only where a file may be created: not on a read-only external
-				     drive or inside a snapshot (the branches above). -->
-				<Button size="sm" variant="outline" class="gap-1" onclick={() => openCompress(selectedEntries())} disabled={bulkActionRunning}>
-					<Archive size={14} /> {i18n.t('files.archive.action')}
-				</Button>
-				{#if view.selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
-					<Button size="sm" variant="outline" class="gap-1" onclick={() => openExtract(selectedEntries()[0])} disabled={bulkActionRunning}>
-						<PackageOpen size={14} /> {i18n.t('files.extract.action')}
-					</Button>
-				{/if}
-				{#if view.selection.selected.size >= 2}
-					<Button size="sm" variant="outline" class="gap-1" onclick={() => openBatchRename()} disabled={bulkActionRunning}>
-						<Pencil size={14} /> {i18n.t('files.batchRename.action')}
-					</Button>
-				{/if}
-				<Button size="sm" variant="destructive" onclick={() => bulkDeleteConfirm = true} disabled={bulkActionRunning}>
-					<Trash2 size={14} class="mr-1" /> {i18n.t('common.delete')}
-				</Button>
-			{/if}
-			<Button size="sm" variant="ghost" onclick={clearSelection} disabled={bulkActionRunning}>
-				{i18n.t('files.clear')}
-			</Button>
-		</div>
-	</div>
-{/if}
+<!-- v3.4 (R168): the bulk-selection bar is FilesSelectionBar.svelte (presentational);
+     FilesView keeps ownership of the selection set, dialogs, busy flags, undo and RPC. -->
+<FilesSelectionBar
+	visible={!isRoot && view.selection.selected.size > 0}
+	selectedCount={view.selection.selected.size}
+	{inExternal}
+	{inSnapshot}
+	busy={bulkActionRunning}
+	zipExtractable={view.selection.selected.size === 1 && isZipArchive(selectedEntries()[0]?.name ?? '')}
+	oncopy={() => openPicker(selectedEntries(), 'copy')}
+	onmove={() => openPicker(selectedEntries(), 'move')}
+	onrestore={() => (restoreConfirm = true)}
+	oncompress={() => openCompress(selectedEntries())}
+	onextract={() => openExtract(selectedEntries()[0])}
+	onbatchrename={() => openBatchRename()}
+	ondelete={() => (bulkDeleteConfirm = true)}
+	onclear={() => clearSelection()}
+/>
 
 <!-- Bulk action progress strip -->
 {#if bulkActionRunning}
@@ -3657,295 +3516,64 @@
 	</div>
 {/if}
 
-<!-- File listing (also the drag-and-drop drop target) -->
-<div
-	class="surface relative min-h-24"
-	role="region"
-	aria-label={i18n.t('files.drop.listAria')}
-	ondragover={onListDragOver}
-	ondragleave={onListDragLeave}
-	ondrop={onListDrop}>
-	{#if dropZoneVisible}
-		<div
-			class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/80"
-			aria-hidden="true">
-			<div class="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm font-medium shadow-lg">
-				<Upload size={18} class="shrink-0 text-primary" />
-				<span>{i18n.t('files.drop.uploadHere', { path: view.path || '/fs' })}</span>
-			</div>
-		</div>
-	{/if}
-	{#if loading}
-		<p class="text-muted-foreground">{i18n.t('files.loading')}</p>
-	{:else if visibleEntries.length === 0 && searching}
-		<div class="empty">
-			<EmptyState
-				icon={SearchX}
-				title={i18n.t('files.search.none', { query: view.searchQuery.trim() })}
-				actionLabel={i18n.t('files.search.clear')}
-				onaction={clearSearch}
-			/>
-		</div>
-	{:else if visibleEntries.length === 0}
-		<EmptyState
-			icon={FolderOpen}
-			title={view.path ? i18n.t('files.emptyDirectory') : i18n.t('files.noFilesystems')}
-			actionLabel={view.path ? undefined : i18n.t('nav.filesystems')}
-			onaction={view.path ? undefined : () => goto('/filesystems')}
-		/>
-	{:else if view.viewMode === 'list'}
-	<table
-		class="w-full text-sm"
-		role="grid"
-		aria-multiselectable={isRoot ? 'false' : 'true'}
-		aria-label={i18n.t('files.drop.listAria')}
-		bind:this={listHost}>
-		<thead>
-			<tr>
-				{#if !isRoot}
-					<th class="w-10 border-b border-border px-3 py-2">
-						<input
-							type="checkbox"
-							class="h-3.5 w-3.5"
-							aria-label={i18n.t('files.selectAll')}
-							checked={view.selection.selected.size > 0 && view.selection.selected.size === visibleEntries.length}
-							indeterminate={view.selection.selected.size > 0 && view.selection.selected.size < visibleEntries.length}
-							onchange={toggleSelectAll} />
-					</th>
-				{/if}
-				<SortTh label={i18n.t('files.col.name')} active={view.sortKey === 'name'} dir={view.sortDir} onclick={() => toggleSort('name')} />
-				<SortTh label={i18n.t('files.col.size')} active={view.sortKey === 'size'} dir={view.sortDir} onclick={() => toggleSort('size')} align="right" />
-				<SortTh label={i18n.t('files.col.modified')} active={view.sortKey === 'modified'} dir={view.sortDir} onclick={() => toggleSort('modified')} align="right" />
-				{#if !isRoot}
-					<th class="w-10 border-b border-border px-3 py-2"></th>
-				{/if}
-			</tr>
-		</thead>
-		<tbody>
-			{#each visibleEntries as entry, index}
-				<tr
-					data-file-index={index}
-					tabindex={rowTabIndex(index, view.focusIndex, visibleEntries.length)}
-					aria-selected={isSelected(entry.name) ? 'true' : 'false'}
-					class="border-b border-border/70 outline-none transition-colors group hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {isSelected(entry.name) ? 'bg-muted/20' : ''} {index === view.focusIndex ? 'ring-2 ring-inset ring-ring' : ''} {folderDropTarget === entry.name ? 'bg-primary/10' : ''}"
-					onfocus={() => { if (view.focusIndex !== index) view.focusIndex = index; }}
-					onclick={(e) => onRowClick(e, index)}
-					draggable={canMoveEntries}
-					oncontextmenu={(e) => onRowContextMenu(e, entry)}
-					onkeydown={(e) => { onRowKeydown(e, index); onRowMenuKey(e, entry); }}
-					ondragstart={(e) => onRowDragStart(e, entry)}
-					ondragend={resetDragState}
-					ondragover={(e) => onRowDragOver(e, entry)}
-					ondragleave={(e) => onRowDragLeave(e, entry)}
-					ondrop={(e) => onRowDrop(e, entry)}>
-					{#if !isRoot}
-						<td class="px-3 py-2">
-							<input
-								type="checkbox"
-								class="h-3.5 w-3.5"
-								tabindex="-1"
-								aria-label={i18n.t('files.selectEntry', { name: entry.name })}
-								checked={isSelected(entry.name)}
-								onchange={() => toggleSelected(entry.name)} />
-						</td>
-					{/if}
-					<td class="px-3 py-2">
-						{#if entry.is_dir}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors" tabindex="-1" onclick={() => navigateTo(entry)}>
-								<FolderOpen size={16} class="text-yellow-500 shrink-0" />
-								<span class="font-medium">{entry.name}</span>
-							</button>
-							{#if folderDropTarget === entry.name}
-								<span class="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
-									{i18n.t('files.drop.moveHere', { folder: entry.name })}
-								</span>
-							{/if}
-						{:else}
-							{@const cat = fileCategory(entry.name)}
-							<button class="flex items-center gap-2 hover:text-primary transition-colors text-left" tabindex="-1" onclick={() => openPreview(entry)}>
-								{#if cat === 'image'}
-									<Image size={16} class="text-info-foreground shrink-0" />
-								{:else if cat === 'video'}
-									<Film size={16} class="text-purple-400 shrink-0" />
-								{:else if cat === 'audio'}
-									<Music size={16} class="text-success-foreground shrink-0" />
-								{:else if cat === 'pdf' || cat === 'text'}
-									<FileText size={16} class="text-orange-400 shrink-0" />
-								{:else}
-									<File size={16} class="text-muted-foreground shrink-0" />
-								{/if}
-								<span class={isPreviewable(entry) ? '' : 'text-foreground'}>{entry.name}</span>
-							</button>
-						{/if}
-						{#if searching}
-							<!-- The containing folder, so two hits with the same name are
-							     distinguishable and the row's location is explicit. -->
-							<span class="ml-2 truncate font-mono text-xs text-muted-foreground" title={entryFolder(entry)}>
-								{entryFolder(entry)}
-							</span>
-						{/if}
-					</td>
-					<td class="px-3 py-2 text-right text-sm text-muted-foreground tabular-nums">
-						{#if !entry.is_dir}
-							{formatSize(entry.size)}
-						{:else if typeof folderSizes[entry.name] === 'number'}
-							{folderSizes[entry.name] === 0 ? i18n.t('files.emptyFolder') : formatSize(folderSizes[entry.name] as number)}
-						{:else if folderSizes[entry.name] === 'loading'}
-							<Loader2 size={14} class="inline animate-spin" />
-						{:else}
-							—
-						{/if}
-					</td>
-					<td class="px-3 py-2 text-right text-xs text-muted-foreground tabular-nums">{formatDate(entry.modified)}</td>
-					{#if !isRoot}
-						<td class="px-3 py-2 text-right">
-							<div class="file-row-actions flex items-center justify-end gap-2 transition-opacity">
-								{#if entry.is_dir}
-									<button
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										tabindex="-1"
-										onclick={() => calcFolderSize(entry)}
-										disabled={folderSizes[entry.name] === 'loading'}
-										aria-label={i18n.t('files.calcSizeAria', { name: entry.name })}
-										title={i18n.t('files.calcSize')}>
-										<Calculator size={14} />
-									</button>
-								{/if}
-								{#if !entry.is_dir}
-									<a
-										href={contentUrl(entry)}
-										download={entry.name}
-										tabindex="-1"
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										aria-label={i18n.t('files.downloadAria', { name: entry.name })}
-										title={i18n.t('files.download')}>
-										<Download size={14} />
-									</a>
-								{/if}
-								{#if !entry.is_dir && isZipArchive(entry.name) && !inExternal && !inSnapshot}
-									<!-- Extract next to the archive: the destination is the
-									     folder being viewed, the same rule Compress follows. -->
-									<Button
-										variant="ghost"
-										size="xs"
-										class="h-5 px-1 text-muted-foreground hover:text-foreground"
-										tabindex={-1}
-										onclick={() => openExtract(entry)}
-										aria-label={i18n.t('files.extract.aria', { name: entry.name })}
-										title={i18n.t('files.extract.action')}>
-										<PackageOpen size={14} />
-									</Button>
-								{/if}
-								{#if canCreateGuestShares && !inExternal}
-									<button
-										class="text-muted-foreground hover:text-foreground transition-colors"
-										tabindex="-1"
-										onclick={() => openShare(entry)}
-										aria-label={i18n.t('files.shareCreateAria', { name: entry.name })}
-										title={i18n.t('files.shareCreateTitle')}>
-										<Share2 size={14} />
-									</button>
-								{/if}
-								{#if !inExternal && !inSnapshot}
-									<!-- Snapshot trees and external drives are read-only, so
-									     the mode editor is not offered there. -->
-									<Button
-										variant="ghost"
-										size="xs"
-										class="h-5 px-1 text-muted-foreground hover:text-foreground"
-										tabindex={-1}
-										onclick={() => openPermissions(entry)}
-										aria-label={i18n.t('files.perm.aria', { name: entry.name })}
-										title={i18n.t('files.perm.action')}>
-										<ShieldCheck size={14} />
-									</Button>
-								{/if}
-								{#if !inExternal}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => startRename(entry)}
-									aria-label={i18n.t('files.renameAria', { name: entry.name })}
-									title={i18n.t('files.rename')}>
-									<Pencil size={14} />
-								</button>
-								{/if}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => openPicker([entry], 'copy')}
-									aria-label={i18n.t('files.copyAria', { name: entry.name })}
-									title={i18n.t('files.copyTo')}>
-									<Copy size={14} />
-								</button>
-								{#if !inExternal}
-								<button
-									class="text-muted-foreground hover:text-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => openPicker([entry], 'move')}
-									aria-label={i18n.t('files.moveAria', { name: entry.name })}
-									title={i18n.t('files.moveTo')}>
-									<FolderInput size={14} />
-								</button>
-								<button
-									class="text-muted-foreground hover:text-destructive-foreground transition-colors"
-									tabindex="-1"
-									onclick={() => deleteTarget = entry}
-									aria-label={i18n.t('files.deleteAria', { name: entry.name })}
-									title={i18n.t('common.delete')}>
-									<Trash2 size={14} />
-								</button>
-								{/if}
-							</div>
-						</td>
-					{/if}
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-	{:else}
-		<!-- Grid view (UI-BENCHMARK #7). Keyed on the directory so the grid's
-		     failed-thumbnail fallback set starts clean on navigation.
-		     The wrapper owns the keyboard handler and the roving tabindex; the
-		     tiles themselves are drawn by FilesGrid, which this workstream does
-		     not own. See the report: tile-level role/aria-selected needs a
-		     FilesGrid prop. `role="group"` is deliberate — claiming role="grid"
-		     without the per-tile roles would describe a widget that is not
-		     really there. -->
-		<!-- role="group" is not interactive by role, but every event that
-		     reaches this handler originated on a real tile button element; the
-		     wrapper only listens so movement survives a tile re-render. -->
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<div
-			class="min-w-0"
-			role="group"
-			aria-label={i18n.t('files.grid.label')}
-			bind:this={gridHost}
-			onkeydown={onGridKeydown}>
-			{#key view.path}
-				<FilesGrid
-					entries={visibleEntries}
-					selected={view.selection.selected}
-					selectable={!isRoot}
-					allSelected={view.selection.selected.size > 0 && view.selection.selected.size === visibleEntries.length}
-					onToggleSelectAll={toggleSelectAll}
-					canMove={canMoveEntries}
-					folderDropTarget={folderDropTarget}
-					contentUrl={contentUrl}
-					onOpen={(entry) => (entry.is_dir ? navigateTo(entry) : openPreview(entry))}
-					onToggleSelected={toggleSelected}
-					onContextMenu={onGridContextMenu}
-					onMenuKey={onGridMenuKey}
-					onDragStart={onRowDragStart}
-					onDragEnd={resetDragState}
-					onDragOver={onRowDragOver}
-					onDragLeave={onRowDragLeave}
-					onDrop={onRowDrop} />
-			{/key}
-		</div>
-	{/if}
-</div>
-
+<!-- v3.4 (R179-work): the list/grid surface is FilesListing.svelte
+     (presentational); selection, keyboard, DND, RPC and all dialog state stay
+     owned by FilesView. -->
+<FilesListing
+	{view}
+	{loading}
+	entries={visibleEntries}
+	{searching}
+	{dropZoneVisible}
+	{isRoot}
+	{inExternal}
+	{inSnapshot}
+	{canMoveEntries}
+	{canCreateGuestShares}
+	{folderDropTarget}
+	{folderSizes}
+	bind:listHost
+	bind:gridHost
+	{rowTabIndex}
+	{fileCategory}
+	isPreviewable={(entry) => isPreviewable(entry)}
+	{entryFolder}
+	{contentUrl}
+	{isZipArchive}
+	{formatSize}
+	{formatDate}
+	onListDragOver={onListDragOver}
+	onListDragLeave={onListDragLeave}
+	onListDrop={onListDrop}
+	onClearSearch={clearSearch}
+	onGotoFilesystems={() => goto('/filesystems')}
+	onToggleSelectAll={toggleSelectAll}
+	onToggleSort={toggleSort}
+	onIsSelected={isSelected}
+	onRowFocus={(index) => { if (view.focusIndex !== index) view.focusIndex = index; }}
+	onRowClick={onRowClick}
+	onRowContextMenu={onRowContextMenu}
+	onRowKeydown={onRowKeydown}
+	onRowMenuKey={onRowMenuKey}
+	onRowDragStart={onRowDragStart}
+	onResetDragState={resetDragState}
+	onRowDragOver={onRowDragOver}
+	onRowDragLeave={onRowDragLeave}
+	onRowDrop={onRowDrop}
+	onNavigate={navigateTo}
+	onOpenPreview={openPreview}
+	onCalcFolderSize={(entry) => void calcFolderSize(entry)}
+	onExtract={openExtract}
+	onShare={openShare}
+	onOpenPermissions={openPermissions}
+	onStartRename={startRename}
+	onOpenPicker={openPicker}
+	onDelete={(entry) => deleteTarget = entry}
+	onToggleSelected={toggleSelected}
+	onGridKeydown={onGridKeydown}
+	onGridContextMenu={onGridContextMenu}
+	onGridMenuKey={onGridMenuKey}
+/>
 	<!-- Polite live region for view.selection changes. It stays in the DOM with an
 	     empty message until the first debounced change, so screen readers do
 	     not announce a region that was just inserted with text in it. -->
@@ -3961,674 +3589,146 @@
 		onAction={runMobileBarAction} />
 </div>
 
-<!-- New folder modal (A8). The old inline field is gone: a name is typed in a real
-     dialog with an accessible title, an autofocused field, a Create button and the
-     validation message INSIDE the panel. Everything it renders is per instance
-     (`newFolderOpen`, `newDirName`, the guard id), so two Files windows own two
-     independent dialogs. -->
-<FileDialog
-	bind:open={newFolderOpen}
-	title={i18n.t('files.newFolder')}
-	description={i18n.t('files.newFolderIn', { path: `/fs/${view.path}` })}
-	onBeforeClose={() => newFolderGuard.confirmClose()}
-	onOpenChange={(next) => {
-		if (!next) closeNewFolder();
-	}}>
-	<label class="block">
-		<span class="sr-only">{i18n.t('files.folderName')}</span>
-		<!-- svelte-ignore a11y_autofocus -->
-		<Input
-			id="files-new-folder-name-{instanceId}"
-			data-files-new-folder-input
-			type="text"
-			bind:value={newDirName}
-			placeholder={i18n.t('files.folderName')}
-			class={requiredFieldCls(!newDirName.trim(), mkdirTried)}
-			onkeydown={(e) => {
-				if (e.key === 'Enter') createDir();
-			}}
-			autofocus
-		/>
-	</label>
-	{#if mkdirTried && !newDirName.trim()}
-		<p class="text-xs text-destructive-foreground" role="alert">
-			{i18n.t('files.batchRename.problem.empty')}
-		</p>
-	{/if}
-	{#snippet footer()}
-		<Button variant="secondary" onclick={requestCloseNewFolder}>{i18n.t('common.cancel')}</Button>
-		<Button onclick={createDir}>{i18n.t('common.create')}</Button>
-	{/snippet}
-</FileDialog>
+<!-- v3.4 (R182-work): new folder, rename, delete confirmation and guest-share
+     creation dialogs are FilesEntryDialogs.svelte (presentational); validation,
+     unsaved guards, clipboard/share APIs and all state stay in FilesView. -->
+<FilesEntryDialogs
+	{instanceId}
+	viewPath={view.path}
+	bind:newFolderOpen
+	bind:newDirName
+	{mkdirTried}
+	bind:renameOpen
+	{renameTarget}
+	bind:renameValue
+	{renameTried}
+	{deleteTarget}
+	{shareTarget}
+	{shareUrl}
+	{shareCopied}
+	bind:shareExpiry
+	bind:sharePassword
+	bind:shareMaxDownloads
+	bind:shareNote
+	{shareBusy}
+	{shareError}
+	onBeforeCloseNewFolder={() => newFolderGuard.confirmClose()}
+	onCloseNewFolder={closeNewFolder}
+	onRequestCloseNewFolder={requestCloseNewFolder}
+	onCreateDir={() => void createDir()}
+	onBeforeCloseRename={() => renameGuard.confirmClose()}
+	onCloseRename={closeRename}
+	onRequestCloseRename={requestCloseRename}
+	onConfirmRename={() => void confirmRename()}
+	onConfirmDelete={() => void confirmDelete()}
+	onCancelDelete={() => (deleteTarget = null)}
+	onCopyShareUrl={() => void copyShareUrl()}
+	onCloseShare={() => (shareTarget = null)}
+	onCreateShare={() => void createShare()}
+/>
 
-<!-- Rename modal (A8's sibling: the task book says rename is a Modal too). The
-     panel is `FileDialog` — the project's dialog composition — so the close
-     paths, focus restore and Escape are the primitives', not a hand-rolled
-     overlay's, and an edited name goes through the unsaved guard. -->
-<FileDialog
-	bind:open={renameOpen}
-	title={renameTarget?.is_dir ? i18n.t('files.renameTitleFolder') : i18n.t('files.renameTitleFile')}
-	description={renameTarget ? i18n.t('files.renameNewName', { name: renameTarget.name }) : ''}
-	onBeforeClose={() => renameGuard.confirmClose()}
-	onOpenChange={(next) => {
-		if (!next) closeRename();
-	}}>
-	<label class="block">
-		<span class="sr-only">{i18n.t('files.renameNewName', { name: renameTarget?.name ?? '' })}</span>
-		<!-- svelte-ignore a11y_autofocus -->
-		<Input
-			id="files-rename-name-{instanceId}"
-			type="text"
-			bind:value={renameValue}
-			class="font-mono {requiredFieldCls(!renameValue.trim() || renameValue === renameTarget?.name, renameTried)}"
-			onkeydown={(e) => {
-				if (e.key === 'Enter') confirmRename();
-			}}
-			autofocus
-		/>
-	</label>
-	{#if renameTried && !renameValue.trim()}
-		<p class="text-xs text-destructive-foreground" role="alert">
-			{i18n.t('files.batchRename.problem.empty')}
-		</p>
-	{:else if renameTried && renameValue === renameTarget?.name}
-		<p class="text-xs text-destructive-foreground" role="alert">{i18n.t('files.renameUnchanged')}</p>
-	{/if}
-	{#snippet footer()}
-		<Button variant="secondary" onclick={requestCloseRename}>{i18n.t('common.cancel')}</Button>
-		<Button onclick={confirmRename}>{i18n.t('files.rename')}</Button>
-	{/snippet}
-</FileDialog>
-
-<!-- Delete confirmation -->
-{#if deleteTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{deleteTarget.is_dir ? i18n.t('files.deleteTitleFolder') : i18n.t('files.deleteTitleFile')}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{#if deleteTarget.is_dir}
-						{i18n.t('files.deleteFolderBody', { name: deleteTarget.name })}
-					{:else}
-						{i18n.t('files.deleteFileBody', { name: deleteTarget.name })}
-					{/if}
-				</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={confirmDelete}>{i18n.t('common.delete')}</Button>
-					<Button variant="secondary" onclick={() => deleteTarget = null}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Guest share creation -->
-{#if shareTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				{#if shareUrl}
-					<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.share.linkReady')}</h3>
-					<p class="mb-3 text-sm text-muted-foreground">
-						{i18n.t('files.share.copyNow')}<a href="/sharing#guest" class="underline">{i18n.t('files.share.guestShares')}</a>{i18n.t('files.share.copyNowTail')}
-					</p>
-					<div class="mb-4 flex items-center gap-2">
-						<input
-							class="h-9 w-full rounded-md border border-input bg-transparent px-3 font-mono text-xs"
-							readonly
-							value={shareUrl} />
-						<Button variant="secondary" size="sm" onclick={copyShareUrl}>
-							{#if shareCopied}<Check size={14} class="mr-1" /> {i18n.t('files.share.copied')}{:else}<Copy size={14} class="mr-1" /> {i18n.t('files.copy')}{/if}
-						</Button>
-					</div>
-					<div class="flex justify-end">
-						<Button onclick={() => (shareTarget = null)}>{i18n.t('files.share.done')}</Button>
-					</div>
-				{:else}
-					<h3 class="mb-1 text-lg font-semibold">{shareTarget.is_dir ? i18n.t('files.shareTitleFolder') : i18n.t('files.shareTitleFile')}</h3>
-					<p class="mb-4 text-sm text-muted-foreground">
-						{i18n.t('files.share.body', { name: shareTarget.name })}
-					</p>
-
-					<div class="mb-4">
-						<label for="share-expiry-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.expires')}</label>
-						<select
-							id="share-expiry-{instanceId}"
-							bind:value={shareExpiry}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-							<option value="1">{i18n.t('files.share.expiry1')}</option>
-							<option value="7">{i18n.t('files.share.expiry7')}</option>
-							<option value="30">{i18n.t('files.share.expiry30')}</option>
-							<option value="0">{i18n.t('files.share.never')}</option>
-						</select>
-					</div>
-
-					<div class="mb-4">
-						<label for="share-password-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.password')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-password-{instanceId}"
-							type="password"
-							autocomplete="new-password"
-							bind:value={sharePassword}
-							placeholder={i18n.t('files.share.noPassword')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-
-					<div class="mb-4">
-						<label for="share-maxdl-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.downloadLimit')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-maxdl-{instanceId}"
-							type="number"
-							min="1"
-							bind:value={shareMaxDownloads}
-							placeholder={i18n.t('files.share.unlimited')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-
-					<div class="mb-4">
-						<label for="share-note-{instanceId}" class="text-sm font-medium">{i18n.t('files.share.note')} <span class="text-muted-foreground">{i18n.t('files.share.optional')}</span></label>
-						<input
-							id="share-note-{instanceId}"
-							bind:value={shareNote}
-							placeholder={i18n.t('files.share.notePlaceholder')}
-							class="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" />
-					</div>
-					{#if shareError}
-						<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{shareError}</p>
-					{/if}
-
-					<div class="flex justify-end gap-2">
-						<Button variant="secondary" onclick={() => (shareTarget = null)} disabled={shareBusy}>{i18n.t('common.cancel')}</Button>
-						<Button onclick={createShare} disabled={shareBusy}>{shareBusy ? i18n.t('files.share.creating') : i18n.t('files.share.createLink')}</Button>
-					</div>
-				{/if}
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Permissions dialog -->
+<!-- v3.4 (R183-work): the permissions editor is FilesPermissionsDialog.svelte
+     (presentational); stat/mode state, preview requests, guard/save decisions
+     and /api/files permission RPC stay owned by FilesView. -->
 {#if permTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-		<Card class="w-full max-w-lg" role="dialog" aria-modal="true" aria-labelledby="perm-dialog-title-{instanceId}">
-			<CardContent class="pt-6">
-				<h3 id="perm-dialog-title-{instanceId}" class="mb-1 text-lg font-semibold">{permTitle}</h3>
-				<p class="mb-4 truncate font-mono text-xs text-muted-foreground" title={permStat?.path ?? entryPath(permTarget)}>
-					{permStat?.path ?? entryPath(permTarget)}
-				</p>
-
-				{#if permLoading}
-					<p class="mb-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
-						<Loader2 size={14} class="animate-spin" /> {i18n.t('files.perm.loading')}
-					</p>
-					<div class="flex justify-end">
-						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
-					</div>
-				{:else if permLoadError}
-					<p class="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{permLoadError}</p>
-					<div class="flex justify-end">
-						<Button variant="secondary" onclick={resetPermissions}>{i18n.t('common.close')}</Button>
-					</div>
-				{:else if permStat && permMode}
-					<!-- Operators read both spellings; the numeric is the one the
-					     chmod endpoint's structured object round-trips, the symbolic
-					     is the one `ls` prints. -->
-					<div class="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-						<span class="text-sm font-medium">{i18n.t('files.perm.mode')}</span>
-						<span class="font-mono text-sm">{permOctal}</span>
-						<span class="font-mono text-sm text-muted-foreground" title={i18n.t('files.perm.symbolic')}>{permSymbolic}</span>
-					</div>
-
-					<!-- The 3×3 rwx grid. Each cell is a toggle Button with
-					     `aria-pressed`, not a native checkbox: the design-system
-					     ratchet allows no new native input element, and to a
-					     keyboard/screen reader this is the same two-state control. -->
-					<div class="mb-3 grid grid-cols-4 items-center gap-1" role="group" aria-label={i18n.t('files.perm.mode')}>
-						<span></span>
-						{#each PERM_WHOS as who}
-							<span class="text-center text-xs font-medium text-muted-foreground">{i18n.t(`files.perm.who.${who}`)}</span>
-						{/each}
-						{#each PERM_WHATS as what}
-							<span class="text-xs text-muted-foreground">{i18n.t(`files.perm.what.${what}`)}</span>
-							{#each PERM_WHOS as who}
-								<Button
-									size="xs"
-									variant={bitAt(who, what) ? 'secondary' : 'ghost'}
-									class="h-7 justify-center px-0"
-									aria-pressed={bitAt(who, what)}
-									aria-label={i18n.t('files.perm.bit', {
-										who: i18n.t(`files.perm.who.${who}`),
-										what: i18n.t(`files.perm.what.${what}`)
-									})}
-									disabled={!permCanEditMode}
-									onclick={() => togglePermBit(who, what)}>
-									{#if bitAt(who, what)}<Check size={12} />{:else}<span class="opacity-25">·</span>{/if}
-								</Button>
-							{/each}
-						{/each}
-					</div>
-
-					<div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-						<span>{i18n.t('files.perm.special')}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setuid ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.setuid')} {permMode.setuid ? '1' : '0'}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.setgid ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.setgid')} {permMode.setgid ? '1' : '0'}</span>
-						<span class="rounded border border-border px-1.5 py-0.5 font-mono {permMode.sticky ? 'text-primary' : 'text-muted-foreground'}">{i18n.t('files.perm.special.sticky')} {permMode.sticky ? '1' : '0'}</span>
-					</div>
-					<p class="mb-4 text-xs text-muted-foreground">{i18n.t('files.perm.specialHint')}</p>
-
-					<div class="mb-3 grid gap-3 sm:grid-cols-2">
-						<div>
-							<label for="perm-uid-{instanceId}" class="text-xs font-medium text-muted-foreground">{i18n.t('files.perm.ownerUid')}</label>
-							{#if permCanEditOwner}
-								<Input
-									id="perm-uid-{instanceId}"
-									type="text"
-									inputmode="numeric"
-									autocomplete="off"
-									class="mt-1 font-mono"
-									bind:value={permUid} />
-							{:else}
-								<p class="mt-1 font-mono text-sm">{permStat.uid}</p>
-							{/if}
-							<p class="mt-1 text-xs text-muted-foreground">
-								{permStat.owner ?? i18n.t('files.perm.unknownUser', { uid: permStat.uid })}
-							</p>
-						</div>
-						<div>
-							<label for="perm-gid-{instanceId}" class="text-xs font-medium text-muted-foreground">{i18n.t('files.perm.groupGid')}</label>
-							{#if permCanEditOwner}
-								<Input
-									id="perm-gid-{instanceId}"
-									type="text"
-									inputmode="numeric"
-									autocomplete="off"
-									class="mt-1 font-mono"
-									bind:value={permGid} />
-							{:else}
-								<p class="mt-1 font-mono text-sm">{permStat.gid}</p>
-							{/if}
-							<p class="mt-1 text-xs text-muted-foreground">
-								{permStat.group ?? i18n.t('files.perm.unknownGroup', { gid: permStat.gid })}
-							</p>
-						</div>
-					</div>
-
-					{#each permDenials as code}
-						<p class="mb-1 text-xs text-muted-foreground">{refusalText(code)}</p>
-					{/each}
-
-					{#if permCanRecursive}
-						<div class="mt-3 mb-3 rounded-md border border-border p-3">
-							<Button
-								variant={permRecursive ? 'secondary' : 'outline'}
-								size="sm"
-								class="gap-1"
-								aria-pressed={permRecursive}
-								onclick={() => (permRecursive = !permRecursive)}>
-								{#if permRecursive}<Check size={12} />{/if}
-								{i18n.t('files.perm.recursive')}
-							</Button>
-							<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.perm.recursiveHint')}</p>
-							{#if permRecursive}
-								{#if permPreviewBusy}
-									<p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-										<Loader2 size={12} class="animate-spin" /> {i18n.t('files.perm.recursiveLoading')}
-									</p>
-								{:else if permPreviewCode}
-									<p class="mt-2 text-xs text-destructive-foreground" role="alert">{refusalText(permPreviewCode)}</p>
-								{:else if permCount !== null}
-									<p class="mt-2 text-xs text-foreground" role="status">
-										{permCount === 1
-											? i18n.t('files.perm.recursiveCountOne')
-											: i18n.t('files.perm.recursiveCountMany', { count: permCount })}
-										{#if permSkipped > 0}
-											{permSkipped === 1
-												? i18n.t('files.perm.recursiveSkippedOne')
-												: i18n.t('files.perm.recursiveSkippedMany', { count: permSkipped })}
-										{/if}
-									</p>
-								{/if}
-							{/if}
-						</div>
-					{/if}
-
-					{#if permError}
-						<p class="mb-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{permError}</p>
-					{/if}
-
-					<div class="flex items-center justify-end gap-2">
-						{#if permEditable}
-							<Button
-								onclick={savePermissions}
-								disabled={permSaveDisabled}
-								title={permDirty ? undefined : i18n.t('files.perm.noChange')}>
-								{permSaving ? i18n.t('files.perm.saving') : i18n.t('common.save')}
-							</Button>
-						{/if}
-						<Button variant="secondary" onclick={resetPermissions} disabled={permSaving}>
-							{permEditable ? i18n.t('common.cancel') : i18n.t('common.close')}
-						</Button>
-					</div>
-				{/if}
-			</CardContent>
-		</Card>
-	</div>
+	<FilesPermissionsDialog
+		{instanceId}
+		{permTitle}
+		permPath={permStat?.path ?? entryPath(permTarget)}
+		{permStat}
+		{permLoading}
+		{permLoadError}
+		{permMode}
+		{permOctal}
+		{permSymbolic}
+		{permCanEditMode}
+		{permCanEditOwner}
+		{permCanRecursive}
+		bind:permRecursive
+		bind:permUid
+		bind:permGid
+		{permDenials}
+		{permPreviewBusy}
+		{permPreviewCode}
+		{permCount}
+		{permSkipped}
+		{permError}
+		{permEditable}
+		{permSaveDisabled}
+		{permDirty}
+		{permSaving}
+		{bitAt}
+		{togglePermBit}
+		{refusalText}
+		onSavePermissions={() => void savePermissions()}
+		onResetPermissions={resetPermissions}
+	/>
 {/if}
 
-<!-- File preview modal -->
-{#if previewFile}
-	{@const cat = fileCategory(previewFile.name)}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm" role="button" tabindex="-1" onclick={() => { if (!editing) previewFile = null; }} onkeydown={(e) => { if (e.key === 'Escape' && !editing) previewFile = null; }}>
-		<div class="relative flex flex-col max-w-[90vw] max-h-[90vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl" role="presentation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-			<!-- Header -->
-			<div class="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border">
-				<span class="text-sm font-semibold text-white font-mono">{previewFile.name}{editing ? i18n.t('files.preview.editing') : ''}</span>
-				<div class="flex items-center gap-2">
-					{#if cat === 'text' && !isRoot && !inExternal}
-						{#if editing}
-							<Button size="xs" onclick={saveEdit} disabled={editSaving}>
-								{editSaving ? i18n.t('files.preview.saving') : i18n.t('common.save')}
-							</Button>
-							<Button variant="ghost" size="xs" onclick={cancelEdit} disabled={editSaving} class="text-white hover:text-white/80">
-								{i18n.t('common.cancel')}
-							</Button>
-						{:else}
-							<button
-								class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-								onclick={startEdit}
-								title={i18n.t('files.preview.editTitle')}>
-								<Pencil size={12} /> {i18n.t('files.preview.edit')}
-							</button>
-						{/if}
-					{/if}
-					<a
-						href={contentUrl(previewFile)}
-						download={previewFile.name}
-						class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
-						<Download size={12} /> {i18n.t('files.download')}
-					</a>
-					<Button variant="ghost" size="xs" onclick={() => { if (!editing) previewFile = null; }} disabled={editing} class="text-white hover:text-white/80">
-						{i18n.t('common.close')}
-					</Button>
-				</div>
-			</div>
+<!-- v3.4 (R184-work): the file preview/edit modal is FilesPreviewDialog.svelte
+     (presentational); preview loading, edit-buffer RPC, guards and file state
+     stay owned by FilesView. -->
+<FilesPreviewDialog
+	{previewFile}
+	{editing}
+	{editSaving}
+	bind:editBuffer
+	{previewText}
+	bind:previewImageFailed
+	{isRoot}
+	{inExternal}
+	{fileCategory}
+	{contentUrl}
+	onClose={() => { if (!editing) previewFile = null; }}
+	onStartEdit={startEdit}
+	onCancelEdit={cancelEdit}
+	onSaveEdit={() => void saveEdit()}
+/>
 
-			<!-- Content -->
-			<!-- Tall media properties must start at the scroll origin, not above it. -->
-			<div class="flex-1 overflow-auto p-4 {cat === 'video' || cat === 'audio' ? 'min-h-0' : 'flex items-center justify-center min-h-[200px]'}">
-				{#if cat === 'image'}
-					{#if previewImageFailed}
-						<!-- HEIC/HEIF arrive here today: the engine reads their capture date
-						     but cannot decode them (no licence-compatible HEVC decoder), so an
-						     <img> can only fail. Say so and offer the file, rather than
-						     showing a broken image. -->
-						<div class="text-center" role="status">
-							<p class="text-sm text-muted-foreground">{i18n.t('files.preview.cannotPreview')}</p>
-							<a
-								class="mt-2 inline-block text-sm underline"
-								href={contentUrl(previewFile)}
-								download={previewFile.name}
-							>
-								{i18n.t('files.preview.download')}
-							</a>
-						</div>
-					{:else}
-						<img
-							src={contentUrl(previewFile)}
-							alt={previewFile.name}
-							class="max-w-full max-h-[80vh] object-contain"
-							onerror={() => (previewImageFailed = true)}
-						/>
-					{/if}
-				{:else if cat === 'video' || cat === 'audio'}
-					{#key contentUrl(previewFile)}
-						<div class="dark w-[80vw] max-w-4xl text-foreground"><MediaPreview url={contentUrl(previewFile)} name={previewFile.name} mediaKind={cat} /></div>
-					{/key}
-				{:else if cat === 'pdf'}
-					<iframe src={contentUrl(previewFile)} class="w-full h-[80vh]" title={previewFile.name}></iframe>
-				{:else if cat === 'text'}
-					{#if editing}
-						<textarea
-							bind:value={editBuffer}
-							spellcheck="false"
-							class="w-[80vw] max-w-3xl h-[70vh] resize-none rounded-md border border-input bg-background p-3 text-xs text-foreground font-mono"
-							disabled={editSaving}
-						></textarea>
-					{:else}
-						<pre class="w-full max-h-[80vh] overflow-auto text-xs text-success-foreground font-mono whitespace-pre-wrap p-4">{previewText || i18n.t('files.loading')}</pre>
-					{/if}
-				{/if}
-			</div>
-		</div>
-	</div>
-{/if}
+<!-- v3.4 (R184-work): the batch restore/delete confirmation cards are
+     FilesBulkConfirmDialogs.svelte (presentational); selection, confirmation
+     state, RPC and undo stay owned by FilesView. -->
+<FilesBulkConfirmDialogs
+	selectedCount={view.selection.selected.size}
+	{restoreConfirm}
+	{bulkDeleteConfirm}
+	onRunRestore={() => void runRestore()}
+	onCloseRestore={() => (restoreConfirm = false)}
+	onRunBulkDelete={() => void runBulkDelete()}
+	onCloseBulkDelete={() => (bulkDeleteConfirm = false)}
+/>
 
-<!-- Bulk delete confirm modal -->
-{#if restoreConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.restoreTitleOne') : i18n.t('files.restoreTitleMany', { count: view.selection.selected.size })}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{view.selection.selected.size === 1 ? i18n.t('files.restoreBodyLeadOne') : i18n.t('files.restoreBodyLeadMany')}<span class="font-medium text-foreground">{i18n.t('files.restoreBodyDanger')}</span>{i18n.t('files.restoreBodyTail')}
-				</p>
-				<div class="flex gap-2">
-					<Button onclick={runRestore}>{i18n.t('files.restoreAction', { count: view.selection.selected.size })}</Button>
-					<Button variant="secondary" onclick={() => restoreConfirm = false}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-{#if bulkDeleteConfirm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{view.selection.selected.size === 1 ? i18n.t('files.bulkDeleteTitleOne') : i18n.t('files.bulkDeleteTitleMany', { count: view.selection.selected.size })}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{i18n.t('files.bulkDeleteBody')}
-				</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runBulkDelete}>{i18n.t('files.bulkDeleteAction', { count: view.selection.selected.size })}</Button>
-					<Button variant="secondary" onclick={() => bulkDeleteConfirm = false}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Recycle bin. A page-level list rather than a folder in the listing: the
-     entries live inside `<mount>/.atnas-trash/`, which browsing and search both
-     hide, and restoring needs the original path from the bin's metadata. -->
-{#if trashOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-		<Card class="flex max-h-[85vh] w-full max-w-2xl flex-col">
-			<CardContent class="flex min-h-0 flex-col pt-6">
-				<div class="mb-1 flex items-center justify-between gap-2">
-					<h3 class="text-lg font-semibold">{i18n.t('files.trash.title')}</h3>
-					<div class="flex items-center gap-2">
-						<Button variant="outline" size="sm" onclick={loadTrash} disabled={trashLoading || trashBusy}>
-							{i18n.t('common.reload')}
-						</Button>
-						<Button
-							variant="destructive"
-							size="sm"
-							class="gap-1"
-							onclick={() => (emptyTrashConfirm = true)}
-							disabled={trashLoading || trashBusy || trashEntries.length === 0}>
-							<Trash2 class="size-3.5" /> {i18n.t('files.trash.empty')}
-						</Button>
-					</div>
-				</div>
-				<p class="mb-3 text-xs text-muted-foreground">
-					{i18n.t('files.trash.hint', { path: view.path ? `/${view.path}` : '/fs' })}
-				</p>
-
-				{#if trashEntries.length > 0 && !trashLoading}
-					<div class="mb-3 flex flex-wrap items-center gap-2">
-						<Button
-							variant="ghost"
-							size="sm"
-							onclick={toggleAllTrash}
-							disabled={trashBusy}>
-							{trashAllSelected ? i18n.t('files.trash.clearSelection') : i18n.t('files.trash.selectAll')}
-						</Button>
-						{#if trashSelected.size > 0}
-							<span class="text-xs text-muted-foreground" role="status">
-								{i18n.t('files.trash.selectedCount', { count: trashSelected.size })}
-							</span>
-							<Button
-								variant="outline"
-								size="sm"
-								class="gap-1"
-								onclick={restoreSelectedTrash}
-								disabled={trashBusy}>
-								<RotateCcw class="size-3.5" /> {i18n.t('files.trash.restoreSelected')}
-							</Button>
-							<Button
-								variant="destructive"
-								size="sm"
-								class="gap-1"
-								onclick={askPurgeSelected}
-								disabled={trashBusy}>
-								<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForeverSelected')}
-							</Button>
-						{/if}
-					</div>
-				{/if}
-
-				{#if trashLoading}
-					<p class="py-6 text-center text-sm text-muted-foreground" role="status">{i18n.t('files.trash.loading')}</p>
-				{:else if trashError}
-					<p class="mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{trashError}</p>
-				{:else if trashEntries.length === 0}
-					<p class="py-8 text-center text-sm text-muted-foreground">{i18n.t('files.trash.emptyState')}</p>
-				{:else}
-					<ul class="min-h-0 flex-1 divide-y divide-border overflow-auto" aria-label={i18n.t('files.trash.title')}>
-						{#each trashEntries as entry (entry.id)}
-							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="shrink-0"
-									aria-pressed={trashSelected.has(entry.id)}
-									aria-label={trashSelected.has(entry.id)
-										? i18n.t('files.trash.deselectAria', { name: entry.name })
-										: i18n.t('files.trash.selectAria', { name: entry.name })}
-									onclick={() => toggleTrashEntry(entry.id)}
-									disabled={trashBusy}>
-									{#if trashSelected.has(entry.id)}
-										<SquareCheck class="size-4" />
-									{:else}
-										<Square class="size-4" />
-									{/if}
-								</Button>
-								<div class="flex min-w-0 flex-1 items-start gap-2">
-									{#if entry.is_dir}
-										<FolderOpen class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-									{:else}
-										<File class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-									{/if}
-									<div class="min-w-0">
-										<div class="truncate text-sm font-medium">{entry.name}</div>
-										<div class="truncate font-mono text-xs text-muted-foreground" title={entry.original_path}>{entry.original_path}</div>
-										<div class="text-xs text-muted-foreground">
-											{i18n.t('files.trash.deletedAt', { when: formatDate(entry.deleted_at) })}
-											{#if entry.deleted_by}
-												· {i18n.t('files.trash.deletedBy', { user: entry.deleted_by })}
-											{/if}
-										</div>
-									</div>
-								</div>
-								<span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-									{entry.is_dir ? i18n.t('files.trash.kindFolder') : formatSize(entry.size)}
-								</span>
-								<Button
-									size="sm"
-									variant="outline"
-									class="gap-1"
-									onclick={() => restoreTrashEntry(entry)}
-									disabled={trashBusy}
-									aria-label={i18n.t('files.trash.restoreAria', { name: entry.name })}>
-									<RotateCcw class="size-3.5" /> {i18n.t('files.restore')}
-								</Button>
-								<Button
-									size="sm"
-									variant="destructive"
-									class="gap-1"
-									onclick={() => askPurgeEntry(entry)}
-									disabled={trashBusy}
-									aria-label={i18n.t('files.trash.deleteForeverAria', { name: entry.name })}>
-									<Trash2 class="size-3.5" /> {i18n.t('files.trash.deleteForever')}
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				{#if trashTruncated}
-					<p class="mt-2 text-xs text-muted-foreground">{i18n.t('files.trash.truncated', { count: trashEntries.length })}</p>
-				{/if}
-				<div class="mt-4 flex justify-end">
-					<Button variant="secondary" onclick={closeTrash}>{i18n.t('common.close')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-{#if emptyTrashConfirm}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-		<Card class="w-full max-w-sm">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.trash.emptyTitle')}</h3>
-				<p class="mb-4 text-sm text-muted-foreground">{i18n.t('files.trash.emptyBody')}</p>
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={emptyTrash} disabled={trashBusy}>{i18n.t('files.trash.emptyAction')}</Button>
-					<Button variant="secondary" onclick={() => (emptyTrashConfirm = false)}>{i18n.t('common.cancel')}</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Named "delete forever" confirmation: one row is named in the title, a
-     view.selection is counted and listed. The body states that this is permanent. -->
-{#if purgeConfirmation}
-	<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">
-					{i18n.t(purgeConfirmation.titleKey, purgeConfirmation.titleVars)}
-				</h3>
-				<p class="mb-3 text-sm text-muted-foreground">
-					{i18n.t(purgeConfirmation.bodyKey, purgeConfirmation.bodyVars)}
-				</p>
-				{#if purgeConfirmation.ids.length > 1}
-					<ul class="mb-4 max-h-40 overflow-auto rounded-md border border-border px-3 py-2 text-sm">
-						{#each purgeConfirmation.shownNames as name, index (index)}
-							<li class="truncate font-medium">{name}</li>
-						{/each}
-						{#if purgeConfirmation.hiddenCount > 0}
-							<li class="text-xs text-muted-foreground">
-								{i18n.t('files.trash.deleteForeverMore', { count: purgeConfirmation.hiddenCount })}
-							</li>
-						{/if}
-					</ul>
-				{/if}
-				<div class="flex gap-2">
-					<Button variant="destructive" onclick={runPurge} disabled={trashBusy}>
-						{i18n.t('files.trash.deleteForeverAction')}
-					</Button>
-					<Button variant="secondary" onclick={() => (purgeConfirmation = null)}>
-						{i18n.t('common.cancel')}
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
+<!-- v3.4 (R185-work): the recycle bin, empty-trash and named permanent-delete
+     confirmations are FilesTrashDialogs.svelte (presentational); trash state,
+     selection, confirmation targets, API calls and refresh stay in FilesView. -->
+<FilesTrashDialogs
+	{trashOpen}
+	{trashEntries}
+	{trashSelected}
+	{trashLoading}
+	{trashError}
+	{trashBusy}
+	{trashTruncated}
+	{trashAllSelected}
+	viewPath={view.path}
+	{emptyTrashConfirm}
+	{purgeConfirmation}
+	{formatDate}
+	{formatSize}
+	onLoadTrash={() => void loadTrash()}
+	onOpenEmptyTrashConfirm={() => (emptyTrashConfirm = true)}
+	onCloseTrash={closeTrash}
+	onToggleAllTrash={toggleAllTrash}
+	onRestoreSelectedTrash={() => void restoreSelectedTrash()}
+	onAskPurgeSelected={askPurgeSelected}
+	onToggleTrashEntry={toggleTrashEntry}
+	onRestoreTrashEntry={(entry) => void restoreTrashEntry(entry)}
+	onAskPurgeEntry={askPurgeEntry}
+	onEmptyTrash={() => void emptyTrash()}
+	onCancelEmptyTrash={() => (emptyTrashConfirm = false)}
+	onRunPurge={() => void runPurge()}
+	onCancelPurge={() => (purgeConfirmation = null)}
+/>
 
 <!-- Copy / Move destination picker -->
 <PathPicker
@@ -4641,163 +3741,44 @@
 	onClose={() => { pickerOpen = false; pickerTargets = []; }}
 />
 
-<!-- Compress (ZIP) dialog. The destination is the folder being viewed, which
-     the body states: the operator cannot see it from the name alone. -->
-{#if archiveTargets.length > 0}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">
-					{archiveTargets.length === 1
-						? i18n.t('files.archive.titleOne')
-						: i18n.t('files.archive.titleMany', { count: archiveTargets.length })}
-				</h3>
-				<p class="mb-3 text-sm text-muted-foreground">{i18n.t('files.archive.body')}</p>
-				<label for="files-archive-name-{instanceId}" class="text-sm font-medium">{i18n.t('files.archive.name')}</label>
-				<Input
-					id="files-archive-name-{instanceId}"
-					bind:value={archiveName}
-					class="mt-1 font-mono {requiredFieldCls(archiveProblem !== null, archiveTried)}"
-					oninput={() => { archiveProblem = fileLeafProblem(archiveName); }}
-					onkeydown={(e) => { if (e.key === 'Enter') startCompress(); if (e.key === 'Escape') closeCompress(); }} />
-				{#if archiveTried && archiveProblem}
-					<p class="mt-1 text-xs text-destructive-foreground" role="alert">
-						{i18n.t(`files.batchRename.problem.${archiveProblem}`)}
-					</p>
-				{/if}
-				{#if archiveError}
-					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{archiveError}</p>
-				{/if}
-				<div class="mt-4 flex justify-end gap-2">
-					<Button variant="secondary" onclick={closeCompress} disabled={archiveBusy}>{i18n.t('common.cancel')}</Button>
-					<Button onclick={startCompress} disabled={archiveBusy}>
-						{archiveBusy ? i18n.t('files.archive.starting') : i18n.t('files.archive.action')}
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Extract dialog. Overwrite is a toggle rather than a checkbox so the state
-     is one control with a visible pressed state on a phone too. -->
-{#if extractTarget}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-		<Card class="w-full max-w-md">
-			<CardContent class="pt-6">
-				<h3 class="mb-2 text-lg font-semibold">{i18n.t('files.extract.title')}</h3>
-				<p class="mb-3 text-sm text-muted-foreground">
-					{i18n.t('files.extract.body', { name: extractTarget.name })}
-				</p>
-				<Button
-					variant={extractOverwrite ? 'secondary' : 'outline'}
-					size="sm"
-					class="gap-1"
-					aria-pressed={extractOverwrite}
-					onclick={() => (extractOverwrite = !extractOverwrite)}>
-					{#if extractOverwrite}<Check size={14} />{/if}
-					{i18n.t('files.extract.overwrite')}
-				</Button>
-				<p class="mt-1 text-xs text-muted-foreground">{i18n.t('files.extract.overwriteHint')}</p>
-				{#if extractError}
-					<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{extractError}</p>
-				{/if}
-				<div class="mt-4 flex justify-end gap-2">
-					<Button variant="secondary" onclick={() => (extractTarget = null)} disabled={extractBusy}>{i18n.t('common.cancel')}</Button>
-					<Button onclick={startExtract} disabled={extractBusy}>
-						{extractBusy ? i18n.t('files.extract.starting') : i18n.t('files.extract.action')}
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
-{/if}
-
-<!-- Batch rename. The preview is always the engine's dry run, so what the rows
-     say is exactly what the confirmation would do. It is the third surface moved
-     onto `FileDialog` (the task book's "rename uses a Modal" covers the batch
-     form too): same focus restore, same Escape ladder, same unsaved guard. -->
-<FileDialog
-	bind:open={batchOpen}
-	title={batchRows.length === 1
-		? i18n.t('files.batchRename.titleOne')
-		: i18n.t('files.batchRename.titleMany', { count: batchRows.length })}
-	description={i18n.t('files.batchRename.body')}
-	class="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
-	showCloseButton={!batchApplying}
-	onBeforeClose={() => batchRenameGuard.confirmClose()}
-	onOpenChange={(next) => {
-		if (!next) closeBatchRename();
-	}}>
-	<div class="min-h-0">
-		<ul class="max-h-[55vh] divide-y divide-border overflow-auto">
-			{#each batchRows as row, index (row.path)}
-				{@const report = batchRowReport(index)}
-				{@const local = batchLocalProblem(row)}
-				<li class="grid grid-cols-1 gap-2 py-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
-					<div class="min-w-0">
-						<div class="text-xs text-muted-foreground">{i18n.t('files.batchRename.columnOld')}</div>
-						<div class="truncate font-mono text-sm" title={row.name}>{row.name}</div>
-					</div>
-					<div class="min-w-0">
-						<label class="text-xs text-muted-foreground" for="files-batch-name-{instanceId}-{index}">
-							{i18n.t('files.batchRename.columnNew')}
-						</label>
-						<Input
-							id="files-batch-name-{instanceId}-{index}"
-							bind:value={row.newName}
-							class="font-mono {requiredFieldCls(!!local, true)}"
-							oninput={scheduleBatchPreview} />
-					</div>
-					<div class="min-w-0 text-xs sm:text-right">
-						{#if local}
-							<span class="text-destructive-foreground">{local}</span>
-						{:else if report}
-							<span
-								class={report.status === 'ok'
-									? 'text-primary'
-									: report.status === 'noop'
-										? 'text-muted-foreground'
-										: 'text-destructive-foreground'}>
-								{batchRowStatus(index)}
-							</span>
-							{#if batchRowReason(index)}
-								<div class="text-muted-foreground">{batchRowReason(index)}</div>
-							{/if}
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
-		<div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" role="status">
-			{#if batchPreviewing}
-				<Loader2 size={13} class="animate-spin" /> {i18n.t('files.batchRename.previewing')}
-			{:else if batchReport}
-				{i18n.t('files.batchRename.summary', {
-					ok: batchReport.summary.ok,
-					noop: batchReport.summary.noop,
-					invalid: batchReport.summary.invalid,
-					conflict: batchReport.summary.conflict
-				})}
-			{:else}
-				{i18n.t('files.batchRename.none')}
-			{/if}
-		</div>
-		{#if batchError}
-			<p class="mt-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground" role="alert">{batchError}</p>
-		{/if}
-	</div>
-	{#snippet footer()}
-		<Button variant="secondary" onclick={requestCloseBatchRename} disabled={batchApplying}>
-			{i18n.t('common.cancel')}
-		</Button>
-		<Button onclick={applyBatchRename} disabled={!batchConfirmable}>
-			{batchApplying
-				? i18n.t('files.working')
-				: i18n.t('files.batchRename.confirm', { count: batchRenamePlanCount(batchReport) })}
-		</Button>
-	{/snippet}
-</FileDialog>
+<!-- v3.4 (R180-work): the compress, extract and batch-rename dialogs are
+     FilesArchiveDialogs.svelte (presentational); validation, debounced dry-run
+     preview, unsaved guard, job watching and /api/files RPC stay in FilesView. -->
+<FilesArchiveDialogs
+	{instanceId}
+	{archiveTargets}
+	bind:archiveName
+	{archiveProblem}
+	{archiveTried}
+	{archiveBusy}
+	{archiveError}
+	bind:extractTarget
+	bind:extractOverwrite
+	{extractBusy}
+	{extractError}
+	bind:batchOpen
+	{batchRows}
+	{batchReport}
+	{batchPreviewing}
+	{batchApplying}
+	{batchError}
+	{batchConfirmable}
+	onArchiveInput={() => { archiveProblem = fileLeafProblem(archiveName); }}
+	onCloseCompress={closeCompress}
+	onStartCompress={() => void startCompress()}
+	onCancelExtract={() => (extractTarget = null)}
+	onStartExtract={() => void startExtract()}
+	onBeforeCloseBatch={() => batchRenameGuard.confirmClose()}
+	onBatchOpenChange={() => closeBatchRename()}
+	onRequestCloseBatch={requestCloseBatchRename}
+	onScheduleBatchPreview={scheduleBatchPreview}
+	onApplyBatchRename={() => void applyBatchRename()}
+	{batchRowReport}
+	{batchRowStatus}
+	{batchRowReason}
+	{batchLocalProblem}
+	{batchRenamePlanCount}
+/>
 
 <!-- Properties DRAWER (A9). Opened from the row context menu's "Properties"
      entry; the permissions EDITOR stays its own dialog (the task book lists them
@@ -4853,14 +3834,4 @@
 		}
 	}
 
-	@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-		.group .file-row-actions {
-			opacity: 0;
-		}
-
-		.group:hover .file-row-actions,
-		.group:focus-within .file-row-actions {
-			opacity: 1;
-		}
-	}
 </style>

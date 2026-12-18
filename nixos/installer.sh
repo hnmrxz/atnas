@@ -4,13 +4,13 @@ set -euo pipefail
 
 # Environment contract. The canonical names are ATNAS_*. The root flake's
 # installer wrapper (`nix run .#installer`) and .github/workflows/ci.yml still
-# export the pre-rebrand NASTY_* names and are outside this change, so both
+# export the pre-rebrand ATNAS_* names and are outside this change, so both
 # spellings are accepted; ATNAS_* wins when both are set.
-ATNAS_INSTALL_SYSTEM=${ATNAS_INSTALL_SYSTEM:-${NASTY_INSTALL_SYSTEM:-}}
-ATNAS_INSTALL_BOOT_HELPER=${ATNAS_INSTALL_BOOT_HELPER:-${NASTY_INSTALL_BOOT_HELPER:-}}
-ATNAS_SYSTEM_FLAKE=${ATNAS_SYSTEM_FLAKE:-${NASTY_SYSTEM_FLAKE:-}}
-ATNAS_INSTALL_ALLOW_LOOP=${ATNAS_INSTALL_ALLOW_LOOP:-${NASTY_INSTALL_ALLOW_LOOP:-}}
-ATNAS_INSTALL_FLAKE_URL=${ATNAS_INSTALL_FLAKE_URL:-${NASTY_INSTALL_NASTY_FLAKE_URL:-}}
+ATNAS_INSTALL_SYSTEM=${ATNAS_INSTALL_SYSTEM:-${ATNAS_INSTALL_SYSTEM:-}}
+ATNAS_INSTALL_BOOT_HELPER=${ATNAS_INSTALL_BOOT_HELPER:-${ATNAS_INSTALL_BOOT_HELPER:-}}
+ATNAS_SYSTEM_FLAKE=${ATNAS_SYSTEM_FLAKE:-${ATNAS_SYSTEM_FLAKE:-}}
+ATNAS_INSTALL_ALLOW_LOOP=${ATNAS_INSTALL_ALLOW_LOOP:-${ATNAS_INSTALL_ALLOW_LOOP:-}}
+ATNAS_INSTALL_FLAKE_URL=${ATNAS_INSTALL_FLAKE_URL:-${ATNAS_INSTALL_ATNAS_FLAKE_URL:-}}
 
 TARGET_ROOT=/mnt
 DISK=""
@@ -113,7 +113,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
 [ "$LOCAL_SYSTEM" = "$ATNAS_INSTALL_SYSTEM" ] \
-  || die "installer is for $NASTY_INSTALL_SYSTEM, but this host is $LOCAL_SYSTEM"
+  || die "installer is for $ATNAS_INSTALL_SYSTEM, but this host is $LOCAL_SYSTEM"
 
 : "${ATNAS_INSTALL_BOOT_HELPER:?installer boot helper is missing}"
 # Never allow a caller-supplied test path to override real firmware detection
@@ -121,7 +121,7 @@ esac
 # Never allow a caller-supplied test path to override real firmware detection
 # during a destructive install. ATNAS_EFI_DIR is the canonical spelling, the
 # pre-rebrand one is still exported by older callers.
-[ "$DRY_RUN" -eq 1 ] || unset ATNAS_EFI_DIR NASTY_EFI_DIR
+[ "$DRY_RUN" -eq 1 ] || unset ATNAS_EFI_DIR ATNAS_EFI_DIR
 # shellcheck source=nixos/installer-boot.sh
 source "$ATNAS_INSTALL_BOOT_HELPER"
 BOOT_MODE=$(atnas_select_boot_mode "$BOOT_MODE_REQUESTED" "$LOCAL_SYSTEM") \
@@ -235,9 +235,9 @@ STAGE_DIR=$(mktemp -d -t atnas-install.XXXXXX)
 cp "$ATNAS_SYSTEM_FLAKE/networking.nix" "$STAGE_DIR/"
 cp "$ATNAS_SYSTEM_FLAKE/flake.nix" "$STAGE_DIR/"
 
-# Point the `nasty` input somewhere other than the published tag.
+# Point the `atnas` input somewhere other than the published tag.
 #
-# The rendered wrapper pins `nasty.url = "github:hnmrxz/atnas/v<workspace
+# The rendered wrapper pins `atnas.url = "github:hnmrxz/atnas/v<workspace
 # version>"`. That is the right default for an operator installing a
 # released build, but it means the dry run can only be exercised against a
 # tag that exists — CI would be validating the last release instead of the
@@ -252,28 +252,28 @@ if [ -n "${ATNAS_INSTALL_FLAKE_URL:-}" ]; then
     *[!A-Za-z0-9._:/+@=~-]*) die "ATNAS_INSTALL_FLAKE_URL contains unsupported characters" ;;
   esac
   sed -i \
-    "s|^\([[:space:]]*\)nasty\.url = \".*\";|\1nasty.url = \"${ATNAS_INSTALL_FLAKE_URL}\";|" \
+    "s|^\([[:space:]]*\)atnas\.url = \".*\";|\1atnas.url = \"${ATNAS_INSTALL_FLAKE_URL}\";|" \
     "$STAGE_DIR/flake.nix"
-  grep -Fq "nasty.url = \"${ATNAS_INSTALL_FLAKE_URL}\";" "$STAGE_DIR/flake.nix" \
-    || die "could not point the nasty input at ${ATNAS_INSTALL_FLAKE_URL}"
-  echo "==> nasty input overridden to ${ATNAS_INSTALL_FLAKE_URL} (test hook)"
+  grep -Fq "atnas.url = \"${ATNAS_INSTALL_FLAKE_URL}\";" "$STAGE_DIR/flake.nix" \
+    || die "could not point the atnas input at ${ATNAS_INSTALL_FLAKE_URL}"
+  echo "==> atnas input overridden to ${ATNAS_INSTALL_FLAKE_URL} (test hook)"
 fi
 
 # ── Preflight: does the pinned release contain the files this tree imports? ──
 #
 # The rendered system flake imports module files *by path* from the pinned
-# release tag (`${nasty}/nixos/modules/...`). A rename in the tree that renders
+# release tag (`${atnas}/nixos/modules/...`). A rename in the tree that renders
 # the flake therefore makes the installer unable to install the release it
 # pins: the evaluation below dies with "path ... does not exist" buried in a
 # nix stack trace, after the longest network step of the whole run. The brand
-# migration is exactly that case (`nasty.nix` was renamed to `atnas.nix`, and
+# migration is exactly that case (`atnas.nix` was renamed to `atnas.nix`, and
 # the v0.1.4 tag still ships the old name).
 #
 # Resolving the input first turns that into one sentence naming the tag and the
 # file. It is skipped when the input was overridden for a test run (CI points
 # it at `path:$GITHUB_WORKSPACE`, where the paths obviously exist).
 if [ -z "${ATNAS_INSTALL_FLAKE_URL:-}" ] && command -v nix >/dev/null 2>&1; then
-  pinned_url=$(sed -n 's/^[[:space:]]*nasty\.url = "\(.*\)";/\1/p' "$STAGE_DIR/flake.nix" | head -1)
+  pinned_url=$(sed -n 's/^[[:space:]]*atnas\.url = "\(.*\)";/\1/p' "$STAGE_DIR/flake.nix" | head -1)
   case "$pinned_url" in
     ""|path:*) ;;
     *)
@@ -282,9 +282,9 @@ if [ -z "${ATNAS_INSTALL_FLAKE_URL:-}" ] && command -v nix >/dev/null 2>&1; then
       if [ -z "$pinned_store" ]; then
         echo "warning: could not resolve the pinned input $pinned_url; skipping the module preflight" >&2
       else
-        # `${nasty}` here is the flake attribute name, not a shell variable.
+        # `${atnas}` here is the flake attribute name, not a shell variable.
         # shellcheck disable=SC2016
-        pinned_paths=$(sed -n 's|.*${nasty}/\([^"]*\)".*|\1|p' "$STAGE_DIR/flake.nix")
+        pinned_paths=$(sed -n 's|.*${atnas}/\([^"]*\)".*|\1|p' "$STAGE_DIR/flake.nix")
         while read -r rel; do
           [ -n "$rel" ] || continue
           [ -e "$pinned_store/$rel" ] || die "the pinned release $pinned_url does not contain $rel.
@@ -298,14 +298,14 @@ if [ -z "${ATNAS_INSTALL_FLAKE_URL:-}" ] && command -v nix >/dev/null 2>&1; then
   esac
 fi
 
-atnas_write_boot_module "$STAGE_DIR/nasty-installer-boot.nix" "$BOOT_MODE" "$DISK" \
+atnas_write_boot_module "$STAGE_DIR/atnas-installer-boot.nix" "$BOOT_MODE" "$DISK" \
   || die "could not configure the bootloader"
 cat > "$STAGE_DIR/hardware-configuration.nix" <<'EOF'
 # Evaluation-only placeholder. The installer replaces this after partitioning.
 { ... }:
 {
   fileSystems."/" = {
-    device = "/dev/disk/by-label/NASTY_ROOT";
+    device = "/dev/disk/by-label/ATNAS_ROOT";
     fsType = "ext4";
   };
 EOF
@@ -314,7 +314,7 @@ if [ "$BOOT_MODE" = uefi ]; then
   # generated after partitioning; BIOS uses /boot on the ext4 root.
   cat >> "$STAGE_DIR/hardware-configuration.nix" <<'EOF'
   fileSystems."/boot" = {
-    device = "/dev/disk/by-label/NASTY_EFI";
+    device = "/dev/disk/by-label/ATNAS_EFI";
     fsType = "vfat";
   };
 EOF
@@ -374,9 +374,9 @@ PART2=$(partition_path 2) || die "root partition did not appear"
 
 echo "==> Formatting filesystem partitions..."
 if [ "$BOOT_MODE" = uefi ]; then
-  mkfs.fat -F32 -n NASTY_EFI "$PART1"
+  mkfs.fat -F32 -n ATNAS_EFI "$PART1"
 fi
-mkfs.ext4 -F -m 1 -L NASTY_ROOT "$PART2"
+mkfs.ext4 -F -m 1 -L ATNAS_ROOT "$PART2"
 
 echo "==> Mounting target filesystems..."
 mkdir -p "$TARGET_ROOT"
@@ -432,7 +432,7 @@ if [ "${ATNAS_INSTALL_ALLOW_LOOP:-0}" = 1 ]; then
   boot.initrd.availableKernelModules = [ "virtio_pci" "virtio_blk" "sd_mod" "ext4" ];
   boot.kernelModules = [ ];
   fileSystems."/" = {
-    device = "/dev/disk/by-label/NASTY_ROOT";
+    device = "/dev/disk/by-label/ATNAS_ROOT";
     fsType = "ext4";
   };
   swapDevices = [ ];
@@ -455,9 +455,9 @@ cat > "$TARGET_ROOT/var/lib/atnas/networking.json" <<'EOF'
 { "interfaces": [], "dns": [], "bonds": [], "vlans": [] }
 EOF
 
-ATNAS_REF=$(jq -r '.nodes["nasty"].original.ref // empty' \
+ATNAS_REF=$(jq -r '.nodes["atnas"].original.ref // empty' \
   "$TARGET_ROOT/etc/nixos/flake.lock")
-ATNAS_REV=$(jq -r '.nodes["nasty"].locked.rev // empty' \
+ATNAS_REV=$(jq -r '.nodes["atnas"].locked.rev // empty' \
   "$TARGET_ROOT/etc/nixos/flake.lock")
 case "$ATNAS_REF" in
   v*|s*) printf '%s\n' "$ATNAS_REF" > "$TARGET_ROOT/var/lib/atnas/version" ;;
@@ -475,7 +475,7 @@ echo "==> Installing ATNAS..."
 # /run/current-system/sw/bin inside the chroot; on a non-NixOS host that directory
 # does not exist, so appending it is safe either way.
 #
-# Ported from upstream nasty-project/nasty 1d2bd536 ("installer: let nixos-enter
+# Ported from upstream atnas-project/atnas 1d2bd536 ("installer: let nixos-enter
 # find the target's tools"); see atnas/UPSTREAM.md.
 export PATH="$PATH:/run/current-system/sw/bin"
 nixos-install --root "$TARGET_ROOT" \

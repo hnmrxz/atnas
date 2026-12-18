@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { getContext, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
@@ -341,18 +342,16 @@
 </script>
 
 <div class="mx-auto w-full max-w-3xl" aria-busy={loading}>
-	<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-		<div class="min-w-0">
-			<h1 class="text-xl font-bold">{i18n.t('welcome.title')}</h1>
-			<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{i18n.t('welcome.subtitle')}</p>
-		</div>
-		<div class="flex flex-col items-end gap-1">
-			<Button variant="ghost" size="sm" onclick={skipSetup} disabled={busy || loading}>
-				{i18n.t('welcome.skipSetup')}
-			</Button>
-			<span class="text-xs text-muted-foreground">{i18n.t('welcome.skipSetupHint')}</span>
-		</div>
-	</div>
+	<PageHeader title={i18n.t('welcome.title')} subtitle={i18n.t('welcome.subtitle')}>
+			{#snippet actions()}
+				<div class="flex flex-col items-end gap-1">
+					<Button variant="ghost" size="sm" onclick={skipSetup} disabled={busy || loading}>
+						{i18n.t('welcome.skipSetup')}
+					</Button>
+					<span class="text-xs text-muted-foreground">{i18n.t('welcome.skipSetupHint')}</span>
+				</div>
+			{/snippet}
+		</PageHeader>
 
 	{#if loadError}
 		<div class="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-4 py-2 text-sm" role="alert">

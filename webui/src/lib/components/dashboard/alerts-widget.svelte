@@ -49,8 +49,8 @@
 				<div class="space-y-2">
 					{#each alerts as alert}
 						<div class="flex items-start gap-3 rounded-md border px-3 py-2 text-sm {alert.severity === 'critical' ? 'border-destructive/15 bg-destructive/70 text-destructive-foreground' : 'border-warning/15 bg-warning/60 text-warning-foreground'}">
-							<span class="mt-1 h-2 w-2 shrink-0 rounded-full {alert.severity === 'critical' ? 'bg-red-400' : 'bg-amber-400'}"></span>
-							<span class="text-[0.65rem] font-bold uppercase tracking-wide">{alert.severity}</span>
+							<span class="mt-1 h-2 w-2 shrink-0 rounded-full {alert.severity === 'critical' ? 'bg-destructive' : 'bg-warning'}"></span>
+							<span class="text-xs font-bold uppercase tracking-wide">{alert.severity}</span>
 							<span class="min-w-0 flex-1">{alert.message}</span>
 						</div>
 					{/each}

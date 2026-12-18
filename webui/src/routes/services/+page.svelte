@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { getClient } from '$lib/client';
 	import { canMutateProtocol } from '$lib/access';
 	import { withToast, error } from '$lib/toast.svelte';
@@ -10,6 +11,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Input } from '$lib/components/ui/input';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import { formatFixed, formatTime } from '$lib/format';
 	import { activityAction, activityDetail, type ServiceActivity } from '$lib/service-activity';
 
@@ -516,11 +518,7 @@
 	const sharingProtocols = $derived(protocols.filter(p => !p.system_service));
 	const systemServices = $derived(protocols.filter(p => p.system_service));
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.services')}</h1>
-
-
+<PageHeader title={i18n.t('nav.services')} />
 
 {#snippet serviceRow(proto: ProtocolStatus)}
 				<tr class="border-b border-border">
@@ -531,7 +529,7 @@
 						</Badge>
 					</td>
 					<td class="p-3">
-						<span class="inline-block h-2 w-2 rounded-full {proto.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+						<span class="inline-block h-2 w-2 rounded-full {proto.running ? 'bg-success' : 'bg-muted-foreground'}"></span>
 						<span class="ml-1 text-xs text-muted-foreground">{proto.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 					</td>
 					<td class="p-3">
@@ -546,7 +544,15 @@
 							>
 								{busyProtocols.includes(proto.name) ? (proto.enabled ? i18n.t('services.disablingProgress') : i18n.t('services.enablingProgress')) : (proto.enabled ? i18n.t('services.disable') : i18n.t('services.enable'))}
 							</Button>
-							{#if ['nfs', 'smb', 'iscsi', 'nvmeof', 'nut', 'watchdog', 'ssh', 'rest-server'].includes(proto.name)}
+							{#if ['nfs', 'smb', 'iscsi', 'nvmeof'].includes(proto.name)}
+								<Button variant="secondary" size="xs" onclick={() => goto(`/sharing#${proto.name}`)}>
+									{i18n.t('services.openSharing')}
+								</Button>
+							{:else if proto.name === 'nut'}
+								<Button variant="secondary" size="xs" onclick={() => goto('/ups')}>
+									{i18n.t('services.openUps')}
+								</Button>
+							{:else if ['ssh', 'watchdog', 'rest-server'].includes(proto.name)}
 								<Button variant="secondary" size="xs" onclick={() => toggleConfig(proto.name)}>
 									{configOpen === proto.name ? i18n.t('common.close') : i18n.t('services.configure')}
 								</Button>
@@ -562,7 +568,7 @@
 									<div>
 										<label for="s-nfs-threads" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsThreads')}</label>
 										<input id="s-nfs-threads" type="number" min="1" bind:value={tNfsThreads} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nfsThreadsHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nfsThreadsHelp')}</p>
 									</div>
 									<div>
 										<label for="s-nfs-lease" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.nfsLeaseTime')}</label>
@@ -579,7 +585,7 @@
 									<div>
 										<label for="s-smb-max" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbMaxConnections')}</label>
 										<input id="s-smb-max" type="number" min="0" bind:value={tSmbMaxConnections} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.smbUnlimited')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.smbUnlimited')}</p>
 									</div>
 									<div>
 										<label for="s-smb-dead" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.smbDeadTime')}</label>
@@ -604,7 +610,7 @@
 									<div class="sm:col-span-3">
 										<label for="s-base-iqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseIqn')}</label>
 										<input id="s-base-iqn" type="text" bind:value={baseIqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseIqnHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.baseIqnHelp')}</p>
 									</div>
 								</div>
 								<div class="mt-3 flex gap-2">
@@ -615,7 +621,7 @@
 								<div class="max-w-xl">
 									<label for="s-base-nqn" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.baseNqn')}</label>
 									<input id="s-base-nqn" type="text" bind:value={baseNqn} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.baseNqnHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.baseNqnHelp')}</p>
 								</div>
 								<Button size="sm" class="mt-3" onclick={saveBaseNqn}>{i18n.t('common.save')}</Button>
 							{:else if proto.name === 'nut'}
@@ -641,7 +647,7 @@
 									<div>
 										<label for="s-nut-port" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.port')}</label>
 										<input id="s-nut-port" type="text" bind:value={nutPort} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm font-mono" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutPortHelp')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nutPortHelp')}</p>
 									</div>
 									<div>
 										<label for="s-nut-name" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.upsName')}</label>
@@ -654,13 +660,13 @@
 									<div>
 										<label for="s-nut-secs" class="mb-1 block text-xs text-muted-foreground">{i18n.t('ups.onBatteryTimeout')}</label>
 										<input id="s-nut-secs" type="number" min="0" bind:value={nutShutdownSeconds} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-										<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('services.nutDisabledNote')}</p>
+										<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('services.nutDisabledNote')}</p>
 									</div>
 								</div>
 								<Button size="sm" class="mt-3" onclick={saveNut} disabled={savingNut}>{savingNut ? i18n.t('services.applying') : i18n.t('common.save')}</Button>
 							{:else if proto.name === 'watchdog' && watchdogConfig}
 								<div class="max-w-2xl space-y-4">
-									<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground">
+									<div class="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
 										{i18n.t('services.watchdogIntro')}
 									</div>
 									<div>
@@ -679,18 +685,18 @@
 												<input id="s-watchdog-load15" type="text" inputmode="numeric" bind:value={watchdogLoad15} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
 											</div>
 										</div>
-										<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogLoadHelp')}</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogLoadHelp')}</p>
 									</div>
 									<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 										<div>
 											<label for="s-watchdog-memory" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogMinMemory')}</label>
 											<input id="s-watchdog-memory" type="text" inputmode="numeric" bind:value={watchdogMinMemory} class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogMinMemoryHelp')}</p>
+											<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogMinMemoryHelp')}</p>
 										</div>
 										<div>
 											<label for="s-watchdog-ping" class="mb-1 block text-xs text-muted-foreground">{i18n.t('services.watchdogPingTargets')}</label>
 											<textarea id="s-watchdog-ping" rows="3" bind:value={watchdogPingHosts} placeholder="192.168.1.1" class="w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-sm"></textarea>
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
+											<p class="mt-1 text-xs text-muted-foreground">{i18n.t('services.watchdogPingHelp')}</p>
 										</div>
 									</div>
 									{#if watchdogValidationError}<p class="text-xs text-destructive-foreground">{watchdogValidationError}</p>{/if}
@@ -712,7 +718,7 @@
 											<div class="space-y-1 mb-3">
 												{#each sshKeys as key}
 													<div class="flex items-center gap-2 rounded bg-muted/30 px-2 py-1">
-														<code class="flex-1 text-[0.65rem] truncate">{key}</code>
+														<code class="flex-1 text-xs truncate">{key}</code>
 														<button onclick={() => removeSshKey(key)} class="text-xs text-destructive-foreground hover:text-destructive-foreground/80 shrink-0">{i18n.t('common.remove')}</button>
 													</div>
 												{/each}
@@ -839,13 +845,13 @@
 		</thead>
 		<tbody>
 			<!-- Sharing Protocols -->
-			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSharing')}</td></tr>
+			<tr><td colspan="4" class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSharing')}</td></tr>
 			{#each sharingProtocols as proto}
 				{@render serviceRow(proto)}
 			{/each}
 
 			<!-- App Runtime -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupAppRuntime')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupAppRuntime')}</td></tr>
 			<tr class="border-b border-border">
 				<td class="p-3"><strong>Docker</strong></td>
 				<td class="p-3">
@@ -854,7 +860,7 @@
 					</Badge>
 				</td>
 				<td class="p-3">
-					<span class="inline-block h-2 w-2 rounded-full {dockerStatus?.running ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+					<span class="inline-block h-2 w-2 rounded-full {dockerStatus?.running ? 'bg-success' : 'bg-muted-foreground'}"></span>
 					<span class="ml-1 text-xs text-muted-foreground">{dockerStatus?.running ? i18n.t('services.runningState') : i18n.t('services.stoppedState')}</span>
 				</td>
 				<td class="p-3">
@@ -907,7 +913,7 @@
 				</tr>
 			{/if}
 			<!-- System Services -->
-			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSystem')}</td></tr>
+			<tr><td colspan="4" class="pt-6 pb-1 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{i18n.t('services.groupSystem')}</td></tr>
 			{#each systemServices as proto}
 				{@render serviceRow(proto)}
 			{/each}
@@ -932,11 +938,11 @@
 				{#each serviceActivity as entry (entry.id)}
 					<div class="rounded-md border border-border/70 bg-background/50 p-3">
 						<div class="flex items-start gap-2">
-							<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {entry.status === 'pending' ? 'animate-pulse bg-amber-400' : entry.status === 'success' ? 'bg-green-400' : 'bg-destructive'}"></span>
+							<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {entry.status === 'pending' ? 'animate-pulse bg-warning' : entry.status === 'success' ? 'bg-success' : 'bg-destructive'}"></span>
 							<div class="min-w-0 flex-1">
 								<div class="flex items-baseline justify-between gap-2">
 									<p class="text-xs font-medium">{activityAction(entry)} {entry.service}</p>
-									<span class="shrink-0 text-[0.65rem] text-muted-foreground">{formatTime(entry.time, { timeStyle: 'medium' })}</span>
+									<span class="shrink-0 text-xs text-muted-foreground">{formatTime(entry.time, { timeStyle: 'medium' })}</span>
 								</div>
 								<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{activityDetail(entry)}</p>
 							</div>

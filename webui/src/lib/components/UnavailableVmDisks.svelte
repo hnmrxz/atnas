@@ -19,7 +19,7 @@
 						<summary class="cursor-pointer text-xs">
 							<span class="ml-1 break-all font-medium">{presentation.name}</span>
 							<span class="ml-2 inline-flex flex-wrap gap-1 align-middle">
-								{#each presentation.categories as category}<Badge variant="secondary" class="text-[0.6rem]">{category}</Badge>{/each}
+								{#each presentation.categories as category}<Badge variant="secondary" class="text-xs">{category}</Badge>{/each}
 							</span>
 						</summary>
 						<div class="mt-2 space-y-2 pl-4 text-xs text-muted-foreground">

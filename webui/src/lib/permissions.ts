@@ -38,6 +38,7 @@ export type PageId =
 	| 'dashboard'
 	| 'alerts'
 	| 'apps'
+	| 'control-panel'
 	| 'backups'
 	| 'disks'
 	| 'downloads'
@@ -96,6 +97,8 @@ export const PAGE_POLICY: Record<PageId, PagePolicy> = {
 	// alert rules are Admin; acknowledging an alert is Operator.
 	alerts: { minRole: 'readonly', mutateRole: 'operator' },
 	apps: { minRole: 'readonly', mutateRole: 'operator' },
+	// v3: DSM-style Control Panel landing page — read-only directory of existing pages.
+	'control-panel': { minRole: 'readonly', mutateRole: 'readonly' },
 	backups: { minRole: 'readonly', mutateRole: 'operator' },
 	// device.wipe / device.prepare / device.set_* are Admin.
 	disks: { minRole: 'readonly', mutateRole: 'admin' },

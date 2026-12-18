@@ -2,6 +2,7 @@
 	import { LayoutGrid, Layers } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import type { DockItem } from '$lib/appRegistry';
+import { pageGlyphTone } from '$lib/desktop-tones';
 	import { orderByPreference } from '$lib/desktop-preferences';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { Z } from '$lib/z';
@@ -69,19 +70,30 @@
 		onswitcher: () => void;
 	} = $props();
 
-	const favourites = $derived(
-		orderByPreference(items, desktopPreferences.dockOrder, (item: DockItem) => item.pageId).slice(
+	/**
+	 * v3 (R77): the phone's bottom navigation is the four-tab model the direction
+	 * names — 首页 / 照片 / 文件 / 更多 (the "更多" slot is the existing launcher
+	 * button below). The tabs stay INSIDE the same derived set: they are looked up
+	 * in the role/KVM-filtered `items` — no second visibility list. A role that
+	 * cannot see one of those pages simply gets the previous preference order.
+	 */
+	const PHONE_TABS = ['dashboard', 'photos', 'files'] as const;
+	const favourites = $derived.by(() => {
+		const byId = new Map(items.map((item) => [item.pageId, item]));
+		const tabs = PHONE_TABS.map((id) => byId.get(id)).filter((item): item is DockItem => item !== undefined);
+		if (tabs.length > 0) return tabs;
+		return orderByPreference(items, desktopPreferences.dockOrder, (item: DockItem) => item.pageId).slice(
 			0,
 			Math.max(1, limit)
-		)
-	);
+		);
+	});
 </script>
 
 <nav
 	data-desktop-dock
 	data-phone-nav
 	aria-label={i18n.t('desktop.dockLabel')}
-	class="{Z.dock} flex shrink-0 items-stretch gap-1 border-t border-border/70 bg-card/95 px-1 pt-1 backdrop-blur"
+	class="{Z.dock} flex shrink-0 items-stretch gap-1 border-t border-border/70 bg-card px-1 pt-1"
 >
 	<ul class="flex min-w-0 flex-1 items-stretch justify-around gap-0.5">
 		{#each favourites as item (item.pageId)}
@@ -97,8 +109,8 @@
 					onclick={() => onopen(item.pageId)}
 					class="desk-touch h-auto w-full flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 				>
-					<Icon size={20} aria-hidden="true" />
-					<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.label}</span>
+					<Icon size={20} class={pageGlyphTone(item.pageId)} aria-hidden="true" />
+					<span class="w-full truncate text-center text-xs font-medium leading-tight">{item.pageId === 'dashboard' ? i18n.t('desktop.phone.home') : item.label}</span>
 				</Button>
 			</li>
 		{/each}
@@ -108,22 +120,22 @@
 		<Button
 			data-phone-launcher
 			variant="ghost"
-			size="icon-sm"
-			class="desk-touch text-muted-foreground"
+			class="desk-touch h-auto flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 			aria-label={i18n.t('desktop.launcherOpen')}
 			onclick={onlauncher}
 		>
 			<LayoutGrid size={20} aria-hidden="true" />
+			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.phone.more')}</span>
 		</Button>
 		<Button
 			data-phone-switcher-trigger
 			variant="ghost"
-			size="icon-sm"
-			class="desk-touch relative text-muted-foreground"
+			class="desk-touch relative h-auto flex-col gap-0.5 rounded-lg px-1 py-1.5 text-muted-foreground"
 			aria-label={i18n.t('desktop.phone.openApps', { count: runningCount })}
 			onclick={onswitcher}
 		>
 			<Layers size={20} aria-hidden="true" />
+			<span class="w-full truncate text-center text-xs font-medium leading-tight">{i18n.t('desktop.phone.windows')}</span>
 			{#if runningCount > 0}
 				<span
 					data-phone-switcher-count={runningCount}

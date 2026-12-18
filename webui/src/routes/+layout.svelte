@@ -21,9 +21,7 @@
 	import ConfirmDangerousDialog from '$lib/components/ConfirmDangerousDialog.svelte';
 	import UnlockFsDialog from '$lib/components/UnlockFsDialog.svelte';
 	import ReconnectSpinner from '$lib/components/ReconnectSpinner.svelte';
-	import ClassicSidebarNav from '$lib/components/ClassicSidebarNav.svelte';
-	import IconSidebarNav from '$lib/components/IconSidebarNav.svelte';
-	import LauncherSidebarNav from '$lib/components/LauncherSidebarNav.svelte';
+	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import { confirm } from '$lib/confirm.svelte';
 	import type { AuthResult } from '$lib/rpc';
 	import type { BackupJob, BackupProfile, BackupScheduleEntry, BootStatus, BootPhase, Filesystem, Operation, SecureBootReadinessReport, SystemStatus, UpdateInfo, UpdateStatus, VersionInfo } from '$lib/types';
@@ -111,6 +109,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		Globe,
 		Search,
 		AlertTriangle,
+		TriangleAlert,
 		ShieldAlert,
 		ArchiveRestore,
 		EyeOff,
@@ -125,6 +124,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	import { tempUnit } from '$lib/temperature.svelte';
 	import { sysInfoRefresh } from '$lib/sysInfoRefresh.svelte';
 	import { theme } from '$lib/theme.svelte';
+	import { desktop } from '$lib/desktop.svelte';
+	import DomainGlyph from '$lib/components/DomainGlyph.svelte';
+	/** v3.2 (R121): nav ids that have an original ATNAS glyph; everything else keeps its Lucide icon. */
+	const GLYPH_IDS = new Set(['dashboard', 'desktop', 'control-panel', 'files', 'photos', 'downloads', 'filesystems', 'alerts', 'apps', 'backups', 'logs']);
 	import { terminalStatus } from '$lib/terminalStatus.svelte';
 	import { RELEASE_UPDATE_CHANGED_EVENT, publishReleaseUpdate, releaseUpdateDisplay, requestReleaseUpdateCheck, setReleaseUpdateSnapshot, shouldCheckReleaseUpdate, type ReleaseUpdateChangedDetail, type ReleaseUpdateRequestState } from '$lib/release-update';
 	import { isManagementRole, isStandardUser, redirectForRole } from '$lib/access';
@@ -147,15 +150,15 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let authInfo: AuthResult | null = $state(null);
 
 	// Debug helper for the reconnect / power-cycle state machine.
-	// Mirrors `NastyClient.debug` in `rpc.ts` — both are gated on the
-	// same localStorage flag (`localStorage.setItem('nasty-debug', '1')`
+	// Mirrors `AtnasClient.debug` in `rpc.ts` — both are gated on the
+	// same localStorage flag (`localStorage.setItem('atnas-debug', '1')`
 	// then reload). Used to trace the path through `onDisconnect` →
 	// 800ms timer → `reconnecting = true` → `onReconnect`, which is
 	// load-bearing for the "Reconnecting…" spinner appearing during
 	// reboots. Cached at module load — set the flag then reload.
 	const _uiDebug =
 		typeof localStorage !== 'undefined'
-		&& localStorage.getItem('nasty-debug') === '1';
+		&& localStorage.getItem('atnas-debug') === '1';
 	function dbg(...args: unknown[]) {
 		if (_uiDebug) console.debug('[ui]', ...args);
 	}
@@ -197,7 +200,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	let startupAbortController: AbortController | null = null;
 	/// Dismiss flag for the post-login "boot had errors" banner so
 	/// it doesn't reappear every page load until manually fixed.
-	const BOOT_BANNER_DISMISSED_KEY = 'nasty:boot_errors_dismissed';
+	const BOOT_BANNER_DISMISSED_KEY = 'atnas:boot_errors_dismissed';
 	// Mobile drawer. Below `md` the sidebar is off-canvas: kept in flow it left
 	// main only 200px wide at a 400px viewport, which is unusable. Both products we
 	// benchmark (fnOS, ZimaOS) use an overlay drawer at this width.
@@ -227,7 +230,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	// Consume an OIDC redirect's URL fragment. The fragment used to carry
-	// `#nasty_token=…` but the engine now sets the session via httpOnly
+	// `#atnas_token=…` but the engine now sets the session via httpOnly
 	// Set-Cookie, so the fragment is just a flag (`#oidc=1`) for "we just
 	// came back from SSO, treat the session as live". `#oidc_error=…` still
 	// carries a human-readable failure message.
@@ -522,7 +525,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	});
 
 	// SSH password auth warning
-	const SSH_DISMISSED_KEY = 'nasty:ssh_password_auth_dismissed';
+	const SSH_DISMISSED_KEY = 'atnas:ssh_password_auth_dismissed';
 	let sshPasswordAuth = $state(false);
 	let sshPasswordAuthDismissed = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(SSH_DISMISSED_KEY) === '1'
@@ -541,7 +544,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	// Config backup warning
-	const BACKUP_DISMISSED_KEY = 'nasty:system_recovery_backup_dismissed:v1';
+	const BACKUP_DISMISSED_KEY = 'atnas:system_recovery_backup_dismissed:v1';
 	let configBackupMissing = $state(false);
 	let configBackupDismissed = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(BACKUP_DISMISSED_KEY) === '1'
@@ -696,7 +699,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		const rec = sysInfo?.bcachefs_recommended_ref;
 		return !!rec && rec !== sysInfo?.bcachefs_pinned_ref;
 	});
-	const BCACHEFS_CHIP_SWITCH_KEY = 'nasty:bcachefs-chip-switch';
+	const BCACHEFS_CHIP_SWITCH_KEY = 'atnas:bcachefs-chip-switch';
 	let bcachefsSwitching = $state(false);
 	let bcachefsSwitchPoll: ReturnType<typeof setInterval> | null = null;
 
@@ -901,7 +904,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	async function checkAuth() {
 		if (!connected) return;
 		try {
-			// Cookie auth: same-origin fetch sends `nasty_session` automatically.
+			// Cookie auth: same-origin fetch sends `atnas_session` automatically.
 			const res = await fetch('/api/auth/check');
 			if (res.status === 401) {
 				resetClient();
@@ -942,9 +945,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	// Literal Tailwind classes (purge-safe) chosen by level — green Healthy /
 	// amber Activity / red Critical, per #528.
 	const statusDot = $derived(
-		systemStatus?.level === 'critical' ? 'bg-red-500'
-		: systemStatus?.level === 'activity' ? 'bg-amber-500'
-		: 'bg-green-500'
+		systemStatus?.level === 'critical' ? 'bg-destructive'
+		: systemStatus?.level === 'activity' ? 'bg-warning'
+		: 'bg-success'
 	);
 	const statusText = $derived(
 		systemStatus?.level === 'critical' ? 'text-destructive-foreground'
@@ -1527,7 +1530,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		const safetyTimer = setTimeout(() => {
 			if (powering && !reconnecting) {
 				console.warn(
-					'[atnas] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable nasty-debug for a state-machine trace.'
+					'[atnas] reboot: spinner safety net fired at 5s — onDisconnect path did not arm the reconnect overlay. Enable atnas-debug for a state-machine trace.'
 				);
 				reconnecting = true;
 			}
@@ -1613,7 +1616,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	});
 
 	// ── Nav mode (#588): opt-in "Common" short menu vs the full grouped tree ──
-	const NAV_MODE_KEY = 'nasty:nav_mode';
+	const NAV_MODE_KEY = 'atnas:nav_mode';
 	let navMode: NavMode = $state(
 		typeof localStorage !== 'undefined' && localStorage.getItem(NAV_MODE_KEY) === 'common'
 			? 'common'
@@ -1625,6 +1628,19 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	}
 
 	const currentNav = $derived(currentNavigationItem(page.url.pathname, nav));
+
+	// v3.1 (R95): the Window menu exists only where windows do — on the desktop route
+	// with at least one window open. Its actions are the desktop store's own.
+	const windowMenuVisible = $derived(page.url.pathname === '/desktop' && desktop.windows.length > 0);
+
+	// v3.2 (R114): the Edit menu is only meaningful while an editable control has
+	// focus. It is refreshed each time the menu opens and its items disable
+	// themselves otherwise, so the menu never offers an action that would no-op.
+	let editAvailable = $state(false);
+	function editableFocused(): boolean {
+		const el = document.activeElement as HTMLElement | null;
+		return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+	}
 	// /welcome is a route, not a sidebar entry, so `currentNavigationItem` would
 	// otherwise label it "Dashboard" in the top bar.
 	const currentNavLabel = $derived(
@@ -1636,26 +1652,34 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	// the page anyway, and every write then failed with a toast. This renders a
 	// refusal instead, so the shell and lib/permissions agree by construction.
 	// Per-page mutation controls are gated separately by each page.
-	const pageDenial = $derived.by((): { title: string; detail: string } | null => {
-		const id = pageIdForPath(page.url.pathname);
-		if (!id) return null;
-		const role = authInfo?.role;
-		if (!role) return null;
-		if (canSeePageWithCapabilities(role, id, { kvmAvailable: sysInfo?.kvm_available === true })) {
-			return null;
-		}
-		const policy = PAGE_POLICY[id];
-		return {
-			title:
-				policy.minRole === 'admin'
-					? 'This page requires an administrator.'
-					: 'This page requires an operator or administrator.',
-			detail: `${currentNavLabel || id} needs ${policy.minRole} access; your account is signed in as ${role}.`
-		};
-	});
+const pageDenial = $derived.by((): { title: string; detail: string } | null => {
+	const id = pageIdForPath(page.url.pathname);
+	if (!id) return null;
+	const role = authInfo?.role;
+	if (!role) return null;
+	const kvmAvailable = sysInfo?.kvm_available === true;
+	if (canSeePageWithCapabilities(role, id, { kvmAvailable })) {
+		return null;
+	}
+	const policy = PAGE_POLICY[id];
+	// A missing hardware capability is not a permission problem: /vms has
+	// minRole "readonly" + requiresKvm, so on a host without /dev/kvm the old
+	// text told an admin that the page "needs readonly access".
+	if (policy.requiresKvm && !kvmAvailable) {
+		return { title: i18n.t('denied.needsKvm'), detail: i18n.t('denied.needsKvmDetail') };
+	}
+	return {
+		title: policy.minRole === 'admin' ? i18n.t('denied.needsAdmin') : i18n.t('denied.needsOperator'),
+		detail: i18n.t('denied.detail', {
+			page: currentNavLabel || id,
+			role: policy.minRole,
+			current: role
+		})
+	};
+});
 
 	// Track which groups are expanded — auto-expand based on active route
-	const SIDEBAR_GROUPS_KEY = 'nasty:sidebar_groups';
+	const SIDEBAR_GROUPS_KEY = 'atnas:sidebar_groups';
 	function loadExpandedGroups(): Record<string, boolean> {
 		if (typeof localStorage === 'undefined') return {};
 		try {
@@ -1879,7 +1903,26 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 	renderings can be held together by a test instead of by memory.
 -->
 {#snippet shellNotices()}
-	<div class="mb-3 space-y-2">
+	<!--
+		v2 «档案台»: the rows below used to be the first thing on every page — two
+		full-width amber bars. They are still the same inventory, but folded into a
+		one-line summary the page can open. `<details>` gives keyboard operation,
+		the open/closed state and the summary's accessible name for free, so this
+		is markup, not a new disclosure primitive (and nothing here needs the
+		dismiss stack: the panel does not trap focus, it just expands).
+
+		The rows keep every `data-shell-notice="<id>"` they had; only their default
+		visibility changed. A page that needs the notice to be seen can still open
+		the summary — and the security notices also stay reachable from the
+		desktop's notice chip.
+	-->
+	{#if noticeViews.length > 0}
+	<details class="notice-stack mb-3" data-shell-notices>
+		<summary class="notice-summary">
+			<TriangleAlert size={13} aria-hidden="true" />
+			<span>{i18n.t('desktop.noticesCount', { count: noticeViews.length })}</span>
+		</summary>
+		<div class="mt-2 space-y-2">
 		{#if showInstall}
 			<div class="notice" role="status" data-shell-notice="install">
 				<span class="flex-1">{i18n.t('pwa.installBanner')}</span>
@@ -1932,7 +1975,9 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				</ul>
 			</div>
 		{/if}
-	</div>
+		</div>
+	</details>
+	{/if}
 {/snippet}
 
 {#if isPublicShare}
@@ -2019,7 +2064,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{#each bootStatus.phases as phase (phase.name)}
 						<li class="flex items-center justify-between gap-3 py-2 text-xs">
 							<span class="flex min-w-0 items-center gap-2">
-								<span aria-hidden="true" class:animate-pulse={phase.state === 'running'} class="inline-block h-2 w-2 shrink-0 rounded-full" class:bg-muted-foreground={phase.state === 'pending'} class:bg-blue-400={phase.state === 'running'} class:bg-emerald-500={phase.state === 'ok'} class:bg-amber-500={phase.state === 'failed'}></span>
+								<span aria-hidden="true" class:animate-pulse={phase.state === 'running'} class="inline-block h-2 w-2 shrink-0 rounded-full" class:bg-muted-foreground={phase.state === 'pending'} class:bg-info={phase.state === 'running'} class:bg-success={phase.state === 'ok'} class:bg-warning={phase.state === 'failed'}></span>
 								<span class="sr-only">{phase.state}: </span>
 								<code class="truncate font-mono text-muted-foreground">{phase.name}</code>
 							</span>
@@ -2066,7 +2111,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 			<div class="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Connecting...</div>
 		{/if}
 		{#if reconnecting}
-			<div class="fixed inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="fixed inset-0 {Z.overlay} flex items-center justify-center bg-[var(--scrim)]">
 				<ReconnectSpinner />
 			</div>
 		{/if}
@@ -2095,8 +2140,8 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		<!-- Right side: top bar + content -->
 		<div class="flex flex-1 flex-col overflow-hidden">
 			<!-- Top bar -->
-			<header class="relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:px-5">
-				<div class="flex min-w-0 items-center gap-2">
+			<header data-v3-menubar class="relative {Z.popover} flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/75 px-4 backdrop-blur-md md:px-5">
+				<div class="flex min-w-0 flex-1 items-center gap-2">
 					<!--
 						The one way back to the desk from a classic route reached by a
 						bookmark or a deep link. It replaces the deleted drawer trigger:
@@ -2117,10 +2162,10 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					>
 						<AppWindow size={18} />
 					</Button>
-					{#if currentNav.icon}{@const NavIcon = currentNav.icon}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}
+					{#if currentNav.icon && currentNav.href !== DESKTOP_HOME}{@const NavIcon = currentNav.icon}{#if GLYPH_IDS.has(currentNav.id)}<span class="shrink-0 text-muted-foreground"><DomainGlyph id={currentNav.id} size={16} /></span>{:else}<NavIcon size={16} class="shrink-0 text-muted-foreground" />{/if}{/if}
 					<span data-shell-title class="truncate text-[0.9375rem] font-semibold tracking-tight">{currentNavLabel}</span>
 					{#if currentNav.href === '/terminal' && terminalStatus.value !== 'idle'}
-						<span class="text-[0.65rem] uppercase tracking-wide {
+						<span class="text-xs uppercase tracking-wide {
 							terminalStatus.value === 'connected' ? 'text-success-foreground' :
 							terminalStatus.value === 'connecting' ? 'text-warning-foreground' : 'text-muted-foreground'
 						}">{terminalStatus.value}</span>
@@ -2128,17 +2173,82 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{#if currentNav.href === '/terminal' && terminalStatus.toolbar}
 						<div class="ml-3">{@render terminalStatus.toolbar()}</div>
 					{/if}
+					<!-- v3.1 (R86): macOS-style menu bar with three menus (File / View / Help). Each is a native
+					     <details> — no popup state, no extra Escape listener, no RPC. Hidden below md. -->
+					<div class="hidden shrink-0 items-center gap-0.5 md:flex" data-v3-app-menu>
+						<details class="relative" data-v3-menu="file">
+							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuFile')}>{i18n.t('shell.menuFile')}</summary>
+							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/control-panel">{i18n.t('nav.control-panel')}</a>
+								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/menu">{i18n.t('nav.menu')}</a>
+								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/desktop">{i18n.t('nav.desktop')}</a>
+							</div>
+						</details>
+						<!-- v3.2 (R103): the standard Edit menu (browser editing commands, no RPC). -->
+						<details class="relative" data-v3-menu="edit" ontoggle={() => { editAvailable = editableFocused(); }}>
+							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuEdit')}>{i18n.t('shell.menuEdit')}</summary>
+							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('undo'); }}>{i18n.t('shell.editUndo')}</button>
+								<div class="my-1 h-px bg-border"></div>
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('redo'); }}>{i18n.t('shell.editRedo')}</button>
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('cut'); }}>{i18n.t('shell.editCut')}</button>
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('copy'); }}>{i18n.t('shell.editCopy')}</button>
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('paste'); }}>{i18n.t('shell.editPaste')}</button>
+								<button type="button" disabled={!editAvailable} class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50" onclick={() => { document.execCommand('selectAll'); }}>{i18n.t('shell.editSelectAll')}</button>
+							</div>
+						</details>
+						<details class="relative" data-v3-menu="view">
+							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuView')}>{i18n.t('shell.menuView')}</summary>
+							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => theme.toggle()}>{i18n.t('shell.toggleTheme')}</button>
+								<button
+									type="button"
+									class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+									onclick={() => {
+										if (document.fullscreenElement) void document.exitFullscreen();
+										else void document.documentElement.requestFullscreen?.();
+									}}>{i18n.t('shell.toggleFullscreen')}</button>
+								<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => location.reload()}>{i18n.t('shell.reload')}</button>
+							</div>
+						</details>
+						<details class="relative" data-v3-menu="help">
+							<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuHelp')}>{i18n.t('shell.menuHelp')}</summary>
+							<div class="absolute left-0 top-full {Z.popover} mt-1 w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/help">{i18n.t('nav.help')}</a>
+								<a class="block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground" href="/licenses">{i18n.t('nav.licenses')}</a>
+							</div>
+						</details>
+						{#if windowMenuVisible}
+							<details class="relative" data-v3-menu="window">
+								<summary class="cursor-pointer list-none rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors marker:hidden hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={i18n.t('shell.menuWindow')}>{i18n.t('shell.menuWindow')}</summary>
+								<div class="absolute left-0 top-full {Z.popover} mt-1 w-48 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-[var(--raised-shadow)]">
+									<button
+										type="button"
+										class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+										onclick={() => {
+											for (const win of desktop.windows) {
+												if (win.state !== 'minimized') desktop.minimizeWindow(win.windowId);
+											}
+										}}>{i18n.t('shell.windowMinimizeAll')}</button
+									>
+									<button type="button" class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground" onclick={() => desktop.closeAllWindows()}
+										>{i18n.t('shell.windowCloseAll')}</button
+									>
+								</div>
+							</details>
+						{/if}
+					</div>
 				</div>
 
 				<!-- Centered banners — reload and reboot notifications -->
-				<div class="absolute left-1/2 -translate-x-1/2 flex items-center gap-3">
+				<div data-shell-banners class="hidden min-w-0 max-w-[32rem] shrink items-center gap-3 overflow-hidden md:flex">
 					{#if refreshState.needed}
 						<button
 							onclick={() => location.reload()}
 							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RefreshCw size={15} />
-							Reload required — click to refresh
+							{i18n.t('shell.reloadRequired')}
 						</button>
 					{/if}
 					{#if rebootState.needed}
@@ -2147,7 +2257,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 							class="notice notice-warning h-7 gap-1.5 px-2 py-0 text-xs font-medium"
 						>
 							<RotateCcw size={15} />
-							Kernel/driver update — click to restart
+							{i18n.t('shell.rebootRequired')}
 						</button>
 					{/if}
 					<!-- bcachefs chip. Two distinct states, two distinct owners:
@@ -2230,7 +2340,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 					{/if}
 				</div>
 
-				<div class="flex items-center gap-2.5">
+				<div class="flex shrink-0 items-center gap-2.5">
 					{#if powering}
 						<span class="text-sm text-warning-foreground">Shutting down…</span>
 					{/if}
@@ -2300,7 +2410,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-help-trigger"
-								class="absolute right-0 top-full mt-2 {Z.popover} w-64 rounded-md border border-border bg-popover p-2 shadow-lg"
+								class="absolute right-0 top-full mt-2 {Z.popover} w-64 rounded-[var(--radius-overlay)] border border-border bg-popover p-2 text-popover-foreground shadow-[var(--raised-shadow)]"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'help')}
 							>
 								<a href="/help" role="menuitem" tabindex="-1" onclick={() => closeTopbarMenu('help')}
@@ -2397,7 +2507,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 								role="menu"
 								tabindex="-1"
 								aria-labelledby="topbar-profile-trigger"
-								class="absolute right-0 top-10 {Z.popover} min-w-[160px] rounded-lg border border-border bg-card shadow-lg"
+								class="absolute right-0 top-full mt-2 {Z.popover} min-w-[160px] rounded-[var(--radius-overlay)] border border-border bg-popover text-popover-foreground shadow-[var(--raised-shadow)]"
 								onkeydown={(e) => onTopbarPanelKeydown(e, 'profile')}
 							>
 								{#if authInfo}
@@ -2531,16 +2641,17 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 				{#if !connected}
 					<p class="text-muted-foreground">Connecting to engine...</p>
 				{:else if pageDenial}
-					<div class="mx-auto max-w-xl rounded-lg border border-border bg-card p-6 text-center">
-						<h1 class="text-lg font-semibold">{i18n.t('denied.title')}</h1>
-						<p class="mt-2 text-sm text-muted-foreground">{pageDenial.title}</p>
-						<p class="mt-1 text-xs text-muted-foreground">{pageDenial.detail}</p>
-						<!-- The way out of a refusal is the account's own home, which since
-						     R2-08 is the desktop for every management role (and the portal
-						     for a standard user). `homeForRole` keeps that decision in
-						     `$lib/desktop-entry.ts` instead of a hard-coded dashboard. -->
-						<Button class="mt-4" onclick={() => goto(homeForRole(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true }))}>{i18n.t('denied.backToDashboard')}</Button>
-					</div>
+					<!-- v3.3 (R137): the refusal uses the ONE EmptyState (heading stays an h1 for the gate). -->
+						<div class="mx-auto max-w-xl" data-denied-state>
+							<EmptyState
+								headingTag="h1"
+								title={i18n.t('denied.title')}
+								body={pageDenial.title}
+								hint={pageDenial.detail}
+								actionLabel={i18n.t('denied.backToDashboard')}
+								onaction={() => goto(homeForRole(authInfo?.role, { kvmAvailable: sysInfo?.kvm_available === true }))}
+							/>
+						</div>
 				{:else}
 					{@render children()}
 				{/if}
@@ -2562,7 +2673,7 @@ import type { DeployJob } from '$lib/app-deploy-activity';
 		{#if maintenanceRequested}
 			<MaintenanceReboot />
 		{:else if reconnecting}
-			<div class="absolute inset-0 {Z.overlay} flex items-center justify-center bg-background/60 backdrop-blur-[2px]">
+			<div class="absolute inset-0 {Z.overlay} flex items-center justify-center bg-[var(--scrim)]">
 				<ReconnectSpinner />
 			</div>
 		{/if}

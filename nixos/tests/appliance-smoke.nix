@@ -50,7 +50,7 @@ let
             # in this suite then proves the engine still accepts it (issue #12
             # item 5), while the login assertion below proves the new name is
             # what gets set.
-            cookie=f"nasty_session={token}",
+            cookie=f"atnas_session={token}",
         )
         auth = json.loads(ws.recv())
         assert auth.get("authenticated") is True, f"WS auth failed: {auth!r}"
@@ -367,7 +367,7 @@ let
         assert call(ws, "vm.get", 406, {"id":vm_b["id"]})["disks"] == []
 
         csi_disk = call(ws, "vm.disk.create", 407, {"filesystem":"smoke-pool", "name":"reserved-csi", "volsize_bytes":67108864})
-        call(ws, "subvolume.set_properties", 408, {"filesystem":"smoke-pool", "name":csi_disk["name"], "properties":{"nasty-csi:managed_by":"nasty-csi", "nasty-csi:pvc_namespace":"lab", "nasty-csi:pvc_name":"database"}})
+        call(ws, "subvolume.set_properties", 408, {"filesystem":"smoke-pool", "name":csi_disk["name"], "properties":{"atnas-csi:managed_by":"atnas-csi", "atnas-csi:pvc_namespace":"lab", "atnas-csi:pvc_name":"database"}})
         reserved = next(c for c in call(ws, "vm.disk.candidates", 409) if c["subvolume"]["name"] == csi_disk["name"])
         assert any("lab/database" in c for c in reserved["consumers"]), reserved
         disk_error("vm.update", 410, {"id":vm_b["id"], "disks":[{"path":csi_disk["block_device"]}]}, "Kubernetes CSI")
@@ -621,7 +621,7 @@ pkgs.testers.runNixOSTest {
 
     machine.start(allow_reboot=True)
 
-    machine.succeed("nasty-top --version | grep -Fq '0.0.11'")
+    machine.succeed("atnas-top --version | grep -Fq '0.0.11'")
     # atnas-run detaches long jobs into their own unit, outside atnas-engine,
     # so they survive the WebUI terminal closing and engine restarts.
     started = machine.succeed("cd /tmp && atnas-run -n smoke-job sleep 300")
@@ -734,19 +734,19 @@ pkgs.testers.runNixOSTest {
     assert "tcp dport 443 accept" in after_rejected_reload, (
         f"rejected nftables reload discarded dynamic policy: {after_rejected_reload}"
     )
-    # Issue #12 item 6: a pre-rebrand `table inet nasty` left on an upgraded box
+    # Issue #12 item 6: a pre-rebrand `table inet atnas` left on an upgraded box
     # must be dropped by the next firewall load, in the same nft transaction
     # that builds `inet atnas`. Two policy-drop chains on `hook input priority 0`
     # have no defined evaluation order, so an orphaned table could silently keep
     # allowing or blocking traffic. Recreate the old table with a real drop
     # policy, restart nftables, and require that it is gone.
-    machine.succeed("nft add table inet nasty")
+    machine.succeed("nft add table inet atnas")
     machine.succeed(
-        "nft add chain inet nasty input '{ type filter hook input priority 0; policy drop; }'"
+        "nft add chain inet atnas input '{ type filter hook input priority 0; policy drop; }'"
     )
     machine.succeed("nft add rule inet atnas input tcp dport 9999 accept")
     machine.succeed("systemctl restart nftables.service")
-    machine.fail("nft list table inet nasty")
+    machine.fail("nft list table inet atnas")
     assert "tcp dport 9999 accept" not in machine.succeed("nft list ruleset"), (
         "orphaned pre-rebrand firewall rule survived the reload"
     )
@@ -1066,15 +1066,15 @@ pkgs.testers.runNixOSTest {
     machine.succeed("ln -s $(readlink -f /run/current-system) /var/lib/atnas/update.currnt/result")
     machine.fail("atnas-cleanup invalid")
     machine.succeed("test -L /var/lib/atnas/update.regres/result")
-    # /run/lock/nasty-update.lock and /run/nasty-wrapper-update-in-progress are
+    # /run/lock/atnas-update.lock and /run/atnas-wrapper-update-in-progress are
     # the engine's update-transaction protocol (atnas-system/src/update.rs);
     # they keep their pre-rebrand spelling in this release.
-    machine.fail("flock /run/lock/nasty-update.lock atnas-cleanup all")
-    machine.succeed("touch /run/nasty-wrapper-update-in-progress")
+    machine.fail("flock /run/lock/atnas-update.lock atnas-cleanup all")
+    machine.succeed("touch /run/atnas-wrapper-update-in-progress")
     machine.fail("atnas-cleanup all")
     machine.succeed("test -L /var/lib/atnas/update.regres/result")
-    machine.succeed("rm /run/nasty-wrapper-update-in-progress")
-    machine.succeed("flock /run/lock/nasty-update.lock ${pkgs.python3}/bin/python3 ${../scripts/update-roots.py}")
+    machine.succeed("rm /run/atnas-wrapper-update-in-progress")
+    machine.succeed("flock /run/lock/atnas-update.lock ${pkgs.python3}/bin/python3 ${../scripts/update-roots.py}")
     machine.fail("test -L /var/lib/atnas/update.regres/result")
     machine.succeed("test -f /var/lib/atnas/update.regres/backup-evidence")
     machine.succeed("test -L /var/lib/atnas/update.currnt/result")

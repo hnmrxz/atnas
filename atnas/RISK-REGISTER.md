@@ -111,7 +111,7 @@ Linux 候选 `chromium` → `chromium-browser` → `google-chrome-stable` → `g
 
 1. `.github/workflows/browser-e2e.yml` 已存在：PR 命中 `webui/**`、`atnas/scripts/**`、
    `engine/**`、`nixos/**`、`flake.nix`、`flake.lock`、本文件时跑 `harness`（发现 + 三个门禁
-   `node --check`）与 `hermetic`（runner 上 `cargo build -p nasty-engine` → `npm ci &&
+   `node --check`）与 `hermetic`（runner 上 `cargo build -p atnas-engine` → `npm ci &&
    npm run build` → `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员 → 三个
    门禁走真 CDP），artifacts 收 gate stdout、每 flow 失败明细、截图、`browser-console.log`、
    engine/stack 日志，`if: always()` 收尾；`smoke-*` 的断言一条没删、一条没降级成 SKIP。

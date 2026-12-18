@@ -135,7 +135,7 @@ try {
 	for (const shot of SHOTS) {
 		const file = filename(shot);
 		if (theme !== shot.theme) {
-			await evalJs(`localStorage.setItem('nasty-theme', ${JSON.stringify(shot.theme)})`);
+			await evalJs(`localStorage.setItem('atnas-theme', ${JSON.stringify(shot.theme)})`);
 			theme = shot.theme;
 		}
 		await setViewport(session, { width: shot.width, height: shot.height, deviceScaleFactor: 1 });

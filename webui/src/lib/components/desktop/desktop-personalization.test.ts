@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The desktop's personalization SURFACE, rendered with `svelte/server`.
  *
  * What this file proves: the wallpaper attribute the CSS keys on, the pinned-items
@@ -22,6 +22,7 @@ vi.mock('$app/state', () => ({
 import DesktopPage from '../../../routes/desktop/+page.svelte';
 import { desktop } from '$lib/desktop.svelte';
 import { catalogs } from '$lib/i18n/catalogs';
+import { DEFAULT_WALLPAPER } from '$lib/desktop-preferences';
 import { i18n } from '$lib/i18n/i18n.svelte';
 import { NAVIGATION_CONTEXT, type NavigationContext } from '$lib/navigation';
 import { SETUP_SESSION_CONTEXT, type SetupSessionContext } from '$lib/first-run';
@@ -104,7 +105,10 @@ describe('the wallpaper', () => {
 	it('is published on the desktop root, because that is what the CSS keys on', () => {
 		const body = renderDesktop(ADMIN);
 		expect(body).toContain('data-desktop-root');
-		expect(body).toMatch(/data-desktop-wallpaper="aurora"/);
+		// Asserting the CONSTANT, not a literal: the claim is "a fresh desktop
+		// wears whatever `DEFAULT_WALLPAPER` says", and a literal here would make
+		// changing the default a silent test edit instead of a visible one.
+		expect(body).toContain(`data-desktop-wallpaper="${DEFAULT_WALLPAPER}"`);
 	});
 
 	it('follows the persisted choice, in both directions', () => {
@@ -116,19 +120,19 @@ describe('the wallpaper', () => {
 
 	it('ignores a value that is not one of the built-in wallpapers', () => {
 		desktopPreferences.setWallpaper('some-photo.png');
-		expect(renderDesktop(ADMIN)).toMatch(/data-desktop-wallpaper="aurora"/);
+		expect(renderDesktop(ADMIN)).toContain(`data-desktop-wallpaper="${DEFAULT_WALLPAPER}"`);
 	});
 
 	it('is written to the shared key while the owner is unknown, and to the owner key after', () => {
 		desktopPreferences.setWallpaper('mesh');
-		expect(localStorage.getItem('nasty:desktop_prefs:v1')).toContain('mesh');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1')).toContain('mesh');
 
 		desktopPreferences.setOwner('admin');
 		// The shared document was ADOPTED by the owner's key (first login in a browser).
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('mesh');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('mesh');
 
 		desktopPreferences.setWallpaper('grid');
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('grid');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('grid');
 	});
 
 	it('does not copy one account\'s document onto the shared key when the session ends', () => {
@@ -137,7 +141,7 @@ describe('the wallpaper', () => {
 		desktopPreferences.setOwner(null);
 		// The shared document is a separate, untouched one; `admin`'s stays under
 		// its own key and comes back when that account signs in again.
-		expect(localStorage.getItem('nasty:desktop_prefs:v1:admin')).toContain('dusk');
+		expect(localStorage.getItem('atnas:desktop_prefs:v1:admin')).toContain('dusk');
 		desktopPreferences.setOwner('admin');
 		expect(renderDesktop(ADMIN)).toMatch(/data-desktop-wallpaper="dusk"/);
 	});
@@ -217,12 +221,17 @@ describe('the dock: favourites and running windows are two groups', () => {
 		// second visibility list, so it can never offer fewer apps than the role can
 		// open).
 		expect(sectionAppIds(body, 'more')).toEqual([
-			'photos',
-			'downloads',
-			'backups',
-			'vms',
-			'logs'
-		]);
+		'photos',
+		'downloads',
+		'backups',
+		'vms',
+		'logs',
+		'sharing',
+		'disks',
+		'terminal',
+		'users',
+		'settings'
+	]);
 		expect(body).toContain('data-desktop-dock-more-trigger');
 		expect(body).toContain('data-desktop-dock-more-open="false"');
 		// The union is still the whole windowable set, exactly once each.
@@ -231,17 +240,22 @@ describe('the dock: favourites and running windows are two groups', () => {
 			new Set([
 				'dashboard',
 				'filesystems',
+				'disks',
 				'files',
 				'photos',
 				'downloads',
+				'sharing',
 				'backups',
 				'alerts',
 				'vms',
 				'apps',
-				'logs'
+				'logs',
+				'terminal',
+				'users',
+				'settings'
 			])
 		);
-		expect(all).toHaveLength(10);
+		expect(all).toHaveLength(15);
 		// No running group when nothing is running.
 		expect(body).not.toContain('data-desktop-dock-running');
 	});
@@ -257,9 +271,9 @@ describe('the dock: favourites and running windows are two groups', () => {
 			'apps'
 		]);
 		expect(new Set(dockAppIds(body))).toEqual(
-			new Set(['dashboard', 'filesystems', 'files', 'photos', 'downloads', 'alerts', 'vms', 'apps', 'backups', 'logs'])
+			new Set(['dashboard', 'filesystems', 'disks', 'files', 'photos', 'downloads', 'sharing', 'alerts', 'vms', 'apps', 'backups', 'logs', 'terminal', 'users', 'settings'])
 		);
-		expect(dockAppIds(body)).toHaveLength(10);
+		expect(dockAppIds(body)).toHaveLength(15);
 	});
 
 	it('moves an app into and out of the favourites without touching the derivation', () => {
@@ -269,13 +283,13 @@ describe('the dock: favourites and running windows are two groups', () => {
 		expect(sectionAppIds(withPhotos, 'more')).not.toContain('photos');
 		// Promoting an app moves it INSIDE the dock; the dock's app set does not
 		// change, which is the contract DESKTOP.md §4.3 freezes.
-		expect(dockAppIds(withPhotos)).toHaveLength(10);
+		expect(dockAppIds(withPhotos)).toHaveLength(15);
 
 		desktopPreferences.setDockFavourite('dashboard', false);
 		const withoutDashboard = renderDesktop(ADMIN);
 		expect(sectionAppIds(withoutDashboard, 'favourites')).not.toContain('dashboard');
 		expect(sectionAppIds(withoutDashboard, 'more')).toContain('dashboard');
-		expect(dockAppIds(withoutDashboard)).toHaveLength(10);
+		expect(dockAppIds(withoutDashboard)).toHaveLength(15);
 	});
 
 	it('renders no favourite group at all when the operator removed every favourite', () => {
@@ -283,7 +297,7 @@ describe('the dock: favourites and running windows are two groups', () => {
 		const body = renderDesktop(ADMIN);
 		expect(body).not.toContain('data-desktop-dock-favourites');
 		// The apps are still reachable: the folded group holds the whole derivation.
-		expect(dockAppIds(body)).toHaveLength(10);
+		expect(dockAppIds(body)).toHaveLength(15);
 	});
 
 	it('lists each running window instance separately, with its state', () => {

@@ -286,10 +286,10 @@ pub(super) async fn try_route(
         "service.base_names.get" => {
             let iqn = tokio::fs::read_to_string("/var/lib/atnas/iscsi-base-iqn")
                 .await
-                .unwrap_or_else(|_| "iqn.2137-04.storage.nasty".into());
+                .unwrap_or_else(|_| "iqn.2137-04.storage.atnas".into());
             let nqn = tokio::fs::read_to_string("/var/lib/atnas/nvmeof-base-nqn")
                 .await
-                .unwrap_or_else(|_| "nqn.2137-04.storage.nasty".into());
+                .unwrap_or_else(|_| "nqn.2137-04.storage.atnas".into());
             ok(
                 req,
                 serde_json::json!({ "iqn_prefix": iqn.trim().to_ascii_lowercase(), "nqn_prefix": nqn.trim() }),

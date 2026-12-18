@@ -1,9 +1,115 @@
 # ATNAS CI 状态（GitHub Actions）
 
+## 最新（2026-12-18 整理）：PR #133 candidate — UI v3.5 P0/P1/P2 进展与 v0.1.6 ISO
+
+> 本节是 `atnas/ui-v2-shell` PR candidate 的最新状态；`main` 仍为 `50ed57da`（未包含 UI v3.x）。以下旧章节保留为历史快照。完整验收状态见 [`docs/design-v4/01-v3.5-plan.md`](../docs/design-v4/01-v3.5-plan.md)，逐轮日志见 [`docs/design-v2/07-implementation-log.md`](../docs/design-v2/07-implementation-log.md)。
+
+- 分支 HEAD：`aafa0b05`（R219 Photos 真机扫描文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送；之后均为 docs/evidence 提交）。
+- **P0 完成**：
+  - hermetic 依赖健康治理：Caddy admin fixture (`atnas/scripts/hermetic-caddy.mjs`) + 真实 `atnas-metrics` + engine JSON `/health` 契约 + 启动前 `hermetic-health.mjs`；`hermetic-services.test.ts` 6 条。
+  - Files 零 Skip：独立 `/fs/atnas-e2e-fixture`（稳定目录名 + mtime `2026-01-01T00:00:00Z`）；`smoke-files-business.mjs` **37 assertions / 0 failed**；`smoke-interactions` **79 assertions / 9 flows / 0 failed / 0 skipped**；R199 修复 ZIP 解压 `/proc/self/fd` 失败，改用 `openat/mkdirat/fstatat`；CI `50001480739` fmt/clippy/test 通过。
+  - 9 张健康状态基线已审查更新；手动 Browser E2E run `50015218947`（328c566f）与 PR run `50018736787`（f384b51f）均 **SUCCESS**（harness + hermetic axe/visual 13/13；real appliance Skipped 不计）。
+- **最新 workflows 状态（采集时）**：HEAD `aafa0b05` 的 CI / Security / Browser E2E / Media / Nix / Integration / Lanzaboote / ncdu 处于 queued/pending，**未计通过**；docs push 会取消前一轮运行，最终以最新 HEAD 结果为准。历史 HEAD `072ee824` 曾在采集时 CI/Security/Browser/Media/Nix/Lanzaboote/ncdu Success，Integration 后续被 push 取消。
+- **P1 进展（部分完成，未全部关闭）**：
+  - R201 Sharing 路径第一层 `SharedPathsPanel`；R216 真机真实 NFS 启用协议→创建→停/启→路径聚合 UI→删除→恢复关闭；外部 mount 与 SMB/iSCSI/NVMe-oF 未做。
+  - R217 Apps 真机 portainer/aria2/memos 三模板安装 running、aria2 stop/start、portainer keep_data:true 保留数据；安装中/失败/更新与 keep_data:false 自动清理未证。
+  - R218 Users 真机 RPC 创建 readonly 临时用户/改密/删除并恢复 [admin]；WebAuthn/会话撤销/UI Drawer 全流程未做。
+  - R219 Photos 真机真实上传 PNG probe 使 /photos 16→17 张并清理；大文件/暂存恢复/错误场景未做。
+  - VM 真机无 `/dev/kvm`，仅验证诚实拒绝；真实 VM 生命周期/物理 passthrough 受阻。
+- **P2 真机矩阵**：16 页面/视图 × 7 宽度 × 明暗 = **224 张**；修复 Sharing/Settings 手机 tabs 竖排、Disks/Alerts 手机表格竖排并复拍；全页面四态矩阵未完成。
+- **真机最新证据**：smoke-a11y **30/30 0 违规**；完整 smoke-desktop（临时真实 memos 应用 running，随后 stop/remove/清数据，docker ps -aq=0）**PASS — 358 assertions / 36 flows / 0 failed / 0 skipped**。
+- **v0.1.6 ISO（已发布）**：`Build ATNAS installer ISO` run `50017082876`（ref `v0.1.6` → `e2848321`）**SUCCESS**；Release https://github.com/hnmrxz/atnas/releases/tag/v0.1.6
+  - `atnas-installer-x86_64.iso` 1,401,028,608 B — SHA256 `3673bb24a09d096d11387844154f5db99cfba7e50f8bef04eea7339cc57d325a`
+  - `atnas-installer-aarch64.iso` 1,347,172,352 B — SHA256 `55902066d6f09382266056bec1812480afc99354f297b8fe7690d50b693ebd79`
+  - 另有 `.sha256` 与 `SHA256SUMS`（187 bytes，已下载核对一致）。
+- **硬件阻塞**：Storage 缺可销毁独立测试盘（仅系统盘与在线池 first，禁止在系统盘做破坏性操作）；VM 缺 `/dev/kvm` 与 IOMMU/VFIO 直通设备。目标已按阻塞关闭，等用户提供环境；其余 P1 场景（Apps 安装中/失败/更新、Backup/Restore 全流程、Users/Settings 完整 UI/WebAuthn/会话、Sharing 外部 mount/SMB/iSCSI/NVMe-oF、Photos 大文件/暂存恢复、四态矩阵）仍未逐项完成。
+
+
+## 最新（2026-12-16 21:15 北京时间采集）：PR #133 candidate — UI v3.3 R137–R159 + v3.4 R160–R162
+
+> 本节是 **PR candidate**（`atnas/ui-v2-shell`，未合并）的最新状态；`main` 仍为 `50ed57da`，不含 UI v3.x。下面的旧章节保留为历史快照。
+
+- PR #133 HEAD：`3f8783dc`（R161 视觉基线；R160 commit `fa7641c9`；R162 治理文档在其后提交）。代码 HEAD 仍为 `a0f4f8ca`（R158 日志筛选）；`main` `50ed57da`。
+- 上一 HEAD `11704e12`（R159）的两次失败与处置：
+  - **Browser E2E 49787711717 Failure**（axe 30/30 通过；visual 8/13 超阈值）→ R161 逐张审查 8 张候选（settings light/dark、users dark、375 手机 settings、desktop light/dark、apps/photos light 顶栏 chip 归位），均为 R137/R149/R150/R151/R155 的预期设计变更，无内容缺失/溢出/层级回归 → 经审核只重定这 8 张基线（阈值未动）。
+  - **Media browser regression 49787711714 Failure**（Firefox `role-redirects` 等待受限的中间 `/menu` 超时）→ R160 修测试：点击真实 `<a href="/menu">` 后只等待/断言最终 `/portal`、same-document、门户仍可见；产品权限规则未改。
+- **HEAD `3f8783dc` 的 runs（2026-12-16 21:15 采集）**：
+
+| workflow | Run ID | 结论 |
+|---|---|---|
+| CI | [49803886717](https://github.com/hnmrxz/atnas/actions/runs/49803886717) | **Success** |
+| Security | [49803880960](https://github.com/hnmrxz/atnas/actions/runs/49803880960) | **Success** |
+| Browser E2E | [49803880790](https://github.com/hnmrxz/atnas/actions/runs/49803880790) | **Success**：Browser harness success；hermetic stack（axe + visual）success；real appliance job = **Skipped** |
+| Media browser regression | [49803880839](https://github.com/hnmrxz/atnas/actions/runs/49803880839) | **Success**：UI compatibility (firefox) / (chromium) success；Media playback (firefox) / (chromium) success；Firefox on Android 16 = **Skipped** |
+| Integration | [49803886209](https://github.com/hnmrxz/atnas/actions/runs/49803886209) | 采集时 **in_progress**（未出结论，不计通过） |
+| Nix engine build | [49803880882](https://github.com/hnmrxz/atnas/actions/runs/49803880882) | 采集时 **in_progress**（未出结论，不计通过） |
+
+- 注：R160 单独提交 `fa7641c9` 的 runs（含 Media browser 49803630398）被随后 R161 的 push 以 concurrency 取消，不再引用；以 `3f8783dc` 的 runs 为准。
+- **Skipped 如实保留**：Browser E2E real appliance、Firefox on Android 16、Installer dry run、cargo-geiger、aarch64 Cachix 发布（Integration/Nix 尚在运行，完成情况未核）。
+- 真机（192.168.118.129）证据：完整 smoke-desktop 在 R157（构建 `a0cda1ba…` R156，真实 memos 临时应用 running，跑完 stop/remove/清数据）→ **PASS 358 assertions / 36 flows / 0 failed / 0 skipped**；R158 构建 `526efe1d…` 部署后真机 smoke-a11y **30/30 0 违规**（R160 仅测试脚本、R161 仅基线 PNG、R162 仅文档，未重新部署/重跑全量 smoke）。
+- `npm run check` 0/0、完整 Vitest 175 files / 2783 passed：最后一次运行在 R158；R160 修改的是 `tests/media-browser/`（由 Media browser workflow 验证），R161/R162 无 WebUI 源码改动。
+- **R163–R165 进展（HEAD `9b4e855b`，2026-12-16 22:00 北京时间采集）**：R163 `65c6200d` 抽出 `InstalledAppsPanel.svelte`（AppsView）；R164-naming `3b21410d` 日志筛选文案改为「关键词筛选（文本匹配）」；R165 `9b4e855b`（执行任务书 R164 的 FilesView 拆分）抽出 `FilesToolbar.svelte`。commit `9b4e855b` 的 runs：CI [49812331779](https://github.com/hnmrxz/atnas/actions/runs/49812331779) **Success**、Security [49812331798](https://github.com/hnmrxz/atnas/actions/runs/49812331798) **Success**、Browser E2E [49812331833](https://github.com/hnmrxz/atnas/actions/runs/49812331833) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49812331930](https://github.com/hnmrxz/atnas/actions/runs/49812331930) **Success**（firefox/chromium；Android Skipped）；Integration 49812331762 / Nix engine build 49812331979 采集时 in_progress。真机：R163 构建 `d769da86…` 与 R165 构建 `19d08afb…` 均完整 smoke-desktop **358 assertions / 36 flows / 0 failed / 0 skipped**（真实 memos 运行后清理），a11y 30/30；check 0/0、Vitest 175/2783。拆分仅展示层抽取，状态/RPC/权限/polling owner 未动。
+- **R166 进展（HEAD `8c861632` = R166 代码 `cd069670` + 日志 `8c861632`；2026-12-16 22:20 北京时间采集）**：AppsView 向导步骤轨抽出为 `TemplateWizardSteps.svelte`（纯展示；向导状态机/Engine 调用仍在 AppsView）。HEAD `8c861632` 的 runs：CI [49816215216](https://github.com/hnmrxz/atnas/actions/runs/49816215216) **Success**、Security [49816215381](https://github.com/hnmrxz/atnas/actions/runs/49816215381) **Success**、Browser E2E [49816215210](https://github.com/hnmrxz/atnas/actions/runs/49816215210) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49816215178](https://github.com/hnmrxz/atnas/actions/runs/49816215178) **Success**（firefox/chromium；Android Skipped）；Integration 49816215397 / Nix engine build 49816215186 采集时 in_progress。真机构建 `eeb2b586…` 完整 smoke-desktop **358/36/0/0**，a11y 30/30；check 0/0、Vitest 175/2783。注：R166 代码单独提交 cd069670 的 runs 被随后日志 push 的 concurrency 取消，以 8c861632 的 runs 为准；3c48fec5 的 Integration/Nix 为 cancelled（被后续 push 取消，不计结果）。
+- **R167 进展 + a6013952 六项全绿（2026-12-16 23:55 北京时间采集）**：R167（commit 见 git log，部署构建 `bb9c10ca…`）AppsView 抽出 `AppsCatalogToolbar.svelte`（Install App + Catalogue/Runtime 切换 + catalogue 搜索框；view.tab/view.search/向导/RPC 仍归 AppsView）；check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。
+- **HEAD `a6013952`（docs）六条 workflow 最终全部 Success**：CI、Security、Browser E2E、Media browser regression、Integration、Nix engine build 均 completed/success（此前记录的 Integration/Nix in_progress 已跑完；`a6013952` 的树包含 R166 全部代码）。R167 的 runs 以推送后新 HEAD 为准。
+- **R167 的 runs（HEAD `e9e24868`，2026-12-17 00:05 北京时间采集）**：CI [49839129125](https://github.com/hnmrxz/atnas/actions/runs/49839129125) **Success**、Security [49839129419](https://github.com/hnmrxz/atnas/actions/runs/49839129419) **Success**、Browser E2E [49839129348](https://github.com/hnmrxz/atnas/actions/runs/49839129348) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49839129460](https://github.com/hnmrxz/atnas/actions/runs/49839129460) **Success**（firefox/chromium；Android Skipped）；Integration 49839129805 / Nix engine build 49839129055 采集时 in_progress（未计通过）。
+- **R168 进展（2026-12-17 00:20 北京时间）**：FilesView 抽出 `FilesSelectionBar.svelte`（批量选择操作条：复制/移动/恢复/压缩/解压/批量重命名/删除/清除，纯展示；selection、对话框、busy、undo、RPC 仍归 FilesView）；files.page i18n 守卫改为读 view+bar。部署构建 `6d9f6628…`：check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。CI 以推送后的 HEAD 为准。
+- **R168 的 runs（HEAD `884b9e4b`，2026-12-17 00:30 北京时间采集）**：CI [49843598567](https://github.com/hnmrxz/atnas/actions/runs/49843598567) **Success**、Security [49843598737](https://github.com/hnmrxz/atnas/actions/runs/49843598737) **Success**、Browser E2E [49843598603](https://github.com/hnmrxz/atnas/actions/runs/49843598603) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49843599066](https://github.com/hnmrxz/atnas/actions/runs/49843599066) **Success**（firefox/chromium；Android Skipped）、Nix engine build [49843598774](https://github.com/hnmrxz/atnas/actions/runs/49843598774) **Success**；Integration [49843598789](https://github.com/hnmrxz/atnas/actions/runs/49843598789) 采集时 in_progress（未计通过）。
+- **R169 进展（2026-12-17 00:45 北京时间）**：BackupsView 抽出 `RestoreJobPanel.svelte`（恢复任务浮层：最小化胶囊/展开卡片、进度、错误+重试、报告+打开文件链接；纯展示；恢复任务状态、轮询、retry/dismiss/RPC 仍归 BackupsView，关闭面板不取消 Engine 任务）。部署构建 `165ffb7c…`：check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。CI 以推送后的 HEAD 为准。
+- **R169 的 runs（HEAD `83e5f352`，2026-12-17 00:49 北京时间采集）**：CI [49848849161](https://github.com/hnmrxz/atnas/actions/runs/49848849161) **Success**、Security [49848849345](https://github.com/hnmrxz/atnas/actions/runs/49848849345) **Success**、Browser E2E [49848850032](https://github.com/hnmrxz/atnas/actions/runs/49848850032) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49848848788](https://github.com/hnmrxz/atnas/actions/runs/49848848788) **Success**（firefox/chromium；Android Skipped）；Nix engine build 49848848667 / Integration 49848848994 采集时 in_progress（未计通过）。
+- **R170-work 进展（2026-12-17 01:00 北京时间）**：BackupsView 抽出 `RestoreDialog.svelte`（恢复目标对话框：目标文件系统/可选子目录/路径预览/覆盖确认；字段以 $bindable 回写，startRestore/closeRestore/RPC 仍归 BackupsView）。部署构建 `0acb9ab2…`：check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。CI 以推送后的 HEAD 为准。
+- **R170-work 的 runs（HEAD `8b9fed04`，2026-12-17 01:08 北京时间采集）**：CI [49853069521](https://github.com/hnmrxz/atnas/actions/runs/49853069521) **Success**、Security [49853069417](https://github.com/hnmrxz/atnas/actions/runs/49853069417) **Success**、Browser E2E [49853069435](https://github.com/hnmrxz/atnas/actions/runs/49853069435) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49853069284](https://github.com/hnmrxz/atnas/actions/runs/49853069284) **Success**（firefox/chromium；Android Skipped）；Nix engine build 49853069217 / Integration 49853069195 采集时 in_progress（未计通过）。**更正**：`83e5f352` 的 Nix engine build 与 Integration 已被后续 push 以 concurrency 取消（completed/cancelled），不是通过；此前记载的 in_progress 作废。
+- **R170-work 收尾更正（2026-12-17 01:20 北京时间采集）**：`8b9fed04` 的 Nix engine build 与 Integration 最终为 completed/**cancelled**（被后续 docs push 以 concurrency 取消），**不计通过**；该 HEAD 实际通过的是 CI 49853069521、Security 49853069417、Browser E2E 49853069435、Media browser regression 49853069284。`9df3b16f`（docs）的 runs 采集时 Browser E2E/CI/Media/Security in_progress、Integration/Nix queued，尚无结论。
+- **b293c477 隔夜最终结果（2026-12-17 08:35 北京时间采集）**：六条 workflow **全部 completed/success**——CI [49855272213](https://github.com/hnmrxz/atnas/actions/runs/49855272213)、Security [49855272203](https://github.com/hnmrxz/atnas/actions/runs/49855272203)、Browser E2E [49855272132](https://github.com/hnmrxz/atnas/actions/runs/49855272132)（hermetic axe+visual；real appliance Skipped）、Media browser regression [49855272431](https://github.com/hnmrxz/atnas/actions/runs/49855272431)（firefox/chromium；Android Skipped）、Nix engine build [49855272200](https://github.com/hnmrxz/atnas/actions/runs/49855272200)、Integration [49855272247](https://github.com/hnmrxz/atnas/actions/runs/49855272247)。该 HEAD 的树包含 R170-work 全部代码。
+- **R171-work（2026-12-17 08:50 北京时间）**：BackupsView 抽出 `RunLogDialog.svelte`（运行日志历史模态：标题/描述/Refresh/loading/日志 pre；viewRunLogProfile/activeJobs/runLogLoading/runLogOutput/closeRunLogs/loadRunLogs 与 RPC 仍归 BackupsView）。部署构建 `9a645eeb…`：check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。CI 以推送后的新 HEAD 为准。
+- **R172 依赖安全修复（2026-12-17 09:05 北京时间）**：`7ea700e1` 的 Security 49943866874 因 `npm audit (webui)` critical 公告 GHSA-p4f5-76q4-ffq7（vite 8.3.0–8.3.6，lock 8.3.4）失败；已升级 vite 8.3.7（package.json ^8.3.7、lock 同步传递依赖），用设备 VM `nix run nixpkgs#prefetch-npm-deps` 重算并用新值 `sha256-BClJz80cv9XBNDe+syBRkdm836ai2JcmWDQCJ7JGT5A=` 替换 flake.nix npmDepsHash。验证：check 0/0、Vitest 175/2783、build 成功、部署 `7c425d28…`、真机 a11y 30/30、完整 smoke-desktop 358/36/0/0（真实 memos 后清理）。推送后的 runs（含 npmDepsHash freshness 与 npm audit）为准。
+- **R172 的 runs 最终核对（HEAD `38ca927e`，2026-12-17 09:50 北京时间采集）**：CI [49947290588](https://github.com/hnmrxz/atnas/actions/runs/49947290588) **Success**（含 npmDepsHash freshness）、Security [49947290556](https://github.com/hnmrxz/atnas/actions/runs/49947290556) **Success**（npm audit 修复后通过）、Browser E2E [49947290566](https://github.com/hnmrxz/atnas/actions/runs/49947290566) **Success**（hermetic axe+visual；real appliance Skipped）、Media browser regression [49947290564](https://github.com/hnmrxz/atnas/actions/runs/49947290564) **Success**（firefox/chromium；Android Skipped）、Nix engine build [49947290536](https://github.com/hnmrxz/atnas/actions/runs/49947290536) **Success**、ncdu package smoke [49947290647](https://github.com/hnmrxz/atnas/actions/runs/49947290647) **Success**；Integration 49947290515 与 Lanzaboote qualification 49947290522 采集时仍 in_progress（未计通过）。
+- **R173-work**：BackupsView 抽出 `SnapshotsDialog.svelte`（快照列表对话框：loading/空态/表格 + Restore/Browse；owner 与 RPC 仍归 BackupsView）；部署构建 `0f7f37d4…`：check 0/0、Vitest 175/2783、真机 a11y 30/30、完整 smoke-desktop **358/36/0/0**（真实 memos 运行后清理）。该提交暂为本地 commit，待 38ca927e 的 Integration/Lanzaboote 结束后再 push。
+- **v3.3 状态**：Batch 1/2 基本完成、Batch 3 部分（注册表窗口化 + settings/users 左侧工作区）、Batch 4 仅日志关键词筛选胶囊。**v3.4（R160–R170）进行中**：R160/R161 完成，R162 本轮；R163 AppsView、R164 FilesView、R165 BackupsView 拆分、R166 存储管理器、R167 设置与用户、R168 Services/Sharing、R169 移动端/表格、R170 其它专业交互均未开始。v3.3 目标「complete」仅指设计系统/桌面基座这一批收口，不等于商业化 UI 完成。
+
+## 0. 2026-12-16 更新：PR #133（UI v3.2）candidate 状态
+
+> 本节为 **PR candidate** 的验收记录，不是 `main` 的状态；下面的历史章节（12-13 的记录）保留作当时快照。
+
+- `main` 当前：`50ed57da`（**尚未包含** UI v3.2，PR #133 尚未合并）。
+- PR #133 `atnas/ui-v2-shell`：HEAD `ee8e52de`（R129；领先 main 142 提交、落后 0；mergeable、无冲突）。
+- 对应五次 workflow（`ee8e52de`，2026-12-16 采集）：
+
+| workflow | Run ID | 结论 |
+|---|---|---|
+| CI | [49737759135](https://github.com/hnmrxz/atnas/actions/runs/49737759135) | Success |
+| Security | [49737759254](https://github.com/hnmrxz/atnas/actions/runs/49737759254) | Success |
+| Browser E2E | [49737759193](https://github.com/hnmrxz/atnas/actions/runs/49737759193) | Success（**hermetic**；real appliance job = Skipped） |
+| Nix engine build | [49737759142](https://github.com/hnmrxz/atnas/actions/runs/49737759142) | Success |
+| Integration | [49737759079](https://github.com/hnmrxz/atnas/actions/runs/49737759079) | **cancelled**（2026-12-16 补充：Integration 最终结论；bcachefs NixOS smoke 已结束） |
+
+- CI 明细：Engine fmt/clippy/test 成功、WebUI svelte-check/build 成功、npmDepsHash 成功、installer package 成功、cargo-deny/npm audit 成功、Browser harness 成功、hermetic E2E 成功。
+- **Skipped**：Browser real appliance E2E、Installer dry run、cargo-geiger、aarch64 Cachix 发布（Integration 的 Cachix 步骤）。
+- **真机 smoke-desktop（独立于 CI 的证据）**：真实 memos 临时应用运行中执行完整 `smoke-desktop` → **354 assertions / 36 flows / 0 failed / 0 skipped**（R128 记录在 `docs/design-v2/07-implementation-log.md` R128；原始终端输出与截图保存在开发机 `E:/atnas/ui-v2/`，**未上传 GitHub Artifact**）。
+- 真机 UI 构建 `7343133b…`（R121）；真机 smoke-a11y 30/30（R121）；`npm run check` 0/0、vitest 175 files / 2783 passed（R114 全量；R123 起仅 smoke 脚本与文档变更）。
+- **未完成**：R134 R88 应用中心筛选 chips 的界面级 DOM 读取与截图；STATUS.md A1 判据复核（R131）；R132 文档统一清理；R133 PR 正文重写。
+
+
 > 本文只记录**本仓库**（`hnmrxz/atnas`）的真实运行：跑什么、什么卡住合并、每个 workflow 最近一次的结果、以及 ISO 发布与启动验证。
 > 每个结论后面都跟一个 `gh run view <id>` 能打开的 run。数字与结论以本文为准，[PROJECT.md](PROJECT.md) §5 引用本文而不另写一套。
 
 ---
+
+## 0.1 R134–R135 之后（HEAD `14a29a51` 及后续 docs）的检查
+
+- R134：真机 CDP 界面级验证 R88 应用中心筛选 chips（真实 memos 应用 running → 全部(1)/运行中(1)/未运行(0)；stop→exited → 全部(1)/运行中(0)/未运行(1)；筛选卡片/空态/截图见 07-implementation-log.md R134）；随后卸载并清理（apps.list []、容器 0、数据目录与空记录已删）。
+- R135（最新 head 回归）：`npm run check` 0/0；全量 Vitest **175 files / 2783 passed**；真机 smoke-a11y **OK 30 路由 0 违规**；`smoke-desktop` 354/36/0/0 仍为 R128 证据（原始输出仅在开发机）。
+- PR #133 checks（`14a29a51` 触发的 runs：CI 49742415317 / Security 49742415410 / Browser E2E 49742415323 / Integration 49742415613 / Nix engine build 49742415353）：Browser E2E hermetic **pass 9m28s**、Browser harness pass、Docs consistency pass、Engine pass、WebUI pass、npmDepsHash pass、installer 三项 pass、cargo-deny pass、npm audit pass；**Nix engine build / bcachefs smoke 在采集时 pending**；Skipped：Browser real appliance、Cachix、Installer dry run、cargo-geiger。**Integration 49742415613 结论待出。**
+- 注意：以上仍是 **PR candidate** 状态，`main`（50ed57da）未包含 UI v3.2。
+
+### 3ef433e2（R134/R135 docs）最终检查结果 — 2026-12-16 16:17 采集
+
+> 这是当前 head 的最终状态。`3ef433e2` 的 runs：CI `49744262282`、Security `49744262283`、Browser E2E `49744262078`、Integration `49744262091`、Nix engine build `49744262179`。
+
+- **全部通过**：Browser E2E hermetic **pass 8m46s**、Browser harness pass 34s、Docs consistency pass 7s、Engine pass 3m54s、WebUI pass 2m31s、npmDepsHash pass 28s、Installer template pass 6s / wrapper pass 41s / Live-system installer package pass 54s、cargo-deny pass 45s、npm audit pass 12s、**Nix engine build pass 11m55s**、**bcachefs smoke（NixOS test）pass 47m0s** → **Integration `49744262091` = success**。
+- **Skipped**（未执行）：Browser E2E real appliance、Installer dry run、cargo-geiger、aarch64 Cachix 发布。
+- 上一 head `14a29a51` / `ee8e52de` 的 Integration pending/cancelled 记录只属当时状态（被后续 push 取消）；当前以本小节为准。
+- 说明：`bcachefs smoke` 耗时约 47 分钟；等待期间未再 push 以免取消该 run。**仍然只是 PR candidate 的通过，`main`（`50ed57da`）未包含 UI v3.2。**
 
 ## 1. 结论
 
@@ -92,7 +198,7 @@
 
 **链路**（`build-iso.yml`，三段，任一环不成立就拒绝出 ISO）：
 
-1. `release-meta`：从 `engine/Cargo.toml` 读版本 → 推导 tag `vX.Y.Z` → 证明该 tag **存在**且**解析到被构建的 commit** → 不存在则创建 release。理由：安装器在目标机上渲染 `nasty.url = github:hnmrxz/atnas/v<version>`，tag 不存在会让全新安装死在 GitHub API 422。tag 不指向本次 commit 也一样拒发（ISO 会宣传一个与镜像内容不同的 tag）。
+1. `release-meta`：从 `engine/Cargo.toml` 读版本 → 推导 tag `vX.Y.Z` → 证明该 tag **存在**且**解析到被构建的 commit** → 不存在则创建 release。理由：安装器在目标机上渲染 `atnas.url = github:hnmrxz/atnas/v<version>`，tag 不存在会让全新安装死在 GitHub API 422。tag 不指向本次 commit 也一样拒发（ISO 会宣传一个与镜像内容不同的 tag）。
 2. `build-iso`（matrix x86_64 / aarch64）：构建 → 校验 → 命名 → checksum → 上传。校验项：
    - 体积 ≥300 MB（闭包没缺）；**< 2,000,000,000 B**（GitHub release 资产上限 2 GiB，镜像按单资产设计）；≥1.6 GB 只警告。
    - ISO 9660 PVD 的 volume size（扇区）必须等于文件大小 / 2048。
@@ -139,7 +245,7 @@ qemu-system-x86_64 -cdrom atnas-installer-x86_64.iso -boot d -display none
 |---|---|---|
 | 浏览器 E2E：CI 只覆盖"无存储"那一半 | 新增 `browser-e2e.yml`（见 §2）。PR 命中路径跑 `harness` + `hermetic`：`hermetic` 在 runner 上自己编引擎、建 WebUI、用 `scripts/e2e-stack.mjs` 起静态服务并反代 `/api`+`/ws`、seed 管理员，然后三个门禁走真 CDP，产物（gate stdout、每 flow 失败明细、截图、`browser-console.log`、engine/stack 日志）在 `if: always()` 里上传。`appliance` job 只 `workflow_dispatch -f appliance=true`，缺 `vars.ATNAS_E2E_BASE` 或 `secrets.ATNAS_E2E_PASSWORD` 时**红**并打印缺哪一项（不 skip）。**仍缺**：① runner 上没有 `/fs`/bcachefs，存储类断言只能靠真机；② 唯一真机 `192.168.118.128` 在私网，hosted runner 连不到，真机门禁要 self-hosted runner 才有意义；③ 本 commit 还没有一次 GitHub 运行（本分支不 push、不开 PR）。本地实测见 §6.1 | UI 层"通过"现在有可复现命令、产物与逐条失败明细，但**真机判定仍未在 CI 里跑过一次** —— [RISK-REGISTER.md](RISK-REGISTER.md) R8 |
 | installer 完整 dry-run 只在 dispatch | 在 hosted runner 上两次实测耗尽磁盘；已拆成 `installer-dry-run` job（默认 `skipping`） | PR 上只验证 shellcheck / 构建 / `--help` / 两种分区布局；完整求值按需 `gh workflow run ci.yml -f installer_dry_run=true` |
-| 没有自有二进制缓存 | 上游 `nasty.cachix.org` 已移除（#11）；`atnas.binaryCache.*` 选项留空，CI 只在设置了 `vars.ATNAS_CACHIX_CACHE` 时才推送 | 新装机的 ATNAS 包与 CI 一样在本地构建（更慢）；启用自有缓存要同时给 substituter 与公钥 |
+| 没有自有二进制缓存 | 上游 `atnas.cachix.org` 已移除（#11）；`atnas.binaryCache.*` 选项留空，CI 只在设置了 `vars.ATNAS_CACHIX_CACHE` 时才推送 | 新装机的 ATNAS 包与 CI 一样在本地构建（更慢）；启用自有缓存要同时给 substituter 与公钥 |
 | aarch64 未**安装** | 启动已实测：ISO 在 QEMU `-M virt -cpu cortex-a72` + EDK2 下到达 `atnas login: root`（`atnas/evidence/c2-aarch64-installer.png`） | 可以宣称"aarch64 镜像可启动到安装器"，**不能**宣称"aarch64 上装完并能用" |
 | 无物理硬件认证 | 唯一"真机"是一台 VM | A0 硬件门禁（issue #8）仍未闭合 |
 

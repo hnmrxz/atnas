@@ -62,8 +62,16 @@ function withShortcut(
 }
 
 describe('the wallpaper catalogue', () => {
-	it('offers four CSS-only wallpapers and a token default', () => {
-		expect(WALLPAPERS.map((option) => option.id)).toEqual(['aurora', 'mesh', 'grid', 'dusk']);
+	it('offers five CSS-only wallpapers and a token default', () => {
+		// `desk` (v2 «档案台») is first because it is what the picker opens on and
+		// what a fresh desktop wears: a flat paper/graphite field, no gradient.
+		expect(WALLPAPERS.map((option) => option.id)).toEqual([
+			'desk',
+			'aurora',
+			'mesh',
+			'grid',
+			'dusk'
+		]);
 		expect(isWallpaperId(DEFAULT_WALLPAPER)).toBe(true);
 		// Every option carries a catalog key, so the picker cannot render an
 		// English literal — the i18n ratchet would catch it one file away.
@@ -83,10 +91,10 @@ describe('the wallpaper catalogue', () => {
 
 describe('the storage key', () => {
 	it('namespaces per owner exactly like the window store does', () => {
-		expect(DESKTOP_PREFERENCES_PREFIX).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey()).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey(null)).toBe('nasty:desktop_prefs:v1');
-		expect(desktopPreferencesStorageKey('admin')).toBe('nasty:desktop_prefs:v1:admin');
+		expect(DESKTOP_PREFERENCES_PREFIX).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey()).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey(null)).toBe('atnas:desktop_prefs:v1');
+		expect(desktopPreferencesStorageKey('admin')).toBe('atnas:desktop_prefs:v1:admin');
 		// Two accounts sharing a browser must not share a document.
 		expect(desktopPreferencesStorageKey('admin')).not.toBe(desktopPreferencesStorageKey('guest'));
 	});

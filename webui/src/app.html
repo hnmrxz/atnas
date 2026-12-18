@@ -11,14 +11,14 @@
 			for "Add to Home Screen", hence the explicit apple-touch-icon.
 		-->
 		<link rel="manifest" href="/manifest.webmanifest" />
-		<meta name="theme-color" content="#18181b" />
+		<meta name="theme-color" content="#212224" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="ATNAS" />
 		<!-- Apply theme before first paint to avoid flash -->
 		<script>
 			(function() {
-				var stored = localStorage.getItem('nasty-theme');
+				var stored = localStorage.getItem('atnas-theme');
 				var isDark = stored ? stored === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
 				if (isDark) document.documentElement.classList.add('dark');
 			})();

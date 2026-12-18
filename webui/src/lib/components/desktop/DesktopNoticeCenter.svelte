@@ -35,8 +35,8 @@
 	 * So the desktop shows a count in the chrome it already has, and the notices
 	 * themselves are one click away, each with its own action and its own
 	 * dismissal. Dismissal is per notice and still persisted by the layout
-	 * (`nasty:ssh_password_auth_dismissed`, `nasty:system_recovery_backup_dismissed:v1`,
-	 * `nasty:boot_errors_dismissed`, the PWA install flag) — this component owns no
+	 * (`atnas:ssh_password_auth_dismissed`, `atnas:system_recovery_backup_dismissed:v1`,
+	 * `atnas:boot_errors_dismissed`, the PWA install flag) — this component owns no
 	 * state beyond "the panel is open".
 	 *
 	 * ## What it is not
@@ -60,6 +60,37 @@
 
 	let open = $state(false);
 
+	/** R55: the chip root and the chip button, for outside-click and focus return. */
+	let root: HTMLDivElement | null = $state(null);
+	let chip: HTMLElement | null = $state(null);
+
+	function onWindowPointerDown(event: PointerEvent): void {
+		if (!open) return;
+		const target = event.target as Node | null;
+		if (root && target && !root.contains(target)) open = false;
+	}
+
+	// R57 (review SEC-1/R-9): Escape is handled on the ROOT element only (focus is
+	// inside the panel), never on the window — a second document-level Escape
+	// handler would bypass the single dismiss-stack arbiter.
+	function onRootKeyUp(event: KeyboardEvent): void {
+		if (!open || event.key !== 'Escape' || event.isComposing) return;
+		open = false;
+		chip?.focus();
+	}
+
+	// R57 (A7): if the list empties while open, reset the state so a later notice
+	// does not pop the panel open by surprise.
+	$effect(() => {
+		if (views.length === 0 && open) open = false;
+	});
+
+	function onWindowFocusIn(event: FocusEvent): void {
+		if (!open) return;
+		const target = event.target as Node | null;
+		if (root && target && !root.contains(target)) open = false;
+	}
+
 	/** One icon per notice id; the list itself decides which of them appear. */
 	const ICONS: Record<ShellNoticeId, Component> = {
 		install: Download,
@@ -82,9 +113,13 @@
 	}
 </script>
 
+<svelte:window onpointerdown={onWindowPointerDown}  onfocusin={onWindowFocusIn} />
+
 {#if views.length > 0}
-	<div class="relative">
+	<div class="relative" bind:this={root}>
 		<Button
+			bind:ref={chip}
+			onkeyup={onRootKeyUp}
 			variant="ghost-border"
 			size="xs"
 			data-desktop-notices
@@ -104,12 +139,14 @@
 		</Button>
 
 		{#if open}
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape is scoped to this open panel; role=region is labelled) -->
 			<div
 				data-desktop-notices-panel
 				id={panelId}
 				role="region"
 				aria-label={i18n.t('desktop.noticesTitle')}
-				class="{Z.popover} absolute right-0 top-8 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-popover p-2 shadow-[var(--raised-shadow)]"
+				onkeyup={onRootKeyUp}
+				class="{Z.popover} fixed bottom-20 right-4 max-h-[min(45vh,calc(100dvh-9rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border v3-overlay p-2 shadow-[var(--raised-shadow)]"
 			>
 				<div class="mb-1.5 flex items-center justify-between gap-2 px-1">
 					<h2 class="text-xs font-semibold">{i18n.t('desktop.noticesTitle')}</h2>

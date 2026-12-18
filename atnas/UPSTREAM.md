@@ -1,6 +1,6 @@
 # 上游审计（upstream audit）
 
-> 本仓库的代码基础导入自 [nasty-project/nasty](https://github.com/nasty-project/nasty)
+> 本仓库的代码基础导入自 [atnas-project/atnas](https://github.com/atnas-project/atnas)
 > （GPL-3.0-only），**不与上游同步**：历史压缩为单一初始提交，`docs/upstream/` 是只读存档
 > （[HISTORY.md](HISTORY.md) §导入说明）。
 >
@@ -11,10 +11,10 @@
 
 | 审计日期 | 导入基线 / pin | 结论 |
 |---|---|---|
-| 2026-12-13 | `nasty-project/nasty@897e3a78`（2026-12-07） | 见 §1：1 项已移植、1 项已满足、1 项待定 |
+| 2026-12-13 | `atnas-project/atnas@897e3a78`（2026-12-07） | 见 §1：1 项已移植、1 项已满足、1 项待定 |
 | 2026-12-13 | 依赖 pin 见 §2 | bcachefs-tools 落后上游 v1.40.1，建议独立 re-pin（§3） |
 
-## 1. 代码上游：`nasty-project/nasty`
+## 1. 代码上游：`atnas-project/atnas`
 
 导入后上游新增 **8 个提交**（`897e3a78...main`，`ahead_by = 8`，查询于 2026-12-13）：
 
@@ -27,7 +27,7 @@
 查询命令（可复核）：
 
 ```bash
-gh api repos/nasty-project/nasty/compare/897e3a78...main
+gh api repos/atnas-project/atnas/compare/897e3a78...main
 ```
 
 ## 2. 依赖 pin（`flake.lock`）
@@ -52,7 +52,7 @@ gh api repos/nasty-project/nasty/compare/897e3a78...main
 
 ```bash
 # 代码上游：导入基线之后还有多少提交
-gh api repos/nasty-project/nasty/compare/897e3a78...main --jq '.ahead_by'
+gh api repos/atnas-project/atnas/compare/897e3a78...main --jq '.ahead_by'
 
 # 依赖 pin 与最新可见提交（示例：bcachefs-tools）
 node -e "const l=require('./flake.lock'); console.log(Object.keys(l.nodes))"

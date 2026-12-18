@@ -18,6 +18,7 @@
 	import SortTh from '$lib/components/SortTh.svelte';
 	import { Camera, Copy, Trash2, Pencil, Check, X, AlertTriangle, RotateCcw, History, Lock, LockOpen } from '@lucide/svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 
 	let pageTab = $state<'subvolumes' | 'snapshots'>(
 		typeof window !== 'undefined' && window.location.hash === '#snapshots' ? 'snapshots' : 'subvolumes'
@@ -1072,11 +1073,7 @@
 			.map(fs => ({ fs: fs.name, items: byFs.get(fs.name)! }));
 	});
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.subvolumes')}</h1>
-
-
+<PageHeader title={i18n.t('nav.subvolumes')} />
 
 <!-- Page-level tabs -->
 <div class="mb-4 flex items-center gap-4 border-b border-border">
@@ -1390,12 +1387,11 @@
 							{/if}
 						</td>
 						<td class="p-3">
-							<Badge variant={sv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}
-								class={sv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-purple-950 text-purple-400'}>
+							<Badge variant="secondary" class={sv.subvolume_type === 'filesystem' ? 'bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)]' : 'bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)]'}>
 								{sv.subvolume_type === 'filesystem' ? i18n.t('subvolumes.fileShare') : i18n.t('subvolumes.block')}
 							</Badge>
 						</td>
-						<td class="p-3 text-sm w-48">
+						<td class="p-3 text-sm w-60">
 							{#if size.used == null}
 								<span class="text-muted-foreground">—</span>
 							{:else if size.ceiling == null}
@@ -1403,14 +1399,14 @@
 							{:else}
 								<div class="space-y-0.5">
 									<div class="flex items-baseline justify-between gap-2 text-xs">
-										<span class="font-mono">{formatBytes(size.used)}</span>
-										<span class="text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: formatFixed(sizePct, 1) }) : i18n.t('subvolumes.pctOfVolume', { pct: formatFixed(sizePct, 1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
+										<span class="whitespace-nowrap font-mono">{formatBytes(size.used)}</span>
+										<span class="whitespace-nowrap text-muted-foreground" title={size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFilesystem', { pct: formatFixed(sizePct, 1) }) : i18n.t('subvolumes.pctOfVolume', { pct: formatFixed(sizePct, 1), size: formatBytes(size.ceiling), kind: size.source === 'volsize' ? i18n.t('subvolumes.volume') : i18n.t('subvolumes.quotaWord') })}>
 											{sizePct < 1 && size.used > 0 ? '<1' : formatFixed(sizePct, 0)}% {size.source === 'filesystem' ? i18n.t('subvolumes.pctOfFsShort') : i18n.t('subvolumes.pctOfSizeShort', { size: formatBytes(size.ceiling) })}
 										</span>
 									</div>
 									<div class="h-1 w-full overflow-hidden rounded bg-muted">
 										<div
-											class="h-full transition-all {sizePct >= 90 ? 'bg-red-500' : sizePct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'}"
+											class="h-full transition-all {sizePct >= 90 ? 'bg-destructive' : sizePct >= 75 ? 'bg-warning' : 'bg-success'}"
 											style="width: {sizePct}%"
 										></div>
 									</div>
@@ -1420,28 +1416,28 @@
 						<td class="p-3">
 							<div class="flex flex-wrap gap-1">
 								{#if usage.apps > 0}
-									<Badge class="bg-indigo-950 text-indigo-400 text-[0.6rem]" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] text-xs" title={i18n.t('subvolumes.usageAppsTitle', { count: usage.apps })}>{i18n.t('subvolumes.usageApps')}{usage.apps > 1 ? ` ×${usage.apps}` : ''}</Badge>
 								{/if}
 								{#if usage.vms > 0}
-									<Badge class="bg-destructive/15 text-destructive-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-clay-soft)] text-[var(--tone-clay-ink)] text-xs" title={i18n.t('subvolumes.usageVmsTitle', { count: usage.vms })}>{i18n.t('subvolumes.usageVms')}{usage.vms > 1 ? ` ×${usage.vms}` : ''}</Badge>
 								{/if}
 								{#if usage.nfs > 0}
-									<Badge class="bg-success/15 text-success-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-sage-soft)] text-[var(--tone-sage-ink)] text-xs" title={i18n.t('subvolumes.usageNfsTitle', { count: usage.nfs })}>{i18n.t('subvolumes.usageNfs')}{usage.nfs > 1 ? ` ×${usage.nfs}` : ''}</Badge>
 								{/if}
 								{#if usage.smb > 0}
-									<Badge class="bg-warning/15 text-warning-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-ochre-soft)] text-[var(--tone-ochre-ink)] text-xs" title={i18n.t('subvolumes.usageSmbTitle', { count: usage.smb })}>{i18n.t('subvolumes.usageSmb')}{usage.smb > 1 ? ` ×${usage.smb}` : ''}</Badge>
 								{/if}
 								{#if usage.iscsi > 0}
-									<Badge class="bg-purple-950 text-purple-400 text-[0.6rem]" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-plum-soft)] text-[var(--tone-plum-ink)] text-xs" title={i18n.t('subvolumes.usageIscsiTitle', { count: usage.iscsi })}>{i18n.t('subvolumes.usageIscsi')}{usage.iscsi > 1 ? ` ×${usage.iscsi}` : ''}</Badge>
 								{/if}
 								{#if usage.nvmeof > 0}
-									<Badge class="bg-info/15 text-info-foreground text-[0.6rem]" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-indigo-soft)] text-[var(--tone-indigo-ink)] text-xs" title={i18n.t('subvolumes.usageNvmeofTitle', { count: usage.nvmeof })}>{i18n.t('subvolumes.usageNvmeof')}{usage.nvmeof > 1 ? ` ×${usage.nvmeof}` : ''}</Badge>
 								{/if}
 								{#if usage.backups > 0}
-									<Badge class="bg-teal-950 text-teal-400 text-[0.6rem]" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
+									<Badge variant="secondary" class="bg-[var(--tone-patina-soft)] text-[var(--tone-patina-ink)] text-xs" title={i18n.t('subvolumes.usageBackupsTitle', { count: usage.backups })}>{i18n.t('subvolumes.usageBackups')}{usage.backups > 1 ? ` ×${usage.backups}` : ''}</Badge>
 								{/if}
 								{#if usage.system && usage.apps === 0 && usage.vms === 0 && usage.nfs === 0 && usage.smb === 0 && usage.iscsi === 0 && usage.nvmeof === 0 && usage.backups === 0}
-									<Badge class="bg-slate-800 text-slate-300 text-[0.6rem]" title={usage.system}>{i18n.t('subvolumes.usageSystem')}</Badge>
+									<Badge variant="secondary" class="text-xs" title={usage.system}>{i18n.t('subvolumes.usageSystem')}</Badge>
 								{/if}
 								{#if !usage.system && usage.apps === 0 && usage.vms === 0 && usage.nfs === 0 && usage.smb === 0 && usage.iscsi === 0 && usage.nvmeof === 0 && usage.backups === 0}
 									<span class="text-xs text-muted-foreground">—</span>
@@ -1452,7 +1448,7 @@
 							{#if sv.subvolume_type === 'block'}
 								{#if sv.block_device}
 									<span class="font-mono text-xs">{sv.block_device}</span>
-									<Button variant="destructive" size="xs" class="ml-2" onclick={() => detachSubvolume(sv)}>{i18n.t('subvolumes.detach')}</Button>
+									<Button variant="ghost" size="xs" class="ml-2 text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => detachSubvolume(sv)}>{i18n.t('subvolumes.detach')}</Button>
 								{:else}
 									<span class="text-muted-foreground">{i18n.t('subvolumes.detached')}</span>
 									<Button variant="secondary" size="xs" class="ml-2" onclick={() => attachSubvolume(sv)}>{i18n.t('subvolumes.attach')}</Button>
@@ -1468,7 +1464,7 @@
 								{#each sv.snapshots as snap}
 									<div class="my-0.5 flex items-center gap-2">
 										<span class="font-mono text-xs">{snap}</span>
-										<Button variant="destructive" size="xs" onclick={() => deleteSnapshot(sv, snap)}>{i18n.t('common.delete')}</Button>
+										<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSnapshot(sv, snap)}>{i18n.t('common.delete')}</Button>
 									</div>
 								{/each}
 							{:else}
@@ -1482,7 +1478,7 @@
 								<Button variant="secondary" size="xs" onclick={() => openDetail(sv)}>
 									{expandedName === svKey(sv) ? i18n.t('subvolumes.hide') : i18n.t('common.details')}
 								</Button>
-								<Button variant="destructive" size="xs" onclick={() => deleteSubvolume(sv)}>{i18n.t('common.delete')}</Button>
+								<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSubvolume(sv)}>{i18n.t('common.delete')}</Button>
 							</div>
 						</td>
 					</tr>
@@ -1509,7 +1505,7 @@
 										<span class="text-muted-foreground">{i18n.t('subvolumes.type')}</span>
 										<span>
 											<Badge variant={detailSv.subvolume_type === 'filesystem' ? 'secondary' : 'outline'}
-												class={detailSv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-purple-950 text-purple-400'}>
+												class={detailSv.subvolume_type === 'filesystem' ? 'bg-info/15 text-info-foreground' : 'bg-chart-5/15 text-chart-5'}>
 												{detailSv.subvolume_type === 'filesystem' ? i18n.t('subvolumes.fileShare') : i18n.t('subvolumes.block')}
 											</Badge>
 										</span>
@@ -1587,7 +1583,7 @@
 											<span class="text-muted-foreground">{i18n.t('subvolumes.bcachefsOptions')}</span>
 											<div class="flex flex-wrap gap-1.5">
 												{#each Object.entries(detailSv.bcachefs_options) as [key, value]}
-													<span class="rounded border border-border px-1.5 py-0.5 text-[0.65rem] font-mono text-muted-foreground">{key}={value}</span>
+													<span class="rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground">{key}={value}</span>
 												{/each}
 											</div>
 										{/if}
@@ -1640,8 +1636,8 @@
 															<Button variant="secondary" size="xs" onclick={() => { showClone = { filesystem: detailSv!.filesystem, name: detailSv!.name, snapshot: snap.name }; cloneName = ''; }}>
 															<Copy class="mr-1 h-3 w-3" />{i18n.t('subvolumes.clone')}
 										</Button>
-														<Button variant="destructive" size="xs" onclick={() => rollbackSnapshot(detailSv!, snap.name)} title={i18n.t('subvolumes.rollbackTitle')}><History class="mr-1 h-3 w-3" />{i18n.t('subvolumes.rollback')}</Button>
-															<Button variant="destructive" size="xs" onclick={() => deleteSnapshot(detailSv!, snap.name)}>
+														<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => rollbackSnapshot(detailSv!, snap.name)} title={i18n.t('subvolumes.rollbackTitle')}><History class="mr-1 h-3 w-3" />{i18n.t('subvolumes.rollback')}</Button>
+															<Button variant="ghost" size="xs" class="text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground" onclick={() => deleteSnapshot(detailSv!, snap.name)}>
 															<Trash2 class="h-3 w-3" />
 														</Button>
 													</div>
@@ -1657,41 +1653,41 @@
 										<div class="space-y-1.5">
 											{#each detailShares.apps as app}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-indigo-950 text-indigo-400 text-[0.6rem]">{i18n.t('subvolumes.appBadge')}</Badge>
+													<Badge variant="secondary" class="text-xs">{i18n.t('subvolumes.appBadge')}</Badge>
 													<span class="text-sm">{app.name}</span>
 													<span class="text-xs text-muted-foreground">{app.status}</span>
 												</div>
 											{/each}
 											{#each detailShares.vms as vm}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-destructive/15 text-destructive-foreground text-[0.6rem]">{i18n.t('subvolumes.vmBadge')}</Badge>
+													<Badge variant="secondary" class="text-xs">{i18n.t('subvolumes.vmBadge')}</Badge>
 													<span class="text-sm">{vm.name}</span>
 													<span class="text-xs text-muted-foreground">{vm.running ? i18n.t('subvolumes.running') : i18n.t('subvolumes.stopped')}</span>
 												</div>
 											{/each}
 											{#each detailShares.nfs as share}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-success/15 text-success-foreground text-[0.6rem]">NFS</Badge>
+													<Badge variant="secondary" class="text-xs">NFS</Badge>
 													<span class="font-mono text-xs">{share.path}</span>
 													<span class="text-xs text-muted-foreground">{i18n.t('subvolumes.clientCount', { count: share.clients.length })}</span>
 												</div>
 											{/each}
 											{#each detailShares.smb as share}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-warning/15 text-warning-foreground text-[0.6rem]">SMB</Badge>
+													<Badge variant="secondary" class="text-xs">SMB</Badge>
 													<span class="text-sm">{share.name}</span>
 													<span class="text-xs text-muted-foreground">{share.guest_ok ? i18n.t('subvolumes.guest') : share.valid_users.join(', ') || i18n.t('subvolumes.auth')}</span>
 												</div>
 											{/each}
 											{#each detailShares.iscsi as target}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-purple-950 text-purple-400 text-[0.6rem]">iSCSI</Badge>
+													<Badge variant="secondary" class="text-xs">iSCSI</Badge>
 													<span class="font-mono text-xs truncate">{target.iqn}</span>
 												</div>
 											{/each}
 											{#each detailShares.nvmeof as sub}
 												<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-													<Badge class="bg-info/15 text-info-foreground text-[0.6rem]">NVMe-oF</Badge>
+													<Badge variant="secondary" class="text-xs">NVMe-oF</Badge>
 													<span class="font-mono text-xs truncate">{sub.nqn}</span>
 												</div>
 											{/each}
@@ -1712,13 +1708,13 @@
 												<div class="flex items-center gap-1" style="padding-left: {detailParentChain.length * 16}px">
 													<span class="text-muted-foreground text-xs">└─</span>
 													<span class="font-mono text-xs font-semibold">{detailSv.name}</span>
-													<Badge variant="outline" class="text-[0.55rem]">{i18n.t('subvolumes.current')}</Badge>
+													<Badge variant="outline" class="text-xs">{i18n.t('subvolumes.current')}</Badge>
 												</div>
 											</div>
 										{:else}
 											<div class="flex items-center gap-1">
 												<span class="font-mono text-xs font-semibold">{detailSv.name}</span>
-												<Badge variant="outline" class="text-[0.55rem]">{i18n.t('subvolumes.root')}</Badge>
+												<Badge variant="outline" class="text-xs">{i18n.t('subvolumes.root')}</Badge>
 											</div>
 										{/if}
 										{#if detailChildren.length > 0}
@@ -1726,7 +1722,7 @@
 												<h4 class="mb-1 text-xs font-semibold uppercase text-muted-foreground">{i18n.t('subvolumes.childrenWithCount', { count: detailChildren.length })}</h4>
 												{#each detailChildren as child}
 													<div class="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 mb-1">
-														<Badge class="{child.type === 'snapshot' ? 'bg-warning/15 text-warning-foreground' : 'bg-success/15 text-success-foreground'} text-[0.55rem]">{child.type === 'snapshot' ? i18n.t('subvolumes.snapshotType') : i18n.t('subvolumes.cloneType')}</Badge>
+														<Badge class="{child.type === 'snapshot' ? 'bg-warning/15 text-warning-foreground' : 'bg-success/15 text-success-foreground'} text-xs">{child.type === 'snapshot' ? i18n.t('subvolumes.snapshotType') : i18n.t('subvolumes.cloneType')}</Badge>
 														{#if child.type === 'clone'}
 															<button class="font-mono text-xs text-info-foreground hover:text-info-foreground" onclick={() => { const s = subvolumes.find(x => x.filesystem === detailSv!.filesystem && x.name === child.name); if (s) openDetail(s); }}>{child.name}</button>
 														{:else}
@@ -1832,7 +1828,7 @@
 							{:else}
 								<span class="flex items-center gap-1.5">
 									<span class="font-mono text-sm text-muted-foreground">{snap.subvolume}</span>
-									<Badge variant="outline" class="bg-warning/15 text-warning-foreground text-[0.6rem]">
+									<Badge variant="outline" class="bg-warning/15 text-warning-foreground text-xs">
 										<AlertTriangle class="mr-0.5 h-2.5 w-2.5" />{i18n.t('subvolumes.deletedBadge')}
 									</Badge>
 								</span>
@@ -1981,7 +1977,7 @@
 		{#if deleteSv}
 			{@const systemUse = systemSubvolumeNote(deleteSv.name)}
 			{#if systemUse}
-				<div class="mb-3 rounded-md border border-amber-700/50 bg-warning/30 p-3 text-sm">
+				<div class="mb-3 rounded-md border border-warning/50 bg-warning/30 p-3 text-sm">
 					<strong class="text-warning-foreground">{i18n.t('subvolumes.systemSubvolume')}</strong>
 					<span class="text-muted-foreground">{i18n.t('subvolumes.systemUseNote', { use: systemUse })}</span>
 				</div>
@@ -1992,7 +1988,7 @@
 				     a Delete Subvolume click — those have their own
 				     lifecycles. Refuse with a clear pointer to where to
 				     clean them up. -->
-				<div class="mb-3 rounded-md border border-red-700/50 bg-destructive/30 p-3 text-sm">
+				<div class="mb-3 rounded-md border border-destructive/50 bg-destructive/30 p-3 text-sm">
 					<p class="mb-2 font-semibold text-destructive-foreground">{i18n.t('subvolumes.cannotDelete')}</p>
 					<ul class="ml-4 list-disc space-y-1 text-muted-foreground">
 						{#each blockingDeps as b}

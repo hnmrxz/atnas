@@ -64,7 +64,7 @@ def active_units():
         # The update transaction unit and the detached rebuild units. The engine
         # still creates the pre-rebrand update unit name; the rebuild unit is
         # named after whichever generation started it, so both are matched.
-        "atnas-update*", "nasty-update*", "atnas-manual-rebuild*", "nasty-manual-rebuild*",
+        "atnas-update*", "atnas-update*", "atnas-manual-rebuild*", "atnas-manual-rebuild*",
     ], check=True, capture_output=True, text=True)
     return bool(output.stdout.strip())
 
@@ -88,7 +88,7 @@ def main():
         # marker name; an in-flight transaction of either generation must block
         # cleanup, so both are checked.
         (Path("/run/atnas-wrapper-update-in-progress"),
-         Path("/run/nasty-wrapper-update-in-progress")),
+         Path("/run/atnas-wrapper-update-in-progress")),
         active_units,
         check_only=sys.argv[1:] == ["--check"])
     print(f"Removed {count} abandoned update result links; preserved system/profile roots and backups")

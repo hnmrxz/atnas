@@ -89,7 +89,7 @@
 					<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 						<span class="font-mono">{timezone}</span>
 						<span class="flex items-center gap-1.5">
-							<span class="h-1.5 w-1.5 rounded-full {info?.ntp_synced ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+							<span class="h-1.5 w-1.5 rounded-full {info?.ntp_synced ? 'bg-success' : 'bg-warning'}"></span>
 							{info?.ntp_synced ? i18n.t('dashboard.clock.ntpSynced') : i18n.t('dashboard.clock.ntpNotSynced')}
 						</span>
 					</div>

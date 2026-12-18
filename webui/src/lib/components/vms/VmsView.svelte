@@ -558,7 +558,7 @@
 			consoleTerm = term;
 			consoleFit = fit;
 
-			// Cookie auth — the WS upgrade carries `nasty_session` automatically.
+			// Cookie auth — the WS upgrade carries `atnas_session` automatically.
 			const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 			const ws = new WebSocket(`${proto}//${window.location.host}/ws/vm/${view.consoleVm?.id}/serial`);
 			ws.binaryType = 'arraybuffer';
@@ -604,7 +604,7 @@
 	// Initialize VNC console (noVNC) when element mounts
 	$effect(() => {
 		if (vncEl && view.consoleVm && view.consoleMode === 'vnc' && !vncRfb) {
-			// Cookie auth — noVNC's WebSocket carries `nasty_session` on upgrade.
+			// Cookie auth — noVNC's WebSocket carries `atnas_session` on upgrade.
 			const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 			const url = `${proto}//${window.location.host}/ws/vm/${view.consoleVm.id}/vnc`;
 
@@ -1106,7 +1106,7 @@
 {#if capabilities}
 	<div class="mb-4 flex items-center gap-4 rounded-lg border border-border px-4 py-2.5 text-sm">
 		<div class="flex items-center gap-2">
-			<span class="h-2 w-2 rounded-full {capabilities.kvm_available ? 'bg-green-400' : 'bg-red-400'}"></span>
+			<span class="h-2 w-2 rounded-full {capabilities.kvm_available ? 'bg-success' : 'bg-destructive'}"></span>
 			<span class="text-muted-foreground">{i18n.t(vms.length === 1 ? 'vms.vmCountOne' : 'vms.vmCountMany', { count: vms.length })}</span>
 		</div>
 		<span class="text-muted-foreground">{i18n.t('vms.runningCount', { count: vms.filter(v => v.running).length })}</span>
@@ -1429,7 +1429,7 @@
 							/>
 						</div>
 					{:else if networkState.config.bridges.length === 0}
-						<div class="mt-1 rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+						<div class="mt-1 rounded border border-warning/40 bg-warning/5 p-3 text-xs">
 							<p class="font-medium mb-1">{i18n.t('vms.noBridgesConfigured')}</p>
 							<p class="text-muted-foreground mb-2">{i18n.t('vms.noBridgesBody')}</p>
 							<Button size="sm" variant="secondary" onclick={() => { showInlineBridgeForm = true; }}>{i18n.t('vms.createBridge')}</Button>
@@ -1481,7 +1481,7 @@
 								/>
 								<div>
 									<span class="font-mono">{dev.address}</span>
-									{#if dev.virtual_function}<Badge variant="secondary" class="ml-1 text-[0.6rem]">VF</Badge>{/if}
+									{#if dev.virtual_function}<Badge variant="secondary" class="ml-1 text-xs">VF</Badge>{/if}
 									<span class="text-muted-foreground ml-1">{dev.description}</span>
 									<span class="text-muted-foreground ml-1">{i18n.t('vms.iommuGroup', { group: dev.iommu_group })}</span>
 								</div>
@@ -1597,14 +1597,14 @@
 					<td class="p-3">
 						<span class="font-semibold">{vm.name}</span>
 						{#if vm.autostart}
-							<Badge variant="secondary" class="ml-2 text-[0.6rem]">{i18n.t('vms.autostartBadge')}</Badge>
+							<Badge variant="secondary" class="ml-2 text-xs">{i18n.t('vms.autostartBadge')}</Badge>
 						{/if}
 						{#if lockedFsByVm.get(vm.name)}
 							{@const blockingFs = lockedFsByVm.get(vm.name)!}
 							<button
 								type="button"
 								onclick={(e) => { e.stopPropagation(); unlockBlockingFs(blockingFs); }}
-								class="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[0.6rem] font-medium text-warning-foreground hover:bg-amber-500/25"
+								class="ml-2 inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning-foreground hover:bg-warning/25"
 								title={i18n.t('vms.lockedFsTitle')}
 							>
 								<Lock size={10} />
@@ -1862,15 +1862,15 @@
 													{:else}
 														<span class="text-xs text-muted-foreground">{disk.path}</span>
 													{/if}
-													<Badge variant="secondary" class="text-[0.6rem]">{disk.interface}</Badge>
+													<Badge variant="secondary" class="text-xs">{disk.interface}</Badge>
 													{#if disk.readonly}
-														<Badge variant="secondary" class="text-[0.6rem]">readonly</Badge>
+														<Badge variant="secondary" class="text-xs">readonly</Badge>
 													{/if}
 													{#if disk.cache}
-														<Badge variant="secondary" class="text-[0.6rem]">cache={disk.cache}</Badge>
+														<Badge variant="secondary" class="text-xs">cache={disk.cache}</Badge>
 													{/if}
 													{#if disk.discard}
-														<Badge variant="secondary" class="text-[0.6rem]">discard={disk.discard}</Badge>
+														<Badge variant="secondary" class="text-xs">discard={disk.discard}</Badge>
 													{/if}
 													{#if !vm.running}
 														<div class="ml-auto flex items-center gap-1">
@@ -1953,7 +1953,7 @@
 												<div class="flex items-center gap-3 rounded bg-secondary/50 px-2 py-1.5">
 													<span class="font-mono text-xs font-semibold">{i18n.t('vms.nicIndex', { index: i })}</span>
 													{#if vm.running}
-														<Badge variant="secondary" class="text-[0.6rem]">{net.mode}</Badge>
+														<Badge variant="secondary" class="text-xs">{net.mode}</Badge>
 														{#if net.bridge}
 															<span class="text-xs text-muted-foreground">{i18n.t('vms.bridgeLabel', { name: net.bridge })}</span>
 														{/if}
@@ -2121,7 +2121,7 @@
 
 <!-- Disk-Image Import Modal -->
 {#if view.importOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<div class="flex flex-col w-[90vw] max-w-3xl max-h-[85vh] rounded-lg border border-border bg-card shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
 				<span class="text-sm font-semibold">{i18n.t('vms.importTitle')}</span>
@@ -2263,7 +2263,7 @@
 					{:else}
 						<div class="grid grid-cols-3 gap-2 mt-1">
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.filesystem')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.filesystem')}</Label>
 								<select
 									bind:value={importNewSvFs}
 									disabled={importBusy || importCreating}
@@ -2275,7 +2275,7 @@
 								</select>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.name')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.name')}</Label>
 								<Input
 									bind:value={importNewSvName}
 									disabled={importBusy || importCreating}
@@ -2284,7 +2284,7 @@
 								/>
 							</div>
 							<div class="col-span-1">
-								<Label class="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{i18n.t('vms.sizeGib')}</Label>
+								<Label class="text-xs text-muted-foreground uppercase tracking-wide">{i18n.t('vms.sizeGib')}</Label>
 								<Input
 									type="number"
 									min={1}
@@ -2318,7 +2318,7 @@
 							{:else if importError}
 								<div class="h-3 w-3 rounded-full bg-destructive"></div>
 							{:else if importDone}
-								<div class="h-3 w-3 rounded-full bg-green-500"></div>
+								<div class="h-3 w-3 rounded-full bg-success"></div>
 							{/if}
 							<span class="text-xs font-medium">
 								{i18n.t(importDone ? 'vms.importComplete' : importError ? 'vms.importFailed' : 'vms.importing')}
@@ -2364,7 +2364,7 @@
 
 <!-- Console Modal -->
 {#if view.consoleVm}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]">
 		<div class="flex flex-col w-[90vw] max-w-4xl h-[70vh] rounded-lg border border-border bg-[#0f1117] shadow-2xl">
 			<div class="flex items-center justify-between px-4 py-2 border-b border-border">
 				<div class="flex items-center gap-3">

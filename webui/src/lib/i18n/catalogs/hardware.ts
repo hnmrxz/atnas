@@ -491,6 +491,8 @@ const enServices: Catalog = {
 	'services.enablingProgress': 'Enabling...',
 	'services.disablingProgress': 'Disabling...',
 	'services.configure': 'Configure',
+	'services.openSharing': 'Configure in Sharing',
+	'services.openUps': 'Open UPS settings',
 	'services.toggleTitle': '{action} {service}',
 	'services.toggledOff': '{service} disabled',
 	'services.toggledOn': '{service} enabled',
@@ -534,10 +536,10 @@ const enServices: Catalog = {
 	'services.iscsiLoginTimeout': 'Login timeout (s)',
 	'services.baseIqn': 'Base IQN',
 	'services.baseIqnHelp':
-		'Prefix for new iSCSI targets (e.g. iqn.2137-04.storage.nasty). Existing target IQNs stay unchanged.',
+		'Prefix for new iSCSI targets (e.g. iqn.2137-04.storage.atnas). Existing target IQNs stay unchanged.',
 	'services.baseNqn': 'Base NQN',
 	'services.baseNqnHelp':
-		'Prefix for new NVMe-oF subsystems (e.g. nqn.2137-04.storage.nasty). Existing NQNs stay unchanged.',
+		'Prefix for new NVMe-oF subsystems (e.g. nqn.2137-04.storage.atnas). Existing NQNs stay unchanged.',
 	'services.applyTuning': 'Apply Tuning',
 	'services.saveIqn': 'Save IQN',
 	'services.baseIqnUpdated': 'Base IQN updated',
@@ -657,6 +659,8 @@ const zhServices: Catalog = {
 	'services.enablingProgress': '正在启用…',
 	'services.disablingProgress': '正在停用…',
 	'services.configure': '配置',
+	'services.openSharing': '在「共享」中配置',
+	'services.openUps': '打开 UPS 设置',
 	'services.toggleTitle': '{action} {service}',
 	'services.toggledOff': '{service} 已停用',
 	'services.toggledOn': '{service} 已启用',
@@ -695,10 +699,10 @@ const zhServices: Catalog = {
 	'services.iscsiLoginTimeout': '登录超时（秒）',
 	'services.baseIqn': '基础 IQN',
 	'services.baseIqnHelp':
-		'新建 iSCSI 目标使用的前缀（例如 iqn.2137-04.storage.nasty）。已有目标的 IQN 保持不变。',
+		'新建 iSCSI 目标使用的前缀（例如 iqn.2137-04.storage.atnas）。已有目标的 IQN 保持不变。',
 	'services.baseNqn': '基础 NQN',
 	'services.baseNqnHelp':
-		'新建 NVMe-oF 子系统使用的前缀（例如 nqn.2137-04.storage.nasty）。已有 NQN 保持不变。',
+		'新建 NVMe-oF 子系统使用的前缀（例如 nqn.2137-04.storage.atnas）。已有 NQN 保持不变。',
 	'services.applyTuning': '应用调优',
 	'services.saveIqn': '保存 IQN',
 	'services.baseIqnUpdated': '基础 IQN 已更新',
@@ -875,6 +879,7 @@ const enUpdate: Catalog = {
 	'update.failed': 'Failed',
 	'update.showOutput': 'Show output',
 	'update.hideOutput': 'Hide output',
+	'update.outputLabel': 'Update log output',
 	'update.failedHintBefore':
 		'Resolve the cause, then start the same action again above. For disk-space failures, run',
 	'update.failedHintAfter': ' first.',
@@ -901,7 +906,7 @@ const enUpdate: Catalog = {
 	'update.taggedStarted': 'Tagged release upgrade started',
 	'update.devConfirmTitle': 'Update to latest development build?',
 	'update.devConfirmBody':
-		'This will fetch the latest commit from the nasty input and rebuild the system if there are changes.',
+		'This will fetch the latest commit from the ATNAS input and rebuild the system if there are changes.',
 	'update.devStarted': 'Development build update started',
 
 	// ── generations ──
@@ -1047,6 +1052,7 @@ const zhUpdate: Catalog = {
 	'update.failed': '失败',
 	'update.showOutput': '显示输出',
 	'update.hideOutput': '隐藏输出',
+	'update.outputLabel': '更新日志输出',
 	'update.failedHintBefore':
 		'请先解决问题，然后在上方重新发起同一操作。如果是磁盘空间不足，请先运行',
 	'update.failedHintAfter': '。',
@@ -1073,7 +1079,7 @@ const zhUpdate: Catalog = {
 	'update.taggedStarted': '带标签发行版升级已开始',
 	'update.devConfirmTitle': '更新到最新的开发构建？',
 	'update.devConfirmBody':
-		'这会从 nasty 输入获取最新提交，如有变化则重建系统。',
+		'这会从 ATNAS 输入获取最新提交，如有变化则重建系统。',
 	'update.devStarted': '开发构建更新已开始',
 
 	// ── 系统代次 ──
@@ -1146,6 +1152,14 @@ const enLogs: Catalog = {
 	'logs.loading': 'Loading...',
 	'logs.load': 'Load',
 	'logs.follow': 'Follow',
+	'logs.levelLabel': "Keyword filter (text match)",
+	'logs.levelAll': "All lines",
+	'logs.levelError': "Contains error / failed / fatal…",
+	'logs.levelWarn': "Contains warning…",
+	'logs.levelInfo': "No error / warning keywords",
+	'logs.keywordFilterNote': 'Keyword filters scan log text; they are not structured severity levels.',
+	'logs.noMatch': 'No log lines match the current search or keyword filter.',
+	'logs.clearFilters': 'Clear filters',
 	'logs.stop': 'Stop',
 	'logs.searchPlaceholder': 'Search / filter logs...',
 	'logs.matchOne': '{count} matching line',
@@ -1163,6 +1177,14 @@ const zhLogs: Catalog = {
 	'logs.loading': '正在加载…',
 	'logs.load': '加载',
 	'logs.follow': '跟踪',
+	'logs.levelLabel': "关键词筛选（文本匹配）",
+	'logs.levelAll': "全部行",
+	'logs.levelError': "含 error / failed / fatal 等字样",
+	'logs.levelWarn': "含 warning 字样",
+	'logs.levelInfo': "不含上述关键词",
+	'logs.keywordFilterNote': '关键词筛选仅扫描日志文本，不代表结构化严重级别。',
+	'logs.noMatch': '当前搜索或关键词筛选没有匹配的日志行。',
+	'logs.clearFilters': '清除筛选',
 	'logs.stop': '停止',
 	'logs.searchPlaceholder': '搜索 / 过滤日志…',
 	'logs.matchOne': '匹配 {count} 行',

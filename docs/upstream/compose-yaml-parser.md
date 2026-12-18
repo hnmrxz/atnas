@@ -1,11 +1,11 @@
 # Compose YAML parser maintenance
 
-NASty uses `serde-saphyr` 2.x with only its deserialization feature enabled,
+Atnas uses `serde-saphyr` 2.x with only its deserialization feature enabled,
 replacing `serde_yaml_ng` and its unmaintained `unsafe-libyaml` dependency
 (RUSTSEC-2024-0449). No advisory exception is added for those crates.
 
 Editor syntax checks, bind/UID inspection, image/pull-policy inventory and engine
-deployment policy use the same `nasty_apps::parse_compose_yaml` helper. Docker
+deployment policy use the same `atnas_apps::parse_compose_yaml` helper. Docker
 Compose remains the authoritative schema validator; deployment/runtime commands
 are unchanged.
 

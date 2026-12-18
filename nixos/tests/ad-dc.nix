@@ -17,7 +17,7 @@
 # Node IPs come from the NixOS test framework's default net: nodes are
 # numbered by the sorted order of `nodes.*`, so `dcbox` == 192.168.1.1 and
 # `member` == 192.168.1.2 (see nixpkgs' nixos/lib/testing/network.nix —
-# same mechanism ad-member.nix documents for its `dc`/`nasty` nodes).
+# same mechanism ad-member.nix documents for its `dc`/`atnas` nodes).
 #
 # This is samba-dc.service's first live exercise (unit tests cover the
 # argv/render/parse logic in atnas-system/src/dc.rs, but never a real
@@ -251,12 +251,12 @@ pkgs.testers.runNixOSTest {
 
   # ── The ATNAS box that hosts the domain ───────────────────────────
   # Both nodes below are full ATNAS appliances (same imports/_module.args
-  # as ad-member.nix's "nasty" node), and both hit the same
+  # as ad-member.nix's "atnas" node), and both hit the same
   # NetworkManager-vs-test-network snag it documents: atnas.nix hands
   # networking to NetworkManager and force-clears `networking.interfaces`,
   # but there's no DHCP on this test net, so scripted networking is
   # reasserted on both (NM off, static IP above the module's mkForce).
-  # ad-member only needed this workaround on its single "nasty" node;
+  # ad-member only needed this workaround on its single "atnas" node;
   # here it applies to both, since there is no "atnas.nix doesn't apply"
   # side of this topology.
   nodes.dcbox = { lib, ... }: {

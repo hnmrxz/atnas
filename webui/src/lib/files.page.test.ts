@@ -81,7 +81,14 @@ describe('files page: archive and batch-rename copy is translated', () => {
 	// The dialogs are conditional, so SSR cannot render them; the wiring is
 	// checked against the source and the catalogues, which is where a missing
 	// key or an English literal would live.
-	const source = readFileSync(PAGE, 'utf8');
+	// v3.4 (R168): the bulk-selection bar (copy/move/restore/compress/extract/batch
+	// rename/delete/clear) lives in FilesSelectionBar.svelte; the page mounts it.
+	const source = [
+		readFileSync(PAGE, 'utf8'),
+		readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesSelectionBar.svelte'), 'utf8'),
+		readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesListing.svelte'), 'utf8'),
+		readFileSync(join(process.cwd(), 'src', 'lib', 'components', 'files', 'FilesArchiveDialogs.svelte'), 'utf8'),
+	].join('\n');
 
 	const KEYS = [
 		'files.archive.action',

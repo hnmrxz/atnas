@@ -362,7 +362,7 @@
 					class="h-8 w-full justify-start gap-2 rounded-none px-3 font-normal"
 					onclick={() => descend(entry.name)}
 				>
-					<FolderOpen size={14} class="shrink-0 text-yellow-500" />
+					<FolderOpen size={14} class="shrink-0 text-warning-foreground" />
 					<span class="truncate">{entry.name}</span>
 				</Button>
 			{/each}

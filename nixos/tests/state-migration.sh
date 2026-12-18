@@ -2,14 +2,14 @@
 # Tests for nixos/scripts/atnas-migrate-state.sh (issue #12, item 4).
 #
 # CONTRACT (the script's header carries the full decision record):
-#   The rename /var/lib/nasty -> /var/lib/atnas is a ONE-WAY DOOR and is
+#   The rename /var/lib/atnas -> /var/lib/atnas is a ONE-WAY DOOR and is
 #   OPT-IN. Without approval the script moves nothing and exits 3; the engine
 #   unit is Requires=-ed on it, so the candidate generation does not start its
 #   engine and the update transaction rolls back to the pre-rename generation.
 #
 #   The new path must be a REAL DIRECTORY: systemd refuses StateDirectory= on a
 #   symlink with 238/STATE_DIRECTORY, and the pre-rebrand units declare
-#   StateDirectory=nasty, which is incident 1 (no engine => every TCP port
+#   StateDirectory=atnas, which is incident 1 (no engine => every TCP port
 #   dropped). The script never creates a symlink and heals one it finds.
 #
 #   The move itself is a single same-filesystem rename(2): atomic, idempotent,
@@ -104,7 +104,7 @@ run_migrate_accept() { # old new [sshd_default]
 }
 
 # ── 1. fresh install ─────────────────────────────────────────────────────
-W="$work/fresh"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/fresh"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$(dirname "$OLD")"
 if run_migrate "$OLD" "$NEW"; then
   [ -d "$NEW" ] && ok "fresh: created the state tree at the new path" || bad "fresh: $NEW missing"
@@ -120,7 +120,7 @@ fi
 if run_migrate "$OLD" "$NEW"; then ok "fresh: second run is a no-op"; else bad "fresh: second run failed"; fi
 
 # ── 2. upgrade WITHOUT approval: refuse, move nothing ────────────────────
-W="$work/refuse"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/refuse"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD/vms" "$OLD/reports"
 printf 'audit-history\n' >"$OLD/audit.log"
 printf 'disk\n' >"$OLD/vms/disk0.img"
@@ -155,8 +155,8 @@ if run_migrate_accept "$OLD" "$NEW" "$work/sshd-default"; then
     || bad "migrate: audit.log mode changed"
   [ -f "$NEW/vms/disk0.img" ] && ok "migrate: nested state intact" || bad "migrate: nested state lost"
   [ -f "$NEW/.state-migrated" ] && ok "migrate: marker written" || bad "migrate: marker missing"
-  grep -q '^from=/var/lib/nasty$' "$NEW/.state-migrated" 2>/dev/null \
-    || grep -q "^from=.*nasty$" "$NEW/.state-migrated" \
+  grep -q '^from=/var/lib/atnas$' "$NEW/.state-migrated" 2>/dev/null \
+    || grep -q "^from=.*atnas$" "$NEW/.state-migrated" \
     && ok "migrate: marker records the source path" || bad "migrate: marker does not record the source"
   [ -d "$NEW/shares/nfs" ] && [ -d "$NEW/caddy" ] && ok "migrate: layout recreated at the new path" \
     || bad "migrate: layout incomplete"
@@ -172,7 +172,7 @@ if run_migrate "$OLD" "$NEW"; then ok "migrate: re-run is a no-op"; else bad "mi
   || bad "migrate: re-run moved things"
 
 # ── 4. SELF-HEAL: the broken layout an earlier build left behind ─────────
-W="$work/selfheal"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/selfheal"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$NEW"; printf 'migrated-audit\n' >"$NEW/audit.log"
 ln -s "$NEW" "$OLD"                     # exactly what the broken build left behind
 if run_migrate "$OLD" "$NEW"; then
@@ -186,7 +186,7 @@ else
 fi
 
 # ── 5. SELF-HEAL: an empty skeleton at NEW (a failed earlier attempt) ────
-W="$work/skeleton"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/skeleton"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD" "$NEW/reports" "$NEW/shares/nfs" "$NEW/caddy"
 printf 'real\n' >"$OLD/audit.log"
 if run_migrate_accept "$OLD" "$NEW"; then
@@ -198,7 +198,7 @@ else
   bad "skeleton: script failed: $(tr '\n' ' ' <"$work/out.log")"
 fi
 
-W="$work/skeleton-refuse"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/skeleton-refuse"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD" "$NEW/empty-sub"
 printf 'real\n' >"$OLD/audit.log"
 if run_migrate "$OLD" "$NEW"; then
@@ -210,7 +210,7 @@ fi
   && ok "skeleton-refuse: nothing moved or removed" || bad "skeleton-refuse: state changed"
 
 # ── 6. NEW is a symlink (must never survive; StateDirectory= needs a dir) ─
-W="$work/newlink"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/newlink"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD"; printf 'kept\n' >"$OLD/audit.log"
 mkdir -p "$W/var/lib/elsewhere"; ln -s "$OLD" "$NEW"
 if run_migrate_accept "$OLD" "$NEW"; then
@@ -222,7 +222,7 @@ else
 fi
 
 # ── 7. BOTH present with data: refuse and change nothing ─────────────────
-W="$work/conflict"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/conflict"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD" "$NEW"
 printf 'old-audit\n' >"$OLD/audit.log"
 printf 'new-audit\n' >"$NEW/audit.log"
@@ -238,7 +238,7 @@ grep -qi 'CONFLICT' "$work/out.log" && ok "conflict: refusal reported as CONFLIC
 [ ! -e "$NEW/.state-migrated" ] && ok "conflict: no marker written" || bad "conflict: marker written anyway"
 
 # ── 8. dangling symlink at OLD is a conflict, not a guess ────────────────
-W="$work/dangling"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/dangling"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$(dirname "$OLD")"; ln -s "$W/nowhere" "$OLD"
 if run_migrate_accept "$OLD" "$NEW"; then
   bad "dangling: script exited 0"
@@ -248,7 +248,7 @@ fi
 [ ! -e "$NEW" ] && ok "dangling: nothing created" || bad "dangling: created $NEW"
 
 # ── 9. --revert moves the data back for a pre-rename generation ──────────
-W="$work/revert"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/revert"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$NEW"; printf 'reverted-audit\n' >"$NEW/audit.log"
 if ATNAS_STATE_OLD="$OLD" ATNAS_STATE_NEW="$NEW" bash "$MIGRATE" --revert >"$work/out.log" 2>&1; then
   [ -d "$OLD" ] && [ ! -L "$OLD" ] && [ "$(cat "$OLD/audit.log")" = reverted-audit ] \
@@ -264,7 +264,7 @@ else
 fi
 
 # ── 10. sibling state directories move with the state ───────────────────
-W="$work/siblings"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/siblings"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD" "$OLD-maintenance-caddy" "$OLD-recovery/abc"
 printf 'x\n' >"$OLD/audit.log"
 printf 'cert\n' >"$OLD-maintenance-caddy/leaf.crt"
@@ -279,7 +279,7 @@ else
 fi
 
 # ── 11. --status is read-only and says what would happen ────────────────
-W="$work/status"; OLD="$W/var/lib/nasty"; NEW="$W/var/lib/atnas"
+W="$work/status"; OLD="$W/var/lib/atnas"; NEW="$W/var/lib/atnas"
 mkdir -p "$OLD"; printf 'x\n' >"$OLD/audit.log"
 if ATNAS_STATE_OLD="$OLD" ATNAS_STATE_NEW="$NEW" bash "$MIGRATE" --status >"$work/status.log" 2>&1; then
   grep -q 'would=refuse' "$work/status.log" && ok "status: unapproved says would=refuse" \

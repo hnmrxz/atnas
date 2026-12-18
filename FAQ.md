@@ -1,8 +1,8 @@
 # ATNAS 常见问题
 
-## ATNAS 和 NASty 是什么关系？
+## ATNAS 和 Atnas 是什么关系？
 
-ATNAS 是**独立项目**，代码基础来自 NASty（commit `897e3a78`，GPL-3.0），一次性作为初始资料导入。
+ATNAS 是**独立项目**，代码基础来自 Atnas（commit `897e3a78`，GPL-3.0），一次性作为初始资料导入。
 
 - **继承**：整个代码库（引擎、WebUI、NixOS 模块、测试）与 GPL-3.0 许可
 - **不继承**：上游的产品身份、发布通道、遥测端点与自动更新源
@@ -11,9 +11,9 @@ ATNAS 是**独立项目**，代码基础来自 NASty（commit `897e3a78`，GPL-3
   并对标 Proxmox VE / Synology DSM / 飞牛 fnOS / ZimaOS
 
 代码里的标识符已统一到 `atnas`：crate 名（`atnas-engine` 等）、二进制、`/var/lib/atnas`、
-`NASTY_*`→`ATNAS_*` 环境变量前缀。旧名只保留在回滚面：`nasty-*.service` unit 别名、
-`services.nasty` 选项别名、`nasty_session` cookie、`x-nasty-*` 请求头，以及仍被接受的
-`NASTY_*` 环境变量。逐条清单见 [HISTORY.md](atnas/HISTORY.md)。
+`ATNAS_*`→`ATNAS_*` 环境变量前缀。旧名只保留在回滚面：`atnas-*.service` unit 别名、
+`services.atnas` 选项别名、`atnas_session` cookie、`x-atnas-*` 请求头，以及仍被接受的
+`ATNAS_*` 环境变量。逐条清单见 [HISTORY.md](atnas/HISTORY.md)。
 
 导入的上游工程文档保留在 [docs/upstream/](docs/README.md)，作为风险登记册的证据存档，不改写。
 
@@ -50,7 +50,7 @@ ZFS 经过长期考验，这没有争议。选择 bcachefs 的理由：
 且**永不写入或覆盖**它，所以能跨重启与升级保留。
 
 需要覆盖模块已设的值时用 `lib.mkForce`——仅靠 import 顺序不会覆盖同优先级的定义。
-用 `nixos-rebuild switch --flake /etc/nixos#atnas`（旧名 `#nasty` 也可用）应用。
+用 `nixos-rebuild switch --flake /etc/nixos#atnas`（旧名 `#atnas` 也可用）应用。
 语法或构建错误只会让本次重建失败，当前 generation 继续工作，修好再重建即可。
 
 ## 我的硬件能跑吗？
@@ -75,7 +75,7 @@ ZFS 经过长期考验，这没有争议。选择 bcachefs 的理由：
 1. **没有端到端安装记录** —— 安装器能在 qemu 里启动到安装程序、资产能被校验，
    但没有人跑完过一次真实安装
 2. **没有硬件认证** —— 没有任何一台物理机通过测试，硬件协议（IOMMU/vfio/SR-IOV/热插拔）零证据
-3. **没有自有二进制缓存** —— 上游 `nasty.cachix.org` 已从信任列表移除；ATNAS 的包因此要在本地构建（更慢），自建缓存见 `nixos/binary-cache.nix` 的选项
+3. **没有自有二进制缓存** —— 上游 `atnas.cachix.org` 已从信任列表移除；ATNAS 的包因此要在本地构建（更慢），自建缓存见 `nixos/binary-cache.nix` 的选项
 
 用于 homelab、开发与学习没问题；**不要**用来存放唯一一份不可替代的数据。
 状态与数字见 [README.md](README.md)「项目状态」，证据台账见

@@ -7,6 +7,7 @@
 	import type { TailscaleStatus } from '$lib/types';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	// Tailscale writes are admin-only server-side. ReadOnly may inspect the
@@ -55,14 +56,7 @@
 		tsLoading = false;
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.vpn')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('vpn.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.vpn')} subtitle={i18n.t('vpn.subtitle')} />
 
 <div class="mt-6 max-w-xl space-y-6">
 	<div>
@@ -88,9 +82,9 @@
 		<p class="text-muted-foreground">{i18n.t('vpn.loading')}</p>
 	{:else if tsStatus.connected}
 		<!-- Connected state -->
-		<div class="rounded-lg border border-green-500/30 bg-green-500/5 p-4 space-y-2">
+		<div class="rounded-lg border border-success/30 bg-success/5 p-4 space-y-2">
 			<div class="flex items-center gap-2">
-				<span class="w-2 h-2 rounded-full bg-green-500"></span>
+				<span class="w-2 h-2 rounded-full bg-success"></span>
 				<span class="text-sm font-medium text-success-foreground">{i18n.t('vpn.connected')}</span>
 			</div>
 			{#if tsStatus.ip}

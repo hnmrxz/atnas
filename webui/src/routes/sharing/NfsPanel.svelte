@@ -110,7 +110,7 @@
 											<code class="text-xs">{c.host}</code>
 											<span class="text-xs text-muted-foreground">({c.options})</span>
 											{#if c.options.includes('no_root_squash')}
-												<span class="text-xs text-yellow-500" title={i18n.t('sharing.nfs.quotaBadgeTitle')}>{i18n.t('sharing.nfs.quotaBadge')}</span>
+												<span class="text-xs text-warning-foreground" title={i18n.t('sharing.nfs.quotaBadgeTitle')}>{i18n.t('sharing.nfs.quotaBadge')}</span>
 											{/if}
 											<Button variant="destructive" size="xs" onclick={() => nfsRemoveClient(share, c.host)}>{i18n.t('common.remove')}</Button>
 										</div>
@@ -124,10 +124,10 @@
 										<Input
 											bind:value={nfs.addClientHost}
 											placeholder={i18n.t('sharing.nfs.hostPlaceholder')}
-											class="mt-1 h-8 w-72 text-xs {requiredFieldCls(!nfs.addClientHost, addClientTried)} {addClientHostError ? 'border-red-400' : ''}"
+											class="mt-1 h-8 w-72 text-xs {requiredFieldCls(!nfs.addClientHost, addClientTried)} {addClientHostError ? 'border-destructive/40' : ''}"
 										/>
 										{#if addClientHostError}
-											<p class="mt-1 text-[0.7rem] text-destructive-foreground">{addClientHostError}</p>
+											<p class="mt-1 text-xs text-destructive-foreground">{addClientHostError}</p>
 										{/if}
 									</div>
 									<div>
@@ -138,7 +138,7 @@
 									<Button variant="secondary" size="xs" onclick={() => { nfs.addClientShare = null; nfs.addClientHost = ''; addClientTried = false; }}>{i18n.t('common.cancel')}</Button>
 								</div>
 								{#if nfs.addClientOptions.includes('no_root_squash')}
-									<p class="mt-1 text-xs text-yellow-500">{i18n.t('sharing.nfs.noRootSquashWarningPrefix')}<code>no_root_squash</code>{i18n.t('sharing.nfs.noRootSquashWarningSuffix')}</p>
+									<p class="mt-1 text-xs text-warning-foreground">{i18n.t('sharing.nfs.noRootSquashWarningPrefix')}<code>no_root_squash</code>{i18n.t('sharing.nfs.noRootSquashWarningSuffix')}</p>
 								{/if}
 							{:else}
 								<Button variant="secondary" size="xs" onclick={() => { nfs.addClientShare = share.id; nfs.addClientHost = ''; nfs.addClientOptions = 'rw,sync,no_subtree_check'; }}>

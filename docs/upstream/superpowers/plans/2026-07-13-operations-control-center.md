@@ -6,7 +6,7 @@
 
 **Architecture:** The engine's `build_operations` aggregator emits an idle scrub row (with a new `start` control) per pool and one "no evacuation in progress" row when nothing is draining; the Operations page wires the `start` control to `fs.scrub.start`; the `BcachefsDiagnostics` scrub/reconcile tabs lose their action buttons and become read-only telemetry with a pointer to Operations.
 
-**Tech Stack:** Rust (`nasty-engine`), Svelte 5 (`webui`).
+**Tech Stack:** Rust (`atnas-engine`), Svelte 5 (`webui`).
 
 ## Global Constraints
 
@@ -23,7 +23,7 @@
 
 ## File Structure
 
-- `engine/nasty-engine/src/router/system.rs` — **modify**: two pure helpers (`scrub_idle_detail`, `evacuate_idle_row`) + a `#[cfg(test)]` module for them; extend `build_operations` (idle scrub row, evacuate-idle row).
+- `engine/atnas-engine/src/router/system.rs` — **modify**: two pure helpers (`scrub_idle_detail`, `evacuate_idle_row`) + a `#[cfg(test)]` module for them; extend `build_operations` (idle scrub row, evacuate-idle row).
 - `webui/src/routes/operations/+page.svelte` — **modify**: `act()` + `actionLabel()` handle the `start` control; Start button variant; intro copy.
 - `webui/src/lib/components/BcachefsDiagnostics.svelte` — **modify**: remove the Start-scrub button and the reconcile enable/disable toggle (+ their now-unused handlers/state); add pointers to Operations.
 
@@ -32,25 +32,25 @@
 ## Task 1: Engine — idle scrub rows + evacuate-idle row
 
 **Files:**
-- Modify: `engine/nasty-engine/src/router/system.rs`
-- Test: `engine/nasty-engine/src/router/system.rs` (`#[cfg(test)] mod operations_tests`)
+- Modify: `engine/atnas-engine/src/router/system.rs`
+- Test: `engine/atnas-engine/src/router/system.rs` (`#[cfg(test)] mod operations_tests`)
 
 **Interfaces:**
-- Consumes: `nasty_system::Operation`; `ScrubStatus` (the type `state.filesystems.scrub_status()` returns — `nasty_storage::filesystem::ScrubStatus`, with `running: bool`, `last_run_at: Option<i64>`, `last_outcome: Option<ScrubOutcome>`; `ScrubOutcome` variants `Ok | Errors | Failed | Cancelled`).
+- Consumes: `atnas_system::Operation`; `ScrubStatus` (the type `state.filesystems.scrub_status()` returns — `atnas_storage::filesystem::ScrubStatus`, with `running: bool`, `last_run_at: Option<i64>`, `last_outcome: Option<ScrubOutcome>`; `ScrubOutcome` variants `Ok | Errors | Failed | Cancelled`).
 - Produces:
   - `fn scrub_idle_detail(fs: &str, s: &ScrubStatus) -> String`
-  - `fn evacuate_idle_row() -> nasty_system::Operation`
+  - `fn evacuate_idle_row() -> atnas_system::Operation`
   - `build_operations` now always emits a scrub row per pool and one evacuate-idle row when nothing is evacuating.
 
 - [ ] **Step 1: Write the failing tests**
 
-Add at the bottom of `engine/nasty-engine/src/router/system.rs` (create the module if absent; import what it needs from `super`):
+Add at the bottom of `engine/atnas-engine/src/router/system.rs` (create the module if absent; import what it needs from `super`):
 
 ```rust
 #[cfg(test)]
 mod operations_tests {
     use super::{evacuate_idle_row, scrub_idle_detail};
-    use nasty_storage::filesystem::{ScrubOutcome, ScrubStatus};
+    use atnas_storage::filesystem::{ScrubOutcome, ScrubStatus};
 
     fn status(last_run_at: Option<i64>, last_outcome: Option<ScrubOutcome>) -> ScrubStatus {
         ScrubStatus {
@@ -110,18 +110,18 @@ mod operations_tests {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run (from `engine/`): `cargo test -p nasty-engine operations_tests`
+Run (from `engine/`): `cargo test -p atnas-engine operations_tests`
 Expected: FAIL — `scrub_idle_detail` / `evacuate_idle_row` not found.
 
 - [ ] **Step 3: Add the two pure helpers**
 
-Near `build_operations` in `system.rs` (add `use nasty_storage::filesystem::ScrubStatus;` if not already imported for the helper signature — the aggregator already uses the type via `state.filesystems.scrub_status()`):
+Near `build_operations` in `system.rs` (add `use atnas_storage::filesystem::ScrubStatus;` if not already imported for the helper signature — the aggregator already uses the type via `state.filesystems.scrub_status()`):
 
 ```rust
 /// Detail line for an idle (not-running) scrub row, summarizing the most
 /// recent completed run when the engine has it.
-fn scrub_idle_detail(fs: &str, s: &nasty_storage::filesystem::ScrubStatus) -> String {
-    use nasty_storage::filesystem::ScrubOutcome;
+fn scrub_idle_detail(fs: &str, s: &atnas_storage::filesystem::ScrubStatus) -> String {
+    use atnas_storage::filesystem::ScrubOutcome;
     match (s.last_run_at, s.last_outcome) {
         (None, _) => format!("Scrub {fs} — never run"),
         (Some(_), Some(ScrubOutcome::Ok)) => format!("Scrub {fs} — last run clean"),
@@ -135,8 +135,8 @@ fn scrub_idle_detail(fs: &str, s: &nasty_storage::filesystem::ScrubStatus) -> St
 /// The single informational row shown when no device is evacuating, so the
 /// evacuate operation type is acknowledged rather than silently absent.
 /// Evacuations are started from the Disks device-removal flow.
-fn evacuate_idle_row() -> nasty_system::Operation {
-    nasty_system::Operation {
+fn evacuate_idle_row() -> atnas_system::Operation {
+    atnas_system::Operation {
         kind: "evacuate".into(),
         fs: String::new(),
         target: None,
@@ -152,7 +152,7 @@ Note: `ScrubOutcome` derives `Copy` (it's a `#[derive(... Copy ...)]` enum), so 
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run (from `engine/`): `cargo test -p nasty-engine operations_tests`
+Run (from `engine/`): `cargo test -p atnas-engine operations_tests`
 Expected: PASS.
 
 - [ ] **Step 5: Wire the helpers into `build_operations`**
@@ -181,7 +181,7 @@ Change it to also handle the idle case:
                 if let Some((seen, _)) = moved("scrub").filter(|&(s, _)| s > 0) {
                     detail += &format!(" ({} scanned)", human_bytes(seen));
                 }
-                ops.push(nasty_system::Operation {
+                ops.push(atnas_system::Operation {
                     kind: "scrub".into(),
                     fs: fs.name.clone(),
                     target: None,
@@ -191,7 +191,7 @@ Change it to also handle the idle case:
                     control: "cancel".into(),
                 });
             } else {
-                ops.push(nasty_system::Operation {
+                ops.push(atnas_system::Operation {
                     kind: "scrub".into(),
                     fs: fs.name.clone(),
                     target: None,
@@ -217,7 +217,7 @@ Change it to also handle the idle case:
 
 - [ ] **Step 6: Update the `Operation.control` doc comment**
 
-In `engine/nasty-system/src/lib.rs`, the `control` field doc currently lists `"cancel" | "pause" | "resume" | "none"`. Add `"start"`:
+In `engine/atnas-system/src/lib.rs`, the `control` field doc currently lists `"cancel" | "pause" | "resume" | "none"`. Add `"start"`:
 
 ```rust
     /// Action the UI offers: "start" (idle scrub) | "cancel"
@@ -232,7 +232,7 @@ Expected: clean; `operations_tests` pass.
 
 ```bash
 cd engine && cargo fmt
-git add nasty-engine/src/router/system.rs nasty-system/src/lib.rs
+git add atnas-engine/src/router/system.rs atnas-system/src/lib.rs
 git commit -m "operations: always list idle scrub (start) + acknowledge idle evacuate"
 ```
 
@@ -388,4 +388,4 @@ git commit -m "webui: diagnostics scrub/reconcile tabs are read-only (controls l
 
 **Placeholder scan:** No TBD/TODO. The two "delete exactly what `npm run check` reports as unused" notes (Task 3) are concrete instructions with a named check, not deferred work — unused-symbol resolution genuinely depends on what the component reads after the buttons are removed, and the check is the deterministic arbiter.
 
-**Type consistency:** `scrub_idle_detail(&str, &ScrubStatus) -> String` and `evacuate_idle_row() -> Operation` are named identically in their defining task and the tests. `control:"start"` is produced in Task 1 and consumed in Task 2 (`act()` method/verb, `actionLabel`, button variant) with the exact same string. `Operation` field names (`kind/fs/target/state/progress_percent/detail/control`) match the struct in `nasty-system/src/lib.rs`. WebUI method names (`fs.scrub.start`, `fs.scrub.cancel`, `fs.device.evacuate.cancel`, `fs.reconcile.*`, `fs.copygc.*`) match the existing `act()` dispatch.
+**Type consistency:** `scrub_idle_detail(&str, &ScrubStatus) -> String` and `evacuate_idle_row() -> Operation` are named identically in their defining task and the tests. `control:"start"` is produced in Task 1 and consumed in Task 2 (`act()` method/verb, `actionLabel`, button variant) with the exact same string. `Operation` field names (`kind/fs/target/state/progress_percent/detail/control`) match the struct in `atnas-system/src/lib.rs`. WebUI method names (`fs.scrub.start`, `fs.scrub.cancel`, `fs.device.evacuate.cancel`, `fs.reconcile.*`, `fs.copygc.*`) match the existing `act()` dispatch.

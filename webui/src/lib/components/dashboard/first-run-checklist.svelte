@@ -93,7 +93,7 @@
 </script>
 
 {#if visible}
-	<Card class="mb-4 border-primary/30 bg-primary/5" aria-labelledby="first-run-checklist-title">
+	<Card class="mb-4 border-ring/40 bg-ring/5" aria-labelledby="first-run-checklist-title">
 		<CardContent class="py-4">
 			<div class="flex flex-wrap items-start justify-between gap-3">
 				<div class="min-w-0">
@@ -111,9 +111,9 @@
 			<ol class="mt-3 list-none space-y-2">
 				{#each steps as step, index (step.id)}
 					{@const isActive = activeStep?.id === step.id}
-					<li class="flex flex-wrap items-start gap-3 rounded-md border px-3 py-2 {isActive ? 'border-primary/40 bg-background/80' : 'border-border/60 bg-background/40'}">
+					<li class="flex flex-wrap items-start gap-3 rounded-md border px-3 py-2 {isActive ? 'border-ring/60 bg-background/80' : 'border-border/60 bg-background/40'}">
 						<span
-							class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-semibold {step.done ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground'}"
+							class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-semibold {step.done ? 'border-ring bg-ring text-primary-foreground' : 'border-border text-muted-foreground'}"
 							aria-hidden="true"
 						>
 							{#if step.done}<Check class="h-3.5 w-3.5" />{:else}{index + 1}{/if}
@@ -126,7 +126,7 @@
 							<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t(`onboarding.step.${step.id}.why`)}</p>
 						</div>
 						{#if !step.done}
-							<a href={step.href} class="inline-flex items-center gap-1 self-center text-xs font-medium text-primary underline-offset-4 hover:underline">
+							<a href={step.href} class="inline-flex items-center gap-1 self-center text-xs font-medium text-ring underline-offset-4 hover:underline">
 								{i18n.t(`onboarding.step.${step.id}.action`)}
 								<ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
 							</a>

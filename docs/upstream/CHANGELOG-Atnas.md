@@ -2,7 +2,7 @@
 
 ## v0.1.2 — 2026-10-28
 
-> **This is the installation, operability & hardening release.** NASty now
+> **This is the installation, operability & hardening release.** Atnas now
 > installs from any Linux live system and on legacy-BIOS x86 machines, and an
 > offline storage maintenance mode keeps SSH available while pools stay
 > untouched. Saved service settings now reliably reach the running services,
@@ -14,11 +14,11 @@
 ### Headline changes
 
 - **Install anywhere (#894, #896, #916, #918, #919).** A packaged
-  `nasty-install` helper installs from any Linux live environment with
+  `atnas-install` helper installs from any Linux live environment with
   whole-disk safety checks, x86_64 machines can install in legacy BIOS mode with
   GRUB, split installs reserve a 50 GiB OS partition, and both full installer
   ISOs fit under GitHub's 2 GiB asset limit.
-- **Offline storage maintenance mode (#958, #971).** `nasty-maintenance enter`
+- **Offline storage maintenance mode (#958, #971).** `atnas-maintenance enter`
   reboots into a persistent mode that keeps networking and SSH while data pools
   and their consumers stay offline, with a read-only landing page at the usual
   WebUI address explaining how to connect and exit.
@@ -31,7 +31,7 @@
   and decode AC-3/E-AC-3 audio in the browser when it lacks native support.
 - **Safer updates (#985, #1009).** Updates check EFI partition space before
   changing anything and can always roll back from a full ESP, and
-  `nasty-cleanup` reclaims abandoned update roots that pinned old systems.
+  `atnas-cleanup` reclaims abandoned update roots that pinned old systems.
 - **Configurable WebUI ports and alerts (#969, #977).** HTTPS and optional HTTP
   redirect ports can be changed with a confirm-or-rollback transaction, and
   alert thresholds, including disk temperatures, can be edited in the WebUI.
@@ -85,7 +85,7 @@
 
 ### Recovery
 
-- A packaged `nasty-recovery` CLI can list snapshots in a backup repository,
+- A packaged `atnas-recovery` CLI can list snapshots in a backup repository,
   retrieve one into private staging, and inspect it read-only. These are the
   first, inspection-only steps toward restoring a replaced OS disk; nothing is
   applied to the running system (#998–#1001).
@@ -114,7 +114,7 @@
 ### Upgrading
 
 - **Removed tools:** DiskWatch, NetWatch, SysWatch, and uv/uvx are no longer
-  installed on the appliance. nasty-top, btop, Python, and the core disk and
+  installed on the appliance. atnas-top, btop, Python, and the core disk and
   network tools remain (#919).
 - **Tailscale routes:** advertised routes are no longer accepted by default.
   If the appliance relied on reaching subnets through Tailscale, enable route
@@ -265,13 +265,13 @@
   Tailscale moves from 1.102.2 to **1.102.4** (#801, #807, #845, #869, #884,
   #891).
 - DiskWatch moves to **0.5.8**, NetWatch to **0.31.4**, SysWatch to **0.14.2**,
-  and nasty-top to **0.0.11** (#870, #876, #891).
+  and atnas-top to **0.0.11** (#870, #876, #891).
 - Appliance integration continues to verify the bundled diagnostics versions,
   bcachefs smoke behavior, and Active Directory domain-controller flow (#891).
 
 ### Upgrading
 
-- **Proxmox firmware:** NASty requires UEFI. Change the VM firmware from
+- **Proxmox firmware:** Atnas requires UEFI. Change the VM firmware from
   SeaBIOS to OVMF before installation; otherwise the installed system will not
   boot after the first restart.
 - **Scoped API credentials:** automation that previously read global inventory
@@ -289,8 +289,8 @@
 
 ---
 
-> **Proxmox users:** NASty requires UEFI. Switch the VM firmware from SeaBIOS to
-> OVMF before installing, otherwise NASty will not boot after the first restart.
+> **Proxmox users:** Atnas requires UEFI. Switch the VM firmware from SeaBIOS to
+> OVMF before installing, otherwise Atnas will not boot after the first restart.
 >
 > <img width="400" alt="Switch from SeaBIOS" src="https://github.com/user-attachments/assets/8e8a8752-b9f8-4bc1-97a8-8f298f122483" />
 >
@@ -303,7 +303,7 @@
 > **This is the storage resilience, control & observability release.**
 > Filesystem operations are now bound to persistent UUIDs, unavailable
 > registrations can be retired safely, and subvolumes and physical disks gain
-> finer policy controls. Under load, NASty prioritizes its control plane while
+> finer policy controls. Under load, Atnas prioritizes its control plane while
 > reporting maintenance progress and bcachefs memory more accurately. Alerts
 > gain acknowledgement and managed TLS monitoring, update and Tailscale paths
 > become safer, and root-equivalent operations receive tighter authorization
@@ -454,11 +454,11 @@
 - **Telemetry:** installations with telemetry enabled now report aggregate
   sharing configuration counts (#718, #720).
 - **Tailscale:** native self-update remains disabled on NixOS. Tailscale package
-  updates are managed through NASty's Upstream page (#747, #749).
+  updates are managed through Atnas's Upstream page (#747, #749).
 
 ## v0.0.15 — 2026-07-30
 
-> **This is the user access, data safety & recovery release.** NASty gains a
+> **This is the user access, data safety & recovery release.** Atnas gains a
 > read-only personal file portal for standard SMB and domain users, three
 > navigation styles, safer system-recovery backups, and browsable guest
 > folders. Underneath, updates and firewall changes become transactional,
@@ -496,7 +496,7 @@
   central workspace with category-aware history. New browsers default to Icons
   while existing saved preferences are preserved.
 
-- **NASty System Recovery backups (#713).** The old single-path configuration
+- **Atnas System Recovery backups (#713).** The old single-path configuration
   preset becomes an Admin-only recovery preset covering engine state,
   `/etc/nixos`, Caddy TLS state, the host credential key, and Secure Boot keys
   when present. Coverage warnings now require a successful backup using the
@@ -614,8 +614,8 @@
   custom firewall rule (#664).
 - Apps enablement preserves a populated real `/var/lib/docker` directory and
   refuses to start Docker until the managed data-root setup succeeds (#695).
-- WebUI `nasty-rebuild` runs in a journal-backed transient unit, and
-  `nasty-sync -s` reads the running bcachefs module version through `modinfo`
+- WebUI `atnas-rebuild` runs in a journal-backed transient unit, and
+  `atnas-sync -s` reads the running bcachefs module version through `modinfo`
   (#701, #702).
 - Domain-controller provisioning waits for authenticated LDAP readiness before
   reporting success or allowing immediate member joins (#703).
@@ -624,12 +624,12 @@
 
 - Navigation adds Classic, Icons, and Launcher modes; the Launcher shortcut is
   named **Start** and new browsers default to Icons (#683–#686, #704).
-- The Help & Community page links to `r/NAStyProject` (#714).
+- The Help & Community page links to `r/AtnasProject` (#714).
 - Linux moves from 6.18.38 to **6.18.40** across three weekly nixpkgs updates
   (#672, #693, #705).
 - `diskwatch` moves from 0.1.2 to **0.5.2**, adding runtime-selectable themes,
   configurable Hot Files roots, and process attribution for active writers.
-- `nasty-top` moves from 0.0.8 to **0.0.11**, adding bcachefs cache-memory,
+- `atnas-top` moves from 0.0.8 to **0.0.11**, adding bcachefs cache-memory,
   per-device queue, target-capacity, garbage-collection pressure, peer-latency,
   and evidence-based advisor diagnostics.
 
@@ -640,10 +640,10 @@
   managed block subvolume. If it cannot, the protocol intentionally stays
   offline. Open Sharing and use **Reconnect** on each `Repair required` entry,
   selecting the original backing volume carefully (#698, #716).
-- **Authentication state:** `/var/lib/nasty/auth.json` must be a regular,
+- **Authentication state:** `/var/lib/atnas/auth.json` must be a regular,
   root-owned file with no group/other permissions (normally `0600`). Invalid
   state now blocks engine startup instead of resetting credentials (#682).
-- **External DNAT:** port forwards not managed by NASty now require an enabled
+- **External DNAT:** port forwards not managed by Atnas now require an enabled
   custom firewall rule for the original destination port (#664).
 - **Storage creation:** whole-device targets carrying filesystem, RAID, or LVM
   signatures are no longer implicitly reused or wiped. Clear those signatures
@@ -661,7 +661,7 @@
 ## v0.0.14 — 2026-07-15
 
 > **This is the enterprise identity, fast-fabric & recovery release** — the
-> largest to date. NASty learns **Active Directory** from both ends: join an
+> largest to date. Atnas learns **Active Directory** from both ends: join an
 > existing domain as a member, or **become the domain controller** yourself,
 > with integrated DNS, Kerberos and WebUI user/group/computer management.
 > Backups gain their missing half — **whole-snapshot restore**, including
@@ -677,7 +677,7 @@
 
 - **Active Directory — member *and* domain controller (#20; #627, #638).** Join an
   existing AD domain as a **member** (`security = ADS`, winbind, RID idmap, with
-  a credentials-over-stdin join/leave ceremony), *or* have NASty **host its own
+  a credentials-over-stdin join/leave ceremony), *or* have Atnas **host its own
   domain as the controller** — `samba-tool` provisioning with integrated
   SAMBA_INTERNAL DNS and Kerberos, WebUI **user / group / computer** management,
   on-box **domain backups**, and **RSAT** compatibility for advanced
@@ -692,7 +692,7 @@
 
 - **Engine-managed firewall (#620; #637).** Deny-by-default **nftables** managed by
   the engine, with per-service source/interface restrictions **and user-defined
-  custom port rules** for anything running outside NASty's service model
+  custom port rules** for anything running outside Atnas's service model
   (IPv4 + IPv6, TCP/UDP, port ranges).
 
 - **RDMA over RoCE & InfiniBand (#611, #616).** Optional **zero-copy transports** —
@@ -746,7 +746,7 @@
 - **Compose `.env` files (#629; #632):** ship a managed `.env` alongside a compose
   stack, with the operator's env preserved across engine re-renders.
 - **Remove external Docker networks from the UI (#651; #652):** a leftover network an
-  app brought with it (or one made outside NASty) can now be cleaned up from
+  app brought with it (or one made outside Atnas) can now be cleaned up from
   Apps → Networks — behind a confirm, disabled while containers are attached, with
   Docker's built-in `bridge` left untouchable.
 
@@ -803,14 +803,14 @@
   then update. New leaves clean it up automatically (#658).
 - **Secure Boot users:** the `lanzaboote` v1.1.0 stub (`lzbt`) builds from source on
   first enrollment/rebuild if it isn't in the binary cache (~30 min on modest
-  hardware). Prime `nasty.cachix.org` with it before rolling out to avoid that compile.
+  hardware). Prime `atnas.cachix.org` with it before rolling out to avoid that compile.
 
 ## v0.0.13 — 2026-07-02
 
-> **This is the operations-visibility & virtualization release.** NASty gets a
+> **This is the operations-visibility & virtualization release.** Atnas gets a
 > live **Operations panel** — watch scrubs, device evacuations, reconcile and
 > copy-GC as they happen, with cancel/pause driven by real bcachefs byte
-> counters rather than guesses. Running NASty as a VM gets first-class:
+> counters rather than guesses. Running Atnas as a VM gets first-class:
 > **always-on QEMU guest tools** plus an opt-in VMware/Hyper-V toggle, manual
 > disk-type override, and honest VM-start feedback. Data-protection grows
 > **subvolume rollback** and **restore-files-from-a-snapshot**, the apps stack
@@ -827,7 +827,7 @@
   cross-pool control center in v0.0.14.)
 
 - **VM guest tools (#534; #550, #551).** An always-on **QEMU guest agent** so a
-  NASty guest reports its IP/hostname to the hypervisor and shuts down cleanly,
+  Atnas guest reports its IP/hostname to the hypervisor and shuts down cleanly,
   plus a per-box toggle for heavier **VMware open-vm-tools / Hyper-V** integration
   when you need it.
 
@@ -902,10 +902,10 @@
 
 ## v0.0.12 — 2026-06-21
 
-> **This is the sharing & visibility release.** NASty learns to hand files out
+> **This is the sharing & visibility release.** Atnas learns to hand files out
 > and to show what it's doing. **Guest file sharing** turns any file or folder
 > into a public link — with expiry, password, download caps and folder-as-ZIP —
-> for people who have no NASty account. SMB shares become **macOS Time Machine**
+> for people who have no Atnas account. SMB shares become **macOS Time Machine**
 > destinations that auto-appear in the Time Machine picker. Compose stacks gain
 > **engine-owned startup ordering with inter-stack delays**, and a new
 > **always-on system-status band** in the sidebar surfaces exotic array
@@ -916,7 +916,7 @@
 ### Headline changes
 
 - **Guest File Sharing (#474; #525, #526, #527, #529, #530, #532, #536).** Share
-  a file or folder under `/fs` with a public link for someone who has no NASty
+  a file or folder under `/fs` with a public link for someone who has no Atnas
   account. Create it from the Files page with an optional **expiry**, **password**
   and **download limit**; folders download as a **streamed ZIP** (built on the
   fly, never buffered in RAM). The link *is* the credential — only its SHA-256 is
@@ -927,13 +927,13 @@
   guesser gets no oracle. Manage and revoke links under **Sharing → Guest Shares**.
 
 - **macOS Time Machine destinations (#537).** A single toggle turns an SMB share
-  into a Time Machine target: NASty applies the Samba `vfs_fruit` options Time
+  into a Time Machine target: Atnas applies the Samba `vfs_fruit` options Time
   Machine needs and advertises the share over mDNS (`_adisk`), so it **auto-appears
   in System Settings → Time Machine → Add Backup Disk** with no manual mounting.
   Optional size cap; pair it with a subvolume quota as a hard backstop.
 
 - **Compose stack startup ordering + inter-stack delays (#437; #539, #541).** Let
-  NASty own boot startup for the compose stacks you opt in: they come up in the
+  Atnas own boot startup for the compose stacks you opt in: they come up in the
   order you choose, with a configurable settle delay after each — for the common
   case where a "network" stack must create shared Docker networks before the
   stacks that depend on them. Managed stacks are pinned to `restart: "no"` via a
@@ -989,12 +989,12 @@
   per-pool device table), Alerts, Guest Shares, TLS, Users, and Snapshots (#531,
   #535).
 - **Subprocess failures now reach the journal.** Every failing engine shell-out
-  (`docker compose`, `smbcontrol`, `exportfs`, …) is logged under the `nasty::cmd`
+  (`docker compose`, `smbcontrol`, `exportfs`, …) is logged under the `atnas::cmd`
   target with its command + stderr, instead of failing silently — and a managed
   compose stack that fails to start at boot now says so explicitly (#543, #546).
-- **`nasty-top` bumped to v0.0.8** — the live IO / tuning-advisor CLI now shows
+- **`atnas-top` bumped to v0.0.8** — the live IO / tuning-advisor CLI now shows
   `background_compression` in the header when it differs from the foreground
-  algorithm (nasty-top #19, #21).
+  algorithm (atnas-top #19, #21).
 - UPS support can be enabled: the NUT systemd units are built on the appliance
   (#513).
 - SSH password-authentication changes made in the WebUI are honoured by the engine
@@ -1024,7 +1024,7 @@
 
 - **The bcachefs device-management arc (#419, #422, #423, #432, #434, #440, #450–#482).** Driven by extended pull-the-disk testing. Scrub gains persistent per-filesystem state, a status chip + Start button, and a streamed live progress bar reconstructed from bcachefs's terminal output (#419, #422, #423, #432). Offline fsck runs from the UI as dry-run or repair with a captured transcript (#440). A pool that fails to mount now explains *why* — naming missing members by slot and label — and offers a confirm-gated degraded mount (#453). The per-device table grows user-selectable columns (size, read/write/checksum errors, clean, type, model, serial), sourced from sysfs so rows stay correct after a remove/re-add reshuffle (#459, #471), and Add Device shows candidate disk info + SMART before you commit (#463). Members whose disk vanished are surfaced as *missing* with force-remove by slot (#476), and a disk whose superblock belongs to the pool is offered **Bring online / re-attach** instead of being pushed toward a destructive wipe (#477). Devices take a durability on add, and tiering targets (foreground/background/promote/metadata) are editable per-filesystem (#469). Action buttons disable while an operation runs, and the engine refuses to spawn a second evacuation of a device already draining (#481).
 
-- **Docker networking, for real (#430, #447, #449).** A Networks tab manages NASty-owned Docker networks — internal bridges plus **macvlan/ipvlan networks that put a container directly on your LAN** with its own IP, on the same parent interface your VMs use. The kernel quirk that normally makes macvlan painful (host and container can't reach each other) is auto-wired via a managed shim (#449). Deploy errors now hint when a compose `external:` network is actually a host bridge (#430).
+- **Docker networking, for real (#430, #447, #449).** A Networks tab manages Atnas-owned Docker networks — internal bridges plus **macvlan/ipvlan networks that put a container directly on your LAN** with its own IP, on the same parent interface your VMs use. The kernel quirk that normally makes macvlan painful (host and container can't reach each other) is auto-wired via a managed shim (#449). Deploy errors now hint when a compose `external:` network is actually a host bridge (#430).
 
 - **Live compose validation in the editor (#480).** The compose editor validates as you type: an in-process YAML pass catches syntax/indentation errors with the exact line, then the engine runs the same `docker compose config` check deploy uses — so the editor can't approve something deploy would reject. Diagnostics underline their lines; a quiet ✓ marks a valid file.
 
@@ -1070,7 +1070,7 @@
 ### Dependencies
 
 - **rustic chain brought current**: `rustic_backend` 0.6.2 and `rustic_core` 0.12, unblocked by suppressing RUSTSEC-2025-0052 (`async-std` discontinued — an unmaintained advisory, not a vulnerability; the FTP backend that pulls it is never used). Tracked for eventual un-suppression in #386 (#493, #496).
-- `bcrypt` 0.17→0.19; `nasty-system` moved onto the workspace `rand` 0.10, dropping a duplicate (#495).
+- `bcrypt` 0.17→0.19; `atnas-system` moved onto the workspace `rand` 0.10, dropping a duplicate (#495).
 - In-range refresh: `chrono` 0.4.45, SvelteKit 2.65, Svelte 5.56.3, Tailwind 4.3.1, CodeMirror / Lucide; `npmDepsHash` regenerated (#494).
 - Caddy rebuilt against 2.11.4 (weekly nixpkgs bump), DNS-01 plugin set unchanged (#441, #484).
 
@@ -1080,13 +1080,13 @@
 
 ### Headline changes
 
-- **Cron-driven backup scheduler (#402).** Backup profiles run on their configured cron expression end-to-end. A new `nasty_backup::scheduler` parses cron, ticks every 60s, fires each due profile in its own `tokio::spawn` so a slow run can't starve the scheduler, and seeds `last_attempted` to *now* on engine start to avoid a thundering-herd catch-up after a long downtime. Long-running RPCs (`backup.repo.init`, `backup.run`, `backup.repo.check`) return a `BackupJob` handle that the WebUI polls every 2s, keeping multi-hour init / backup / check operations alive across reloads and well past the WS timeout (#404). The Backups page rehydrates in-flight job badges across reloads, the edit form has the same Hourly/Daily/Weekly chip group as create, and the target is editable post-creation (#405, #406, #410, #416).
+- **Cron-driven backup scheduler (#402).** Backup profiles run on their configured cron expression end-to-end. A new `atnas_backup::scheduler` parses cron, ticks every 60s, fires each due profile in its own `tokio::spawn` so a slow run can't starve the scheduler, and seeds `last_attempted` to *now* on engine start to avoid a thundering-herd catch-up after a long downtime. Long-running RPCs (`backup.repo.init`, `backup.run`, `backup.repo.check`) return a `BackupJob` handle that the WebUI polls every 2s, keeping multi-hour init / backup / check operations alive across reloads and well past the WS timeout (#404). The Backups page rehydrates in-flight job badges across reloads, the edit form has the same Hourly/Daily/Weekly chip group as create, and the target is editable post-creation (#405, #406, #410, #416).
 
-- **Backup credentials sealed at rest (#401, #403).** Repository passwords + S3/B2 cloud secrets are sealed via `systemd-creds --with-key=auto` (TPM2+host when available, host-only fallback) before they hit `/var/lib/nasty/backups.json`. A new `nasty_common::secrets` module owns the seal/unseal path; on first start after upgrade a boot phase `backups.migrate_secrets` (30s budget) walks existing profiles and encrypts in place, idempotently. Wire shape stays backward-compatible — plaintext on input still works; output is redacted to `"***"` or absent. A `backup.secrets_status` RPC drives a *Secrets: TPM-protected / encrypted at rest / plaintext* pill in the WebUI so operators see at a glance which protection level applies. Filesystem encryption keys stay on the existing PCR-7 path (Phase 2, separate review).
+- **Backup credentials sealed at rest (#401, #403).** Repository passwords + S3/B2 cloud secrets are sealed via `systemd-creds --with-key=auto` (TPM2+host when available, host-only fallback) before they hit `/var/lib/atnas/backups.json`. A new `atnas_common::secrets` module owns the seal/unseal path; on first start after upgrade a boot phase `backups.migrate_secrets` (30s budget) walks existing profiles and encrypts in place, idempotently. Wire shape stays backward-compatible — plaintext on input still works; output is redacted to `"***"` or absent. A `backup.secrets_status` RPC drives a *Secrets: TPM-protected / encrypted at rest / plaintext* pill in the WebUI so operators see at a glance which protection level applies. Filesystem encryption keys stay on the existing PCR-7 path (Phase 2, separate review).
 
 - **Backup Server: HTTPS, required auth, paste-the-CA flow (#407, #408, #409, #411, #412, #417).** The bundled `restic-rest-server` reads Caddy's already-issued cert for the box's `tls_domain` and serves HTTPS for free (#407). Authentication is HTTP basic backed by a per-box 32-char alphanumeric password sealed via systemd-creds, with a *Receiver credentials* card on /services exposing Show / Copy / Rotate buttons (#408). Source-side profiles get **first-class Username + Password fields** that round-trip as `"***"` and seal to disk via the same systemd-creds path as `BackupProfile.password` (#417) — credentials live in dedicated fields instead of riding inside the URL, so they stay out of list responses. Source-side profiles can also paste their own trust anchor PEM into a *Trusted CA certificate* field (#409); the receiver's local CA is exposed inline on /services so the operator doesn't have to bounce through /tls to copy it (#412).
 
-- **In-engine REST API + Swagger UI (#350, #351, #352, #353).** The method registry moved into `nasty-engine` and was backfilled from 106 → **256 methods** — every RPC the dispatcher actually accepts now has typed params, role, and result schemas. Six docs-vs-runtime drift bugs fixed in passing. A new REST gateway at `/api/v1/{path}` translates dotted method names to slash paths with HTTP verbs inferred from the last segment (`*.get/.list/.status` → GET, `*.delete` → DELETE, `*.set/.update` → PUT, else POST). Auth matches `/ws`: `nasty_session` cookie or `Authorization: Bearer`. `/api/openapi.json` emits a ~1.1 MB OpenAPI 3.1 doc covering all 256 methods + 104 component schemas; `/api/docs` mounts Swagger UI v5.17.14 vendored via `include_dir!` — no CDN, works air-gapped, *Try it out* carries the same session cookie as the WebUI.
+- **In-engine REST API + Swagger UI (#350, #351, #352, #353).** The method registry moved into `atnas-engine` and was backfilled from 106 → **256 methods** — every RPC the dispatcher actually accepts now has typed params, role, and result schemas. Six docs-vs-runtime drift bugs fixed in passing. A new REST gateway at `/api/v1/{path}` translates dotted method names to slash paths with HTTP verbs inferred from the last segment (`*.get/.list/.status` → GET, `*.delete` → DELETE, `*.set/.update` → PUT, else POST). Auth matches `/ws`: `atnas_session` cookie or `Authorization: Bearer`. `/api/openapi.json` emits a ~1.1 MB OpenAPI 3.1 doc covering all 256 methods + 104 component schemas; `/api/docs` mounts Swagger UI v5.17.14 vendored via `include_dir!` — no CDN, works air-gapped, *Try it out* carries the same session cookie as the WebUI.
 
 - **Disk health: full per-protocol detail (#366, #367, #368, #369, #373, #375, #376, #378, #380, #381, #382).** NVMe drives show a full panel reading the controller's health log — endurance %, spare-vs-threshold, critical-warning bits, media errors, host R/W totals, unsafe shutdowns, time above warning/critical temps (#367). SAS drives get an equivalent SCSI panel including a **health override** that flips `health_passed` to false when any uncorrected R/W/V counter is non-zero — caught a real failing Seagate that smartctl still reported PASSED (#369). ATA drives get a summary panel with interface-speed downgrade detection, reallocated/pending/uncorrectable tiles, SATA SSD endurance via smartctl 7.5 (#373, #378). Topology shows each controller's PCIe gen × width × computed MB/s including for RAID-tunneled drives via `/sys/class/scsi_host/` (#380, #381), with chipset-integrated controllers annotated (#382). Enumeration via `smartctl --scan-open -j` covers drives behind MegaRAID and similar SAS HBAs (#368). SMART attribute names + descriptions + critical flags come from a 79-row Backblaze-evidence-backed table adapted from Scrutiny, and a new `SmartAttribute` alert fires the moment any of the 9 statistically-predictive attributes goes non-zero (#375, #376).
 
@@ -1106,7 +1106,7 @@
 - `/api/v1/{method-as-path}` for every registered RPC; verb inferred from the trailing segment; GET params via query string, others via JSON body (#352).
 - `/api/openapi.json` — OpenAPI 3.1, 256 methods, 104 schemas, built once and cached process-lifetime (#352).
 - `/api/docs` — Swagger UI vendored into the binary; *Try it out* shares the WebUI session cookie (#353).
-- Method registry moved into `nasty-engine`; six runtime-vs-docs drift bugs fixed; `nasty-apidoc` retired (#350).
+- Method registry moved into `atnas-engine`; six runtime-vs-docs drift bugs fixed; `atnas-apidoc` retired (#350).
 - 150 previously-undocumented methods backfilled — vm.*, apps.*, backup.*, smb.user.*, system.hardware.*, system.secure_boot.*, system.acme.*, etc. (#351).
 
 ### Disks & SMART
@@ -1124,7 +1124,7 @@
 
 ### Networking & sharing
 
-- Dual-stack defaults: iSCSI target creation on a v6-capable host lists both `0.0.0.0:3260` and `[::]:3260`; NVMe-oF auto-port adds a probed v6 sibling (#391). The v6 leg is best-effort — LIO IPv6 misconfig logs a warn and skips, keeping nasty-csi happy (#400).
+- Dual-stack defaults: iSCSI target creation on a v6-capable host lists both `0.0.0.0:3260` and `[::]:3260`; NVMe-oF auto-port adds a probed v6 sibling (#391). The v6 leg is best-effort — LIO IPv6 misconfig logs a warn and skips, keeping atnas-csi happy (#400).
 - iSCSI portal management: per-target add/remove via WebUI + RPC; configfs paths wrap v6 in brackets; last-portal removal refused (#390).
 - Listen-address picker on Add Portal / Add Port: drop-down of host interface addresses (filters down/loopback/link-local), wildcards offered for iSCSI only (#392).
 - IPv6-aware client-side validators on NVMe-oF Add Port + NFS Add Client; engine's `validate_nfs_host` mirrored in JS (#389).
@@ -1135,11 +1135,11 @@
 
 - Input validators tightened: subvolume name (`@`, path-traversal, control chars; volsize capped at 256 TiB at create + resize), iSCSI target name (configfs-escape), NVMe-oF subsystem + host NQN (`nqn.` prefix + 223-byte limit), SMB share path (newline / CR / NUL / `"` / `#`) (#393).
 - iSCSI CHAP password redacted in `configfs_write` error logs via a new `configfs_write_secret` helper — username writes still show the failing IQN for diagnostics (#398).
-- Webhook notifications: structured `event_type` / `event_id` / `data` payload (legacy `subject/body/source/timestamp` kept), optional HMAC-SHA256 signing via `X-NASty-Signature`, 3-attempt retry with 5s+30s backoff on 5xx + network (#383). Plus `alert.resolved` events fired symmetrically when an active alert clears, sharing the original `event_id` so receivers auto-close incidents (#384).
+- Webhook notifications: structured `event_type` / `event_id` / `data` payload (legacy `subject/body/source/timestamp` kept), optional HMAC-SHA256 signing via `X-Atnas-Signature`, 3-attempt retry with 5s+30s backoff on 5xx + network (#383). Plus `alert.resolved` events fired symmetrically when an active alert clears, sharing the original `event_id` so receivers auto-close incidents (#384).
 - Subvolume delete: child-delete + `losetup -d` failures surface as `SubvolumeError::ChildrenStuck` / `LoopDetachFailed` naming the specific child / `/dev/loopN` (#395).
 - Two new Caddy response headers: `Permissions-Policy` (denies camera/mic/geo/payment/usb/sensors/interest-cohort), `Cross-Origin-Opener-Policy: same-origin` (#396).
 - Confirm dialog before removing SSH keys (names the key, calls out self-lockout risk) and before unchecking SMB group memberships (reverts the checkbox on cancel) (#397).
-- systemd `StartLimitIntervalSec=60` + `StartLimitBurst=5` on `nasty-engine`, `nasty-metrics`, `nasty-rest-server`, `nasty-tailscale` — deterministic-panic loops now land in `failed` after 25s; escape via `systemctl reset-failed` (#394).
+- systemd `StartLimitIntervalSec=60` + `StartLimitBurst=5` on `atnas-engine`, `atnas-metrics`, `atnas-rest-server`, `atnas-tailscale` — deterministic-panic loops now land in `failed` after 25s; escape via `systemctl reset-failed` (#394).
 - Security CI: weekly cargo-deny (advisories + license allow-list + crates.io-only sources + wildcard-dep ban), npm audit at `high+`, cargo-geiger as artifact-only (#364).
 
 ### VMs
@@ -1149,14 +1149,14 @@
 ### WebUI fixes & polish
 
 - Login page hides the *Sign in with security key* button until at least one credential is registered — new unauthenticated `/api/auth/webauthn/available` endpoint mirroring the OIDC pattern (#346).
-- Restart spinner safety-net: 5s timer promotes `reconnecting` if the disconnect callback didn't fire; debug logging on every reconnect state-machine transition behind the `nasty-debug` localStorage flag (#347).
+- Restart spinner safety-net: 5s timer promotes `reconnecting` if the disconnect callback didn't fire; debug logging on every reconnect state-machine transition behind the `atnas-debug` localStorage flag (#347).
 - Chromium-on-Linux dark mode: `<select>` options were white-on-white; one `color-scheme: light/dark` per theme block (#379, fixes #377).
 
 ### Build / CI / packaging
 
-- `nixpkgs` pin moved from rolling `nixos-unstable` to `nixos-26.05` stable; wrapper template's `nixpkgs.follows = "nasty/nixpkgs"` carries every operator box forward on next apply (#355).
-- Bundled `nasty-top` bumped to v0.0.7 — fixes the `0.0/0.0 GiB` top-bar display on bcachefs pools with sparse `dev-N` numbering (#372).
-- `nasty-top` derivation switched from `cargoHash` to `cargoLock.lockFile` (#362).
+- `nixpkgs` pin moved from rolling `nixos-unstable` to `nixos-26.05` stable; wrapper template's `nixpkgs.follows = "atnas/nixpkgs"` carries every operator box forward on next apply (#355).
+- Bundled `atnas-top` bumped to v0.0.7 — fixes the `0.0/0.0 GiB` top-bar display on bcachefs pools with sparse `dev-N` numbering (#372).
+- `atnas-top` derivation switched from `cargoHash` to `cargoLock.lockFile` (#362).
 - Installer wrapper-lock idempotency gate: renders the template + runs `nix flake lock` twice; second pass must be a no-op (#345).
 - magic-nix-cache-action bumped to v14 (Node 24); `use-flakehub: false` silences the FlakeHub-registration error (#359).
 - Weekly-bump workflow resolves the kernel version via `nix eval pkgs.linuxPackages.kernel.version` rather than hardcoded `"6.18"` (#371).
@@ -1170,7 +1170,7 @@
 - **Backup target now editable.** A field-level destination change on an already-initialized profile prompts a confirm, then resets `repo_initialized=false` so the next run / Init Repo materializes the new target. The old rustic repo at the previous destination is left where it was — operator handles cleanup.
 - **VM disk layout changed for new VMs only.** WebUI creates new VM subvolumes at `vms/<name>` instead of top-level `vm-<name>`. Existing VMs unchanged (paths stored absolute).
 - **iSCSI default portals now dual-stack on v6-capable hosts.** New targets get both `0.0.0.0:3260` and `[::]:3260` by default; existing targets unchanged. v6 leg is best-effort.
-- **Webhook payload gained fields; legacy fields preserved.** New `event_type` / `event_id` / `nasty_version` / `data` fields are additive; HMAC signing via `X-NASty-Signature` only fires when the operator sets a `secret` on the channel. `alert.resolved` is a new event type.
+- **Webhook payload gained fields; legacy fields preserved.** New `event_type` / `event_id` / `atnas_version` / `data` fields are additive; HMAC signing via `X-Atnas-Signature` only fires when the operator sets a `secret` on the channel. `alert.resolved` is a new event type.
 - **REST API + Swagger UI at `/api/v1/{...}` and `/api/docs`.** Auth uses the same session cookie or `Authorization: Bearer` token as `/ws`. Streaming endpoints (log, terminal, VM console, telemetry, events) stay WebSocket-only.
 - **systemd service restart cap.** Engine + metrics + rest-server + tailscale now allow at most 5 restarts in 60s before landing in `failed`. Recovery is `systemctl reset-failed <unit>`.
 
@@ -1180,13 +1180,13 @@
 
 ### Headline changes
 
-- **Per-box Secure Boot opt-in.** New `nasty.secureBoot.enable` flag wires in lanzaboote as a conditionally-imported sub-module so non-SB boxes pay zero cost. The Hardware page gains a readiness checklist (RPC + UI) showing whether the box can host SB, and an experimental enrollment ceremony wizard that walks operators through Phase 1/2 with a Rebuild button and accurate Abort copy. SB state is read via `bootctl` (single source of truth, replacing the earlier sbctl probe), surfaced in the Hardware page, and `kexec` is disabled once a box is SB-enrolled. Firmware-apply gracefully refuses with a documented reason when SB is enforcing (lanzaboote#591 incompatibility). Documented end-to-end in ADR 0001. (#323, #324, #325, #326, #331, #333, #335)
+- **Per-box Secure Boot opt-in.** New `atnas.secureBoot.enable` flag wires in lanzaboote as a conditionally-imported sub-module so non-SB boxes pay zero cost. The Hardware page gains a readiness checklist (RPC + UI) showing whether the box can host SB, and an experimental enrollment ceremony wizard that walks operators through Phase 1/2 with a Rebuild button and accurate Abort copy. SB state is read via `bootctl` (single source of truth, replacing the earlier sbctl probe), surfaced in the Hardware page, and `kexec` is disabled once a box is SB-enrolled. Firmware-apply gracefully refuses with a documented reason when SB is enforcing (lanzaboote#591 incompatibility). Documented end-to-end in ADR 0001. (#323, #324, #325, #326, #331, #333, #335)
 
 - **WebAuthn / passkeys for sign-in (#289).** Three-PR landing: credential **registration and self-management** so any user can manage their own keys (#327), **sign-in** alongside password (#328), and **safeguards** — operators can require a fallback factor on accounts that have keys, and admins can reset another user's WebAuthn credentials (#329). Origin precheck so HTTP / wrong-host / direct-IP access fails legibly instead of erroring out of WebAuthn's own validator. WebUI: `/account` folded into Access Control; Users page split into **Users & Groups / Tokens & Keys / Single Sign-On** tabs.
 
 - **TPM2-sealed bcachefs encryption keys (#102).** `storage: seal bcachefs encryption keys to TPM2` lands the storage half (#287); `webui: bind/unbind encryption keys to TPM2` lands the UI (#290); `fs.create: optional bind_to_tpm flag` lets operators seal in one step at filesystem creation rather than create-then-bind (#320). Hardware page now reports TPM2 presence, vendor info via `tpm2_getcap` (#284), and capability detection (#283).
 
-- **Reliable upgrade flow end-to-end.** Engine self-reports its own build commit as "current version" — no more `/run/booted-system` lag where it pointed at the previous closure post-activation, looping the "Upgrade available" prompt (#315). `version_switch` runs the wrapper-shape migration *first* so legacy wrapper-flakes get migrated atomically before any downstream version logic runs (#308, #313). Default upgrade flow refreshes only the `nasty` input — won't drag along uncommitted nixpkgs / bcachefs-tools bumps (#293). Update page shows **all three flake inputs** with the GitHub lookup error surfaced if any one fails (#294). Half-applied upgrades bubble up through the WebUI instead of swallowing failures into the spinner (#292). Build-dir override collapsed behind a "recovery drawer" so it's there when you need it but invisible in the happy path; opt-in bcachefs build-dir spillover for small-rootfs installs (#295).
+- **Reliable upgrade flow end-to-end.** Engine self-reports its own build commit as "current version" — no more `/run/booted-system` lag where it pointed at the previous closure post-activation, looping the "Upgrade available" prompt (#315). `version_switch` runs the wrapper-shape migration *first* so legacy wrapper-flakes get migrated atomically before any downstream version logic runs (#308, #313). Default upgrade flow refreshes only the `atnas` input — won't drag along uncommitted nixpkgs / bcachefs-tools bumps (#293). Update page shows **all three flake inputs** with the GitHub lookup error surfaced if any one fails (#294). Half-applied upgrades bubble up through the WebUI instead of swallowing failures into the spinner (#292). Build-dir override collapsed behind a "recovery drawer" so it's there when you need it but invisible in the happy path; opt-in bcachefs build-dir spillover for small-rootfs installs (#295).
 
 - **Boot reliability.** Per-phase boot timeouts and budgets sized to realistic worst case so one hung phase doesn't take the whole engine down (#300). New `system.boot_status` RPC and `/api/boot_status` REST endpoint (#301); WebUI gets a booting overlay during startup and a post-boot health banner (#302). Encrypted-FS boot mount no longer hangs — bcachefs is probed for encryption before unlock (#305), and the storage layer distinguishes encryption-required from key-incorrect failure modes (#297).
 
@@ -1201,7 +1201,7 @@
 
 ### Secure Boot
 
-- `nasty.secureBoot.enable` toggle — per-box opt-in. Lanzaboote module imported conditionally so non-SB closures stay lean (#325).
+- `atnas.secureBoot.enable` toggle — per-box opt-in. Lanzaboote module imported conditionally so non-SB closures stay lean (#325).
 - Readiness probe (`system.secure_boot.readiness`) + Hardware-page checklist (#326).
 - Enrollment ceremony wizard (experimental, marked as such in the UI) with Rebuild button and accurate Abort copy (#331).
 - SB state read via `bootctl` everywhere (replaces the earlier sbctl probe) (#323).
@@ -1218,20 +1218,20 @@
 - bcachefs encryption keys sealable to TPM2 (#102, #287).
 - `fs.create` accepts `bind_to_tpm` for one-step sealing at filesystem creation (#320).
 - Bind / unbind from the WebUI Filesystems page (#290).
-- `nasty-engine` has `keyutils` on PATH and the TPM2 TCTI pinned (#296).
+- `atnas-engine` has `keyutils` on PATH and the TPM2 TCTI pinned (#296).
 
 ### Update flow
 
 - Engine self-reports its build commit as current version — no `/run/booted-system` lag (#315).
 - `version_switch` runs the wrapper-shape migration first (#308, #313).
-- Default flow refreshes only the `nasty` input (#293); the three-input view explains exactly what's being touched (#294).
+- Default flow refreshes only the `atnas` input (#293); the three-input view explains exactly what's being touched (#294).
 - Per-input GitHub lookup errors surface individually on the Update page (#294).
 - Half-applied upgrades bubble up through the WebUI (#292).
 - Build-dir override behind a recovery drawer; opt-in bcachefs build-dir spillover for small-rootfs installs (#295).
-- `wrapper-flake` template: `nixpkgs` + `bcachefs-tools` follow `nasty` (#304); canonical no-placeholder shape; explicit forward-compat shim that keeps the `@BCACHEFS_TOOLS_REF@` mention even when the active template doesn't use it (#317).
+- `wrapper-flake` template: `nixpkgs` + `bcachefs-tools` follow `atnas` (#304); canonical no-placeholder shape; explicit forward-compat shim that keeps the `@BCACHEFS_TOOLS_REF@` mention even when the active template doesn't use it (#317).
 - `version_switch` preserves the operator's bcachefs pin across rebootstrap.
 - bcachefs-tools back to an independently-pinned flake input; UI hides nixpkgs from the "what to bump" surface — it follows automatically (#312).
-- `nasty-sync` CLI: engine-bypass recovery + state inspection (#314); `-r` rescue mode + auto-detach when run from a WebUI terminal (#316); `-n <ref>` flag for switching `nasty.url`'s tracked ref (#318).
+- `atnas-sync` CLI: engine-bypass recovery + state inspection (#314); `-r` rescue mode + auto-detach when run from a WebUI terminal (#316); `-n <ref>` flag for switching `atnas.url`'s tracked ref (#318).
 
 ### Boot reliability
 
@@ -1240,7 +1240,7 @@
 - WebUI booting overlay + post-boot health banner (#302).
 - Encrypted-FS boot mount hang fixed; login-failure vs encryption-missing distinguished (#297).
 - bcachefs encryption probed before unlock attempt (#305).
-- `nasty-engine`: `keyutils` on PATH; TPM2 TCTI pinned (#296).
+- `atnas-engine`: `keyutils` on PATH; TPM2 TCTI pinned (#296).
 - Unmount preserves tuned per-FS mount options so remount doesn't silently reset them (#298).
 
 ### Telemetry
@@ -1259,7 +1259,7 @@
 - WS reconnect recovers from silent TLS-reject after self-signed leaf rotation (#309).
 - `system.log.level`: live log filter reported back to the WebUI.
 - Caddy install no longer tries to install its internal-CA root into the OS trust store.
-- systemd-boot menu label uses `nasty-version`.
+- systemd-boot menu label uses `atnas-version`.
 - Router classifies `*.status` RPCs as read-only — avoids the refresh-loop on event-bus broadcasts that used to keep `isBusy()` blinking on the Filesystems page (#306).
 - memtest86+ as a systemd-boot menu entry (x86 only — aarch64 boxes skip the entry, no rebuild breakage) (#330, #332).
 
@@ -1275,7 +1275,7 @@
 - `flake.nix` overlay sends an identifying User-Agent on every `fetchurl` so `crates.io`'s enforcement of its [crawler policy](https://crates.io/policies) doesn't block PRs that introduce new crate versions (#337). Temporary until [NixOS/nixpkgs#512735](https://github.com/NixOS/nixpkgs/pull/512735) propagates and `importCargoLock` gets the same fix.
 - Weekly nixpkgs bump (#319).
 - Workspace patch refreshes: `http 1.4.0 → 1.4.1`, `jiff 0.2.24 → 0.2.27` (#336).
-- `nasty-engine` derivation: `pkg-config` + `openssl` added (transitively pulled by `webauthn-rs` via `openssl-sys`).
+- `atnas-engine` derivation: `pkg-config` + `openssl` added (transitively pulled by `webauthn-rs` via `openssl-sys`).
 
 ## v0.0.8 — 2026-05-22
 
@@ -1287,7 +1287,7 @@
 
 - **Per-app subdomain ingress (V1 of #99).** Apps can now be served at `app.example.com` instead of (or alongside) `/apps/<name>/`. Subdomain mode is selectable at install time and editable later, conflicts are detected before submit, and ingress-incompatible apps (whose absolute-path assets break path-prefix mode) auto-detect themselves and surface a clear reason in the install UI.
 
-- **Self-signed certs now cover both `nasty.local` and the box's LAN / Tailscale IPs.** Direct-IP HTTPS (`https://10.x.x.x`) validates the cert against the IP directly — only the "untrusted CA" warning remains, which clears once you import Caddy's root via the **Download CA Root** button on the TLS page. Unknown SNI (tailnet `*.ts.net` names, anything not on the cert) falls back cleanly to the internal cert.
+- **Self-signed certs now cover both `atnas.local` and the box's LAN / Tailscale IPs.** Direct-IP HTTPS (`https://10.x.x.x`) validates the cert against the IP directly — only the "untrusted CA" warning remains, which clears once you import Caddy's root via the **Download CA Root** button on the TLS page. Unknown SNI (tailnet `*.ts.net` names, anything not on the cert) falls back cleanly to the internal cert.
 
 - **Files page learned copy, move, and bulk actions** (#88). Per-row Copy / Move icons + multi-select bulk action bar (Copy / Move / Delete) using the existing PathPicker. The same dialog handles files and directories regardless of which bcachefs pool the destination lives on.
 
@@ -1334,7 +1334,7 @@
 
 ### UPS / NUT
 
-- **Remote NUT server mode.** NASty can now monitor a UPS attached to a different box (Synology, another NASty, a standalone NUT server) over the network — no USB-attached UPS required on the appliance itself.
+- **Remote NUT server mode.** Atnas can now monitor a UPS attached to a different box (Synology, another Atnas, a standalone NUT server) over the network — no USB-attached UPS required on the appliance itself.
 
 ### Networking
 
@@ -1352,7 +1352,7 @@
 
 ### System & updates
 
-- `nasty-top` bumped to 0.0.5 — tuning advisor now shows `HINT` lines with reasoning instead of one-key-apply suggestions; device error counts are session-aware (pre-existing counts dim, only growth highlights bold red); `Ctrl-C` quits from any mode; device list grouped by label and natural-sorted (`sda1 < sdz1 < sdaa1`, `nvme0n1 < nvme10n1`).
+- `atnas-top` bumped to 0.0.5 — tuning advisor now shows `HINT` lines with reasoning instead of one-key-apply suggestions; device error counts are session-aware (pre-existing counts dim, only growth highlights bold red); `Ctrl-C` quits from any mode; device list grouped by label and natural-sorted (`sda1 < sdz1 < sdaa1`, `nvme0n1 < nvme10n1`).
 - Glossary additions: **Caddy** and **Audit Log** entries on the Help page.
 - `openssl` and `uv` / `uvx` now on PATH — cert inspection, TLS handshake debugging, and Python-tool one-shots work directly from the box's shell.
 
@@ -1366,8 +1366,8 @@
 
 ### CI / infrastructure
 
-- systemd-hardened `nasty-engine` and `nasty-metrics`: NoNewPrivileges, LockPersonality, RestrictSUIDSGID, ProtectClock, RestrictRealtime, KeyringMode=private, RestrictAddressFamilies on both; full `Protect*` namespace lockdown plus ProtectSystem=strict on metrics.
-- Workspace tests went from ~410 to ~440 — three previously-empty crate test harnesses (`nasty-apidoc`, `nasty-backup`, `nasty-snapshot`) gained meaningful coverage.
+- systemd-hardened `atnas-engine` and `atnas-metrics`: NoNewPrivileges, LockPersonality, RestrictSUIDSGID, ProtectClock, RestrictRealtime, KeyringMode=private, RestrictAddressFamilies on both; full `Protect*` namespace lockdown plus ProtectSystem=strict on metrics.
+- Workspace tests went from ~410 to ~440 — three previously-empty crate test harnesses (`atnas-apidoc`, `atnas-backup`, `atnas-snapshot`) gained meaningful coverage.
 - Cargo / npm / rnix / rowan all bumped to current.
 - HTTPS + WSS + security-header smoke assertions in the appliance-smoke CI; `/apps/<name>/` ingress short-circuits the registry pull when the image is already local.
 
@@ -1388,7 +1388,7 @@
 - **Encrypted filesystem lifecycle is now end-to-end.** Lock / unlock / mount-with-keyring-key all work, the dashboard shows a "locked" alert with one-click recovery, and the WebUI warns about every app, VM, share, and backup that would break before you lock — including a per-row "🔒 on tank" badge linking to the unlock dialog. (#112, #115, #121, #124, #125, #126)
 - **Hardware passthrough has a real UI.** IOMMU groups, system / BIOS / DIMM summary, USB devices, and a passthrough toggle that survives reboots. VMs can be created or edited with USB passthrough, network bridge selection, and an inline disk-import wizard. (#117–#119, #128, #133, #150–#153, #155, #165)
 - **Subvolumes overview is the new default landing view.** One table grouped by filesystem, with real disk-usage progress bars (proper ceiling per subvolume type), block-image actual-allocation reporting, and a self-healing reconcile on engine startup. (#169, #174, #176, #177, #179)
-- **Update flow is dramatically more reliable.** The dev-build channel now refreshes all flake inputs (kernel finally bumps), wrapper-flake templates rebootstrap on drift, failed rebuilds dump the switch-to-configuration journal so you can see what went wrong, and `nasty-cleanup` is now a one-shot fix for `/boot` full. (#157, #160–#163, #175, #180, #182, #183)
+- **Update flow is dramatically more reliable.** The dev-build channel now refreshes all flake inputs (kernel finally bumps), wrapper-flake templates rebootstrap on drift, failed rebuilds dump the switch-to-configuration journal so you can see what went wrong, and `atnas-cleanup` is now a one-shot fix for `/boot` full. (#157, #160–#163, #175, #180, #182, #183)
 
 ### Apps
 
@@ -1422,21 +1422,21 @@
 ### Updates / system
 
 - Weekly nixpkgs-bump bot landed, with curated package-version diff in the PR body. (#147, #172)
-- Dev-build channel correctly refreshes `nixpkgs` + `bcachefs-tools` + `nasty` (kernel-not-bumping bug). (#175, #180)
+- Dev-build channel correctly refreshes `nixpkgs` + `bcachefs-tools` + `atnas` (kernel-not-bumping bug). (#175, #180)
 - Wrapper-flake content hash drives rebootstrap-on-drift; the upstream template flowing onto existing installs no longer needs manual rebootstrap. (#157, #160, #161)
-- `/boot` free-space alert with `nasty-cleanup` as the one-shot remedy. (#156, #182, #183, #186)
+- `/boot` free-space alert with `atnas-cleanup` as the one-shot remedy. (#156, #182, #183, #186)
 - bcachefs-tools bumped to 1.38.3. (#154)
 
 ### CI / infrastructure
 
-- aarch64 engine, webui, and bcachefs-tools binaries now pushed to `nasty.cachix.org` — Pi / Odroid / Rockchip boxes get cache hits instead of compiling Rust + npm locally every upgrade. (#184)
+- aarch64 engine, webui, and bcachefs-tools binaries now pushed to `atnas.cachix.org` — Pi / Odroid / Rockchip boxes get cache hits instead of compiling Rust + npm locally every upgrade. (#184)
 - Cachix push folded into the integration workflow (one build, not two). (#139)
 
 ### Bug fixes
 
 - Setquota 1024× quota inflation on filesystem subvolumes. (#181)
 - Block subvolume size cell stuck at 100% because `metadata.len()` returned logical-sparse size. (#179)
-- Dev-build upgrade button only refreshed the `nasty` input, never `nixpkgs` or `bcachefs-tools` — explained the "kernel won't update" reports. (#180)
+- Dev-build upgrade button only refreshed the `atnas` input, never `nixpkgs` or `bcachefs-tools` — explained the "kernel won't update" reports. (#180)
 - `<name>` literal rendered as HTML element in Apps page. (#166)
 - VM-import auto-naming included image-format suffixes (`.qcow2`, `.img`). (#164)
 - WebSocket reconnect didn't refresh sysInfo, so the layout footer showed stale data. (#163)
@@ -1498,13 +1498,13 @@
 
 - Filesystem destroy now wipes superblocks reliably; stale signatures no longer block re-use of devices.
 - Mount/unmount and other long operations now give live feedback.
-- `nasty-top` integrated into the appliance PATH.
+- `atnas-top` integrated into the appliance PATH.
 
 ## v0.0.3 — 2026-04-13
 
 ### Highlights
 
-- **Tailscale VPN integration** — enabled by default on all NASty appliances, simple Connect / Disconnect UI.
+- **Tailscale VPN integration** — enabled by default on all Atnas appliances, simple Connect / Disconnect UI.
 - **NUT (Network UPS Tools)** support for local UPS monitoring, configured from Settings.
 - **Apps** got auto-assigned NodePorts and nginx ingress, `/apps/{name}/` proxy links replacing port-forward, auto-detected EXPOSE ports, in-place editing via `helm upgrade`.
 - **NAS tuning settings** (NFS threads, SMB, iSCSI, VM writeback) exposed in the UI.
@@ -1519,7 +1519,7 @@
 
 - **Flake-based system architecture.** Slim installed wrapper at `/etc/nixos`, upstream pulled in via flake inputs — system upgrades stop being a `git pull` and become a `nix flake update`.
 - **Offline-capable ISO installer.** Bootstraps without network access.
-- **`nasty.cachix.org` binary cache** added — fast appliance updates instead of building Rust + npm locally.
+- **`atnas.cachix.org` binary cache** added — fast appliance updates instead of building Rust + npm locally.
 - **Disk Topology tab** with controller / port mapping, plus ATA port mapping in disk health.
 - **Periodic auth check** detects expired sessions and bounces the user to login instead of leaving stale UI.
 - **Performance**: merged xattr reads into a single `list+get` pass per subvolume, batched `du` / `losetup` queries.
@@ -1532,12 +1532,12 @@ Initial public release. NixOS-based NAS appliance built on bcachefs.
 
 ### Foundations
 
-- bcachefs storage with project-quota-aware subvolumes (nested allowed, `.nasty/*` for internals).
+- bcachefs storage with project-quota-aware subvolumes (nested allowed, `.atnas/*` for internals).
 - WebUI with Apps, VMs, Subvolumes, Sharing, Backups, Files, Network, Update, and Help pages.
-- Three release flavors: **Mild** (`v*` tags, stable), **Spicy** (`s*` tags, snapshots), **Nasty** (`main` branch, dev builds) — all picked from a single flake.
+- Three release flavors: **Mild** (`v*` tags, stable), **Spicy** (`s*` tags, snapshots), **Atnas** (`main` branch, dev builds) — all picked from a single flake.
 - Engine `--version` flag, in-WebUI engine version detection with auto-reload on change.
 - ISO build workflow (GRUB EFI + systemd-boot variant for picky UEFI firmware).
-- Periodic config backup from `/var/lib/nasty` to bcachefs.
+- Periodic config backup from `/var/lib/atnas` to bcachefs.
 - Backup system using rustic (deduplicating, encrypted).
 - Quota / size support for filesystem subvolumes.
 - Help menu with community links.

@@ -78,7 +78,7 @@ atnas-install
 - **UEFI** 用 FAT32 EFI 分区 + systemd-boot
 - **BIOS** 用小 GPT BIOS-boot 分区 + GRUB
 
-所选模式写进 `/etc/nixos/nasty-installer-boot.nix`，系统更新会保留引导器。
+所选模式写进 `/etc/nixos/atnas-installer-boot.nix`，系统更新会保留引导器。
 **要换模式请重装**，不要改 WebUI 设置。
 
 ### 装完之后
@@ -87,7 +87,7 @@ atnas-install
 并问你要不要现在设 root 密码（可选）。然后重启，拔掉 U 盘。
 
 首次安装需要联网：目标机会从 GitHub 取这个 release，并让 Nix 从默认缓存取 nixpkgs
-依赖；**ATNAS 自己的包在目标机上构建** —— 上游项目 `nasty.cachix.org` 的缓存不再被信任
+依赖；**ATNAS 自己的包在目标机上构建** —— 上游项目 `atnas.cachix.org` 的缓存不再被信任
 （原因见 `nixos/binary-cache.nix` 与 issue #11），而 ATNAS 自有缓存尚未上线。
 视网络与硬件，通常 15–40 分钟。
 
@@ -107,7 +107,7 @@ atnas-install
 | **aarch64 未启动过** | 该架构的镜像已构建并发布（结构与卷标已核验），**没有启动过** |
 | **不支持 Secure Boot** | 介质未签名；UEFI 安装前必须关掉 Secure Boot |
 | **精简固件集** | 为了让镜像塞进单个资产，安装器只带**有线网卡与存储控制器**的固件。网卡/控制器需要其它 blob 的机器能启动但没有网络，也就装不了；装好的系统同样不带 `linux-firmware`，因此这不减少装后能力 |
-| **没有自有二进制缓存** | 上游 `nasty.cachix.org` 已从信任列表移除；ATNAS 自有缓存未上线，因此 ATNAS 的包在目标机上构建（更慢，但没有第三方缓存能替换我们的产物） |
+| **没有自有二进制缓存** | 上游 `atnas.cachix.org` 已从信任列表移除；ATNAS 自有缓存未上线，因此 ATNAS 的包在目标机上构建（更慢，但没有第三方缓存能替换我们的产物） |
 | **无硬件协议证据** | IOMMU/vfio/SR-IOV/热插拔在物理机上没有测试记录 |
 
 > 因此**不要把 ATNAS 装到存放唯一数据的机器上**，也不要在生产环境部署。
@@ -152,7 +152,7 @@ nix --extra-experimental-features 'nix-command flakes' run \
 dry run 通过后去掉 `--dry-run` 再执行一次。其余选项与 ISO 内安装器完全一致
 （`--mode split`、`--boot-mode uefi|bios`、`--no-reboot`）。
 
-> **发布必须打 tag。** 安装器把 `nasty.url` 钉到 `github:hnmrxz/atnas/v<版本>`；
+> **发布必须打 tag。** 安装器把 `atnas.url` 钉到 `github:hnmrxz/atnas/v<版本>`；
 > tag 不存在时 dry run 会在"解析 release"这一步以 `No commit found for SHA` 失败。
 > `.github/workflows/build-iso.yml` 现在会在构建前校验 tag 存在且指向被构建的 commit，
 > 因此不会再产出"能构建、装不上"的 ISO。
@@ -167,7 +167,7 @@ Odroid N2+ 之类的单板机可以通过主线 U-Boot 运行（U-Boot 向已安
   此时显式传 `--boot-mode uefi`，安装器会在回退路径 `EFI/BOOT/BOOTAA64.EFI` 布置
   systemd-boot，而不写 EFI 启动变量。
 - **设备树与内存**：设备树认错就在 U-Boot 里设 `fdtfile`，或装完后在
-  `/etc/nixos/nasty-installer-boot.nix` 设 `hardware.deviceTree.name`；
+  `/etc/nixos/atnas-installer-boot.nix` 设 `hardware.deviceTree.name`；
   4 GiB 及以下的板子本地编译容易 OOM，先加 swap 或用
   `NIX_CONFIG=$'max-jobs = 1\ncores = 2'` 限制并行。
 

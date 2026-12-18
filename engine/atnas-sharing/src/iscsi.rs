@@ -17,7 +17,7 @@ const STATE_DIR: &str = "/var/lib/atnas/shares/iscsi";
 /// their side, so changing the default would hand new targets a name that
 /// shares nothing with existing ones, and the prefix is also the
 /// discriminator that decides which targets this engine manages.
-const DEFAULT_IQN_PREFIX: &str = "iqn.2137-04.storage.nasty";
+const DEFAULT_IQN_PREFIX: &str = "iqn.2137-04.storage.atnas";
 const BASE_IQN_PATH: &str = "/var/lib/atnas/iscsi-base-iqn";
 const ISCSI_BASE: &str = "/sys/kernel/config/target/iscsi";
 const CORE_BASE: &str = "/sys/kernel/config/target/core";
@@ -48,7 +48,7 @@ pub enum IscsiError {
 pub struct IscsiTarget {
     /// Unique target identifier (UUID).
     pub id: String,
-    /// iSCSI Qualified Name (e.g. `iqn.2137-04.storage.nasty:tank-vol`).
+    /// iSCSI Qualified Name (e.g. `iqn.2137-04.storage.atnas:tank-vol`).
     pub iqn: String,
     /// Optional human-readable alias for the target.
     pub alias: Option<String>,
@@ -250,7 +250,7 @@ impl Acl {
 /// `systemd-creds` AEAD name binding a CHAP password to this host,
 /// target, and initiator.
 fn chap_secret_name(target_id: &str, initiator_iqn: &str) -> String {
-    format!("nasty.iscsi.{target_id}.{initiator_iqn}.password")
+    format!("atnas.iscsi.{target_id}.{initiator_iqn}.password")
 }
 
 /// Seal a CHAP password for storage in ATNAS's state file. Returns the
@@ -526,7 +526,7 @@ fn chap_enabled(userid: Option<&str>, password: Option<&str>) -> Result<bool, Is
 }
 
 /// Name of the link inside a mapped LUN directory (rtslib's "alias").
-const MAPPED_LUN_ALIAS: &str = "nasty";
+const MAPPED_LUN_ALIAS: &str = "atnas";
 
 fn mapped_lun_path(tpg_path: &str, initiator_iqn: &str, lun_id: u32) -> String {
     format!("{tpg_path}/acls/{initiator_iqn}/lun_{lun_id}")
@@ -911,7 +911,7 @@ impl IscsiService {
         // sysctl `net.ipv6.bindv6only=0`, container runtime that
         // exposes v6 addresses but not v6 sockets). Those all surface
         // as EINVAL from configfs mkdir of `[::]:3260` and used to
-        // wedge target creation entirely — observed in nasty-csi CI.
+        // wedge target creation entirely — observed in atnas-csi CI.
         let (mandatory_portals, opportunistic_v6) = match req.portals {
             Some(p) => (p, false),
             None => {
@@ -1249,7 +1249,7 @@ impl IscsiService {
         // renamed object would get a fresh serial for an existing LUN and
         // look like a new disk to a connected host.
         let backstore_name = format!(
-            "nasty_{}_lun{}",
+            "atnas_{}_lun{}",
             target.iqn.rsplit(':').next().unwrap_or("unknown"),
             lun_id
         );
@@ -2453,7 +2453,7 @@ fn np_path_for(tpg_path: &str, ip: &str, port: u16) -> String {
 }
 
 /// Validate the user-supplied portion of an iSCSI target name. The
-/// engine builds the full IQN as `iqn.2137-04.storage.nasty:<name>` and
+/// engine builds the full IQN as `iqn.2137-04.storage.atnas:<name>` and
 /// then uses that string as a configfs directory name and a key in
 /// state files. RFC 3720 allows lowercase ASCII letters, digits, and
 /// `-`, `.`, `:` in the user-suffix — we accept the same set plus
@@ -3069,15 +3069,15 @@ mod tests {
     fn saved_unit_serials_skip_empty_wwns() {
         let json = serde_json::json!({
             "storage_objects": [
-                {"name": "nasty_t_lun0", "wwn": "abc-123"},
-                {"name": "nasty_t_lun1", "wwn": ""},
-                {"name": "nasty_t_lun2"}
+                {"name": "atnas_t_lun0", "wwn": "abc-123"},
+                {"name": "atnas_t_lun1", "wwn": ""},
+                {"name": "atnas_t_lun2"}
             ]
         });
         let serials = saved_unit_serials(&json);
         assert_eq!(serials.len(), 1);
         assert_eq!(
-            serials.get("nasty_t_lun0").map(String::as_str),
+            serials.get("atnas_t_lun0").map(String::as_str),
             Some("abc-123")
         );
         assert!(saved_unit_serials(&serde_json::json!({})).is_empty());
@@ -3314,8 +3314,8 @@ mod tests {
     #[test]
     fn target_iqn_uses_saved_prefix_and_rtslib_canonical_case() {
         assert_eq!(
-            build_target_iqn(" IQN.2137-04.Storage.Nasty ", "iSCSI-1").unwrap(),
-            "iqn.2137-04.storage.nasty:iscsi-1"
+            build_target_iqn(" IQN.2137-04.Storage.Atnas ", "iSCSI-1").unwrap(),
+            "iqn.2137-04.storage.atnas:iscsi-1"
         );
         assert_eq!(
             build_target_iqn("iqn.2026-09.com.example", "game-server").unwrap(),

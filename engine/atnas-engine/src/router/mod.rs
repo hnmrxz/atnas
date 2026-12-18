@@ -1393,7 +1393,7 @@ pub(super) async fn list_vm_images(state: &AppState) -> VmImageListResult {
 }
 
 /// Ensure the `vms/images` directory exists on a filesystem. Creates it if missing.
-/// Migrates from legacy `.nasty/images` path if present.
+/// Migrates from legacy `.atnas/images` path if present.
 pub(super) async fn ensure_images_subvolume(
     state: &AppState,
     filesystem: &str,
@@ -1407,7 +1407,7 @@ pub(super) async fn ensure_images_subvolume(
         .ok_or_else(|| "filesystem not mounted".to_string())?;
 
     let images_path = format!("{mount_point}/vms/images");
-    let legacy_path = format!("{mount_point}/.nasty/images");
+    let legacy_path = format!("{mount_point}/.atnas/images");
 
     // Migrate legacy path
     if !std::path::Path::new(&images_path).exists() && std::path::Path::new(&legacy_path).exists() {

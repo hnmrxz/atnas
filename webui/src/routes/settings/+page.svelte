@@ -304,21 +304,21 @@
 			if (line.startsWith('# HELP ')) {
 				const metricName = line.slice(7).split(' ')[0];
 				let title: string;
-				if (metricName.startsWith('nasty_bcachefs_device_')) {
+				if (metricName.startsWith('atnas_bcachefs_device_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsDevices');
-				} else if (metricName.startsWith('nasty_bcachefs_time_stat_')) {
+				} else if (metricName.startsWith('atnas_bcachefs_time_stat_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsTimeStats');
-				} else if (metricName.startsWith('nasty_bcachefs_counter')) {
+				} else if (metricName.startsWith('atnas_bcachefs_counter')) {
 					title = i18n.t('settings.metrics.sectionBcachefsCounters');
-				} else if (metricName.startsWith('nasty_bcachefs_')) {
+				} else if (metricName.startsWith('atnas_bcachefs_')) {
 					title = i18n.t('settings.metrics.sectionBcachefsFilesystem');
-				} else if (metricName.startsWith('nasty_disk_smart_') || metricName.startsWith('nasty_disk_temperature') || metricName.startsWith('nasty_disk_power_on')) {
+				} else if (metricName.startsWith('atnas_disk_smart_') || metricName.startsWith('atnas_disk_temperature') || metricName.startsWith('atnas_disk_power_on')) {
 					title = i18n.t('settings.metrics.sectionDiskHealth');
-				} else if (metricName.startsWith('nasty_disk_')) {
+				} else if (metricName.startsWith('atnas_disk_')) {
 					title = i18n.t('settings.metrics.sectionDiskIo');
-				} else if (metricName.startsWith('nasty_net_')) {
+				} else if (metricName.startsWith('atnas_net_')) {
 					title = i18n.t('settings.metrics.sectionNetwork');
-				} else if (metricName.startsWith('nasty_cpu_') || metricName.startsWith('nasty_memory_') || metricName.startsWith('nasty_swap_')) {
+				} else if (metricName.startsWith('atnas_cpu_') || metricName.startsWith('atnas_memory_') || metricName.startsWith('atnas_swap_')) {
 					title = i18n.t('settings.metrics.sectionSystem');
 				} else {
 					title = i18n.t('settings.metrics.sectionOther');
@@ -947,55 +947,87 @@
 		await loadTuning();
 	}
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.settings')}</h1>
+<PageHeader title={i18n.t('nav.settings')} />
 
-
-
-<!-- Tab bar -->
-<div class="mb-6 flex border-b border-border">
-	<button
-		onclick={() => switchTab('general')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'general'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.general')}</button>
-	<button
-		onclick={() => switchTab('directory')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'directory'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.directory')}</button>
-	<button
-		onclick={() => switchTab('network')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'network'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.network')}</button>
-	{#if canManageNotifications}
-		<button
-			onclick={() => switchTab('notifications')}
-			class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'notifications'
-				? 'border-b-2 border-primary text-foreground'
-				: 'text-muted-foreground hover:text-foreground'}"
-		>{i18n.t('settings.tab.notifications')}</button>
-	{/if}
-	<button
-		onclick={() => switchTab('tuning')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'tuning'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.tuning')}</button>
-	<button
-		onclick={() => switchTab('metrics')}
-		class="px-4 py-2 text-sm font-medium transition-colors {activeTab === 'metrics'
-			? 'border-b-2 border-primary text-foreground'
-			: 'text-muted-foreground hover:text-foreground'}"
-	>{i18n.t('settings.tab.metrics')}</button>
-</div>
-
+<!-- v3.3 (R149): DSM-style settings workspace — a secondary rail on the left,
+	     the active configuration area on the right; the six existing tabs and their
+	     data-settings-section ids are unchanged, only their layout is. -->
+<div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start" data-settings-workspace>
+	<nav aria-label={i18n.t('nav.settings')} class="h-fit rounded-xl border border-border/70 bg-card p-2 shadow-[var(--raised-shadow)] max-md:overflow-x-auto">
+		<ul class="flex flex-wrap gap-1 md:flex-col md:flex-nowrap md:gap-0.5">
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'general' ? 'page' : undefined}
+						onclick={() => switchTab('general')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'general'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.general')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'directory' ? 'page' : undefined}
+						onclick={() => switchTab('directory')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'directory'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.directory')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'network' ? 'page' : undefined}
+						onclick={() => switchTab('network')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'network'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.network')}
+					</button>
+				</li>
+				{#if canManageNotifications}
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'notifications' ? 'page' : undefined}
+						onclick={() => switchTab('notifications')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'notifications'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.notifications')}
+					</button>
+				</li>
+				{/if}
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'tuning' ? 'page' : undefined}
+						onclick={() => switchTab('tuning')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'tuning'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.tuning')}
+					</button>
+				</li>
+				<li>
+					<button
+						type="button"
+						aria-current={activeTab === 'metrics' ? 'page' : undefined}
+						onclick={() => switchTab('metrics')}
+						class="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors md:w-full {activeTab === 'metrics'
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}">
+						{i18n.t('settings.tab.metrics')}
+					</button>
+				</li>
+		</ul>
+	</nav>
+	<div class="min-w-0">
 {#if activeTab === 'general'}
 	<div data-settings-section="webui-listeners">
 		<WebuiListeners />
@@ -1044,7 +1076,7 @@
 					<div class="mb-3 flex items-center justify-between">
 						<span class="text-sm text-muted-foreground">{i18n.t('settings.ntpSync')}</span>
 						<div class="flex items-center gap-1.5">
-							<span class="inline-block h-2 w-2 rounded-full {info?.ntp_synced ? 'bg-green-400' : 'bg-yellow-400'}"></span>
+							<span class="inline-block h-2 w-2 rounded-full {info?.ntp_synced ? 'bg-success' : 'bg-warning'}"></span>
 							<span class="text-sm">{info?.ntp_synced ? i18n.t('settings.synchronized') : i18n.t('settings.notSynchronized')}</span>
 						</div>
 					</div>
@@ -1276,7 +1308,7 @@
 					<legend class="text-sm font-medium">{i18n.t('settings.navStyle.title')}</legend>
 					<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.navStyle.help')}</p>
 					<div class="mt-3 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'classic' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'classic' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1288,7 +1320,7 @@
 							<span class="block text-sm font-medium">{i18n.t('settings.navStyle.classic')}</span>
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('settings.navStyle.classicHelp')}</span>
 						</label>
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'icons' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'icons' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1300,7 +1332,7 @@
 							<span class="block text-sm font-medium">{i18n.t('settings.navStyle.icons')}</span>
 							<span class="mt-1 block text-xs text-muted-foreground">{i18n.t('settings.navStyle.iconsHelp')}</span>
 						</label>
-						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'launcher' ? 'border-blue-500/60 bg-blue-500/10' : 'border-border hover:bg-accent/40'}">
+						<label class="cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background {uiPrefs.menuStyle === 'launcher' ? 'border-ring/60 bg-ring/10' : 'border-border hover:bg-accent/40'}">
 							<input
 								type="radio"
 								name="navigation-style"
@@ -1346,15 +1378,15 @@
 				<div class="mb-4 flex flex-wrap gap-1.5">
 					<Badge
 						variant={domain.status.trust_ok ? 'default' : domain.status.trust_ok === false ? 'destructive' : 'secondary'}
-						class="text-[0.65rem]"
+						class="text-xs"
 					>{i18n.t('settings.directory.trust', { state: domain.status.trust_ok ? i18n.t('settings.directory.ok') : domain.status.trust_ok === false ? i18n.t('settings.directory.broken') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant={domain.status.dc_reachable ? 'default' : domain.status.dc_reachable === false ? 'destructive' : 'secondary'}
-						class="text-[0.65rem]"
+						class="text-xs"
 					>{i18n.t('settings.directory.dc', { state: domain.status.dc_reachable ? i18n.t('settings.directory.reachable') : domain.status.dc_reachable === false ? i18n.t('settings.directory.unreachable') : i18n.t('settings.directory.unknown') })}</Badge>
 					<Badge
 						variant="outline"
-						class="text-[0.65rem] {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-amber-500/40 bg-amber-500/10 text-warning-foreground' : ''}"
+						class="text-xs {Math.abs(domain.status.clock_skew_seconds ?? 0) > 120 ? 'border-warning/40 bg-warning/10 text-warning-foreground' : ''}"
 					>{i18n.t('settings.directory.clockSkew', { seconds: domain.status.clock_skew_seconds ?? 0 })}</Badge>
 				</div>
 
@@ -1466,7 +1498,7 @@
 				<p class="mb-3 text-sm text-muted-foreground">
 					{i18n.t('settings.directory.hostHelp')}
 				</p>
-				<div class="mb-4 rounded border border-amber-700/40 bg-warning/40 px-3 py-2 text-xs text-warning-foreground">
+				<div class="mb-4 rounded border border-warning/50 bg-warning/15 px-3 py-2 text-xs text-warning-foreground">
 					{i18n.t('settings.directory.provisionWarning')}
 				</div>
 				<div class="mb-3">
@@ -1533,11 +1565,11 @@
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2">
 										<span class="font-mono text-sm font-medium">{iface.name}</span>
-										<Badge variant={iface.up ? 'default' : 'secondary'} class="text-[0.6rem]">{iface.up ? i18n.t('settings.network.up') : i18n.t('settings.network.down')}</Badge>
-										<Badge variant="outline" class="text-[0.6rem]">{iface.kind}</Badge>
-										{#if iface.vf_of != null}<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.vfOf', { index: iface.vf_index ?? 0, total: iface.vf_of ?? 0 })}</Badge>{/if}
-										{#if (iface.sriov_num_vfs ?? 0) > 0}<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.vfCount', { count: iface.sriov_num_vfs ?? 0 })}</Badge>{/if}
-										{#if isConfigured}<Badge variant="outline" class="text-[0.6rem]">{i18n.t('settings.network.configured')}</Badge>{/if}
+										<Badge variant={iface.up ? 'default' : 'secondary'} class="text-xs">{iface.up ? i18n.t('settings.network.up') : i18n.t('settings.network.down')}</Badge>
+										<Badge variant="outline" class="text-xs">{iface.kind}</Badge>
+										{#if iface.vf_of != null}<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.vfOf', { index: iface.vf_index ?? 0, total: iface.vf_of ?? 0 })}</Badge>{/if}
+										{#if (iface.sriov_num_vfs ?? 0) > 0}<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.vfCount', { count: iface.sriov_num_vfs ?? 0 })}</Badge>{/if}
+										{#if isConfigured}<Badge variant="outline" class="text-xs">{i18n.t('settings.network.configured')}</Badge>{/if}
 									</div>
 									{#if iface.ipv4_addresses.length > 0 || iface.ipv6_addresses.length > 0}
 										<div class="mt-0.5 font-mono text-xs text-muted-foreground">{[...iface.ipv4_addresses, ...iface.ipv6_addresses].join(', ')}</div>
@@ -1658,7 +1690,7 @@
 									<div>
 										<label for="net-mtu" class="text-xs text-muted-foreground">MTU</label>
 										<input id="net-mtu" type="number" min="68" max="65535" bind:value={netMtu} placeholder={i18n.t('settings.network.mtuPlaceholder')} oninput={() => netChanged = true} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm" />
-										<p class="mt-1 text-[0.65rem] text-muted-foreground">{i18n.t('settings.network.mtuHelp')}</p>
+										<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.network.mtuHelp')}</p>
 									</div>
 
 									<!-- SR-IOV (shown only on capable PFs) -->
@@ -1667,7 +1699,7 @@
 										<div>
 											<label for="net-sriov" class="text-xs text-muted-foreground">{i18n.t('settings.network.sriov', { max: sriovMax ?? 0 })}</label>
 											<input id="net-sriov" type="number" min="0" max={sriovMax} bind:value={netSriovVfs} placeholder={i18n.t('settings.network.sriovPlaceholder')} oninput={() => netChanged = true} class="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-sm" />
-											<p class="mt-1 text-[0.65rem] text-muted-foreground">
+											<p class="mt-1 text-xs text-muted-foreground">
 												{i18n.t('settings.network.sriovHelp')}
 											</p>
 
@@ -1706,7 +1738,7 @@
 														netVfRows.push({ index: next, vlan: '', mac: '', trust: '', spoofCheck: '' });
 														netChanged = true;
 													}} disabled={netVfRows.length >= vfCount}>{i18n.t('settings.network.addVf')}</Button>
-													<p class="mt-1 text-[0.65rem] text-muted-foreground">
+													<p class="mt-1 text-xs text-muted-foreground">
 														{i18n.t('settings.network.vfHelpBefore')} <code>ip link set {selectedIface} vf N vlan/mac/trust/spoofchk</code>{i18n.t('settings.network.vfHelpAfter')}
 													</p>
 												</div>
@@ -1750,8 +1782,8 @@
 							<div class="flex-1 min-w-0">
 								<div class="flex items-center gap-2">
 									<span class="font-mono text-sm font-medium">{entry.name}</span>
-									<Badge variant="secondary" class="text-[0.6rem]">{i18n.t('settings.network.deviceAbsent')}</Badge>
-									<Badge variant="outline" class="text-[0.6rem]">{i18n.t('settings.network.configured')}</Badge>
+									<Badge variant="secondary" class="text-xs">{i18n.t('settings.network.deviceAbsent')}</Badge>
+									<Badge variant="outline" class="text-xs">{i18n.t('settings.network.configured')}</Badge>
 								</div>
 								<div class="mt-0.5 text-xs text-muted-foreground">
 									{i18n.t('settings.network.absentHelp')}
@@ -1820,7 +1852,7 @@
 						</label>
 					</div>
 					{#if networkState?.mgmt_iface && bondMembers.includes(networkState.mgmt_iface)}
-						<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-warning-foreground space-y-1">
+						<div class="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground space-y-1">
 							<div class="font-medium">{i18n.t('settings.bond.mgmtWarningTitle')}</div>
 							<p>{i18n.t('settings.bond.mgmtWarningBody', { iface: networkState.mgmt_iface })}</p>
 							{#if bondMembers.length > 1}
@@ -1877,7 +1909,7 @@
 					<div class="space-y-1 text-sm">
 						{#each network.bonds as bond}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">bond</Badge>
+								<Badge variant="outline" class="text-xs">bond</Badge>
 								<span class="font-mono">{bond.name}</span>
 								<span class="text-xs text-muted-foreground">{bond.mode} · {bond.members.join(', ')}{bond.mtu ? ` · MTU ${bond.mtu}` : ''}</span>
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBond(bond.name)}>{i18n.t('common.remove')}</Button>
@@ -1885,7 +1917,7 @@
 						{/each}
 						{#each network.bridges ?? [] as bridge}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">bridge</Badge>
+								<Badge variant="outline" class="text-xs">bridge</Badge>
 								<span class="font-mono">{bridge.name}</span>
 								<span class="text-xs text-muted-foreground">{bridge.members.length === 0 ? i18n.t('settings.bridge.noMembers') : bridge.members.join(', ')}{bridge.mtu ? ` · MTU ${bridge.mtu}` : ''}</span>
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteBridge(bridge.name)}>{i18n.t('common.remove')}</Button>
@@ -1893,7 +1925,7 @@
 						{/each}
 						{#each network.vlans as vlan}
 							<div class="flex items-center gap-2 rounded px-2 py-1">
-								<Badge variant="outline" class="text-[0.6rem]">vlan</Badge>
+								<Badge variant="outline" class="text-xs">vlan</Badge>
 								<span class="font-mono">{vlan.parent}.{vlan.vlan_id}</span>
 								{#if vlan.mtu}<span class="text-xs text-muted-foreground">MTU {vlan.mtu}</span>{/if}
 								<Button size="xs" variant="ghost" class="ml-auto text-destructive-foreground hover:text-destructive-foreground" onclick={() => deleteVlan(vlan.parent, vlan.vlan_id)}>{i18n.t('common.remove')}</Button>
@@ -1927,7 +1959,7 @@
 						<div class="rounded-lg border border-border px-4 py-3">
 							<div class="flex items-center gap-3">
 								<button onclick={() => toggleChannel(ch.id)} class="shrink-0" title="{(ch.enabled ? i18n.t('settings.notif.disable') : i18n.t('settings.notif.enable'))} {ch.name}">
-									<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+									<span class="h-2 w-2 rounded-full inline-block {ch.enabled ? 'bg-success' : 'bg-muted-foreground'}"></span>
 								</button>
 								<div class="flex-1 min-w-0">
 									<div class="text-sm font-medium">{ch.name}</div>
@@ -2036,7 +2068,7 @@
 						<div>
 							<label for="nf-secret" class="text-xs text-muted-foreground">{i18n.t('settings.notif.signingSecret')}</label>
 							<input id="nf-secret" bind:value={nfSecret} type="password" placeholder={i18n.t('settings.notif.signingSecretPlaceholder')} class="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono" />
-							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.notif.signHelpBefore')} <code class="font-mono">X-NASty-Signature</code>{i18n.t('settings.notif.signHelpMid')} <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> {i18n.t('settings.notif.signHelpAfter')}</p>
+							<p class="mt-1 text-xs text-muted-foreground">{i18n.t('settings.notif.signHelpBefore')} <code class="font-mono">X-Atnas-Signature</code>{i18n.t('settings.notif.signHelpMid')} <code class="font-mono">hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()</code> {i18n.t('settings.notif.signHelpAfter')}</p>
 						</div>
 					{:else if notifAddType === 'ntfy'}
 						<div>
@@ -2189,25 +2221,25 @@
 						<label for="vm-dirty" class="mb-1 block text-xs text-muted-foreground">dirty_ratio (%)</label>
 						<input id="vm-dirty" type="number" min="0" max="100" bind:value={tVmDirtyRatio}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyRatioHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyRatioHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-dirty-bg" class="mb-1 block text-xs text-muted-foreground">dirty_background_ratio (%)</label>
 						<input id="vm-dirty-bg" type="number" min="0" max="100" bind:value={tVmDirtyBgRatio}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyBgRatioHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyBgRatioHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-expire" class="mb-1 block text-xs text-muted-foreground">dirty_expire (cs)</label>
 						<input id="vm-expire" type="number" min="0" bind:value={tVmDirtyExpire}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyExpireHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyExpireHelp')}</p>
 					</div>
 					<div>
 						<label for="vm-writeback" class="mb-1 block text-xs text-muted-foreground">dirty_writeback (cs)</label>
 						<input id="vm-writeback" type="number" min="0" bind:value={tVmDirtyWriteback}
 							class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-						<p class="mt-0.5 text-[0.6rem] text-muted-foreground">{i18n.t('settings.tuning.dirtyWritebackHelp')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{i18n.t('settings.tuning.dirtyWritebackHelp')}</p>
 					</div>
 				</div>
 			</section>
@@ -2279,3 +2311,5 @@
 	</div>
 
 {/if}
+	</div>
+</div>

@@ -6,6 +6,7 @@ import { uniqueKeys } from '$lib/list-keys';
 	import { createIoHistory } from '$lib/history.svelte';
 	import { formatComponents } from '$lib/format';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	import {
 		dashboardLayoutTransport,
 		dashboardPrefs,
@@ -179,7 +180,7 @@ import { uniqueKeys } from '$lib/list-keys';
 	let customizeButton = $state<HTMLButtonElement | null>(null);
 	let editDoneButton = $state<HTMLButtonElement | null>(null);
 	// First-run checklist dismissal. Same mechanism as the layout's dismissible
-	// banners: a `nasty:*` localStorage key holding '1', read once on mount.
+	// banners: a `atnas:*` localStorage key holding '1', read once on mount.
 	const firstRunStorage = typeof localStorage !== 'undefined' ? localStorage : null;
 	let firstRunDismissed = $state(readFirstRunDismissed(firstRunStorage));
 	async function dismissFirstRunChecklist() {
@@ -1136,10 +1137,7 @@ import { uniqueKeys } from '$lib/list-keys';
 		tabs[next].click();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.dashboard')}</h1>
-
+<PageHeader title={i18n.t('nav.dashboard')} />
 
 <div class="mb-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
@@ -1242,7 +1240,7 @@ import { uniqueKeys } from '$lib/list-keys';
 			>
 				{#if persistentHeader}
 					<div class="mb-1 flex min-h-8 flex-wrap items-center gap-1 text-muted-foreground xl:flex-nowrap {editingDashboard ? 'invisible pointer-events-none' : ''}" aria-hidden={editingDashboard}>
-						<span class="text-[0.65rem] font-medium uppercase tracking-wide">{i18n.t('dashboard.historyHeader')}{historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
+						<span class="text-xs font-medium uppercase tracking-wide">{i18n.t('dashboard.historyHeader')}{historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
 						{#if metricsOffset > 0}
 							{@const rangeStart = new Date(Date.now() - metricsOffset - rangeDurations[metricsRange])}
 							{@const rangeEnd = new Date(Date.now() - metricsOffset)}
@@ -1254,7 +1252,7 @@ import { uniqueKeys } from '$lib/list-keys';
 				{#if editingDashboard}
 					<!-- Edit-only chrome must not affect the masonry geometry users are arranging. -->
 					<div role="group" aria-label={i18n.t('dashboard.editControls', { label: widgetLabel })} class="absolute -top-4 right-2 z-10 flex min-h-7 max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border border-border bg-background/95 px-1 text-muted-foreground shadow-sm focus-within:z-50">
-						<span class="hidden truncate text-[0.65rem] font-medium uppercase tracking-wide 2xl:inline">{widgetLabel}{widget.id === 'history' && historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
+						<span class="hidden truncate text-xs font-medium uppercase tracking-wide 2xl:inline">{widgetLabel}{widget.id === 'history' && historyLoading ? i18n.t('dashboard.loadingInline') : ''}</span>
 						<div class="ml-auto flex items-center">
 							<div class="flex xl:hidden">
 								<button type="button" onclick={() => moveCustomWidgetInOrder(widget.id, -1)} disabled={widgets[0]?.id === widget.id} class="rounded p-1.5 hover:bg-accent hover:text-foreground disabled:opacity-20" aria-label={i18n.t('dashboard.moveEarlier', { label: widgetLabel })}><ArrowUp class="h-3.5 w-3.5" /></button>

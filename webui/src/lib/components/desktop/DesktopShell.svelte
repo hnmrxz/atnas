@@ -48,7 +48,7 @@
 	 * R2.1-03 gives it three jobs beyond "a panel with a gradient":
 	 *
 	 *  1. **Wallpaper** — `data-desktop-wallpaper` is the persisted choice
-	 *     (`nasty:desktop_prefs:v1`), painted by four CSS-only definitions in
+	 *     (`atnas:desktop_prefs:v1`), painted by four CSS-only definitions in
 	 *     `src/app.css` that are built from semantic tokens, so light/dark and
 	 *     reduced-motion are inherited rather than duplicated.
 	 *
@@ -521,7 +521,7 @@
 				{#each ghosts as ghost (ghost.key)}
 					<div
 						data-desktop-ghost
-						class="desktop-ghost-exit absolute rounded-xl border border-border bg-card shadow-lg"
+			class="desktop-ghost-exit absolute rounded-[10px] border border-border bg-card shadow-lg"
 						style="left:{ghost.x}px;top:{ghost.y}px;width:{ghost.w}px;height:{ghost.h}px"
 					></div>
 				{/each}

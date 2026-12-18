@@ -7,6 +7,7 @@
 	import { canMutatePage, mutationDeniedReason } from '$lib/permissions';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
+	import PageHeader from '$lib/components/ui/page-header.svelte';
 	const client = getClient();
 
 	// Firewall writes are admin-only server-side (MethodRole::Admin). A ReadOnly
@@ -189,14 +190,7 @@
 		await loadFirewall();
 	}
 </script>
-<!-- Heading level 1 for this route: the shell repeats the same text in the top
-     bar, but a screen-reader user needs a heading landmark on the page itself. -->
-	<h1 class="sr-only">{i18n.t('nav.firewall')}</h1>
-
-
-<div>
-	<p class="text-sm text-muted-foreground mt-0.5">{i18n.t('firewall.subtitle')}</p>
-</div>
+<PageHeader title={i18n.t('nav.firewall')} subtitle={i18n.t('firewall.subtitle')} />
 
 <div class="mt-6 max-w-4xl">
 	{#if !firewallStatus}
@@ -210,7 +204,7 @@
 							class="w-full text-left flex items-center gap-3 rounded px-3 py-2 text-sm transition-colors hover:bg-muted/30 {rule.active ? '' : 'text-muted-foreground'}"
 							onclick={() => startEditRestriction(rule.service)}
 						>
-							<span class="h-2 w-2 rounded-full shrink-0 {rule.active ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+							<span class="h-2 w-2 rounded-full shrink-0 {rule.active ? 'bg-success' : 'bg-muted-foreground'}"></span>
 							<span class="font-medium w-20">{rule.service}</span>
 							<span class="font-mono text-xs text-muted-foreground">
 								{#each [...new Set(rule.ports.map(p => `${p.to != null ? `${p.port}-${p.to}` : p.port}/${p.transport}`))] as port}
@@ -237,7 +231,7 @@
 								<div class="text-xs font-medium">{i18n.t('firewall.restrictAccess', { service: rule.service })}</div>
 
 								{#if rule.service === 'webui'}
-									<div class="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-foreground">
+									<div class="rounded border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
 										{i18n.t('firewall.webuiWarning')}
 									</div>
 								{/if}
@@ -295,7 +289,7 @@
 				<div class="mt-3 space-y-1">
 					{#each collapsedAppPorts as p}
 						<div class="flex items-center gap-3 rounded px-3 py-2 text-sm">
-							<span class="h-2 w-2 rounded-full shrink-0 bg-sky-400"></span>
+							<span class="h-2 w-2 rounded-full shrink-0 bg-info"></span>
 							<span class="font-mono text-xs w-28">
 								{#if p.host_port_end}{p.host_port}–{p.host_port_end}{:else}{p.host_port}{/if}/{p.transport}
 							</span>
@@ -327,7 +321,7 @@
 				<div class="mt-3 space-y-1">
 					{#each firewallStatus.custom_rules as r}
 						<div class="flex items-center gap-3 rounded px-3 py-2 text-sm {r.enabled ? '' : 'text-muted-foreground'}">
-							<span class="h-2 w-2 rounded-full shrink-0 {r.enabled ? 'bg-green-400' : 'bg-muted-foreground'}"></span>
+							<span class="h-2 w-2 rounded-full shrink-0 {r.enabled ? 'bg-success' : 'bg-muted-foreground'}"></span>
 							<span class="font-medium w-32 truncate">{r.label}</span>
 							<span class="font-mono text-xs text-muted-foreground">
 								{r.from === r.to ? r.from : `${r.from}-${r.to}`}/{r.transport}

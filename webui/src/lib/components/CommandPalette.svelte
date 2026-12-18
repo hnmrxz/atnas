@@ -465,7 +465,7 @@
 		from anywhere; Tab/arrows are handled by the surface.
 	-->
 	<div
-		class="fixed inset-0 {Z.palette} flex items-start justify-center bg-background/60 px-4 pt-[10vh] backdrop-blur-[2px]"
+		class="fixed inset-0 {Z.palette} flex items-start justify-center bg-foreground/20 px-4 pt-[10vh]"
 		role="presentation"
 		onclick={onSurfaceClick}
 		onkeydown={onDialogKeydown}
@@ -475,7 +475,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="command-palette-title"
-			class="relative w-full max-w-[560px] overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl"
+			class="relative w-full max-w-[560px] overflow-hidden rounded-xl border border-border v3-overlay text-card-foreground shadow-2xl"
 		>
 			<h2 id="command-palette-title" class="sr-only">{title}</h2>
 

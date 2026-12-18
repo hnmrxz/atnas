@@ -7,7 +7,7 @@
 //! Both helpers shell out to `ip` rather than reading `/proc/net/if_inet6`
 //! directly — `ip` already filters out tentative addresses, masks scope
 //! correctly, and matches what every other "is v6 working here?" check
-//! in NASty uses (see `network::get_addresses`).
+//! in Atnas uses (see `network::get_addresses`).
 
 /// True if the host has at least one configured IPv6 address with
 /// global scope (excluding link-local `fe80::/10` and loopback `::1`).
