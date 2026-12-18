@@ -2211,9 +2211,6 @@ in {
         ATNAS_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
         ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
-        ATNAS_WEBUI_ENABLED = if cfg.webui.package != null then "true" else "false";
-        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
-        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
         # Pin the TPM2 TCTI to /dev/tpmrm0. Without this every tpm2-tools
         # invocation (Hardware page vendor probe, the seal/unseal flow
         # for #102) prints a stderr stanza about failing to dlopen
@@ -3059,9 +3056,6 @@ in {
     # before the engine has written anything.
     systemd.services.caddy = mkIf (cfg.webui.package != null) {
       environment = {
-        ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
-        ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
-        # Pre-rebrand spellings for the same two values (see the engine unit).
         ATNAS_WEBUI_HTTPS_PORT = toString cfg.webui.port;
         ATNAS_WEBUI_HTTP_PORT = if cfg.webui.httpPort == null then "disabled" else toString cfg.webui.httpPort;
       };
