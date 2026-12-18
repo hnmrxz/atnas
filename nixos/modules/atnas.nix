@@ -403,12 +403,6 @@ in {
   # input, this is just `[]` — the option below stays unflippable
   # and the assertion catches anyone who flips it anyway.
   imports = [ ./atnas-maintenance.nix ./atnas-recovery.nix ]
-    ++ map
-      (leaf:
-        lib.mkRenamedOptionModule
-          ([ "services" "atnas" ] ++ leaf)
-          ([ "services" "atnas" ] ++ leaf))
-      atnasRenamedOptionLeaves
     ++ lib.optionals lanzabooteAvailable [
       lanzaboote.nixosModules.lanzaboote
       ./atnas-secure-boot.nix
