@@ -1937,7 +1937,7 @@ impl UpdateService {
                 date: g.date,
                 nixos_version: g.nixos_version,
                 kernel_version: g.kernel_version,
-            atnas_version,
+                atnas_version,
                 current: g.current,
                 booted,
                 label,
