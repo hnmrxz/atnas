@@ -1,24 +1,28 @@
 # ATNAS CI 状态（GitHub Actions）
 
-## 最新（2026-12-17）：PR #133 candidate — UI v3.5 P0/P1/P2 进展与 v0.1.6 ISO
+## 最新（2026-12-18 整理）：PR #133 candidate — UI v3.5 P0/P1/P2 进展与 v0.1.6 ISO
 
-> 本节是 `atnas/ui-v2-shell` PR candidate 的最新状态；`main` 仍为 `50ed57da`（未包含 UI v3.x）。以下旧章节保留为历史快照。
+> 本节是 `atnas/ui-v2-shell` PR candidate 的最新状态；`main` 仍为 `50ed57da`（未包含 UI v3.x）。以下旧章节保留为历史快照。完整验收状态见 [`docs/design-v4/01-v3.5-plan.md`](../docs/design-v4/01-v3.5-plan.md)，逐轮日志见 [`docs/design-v2/07-implementation-log.md`](../docs/design-v2/07-implementation-log.md)。
 
-- 分支 HEAD：`072ee824`（R214 文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送）。
+- 分支 HEAD：`aafa0b05`（R219 Photos 真机扫描文档）；发布树 **`e2848321` = v0.1.6**（tag `v0.1.6` 已推送；之后均为 docs/evidence 提交）。
 - **P0 完成**：
-  - hermetic 依赖健康治理：Caddy admin fixture (`atnas/scripts/hermetic-caddy.mjs`) + 真实 `atnas-metrics` 启动 + engine JSON `/health` 契约 + 启动前 `hermetic-health.mjs`；`hermetic-services.test.ts` 6 条。
-  - Files 零 Skip：独立 `/fs/atnas-e2e-fixture`（稳定目录名 + `touch -d 2026-01-01T00:00:00Z` 固定 mtime）；`smoke-files-business.mjs` **37 assertions / 0 failed**（mkdir/upload/browse/content edit/chmod+deny/rename/copy/move/archive/extract/batch rename/trash restore+purge/cleanup baseline）；`smoke-interactions` **79 assertions / 9 flows / 0 failed / 0 skipped**（files-menu/files-view-toggle/delete-undo）。R199 修复 ZIP 解压后台任务 `/proc/self/fd` 失败 → `openat/mkdirat/fstatat` pinned-parent 调用；CI `50001480739` fmt/clippy/test 通过。
-  - 9 张环境健康后视觉基线已审查更新；手动 Browser E2E run `50015218947`（328c566f）**SUCCESS**；PR Browser E2E run `50018736787`（f384b51f）**SUCCESS**（harness + hermetic axe/visual 13/13；real appliance Skipped 不计）。此前 `50017070071`（e2848321）attempt 1 在 cleanliness 的 `setup_wizard` 恢复偶发 `os error 2`，已被后续 push 取消，不代表通过。
-- **HEAD f384b51f 最新 workflow**：CI `50018735480` **Success**；Security `50018735241` **Success**；Browser E2E `50018736787` **Success**（harness + hermetic；real appliance Skipped）；ncdu `50018739515` **Success**；Media `50018735533` / Integration `50018735250` / Nix engine build `50018735314` / Lanzaboote `50018735219` 采集时 in_progress，未计通过。
-- **P1 UI（部分）**：R201 Sharing 按共享路径第一层概览 `SharedPathsPanel`（默认 `#paths`、四协议真实 store 聚合、唯一创建共享入口、Guest links 指向 Guest Shares）；R202 Photos 路径不可用恢复三入口（Choose folder/Retry/Open Filesystems）+ 前台限制诚实文案；R208/R209 手机 tabs 与表格修复。
-- **P2 真机矩阵**：16 页面/视图 × 7 宽度（1440/1280/1024/820/768/390/375）× 明暗 = **224 张**；修复 Sharing/Settings 手机 tabs 竖排、Disks/Alerts 手机表格竖排并复拍。
-- **真机最新证据**：最新 UI 部署后 `smoke-a11y` **30/30 0 违规**；完整 `smoke-desktop`（临时真实 memos 应用 running，随后 stop/remove/清数据，`docker ps -aq`=0）**PASS — 358 assertions / 36 flows / 0 failed / 0 skipped**。
+  - hermetic 依赖健康治理：Caddy admin fixture (`atnas/scripts/hermetic-caddy.mjs`) + 真实 `atnas-metrics` + engine JSON `/health` 契约 + 启动前 `hermetic-health.mjs`；`hermetic-services.test.ts` 6 条。
+  - Files 零 Skip：独立 `/fs/atnas-e2e-fixture`（稳定目录名 + mtime `2026-01-01T00:00:00Z`）；`smoke-files-business.mjs` **37 assertions / 0 failed**；`smoke-interactions` **79 assertions / 9 flows / 0 failed / 0 skipped**；R199 修复 ZIP 解压 `/proc/self/fd` 失败，改用 `openat/mkdirat/fstatat`；CI `50001480739` fmt/clippy/test 通过。
+  - 9 张健康状态基线已审查更新；手动 Browser E2E run `50015218947`（328c566f）与 PR run `50018736787`（f384b51f）均 **SUCCESS**（harness + hermetic axe/visual 13/13；real appliance Skipped 不计）。
+- **最新 workflows 状态（采集时）**：HEAD `aafa0b05` 的 CI / Security / Browser E2E / Media / Nix / Integration / Lanzaboote / ncdu 处于 queued/pending，**未计通过**；docs push 会取消前一轮运行，最终以最新 HEAD 结果为准。历史 HEAD `072ee824` 曾在采集时 CI/Security/Browser/Media/Nix/Lanzaboote/ncdu Success，Integration 后续被 push 取消。
+- **P1 进展（部分完成，未全部关闭）**：
+  - R201 Sharing 路径第一层 `SharedPathsPanel`；R216 真机真实 NFS 启用协议→创建→停/启→路径聚合 UI→删除→恢复关闭；外部 mount 与 SMB/iSCSI/NVMe-oF 未做。
+  - R217 Apps 真机 portainer/aria2/memos 三模板安装 running、aria2 stop/start、portainer keep_data:true 保留数据；安装中/失败/更新与 keep_data:false 自动清理未证。
+  - R218 Users 真机 RPC 创建 readonly 临时用户/改密/删除并恢复 [admin]；WebAuthn/会话撤销/UI Drawer 全流程未做。
+  - R219 Photos 真机真实上传 PNG probe 使 /photos 16→17 张并清理；大文件/暂存恢复/错误场景未做。
+  - VM 真机无 `/dev/kvm`，仅验证诚实拒绝；真实 VM 生命周期/物理 passthrough 受阻。
+- **P2 真机矩阵**：16 页面/视图 × 7 宽度 × 明暗 = **224 张**；修复 Sharing/Settings 手机 tabs 竖排、Disks/Alerts 手机表格竖排并复拍；全页面四态矩阵未完成。
+- **真机最新证据**：smoke-a11y **30/30 0 违规**；完整 smoke-desktop（临时真实 memos 应用 running，随后 stop/remove/清数据，docker ps -aq=0）**PASS — 358 assertions / 36 flows / 0 failed / 0 skipped**。
 - **v0.1.6 ISO（已发布）**：`Build ATNAS installer ISO` run `50017082876`（ref `v0.1.6` → `e2848321`）**SUCCESS**；Release https://github.com/hnmrxz/atnas/releases/tag/v0.1.6
   - `atnas-installer-x86_64.iso` 1,401,028,608 B — SHA256 `3673bb24a09d096d11387844154f5db99cfba7e50f8bef04eea7339cc57d325a`
   - `atnas-installer-aarch64.iso` 1,347,172,352 B — SHA256 `55902066d6f09382266056bec1812480afc99354f297b8fe7690d50b693ebd79`
-  - 另有 `.sha256` 与 `SHA256SUMS`（187 bytes）。
-- **HEAD 072ee824 workflows**：CI `50020757918` Success；Security `50020757898` Success；Browser E2E `50020757929` Success；Media browser regression `50020757941` Success；Nix engine build `50020757919` Success；Lanzaboote `50020757886` Success；ncdu `50020757889` Success；Integration `50020758176` in_progress（未计）。
-- **仍未完成**：P1 专门业务生命周期（Apps 3 模板/安装失败/更新/卸载保留数据；Storage 专用测试盘 SMART/温度/拓扑/容错/风险/scrub/fsck；Backup/Restore 完整生命周期与哈希报告；Sharing 真实创建/启用/访问/撤销/重载；Users 改密/WebAuthn/删用户/会话撤销/Settings 保存与回滚；Photos 真机多场景上传/暂存恢复；VM 真实生命周期与物理 passthrough）；完整四态矩阵；ISO 资产确认与 PR 最终绿跑。
+  - 另有 `.sha256` 与 `SHA256SUMS`（187 bytes，已下载核对一致）。
+- **硬件阻塞**：Storage 缺可销毁独立测试盘（仅系统盘与在线池 first，禁止在系统盘做破坏性操作）；VM 缺 `/dev/kvm` 与 IOMMU/VFIO 直通设备。目标已按阻塞关闭，等用户提供环境；其余 P1 场景（Apps 安装中/失败/更新、Backup/Restore 全流程、Users/Settings 完整 UI/WebAuthn/会话、Sharing 外部 mount/SMB/iSCSI/NVMe-oF、Photos 大文件/暂存恢复、四态矩阵）仍未逐项完成。
 
 
 ## 最新（2026-12-16 21:15 北京时间采集）：PR #133 candidate — UI v3.3 R137–R159 + v3.4 R160–R162

@@ -2,6 +2,8 @@
 
 这一目录是 **设计基线**，不是实现。阶段一只产出方向、token、控件、信息架构与三张高保真样机；`webui/src` 未改动一行。
 
+> 状态说明（2026-12-18）：本目录中的设计文档与样机是历史设计基线；当前实现/验收状态请以 [`docs/design-v4/01-v3.5-plan.md`](../design-v4/01-v3.5-plan.md) 与 [`atnas/CI-STATUS.md`](../../atnas/CI-STATUS.md) 顶部最新章节为准。逐轮实施细节见 [`07-implementation-log.md`](07-implementation-log.md)。
+
 ## 文件
 
 | 文件 | 内容 |

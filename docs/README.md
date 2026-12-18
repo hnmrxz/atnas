@@ -9,6 +9,19 @@
 
 ATNAS 自己的工程文档在仓库根的 [`atnas/`](../atnas/README.md)，不在这个目录里。
 
+## UI 重设计档案（按时间）
+
+| 目录/文件 | 用途 | 状态 |
+|---|---|---|
+| [`design-v2/`](design-v2/README.md) | 商业化重设计 v2 设计基线（方向、tokens、控件、IA、样机） | 历史设计基线 |
+| [`design-v3/`](design-v3/00-direction.md) | UI v3.1–v3.3 方向、计划与验收记录（`00-direction.md`、`01-v3.1-plan.md`、`02-v3.2-plan.md`、`03-v3.2-acceptance.md`、`04-v3.3-plan.md`） | 历史实施记录 |
+| [`design-v4/00-v3.4-plan.md`](design-v4/00-v3.4-plan.md) | UI v3.4 计划与完成范围 | 历史实施记录 |
+| [`design-v4/01-v3.5-plan.md`](design-v4/01-v3.5-plan.md) | **UI v3.5 当前状态总览、P0/P1/P2 验收清单、阻塞条件、v0.1.6 ISO 证据** | **当前主文档** |
+| [`design-v4/evidence/`](design-v4/evidence) | v3.5 真机证据（Sharing 真实 NFS 路径聚合截图） | 当前证据 |
+
+> 当前真实状态以 [`design-v4/01-v3.5-plan.md`](design-v4/01-v3.5-plan.md) 和 [`atnas/CI-STATUS.md`](../atnas/CI-STATUS.md) 顶部最新章节为准；`design-v2/`、`design-v3/`、`design-v4/00-v3.4-plan.md` 保留为历史记录，不要求与最新状态逐字一致。
+> 逐轮实施/验证细节（R197–R219，含 CI run id 与真机证据）在 [`design-v2/07-implementation-log.md`](design-v2/07-implementation-log.md)。
+
 ## `docs/upstream/` 是什么
 
 它是导入代码时一并带过来的上游工程记录，**不是我们的文档，也不是待办清单**：
