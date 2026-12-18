@@ -644,7 +644,6 @@ in {
       after = [ "atnas-migrate-state.service" ];
       requires = [ "atnas-migrate-state.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-apply-timezone.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -672,13 +671,8 @@ in {
     # They are not state, cannot drift (same source), and can be deleted in the
     # release that renames the readers.
     environment.etc."atnas-version".text = atnas-version;
-    # Pre-rebrand copy (engine update.rs VERSION_PATH_FALLBACK).
-    environment.etc."atnas-version".text = atnas-version;
 
     # OVMF UEFI firmware for QEMU virtual machines
-    environment.etc."atnas/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
-    environment.etc."atnas/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
-    # Pre-rebrand copies (engine atnas-vm/src/lib.rs OVMF_CODE/OVMF_VARS).
     environment.etc."atnas/ovmf/OVMF_CODE.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_CODE.fd";
     environment.etc."atnas/ovmf/OVMF_VARS.fd".source = "${pkgs.OVMF.fd}/FV/OVMF_VARS.fd";
 
@@ -710,11 +704,6 @@ in {
     environment.etc."atnas-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
       source = atnasSystemFlakeSnapshot;
     };
-    # Pre-rebrand copy: engine/atnas-system/src/update.rs compares the wrapper
-    # against /etc/atnas-system-flake while a transaction is in flight.
-    environment.etc."atnas-system-flake" = mkIf (atnasSystemFlakeSnapshot != null) {
-      source = atnasSystemFlakeSnapshot;
-    };
 
     # The detached update transaction reads health targets from the candidate
     # closure, so custom ports and headless installations are verified using
@@ -722,13 +711,6 @@ in {
     environment.etc."atnas/update-health".text = ''
       # atnas-engine currently binds its internal API to 2137; cfg.engine.port
       # configures Caddy's upstream and is retained for compatibility.
-      ENGINE_HEALTH_URL="http://127.0.0.1:2137/health"
-      CADDY_REQUIRED=${if cfg.webui.package != null then "true" else "false"}
-      CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
-    '';
-    # Pre-rebrand copy: the update transaction sources
-    # $RESULT/etc/atnas/update-health (engine atnas-system/src/update.rs).
-    environment.etc."atnas/update-health".text = ''
       ENGINE_HEALTH_URL="http://127.0.0.1:2137/health"
       CADDY_REQUIRED=${if cfg.webui.package != null then "true" else "false"}
       CADDY_HEALTH_URL="https://127.0.0.1:${toString cfg.webui.port}/health"
@@ -792,7 +774,6 @@ in {
       after = [ "atnas-migrate-state.service" ];
       requires = [ "atnas-migrate-state.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-apply-hostname.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -818,8 +799,6 @@ in {
     # opens by absolute path. Same store content, so they cannot drift; delete
     # the legacy names in the release that renames that reader.
     environment.etc."atnas/tmux.conf".text = tmuxConfText;
-    environment.etc."atnas/tmux.conf".text = tmuxConfText;
-    environment.etc."atnas/terminal-rc".text = terminalRcText;
     environment.etc."atnas/terminal-rc".text = terminalRcText;
 
     environment.etc."atnas/help-cheatsheet".text = ''
@@ -2050,7 +2029,6 @@ in {
       requires = [ "nftables.service" "atnas-migrate-state.service" ];
       partOf = [ "nftables.service" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-metrics.service" ];
 
       path = with pkgs; [
         smartmontools         # smartctl for disk health
@@ -2155,7 +2133,6 @@ in {
       # `atnas-engine.service` unit would fight the daemon-reload ordering and
       # could be started concurrently, which is exactly the failure mode this
       # avoids. Remove the alias after >= 2 releases.
-      aliases = [ "atnas-engine.service" ];
       # caddy.service ordering: the engine pushes per-app ingress
       # routes via Caddy's admin API at startup (and on every
       # install/remove).  `after` keeps boot ordering clean; `wants`
@@ -2613,7 +2590,6 @@ in {
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-watchdog.service" ];
       unitConfig = {
         StartLimitIntervalSec = 60;
         StartLimitBurst = 3;
@@ -2664,7 +2640,6 @@ in {
       after = [ "network-online.target" "caddy.service" ];
       wants = [ "network-online.target" ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-rest-server.service" ];
       # Same restart-cap rationale as atnas-engine — a misconfigured
       # repo path or a port-in-use error would otherwise tight-loop
       # every 5s once the engine started this on demand.
@@ -3129,7 +3104,6 @@ in {
       stopIfChanged = false; # Keep the tailnet path up until activation restarts the daemon.
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2). The
       # engine's tailscale helper still calls `atnas-tailscale` (alias-safe).
-      aliases = [ "atnas-tailscale.service" ];
       # Same restart-cap rationale as atnas-engine — a corrupt
       # tailscaled.state file or an upstream API contract change
       # would otherwise tight-loop and burn CPU.
@@ -3165,7 +3139,6 @@ in {
       # The engine restores only confirmed configuration after startup recovery.
       wantedBy = [ ];
       # Pre-rebrand unit name, kept as a systemd Alias (REBRAND.md B2).
-      aliases = [ "atnas-dhcp-relay.service" ];
       serviceConfig = {
         Type = "exec";
         ExecStartPre = "${pkgs.dnsmasq}/bin/dnsmasq --test --conf-file=/var/lib/atnas/dhcp-relay.conf";
