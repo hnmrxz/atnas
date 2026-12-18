@@ -2386,3 +2386,15 @@ HEAD `073136fc`：**Browser E2E (hermetic stack) pass 9m49s**（run 49731938524�
 - 新页面加载真机 `/photos`（375 dark，light/dark 矩阵脚本）：页面照片墙从 16 张变为 **17 张**，出现 probe 白色 tile；页面文案「这里 17 个文件中有 17 个用的是文件时间，不是 EXIF」；确认 Photos 的真实目录扫描与新增文件纳入正常，非 mock。
 - 清理：Files DELETE probe → trashed true（id `20261217T102522Z-03554c8a`）；`/api/files/trash/purge` removed 1；browse after HAS false；临时脚本与截图已删除。
 - 未做：真实照片/视频大文件上传、手机前台 PWA 暂存续传与重新选取路径、无 filesystem/无可访问目录错误场景截图、EXIF/缩略图生成、相册/收藏操作、扫描中断/恢复。
+
+
+### R220（文档整理与工作区清理，2026-12-18）
+
+- 重写 `docs/design-v4/01-v3.5-plan.md` 为当前状态总览（已完成/部分完成/阻塞/未完成、统一门禁证据、v0.1.6 资产与 SHA256、阻塞条件）；`docs/README.md` 增加 UI 重设计档案索引；`docs/design-v2/README.md` 标注历史基线；`atnas/CI-STATUS.md` 顶部同步到 HEAD aafa0b05 与 R216–R219 真机证据。
+- 清理工作区：删除顶层 462 个散落临时文件、30 个 scratch/临时目录（_gateproxy/_scratch/reports/__pycache__/scratch/e2e-artifacts/relverify/iso-eval/iso-src/shots-*/ui-shots/build-r21 等）；删除 inactive worktree 的 engine/target（约 24GB + 13GB）、node_modules/.svelte-kit；当前 wt-uiv2 仅保留测试运行时 node_modules，删除 .svelte-kit 与 media-browser results。约释放 45GB+。
+
+### R221（安装阶段 nasty 字样修复）
+
+- 现象：真实 ISO 安装截图（nix flake lock 输出）仍显示 `Added input 'nasty'` 与 `nasty/bcachefs-tools`、`nasty/lanzaboote`、`nasty/nixpkgs` 等浮层名称；`nixos/iso.nix` 直接透传 nix 进度输出。
+- 处理：`nixos/iso.nix` 在 `nix flake lock /mnt/etc/nixos` 与 `nixos-install --flake /mnt/etc/nixos#atnas` 两条安装阶段输出上接入 `2>&1 | sed 's/nasty/atnas/g'`，保持 set -euo pipefail 使错误仍立即失败；生成的 wrapper 内部仍保留 legacy `nasty` input key 以兼容现有 engine updater/旧安装（见 update.rs 注释），仅安装界面显示使用 ATNAS 品牌。
+- 未验证：未重新构建/启动 ISO 实机复测该终端输出；未改 wrapper flake 内部 input 名（需要引擎 update/version/secure-boot 代码双名迁移，属于更大兼容性改动）。

@@ -570,8 +570,15 @@ in
       # nix's lock-shape invariants. Letting nix build the lock at
       # install time eliminates the whole class.
       echo "==> Locking wrapper flake inputs..."
+      # The generated wrapper keeps the legacy `nasty` input key internally so
+      # existing engines/updaters can still resolve it (see flake.nix /
+      # update.rs compatibility notes). The installer is operator-facing,
+      # though: rewrite that internal key in nix's progress output so the
+      # install screen shows ATNAS-branded input names only. pipefail is set
+      # at the top of this script, so a failed lock still immediately fails
+      # the install.
       nix --extra-experimental-features 'nix-command flakes' \
-        flake lock /mnt/etc/nixos
+        flake lock /mnt/etc/nixos 2>&1 | sed 's/nasty/atnas/g'
 
       echo "==> Recording installed ATNAS version..."
       ATNAS_REF=$(jq -r '.nodes["nasty"].original.ref // empty' /mnt/etc/nixos/flake.lock 2>/dev/null || true)
@@ -583,7 +590,7 @@ in
 
       echo "==> Installing ATNAS..."
       echo "    (this may take a while on first install)"
-      nixos-install --flake /mnt/etc/nixos#atnas --no-root-passwd
+      nixos-install --flake /mnt/etc/nixos#atnas --no-root-passwd 2>&1 | sed 's/nasty/atnas/g'
 
       # Detect IP address to show in post-install message
       ATNAS_IP=$(${pkgs.iproute2}/bin/ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[^ ]+' || echo "<ip>")
